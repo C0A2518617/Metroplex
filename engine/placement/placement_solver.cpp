@@ -36,6 +36,8 @@ SegmentProjection project_to_segment(double x, double z, double ax, double az, d
 }
 
 bool overlaps(const PlacementObstacle& left, const PlacementObstacle& right) noexcept {
+    if (!right.boundary.empty()) return land_use::area_intersects_oriented_rect(
+        right.boundary, {left.x, left.z}, left.width, left.depth, left.rotation);
     const auto left_x_x = std::cos(left.rotation);
     const auto left_x_z = std::sin(left.rotation);
     const auto left_z_x = -left_x_z;

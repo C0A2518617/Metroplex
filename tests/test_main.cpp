@@ -991,7 +991,8 @@ void camera_projection_tests() {
     WeatherState weather{};
     CHECK(parse_weather_state("rain", weather) && weather == WeatherState::Rain);
     CHECK(parse_weather_state("clear", weather) && weather == WeatherState::Clear);
-    CHECK(!parse_weather_state("snow", weather));
+    CHECK(parse_weather_state("snow", weather) && weather == WeatherState::Snow);
+    CHECK(!parse_weather_state("unknown", weather));
     CHECK(weather_visual_profile(WeatherState::Clear).wetness == 0.0F);
     CHECK(weather_visual_profile(WeatherState::Rain).wetness == 1.0F);
     CHECK(pack_information_weather(0.75F, WeatherState::Clear) == 0.75F);

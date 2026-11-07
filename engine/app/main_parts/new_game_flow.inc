@@ -108,6 +108,7 @@
             utility_facility_preview = {};
             construction_anarchy = false;
             placed_props.clear(); props_dirty = true;
+            placed_areas.clear(); next_area_id = 1U; ++area_revision; area_tool = {};
             asset_builder.placements.clear(); asset_builder.placed_mesh = {};
             utility_coverage_cache_invalidated = true;
             history_road_snapshot.clear();
@@ -252,6 +253,9 @@
             train_cab_speed_kmh = 0.0;
             city_history.clear();
             solar_clock.hour = graphics::simulation_start_hour;
+            (void)snow_cover.reset(0.0);
+            weather_state = launch_weather_state;
+            renderer.set_weather(weather_state);
             terrain_config = pending_terrain_config;
             game_rules.seed = terrain_config.seed;
             game_rules.city_id = playable_city_fixture ?

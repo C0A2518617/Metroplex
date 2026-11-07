@@ -7,6 +7,7 @@
 #include "engine/civic/civic_services.h"
 #include "engine/civic/civic_outcomes.h"
 #include "engine/land_use/generalized_land_use.h"
+#include "engine/land_use/area.h"
 #include "engine/land_use/land_value.h"
 #include "engine/land_use/residential_housing.h"
 #include "engine/land_use/zoning.h"
@@ -41,7 +42,7 @@
 
 namespace metroplex::persistence {
 
-inline constexpr std::uint32_t SaveFormatVersion = 29;
+inline constexpr std::uint32_t SaveFormatVersion = 30;
 inline constexpr std::uint32_t MinimumCompatibleSaveFormatVersion = 14;
 inline constexpr std::uint32_t SaveEndianMarker = 0x01020304U;
 inline constexpr std::uint64_t SaveMagic = 0x4D504C5853415645ULL; // MPLXSAVE
@@ -78,6 +79,9 @@ enum class SaveSectionId : std::uint32_t {
     // Optional: saves written before municipal painting have no territory.
     MunicipalTerritory = 29,
     RegionalTransport = 30,
+    Areas = 31,
+    // Optional presentation state; older saves default to clear, snow-free weather.
+    Weather = 32,
 };
 
 enum class SaveErrorCode : std::uint8_t {
@@ -171,6 +175,7 @@ struct UtilityFacilityPersistentState {
 };
 
 struct WorldSaveState {
+    std::vector<land_use::PlacedArea> areas;
     std::vector<world::PlacedProp> placed_props;
     struct PlacedAsset {
         assets::AssetRevision revision{};
@@ -227,6 +232,9 @@ struct WorldSaveState {
     bool has_chronology = false;
     double solar_hour = 8.0;
     statistics::HistoryPersistentState history;
+    bool has_weather = false;
+    std::uint8_t weather = 0U; // 0 clear, 1 rain, 2 snow
+    double snow_cover = 0.0;
 };
 
 [[nodiscard]] std::uint64_t authoritative_state_hash(const WorldSaveState& state) noexcept;

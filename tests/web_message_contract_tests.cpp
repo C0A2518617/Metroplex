@@ -446,7 +446,7 @@ int main() {
     CHECK(!validate_web_message(R"({"type":"photoTime","minutes":0.5,"running":false})").accepted);
     CHECK(validate_web_message(R"({"type":"photoMode","enabled":true})").accepted);
     CHECK(validate_web_message(R"({"type":"photoWeather","weather":"Rain"})").accepted);
-    CHECK(!validate_web_message(R"({"type":"photoWeather","weather":"Snow"})").accepted);
+    CHECK(validate_web_message(R"({"type":"photoWeather","weather":"Snow"})").accepted);
     CHECK(validate_web_message(R"({"type":"photoDetail","enabled":false})").accepted);
     CHECK(!validate_web_message(R"({"type":"photoDetail","enabled":1})").accepted);
     CHECK(validate_web_message(R"({"type":"photoCamera","key":"fov","value":80})").accepted);

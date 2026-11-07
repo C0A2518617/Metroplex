@@ -46,6 +46,8 @@ int main() {
         const auto rain = send(R"({"type":"photoWeather","weather":"Rain"})");
         require(rain.weather_changed && !rain.camera_changed && weather == graphics::WeatherState::Rain,
             "weather was not marked for renderer application");
+        const auto snow = send(R"({"type":"photoWeather","weather":"Snow"})");
+        require(snow.weather_changed && weather == graphics::WeatherState::Snow, "snow was not routed to renderer");
         (void)send(R"({"type":"photoDetail","enabled":true})");
         require(camera.high_resolution, "photo detail selection lost");
         require(!send(R"({"type":"ready"})").handled, "unrelated command consumed by photo router");

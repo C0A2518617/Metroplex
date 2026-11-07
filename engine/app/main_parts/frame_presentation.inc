@@ -2,10 +2,12 @@
                 METROPLEX_ZONE_SCOPED("rendering");
                 const bool regional_sites_changed=regional_facility_footprints.update(regional_transport);
                 const auto& regional_sites=regional_facility_footprints.footprints();
-                const auto regional_sites_generation=regional_facility_footprints.generation();
-                if(regional_sites_changed) {
+                const bool sites_changed = regional_sites_changed || scenery_area_revision != area_revision;
+                if (sites_changed) {
+                    scenery_area_revision = area_revision;
+                    ++scenery_site_generation;
                     if(displayed_vegetation_scene) {
-                        auto filtered=graphics::exclude_vegetation_footprints(displayed_vegetation_scene,regional_sites);
+                        auto filtered=graphics::exclude_vegetation_footprints(displayed_vegetation_scene,regional_sites,placed_areas);
                         if(filtered!=displayed_vegetation_scene) {
                             displayed_vegetation_scene=std::move(filtered);
                             entity_pick_index.vegetation(displayed_vegetation_scene);
@@ -24,8 +26,9 @@
                     }
                     // GPU replacement is incremental; old resident tiles must
                     // respect the new sites until their filtered uploads finish.
-                    renderer.set_terrain_vegetation_exclusions(regional_sites,displayed_vegetation_scene);
+                    renderer.set_terrain_vegetation_exclusions(regional_sites,displayed_vegetation_scene,placed_areas);
                 }
+                const auto regional_sites_generation = scenery_site_generation;
                 // Actor presentation and advisor/UI read the same committed
                 // road flows. Aggregate segments once after simulation, not
                 // once per consumer. The worker still receives its own copy.
@@ -265,6 +268,7 @@
                     view.bounds = next_vegetation_bounds;
                     view.center = {camera.center_x, camera.center_y};
                     view.excluded_footprints = regional_sites;
+                    view.excluded_areas = placed_areas;
                     if (asset_utility_capture && quality_index >= 0) {
                         // Audit a model, not procedural background trees poking
                         // through its roof/tracks. The actual specimen's trees
@@ -343,7 +347,7 @@
                 }()) {
                     // Guard the final handoff too: a completed older scene must
                     // never put trees back inside the current physical sites.
-                    ready->render_scene=graphics::prepare_terrain_vegetation_publication(*ready,regional_sites);
+                    ready->render_scene=graphics::prepare_terrain_vegetation_publication(*ready,regional_sites,placed_areas);
                     if(ready->render_scene) ready->instances=ready->render_scene->instance_count;
                     if (ready->publication == graphics::TerrainVegetationResult::Publication::Replace)
                         terrain_vegetation_metrics = ready->population;
@@ -447,6 +451,12 @@
                                 std::abs(site.center_z-z)<=500+radius)
                                 job.parcels.push_back(site);
                         }
+                        for (const auto& area : placed_areas) {
+                            const auto bounds = land_use::area_bounds(area.boundary);
+                            if (bounds.min_x <= x + 500.0 && bounds.max_x >= x - 500.0 &&
+                                bounds.min_z <= z + 500.0 && bounds.max_z >= z - 500.0)
+                                job.areas.push_back(area);
+                        }
                         riparian_prefetched=wanted;
                         riparian_prefetch_key=riparian_key;
                         riparian_worker.submit(std::move(job));
@@ -525,9 +535,10 @@
                         };
                         // Empty zoned parcels remain available to vegetation;
                         // actual buildings and public facility slabs exclude it.
-                        for (const auto& obstacle : placement_obstacles(0U,true))
-                            append_occupied({obstacle.x,obstacle.z,obstacle.width,
+                        for (const auto& obstacle : placement_obstacles(0U,true)) {
+                            if (obstacle.boundary.empty()) append_occupied({obstacle.x,obstacle.z,obstacle.width,
                                 obstacle.depth,obstacle.rotation});
+                        }
                         for(const auto& site:regional_sites) append_occupied(site);
                         std::unordered_map<rail::RailNodeId,const rail::RailNode*> grass_rail_nodes;
                         grass_rail_nodes.reserve(rail_network.nodes().size());
@@ -562,6 +573,20 @@
                         }
                         auto local_surfaces = near_grass_landscape_surfaces.local(
                             request.focus.x,request.focus.y,request.radius+1.0);
+                        for (const auto& area : placed_areas) {
+                            const auto bounds = land_use::area_bounds(area.boundary);
+                            const double radius = request.radius + 1.0;
+                            if (bounds.min_x > request.focus.x + radius || bounds.max_x < request.focus.x - radius ||
+                                bounds.min_z > request.focus.y + radius || bounds.max_z < request.focus.y - radius) continue;
+                            for (const auto& triangle : land_use::triangulate_area(area.boundary)) {
+                                std::array<graphics::parcel_ground::Point, 3> points;
+                                for (std::size_t i = 0; i < points.size(); ++i) {
+                                    const auto& point = area.boundary[triangle[i]];
+                                    points[i] = {point.x, point.z};
+                                }
+                                local_surfaces.reserve_polygon(points);
+                            }
+                        }
                         // The actual private paving is a clipped property
                         // polygon and can extend beyond its recorded lot.
                         for (const auto& entity : std::as_const(parcel_buildings).buildings()) {
@@ -1165,11 +1190,20 @@
                 refresh_regional_transport();
                 if (!simulation_priority_mode &&
                     (regional_transport_static_revision!=regional_transport.revision() ||
-                     regional_transport_static_terrain_hash!=frame_terrain_content_hash)) {
-                    renderer.set_regional_transport_static_mesh(
-                        graphics::build_regional_transport_static(regional_transport,regional_transport_height));
+                     regional_transport_static_terrain_hash!=frame_terrain_content_hash ||
+                     published_area_mesh_revision != area_revision)) {
+                    auto mesh = graphics::build_regional_transport_static(regional_transport,regional_transport_height);
+                    for (const auto& area : placed_areas) {
+                        auto paving = graphics::build_area_mesh(area, &terrain_heightfield);
+                        const auto offset = static_cast<std::uint32_t>(mesh.vertices.size());
+                        mesh.vertices.insert(mesh.vertices.end(), paving.vertices.begin(), paving.vertices.end());
+                        for (const auto index : paving.indices) mesh.indices.push_back(offset + index);
+                        mesh.structural_values.resize(mesh.vertices.size(), 0U);
+                    }
+                    renderer.set_regional_transport_static_mesh(std::move(mesh));
                     regional_transport_static_revision=regional_transport.revision();
                     regional_transport_static_terrain_hash=frame_terrain_content_hash;
+                    published_area_mesh_revision = area_revision;
                 }
                 const bool regional_content_changed=
                     regional_transport_visual_revision!=regional_transport.revision() ||

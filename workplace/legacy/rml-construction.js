@@ -26,7 +26,7 @@
   };
   const schedule=()=>{if(!scheduled)scheduled=requestAnimationFrame(publish);};
   window.MetroplexRetainedConstruction={escape(){if(!enabled || !open)return false;send({type:'retainedConstruction',action:'escape'});return true;}};
-  const allowed=new Set(['roads','transit','zones','direct','build','props','terrain','municipality','demolish']);
+  const allowed=new Set(['roads','transit','zones','direct','build','props','terrain','area','municipality','demolish']);
   window.chrome?.webview?.addEventListener('message',event=>{
     const value=event.data;
     if(value?.type!=='retainedConstruction')return;

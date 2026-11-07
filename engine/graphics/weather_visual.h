@@ -6,7 +6,7 @@
 
 namespace metroplex::graphics {
 
-enum class WeatherState : std::uint8_t { Clear, Rain };
+enum class WeatherState : std::uint8_t { Clear, Rain, Snow };
 
 struct WeatherVisualProfile {
     float wetness = 0.0F;
@@ -16,7 +16,8 @@ struct WeatherVisualProfile {
 };
 
 [[nodiscard]] inline const char* weather_state_name(WeatherState state) noexcept {
-    return state == WeatherState::Rain ? "rain" : "clear";
+    return state == WeatherState::Snow ? "snow" :
+        state == WeatherState::Rain ? "rain" : "clear";
 }
 
 [[nodiscard]] inline bool parse_weather_state(std::string_view name,
@@ -27,6 +28,10 @@ struct WeatherVisualProfile {
     }
     if (name == "rain" || name == "wet") {
         state = WeatherState::Rain;
+        return true;
+    }
+    if (name == "snow") {
+        state = WeatherState::Snow;
         return true;
     }
     return false;

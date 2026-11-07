@@ -1,4 +1,5 @@
 #include "engine/environment/weather_transition.h"
+#include "engine/environment/snow_cover.h"
 
 #include <cmath>
 #include <iostream>
@@ -90,6 +91,25 @@ int main() {
         require(extreme.advance(std::numeric_limits<double>::max(), -9.0), "negative target saturation rejected");
         require(extreme.rain_amount() == 0.0 && extreme.surface_wetness() == 0.0,
             "large dry interval did not settle safely");
+
+        using metroplex::environment::SnowCover;
+        SnowCover snowfall, split_snowfall;
+        require(snowfall.advance(24.0, true, false, 1.0), "snow interval rejected");
+        close(snowfall.amount(), 1.0 - std::exp(-1.0), 1e-14, "snow accumulation time wrong");
+        for (unsigned frame = 0; frame < 240U; ++frame)
+            require(split_snowfall.advance(.1, true, false, 1.0), "snow frame rejected");
+        close(split_snowfall.amount(), snowfall.amount(), 1e-12, "snow frame partition changed result");
+        SnowCover clear_melt, rain_melt, winter_melt;
+        require(clear_melt.reset(snowfall.amount()) && rain_melt.reset(snowfall.amount()) &&
+            winter_melt.reset(snowfall.amount()), "snow restore rejected");
+        require(clear_melt.advance(18.0, false, false, 0.0) &&
+            rain_melt.advance(18.0, false, true, 0.0) &&
+            winter_melt.advance(18.0, false, false, 1.0), "snow melt rejected");
+        require(rain_melt.amount() < clear_melt.amount() && clear_melt.amount() < winter_melt.amount(),
+            "rain or seasonal melt response wrong");
+        const double before = rain_melt.amount();
+        require(!rain_melt.advance(-1.0, true, false, 0.0) && !rain_melt.reset(nan) &&
+            rain_melt.amount() == before, "invalid snow input changed state");
 
         std::cout << "weather_transition_tests PASS: analytic onset/decay, rain aftermath, "
             << "pause/continuity, partition_error=" << maximum_partition_error

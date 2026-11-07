@@ -89,8 +89,7 @@ const auto refresh_rail_facility_placement = [&](bool rail_station_active, bool 
         if (rail_station_placement_preview.valid && !construction_anarchy &&
             std::any_of(protected_parts.begin(), protected_parts.end(), [&](const auto& part) {
                 return std::any_of(obstacles.begin(), obstacles.end(), [&](const auto& obstacle) {
-                    return building::parcel_footprints_overlap(part,
-                        {obstacle.x, obstacle.z, obstacle.width, obstacle.depth, obstacle.rotation});
+                    return app::site_overlaps_placement_obstacle(part, obstacle);
                 });
             })) {
             rail_station_placement_preview.valid = false;

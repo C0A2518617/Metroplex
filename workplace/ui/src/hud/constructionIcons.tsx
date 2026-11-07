@@ -99,7 +99,7 @@ const COAST_PROP_ICON: Record<string, string> = {
 };
 export const FEATURE_ICON: Record<string, string> = {
   roads: "Roads", zones: "Zoning", build: "Buildings", demolish: "Bulldozer", terrain: "Terrain",
-  municipality: "District", props: "TreesNature", transit: "Rail", direct: "Buildings",
+  area: "District", municipality: "District", props: "TreesNature", transit: "Rail", direct: "Buildings",
 };
 
 /** Tier 2: one picture per category. */
@@ -166,6 +166,9 @@ export function ItemGlyph({ feature, item }: { feature: string; item: CompactIte
   if (terrain && TERRAIN_ICON[terrain[1]]) return svg(TERRAIN_ICON[terrain[1]]);
   if (id === "municipality.paint") return svg('<path d="M14 4l6 6-8 8-6-6z"/><path d="M6 12c-2 2-3 5-3 8 3 0 6-1 8-3"/>');
   if (id === "municipality.erase") return svg('<path d="M4 15 13 6l6 6-9 9H6z"/><path d="M9 21h12"/>');
+  if (id === "area.Parking") return svg('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 18V6h4a3 3 0 0 1 0 6H9"/>');
+  if (id === "area.Waste") return svg('<path d="M5 7h14M8 7V5h8v2M7 7l1 13h8l1-13M10 10v7M14 10v7"/>');
+  if (id === "area.Remove") return svg('<path d="M4 15 13 6l6 6-9 9H6z"/><path d="M9 21h12"/>');
   if (item.accent) return <span className="mp-build-swatch" style={{ background: item.accent }} aria-hidden="true" />;
   return <>{atlas(FEATURE_ICON[feature] ?? "Buildings", 22)}<span className="mp-build-initial is-corner" aria-hidden="true">{item.label.slice(0, 1)}</span></>;
 }

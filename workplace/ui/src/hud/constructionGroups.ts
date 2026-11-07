@@ -16,7 +16,7 @@ export function constructionGroup(feature: string, category = "power"): Construc
   if (feature === "build") return category === "other" ? "supply" :
     (Object.keys(BUILD_GROUPS).find(group => BUILD_GROUPS[group].includes(category)) as ConstructionGroup) ?? "supply";
   return ({ roads: "roads", transit: "roads", zones: "zoning", direct: "zoning", props: "landValue",
-    terrain: "terrain", municipality: "area", demolish: "demolish" } as Record<string, ConstructionGroup>)[feature] ?? "roads";
+    terrain: "terrain", area: "area", municipality: "area", demolish: "demolish" } as Record<string, ConstructionGroup>)[feature] ?? "roads";
 }
 
 export function openConstructionFeature(feature: string, category?: string): void {

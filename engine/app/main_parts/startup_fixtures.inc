@@ -266,6 +266,8 @@
         bool vegetation_resident = false;
         std::uint64_t vegetation_terrain_revision = 0U, vegetation_road_revision = 0U,
             vegetation_facility_generation = 0U;
+        std::uint64_t scenery_area_revision = 0U, scenery_site_generation = 1U;
+        std::uint64_t published_area_mesh_revision = 0U;
         std::int32_t riparian_tile_x = std::numeric_limits<std::int32_t>::min();
         std::int32_t riparian_tile_z = std::numeric_limits<std::int32_t>::min();
         std::uint64_t riparian_terrain_revision = 0U, riparian_road_revision = 0U,

@@ -2,6 +2,7 @@
 #include "engine/graphics/near_grass.h"
 #include "engine/graphics/riparian_dressing.h"
 #include "engine/graphics/terrain_render.h"
+#include "engine/land_use/area.h"
 #include <array>
 #include <memory>
 #include <optional>
@@ -11,6 +12,7 @@ struct RiparianStreamJob {
     std::shared_ptr<const terrain::TerrainHeightfield> terrain;
     std::shared_ptr<const transport::RoadNetworkSource> roads;
     std::vector<building::ParcelFootprint> parcels;
+    std::vector<land_use::PlacedArea> areas;
     std::array<std::uint64_t,5> key{}; // world epoch, terrain, roads, buildings, facilities
     std::int32_t x{}, z{};
 };

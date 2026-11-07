@@ -444,7 +444,8 @@ public:
     void set_terrain_vegetation_tiles(std::span<const TerrainVegetationTile> tiles);
     void set_terrain_vegetation_scene(std::shared_ptr<const PreparedVegetationScene> scene);
     void set_terrain_vegetation_exclusions(std::span<const building::ParcelFootprint> footprints,
-        std::shared_ptr<const PreparedVegetationScene> safe_scene);
+        std::shared_ptr<const PreparedVegetationScene> safe_scene,
+        std::span<const land_use::PlacedArea> areas = {});
     [[nodiscard]] float road_actor_interpolation() const noexcept { return road_actor_instance_interpolation_; }
     [[nodiscard]] bool vegetation_tile_pickable(const PreparedVegetationTile* tile) const noexcept {
         const auto found=resident_vegetation_tiles_.find(tile);
@@ -748,6 +749,9 @@ public:
         weather_ = weather;
     }
     [[nodiscard]] WeatherState weather() const noexcept { return weather_; }
+    void set_snow_cover(float cover) noexcept {
+        snow_cover_ = std::isfinite(cover) ? std::clamp(cover, 0.0F, 1.0F) : 0.0F;
+    }
     void begin_resource_uploads() noexcept {
         frame_metrics_.last_upload_bytes = 0U;
         frame_metrics_.road_prewarm_metadata_pages = 0U;
@@ -1694,6 +1698,7 @@ private:
     bool information_region_valid_ = false;
     std::uint8_t preview_pass_mask_ = 0;
     WeatherState weather_ = WeatherState::Clear;
+    float snow_cover_ = 0.0F;
     float environment_year_phase_ = .25F;
     bool seasonal_light_ = true;
     SmartColorFilterMode smart_color_filter_mode_ = SmartColorFilterMode::Standard;

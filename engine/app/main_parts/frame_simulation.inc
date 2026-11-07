@@ -321,6 +321,12 @@
                 cursor_surface_elevation = terrain_pick.status == terrain::TerrainSampleStatus::Resident ?
                     static_cast<double>(terrain_pick.height) : static_cast<double>(
                         terrain_heightfield.sample_render_height(cursor.x, cursor.y));
+                if (area_tool.active && world_input_allowed) {
+                    const auto prior = area_tool.cursor;
+                    area_tool.cursor = area_snap_cursor({cursor.x, cursor.y});
+                    if (prior.x != area_tool.cursor.x || prior.z != area_tool.cursor.z)
+                        preview_upload_required = true;
+                }
                 road_tool.set_magnetic_target(std::nullopt);
                 road_pointer_active = game_active && player_ui.screen == ui::UiScreen::City &&
                     utility_mode == UtilityMode::Road && player_ui.tool == ui::PlayerTool::Road;
@@ -898,6 +904,7 @@
                     const auto prop_size=world::prop_footprint(candidate.kind);
                     const building::ParcelFootprint prop_site{candidate.x,candidate.z,
                         prop_size[0],prop_size[1],candidate.rotation};
+                    if (app::placed_area_overlaps_site(prop_site, placed_areas)) return false;
                     for(const auto& facility:regional_transport.state().facilities)
                         if(building::parcel_footprints_overlap(prop_site,
                             transport::regional_transport_footprint(facility))) return false;
@@ -1222,7 +1229,7 @@
                     const bool closes_construction = previous_screen == ui::UiScreen::City &&
                         (train_selection.current().has_value() || player_ui.context_panel_open || player_ui.tool != ui::PlayerTool::Select ||
                             zoning_view || utility_facility_mode || civic_placement_mode ||
-                            terrain_tool_mode != TerrainToolMode::None || regional_transport_tool>=0);
+                            terrain_tool_mode != TerrainToolMode::None || regional_transport_tool>=0 || area_tool.active);
                     player_ui.cancel(); clear_player_views();
                     if (closes_construction) { player_ui.screen = ui::UiScreen::City; }
                     else if (previous_screen == ui::UiScreen::NewGameSetup) { player_ui.screen = ui::UiScreen::MainMenu; player_ui.speed = ui::SimulationSpeed::Paused; }
@@ -1319,6 +1326,10 @@
                 if (window.consume_key(VK_OEM_COMMA)) terrain_brush_radius = std::max(0.5, terrain_brush_radius * 0.75);
                 if (window.consume_key(VK_OEM_PERIOD)) terrain_brush_radius = std::min(12.0, terrain_brush_radius * 1.25);
                 if (player_ui.screen != ui::UiScreen::City) { player_ui.tool = ui::PlayerTool::Select; }
+                else if (area_tool.active) {
+                    player_ui.tool = ui::PlayerTool::Select;
+                    player_ui.active_option = ui::UiControlId::CaptureOnly;
+                }
                 else if (regional_transport_tool >= 0) {
                     // Regional facilities and the bus-line builder own world
                     // clicks until explicitly cancelled or another tool is chosen.
@@ -1445,7 +1456,8 @@
                 if (game_active && window.key_down(VK_CONTROL) &&
                     window.consume_key('5')) {
                     weather_state = weather_state == graphics::WeatherState::Clear ?
-                        graphics::WeatherState::Rain : graphics::WeatherState::Clear;
+                        graphics::WeatherState::Rain : weather_state == graphics::WeatherState::Rain ?
+                        graphics::WeatherState::Snow : graphics::WeatherState::Clear;
                     renderer.set_weather(weather_state);
                     notification_feed.push(std::string{"Weather: "} +
                         graphics::weather_state_name(weather_state),
@@ -1559,7 +1571,10 @@
                     // the old unconditional PlayerUiState::cancel() changed
                     // the tool to Select and made the web panel appear stuck
                     // on the road defaults until the category was reopened.
-                    if (prop_mode && prop_row_start) {
+                    if (area_tool.active) {
+                        if (!area_tool.points.empty()) area_tool.points.pop_back();
+                        area_tool.status.clear(); preview_upload_required = true;
+                    } else if (prop_mode && prop_row_start) {
                         prop_row_start.reset();
                         preview_upload_required = true;
                     } else if (municipal_brush.active) {
@@ -2155,6 +2170,12 @@
                     preview_upload_required = true;
                     world_click = false;
                 }
+                if (world_click && area_tool.active) {
+                    if (terrain_pick.status == terrain::TerrainSampleStatus::Resident) area_click(area_tool.cursor);
+                    else area_tool.status = "Terrain";
+                    preview_upload_required = true; world_click = false;
+                    last_ui_build_time = std::chrono::steady_clock::time_point::min();
+                }
                 // A single depth-ordered target drives passive hover and clicks.
                 // Traffic/vegetation query published spatial buckets; train pose
                 // candidates are checked at most every 70 ms or on a click.
@@ -2224,7 +2245,7 @@
                 const bool selection_was_enabled=selection_overlay_enabled;
                 selection_overlay_enabled = game_active &&
                     !simulation_priority_mode && !train_cab_view && !photo_mode &&
-                    !player_ui.overview_active && !municipal_brush.active && regional_transport_tool<0 &&
+                    !player_ui.overview_active && !municipal_brush.active && !area_tool.active && regional_transport_tool<0 &&
                     player_ui.screen == ui::UiScreen::City && terrain_tool_mode == TerrainToolMode::None &&
                     (player_ui.tool == ui::PlayerTool::Inspect || player_ui.tool == ui::PlayerTool::Select);
                 bool world_hover_allowed=world_input_allowed;

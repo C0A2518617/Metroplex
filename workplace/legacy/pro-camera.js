@@ -20,7 +20,7 @@
         <label class="pro-row pro-time">${caption('時刻','Time')}<span><input id="photoHour" aria-label="Hour" type="number" min="0" max="23" step="1" value="8"> : <input id="photoMinute" aria-label="Minute" type="number" min="0" max="59" step="1" value="0"></span></label>
         <div class="pro-presets">${[[360,'朝','Morning'],[720,'昼','Noon'],[1080,'夕方','Evening'],[1320,'夜','Night']].map(([minutes,ja,en])=>`<button type="button" data-pro-time="${minutes}">${caption(ja,en)}</button>`).join('')}</div>
         <label class="pro-check"><input id="photoTimeRunning" type="checkbox">${caption('時刻を進める（ゲームの停止に従う）','Advance time (respects game pause)')}</label>
-        <label class="pro-row">${caption('天候','Weather')}<select id="proWeather"><option value="Clear" data-pro-ja="晴れ" data-pro-en="Clear">${text('晴れ','Clear')}</option><option value="Rain" data-pro-ja="雨" data-pro-en="Rain">${text('雨','Rain')}</option></select></label>
+        <label class="pro-row">${caption('天候','Weather')}<select id="proWeather"><option value="Clear" data-pro-ja="晴れ" data-pro-en="Clear">${text('晴れ','Clear')}</option><option value="Rain" data-pro-ja="雨" data-pro-en="Rain">${text('雨','Rain')}</option><option value="Snow" data-pro-ja="雪" data-pro-en="Snow">${text('雪','Snow')}</option></select></label>
         ${visual('cloudCoverage','雲の量','Cloud coverage',0,2,.05,1)}
         ${visual('cloudDepth','雲の立体感','Cloud depth',0,2,.05,1)}
         ${visual('atmosphereStrength','遠景の霞','Atmospheric haze',0,2,.05,1)}

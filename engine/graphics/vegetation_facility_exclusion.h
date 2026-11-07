@@ -2,6 +2,7 @@
 
 #include "engine/building/parcel_footprint.h"
 #include "engine/graphics/vegetation_render_data.h"
+#include "engine/land_use/area.h"
 
 #include <algorithm>
 #include <array>
@@ -17,6 +18,7 @@ inline constexpr double vegetation_facility_clearance = 16.0;
 
 struct VegetationFacilityExclusion {
     double x, z, half_width, half_depth, c, s, extent_x, extent_z;
+    std::vector<land_use::AreaPoint> boundary;
 
     [[nodiscard]] bool intersects(const RoadRenderBounds& bounds, double extra = 0.0) const noexcept {
         const double margin = (std::abs(c) + std::abs(s)) * extra;
@@ -24,6 +26,12 @@ struct VegetationFacilityExclusion {
             z + extent_z + margin >= bounds.minimum_y && z - extent_z - margin <= bounds.maximum_y;
     }
     [[nodiscard]] bool contains(double px, double pz, double extra = 0.0) const noexcept {
+        if (!boundary.empty()) {
+            if (std::abs(px - x) > extent_x + extra || std::abs(pz - z) > extent_z + extra) return false;
+            const land_use::AreaPoint point{px, pz};
+            return extra > 0.0 ? land_use::area_intersects_segment(boundary, point, point, extra) :
+                land_use::area_contains_point(boundary, point);
+        }
         const double dx = px - x, dz = pz - z;
         return std::abs(dx*c + dz*s) <= half_width + extra &&
             std::abs(-dx*s + dz*c) <= half_depth + extra;
@@ -31,9 +39,10 @@ struct VegetationFacilityExclusion {
 };
 
 [[nodiscard]] inline std::vector<VegetationFacilityExclusion> vegetation_facility_exclusions(
-    std::span<const building::ParcelFootprint> footprints) {
+    std::span<const building::ParcelFootprint> footprints,
+    std::span<const land_use::PlacedArea> areas = {}) {
     std::vector<VegetationFacilityExclusion> result;
-    result.reserve(footprints.size());
+    result.reserve(footprints.size() + areas.size());
     for (const auto& p : footprints) {
         if (!std::isfinite(p.center_x) || !std::isfinite(p.center_z) ||
             !std::isfinite(p.width) || !std::isfinite(p.depth) ||
@@ -42,7 +51,14 @@ struct VegetationFacilityExclusion {
         const double w = p.width*.5 + vegetation_facility_clearance;
         const double d = p.depth*.5 + vegetation_facility_clearance;
         result.push_back({p.center_x, p.center_z, w, d, c, s,
-            std::abs(c)*w + std::abs(s)*d, std::abs(s)*w + std::abs(c)*d});
+            std::abs(c)*w + std::abs(s)*d, std::abs(s)*w + std::abs(c)*d, {}});
+    }
+    for (const auto& area : areas) {
+        const auto bounds = land_use::area_bounds(area.boundary);
+        const double width = (bounds.max_x - bounds.min_x) * .5;
+        const double depth = (bounds.max_z - bounds.min_z) * .5;
+        result.push_back({bounds.min_x + width, bounds.min_z + depth,
+            width, depth, 1.0, 0.0, width, depth, area.boundary});
     }
     return result;
 }

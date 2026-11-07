@@ -117,7 +117,8 @@ export function CompactConstructionTray({
   const categoryName = categories?.find(entry => entry.id === category)?.label ?? title;
   const featureChoices = group === "roads" ? [{ id:"roads", label:t("道路", "Roads") }, { id:"transit", label:t("交通", "Transport") }] :
     group === "zoning" ? [{ id:"zones", label:t("ゾーニング", "Zoning") }, { id:"direct", label:t("直接建築", "Direct construction") }] :
-    group === "landValue" ? [{ id:"build", label:t("公園・教育", "Parks & education"), category:"parks" }, { id:"props", label:t("街の装飾", "Decoration") }] : [];
+    group === "landValue" ? [{ id:"build", label:t("公園・教育", "Parks & education"), category:"parks" }, { id:"props", label:t("街の装飾", "Decoration") }] :
+    group === "area" ? [{ id:"area", label:t("エリア", "Areas") }, { id:"municipality", label:t("自治体", "Municipalities") }] : [];
   const selected = items.find(item => item.id === selectedId) ?? (allowUnselected ? undefined : items[0]);
 
   return <>

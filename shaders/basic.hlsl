@@ -3123,6 +3123,12 @@ float4 shadeSurface(PixelInput input) {
                 photographicInterior && storefrontFamily==0U,lightPadding0*24.0f);
             emissionTint=1.0f.xxx;
         }
+        if (debugMode == 0U && !clearAssetGlass && !assetWindowGraphic &&
+            !analyticPane && !organicBark && emission < .01f && input.color.a >= .999f) {
+            const float cover = snowOnSurface(input.worldPosition, normal);
+            assetAlbedo = snowAlbedo(assetAlbedo, cover);
+            roughness = lerp(roughness, .83f, cover);
+        }
         float3 reflectedLight = saturate(assetAlbedo * lighting +
             specular * reflectivity * 1.10f * sunColor * daylight * shadow +
             moonSpecular * reflectivity * 0.36f * moonColor);
@@ -3578,6 +3584,11 @@ float4 shadeSurface(PixelInput input) {
             // The top of the head is polished; its vertical faces weather like the web.
             lit *= lerp(float3(.52f, .31f, .21f), float3(1.0f, 1.0f, 1.0f), railHeadTop);
         }
+        const bool snowVehicle = input.traffic == 31U ||
+            (input.traffic == 50U && (input.roadFlags & (1U << 8U)) != 0U);
+        if (debugMode == 0U && snowVehicle &&
+            !is_vehicle_clear_glazing(input.traffic, input.roadFlags))
+            lit = snowAlbedo(lit, snowOnSurface(input.worldPosition, normal) * .78f);
         const float3 stationSurfaceAlbedo=lit;
         const float shadow = directionalShadowFactor(input.worldPosition, normal);
         const float ndotl = saturate(dot(normal, normalize(sunDirection)));
@@ -4015,8 +4026,10 @@ float4 shadeSurface(PixelInput input) {
     if (!waterSurface && input.traffic != 254U &&
         (input.roadProfile != 0U || input.traffic == 40U || input.traffic == 41U ||
             overviewStructure || overviewTransport || pvLandscape)) {
-        const float3 roadAlbedo = lit;
         float3 normal = surfaceNormal(input);
+        if (debugMode == 0U && !(input.traffic >= 1U && input.traffic <= 5U))
+            lit = snowAlbedo(lit, snowOnSurface(input.worldPosition, normal) * .84f);
+        const float3 roadAlbedo = lit;
         if (materialTuning.w <= 1.0f && materialTuning.y > 0.0f &&
             input.roadProfile != 0U && input.traffic == 0U && normal.y > .7f) {
             const float3 mapped = roadNormalMap.Sample(roadTextureSampler,
@@ -4261,6 +4274,12 @@ float4 shadeSurface(PixelInput input) {
                 albedo=lerp(albedo,float3(.10f,.17f,.095f),terrainBlend);
             }
             albedo=lerp(albedo,albedo*float3(1.02f,.93f,.89f),.22f);
+        }
+        if (foliage && debugMode == 0U) {
+            // Crown and proxy use the same broad response across tree LODs.
+            const float cover = snowRegionalCover(input.worldPosition) *
+                (.36f + .64f * saturate(n.y));
+            albedo = snowAlbedo(albedo, cover * .88f);
         }
         // Distant, resident crowns lose their internal leaf layers to pixel
         // filtering. Retain a soft underside occlusion and reduce the ambient

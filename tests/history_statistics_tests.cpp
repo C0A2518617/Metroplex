@@ -33,7 +33,7 @@ static_assert(statistics::HistoryMetricV1Count==52U && statistics::HistoryMetric
     statistics::HistoryMetricV3Count==77U && statistics::HistoryMetricV4Count==82U &&
     statistics::HistoryMetricV5Count==85U && statistics::HistoryMetricV6Count==120U &&
     statistics::HistoryMetricV7Count==131U && statistics::HistoryMetricV8Count==136U);
-static_assert(persistence::SaveFormatVersion==29U);
+static_assert(persistence::SaveFormatVersion==30U);
 static_assert(persistence::MinimumCompatibleSaveFormatVersion==14U);
 static_assert(std::is_same_v<decltype(persistence::WorldSaveState::history),statistics::HistoryPersistentState>);
 
@@ -105,6 +105,9 @@ void core_store() {
 void save_wire() {
     auto state=std::make_unique<persistence::WorldSaveState>();
     state->solar_hour=12.5;
+    const auto clear_hash = persistence::authoritative_state_hash(*state);
+    state->weather = 2U; state->snow_cover = .625;
+    require(persistence::authoritative_state_hash(*state) == clear_hash, "weather changed authoritative state");
     for(unsigned i=0;i<2;++i) {
         statistics::HistorySnapshot sample;
         sample.tick=80U+i*8U;sample.year=1950U;sample.month=static_cast<std::uint8_t>(1U+i);
@@ -128,6 +131,8 @@ void save_wire() {
     auto restored=std::make_unique<persistence::WorldSaveState>();
     require(persistence::load_world(fixture.path,*restored,nullptr,&error),error.message.c_str());
     require(restored->solar_hour==12.5 && restored->history.samples.size()==2U,"chronology envelope roundtrip");
+    require(restored->has_weather && restored->weather == 2U && restored->snow_cover == .625,
+        "weather and snow cover did not survive save/load");
     for(unsigned i=0;i<2;++i) require(restored->history.samples[i].values==state->history.samples[i].values,"all current metric values roundtrip");
 
     // Rebuild historical chronology payloads in an otherwise current envelope;

@@ -1533,14 +1533,15 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     // already caps the highest peaks by late October. Gentle and north-facing
     // slopes hold snow; faces steeper than ~45 degrees shed it.
     if (debugMode == 0U) {
-        const float winterness = saturate(seasonalGround.x + seasonalGround.y * .45f);
+        const float winterness = saturate(snowTuning.z + seasonalGround.y * .45f);
         const float snowline = 1500.0f - 900.0f * winterness;
         const float snowSlope = degrees(acos(saturate(normal.y)));
         const float snowHold = 1.0f - smoothstep(38.0f, 56.0f, snowSlope);
         const float northFacing = dot(normal.xz, float2(0.0f, 1.0f));
         const float snowEdge = terrain_hash01(input.worldPosition.xz, seed ^ 0x534e4f57U, 160.0f);
-        const float snowAmount = smoothstep(snowline - 110.0f, snowline + 110.0f,
+        const float mountainSnow = smoothstep(snowline - 110.0f, snowline + 110.0f,
             altitude + (snowEdge - .5f) * 110.0f + northFacing * 90.0f) * snowHold;
+        const float snowAmount = max(mountainSnow, snowOnSurface(input.worldPosition, normal));
         color = lerp(color, float3(.86f, .88f, .92f), snowAmount);
         surface_roughness = lerp(surface_roughness, .55f, snowAmount);
     }

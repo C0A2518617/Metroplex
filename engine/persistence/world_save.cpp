@@ -2412,6 +2412,46 @@ bool validate_utility_facilities(const WorldSaveState& state,
     return true;
 }
 
+bool validate_areas(const WorldSaveState& state, SaveError* error_out) {
+    if (state.areas.size() > land_use::maximum_placed_areas) {
+        error(error_out, SaveErrorCode::InvalidRecord, "too many areas"); return false;
+    }
+    std::unordered_set<std::uint64_t> ids;
+    ids.reserve(state.areas.size());
+    for (const auto& area : state.areas) {
+        if (area.id == 0U || area.id == std::numeric_limits<std::uint64_t>::max() ||
+            !ids.insert(area.id).second ||
+            static_cast<std::uint8_t>(area.kind) > static_cast<std::uint8_t>(land_use::AreaKind::Waste) ||
+            !land_use::validate_area(area.boundary)) {
+            error(error_out, SaveErrorCode::InvalidRecord, "invalid area identity, kind, or boundary");
+            return false;
+        }
+    }
+    return true;
+}
+
+void write_areas(Writer& writer, const WorldSaveState& state) {
+    write_count(writer, state.areas);
+    for (const auto& area : state.areas) {
+        writer.u64(area.id); writer.u8(static_cast<std::uint8_t>(area.kind));
+        write_count(writer, area.boundary);
+        for (const auto point : area.boundary) { writer.f64(point.x); writer.f64(point.z); }
+    }
+}
+
+bool read_areas(Reader& reader, WorldSaveState& state) {
+    return read_vector(reader, state.areas, land_use::maximum_placed_areas,
+        [](Reader& r, land_use::PlacedArea& area) {
+            std::uint8_t kind = 0;
+            if (!r.u64(area.id) || !r.u8(kind) || kind > static_cast<std::uint8_t>(land_use::AreaKind::Waste)) return false;
+            area.kind = static_cast<land_use::AreaKind>(kind);
+            return read_vector(r, area.boundary, land_use::maximum_area_vertices,
+                [](Reader& point_reader, land_use::AreaPoint& point) {
+                    return point_reader.f64(point.x) && point_reader.f64(point.z);
+                });
+        });
+}
+
 using SectionBytes = std::pair<SaveSectionId, std::vector<std::uint8_t>>;
 
 std::uint32_t section_version(SaveSectionId id) noexcept {
@@ -2493,6 +2533,10 @@ std::vector<SectionBytes> build_sections(const WorldSaveState& state,
         for (const auto& cell : territory.cells) { w.i32(cell.x); w.i32(cell.z); w.u32(cell.municipality); }
     });
     add(SaveSectionId::RegionalTransport, [&state](Writer& w) { write_regional_transport(w,state.regional_transport); });
+    add(SaveSectionId::Areas, [&state](Writer& w) { write_areas(w, state); });
+    add(SaveSectionId::Weather, [&state](Writer& w) {
+        w.u8(state.weather); w.f64(state.snow_cover);
+    });
     // Rail remains the final payload for the focused v2/v3 migration fixtures,
     // which truncate only the tail introduced by newer Rail section versions.
     add(SaveSectionId::Rail, [&state](Writer& w) { write_rail(w, state); });
@@ -2535,6 +2579,7 @@ bool decode_sections(std::vector<std::uint8_t>& bytes, WorldSaveState& state, Sa
     bool demography_seen = false;
     bool city_systems_seen = false;
     bool regional_transport_seen = false;
+    bool areas_seen = false;
     bool props_seen = false;
     bool placed_assets_seen = false;
     bool road_distribution_seen = false;
@@ -2543,6 +2588,15 @@ bool decode_sections(std::vector<std::uint8_t>& bytes, WorldSaveState& state, Sa
         if (hash_bytes(payload) != entry.checksum) { error(error_out, SaveErrorCode::ChecksumMismatch, "section checksum mismatch"); return false; }
         Reader reader(payload, &budget); bool ok = true;
         switch (entry.id) {
+        case SaveSectionId::Weather:
+            state.has_weather = true;
+            ok = entry.version == 1U && reader.u8(state.weather) && state.weather <= 2U &&
+                reader.f64(state.snow_cover) && state.snow_cover >= 0.0 && state.snow_cover <= 1.0;
+            break;
+        case SaveSectionId::Areas:
+            areas_seen = true;
+            ok = entry.version == 1U && read_areas(reader, state);
+            break;
         case SaveSectionId::RegionalTransport:
             regional_transport_seen=true;
             ok=entry.version==1U&&read_regional_transport(reader,state.regional_transport);
@@ -2648,7 +2702,8 @@ bool decode_sections(std::vector<std::uint8_t>& bytes, WorldSaveState& state, Sa
         (version >= 20U && !utility_facilities_seen) || (version >= 21U && !props_seen) ||
         (version >= 22U && !placed_assets_seen) || (version >= 23U && !road_distribution_seen) ||
         (version >= 25U && !disasters_seen) || (version >= 26U && !demography_seen) ||
-        (version >= 28U && !city_systems_seen) || (version >= 29U && !regional_transport_seen)) {
+        (version >= 28U && !city_systems_seen) || (version >= 29U && !regional_transport_seen) ||
+        (version >= 30U && !areas_seen)) {
         error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false;
     }
     state.has_chronology = chronology_seen;
@@ -2685,7 +2740,7 @@ bool decode_sections(std::vector<std::uint8_t>& bytes, WorldSaveState& state, Sa
     if (!rail_validator.restore_persistent_state(state.rail, &rail_error)) { error(error_out, SaveErrorCode::InvalidReference, "invalid rail save state"); return false; }
     if (!rail_validator.validate_bundles(&rail_error)) { error(error_out, SaveErrorCode::InvalidReference, "invalid rail bundle save state"); return false; }
     if (!validate_rail_vehicle_payloads(state, rail_validator, error_out)) return false;
-    if (!validate_utility_facilities(state, error_out)) return false;
+    if (!validate_utility_facilities(state, error_out) || !validate_areas(state, error_out)) return false;
     if (state.has_city_systems && !validate_city_systems(state.city_systems, state.world.chunks.size())) {
         error(error_out, SaveErrorCode::InvalidRecord, "invalid city network systems"); return false;
     }
@@ -3167,13 +3222,20 @@ bool decode_sections(std::vector<std::uint8_t>& bytes, WorldSaveState& state, Sa
     return true;
 }
 
+std::uint64_t hash_authoritative_sections(std::span<const SectionBytes> sections) noexcept {
+    std::uint64_t hash = 1469598103934665603ULL;
+    for (const auto& section : sections) {
+        if (section.first == SaveSectionId::Weather) continue; // presentation only
+        hash ^= static_cast<std::uint32_t>(section.first); hash *= 1099511628211ULL;
+        hash ^= hash_bytes(section.second); hash *= 1099511628211ULL;
+    }
+    return hash;
+}
+
 } // namespace
 
 std::uint64_t authoritative_state_hash(const WorldSaveState& state) noexcept {
-    const auto sections = build_sections(state);
-    std::uint64_t hash = 1469598103934665603ULL;
-    for (const auto& section : sections) { hash ^= static_cast<std::uint32_t>(section.first); hash *= 1099511628211ULL; hash ^= hash_bytes(section.second); hash *= 1099511628211ULL; }
-    return hash;
+    return hash_authoritative_sections(build_sections(state));
 }
 
 std::vector<SaveSectionFingerprint> authoritative_section_fingerprints(
@@ -3182,6 +3244,7 @@ std::vector<SaveSectionFingerprint> authoritative_section_fingerprints(
     std::vector<SaveSectionFingerprint> result;
     result.reserve(sections.size());
     for (const auto& section : sections) {
+        if (section.first == SaveSectionId::Weather) continue; // presentation only
         result.push_back({section.first, section_version(section.first),
             section.second.size(), hash_bytes(section.second)});
     }
@@ -3189,6 +3252,10 @@ std::vector<SaveSectionFingerprint> authoritative_section_fingerprints(
 }
 
 bool write_world(std::ostream& output, const WorldSaveState& state, SaveReport* report, SaveError* error_out) {
+    if (state.weather > 2U || !std::isfinite(state.snow_cover) ||
+        state.snow_cover < 0.0 || state.snow_cover > 1.0) {
+        error(error_out, SaveErrorCode::InvalidRecord, "invalid presentation weather"); return false;
+    }
     if (!transport::valid_regional_transport_state(state.regional_transport)) {
         error(error_out, SaveErrorCode::InvalidRecord, "invalid regional transport"); return false;
     }
@@ -3215,7 +3282,7 @@ bool write_world(std::ostream& output, const WorldSaveState& state, SaveReport* 
     }
     const auto total_start = std::chrono::steady_clock::now();
     if (report != nullptr) *report = {};
-    if (!validate_utility_facilities(state, error_out)) return false;
+    if (!validate_utility_facilities(state, error_out) || !validate_areas(state, error_out)) return false;
     if (state.has_city_systems && !validate_city_systems(state.city_systems, state.world.chunks.size())) {
         error(error_out, SaveErrorCode::InvalidRecord, "invalid city network systems"); return false;
     }
@@ -3258,15 +3325,12 @@ bool write_world(std::ostream& output, const WorldSaveState& state, SaveReport* 
         report->disk_write_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - write_start).count();
         report->checksum = checksum;
         report->sections.clear();
-        std::uint64_t hash = 1469598103934665603ULL;
         for (const auto& section : sections) {
             report->sections.push_back({section.first, section_version(section.first), section.second.size()});
-            hash ^= static_cast<std::uint32_t>(section.first); hash *= 1099511628211ULL;
-            hash ^= hash_bytes(section.second); hash *= 1099511628211ULL;
         }
         // These are the exact immutable bytes already encoded for this save.
         // Re-encoding the entire city solely for its report wastes time/memory.
-        report->authoritative_hash_before = hash;
+        report->authoritative_hash_before = hash_authoritative_sections(sections);
     }
     return true;
 }

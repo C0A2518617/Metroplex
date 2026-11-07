@@ -438,6 +438,17 @@
             const auto previous_congestion_metrics = visual_transport.congestion_metrics();
             const double frame_delta = std::clamp(raw_frame_delta, 0.0, 0.10);
             last_frame_time = frame_time;
+            // This presentation clock intentionally runs while paused, so
+            // photo-mode weather can accumulate or melt without running the city.
+            if (game_active && !startup_loading_active) {
+                const float year_phase = forced_year_phase ? *forced_year_phase :
+                    (static_cast<float>(game_session.calendar().month - 1U) +
+                        static_cast<float>(game_session.month_progress())) / 12.0F;
+                const auto winter = graphics::seasonal_environment(year_phase).dormancy;
+                (void)snow_cover.advance(frame_delta, weather_state == graphics::WeatherState::Snow,
+                    weather_state == graphics::WeatherState::Rain, winter);
+            }
+            renderer.set_snow_cover(static_cast<float>(snow_cover.amount()));
             const auto report_background_failures = [&](jobs::JobSystem& pool) {
                 for (auto& failure : pool.take_failures()) {
                     const auto message = "Background task failed: " + failure.name +

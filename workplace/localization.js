@@ -47,6 +47,7 @@
     '時刻を進める':"Advance daylight",
     '晴れ':"Clear",
     '雨':"Rain",
+    '雪':"Snow",
     '時':"Hour",
     '軽量':"Low",
     '低いGPU負荷':"Lower GPU load",

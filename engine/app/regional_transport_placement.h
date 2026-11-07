@@ -21,6 +21,40 @@
 
 namespace metroplex::app {
 
+[[nodiscard]] inline bool site_overlaps_placement_obstacle(const building::ParcelFootprint& site,
+    const placement::PlacementObstacle& obstacle) noexcept {
+    if (!obstacle.boundary.empty()) return land_use::area_intersects_oriented_rect(
+        obstacle.boundary, {site.center_x, site.center_z}, site.width, site.depth, site.rotation);
+    return building::parcel_footprints_overlap(site,
+        {obstacle.x, obstacle.z, obstacle.width, obstacle.depth, obstacle.rotation});
+}
+
+[[nodiscard]] inline bool placed_area_overlaps_site(const building::ParcelFootprint& site,
+    std::span<const land_use::PlacedArea> areas) noexcept {
+    return std::any_of(areas.begin(), areas.end(), [&](const auto& area) {
+        return land_use::area_intersects_oriented_rect(area.boundary,
+            {site.center_x, site.center_z}, site.width, site.depth, site.rotation);
+    });
+}
+
+[[nodiscard]] inline bool placed_area_intersects_corridor(std::span<const land_use::PlacedArea> areas,
+    std::span<const std::array<double, 2U>> path, double half_width, double offset = 0.0) noexcept {
+    if (areas.empty()) return false;
+    for (std::size_t i = 1; i < path.size(); ++i) {
+        const auto& a = path[i - 1];
+        const auto& b = path[i];
+        const double dx = b[0] - a[0], dz = b[1] - a[1];
+        const double length = std::hypot(dx, dz);
+        if (length <= 1e-9) continue;
+        const double nx = -dz / length * offset, nz = dx / length * offset;
+        for (const auto& area : areas) {
+            if (land_use::area_intersects_segment(area.boundary,
+                    {a[0] + nx, a[1] + nz}, {b[0] + nx, b[1] + nz}, half_width)) return true;
+        }
+    }
+    return false;
+}
+
 inline void append_regional_placement_obstacles(
     std::span<const transport::RegionalTransportFacility> facilities,
     std::vector<placement::PlacementObstacle>& obstacles) {
@@ -34,8 +68,7 @@ inline void append_regional_placement_obstacles(
     const building::ParcelFootprint& site,
     std::span<const placement::PlacementObstacle> obstacles) noexcept {
     return std::any_of(obstacles.begin(),obstacles.end(),[&](const auto& obstacle) {
-        return building::parcel_footprints_overlap(site,
-            {obstacle.x,obstacle.z,obstacle.width,obstacle.depth,obstacle.rotation});
+        return site_overlaps_placement_obstacle(site, obstacle);
     });
 }
 

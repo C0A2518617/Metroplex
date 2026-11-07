@@ -74,6 +74,8 @@ const snapshotFields = shape({
     ...fields("active canUndo canRedo underground canInfrastructureUndo canInfrastructureRedo",boolean),
     ...fields("mode falloff",text),...fields("radius strength cut fill affected",number),
   }),
+  areaTool:shape({ ...fields("active snapEnabled snapped",boolean),
+    ...fields("mode status",text), ...fields("points count cost",number) }),
   zoning:shape({
     ...fields("autoPreset category paintMode",text),...fields("roadside active erasing",boolean),
     ...fields("density depth",number),

@@ -55,7 +55,7 @@ std::string item_image(const Item& item) {
     if(item.id=="web.roads")return "icon-ConstructionRoads";
     if(item.id=="web.zones")return "icon-ConstructionZones";
     if(item.id=="web.terrain")return "icon-ConstructionTerrain";
-    if(item.id=="web.municipality")return "icon-ConstructionArea";
+    if(item.id=="web.municipality" || item.id=="web.area")return "icon-ConstructionArea";
     return "art/"+item.icon+".png";
 }
 std::string picture(const Item& item) {
@@ -233,7 +233,8 @@ std::vector<Group> make_groups() {
     }
     groups[5].categories.resize(1);
     groups[5].categories[0].items.push_back(option("terrain.slope","勾配を作る","Terrain","{\"type\":\"terrainTool\",\"mode\":\"Slope\"}"));
-    groups[6].categories[0].items={option("municipality.paint","自治体を塗る","District","municipality:paint")};
+    groups[6].categories={{"エリア",{option("web.area","駐車場・ごみ置き場","District","web:area")}},
+        {"自治体",{option("municipality.paint","自治体を塗る","District","municipality:paint")}}};
     return groups;
 }
 class NativeSystem final : public Rml::SystemInterface {

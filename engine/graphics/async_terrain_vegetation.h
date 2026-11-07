@@ -20,13 +20,15 @@ struct TerrainVegetationView {
     bool hachiyo_hillside_handoff = false;
     // Physical facility sites; independent of authored-city ownership.
     std::vector<building::ParcelFootprint> excluded_footprints;
+    std::vector<land_use::PlacedArea> excluded_areas;
 };
 
 // Immediately filter affected resident tiles while the async worker rebuilds.
 // Unaffected tile payloads remain shared with the original scene.
 [[nodiscard]] std::shared_ptr<const PreparedVegetationScene> exclude_vegetation_footprints(
     const std::shared_ptr<const PreparedVegetationScene>& scene,
-    std::span<const building::ParcelFootprint> footprints);
+    std::span<const building::ParcelFootprint> footprints,
+    std::span<const land_use::PlacedArea> areas = {});
 
 struct TerrainVegetationResult {
     enum class Publication : std::uint8_t { Replace, NearDelta };
@@ -44,7 +46,8 @@ struct TerrainVegetationResult {
 // Worker epochs never mix different excluded footprints. A matching view is
 // already safe; a superseded publication must be checked before display.
 [[nodiscard]] std::shared_ptr<const PreparedVegetationScene> prepare_terrain_vegetation_publication(
-    const TerrainVegetationResult& result, std::span<const building::ParcelFootprint> footprints);
+    const TerrainVegetationResult& result, std::span<const building::ParcelFootprint> footprints,
+    std::span<const land_use::PlacedArea> areas = {});
 
 // Same canonical population, rings and quotas as the synchronous renderer.
 [[nodiscard]] TerrainVegetationResult build_terrain_vegetation_view(

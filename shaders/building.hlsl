@@ -393,6 +393,9 @@ float4 mainPS(PixelInput input) : SV_TARGET {
                 normal * max(.05f, mapped.z));
         }
     }
+    if (debugMode == 0U && (input.surface == SurfaceRoof ||
+        input.surface == SurfaceTileRoof || input.surface == SurfaceMetalRoof))
+        color.rgb = snowAlbedo(color.rgb, snowOnSurface(input.worldPosition, normal));
     color.rgb = applyCityLighting(color.rgb,input.surface,input.visualFlags,
         input.worldPosition,normal,roughness,materialLuma);
     // Opt-in branch routing diagnostic. The post pass exposes this scene-linear

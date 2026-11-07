@@ -531,6 +531,33 @@
                     continue;
                 }
 #include "engine/app/city_systems_commands.inc"
+                if (*type == "areaTool") {
+                    const auto action = message.string("action").value_or("");
+                    if (action == "select") {
+                        const auto mode = message.string("mode").value_or("Parking");
+                        clear_player_views();
+                        area_tool.active = true;
+                        area_tool.remove = mode == "Remove";
+                        area_tool.kind = mode == "Waste" ? land_use::AreaKind::Waste : land_use::AreaKind::Parking;
+                        player_ui.screen = ui::UiScreen::City;
+                        player_ui.tool = ui::PlayerTool::Select;
+                        player_ui.active_option = ui::UiControlId::CaptureOnly;
+                        player_ui.context_panel_open = false;
+                    } else if (action == "close") {
+                        area_tool.active = false; area_tool.points.clear(); area_tool.status.clear();
+                    } else if (area_tool.active) {
+                        if (action == "finish" && !area_tool.remove) (void)finish_area();
+                        else if (action == "undo") {
+                            if (!area_tool.points.empty()) area_tool.points.pop_back();
+                            area_tool.status.clear();
+                        } else if (action == "cancel") {
+                            area_tool.points.clear(); area_tool.status.clear();
+                        } else if (action == "snap") area_tool.snap_enabled = message.boolean("enabled").value_or(true);
+                    }
+                    preview_upload_required = true;
+                    last_ui_build_time = std::chrono::steady_clock::time_point::min();
+                    continue;
+                }
                 if (*type == "financeTax") {
                     const auto category_index = static_cast<std::size_t>(std::clamp(
                         message.number("category").value_or(0.0), 0.0, 3.0));

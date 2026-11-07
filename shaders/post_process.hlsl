@@ -86,6 +86,7 @@ cbuffer PostProcessConstants : register(b0) {
     float4 currentClipRow2;
     float4 currentClipRow3;
     float4 captureSample; // accumulation capture: cos, sin of the per-sample tap rotation
+    float4 snowTuning; // cover, snowfall, reserved
 };
 
 float2 captureRotate(float2 v) {
@@ -164,7 +165,9 @@ bool cinemaEnabled() { return false; }
 #else
 bool cinemaEnabled() { return atmosphericWeatherPacked >= 4.0f; }
 #endif
-float weatherWetness() { return fmod(floor(atmosphericWeatherPacked * .5f + .0001f),2.0f); }
+// Snow shares the overcast atmospheric response, but scene materials
+// use the separate rain bit and therefore do not acquire wet reflections.
+float weatherWetness() { return max(fmod(floor(atmosphericWeatherPacked * .5f + .0001f),2.0f), snowTuning.y * .7f); }
 uint postQualityTier() {
     return visualTuning1.y >= .90f ? 0U :
         visualTuning1.y >= .70f ? 1U :
@@ -1760,6 +1763,29 @@ float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
     const float gradeGrain = frac(sin(dot(floor(input.position.xy),float2(12.9898f,78.233f))+
         floor(cinematicCamera.z*24.0f))*43758.5453f)-.5f;
     color = saturate(color+gradeGrain*visualTuning2.z*.045f);
+    if (snowTuning.y > .001f) {
+        // Two sparse camera-space flake layers, depth-gated against visible
+        // geometry. No particle buffer, meshes or per-object draw calls.
+        const float sceneZ = linearViewDepth(sceneDepth.Load(int3(int2(input.uv / inverseFullResolution),0)));
+        const float heightFade = 1.0f - smoothstep(700.0f, 2200.0f, cameraWorldHeight);
+        float flakes = 0.0f;
+        [unroll] for (uint layer=0U; layer<2U; ++layer) {
+            const float scale = layer == 0U ? 52.0f : 83.0f;
+            const float fall = cinematicCamera.z * (layer == 0U ? 1.25f : 2.2f);
+            const float2 p = input.uv * float2(aspectRatio * scale, scale) +
+                float2(fall * .16f, -fall);
+            const float2 cell = floor(p);
+            const float h = frac(sin(dot(cell + float(layer) * 17.0f,
+                float2(127.1f, 311.7f))) * 43758.5453f);
+            const float h2 = frac(h * 71.37f);
+            const float2 offset = float2(.18f + .64f * h, .18f + .64f * h2);
+            const float radius = layer == 0U ? .070f : .055f;
+            const float flake = 1.0f - smoothstep(radius * .45f, radius, length(frac(p) - offset));
+            const float depthGate = saturate((sceneZ - (layer == 0U ? 7.0f : 22.0f)) / 5.0f);
+            flakes += flake * step(.48f, h2) * depthGate * (layer == 0U ? .72f : .45f);
+        }
+        color = lerp(color, float3(.78f,.84f,.91f), saturate(flakes * heightFade * snowTuning.y));
+    }
     // lighting above operate before display encoding; encode exactly once.
     return float4(linear_to_display(color.r), linear_to_display(color.g),
         linear_to_display(color.b), 1.0f);

@@ -138,9 +138,13 @@
         if (const auto value = launch_arguments.value(L"--weather="); !value.empty()) {
             if (value == L"rain" || value == L"wet")
                 weather_state = graphics::WeatherState::Rain;
+            else if (value == L"snow")
+                weather_state = graphics::WeatherState::Snow;
             else if (value != L"clear" && value != L"sunny")
-                throw std::runtime_error("weather must be clear or rain");
+                throw std::runtime_error("weather must be clear, rain or snow");
         }
+        const auto launch_weather_state = weather_state;
+        const bool weather_forced = !launch_arguments.value(L"--weather=").empty();
         const auto fixed_road_density = road_density_argument == L"empty" ? FixedRoadDensity::Empty :
             road_density_argument == L"small" ? FixedRoadDensity::Small : FixedRoadDensity::Dense;
         double benchmark_focus_x = fixed_renderer_focus_x;

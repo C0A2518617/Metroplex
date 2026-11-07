@@ -222,6 +222,7 @@ std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "focusUtility") return "type target id network";
     if (type == "focusBuilding") return "type id generation";
     if (type == "municipalityBrush") return "type active mode radius target";
+    if (type == "areaTool") return "type action mode enabled";
     if (type == "municipalityHistory") return "type action";
     if (type == "selectMunicipality") return "type municipality";
     if (type == "financeTax") return "type category rate";
@@ -376,6 +377,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         if (type == "uiLocale") return "language";
         if (type == "focusBuilding") return "id generation";
         if (type == "municipalityBrush") return "active";
+        if (type == "areaTool") return "action";
         if (type == "municipalityHistory") return "action";
         if (type == "selectMunicipality") return "municipality";
         if (type == "financeTax") return "category rate";
@@ -527,6 +529,10 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         (find_field(fields, "mode") == nullptr || string_is("mode", {"paint", "erase"})) &&
         (find_field(fields, "radius") == nullptr || number_is("radius", 8.0, 256.0)) &&
         (find_field(fields, "target") == nullptr || number_is("target", 0.0, 4294967295.0, true));
+    else if (type == "areaTool") valid =
+        (string_is("action", {"select"}) && string_is("mode", {"Parking", "Waste", "Remove"})) ||
+        string_is("action", {"finish", "undo", "cancel", "close"}) ||
+        (string_is("action", {"snap"}) && bool_is("enabled"));
     else if (type == "municipalityHistory") valid = string_is("action", {"undo"});
     else if (type == "selectMunicipality") valid = number_is("municipality", 1.0, 4294967295.0, true);
     else if (type == "financeTax") valid = number_is("category", 0.0, 3.0, true) && number_is("rate", 0.0, 0.20);
@@ -568,7 +574,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "photoSettings") valid = bool_is("autofocus") && number_is("depth",1.0,100000.0) &&
         number_is("range",1.0,2000.0) && number_is("blur",0.0,2.0) && number_is("grade",0.0,1.0);
     else if (type == "photoTime") valid = number_is("minutes",0.0,1439.0,true) && bool_is("running");
-    else if (type == "photoWeather") valid = string_is("weather", {"Clear", "Rain"});
+    else if (type == "photoWeather") valid = string_is("weather", {"Clear", "Rain", "Snow"});
     else if (type == "photoDetail") valid = bool_is("enabled");
     else if (type == "photoCamera") valid =
         (string_is("key", {"fov"}) && number_is("value",30.0,80.0)) ||

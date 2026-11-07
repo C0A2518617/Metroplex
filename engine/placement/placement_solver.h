@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/land_use/area.h"
 #include "engine/transport/road_network_source.h"
 
 #include <cstdint>
@@ -24,6 +25,8 @@ struct PlacementObstacle {
     double width = 1.0;
     double depth = 1.0;
     double rotation = 0.0;
+    // Empty for a rectangular obstacle. The caller owns polygon vertices.
+    std::span<const land_use::AreaPoint> boundary{};
 };
 
 struct PlacementRequest {

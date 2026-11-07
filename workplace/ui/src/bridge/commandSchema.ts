@@ -20,6 +20,7 @@ export const UI_COMMAND_FIELDS = {
   terrainHistory: { action:"string" }, infrastructureHistory: { action:"string" },
   undergroundView: { enabled:"boolean" },
   municipalityBrush: { active:"boolean", mode:"string?", radius:"number?", target:"number?" },
+  areaTool: { action:"string", mode:"string?", enabled:"boolean?" },
   municipalityHistory: { action:"string" },
   municipalLand: { action:"string", id:"number", generation:"number" },
   zoneAuto: { preset:"string", roadside:"boolean", activate:"boolean?" },

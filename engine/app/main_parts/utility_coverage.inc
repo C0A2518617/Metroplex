@@ -960,6 +960,7 @@
             city.world.parcel_buildings = parcel_buildings.capture_persistent_state();
             city.world.has_utility_facilities = true;
             city.world.placed_props = placed_props;
+            city.world.areas = placed_areas;
             city.world.placed_assets = asset_builder.placements;
             city.world.road_distribution = road_distribution;
             city.world.utility_facilities.next_node_id = next_utility_node_id;
@@ -1004,6 +1005,9 @@
             }
             city.world.has_chronology = true;
             city.world.solar_hour = solar_clock.hour;
+            city.world.has_weather = true;
+            city.world.weather = static_cast<std::uint8_t>(weather_state);
+            city.world.snow_cover = snow_cover.amount();
             city.world.history = city_history.capture_persistent_state();
             const auto capture_finished = std::chrono::steady_clock::now();
             city_capture_prepare_ms = std::chrono::duration<double,std::milli>(capture_prepared-capture_started).count();

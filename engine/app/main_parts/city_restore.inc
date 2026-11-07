@@ -29,6 +29,12 @@
             utility_facility_placements.clear();
             solid_waste = city.world.utility_facilities.solid_waste;
             placed_props = city.world.placed_props;
+            placed_areas = city.world.areas;
+            next_area_id = 1U;
+            for (const auto& area : placed_areas)
+                next_area_id = std::max(next_area_id, area.id + 1U);
+            ++area_revision;
+            area_tool = {};
             asset_builder.placements = city.world.placed_assets;
             road_distribution = city.world.road_distribution;
             asset_builder.placed_mesh = {};
@@ -56,6 +62,12 @@
                 solar_clock.hour = graphics::simulation_time_of_day(
                     city.world.simulation_tick).hour;
             }
+            (void)snow_cover.reset(city.world.has_weather ? city.world.snow_cover : 0.0);
+            weather_state = weather_forced ? launch_weather_state :
+                city.world.has_weather ? static_cast<graphics::WeatherState>(city.world.weather) :
+                graphics::WeatherState::Clear;
+            renderer.set_snow_cover(static_cast<float>(snow_cover.amount()));
+            renderer.set_weather(weather_state);
             if (!utility_world.restore_persistent_state(city.world.world, error) || !visual_economy.restore_persistent_state(city.world.economy, error) ||
                 !terrain_heightfield.restore_persistent_state(city.world.terrain, error) ||
                 !road_source.restore_persistent_state(city.world.roads, error)) return false;
@@ -668,6 +680,11 @@
                     site.footprint.rotation});
             }
             app::append_regional_placement_obstacles(regional_transport.state().facilities,obstacles);
+            for (const auto& area : placed_areas) {
+                placement::PlacementObstacle obstacle;
+                obstacle.boundary = area.boundary;
+                obstacles.push_back(obstacle);
+            }
             return obstacles;
         };
         std::vector<building::ParcelFootprint> station_pedestrian_obstacles;
@@ -872,7 +889,7 @@
             return preview;
         };
         const auto occupied_corridor_intersects = [&](std::span<const RailWorldPoint> path,
-            double half_width) {
+            double half_width, double area_offset = 0.0) {
             std::vector<std::array<double, 2U>> points;
             points.reserve(path.size());
             for (const auto point : path) points.push_back({point.x, point.y});
@@ -886,7 +903,8 @@
                             occupied, points, half_width);
                 })) return true;
             return app::regional_facility_intersects_corridor(
-                regional_transport.state().facilities,points,half_width);
+                regional_transport.state().facilities,points,half_width) ||
+                app::placed_area_intersects_corridor(placed_areas, points, half_width, area_offset);
         };
         const auto road_request_intersects_buildings = [&](const transport::RoadPlacementRequest& request,
             const corridor::RuntimeCorridorType* runtime) {
@@ -905,6 +923,7 @@
             // frontage quantization so such a legal edge contact is not
             // reported as a building penetration.
             constexpr double frontage_quantization_tolerance = 0.25;
+            const double area_offset = runtime ? (runtime->right_extent - runtime->left_extent) * 0.5 : 0.0;
             return occupied_corridor_intersects(path,
-                std::max(0.0, width * 0.5 - frontage_quantization_tolerance));
+                std::max(0.0, width * 0.5 - frontage_quantization_tolerance), area_offset);
         };

@@ -5273,8 +5273,9 @@ void Dx12Renderer::set_vegetation_exclusion_safe_scene(
 
 void Dx12Renderer::set_terrain_vegetation_exclusions(
     std::span<const building::ParcelFootprint> footprints,
-    std::shared_ptr<const PreparedVegetationScene> safe_scene) {
-    vegetation_exclusions_ = vegetation_facility_exclusions(footprints);
+    std::shared_ptr<const PreparedVegetationScene> safe_scene,
+    std::span<const land_use::PlacedArea> areas) {
+    vegetation_exclusions_ = vegetation_facility_exclusions(footprints, areas);
     ++vegetation_exclusion_revision_;
     vegetation_exclusion_safe_scene_.reset();
     vegetation_exclusion_safe_tiles_.clear();
@@ -9037,7 +9038,7 @@ void Dx12Renderer::render_frame() {
     auto light_camera = cascade_cameras[active_cascades-1];
     auto light_camera_constants = cascade_constants[active_cascades-1];
     auto shadow_span = light_camera.world_height;
-    std::array<float, 136U> light_constants{};
+    std::array<float, 140U> light_constants{};
     static_assert(sizeof(light_constants) <= 768U, "Scene light CBV capacity exceeded");
     std::copy_n(cascade_constants[0].begin(), 18U, light_constants.begin());
     for (std::size_t i=1; i<cascade_constants.size(); ++i) {
@@ -9155,6 +9156,9 @@ void Dx12Renderer::render_frame() {
     // captureSample.w: calendar year phase for rice paddies. Fields are scene
     // content, not a colour grade, so they follow the date in every preset.
     light_constants[135] = quantized_year_phase(environment_year_phase_);
+    light_constants[136] = snow_cover_;
+    light_constants[137] = weather_ == WeatherState::Snow ? 1.0F : 0.0F;
+    light_constants[138] = visual_season().dormancy;
     auto& light_buffer = light_constant_buffers_[frame_index_];
     if (!light_buffer) light_buffer = std::make_unique<Dx12Buffer>(device_.Get(),
         rhi::BufferDesc{768U, true}, std::span<const std::byte>{});
@@ -12034,7 +12038,7 @@ void Dx12Renderer::render_frame() {
         camera_.projection == previous_temporal_camera_.projection;
     const bool use_temporal_history = !(capture_path && deterministic_capture_) && visual_quality_ == 2U && inverse_valid &&
         temporal_history_valid_ && camera_history_compatible;
-    std::array<float, 1168U> post_constants{};
+    std::array<float, 1172U> post_constants{};
     constexpr std::size_t post_cbv_bytes=(sizeof(post_constants)+255U)&~std::size_t{255U};
     post_constants[1164] = capture_rotation_[0];
     post_constants[1165] = capture_rotation_[1];
@@ -12042,6 +12046,9 @@ void Dx12Renderer::render_frame() {
     post_constants[1166] = visual_tuning_.get(VisualTuningId::UpscaleMode) > .5F &&
         scene_extent_.width < extent_.width ? 1.0F : 0.0F;
     post_constants[1167] = visual_tuning_.get(VisualTuningId::UpscaleSharpness);
+    post_constants[1168] = snow_cover_;
+    post_constants[1169] = weather_ == WeatherState::Snow &&
+        information_view_strength_ < .001F && terrain_debug_mode_ == terrain::TerrainMaterialDebugMode::None ? 1.0F : 0.0F;
     post_constants[0] = 1.0F / static_cast<float>(scene_extent_.width);
     post_constants[1] = 1.0F / static_cast<float>(scene_extent_.height);
     post_constants[2] = 1.0F / static_cast<float>(ao_width);

@@ -1477,8 +1477,16 @@
                 &zoned_parcel_metrics, &zoned_parcel_road_cache);
             const auto regional_blocked = app::exclude_regional_facility_parcels(
                 next_formation,regional_transport.state().facilities);
+            std::size_t area_blocked = 0U;
+            if (!placed_areas.empty()) {
+                for (auto& chunk : next_formation) {
+                    area_blocked += std::erase_if(chunk.candidates, [&](const auto& candidate) {
+                        return app::placed_area_overlaps_site(candidate.footprint, placed_areas);
+                    });
+                }
+            }
             zoned_parcel_metrics.formed_parcels -= std::min<std::uint64_t>(
-                zoned_parcel_metrics.formed_parcels,static_cast<std::uint64_t>(regional_blocked));
+                zoned_parcel_metrics.formed_parcels,static_cast<std::uint64_t>(regional_blocked + area_blocked));
             const auto& municipality_owners = city_systems->regional.chunk_municipalities();
             const auto unpainted_owner = city_systems->regional.municipalities().empty() ? 0U :
                 city_systems->regional.municipalities().front().id;
@@ -1501,7 +1509,7 @@
                     rebuilt = parcel_buildings.rebuild_dirty(next_formation,
                         static_cast<std::uint32_t>(parcel_buildings.chunk_count()));
                 }
-            } else if (!regional_transport.state().facilities.empty()) {
+            } else if (!regional_transport.state().facilities.empty() || !placed_areas.empty()) {
                 // Older saves may contain vacant lots beneath facilities that
                 // were not protected when saved. Rebuild only affected chunks;
                 // occupied buildings and municipal land retain their identity.
@@ -1509,8 +1517,9 @@
                 for (const auto& parcel : parcel_buildings.parcels()) {
                     if (parcel.building.id != 0U || parcel_buildings.can_sell_municipal_land(
                             {parcel.id,parcel.generation}) ||
-                        !app::regional_facility_overlaps(parcel.footprint,
-                            regional_transport.state().facilities)) continue;
+                        (!app::regional_facility_overlaps(parcel.footprint,
+                             regional_transport.state().facilities) &&
+                         !app::placed_area_overlaps_site(parcel.footprint, placed_areas))) continue;
                     (void)parcel_buildings.mark_chunk_dirty(parcel.chunk_index);
                     dirty = true;
                 }

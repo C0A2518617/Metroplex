@@ -22,10 +22,15 @@ bool same_footprints(std::span<const building::ParcelFootprint> a,
             x.depth==y.depth && x.rotation==y.rotation;
     });
 }
+bool same_area_boundaries(std::span<const land_use::PlacedArea> left,
+    std::span<const land_use::PlacedArea> right) {
+    return std::equal(left.begin(), left.end(), right.begin(), right.end(),
+        [](const auto& a, const auto& b) { return a.boundary == b.boundary; });
+}
 void exclude_authored_landscape(std::vector<TerrainVegetationTile>& tiles,
     const terrain::TerrainHeightfield& terrain, const TerrainVegetationView& view) {
-    if (!view.excluded_bounds && view.excluded_footprints.empty()) return;
-    const auto sites=vegetation_facility_exclusions(view.excluded_footprints);
+    if (!view.excluded_bounds && view.excluded_footprints.empty() && view.excluded_areas.empty()) return;
+    const auto sites=vegetation_facility_exclusions(view.excluded_footprints, view.excluded_areas);
     const bool handoff = view.hachiyo_hillside_handoff &&
         terrain::terrain_generator_is_hachiyo(terrain.config().generator_version);
     for (auto& tile : tiles) {
@@ -53,6 +58,7 @@ void exclude_authored_landscape(std::vector<TerrainVegetationTile>& tiles,
 }
 bool same_exclusion(const TerrainVegetationView& a, const TerrainVegetationView& b) {
     if (!same_footprints(a.excluded_footprints,b.excluded_footprints) ||
+        !same_area_boundaries(a.excluded_areas,b.excluded_areas) ||
         a.hachiyo_hillside_handoff != b.hachiyo_hillside_handoff ||
         a.excluded_bounds.has_value() != b.excluded_bounds.has_value()) return false;
     if (!a.excluded_bounds) return true;
@@ -174,9 +180,10 @@ std::shared_ptr<const PreparedVegetationScene> prepare_vegetation_delta(
 
 std::shared_ptr<const PreparedVegetationScene> exclude_vegetation_footprints(
     const std::shared_ptr<const PreparedVegetationScene>& scene,
-    std::span<const building::ParcelFootprint> footprints) {
-    if(!scene || footprints.empty()) return scene;
-    const auto sites=vegetation_facility_exclusions(footprints);
+    std::span<const building::ParcelFootprint> footprints,
+    std::span<const land_use::PlacedArea> areas) {
+    if(!scene || (footprints.empty() && areas.empty())) return scene;
+    const auto sites=vegetation_facility_exclusions(footprints, areas);
     if(sites.empty()) return scene;
     std::set<std::array<std::int32_t,2U>> changed;
     // Most worker publications already exclude the current sites. Find a
@@ -239,9 +246,11 @@ std::shared_ptr<const PreparedVegetationScene> exclude_vegetation_footprints(
 }
 
 std::shared_ptr<const PreparedVegetationScene> prepare_terrain_vegetation_publication(
-    const TerrainVegetationResult& result, std::span<const building::ParcelFootprint> footprints) {
-    if(same_footprints(result.view.excluded_footprints,footprints)) return result.render_scene;
-    return exclude_vegetation_footprints(result.render_scene,footprints);
+    const TerrainVegetationResult& result, std::span<const building::ParcelFootprint> footprints,
+    std::span<const land_use::PlacedArea> areas) {
+    if(same_footprints(result.view.excluded_footprints,footprints) &&
+        same_area_boundaries(result.view.excluded_areas,areas)) return result.render_scene;
+    return exclude_vegetation_footprints(result.render_scene,footprints,areas);
 }
 
 TerrainVegetationResult build_terrain_vegetation_view(TerrainVegetationCanonicalCache& cache,

@@ -777,6 +777,7 @@
             return measured_result;
         };
         const auto clear_player_views = [&] {
+            area_tool.active = false; area_tool.points.clear(); area_tool.status.clear();
             regional_transport_tool=-1;pending_bus_stops.clear();regional_transport_selected=0;
             cancel_station_extension();
             player_ui.station_extension_available = false;
@@ -960,7 +961,7 @@
                 std::to_string(rail_track_count) + ":" + std::to_string(road_source.topology_version()) + ":" +
                 std::to_string(road_source.cost_capacity_version()) + ":" + std::to_string(rail_network.edges().size()) + ":" +
                 std::to_string(rail_network.services().size()) + ":" + std::to_string(parcel_buildings.buildings().size()) + ":" +
-                std::to_string(regional_transport.revision());
+                std::to_string(regional_transport.revision()) + ":" + std::to_string(area_revision);
             const auto now = std::chrono::steady_clock::now();
             const bool simulation_changed = utility_tick != upgrade_checked_tick &&
                 now - upgrade_checked_at >= std::chrono::milliseconds(500);
@@ -984,10 +985,17 @@
                         for (const auto& p : preview.request.points) path.push_back({p.x, p.y});
                         const auto* runtime = selected_corridor_runtime();
                         const auto width = runtime ? runtime->total_width : transport::road_corridor_type(profile).total_width;
+                        const auto offset = runtime ? (runtime->right_extent - runtime->left_extent) * 0.5 : 0.0;
+                        const auto half_width = std::max(0.0, width * 0.5 - 0.25);
+                        if (app::placed_area_intersects_corridor(placed_areas, path, half_width, offset)) {
+                            preview.valid = false;
+                            preview.reason = "Occupied";
+                        }
                         for (const auto& obstacle : placement_obstacles()) {
+                            if (!obstacle.boundary.empty()) continue;
                             if (building::parcel_footprint_intersects_polyline(
                                     {obstacle.x, obstacle.z, obstacle.width, obstacle.depth, obstacle.rotation}, path,
-                                    std::max(0.0, width * 0.5 - 0.25))) {
+                                    half_width)) {
                                 preview.valid = false; preview.reason = "Occupied"; break;
                             }
                         }

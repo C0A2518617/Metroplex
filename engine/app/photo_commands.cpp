@@ -21,8 +21,9 @@ PhotoCommandEffects dispatch_photo_command(const ui::ValidatedWebCommand& comman
         if (*command.boolean("running")) state.forced_hour.reset();
         else state.forced_hour = hour;
     } else if (*type == "photoWeather") {
-        state.weather = *command.string("weather") == "Rain" ?
-            graphics::WeatherState::Rain : graphics::WeatherState::Clear;
+        const auto weather = *command.string("weather");
+        state.weather = weather == "Snow" ? graphics::WeatherState::Snow :
+            weather == "Rain" ? graphics::WeatherState::Rain : graphics::WeatherState::Clear;
         return {.handled = true, .weather_changed = true};
     } else if (*type == "photoDetail") {
         state.camera.high_resolution = *command.boolean("enabled");

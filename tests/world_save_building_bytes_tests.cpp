@@ -41,19 +41,25 @@ int main(int argc,char** argv) {
         require(persistence::save_world(fixture.path,*state,nullptr,&error),error.message.c_str());
         const auto bytes=read(fixture.path);
         const auto fingerprints=persistence::authoritative_section_fingerprints(*state);
-        require(integer(bytes,20,4)==fingerprints.size(),"section count stable");
+        const auto section_count=integer(bytes,20,4);
+        require(section_count==fingerprints.size()+1U,"section count includes presentation weather");
         bool found=false;
-        for(std::size_t index=0;index<fingerprints.size();++index) {
+        std::size_t authoritative_index=0;
+        for(std::size_t index=0;index<section_count;++index) {
             const auto directory=40U+32U*index;
+            const auto id=integer(bytes,directory,4);
+            if(id==static_cast<std::uint32_t>(persistence::SaveSectionId::Weather)) continue;
+            const auto& fingerprint=fingerprints.at(authoritative_index++);
             const auto offset=static_cast<std::size_t>(integer(bytes,directory+8U,8));
             const auto length=integer(bytes,directory+16U,8);
-            require(integer(bytes,directory,4)==static_cast<std::uint32_t>(fingerprints[index].id),"section order stable");
-            require(length==fingerprints[index].bytes && integer(bytes,directory+24U,8)==fingerprints[index].hash,"saved sections equal independently encoded fingerprints");
-            if(fingerprints[index].id!=persistence::SaveSectionId::ParcelBuildings) continue;
+            require(id==static_cast<std::uint32_t>(fingerprint.id),"section order stable");
+            require(length==fingerprint.bytes && integer(bytes,directory+24U,8)==fingerprint.hash,"saved sections equal independently encoded fingerprints");
+            if(fingerprint.id!=persistence::SaveSectionId::ParcelBuildings) continue;
             found=true;
             require(bytes.at(offset)==1U && integer(bytes,offset+1U,8)==expected.size(),"building envelope unchanged");
             require(std::vector<std::uint8_t>(bytes.begin()+static_cast<std::ptrdiff_t>(offset+9U),bytes.begin()+static_cast<std::ptrdiff_t>(offset+length))==expected,"building payload is byte-identical");
         }
+        require(authoritative_index==fingerprints.size(),"all authoritative sections checked");
         require(found,"building section present");
         require(persistence::save_world(fixture.path,*state,nullptr,&error),"repeat save");
         require(read(fixture.path)==bytes,"repeat save deterministic");

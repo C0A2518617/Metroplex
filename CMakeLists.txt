@@ -162,6 +162,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/graphics/first4_baseline_civic.cpp
     engine/graphics/first4_pass1_civic.cpp
     engine/graphics/utility_facility_render.cpp
+    engine/graphics/area_render.cpp
     engine/graphics/residential_buildings.cpp
     engine/graphics/static_instances.cpp
     engine/graphics/terrain_render.cpp
@@ -227,6 +228,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/simulation/population_demography.cpp
     engine/land_use/residential_housing.cpp
     engine/land_use/generalized_land_use.cpp
+    engine/land_use/area.cpp
     engine/land_use/land_value.cpp
     engine/civic/civic_services.cpp
     engine/civic/civic_outcomes.cpp

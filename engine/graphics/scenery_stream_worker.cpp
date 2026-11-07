@@ -59,6 +59,9 @@ void RiparianStreamWorker::submit(RiparianStreamJob job) {
             const building::ParcelFootprint prop{x,z,radius*2,radius*2,0};
             return std::any_of(job.parcels.begin(),job.parcels.end(),[&](const auto& p) {
                 return building::parcel_footprints_overlap(p,prop);
+            }) || std::any_of(job.areas.begin(), job.areas.end(), [&](const auto& area) {
+                return land_use::area_intersects_oriented_rect(area.boundary,
+                    {x, z}, prop.width, prop.depth, 0.0);
             });
         };
         RiparianStreamResult result{job.key,job.x,job.z,

@@ -2016,7 +2016,8 @@
                         << ",\"photoGrade\":" << photo_grade
                         << ",\"photoMinutes\":" << graphics::wrap_hour(forced_time_of_day.value_or(solar_clock.hour)) * 60.0F
                         << ",\"photoTimeRunning\":" << (forced_time_of_day ? "false" : "true")
-                        << ",\"photoWeather\":\"" << (weather_state == graphics::WeatherState::Rain ? "Rain" : "Clear") << "\""
+                        << ",\"photoWeather\":\"" << (weather_state == graphics::WeatherState::Snow ? "Snow" :
+                            weather_state == graphics::WeatherState::Rain ? "Rain" : "Clear") << "\""
                         << ",\"proCamera\":{\"fov\":" << camera.vertical_fov * 57.29577951308232
                         << ",\"yaw\":" << normalized_degrees(camera.yaw)
                         << ",\"pitch\":" << normalized_degrees(camera.pitch)
@@ -2132,10 +2133,21 @@
                                     ui::NotificationSeverity::Warning ? "warning" : "info")
                             << "\"}";
                     }
+                    const auto area_base_cost = land_use::area_construction_cost(area_tool.kind, area_tool.points);
+                    const auto area_preview_cost = std::isfinite(area_base_cost) ?
+                        scaled_construction_cost(area_base_cost) : 0.0;
                     snapshot << "]}"
                         << ",\"roadElevation\":" << road_height_offset
                         << ",\"roadHeightMode\":\"" <<
                             (road_follow_terrain ? "FollowTerrain" : "KeepEndpoints") << "\""
+                        << ",\"areaTool\":{\"active\":" << (area_tool.active ? "true" : "false")
+                        << ",\"mode\":\"" << (area_tool.remove ? "Remove" : area_tool.kind == land_use::AreaKind::Waste ? "Waste" : "Parking") << "\""
+                        << ",\"points\":" << area_tool.points.size()
+                        << ",\"count\":" << placed_areas.size()
+                        << ",\"snapEnabled\":" << (area_tool.snap_enabled ? "true" : "false")
+                        << ",\"snapped\":" << (area_tool.snapped ? "true" : "false")
+                        << ",\"cost\":" << area_preview_cost
+                        << ",\"status\":\"" << json_escape(area_tool.status) << "\"}"
                         << ",\"zoning\":{\"active\":" << (zoning_mode ? "true" : "false")
                         << ",\"category\":\"" << (zoning_type == land_use::ZoningDesignationType::Commercial ? "commercial" :
                             zoning_type == land_use::ZoningDesignationType::Industrial ? "industrial" :

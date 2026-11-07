@@ -243,6 +243,8 @@
                             renderer.set_preview_mesh(graphics::build_placed_prop_mesh(target,
                                 static_cast<float>(terrain_heightfield.sample_render_height(target.x,target.z))+.13F, true, false));
                         } else renderer.set_preview_mesh({});
+                    } else if (area_tool.active) {
+                        renderer.set_preview_mesh(area_preview_mesh());
                     } else if (municipal_brush.active) {
                         std::optional<graphics::TerritoryBrushRing> ring;
                         if (municipal_brush.hover)

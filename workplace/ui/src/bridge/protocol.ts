@@ -321,6 +321,8 @@ export interface PlayerSnapshot {
   roadElevation?: number;
   roadHeightMode?: "KeepEndpoints" | "FollowTerrain";
   terrain?: TerrainState;
+  areaTool?: { active?:boolean; mode?:"Parking" | "Waste" | "Remove"; points?:number;
+    count?:number; snapEnabled?:boolean; snapped?:boolean; cost?:number; status?:string };
   regionalNetwork?: RegionalNetworkState;
   regionalTransport?: {
     tool: number; selected: number; status: string; journeys: number; arrivals: number;

@@ -203,7 +203,7 @@
       <label>時刻 <span><input id="weatherHour" aria-label="時" type="number" min="0" max="23" value="12"> : <input id="weatherMinute" aria-label="分" type="number" min="0" max="59" value="0"></span></label>
       <div class="weather-times"><button type="button" data-weather-time="360">朝</button><button type="button" data-weather-time="720">昼</button><button type="button" data-weather-time="1080">夕方</button><button type="button" data-weather-time="1320">夜</button></div>
       <label class="weather-running"><input id="weatherTimeRunning" type="checkbox" checked> 時刻を進める</label>
-      <label>天候 <select id="weatherKind"><option value="Clear">晴れ</option><option value="Rain">雨</option></select></label>
+      <label>天候 <select id="weatherKind"><option value="Clear">晴れ</option><option value="Rain">雨</option><option value="Snow">雪</option></select></label>
       <label>雲の量 <input data-weather-visual="cloudCoverage" type="range" min="0" max="2" step=".05" value="1"></label>
       <label>遠景の霞 <input data-weather-visual="atmosphereStrength" type="range" min="0" max="2" step=".05" value="1"></label>
       <p class="panel-intro">描画の品質は設定の「グラフィック」、撮影効果はカメラから変更できます。</p>
@@ -389,7 +389,7 @@
         <button class="icon-btn tool" data-tool="build" data-build-category="fire" data-construction-group="emergency" aria-label="緊急"><span class="icon" data-ui-icon="Fire" data-ui-icon-size="21"></span><span class="tip">緊急・消防・警察・医療</span></button>
         <button class="icon-btn tool" data-tool="build" data-build-category="parks" data-construction-group="landValue" aria-label="地価"><span class="icon" data-ui-icon="TreesNature" data-ui-icon-size="21"></span><span class="tip">地価・公園・教育</span></button>
         <button class="icon-btn tool" data-tool="terrain" data-construction-group="terrain" aria-label="地形"><span class="icon" data-ui-icon="Terrain" data-ui-icon-size="21"></span><span class="tip">地形</span></button>
-        <button class="icon-btn tool" data-tool="municipality" data-construction-group="area" aria-label="エリア"><span class="icon" data-ui-icon="District" data-ui-icon-size="21"></span><span class="tip">エリア・自治体</span></button>
+        <button class="icon-btn tool" data-tool="area" data-construction-group="area" aria-label="エリア"><span class="icon" data-ui-icon="District" data-ui-icon-size="21"></span><span class="tip">エリア・自治体</span></button>
         <button class="icon-btn tool" data-tool="demolish" data-construction-group="demolish" aria-label="ブルドーザー"><span class="icon" data-ui-icon="Bulldozer" data-ui-icon-size="21"></span><span class="tip">ブルドーザー・撤去</span></button>
       </nav>
       <div class="legacy-construction-targets" hidden><button class="icon-btn tool tool-roads" data-tool="roads"><span class="icon" data-ui-icon="Roads" data-ui-icon-size="21"></span><span class="tip">道路</span></button>

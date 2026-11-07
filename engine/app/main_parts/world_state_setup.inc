@@ -83,6 +83,19 @@
                 road_activity_crossing_stamp = road_source.committed_change_stamp();
         };
         audio_system.emit(audio::make_audio_event(audio::AudioEventType::MenuEnter, 0U));
+        std::vector<land_use::PlacedArea> placed_areas;
+        std::uint64_t next_area_id = 1U;
+        std::uint64_t area_revision = 0U;
+        struct AreaToolState {
+            bool active = false;
+            bool remove = false;
+            bool snapped = false;
+            bool snap_enabled = true;
+            land_use::AreaKind kind = land_use::AreaKind::Parking;
+            std::vector<land_use::AreaPoint> points;
+            land_use::AreaPoint cursor{};
+            std::string status;
+        } area_tool;
         ui::PlayerCommandQueue player_commands;
         transport::RegionalTransport regional_transport;
         transport::RegionalFacilityFootprints regional_facility_footprints;
@@ -134,6 +147,7 @@
         std::uint64_t news_session_revision = 1U;
         ui::HistoryStore city_history(2'400U, 1U);
         graphics::SolarClock solar_clock{};
+        environment::SnowCover snow_cover{};
         std::uint64_t last_advisor_tick = std::numeric_limits<std::uint64_t>::max();
         transport::RoadGeometryLengthCache advisor_road_lengths;
         std::uint64_t last_game_event_sequence = 0U;
