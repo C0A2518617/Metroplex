@@ -15,6 +15,10 @@ using VegetationLodWord = std::uint32_t;
 
 static const VegetationLodWord vegetation_resident_colour_marker = 0x56454743U;
 static const VegetationLodWord vegetation_resident_shadow_marker = 0x56454753U;
+// b2 clipEnabled bit 3 is free while resident foliage draws own this word.
+// It identifies the color camera's depth-only pass without changing its LOD
+// or cutout decisions (bits 1/2 and 8..15 still carry billboard transitions).
+static const VegetationLodWord vegetation_resident_prepass_bit = 1U << 3U;
 static const float vegetation_resident_maximum_distance_squared = 12128.0f * 12128.0f;
 
 static const VegetationLodWord vegetation_lake_scrub_marker=1U<<15U;

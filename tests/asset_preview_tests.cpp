@@ -2704,7 +2704,7 @@ int main(int argc,char** argv) {
     // Zero-contribution weather fields may be elided, but no positive blend
     // weight or derivative-dependent material sampling may be discarded.
     const auto weatherGate=terrainShader.find("[branch] if (rockReveal > 0.0f || soilReveal > 0.0f || dryTurf > 0.0f)");
-    const auto weatherField=terrainShader.find("const float weather18 = terrain_hash01");
+    const auto weatherField=terrainShader.find("const float2 weatherDomain =");
     const auto weatherLastBlend=terrainShader.find("color = lerp(color, drySoilColor, dryTurf)");
     CHECK(weatherGate!=std::string::npos && weatherGate<weatherField && weatherField<weatherLastBlend &&
         terrainShader.find("const float dryTurf =")<weatherGate);
@@ -3352,16 +3352,19 @@ int main(int argc,char** argv) {
         shader.find("vegetationLeafRepresentativeColor(vegetationLeafSliceForInput(input))*(")!=
             std::string::npos);
     const auto depthBegin=shader.find("void foliageDepthPS(PixelInput input)");
+    const auto foliageLightingBegin=shader.find("float3 shadeVegetationSurface(");
     const auto colorBegin=shader.find("float4 shadeSurface(PixelInput input)");
     const auto opaqueEntry=shader.find("float4 mainPS(PixelInput input) : SV_TARGET");
     const auto transparentEntry=shader.find("float4 transparentOverlayPS(PixelInput input) : SV_TARGET");
     constexpr std::string_view sharedLeafClip=
         "clip(leafSprayMask(input))";
-    CHECK(depthBegin!=std::string::npos && colorBegin!=std::string::npos && depthBegin<colorBegin &&
+    CHECK(depthBegin!=std::string::npos && colorBegin!=std::string::npos &&
+        depthBegin<foliageLightingBegin && foliageLightingBegin<colorBegin &&
         opaqueEntry!=std::string::npos && colorBegin<opaqueEntry &&
-        shader.substr(depthBegin,colorBegin-depthBegin).find(sharedLeafClip)!=std::string::npos &&
+        shader.substr(depthBegin,foliageLightingBegin-depthBegin).find(sharedLeafClip)!=std::string::npos &&
         shader.substr(colorBegin,opaqueEntry-colorBegin).find("clip(leafSprayMask(input,leafCardSample))")!=std::string::npos &&
-        shader.substr(colorBegin,opaqueEntry-colorBegin).find("albedo=leafCardSample.rgb*pineBalance")!=std::string::npos &&
+        shader.substr(colorBegin,opaqueEntry-colorBegin).find("shadeVegetationSurface(input,leafCardSample,")!=std::string::npos &&
+        shader.substr(foliageLightingBegin,colorBegin-foliageLightingBegin).find("albedo=leafCardSample.rgb*pineBalance")!=std::string::npos &&
         shader.find("float3(uv,vegetationLeafSliceForInput(input))")!=std::string::npos);
     CHECK(transparentEntry!=std::string::npos && opaqueEntry<transparentEntry &&
         shader.substr(opaqueEntry,shader.find('}',opaqueEntry)-opaqueEntry).find("shadeSurface(input)")!=std::string::npos &&

@@ -154,9 +154,9 @@
       if(key==='dynamicResolutionMinimum' && values.renderScale<value) tuning('renderScale',value);
     });controls.set(key,{input,output,format});
   }
-  slider('renderScale',text('内部解像度の上限','Maximum internal resolution'),.5,1,.05,
+  slider('renderScale',text('内部解像度の上限','Maximum internal resolution'),.65,1,.05,
     value=>`${Math.round(value*100)}%`,text('100%が画面と同じ解像度です。可変解像度を無効にしたときは、この倍率で固定します。','100% matches the display. This is the fixed scale when dynamic resolution is disabled.'));
-  slider('dynamicResolutionMinimum',text('内部解像度の下限','Minimum internal resolution'),.5,1,.05,
+  slider('dynamicResolutionMinimum',text('内部解像度の下限','Minimum internal resolution'),.65,1,.05,
     value=>`${Math.round(value*100)}%`,text('標準は75%です。GPUの負荷が高いときも、この倍率よりは下げません。上限と同じ値にすると固定解像度になります。','The default is 75%. Resolution never drops below this scale. Matching the maximum produces a fixed resolution.'));
   slider('dynamicResolutionTargetMs',text('手動のGPU描画時間の目標','Manual GPU frame time target'),8,33,.5,
     value=>`${value.toFixed(1)} ms`,text('FPS上限との連動をOFFにすると変更できます。小さいほど高いFPSを優先します。CPU処理やVSyncの待ち時間は解像度を下げる理由にしません。','Editable when automatic FPS matching is off. Smaller values favor higher frame rates. CPU work and VSync waits do not lower resolution.'));

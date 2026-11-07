@@ -846,13 +846,14 @@ void Dx12Renderer::create_post_process_resources() {
         device_->CreateShaderResourceView(resource, &description, descriptor);
         descriptor.ptr += post_process_srv_descriptor_size_;
     };
-    for (std::size_t current = 0U; current < 2U; ++current) {
+    for (std::size_t current = 0U; current < post_process_srv_heaps_.size(); ++current) {
+        const bool direct = current == std::size(temporal_targets_);
         auto srv = post_process_srv_heaps_[current]->GetCPUDescriptorHandleForHeapStart();
         write_srv(hdr_scene_target_.Get(), scene_color_format, srv);
         write_srv(depth_buffer_.Get(), DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS, srv);
         write_srv(ssao_target_.Get(), ssao_format, srv);
-        write_srv(temporal_targets_[1U - current].Get(), scene_color_format, srv);
-        write_srv(temporal_targets_[current].Get(), scene_color_format, srv);
+        write_srv(direct ? nullptr : temporal_targets_[1U - current].Get(), scene_color_format, srv);
+        write_srv(direct ? hdr_scene_target_.Get() : temporal_targets_[current].Get(), scene_color_format, srv);
         write_srv(bloom_half_target_.Get(), scene_color_format, srv);
         write_srv(bloom_quarter_target_.Get(), scene_color_format, srv);
         write_srv(photo_prepared_target_.Get(), scene_color_format, srv);
@@ -1343,6 +1344,7 @@ void Dx12Renderer::create_graphics_pipeline() {
     const auto foliage_transition_pixel_shader = read_binary_file(
         shader_directory / "foliage_transition_ps.cso");
     const auto pixel_shader = read_binary_file(shader_directory / "basic_ps.cso");
+    const auto overview_road_pixel_shader = read_binary_file(shader_directory / "overview_road_ps.cso");
     const auto authored_opaque_pixel_shader = read_binary_file(
         shader_directory / "authored_opaque_ps.cso");
     const auto aerial_authored_pixel_shader = read_binary_file(shader_directory / "aerial_authored_ps.cso");
@@ -1674,6 +1676,7 @@ void Dx12Renderer::create_graphics_pipeline() {
         IID_PPV_ARGS(&foliage_instance_shadow_pipeline_state_)),
         "CreateGraphicsPipelineState(instanced foliage shadow)");
     const auto billboard_shader=read_binary_file(shader_directory/"foliage_billboard_vs.cso");
+    const auto billboard_pixel_shader=read_binary_file(shader_directory/"foliage_billboard_ps.cso");
     std::vector<D3D12_INPUT_ELEMENT_DESC> billboard_elements(std::begin(foliage_instance_elements),
         std::end(foliage_instance_elements));
     billboard_elements.push_back({"INSTANCE_CROWN",0,DXGI_FORMAT_R32G32B32A32_FLOAT,3,0,
@@ -1683,6 +1686,7 @@ void Dx12Renderer::create_graphics_pipeline() {
     auto billboard_description=foliage_description;
     billboard_description.InputLayout={billboard_elements.data(),static_cast<UINT>(billboard_elements.size())};
     billboard_description.VS={billboard_shader.data(),billboard_shader.size()};
+    billboard_description.PS={billboard_pixel_shader.data(),billboard_pixel_shader.size()};
     throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&billboard_description,
         IID_PPV_ARGS(&foliage_billboard_pipeline_state_)),"CreateGraphicsPipelineState(foliage silhouette)");
     create_foliage_prepass_pair(billboard_description,1U);
@@ -1773,6 +1777,11 @@ void Dx12Renderer::create_graphics_pipeline() {
     throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),
         &pipeline_description, IID_PPV_ARGS(&road_pipeline_state_)),
         "CreateGraphicsPipelineState(road height contract)");
+    auto overview_road_description = pipeline_description;
+    overview_road_description.PS = {overview_road_pixel_shader.data(), overview_road_pixel_shader.size()};
+    throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),
+        &overview_road_description, IID_PPV_ARGS(&overview_road_pipeline_state_)),
+        "CreateGraphicsPipelineState(overview road)");
     pipeline_description.RasterizerState.DepthBias = D3D12_DEFAULT_DEPTH_BIAS;
     pipeline_description.RasterizerState.DepthBiasClamp = D3D12_DEFAULT_DEPTH_BIAS_CLAMP;
     pipeline_description.RasterizerState.SlopeScaledDepthBias = D3D12_DEFAULT_SLOPE_SCALED_DEPTH_BIAS;
@@ -5665,8 +5674,9 @@ void Dx12Renderer::draw_resident_vegetation(std::span<const VegetationDraw> draw
         if(depth_prepass)pipeline=foliage_prepass_pipeline_states_[billboard?1U:0U].Get();
         else if(!shadow && foliage_prepass_drawn_)pipeline=foliage_after_prepass_pipeline_states_[billboard?1U:0U].Get();
         if(current_pipeline!=pipeline) {command_list_->SetPipelineState(pipeline);current_pipeline=pipeline;}
-        const auto transition=!shadow && variant<forest_species.size() && draw.tiny_weight>0U ?
+        auto transition=!shadow && variant<forest_species.size() && draw.tiny_weight>0U ?
             ((billboard ? 4U : 2U) | (draw.tiny_weight<<8U)) : 0U;
+        if(depth_prepass) transition|=vegetation_resident_prepass_bit;
         command_list_->SetGraphicsRoot32BitConstant(3U,transition,4U);
         const auto& vertices=billboard?foliage_billboard_vertices_:lod==0U?foliage_prototype_vertex_buffers_[variant]:
             forest_lod_vertex_buffers_[lod-1U][variant];
@@ -8709,6 +8719,10 @@ void Dx12Renderer::render_frame() {
         facade_feature_pixels<=.71F;
     const bool aerial_building_materials=use_overview_materials && building_light_shader_override_!=0 &&
         facade_feature_pixels<=(building_light_shader ? 3.4F : 1.0F);
+    const bool overview_road_materials=use_overview_materials && !presentation_photo_ &&
+        photo_effects_[1]<=0.F &&
+        (building_budget.material_scale<=.5F || building_budget.tier>=2U) &&
+        facade_feature_pixels<=3.4F;
     const auto draw_authored_tiles = [&](const auto& constants, bool shadows, const auto& colour_constants,
         bool depth_prepass = false) {
         if (!authored_building_tiles_visible_) return;
@@ -11494,7 +11508,7 @@ void Dx12Renderer::render_frame() {
     command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP,
         timestamp_start + 40U);
     if (draw_local_roads && !road_pages_.empty()) {
-        command_list_->SetPipelineState(road_pipeline_state_.Get());
+        command_list_->SetPipelineState(overview_road_materials ? overview_road_pipeline_state_.Get() : road_pipeline_state_.Get());
         // Road surfaces must cover the same visible horizon as the ground.
         // The shorter optional-detail range otherwise leaves visible streets empty.
         const MeshVisibilityFrustum road_frustum(camera_constants);
@@ -11516,7 +11530,7 @@ void Dx12Renderer::render_frame() {
             frame_metrics_.triangles += page.index_count / 3U;
         }
     } else if (draw_local_roads && vertex_buffer_ && index_buffer_ && traffic_buffer_ && index_count_ > 0U) {
-        command_list_->SetPipelineState(road_pipeline_state_.Get());
+        command_list_->SetPipelineState(overview_road_materials ? overview_road_pipeline_state_.Get() : road_pipeline_state_.Get());
         const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
             vertex_buffer_->vertex_buffer_view(sizeof(RoadRenderVertex)), traffic_buffer_->vertex_buffer_view(sizeof(std::uint8_t))};
         const auto index_view = index_buffer_->index_buffer_view();
@@ -12066,9 +12080,16 @@ void Dx12Renderer::render_frame() {
     command_list_->RSSetScissorRects(1U, &ao_scissor);
     command_list_->SetGraphicsRootSignature(post_process_root_signature_.Get());
     const auto current_temporal_index = static_cast<std::size_t>(rendered_frame_serial & 1U);
+    // The standard overview has no temporal AA. Feed its scene directly to
+    // bloom and composite, and resolve inexpensive depth-guided AO there.
+    const bool direct_post = visual_quality_ < 2U && !cinematic_ && !presentation_photo_ &&
+        visual_tuning_.get(VisualTuningId::RenderPurpose)<3.F && gpu_budget.post_scale<.55F &&
+        photo_effects_[0]>=0.F && photo_effects_[1]<=0.F &&
+        terrain_debug_mode_==terrain::TerrainMaterialDebugMode::None &&
+        information_view_strength_<.001F;
 
     command_list_->SetGraphicsRootDescriptorTable(0U,
-        descriptor_table_start(post_process_srv_heaps_[current_temporal_index].Get()));
+        descriptor_table_start(post_process_srv_heaps_[direct_post ? std::size(temporal_targets_) : current_temporal_index].Get()));
     const double safe_fov = std::clamp(camera_.vertical_fov,
         0.5235987755982988, camera_.allow_horizon ? 1.3962634015954636 : 0.9599310885968813);
     const double safe_world_height = std::max(1.0, camera_.world_height);
@@ -12105,6 +12126,7 @@ void Dx12Renderer::render_frame() {
     post_constants[1168] = snow_cover_;
     post_constants[1169] = weather_ == WeatherState::Snow &&
         information_view_strength_ < .001F && terrain_debug_mode_ == terrain::TerrainMaterialDebugMode::None ? 1.0F : 0.0F;
+    post_constants[1170] = direct_post ? 1.0F : 0.0F;
     post_constants[0] = 1.0F / static_cast<float>(scene_extent_.width);
     post_constants[1] = 1.0F / static_cast<float>(scene_extent_.height);
     post_constants[2] = 1.0F / static_cast<float>(ao_width);
@@ -12491,24 +12513,26 @@ void Dx12Renderer::render_frame() {
     temporal_barriers[1].Transition.StateBefore = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
     temporal_barriers[1].Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
     temporal_barriers[1].Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-    command_list_->ResourceBarrier(static_cast<UINT>(std::size(temporal_barriers)),
-        temporal_barriers);
-    auto temporal_rtv = post_process_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
-    temporal_rtv.ptr += static_cast<SIZE_T>(2U + current_temporal_index) *
-        post_process_rtv_descriptor_size_;
-    command_list_->OMSetRenderTargets(1U, &temporal_rtv, FALSE, nullptr);
-    command_list_->RSSetViewports(1U, &viewport);
-    command_list_->RSSetScissorRects(1U, &scissor);
-    // Use the exact cinematicCamera.w written into this frame's post CBV;
-    // lens-enabled perspective (1) is eligible, orthographic (2/3) is not.
-    const bool perspective_temporal=perspective_temporal_allowed(experimental_perspective_temporal_,
-        temporal_perspective_pipeline_state_.Get()!=nullptr,post_constants[75]);
+    command_list_->ResourceBarrier(direct_post ? 1U : 2U, temporal_barriers);
     frame_metrics_.perspective_temporal_enabled=experimental_perspective_temporal_;
-    frame_metrics_.perspective_temporal_selected=perspective_temporal;
-    command_list_->SetPipelineState(perspective_temporal ? temporal_perspective_pipeline_state_.Get() : temporal_pipeline_state_.Get());
-    counted_draw(DrawPass::Post, 3U, 1U, 0U, 0U);
-    ++frame_metrics_.draw_calls;
-    ++frame_metrics_.triangles;
+    frame_metrics_.perspective_temporal_selected=false;
+    if (!direct_post) {
+        auto temporal_rtv = post_process_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
+        temporal_rtv.ptr += static_cast<SIZE_T>(2U + current_temporal_index) *
+            post_process_rtv_descriptor_size_;
+        command_list_->OMSetRenderTargets(1U, &temporal_rtv, FALSE, nullptr);
+        command_list_->RSSetViewports(1U, &viewport);
+        command_list_->RSSetScissorRects(1U, &scissor);
+        // Use the exact cinematicCamera.w written into this frame's post CBV;
+        // lens-enabled perspective (1) is eligible, orthographic (2/3) is not.
+        const bool perspective_temporal=perspective_temporal_allowed(experimental_perspective_temporal_,
+            temporal_perspective_pipeline_state_.Get()!=nullptr,post_constants[75]);
+        frame_metrics_.perspective_temporal_selected=perspective_temporal;
+        command_list_->SetPipelineState(perspective_temporal ? temporal_perspective_pipeline_state_.Get() : temporal_pipeline_state_.Get());
+        counted_draw(DrawPass::Post, 3U, 1U, 0U, 0U);
+        ++frame_metrics_.draw_calls;
+        ++frame_metrics_.triangles;
+    }
 
     command_list_->EndQuery(timestamp_query_heap_.Get(),D3D12_QUERY_TYPE_TIMESTAMP,timestamp_start+23U);
     // At zero strength the extract shader writes black and composition never
@@ -12526,8 +12550,10 @@ void Dx12Renderer::render_frame() {
     bloom_extract_barriers[1].Transition.StateBefore = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
     bloom_extract_barriers[1].Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
     bloom_extract_barriers[1].Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-    // The temporal transition is always needed: tone mapping reads that target.
-    command_list_->ResourceBarrier(bloom_enabled ? 2U : 1U, bloom_extract_barriers);
+    if (!direct_post)
+        command_list_->ResourceBarrier(bloom_enabled ? 2U : 1U, bloom_extract_barriers);
+    else if (bloom_enabled)
+        command_list_->ResourceBarrier(1U, &bloom_extract_barriers[1]);
     const D3D12_VIEWPORT bloom_half_viewport{0.0F, 0.0F,
         static_cast<float>(bloom_half_width), static_cast<float>(bloom_half_height), 0.0F, 1.0F};
     const D3D12_RECT bloom_half_scissor{0, 0, static_cast<LONG>(bloom_half_width),
@@ -13478,6 +13504,7 @@ void Dx12Renderer::shutdown() noexcept {
     authored_opaque_culled_pipeline_state_.Reset();
     authored_glass_pipeline_state_.Reset();
     road_pipeline_state_.Reset();
+    overview_road_pipeline_state_.Reset();
     road_shadow_pipeline_state_.Reset();
     shadow_depth_copy_pipeline_state_.Reset();
     road_shadow_culled_pipeline_state_.Reset();

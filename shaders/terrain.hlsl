@@ -336,18 +336,31 @@ float3 land_cover_soil(float cover) {
 // into its mip mean. Warp both axes before the smaller fields so a flat plain
 // has irregular wet hollows, straw-coloured swards and occasional bare turf,
 // rather than a second rectangular land-cover grid. Shared by both presets.
-float3 landscapeMeadowTint(float2 worldXZ, float2 warp, float dryness, float bankMoisture, uint seed) {
+float3 landscapeMeadowTint(float2 worldXZ, float2 warp, float dryness,
+    float bankMoisture, uint seed, float3 existingFields, float budgetMaterialBlend) {
+    // The entire mosaic is already filtered away at this footprint.
+    const float metricPixel = max(length(ddx(worldXZ)), length(ddy(worldXZ)));
+    const float macroBlend = 1.0f - smoothstep(4.0f, 24.0f, metricPixel);
+    [branch] if (macroBlend <= 0.0f) return 1.0f.xxx;
     // The caller's broad fields bend the domain. One read of the same fields at
     // the bent position replaces five value noises; a grid never shows through.
-    const float2 domain = worldXZ + (warp - .5f) * 120.0f;
+    // At a low material budget, reuse the existing coherent fields instead.
+    // Both paths remain world-anchored and the uniform blend also makes the
+    // virtual bake use the same tier as the native fallback.
+    float3 fields = existingFields;
+    [branch] if (budgetMaterialBlend < 1.0f) {
+        const float2 domain = worldXZ + (warp - .5f) * 120.0f;
 #if defined(METROPLEX_SMALL_NOISE_PREFIX)
-    float4 bentA,bentB;sampleTerrainNoisePrefix(domain,seed,bentA,bentB);
-    const float region = bentA.x, sward = bentA.w, turf = bentB.y;
+        float4 bentA,bentB;sampleTerrainNoisePrefix(domain,seed,bentA,bentB);
+        const float3 bentFields = float3(bentA.x, bentA.w, bentB.y);
 #else
-    const float region = terrain_hash01(domain, seed, 160.0f);
-    const float sward = terrain_hash01(domain + float2(31.0f, -47.0f), seed ^ 0x47454f31U, 36.0f);
-    const float turf = terrain_hash01(domain + float2(7.0f, 19.0f), seed ^ 0x47454f33U, 12.0f);
+        const float3 bentFields = float3(terrain_hash01(domain, seed, 160.0f),
+            terrain_hash01(domain + float2(31.0f, -47.0f), seed ^ 0x47454f31U, 36.0f),
+            terrain_hash01(domain + float2(7.0f, 19.0f), seed ^ 0x47454f33U, 12.0f));
 #endif
+        fields = lerp(bentFields, existingFields, budgetMaterialBlend);
+    }
+    const float region = fields.x, sward = fields.y, turf = fields.z;
     const float damp = smoothstep(.36f, .64f, region * .72f + sward * .28f + bankMoisture * .12f);
     const float straw = smoothstep(.44f, .65f, (1.0f - region) * .65f + sward * .35f + dryness * .10f);
     // Restrained hues: strong straw/damp contrast read as algae or blight
@@ -360,8 +373,6 @@ float3 landscapeMeadowTint(float2 worldXZ, float2 warp, float dryness, float ban
     // A shallow view compresses even broad meadow patches into thin horizon
     // stripes. Use the larger metric derivative to filter that anisotropic
     // footprint while retaining the full patch contrast on nearby ground.
-    const float metricPixel = max(length(ddx(worldXZ)), length(ddy(worldXZ)));
-    const float macroBlend = 1.0f - smoothstep(4.0f, 24.0f, metricPixel);
     // Lightness carries most of the mosaic (mown and long sward), so the
     // plain has broad structure without returning to yellow/green stains.
     return lerp(1.0f.xxx, tint * (.82f + sward * .34f), macroBlend);
@@ -571,6 +582,33 @@ ByteAddressBuffer virtualPages:register(t14);
 cbuffer VirtualMaterialConstants:register(b5) {float4 virtualTile;float4 virtualHeight;uint4 virtualAddress;};
 #endif
 
+// These are the terrain versions of the shared snow filters. At an overview
+// footprint the fine fields have exactly zero weight; avoid evaluating their
+// noise in that case while retaining the same continuous coverage and bump.
+float terrainSnowPatchCoverage(float cover, float3 worldPosition, float scale) {
+    if (cover <= .001f) return 0.0f;
+    const float2 uv = worldPosition.xz / scale;
+    const float footprint = max(length(ddx(uv)), length(ddy(uv)));
+    const float detailWeight = 1.0f - smoothstep(.28f, .92f, footprint);
+    float detail = .5f;
+    [branch] if (detailWeight > 0.0f) {
+        const float broad = cinemaNoise(uv + 113.0f);
+        const float fine = cinemaNoise(uv * 3.7f - 19.0f);
+        detail = lerp(.5f, broad * .73f + fine * .27f, detailWeight);
+    }
+    const float threshold = lerp(.19f, .68f, detail);
+    return smoothstep(threshold - .21f, threshold + .21f, cover) *
+        smoothstep(0.0f, .18f, cover);
+}
+
+float terrainSnowMicroRelief(float2 worldXZ, float scale) {
+    const float2 uv = worldXZ / scale;
+    const float footprint = max(length(ddx(uv)), length(ddy(uv)));
+    const float detailWeight = 1.0f - smoothstep(.22f, .70f, footprint);
+    [branch] if (detailWeight <= 0.0f) return 0.0f;
+    return (cinemaNoise(uv - 21.0f) - .5f) * detailWeight;
+}
+
 float4 mainPS(PixelInput input) : SV_TARGET {
 
 #if defined(METROPLEX_TERRAIN_MATERIAL_READ) || defined(METROPLEX_VIRTUAL_MATERIAL_READ)
@@ -648,6 +686,14 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float3 dpdy = ddy(input.worldPosition);
     const float lod = material_lod(cameraWorldHeight);
     const float3 diagnostic_normal = normal;
+    // The budget is uniform and included in the virtual material cache key.
+    // Do not use camera height or pixel footprint to select this tier: the
+    // screen-density cache may retain a bake across a zoom, and its texel
+    // footprint differs from the native draw. Diagnostic/cinematic views and
+    // high budgets retain the original fields. Near-field photos still use
+    // their existing distance and texture-footprint filters at every budget.
+    const float budgetMaterialBlend = debugMode == 0U && !cinemaEnabled() ?
+        1.0f - smoothstep(.75f, .90f, gpuWorkTuning.z) : 0.0f;
     // Both representations now carry geographic macro normals. Keep their
     // physical slope: fading normals toward +Y with zoom erased mountain
     // relief and simultaneously changed the rock/soil classification.
@@ -937,7 +983,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     grass *= lerp(1.0f.xxx, float3(1.10f, 1.06f, .90f), dryStretch * .50f * meadowWeight);
     grass *= 1.0f - tussock * .05f * meadowWeight;
     const float3 meadowTint = landscapeMeadowTint(input.worldPosition.xz,
-        float2(far_macro, macro_noise), regionalDryness, bankMoisture, seed);
+        float2(far_macro, macro_noise), regionalDryness, bankMoisture, seed,
+        float3(macro_noise, terrainPatch36, terrainPatch12), budgetMaterialBlend);
     grass *= meadowTint;
     const float screeMidWeight = soil_f * slopeWeather *
         (0.32f + hollow * .38f + (1.0f - geologyPatch) * .24f);
@@ -1336,17 +1383,27 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     [branch] if (rockReveal > 0.0f || soilReveal > 0.0f || dryTurf > 0.0f) {
         // Mid-distance mineral weathering is an anisotropic, height-aware value
         // field. Domain warp breaks any regular contour; bedding is a small cue.
-        const float2 weatherDomain = input.worldPosition.xz +
-            float2(input.worldPosition.y * .31f,
-                -input.worldPosition.y * .17f) +
-            (terrainPatch36 - .5f) * float2(16.0f, -11.0f) +
-            (terrainPatch78 - .5f) * float2(-13.0f, 9.0f);
-        const float weather18 = terrain_hash01(weatherDomain,
-            seed ^ 0x57544831U, 18.0f);
-        const float weather42 = terrain_hash01(weatherDomain +
-            float2(23.0f, -31.0f), seed ^ 0x57544832U, 42.0f);
-        const float weather7 = terrain_hash01(weatherDomain +
-            float2(-17.0f, 11.0f), seed ^ 0x57544833U, 7.0f);
+        // Reuse the already evaluated geological fields for the low-budget
+        // material. This retains continuous mineral variation
+        // without three additional four-corner procedural noise evaluations.
+        float3 weatherFields = float3(terrainPatch12, terrainPatch36, terrainPatch78);
+        [branch] if (budgetMaterialBlend < 1.0f) {
+            const float2 weatherDomain = input.worldPosition.xz +
+                float2(input.worldPosition.y * .31f,
+                    -input.worldPosition.y * .17f) +
+                (terrainPatch36 - .5f) * float2(16.0f, -11.0f) +
+                (terrainPatch78 - .5f) * float2(-13.0f, 9.0f);
+            const float3 fullWeather = float3(
+                terrain_hash01(weatherDomain, seed ^ 0x57544831U, 18.0f),
+                terrain_hash01(weatherDomain + float2(23.0f, -31.0f),
+                    seed ^ 0x57544832U, 42.0f),
+                terrain_hash01(weatherDomain + float2(-17.0f, 11.0f),
+                    seed ^ 0x57544833U, 7.0f));
+            weatherFields = lerp(fullWeather, weatherFields, budgetMaterialBlend);
+        }
+        const float weather18 = weatherFields.x;
+        const float weather42 = weatherFields.y;
+        const float weather7 = weatherFields.z;
         // Broad weathering values retain mineral variation without tracing a
         // constant-value line across exposed slopes. Such lines read as synthetic
         // contour swirls once the 7 m field approaches screen resolution.
@@ -1544,8 +1601,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             const float bank = coast ? smoothstep(.06f, 1.35f, altitude) :
                 (water_type != 0 ? smoothstep(-.12f, .9f, -input.waterDepth) : 1.0f);
             cover *= bank * (1.0f - exposed * .17f);
-            const float snow = snowPatchCoverage(cover, input.worldPosition, 8.0f);
-            const float relief = snowMicroRelief(input.worldPosition.xz, .65f);
+            const float snow = terrainSnowPatchCoverage(cover, input.worldPosition, 8.0f);
+            const float relief = terrainSnowMicroRelief(input.worldPosition.xz, .65f);
             color = snowAlbedo(color, snow) * (1.0f + relief * snow * .10f);
             const float3 position = float3(input.worldPosition.x - cameraOriginXZ.x,
                 input.worldPosition.y, input.worldPosition.z - cameraOriginXZ.y);

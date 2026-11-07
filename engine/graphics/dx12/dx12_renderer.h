@@ -1186,6 +1186,7 @@ private:
     bool foliage_prepass_drawn_ = false;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> foliage_billboard_shadow_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> overview_road_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> opaque_overlay_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> aerial_building_detail_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> opaque_overlay_shadow_pipeline_state_;
@@ -1296,7 +1297,8 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> photo_prepare_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> photo_bokeh_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> post_process_rtv_heap_;
-    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> post_process_srv_heaps_[2];
+    // Two temporal history slots and one direct scene input for overview post.
+    std::array<Microsoft::WRL::ComPtr<ID3D12DescriptorHeap>, 3> post_process_srv_heaps_;
     Microsoft::WRL::ComPtr<ID3D12Resource> hdr_scene_target_;
     Microsoft::WRL::ComPtr<ID3D12Resource> water_scene_copy_;
     Microsoft::WRL::ComPtr<ID3D12Resource> water_depth_copy_;

@@ -86,7 +86,7 @@ cbuffer PostProcessConstants : register(b0) {
     float4 currentClipRow2;
     float4 currentClipRow3;
     float4 captureSample; // accumulation capture: cos, sin of the per-sample tap rotation
-    float4 snowTuning; // cover, snowfall, reserved
+    float4 snowTuning; // cover, snowfall, direct overview post, reserved
 };
 
 float2 captureRotate(float2 v) {
@@ -607,8 +607,8 @@ float resolvedAmbientOcclusion(float2 uv,float depth) {
     return broad*(1-min(.50f,contact*aoStrength*(.22f*8.0f/float(tapCount))*microFade*surface.w));
 }
 
-float3 applyAmbientOcclusion(float2 uv,float depth,float3 color) {
-    const float ao=max(clamp(detailResponse.x,0,.75f),resolvedAmbientOcclusion(uv,depth));
+float3 applyAmbientVisibility(float3 color,float visibility) {
+    const float ao=max(clamp(detailResponse.x,0,.75f),visibility);
     // Bounded radiance proxy until diffuse and emissive have separate buffers.
     // Pale concrete and painted equipment used to reject almost all AO solely
     // because their lit radiance was high. Retain a bounded contact component
@@ -617,6 +617,19 @@ float3 applyAmbientOcclusion(float2 uv,float depth,float3 color) {
     const float aoWeight=.82f*(1-.72f*brightnessProtection);
     color*=lerp(1.0f,ao,aoWeight);
     return color;
+}
+
+float3 applyAmbientOcclusion(float2 uv,float depth,float3 color) {
+    return applyAmbientVisibility(color,resolvedAmbientOcclusion(uv,depth));
+}
+
+float3 applyOverviewOcclusion(float2 uv,float depth,float3 color) {
+    if(depth>=.999999f||aoStrength<=0) return color;
+    const float4 guide=ambientOcclusion.SampleLevel(linearClamp,uv,0);
+    const float z=linearViewDepth(depth);
+    // Refuse contact shadows from another depth layer at a silhouette.
+    const float support=1-smoothstep(.035f,.17f,abs(guide.y-z)/max(1.f,z*.025f));
+    return applyAmbientVisibility(color,lerp(1.f,guide.x,support));
 }
 
 float3 acesFilm(float3 color) {
@@ -1472,6 +1485,8 @@ float3 sceneAtmosphere(float3 color,float2 uv,float3 world,float3 viewRay,float 
 float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
     float3 color = fxaaScene(input.uv);
     const float sceneDepthValue = sceneDepth.SampleLevel(linearClamp, input.uv, 0.0f);
+    if(snowTuning.z>.5f)
+        color=applyOverviewOcclusion(input.uv,loadSceneDepth(input.uv),color);
     color=cinemaScreenLighting(input.uv,sceneDepthValue,color,localOcclusionEnabled);
     color=cinemaLens(input.uv,sceneDepthValue,color);
     if (sceneDepthValue >= 0.999999f) {

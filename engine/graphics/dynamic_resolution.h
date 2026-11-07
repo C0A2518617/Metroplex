@@ -15,10 +15,7 @@ public:
     static constexpr std::uint32_t over_frames = 30U;
     static constexpr std::uint32_t under_frames = 90U;
     static constexpr std::uint32_t settle_frames = 30U;
-    // A scene far over budget may drop below the configured minimum. A blurry but playable image beats a slide
-    // show: this only applies while the measured GPU time exceeds the target by overload_factor.
-    static constexpr float overload_floor = .35F;
-    static constexpr float overload_factor = 2.5F;
+    static constexpr float minimum_scale = .65F;
 
     [[nodiscard]] static float automatic_target_ms(unsigned fps) noexcept {
         return 1000.F / std::clamp(fps, 30U, 240U) * .92F;
@@ -27,16 +24,15 @@ public:
     // Returns true when scale() changed.
     bool observe(float gpu_ms, float target_ms, float minimum, float maximum,
         float fixed_gpu_ms = 0.F, float interval_ms = 1000.F / 60.F) noexcept {
-        maximum = std::clamp(maximum, .5F, 1.F);
-        minimum = std::clamp(minimum, .5F, maximum);
+        maximum = std::clamp(maximum, minimum_scale, 1.F);
+        minimum = std::clamp(minimum, minimum_scale, maximum);
         const float previous = scale_;
         if (!(target_ms > 0.F) || !std::isfinite(target_ms)) {
             reset();
             scale_ = maximum;
             return std::abs(scale_ - previous) >= 1.e-4F;
         }
-        // The scale may sit below `minimum` after an overload; it only rises again when the cost allows it.
-        scale_ = std::clamp(scale_, std::min(minimum, overload_floor), maximum);
+        scale_ = std::clamp(scale_, minimum, maximum);
         if (target_ms != target_ms_ || minimum != minimum_ || maximum != maximum_) {
             target_ms_ = target_ms; minimum_ = minimum; maximum_ = maximum;
             restart();
@@ -72,14 +68,13 @@ public:
             under_ms_ = 0.F;
             over_ms_ += elapsed;
             // Scene pixels cannot repair a budget consumed by shadows/UI.
-            const float floor_scale = ema_ms_ > target_ms * overload_factor ? std::min(minimum, overload_floor) : minimum;
             if (over_ms_ + .1F >= over_frames * (1000.F / 60.F) &&
-                scale_ > floor_scale + 1.e-4F && fixed_ms_ < target_ms * .95F) {
+                scale_ > minimum + 1.e-4F && fixed_ms_ < target_ms * .95F) {
                 const float estimate = scale_ * std::sqrt(std::max(.1F, target_ms * .97F - fixed_ms_) / variable);
                 const float stepped = std::floor(estimate / step + 1.0e-4F) * step;
                 const float maximum_drop = ema_ms_ > target_ms * 1.5F ? .10F : step;
-                scale_ = std::clamp(stepped, std::max(floor_scale, scale_ - maximum_drop),
-                    scale_ - std::min(step, scale_ - floor_scale));
+                scale_ = std::clamp(stepped, std::max(minimum, scale_ - maximum_drop),
+                    std::max(minimum, scale_ - step));
             }
         } else {
             over_ms_ = 0.F;
