@@ -2828,6 +2828,102 @@ private:
 };
 } // namespace
 
+std::uint64_t rail_road_visual_signature(const rail::RailNetwork& network,
+    const transport::RoadNetworkSource& roads, const RoadRenderBounds& bounds,
+    CorridorRenderLod lod) {
+    constexpr std::uint64_t seed = 1469598103934665603ULL;
+    // Far LOD returns before fence and crossing generation in build_rail_mesh.
+    if (lod == CorridorRenderLod::Far) return seed;
+
+    const RailNodeIndex nodes(network);
+    std::unordered_set<transport::RoadSegmentId> candidates;
+    for (const auto& edge : network.edges()) {
+        if (!edge.enabled || edge.station_internal || edge.elevation_mode != rail::RailElevationMode::Surface)
+            continue;
+        const auto* from = nodes.find(edge.from);
+        const auto* to = nodes.find(edge.to);
+        double first = 0.0, last = 1.0;
+        if (!from || !to || !clip_edge_to_bounds(*from, *to, &bounds, first, last)) continue;
+        const double x0 = std::lerp(from->x, to->x, first);
+        const double z0 = std::lerp(from->z, to->z, first);
+        const double x1 = std::lerp(from->x, to->x, last);
+        const double z1 = std::lerp(from->z, to->z, last);
+        const double length = std::hypot(x1 - x0, z1 - z0);
+        // Invalid geometry cannot be safely localized; retain global invalidation.
+        if (!std::isfinite(length)) return roads.committed_change_stamp();
+        if (length <= 0.001) continue;
+        // The fence query is centered up to 4.05 m off the line, with a 20 m
+        // road clearance and half a panel of slack. Panels normally span 4 m;
+        // their count is capped at 512 for exceptionally long segments.
+        // Crossing centers shift at most half the 5.8 m companion-track gap.
+        const double padding = 32.0 + std::max(0.0, length / 1024.0 - 2.0);
+        const auto chunks = static_cast<std::size_t>(
+            std::clamp(std::ceil(length / 128.0), 1.0, 4096.0));
+        for (std::size_t chunk = 0; chunk < chunks; ++chunk) {
+            const double a = static_cast<double>(chunk) / chunks;
+            const double b = static_cast<double>(chunk + 1U) / chunks;
+            const double ax = std::lerp(x0, x1, a), az = std::lerp(z0, z1, a);
+            const double bx = std::lerp(x0, x1, b), bz = std::lerp(z0, z1, b);
+            const transport::RoadWorldPosition minimum{std::min(ax, bx) - padding,
+                std::min(az, bz) - padding};
+            const transport::RoadWorldPosition maximum{std::max(ax, bx) + padding,
+                std::max(az, bz) + padding};
+            const auto overlaps = [&](double px, double pz, double qx, double qz) {
+                if (!std::isfinite(px) || !std::isfinite(pz) ||
+                    !std::isfinite(qx) || !std::isfinite(qz)) return true;
+                return std::max(px, qx) >= minimum.x && std::min(px, qx) <= maximum.x &&
+                    std::max(pz, qz) >= minimum.y && std::min(pz, qz) <= maximum.y;
+            };
+            for (const auto id : roads.segments_in_bounds(minimum, maximum)) {
+                if (candidates.contains(id)) continue;
+                const auto* road = roads.find_segment(id);
+                if (!road) continue;
+                bool nearby = false;
+                if (road->geometry.size() > 1U) {
+                    for (std::size_t i = 1U; i < road->geometry.size() && !nearby; ++i)
+                        nearby = overlaps(road->geometry[i - 1U].x, road->geometry[i - 1U].y,
+                            road->geometry[i].x, road->geometry[i].y);
+                } else {
+                    const auto* r0 = roads.find_node(road->from_node);
+                    const auto* r1 = roads.find_node(road->to_node);
+                    nearby = !r0 || !r1 || overlaps(r0->position.x, r0->position.y,
+                        r1->position.x, r1->position.y);
+                }
+                if (nearby) candidates.insert(id);
+            }
+        }
+    }
+
+    std::vector<transport::RoadSegmentId> ordered(candidates.begin(), candidates.end());
+    std::sort(ordered.begin(), ordered.end());
+    auto hash = seed;
+    const auto add = [&hash](std::uint64_t value) { hash = (hash ^ value) * 1099511628211ULL; };
+    const auto add_position = [&add](double x, double z) {
+        add(std::bit_cast<std::uint64_t>(x));
+        add(std::bit_cast<std::uint64_t>(z));
+    };
+    add(ordered.size());
+    for (const auto id : ordered) {
+        const auto* road = roads.find_segment(id);
+        if (!road) continue;
+        add(id);
+        add(static_cast<std::uint64_t>(road->grade));
+        add(static_cast<std::uint64_t>(road->profile));
+        if (road->geometry.size() > 1U) {
+            add(road->geometry.size());
+            for (const auto& point : road->geometry) add_position(point.x, point.y);
+        } else {
+            add(0U);
+            for (const auto node_id : {road->from_node, road->to_node}) {
+                const auto* node = roads.find_node(node_id);
+                add(node ? 1U : 0U);
+                if (node) add_position(node->position.x, node->position.y);
+            }
+        }
+    }
+    return hash;
+}
+
 RailTrainElevationResolver::RailTrainElevationResolver(const rail::RailNetwork& network,
     const terrain::TerrainHeightfield* terrain, const RoadRenderBounds* render_bounds) noexcept
     : network_(network), terrain_(terrain), render_bounds_(render_bounds) {}

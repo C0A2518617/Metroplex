@@ -59,9 +59,28 @@ RoadRenderBounds rail_mesh_coverage_bounds(RoadRenderBounds required,
     return result;
 }
 
+std::uint64_t RailRoadVisualCache::signature(const rail::RailNetwork& rail,
+    const transport::RoadNetworkSource& roads, std::uint64_t world_identity,
+    std::uint64_t rail_signature, RoadRenderBounds bounds, CorridorRenderLod lod) {
+    const auto road_stamp = roads.committed_change_stamp();
+    if (initialized_ && world_identity_ == world_identity && rail_signature_ == rail_signature &&
+        road_stamp_ == road_stamp && lod_ == lod &&
+        bounds_.minimum_x == bounds.minimum_x && bounds_.minimum_y == bounds.minimum_y &&
+        bounds_.maximum_x == bounds.maximum_x && bounds_.maximum_y == bounds.maximum_y)
+        return signature_;
+    signature_ = rail_road_visual_signature(rail, roads, bounds, lod);
+    initialized_ = true;
+    world_identity_ = world_identity;
+    rail_signature_ = rail_signature;
+    road_stamp_ = road_stamp;
+    bounds_ = bounds;
+    lod_ = lod;
+    return signature_;
+}
+
 bool RailMeshInput::operator==(const RailMeshInput& other) const noexcept {
     return world_identity == other.world_identity && rail_signature == other.rail_signature &&
-        road_stamp == other.road_stamp && terrain_hash == other.terrain_hash &&
+        road_signature == other.road_signature && terrain_hash == other.terrain_hash &&
         static_slice_revision == other.static_slice_revision &&
         visual_invalidation == other.visual_invalidation && lod == other.lod &&
         include_underground == other.include_underground &&

@@ -376,6 +376,70 @@ int main(){
             require(first->tiles[i]==unchanged->tiles[i],"unchanged geometry copied");
             require(first->individuals[i]==unchanged->individuals[i],"unchanged individual metadata copied or lost");
         }
+        {
+            // A road refresh can rebuild a whole chunk and give unchanged,
+            // vacant neighbours new parcel IDs. Property clipping observes
+            // their geometry and order, not those IDs.
+            auto with_vacant=initial;
+            auto vacant=with_vacant.parcels.front();
+            vacant.id=with_vacant.next_parcel_id++;
+            vacant.building={};vacant.development_state=building::ParcelDevelopmentState::Vacant;
+            vacant.footprint.center_z=-20.;
+            const auto chunk=vacant.chunk_index;
+            const auto end=with_vacant.parcel_begin_by_chunk[chunk]+with_vacant.parcel_count_by_chunk[chunk];
+            with_vacant.parcels.insert(with_vacant.parcels.begin()+end,vacant);
+            ++with_vacant.parcel_count_by_chunk[chunk];
+            for(std::size_t later=chunk+1U;later<with_vacant.parcel_begin_by_chunk.size();++later)
+                ++with_vacant.parcel_begin_by_chunk[later];
+            restore(with_vacant);
+            graphics::AsyncParcelDressing vacant_worker;
+            const auto submit_vacant=[&]{vacant_worker.request(system,catalog,terrain,ids,{},support,options,1);};
+            submit_vacant();const auto before=drain(vacant_worker);
+            require(before && before->tiles.size()==3,"vacant parcel fixture missing lot tiles");
+            std::vector<building::ParcelFormationInput> reformation(system.chunk_count());
+            reformation[chunk].use_explicit_candidates=true;
+            building::ParcelFormationInput::Candidate candidate;
+            candidate.footprint=vacant.footprint;candidate.road_id=vacant.road_id;
+            candidate.land_use=vacant.land_use;candidate.municipality=vacant.municipality;
+            candidate.road_access=vacant.road_access;candidate.terrain_suitability=vacant.terrain_suitability;
+            candidate.water_exclusion=vacant.water_exclusion;candidate.maximum_density=vacant.maximum_density;
+            reformation[chunk].candidates.push_back(candidate);
+            (void)system.mark_chunk_dirty(chunk);
+            require(system.rebuild_dirty(reformation,1)==1,"vacant chunk did not rebuild");
+            const auto recreated=std::find_if(system.parcels().begin(),system.parcels().end(),
+                [](const auto& item){return item.building.id==0U;});
+            require(recreated!=system.parcels().end() && recreated->id!=vacant.id &&
+                recreated->footprint.center_x==vacant.footprint.center_x &&
+                recreated->footprint.center_z==vacant.footprint.center_z,
+                "vacant fixture was not recreated at the same site");
+            submit_vacant();const auto renewed=drain(vacant_worker);
+            require(renewed && renewed->rebuilt_tiles==0 && renewed->tiles==before->tiles,
+                "new ID for an unchanged vacant neighbour rebuilt lots");
+            graphics::AsyncParcelDressing vacant_reference(1);
+            vacant_reference.request(system,catalog,terrain,ids,{},support,options,1);
+            const auto fresh=drain(vacant_reference);
+            require(fresh && geometry(*renewed)==geometry(*fresh),
+                "reused lots differ from fresh geometry after vacant parcel recreation");
+
+            reformation[chunk].candidates[0].footprint.center_z-=4.;
+            (void)system.mark_chunk_dirty(chunk);
+            require(system.rebuild_dirty(reformation,1)==1,"moved vacant chunk did not rebuild");
+            submit_vacant();const auto shifted=drain(vacant_worker);
+            require(shifted && shifted->rebuilt_tiles>0 && shifted->tiles[2]==before->tiles[2],
+                "moving a vacant neighbour missed local lots or rebuilt a distant lot");
+            graphics::AsyncParcelDressing shifted_reference(1);
+            shifted_reference.request(system,catalog,terrain,ids,{},support,options,1);
+            const auto shifted_fresh=drain(shifted_reference);
+            require(shifted_fresh && geometry(*shifted)==geometry(*shifted_fresh),
+                "moved vacant neighbour differs from a fresh build");
+            reformation[chunk].candidates.clear();
+            (void)system.mark_chunk_dirty(chunk);
+            require(system.rebuild_dirty(reformation,1)==1,"vacant neighbour removal failed");
+            submit_vacant();const auto removed=drain(vacant_worker);
+            require(removed && removed->rebuilt_tiles>0 && geometry(*removed)==expected,
+                "vacant neighbour removal left stale clipping");
+            restore(initial);
+        }
         auto constructing=initial;constructing.buildings[0].lifecycle=building::BuildingLifecycleState::UnderConstruction;
         constructing.buildings[0].construction_duration=160;constructing.parcels[0].development_state=building::ParcelDevelopmentState::UnderConstruction;
         restore(constructing);submit();auto started=drain(worker);
@@ -405,10 +469,77 @@ int main(){
         plan.prepare(system.parcels());require(alternatives&&!alternatives->tiles[0]->mesh.indices.empty()&&geometry(*alternatives)==reference(system,catalog,terrain,plan,fallback_authored,fallback,options),"fallback actual dimensions lost");
         worker.request(system,catalog,terrain,fallback_authored,{},support,options,1);
         auto absent=drain(worker);require(absent&&absent->tiles[0]->mesh.indices.empty(),"missing body left floating private lot");
-        // A public footprint update can occur with unchanged model records.
-        restore(initial);auto updated=std::make_shared<graphics::ParcelDressingGroundSupport>(*support);
-        updated->reserved_surfaces.push_back(graphics::parcel_ground::corners({153,15,8,5,0}));support=updated;
-        submit();auto civic=drain(worker);require(civic&&civic->rebuilt_tiles==3,"ground support edit did not invalidate lot context");
+        // Roads and public footprints can change independently of parcel
+        // records. Both adjacent ownership tiles must see a boundary-crossing
+        // edit, while a distant tile remains the same immutable object.
+        restore(initial);support=saved_support;submit();const auto support_base=drain(worker);
+        require(support_base && geometry(*support_base)==expected,"support fixture did not restore");
+        auto road=std::make_shared<graphics::ParcelDressingGroundSupport>(*support);
+        road->corridors.push_back({{100,8},{160,8},2});support=road;
+        submit();const auto road_added=drain(worker);
+        require(road_added && road_added->rebuilt_tiles==2 && road_added->tiles[2]==support_base->tiles[2],
+            "boundary-crossing road did not invalidate only nearby lots");
+        graphics::AsyncParcelDressing road_reference(1);
+        road_reference.request(system,catalog,terrain,ids,{},support,options,1);
+        const auto road_fresh=drain(road_reference);
+        require(road_fresh && geometry(*road_added)==geometry(*road_fresh) && geometry(*road_added)!=expected,
+            "road clipping differs from a fresh build or did not affect the fixture");
+        support=saved_support;submit();const auto road_removed=drain(worker);
+        require(road_removed && road_removed->rebuilt_tiles==2 && road_removed->tiles[2]==support_base->tiles[2] &&
+            geometry(*road_removed)==expected,"road removal left stale clipping");
+        support=road;submit();const auto road_redone=drain(worker);
+        require(road_redone && road_redone->rebuilt_tiles==2 && geometry(*road_redone)==geometry(*road_fresh),
+            "road redo did not restore clipping");
+        auto distant_support=std::make_shared<graphics::ParcelDressingGroundSupport>(*road);
+        distant_support->corridors.insert(distant_support->corridors.begin(),
+            graphics::parcel_ground::Corridor{{2000,2000},{2080,2000},3});
+        support=distant_support;submit();const auto distant_road=drain(worker);
+        require(distant_road && distant_road->rebuilt_tiles==0 && geometry(*distant_road)==geometry(*road_fresh),
+            "distant road or shifted candidate indices rebuilt lots");
+        support=saved_support;submit();require(bool(drain(worker)),"road fixture restore failed");
+        auto updated=std::make_shared<graphics::ParcelDressingGroundSupport>(*support);
+        updated->reserved_surfaces.push_back(graphics::parcel_ground::corners({130,9,60,3,0}));support=updated;
+        submit();const auto civic=drain(worker);
+        require(civic && civic->rebuilt_tiles==2 && civic->tiles[2]==support_base->tiles[2],
+            "public footprint edit did not stay local");
+        graphics::AsyncParcelDressing civic_reference(1);
+        civic_reference.request(system,catalog,terrain,ids,{},support,options,1);
+        const auto civic_fresh=drain(civic_reference);
+        require(civic_fresh && geometry(*civic)==geometry(*civic_fresh) && geometry(*civic)!=expected,
+            "public footprint clipping differs from a fresh build");
+        support=saved_support;submit();const auto civic_removed=drain(worker);
+        require(civic_removed && civic_removed->rebuilt_tiles==2 && geometry(*civic_removed)==expected,
+            "public footprint removal left stale clipping");
+
+        // Terrain invalidation follows every sampled page, including either
+        // side of the z=0 page boundary, rather than the city's global hash.
+        terrain::TerrainHeightfield edited_terrain(tc);
+        graphics::AsyncParcelDressing terrain_worker;
+        const auto submit_terrain=[&]{terrain_worker.request(system,catalog,edited_terrain,ids,{},support,options,1);};
+        submit_terrain();const auto terrain_base=drain(terrain_worker);
+        auto& remote_page=edited_terrain.ensure_resident({100,100});
+        std::fill(remote_page.heights.begin(),remote_page.heights.end(),1.F);
+        remote_page.edited=true;++remote_page.version;edited_terrain.notify_render_content_changed();
+        submit_terrain();const auto terrain_remote=drain(terrain_worker);
+        require(terrain_remote && terrain_remote->rebuilt_tiles==0 && geometry(*terrain_remote)==expected,
+            "remote terrain edit rebuilt unchanged lot tiles");
+        auto& local_page=edited_terrain.ensure_resident({3,-1});
+        std::fill(local_page.heights.begin(),local_page.heights.end(),.3F);
+        local_page.edited=true;++local_page.version;edited_terrain.notify_render_content_changed();
+        submit_terrain();const auto terrain_changed=drain(terrain_worker);
+        require(terrain_base && terrain_changed && terrain_changed->rebuilt_tiles>0 &&
+            terrain_changed->rebuilt_tiles<3 && terrain_changed->tiles[2]==terrain_base->tiles[2],
+            "local terrain edit missed a lot or rebuilt a distant tile");
+        graphics::AsyncParcelDressing terrain_reference(1);
+        terrain_reference.request(system,catalog,edited_terrain,ids,{},support,options,1);
+        const auto terrain_fresh=drain(terrain_reference);
+        require(terrain_fresh && geometry(*terrain_changed)==geometry(*terrain_fresh) && geometry(*terrain_changed)!=expected,
+            "local terrain result differs from a fresh build or fixture was unaffected");
+        std::fill(local_page.heights.begin(),local_page.heights.end(),0.F);
+        local_page.edited=false;++local_page.version;edited_terrain.notify_render_content_changed();
+        submit_terrain();const auto terrain_undone=drain(terrain_worker);
+        require(terrain_undone && terrain_undone->rebuilt_tiles>0 && geometry(*terrain_undone)==expected,
+            "terrain undo left stale lot geometry");
         submit(2);restore(moved);submit(3);system=building::ParcelBuildingSystem(0);
         auto latest=drain(worker);require(latest&&latest->epoch==3,"stale model published");
         restore(initial);submit(3);worker.invalidate();require(!drain(worker),"invalidated lots published");

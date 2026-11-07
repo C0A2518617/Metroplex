@@ -1,4 +1,5 @@
         const auto restore_city_state = [&](const shipping::CitySaveState& city, std::string* error) {
+            road_preview_mesh_key.reset();
             cancel_station_module();
             station_extension_active = false;
             station_extension_preview = {};
@@ -324,7 +325,7 @@
             // Current saves already contain authoritative parcel identity,
             // construction and custom names. Rebuild only the derived formation
             // inputs; legacy saves without parcel data still need materialization.
-            const auto restored_frontages = refresh_zoned_parcels(!city.world.has_parcel_buildings);
+            const auto restored_frontages = refresh_zoned_parcels(ParcelRefresh::Full, !city.world.has_parcel_buildings);
             if (restored_frontages != 0U && road_distribution.enabled) {
                 // Re-route the repaired lot's demand immediately even on a
                 // paused load. A derived solve must not age reliability/history.

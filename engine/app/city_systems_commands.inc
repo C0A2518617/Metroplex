@@ -23,7 +23,7 @@
                         auto history_before=capture_infrastructure_history(false,true);
                         const bool removed_facility=regional_transport.remove_facility(id);
                         const bool removed=removed_facility||regional_transport.remove_line(id);
-                        if(removed_facility)(void)refresh_zoned_parcels(true,true);
+                        if(removed_facility)(void)refresh_zoned_parcels(ParcelRefresh::ZoningEdit);
                         if(removed)push_regional_transport_history(std::move(history_before));
                         regional_transport_status=removed?"交通施設・路線を撤去しました":"対象が見つかりません";regional_transport_selected=0;
                     }else if(action=="rename") (void)regional_transport.rename(id,message.string("name").value_or(""));

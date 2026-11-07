@@ -1021,7 +1021,16 @@
                     preview_upload_required = true;
                 }
                 refresh_rail_facility_placement(rail_station_active, rail_depot_active);
-                if (road_tool.placing() && (previous_preview.points.empty() || previous_preview.points.back().x != cursor.x || previous_preview.points.back().y != cursor.y)) preview_upload_required = true;
+                if (road_tool.placing() && !(previous_preview == road_tool.preview_request()))
+                    preview_upload_required = true;
+                if (!road_tool.placing()) {
+                    road_preview_mesh_key.reset();
+                    road_preview_observed_road_stamp = std::numeric_limits<std::uint64_t>::max();
+                    road_preview_observed_terrain_revision = std::numeric_limits<std::uint64_t>::max();
+                    road_preview_observed_building_revision.reset();
+                    road_preview_observed_regional_revision = std::numeric_limits<std::uint64_t>::max();
+                    road_preview_observed_area_revision = std::numeric_limits<std::uint64_t>::max();
+                }
                 if (!road_upgrade_mode && (road_pointer_active != uploaded_road_cursor_active ||
                     (road_pointer_active &&
                         (cursor.x != uploaded_road_cursor.x || cursor.y != uploaded_road_cursor.y ||
@@ -1107,6 +1116,7 @@
                     preview_upload_required = true;
                 }
                 update_network_upgrade(cursor, false, cursor_road_segment);
+                const auto previous_road_preview_valid = road_preview_state.valid;
                 road_preview_state = {};
                 road_grid_preview_states.clear();
                 road_grid_preview_requests.clear();
@@ -1156,6 +1166,25 @@
                         road_preview_state.reason = "InsufficientFunds";
                         road_preview_state.edit.failure = transport::RoadEditFailure::InsufficientFunds;
                     }
+                    // A snapped endpoint can stay fixed while the city changes.
+                    // Re-upload any changed result instead of retaining stale
+                    // validity colours, junctions or terrain-following geometry.
+                    const auto road_stamp = road_source.committed_change_stamp();
+                    const auto terrain_revision = terrain_heightfield.render_revision();
+                    const auto building_revision = parcel_buildings.spatial_revision();
+                    const auto regional_revision = regional_transport.revision();
+                    if (previous_road_preview_valid != road_preview_state.valid ||
+                        road_preview_observed_road_stamp != road_stamp ||
+                        road_preview_observed_terrain_revision != terrain_revision ||
+                        !building_revision || road_preview_observed_building_revision != building_revision ||
+                        road_preview_observed_regional_revision != regional_revision ||
+                        road_preview_observed_area_revision != area_revision)
+                        preview_upload_required = true;
+                    road_preview_observed_road_stamp = road_stamp;
+                    road_preview_observed_terrain_revision = terrain_revision;
+                    road_preview_observed_building_revision = building_revision;
+                    road_preview_observed_regional_revision = regional_revision;
+                    road_preview_observed_area_revision = area_revision;
                 }
                 if (window.consume_key(VK_TAB)) { zoning_view = !zoning_view; preview_upload_required = true; }
                 if (window.consume_key(VK_F1)) { housing_view = false; land_value_view = true; civic_view = false; civic_placement_mode = false; outcome_view = false; land_value_use = land_use::LandValueUse::Residential; zoning_view = false; preview_upload_required = true; }

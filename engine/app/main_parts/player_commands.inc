@@ -146,7 +146,7 @@
                         road_start_surface_elevation.reset();
                         road_start_on_elevated_surface = false;
                         result.state_changed = true;
-                        refresh_zoned_parcels();
+                        refresh_zoned_parcels(ParcelRefresh::RoadEdit);
                         (void)refresh_utility_coverage();
                         push_infrastructure_history(std::move(history_before));
                         tutorial_action = game::TutorialAction::RoadBuilt;
@@ -234,7 +234,7 @@
                         road_start_surface_elevation.reset();
                         road_start_on_elevated_surface = false;
                         result.state_changed = true;
-                        refresh_zoned_parcels();
+                        refresh_zoned_parcels(ParcelRefresh::RoadEdit);
                         (void)refresh_utility_coverage();
                         push_infrastructure_history(std::move(history_before));
                         tutorial_action = game::TutorialAction::RoadBuilt;
@@ -272,7 +272,7 @@
                             // the pre-paint zoning. Reclicks need no world copy.
                             auto history_before = capture_infrastructure_history();
                             history_before.zoning = std::move(zoning_before);
-                            refresh_zoned_parcels(true, true);
+                            refresh_zoned_parcels(ParcelRefresh::ZoningEdit);
                             (void)refresh_utility_coverage();
                             push_infrastructure_history(std::move(history_before));
                         }
@@ -300,7 +300,7 @@
                         if (result.state_changed) {
                             auto history_before = capture_infrastructure_history();
                             history_before.zoning = std::move(zoning_before);
-                            refresh_zoned_parcels(true, true);
+                            refresh_zoned_parcels(ParcelRefresh::ZoningEdit);
                             (void)refresh_utility_coverage();
                             push_infrastructure_history(std::move(history_before));
                         }
@@ -320,7 +320,7 @@
                             for (const auto id : edit.removed_segments) road_cache.mark_removed(id);
                             for (const auto id : edit.removed_segments) terrain_road_dependencies.remove_segment(id);
                             selected.reset(); road_cache.set_selected({}); schedule_routing_rebuild(); geometry_dirty = true;
-                            refresh_zoned_parcels();
+                            refresh_zoned_parcels(ParcelRefresh::RoadEdit);
                             (void)refresh_utility_coverage();
                             push_infrastructure_history(std::move(history_before));
                         }

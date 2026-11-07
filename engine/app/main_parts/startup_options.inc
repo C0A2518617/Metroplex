@@ -1847,7 +1847,6 @@
         terrain::WaterGeographySnapshot water_geography;
         std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> water_stream_pending;
         std::uint64_t cached_rail_render_hash = std::numeric_limits<std::uint64_t>::max();
-        std::uint64_t cached_rail_road_topology = 0;
         std::optional<graphics::CorridorRenderLod> cached_rail_render_lod;
         std::uint64_t cached_rail_static_slice_revision =
             std::numeric_limits<std::uint64_t>::max();
@@ -1882,6 +1881,7 @@
         graphics::RoadRenderBounds cached_rail_render_bounds{1.0, 1.0, -1.0, -1.0};
         graphics::AsyncRailMesh rail_mesh_worker;
         graphics::RailMeshSchedule rail_mesh_schedule;
+        graphics::RailRoadVisualCache rail_road_visual_cache;
         std::uint64_t rail_visual_invalidation = 0;
         std::uint64_t rail_dynamic_generation = 0;
         graphics::RailStationInformationCache station_information_cache;

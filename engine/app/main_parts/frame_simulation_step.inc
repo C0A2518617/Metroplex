@@ -892,7 +892,7 @@
                                 auto_inputs.push_back(candidate);
                             }
                             if (zoning.update_auto(utility_tick, auto_inputs) != 0U) {
-                                refresh_zoned_parcels(true, true);
+                                refresh_zoned_parcels(ParcelRefresh::ZoningEdit);
                                 invalidate_visible_zoning_grid();
                                 preview_upload_required = true;
                             }

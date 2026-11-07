@@ -889,11 +889,13 @@
                     rail_render_bounds.maximum_y != cached_rail_render_bounds.maximum_y;
                 const auto rail_visual_signature = graphics::rail_static_visual_signature(rail_network);
                 const auto rail_terrain_hash = frame_terrain_content_hash;
+                const auto rail_road_signature = rail_road_visual_cache.signature(
+                    rail_network, road_source, rail_mesh_worker.world_identity(),
+                    rail_visual_signature, rail_render_bounds, rail_render_lod);
                 const auto& rail_committed_input = rail_mesh_schedule.committed_input();
                 const bool rail_network_changed = cached_rail_render_hash != rail_visual_signature ||
-                    cached_rail_road_topology != road_source.topology_version() ||
                     cached_rail_render_terrain_hash != rail_terrain_hash || !rail_committed_input ||
-                    rail_committed_input->road_stamp != road_source.committed_change_stamp() ||
+                    rail_committed_input->road_signature != rail_road_signature ||
                     rail_committed_input->visual_invalidation != rail_visual_invalidation;
                 const bool rail_static_slice_revision_changed =
                     cached_rail_static_slice_revision !=
@@ -902,7 +904,7 @@
                     cached_rail_train_visual_revision !=
                         rail_vertical_slice.train_visual_revision();
                 const graphics::RailMeshInput rail_input{
-                    rail_mesh_worker.world_identity(), rail_visual_signature, road_source.committed_change_stamp(),
+                    rail_mesh_worker.world_identity(), rail_visual_signature, rail_road_signature,
                     rail_terrain_hash, rail_vertical_slice.static_visual_revision(),
                     rail_visual_invalidation, rail_render_bounds, rail_render_lod, underground_view};
                 const bool rail_input_changed = rail_mesh_schedule.observe(rail_input);
@@ -1186,7 +1188,6 @@
                         frame_rail_mesh_set_ms, frame_rail_mesh_upload_bytes);
                     rail_mesh_schedule.commit();
                     cached_rail_render_hash = rail_visual_signature;
-                    cached_rail_road_topology = road_source.topology_version();
                     cached_rail_render_lod = rail_render_lod;
                     cached_rail_render_bounds = rail_render_bounds;
                     cached_rail_render_terrain_hash = rail_terrain_hash;

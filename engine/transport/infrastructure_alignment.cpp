@@ -282,24 +282,84 @@ InfrastructureClearanceResult evaluate_infrastructure_clearance(
         result.reason = "InvalidAlignment";
         return result;
     }
+    // The two profiles are sampled at metre-scale precision.  Comparing
+    // every pair makes two long roads quadratic even when their plan paths
+    // only cross once.  Index conservative, tolerance-expanded segment bounds
+    // on the second path; keep the original pair order for equal-clearance
+    // ties, and run the exact intersection/clearance calculation below.
+    struct PlanBounds {
+        double min_x, max_x, min_z, max_z;
+        std::size_t index;
+    };
+    const auto bounds_for = [&](const InfrastructureAlignmentSample& a,
+        const InfrastructureAlignmentSample& b, std::size_t index) {
+        const auto infinity = std::numeric_limits<double>::infinity();
+        const auto roundoff = 1.0e-12 * std::max({1.0, std::abs(a.x), std::abs(a.z),
+            std::abs(b.x), std::abs(b.z)});
+        const auto pad_x = std::abs(b.x - a.x) * config.plan_tolerance + roundoff;
+        const auto pad_z = std::abs(b.z - a.z) * config.plan_tolerance + roundoff;
+        return PlanBounds{
+            std::nextafter(std::min(a.x, b.x) - pad_x, -infinity),
+            std::nextafter(std::max(a.x, b.x) + pad_x, infinity),
+            std::nextafter(std::min(a.z, b.z) - pad_z, -infinity),
+            std::nextafter(std::max(a.z, b.z) + pad_z, infinity), index};
+    };
+    const auto finite_bounds = [](const PlanBounds& bounds) {
+        return std::isfinite(bounds.min_x) && std::isfinite(bounds.max_x) &&
+            std::isfinite(bounds.min_z) && std::isfinite(bounds.max_z);
+    };
+    std::vector<PlanBounds> indexed;
+    std::vector<double> prefix_maximum;
+    bool use_index = first.samples.size() >= 32U && second.samples.size() >= 32U;
+    bool index_x = true;
+    if (use_index) {
+        indexed.reserve(second.samples.size() - 1U);
+        for (std::size_t index = 1U; index < second.samples.size(); ++index) {
+            auto bounds = bounds_for(second.samples[index - 1U], second.samples[index], index);
+            if (!finite_bounds(bounds)) { use_index = false; break; }
+            indexed.push_back(bounds);
+        }
+        if (use_index) {
+            auto min_x = indexed.front().min_x, max_x = indexed.front().max_x;
+            auto min_z = indexed.front().min_z, max_z = indexed.front().max_z;
+            for (const auto& bounds : indexed) {
+                min_x = std::min(min_x, bounds.min_x); max_x = std::max(max_x, bounds.max_x);
+                min_z = std::min(min_z, bounds.min_z); max_z = std::max(max_z, bounds.max_z);
+            }
+            index_x = max_x - min_x >= max_z - min_z;
+            const auto lower = [index_x](const PlanBounds& bounds) {
+                return index_x ? bounds.min_x : bounds.min_z;
+            };
+            std::sort(indexed.begin(), indexed.end(), [&](const auto& a, const auto& b) {
+                return lower(a) != lower(b) ? lower(a) < lower(b) : a.index < b.index;
+            });
+            prefix_maximum.reserve(indexed.size());
+            double maximum = -std::numeric_limits<double>::infinity();
+            for (const auto& bounds : indexed) {
+                maximum = std::max(maximum, index_x ? bounds.max_x : bounds.max_z);
+                prefix_maximum.push_back(maximum);
+            }
+        }
+    }
+    std::vector<std::size_t> candidates;
     for (std::size_t a_index = 1U; a_index < first.samples.size(); ++a_index) {
         const auto& a0 = first.samples[a_index - 1U];
         const auto& a1 = first.samples[a_index];
         const auto adx = a1.x - a0.x;
         const auto adz = a1.z - a0.z;
-        for (std::size_t b_index = 1U; b_index < second.samples.size(); ++b_index) {
+        const auto inspect_pair = [&](std::size_t b_index) {
             const auto& b0 = second.samples[b_index - 1U];
             const auto& b1 = second.samples[b_index];
             const auto bdx = b1.x - b0.x;
             const auto bdz = b1.z - b0.z;
             const auto denominator = adx * bdz - adz * bdx;
-            if (std::abs(denominator) <= 1.0e-10) continue;
+            if (std::abs(denominator) <= 1.0e-10) return;
             const auto offset_x = b0.x - a0.x;
             const auto offset_z = b0.z - a0.z;
             const auto ta = (offset_x * bdz - offset_z * bdx) / denominator;
             const auto tb = (offset_x * adz - offset_z * adx) / denominator;
             if (ta < -config.plan_tolerance || ta > 1.0 + config.plan_tolerance ||
-                tb < -config.plan_tolerance || tb > 1.0 + config.plan_tolerance) continue;
+                tb < -config.plan_tolerance || tb > 1.0 + config.plan_tolerance) return;
             result.intersects_in_plan = true;
             const auto clamped_a = std::clamp(ta, 0.0, 1.0);
             const auto clamped_b = std::clamp(tb, 0.0, 1.0);
@@ -325,7 +385,30 @@ InfrastructureClearanceResult evaluate_infrastructure_clearance(
                 result.reason = result.creates_surface_junction ? "SurfaceJunction" :
                     result.clearance_satisfied ? "GradeSeparated" : "InsufficientVerticalClearance";
             }
+        };
+        const auto bounds = bounds_for(a0, a1, a_index);
+        if (!use_index || !finite_bounds(bounds)) {
+            for (std::size_t b_index = 1U; b_index < second.samples.size(); ++b_index)
+                inspect_pair(b_index);
+            continue;
         }
+        const auto minimum = index_x ? bounds.min_x : bounds.min_z;
+        const auto maximum = index_x ? bounds.max_x : bounds.max_z;
+        const auto begin = std::lower_bound(prefix_maximum.begin(), prefix_maximum.end(), minimum) -
+            prefix_maximum.begin();
+        const auto end = std::upper_bound(indexed.begin(), indexed.end(), maximum,
+            [index_x](double value, const PlanBounds& item) {
+                return value < (index_x ? item.min_x : item.min_z);
+            }) - indexed.begin();
+        candidates.clear();
+        for (auto index = begin; index < end; ++index) {
+            const auto& candidate = indexed[static_cast<std::size_t>(index)];
+            if (candidate.max_x < bounds.min_x || candidate.min_x > bounds.max_x ||
+                candidate.max_z < bounds.min_z || candidate.min_z > bounds.max_z) continue;
+            candidates.push_back(candidate.index);
+        }
+        std::sort(candidates.begin(), candidates.end());
+        for (const auto index : candidates) inspect_pair(index);
     }
     if (!result.intersects_in_plan) {
         result.clearance_satisfied = true;

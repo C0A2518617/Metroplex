@@ -557,6 +557,28 @@ metroplex::graphics::RoadRenderMesh upgrade_strip_mesh(
     return mesh;
 }
 
+constexpr double road_detailed_preview_limit_m = 320.0;
+
+struct RoadPreviewMeshKey {
+    metroplex::transport::RoadPlacementRequest request;
+    std::vector<metroplex::transport::RoadWorldPosition> snapped_points;
+    std::vector<metroplex::transport::RoadWorldPosition> intersections;
+    metroplex::transport::RoadSnapSettings snap_settings;
+    std::string error;
+    metroplex::transport::RoadSourceNodeId snap_node;
+    metroplex::transport::RoadSegmentId snap_segment;
+    std::uint64_t road_stamp;
+    std::uint64_t terrain_revision;
+    double corridor_width;
+    double corridor_left_extent;
+    double corridor_right_extent;
+    double camera_height;
+    bool valid;
+    std::array<float, 4> theme_color;
+    std::array<float, 4> theme_accent_color;
+    bool operator==(const RoadPreviewMeshKey&) const = default;
+};
+
 metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::RoadPlacementPreview& placement,
     const metroplex::terrain::TerrainHeightfield* terrain,
     const metroplex::corridor::RuntimeCorridorType* runtime = nullptr,
@@ -580,16 +602,123 @@ metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::Roa
         for(std::size_t i=1;i+1<request.points.size();++i)
             segment.geometry.push_back({request.points[i].x,request.points[i].y});
     preview.add_segment(segment);
-    auto mesh = placement.edit.success && !placement.edit.preview_nodes.empty() ?
-        metroplex::graphics::build_road_construction_preview(placement.edit,terrain,runtime,bindings) :
-        preview.find_segment(1) ? metroplex::graphics::build_road_segment_mesh(
-            preview, *preview.find_segment(1), nullptr, terrain, runtime) : metroplex::graphics::RoadRenderMesh{};
+    // A full road render constructs every lane band, marking and roadside
+    // object, even though the ghost immediately recolours all of them.  Keep
+    // the detailed junctions for short placements, and draw a sampled deck
+    // for long drags.  Validation and the committed road still use the full
+    // geometry; only this temporary display is simplified.
+    const bool long_preview = placement.distance > road_detailed_preview_limit_m;
+    // The coarse terrain drawn at overview zoom can sit slightly above the
+    // authoritative surface. Lift the ghost enough to keep the route legible.
+    const double long_surface_lift = std::clamp(camera_world_height * 0.0006, 0.14, 1.3);
+    metroplex::graphics::RoadRenderMesh mesh;
+    if (!long_preview) {
+        mesh = placement.edit.success && !placement.edit.preview_nodes.empty() ?
+            metroplex::graphics::build_road_construction_preview(placement.edit,terrain,runtime,bindings) :
+            preview.find_segment(1) ? metroplex::graphics::build_road_segment_mesh(
+                preview, *preview.find_segment(1), nullptr, terrain, runtime) : metroplex::graphics::RoadRenderMesh{};
+    } else if (preview.find_segment(1) != nullptr) {
+        const auto centreline = segment_centerline(segment, request.points.front(), request.points.back());
+        double path_length = 0.0;
+        for (std::size_t i = 1U; i < centreline.size(); ++i)
+            path_length += std::hypot(centreline[i].x - centreline[i - 1U].x,
+                centreline[i].y - centreline[i - 1U].y);
+        const auto& corridor = runtime != nullptr ? *runtime : road_corridor_type(request.profile);
+        const auto width = corridor.total_width;
+        const auto terrain_span = std::max(2.0, path_length / 1024.0);
+        const bool terrain_following = terrain != nullptr &&
+            request.elevation_mode == RoadElevationMode::FollowTerrain &&
+            request.grade == RoadGrade::AtGrade;
+        const auto across_sections = terrain_following ? std::clamp<std::size_t>(
+            static_cast<std::size_t>(std::ceil(width / 2.0)), 1U, 32U) : 1U;
+        const auto support_spacing = std::clamp(width * 1.35, 8.0, 24.0);
+        const auto deck_depth = std::clamp(width * 0.028, 0.14, 0.48);
+        std::optional<metroplex::terrain::TerrainHeightfield::RenderSampler> terrain_samples;
+        if (terrain != nullptr) terrain_samples.emplace(*terrain);
+        const auto height_at = [&request, &terrain_samples](RoadWorldPosition point, double along) {
+            double height = 0.0;
+            if (request.elevation_mode == RoadElevationMode::Fixed) {
+                height = request.fixed_elevation;
+                if (request.linear_vertical_profile)
+                    height += (request.fixed_elevation_end - request.fixed_elevation) *
+                        road_vertical_profile_blend(std::clamp(along, 0.0, 1.0));
+            } else if (terrain_samples) {
+                height = terrain_samples->sample(point.x, point.y);
+            }
+            return height + (request.grade == RoadGrade::GradeSeparated ? 0.18 : 0.0);
+        };
+        const auto add_deck_vertex = [&mesh](RoadWorldPosition p, double height) {
+            metroplex::graphics::RoadRenderVertex vertex{};
+            vertex.position[0] = static_cast<float>(p.x);
+            vertex.position[1] = static_cast<float>(height);
+            vertex.position[2] = static_cast<float>(p.y);
+            mesh.vertices.push_back(vertex);
+            mesh.structural_values.push_back(0U);
+        };
+        double travelled = 0.0;
+        for (std::size_t i = 1U; i < centreline.size(); ++i) {
+            const auto a = centreline[i - 1U];
+            const auto b = centreline[i];
+            const auto dx = b.x - a.x;
+            const auto dz = b.y - a.y;
+            const auto length = std::hypot(dx, dz);
+            if (length <= 1.0e-8) continue;
+            const auto nx = -dz / length;
+            const auto nz = dx / length;
+            const auto sections = std::max<std::size_t>(1U,
+                static_cast<std::size_t>(std::ceil(length / terrain_span)));
+            const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+            for (std::size_t section = 0U; section <= sections; ++section) {
+                const auto t = static_cast<double>(section) / static_cast<double>(sections);
+                const RoadWorldPosition point{a.x + dx * t, a.y + dz * t};
+                const auto height = terrain_following ? 0.0 :
+                    height_at(point, (travelled + length * t) / path_length) + 0.04;
+                const auto stride = static_cast<std::uint32_t>(across_sections + 1U);
+                const auto row = base + static_cast<std::uint32_t>(section) * stride;
+                for (std::size_t across = 0U; across <= across_sections; ++across) {
+                    const auto offset = corridor.right_extent -
+                        (corridor.right_extent + corridor.left_extent) *
+                        static_cast<double>(across) / static_cast<double>(across_sections);
+                    const RoadWorldPosition edge{point.x + nx * offset, point.y + nz * offset};
+                    const auto edge_height = terrain_following ?
+                        static_cast<double>(terrain_samples->sample(edge.x, edge.y)) + long_surface_lift : height;
+                    add_deck_vertex(edge, edge_height);
+                    if (section != 0U && across != 0U) {
+                        const auto current = row + static_cast<std::uint32_t>(across);
+                        const auto previous = current - stride;
+                        mesh.indices.insert(mesh.indices.end(), {previous - 1U, previous, current,
+                            previous - 1U, current, current - 1U});
+                    }
+                }
+            }
+            if (terrain != nullptr && (request.elevation_mode == RoadElevationMode::Fixed ||
+                request.grade == RoadGrade::GradeSeparated)) {
+                auto support = (std::floor(travelled / support_spacing) + 0.5) * support_spacing;
+                if (support < travelled) support += support_spacing;
+                for (; support < travelled + length; support += support_spacing) {
+                    const auto t = (support - travelled) / length;
+                    const RoadWorldPosition point{a.x + dx * t, a.y + dz * t};
+                    const auto ground = static_cast<double>(terrain_samples->sample(point.x, point.y));
+                    const auto deck = height_at(point, support / path_length);
+                    // Match the bridge classification threshold used by the
+                    // normal road renderer before adding a visible support.
+                    if (deck - ground < 1.4) continue;
+                    metroplex::graphics::append_bridge_pier(mesh,
+                        width >= 11.0 ? metroplex::graphics::BridgePierStyle::Portal :
+                            metroplex::graphics::BridgePierStyle::Cantilever,
+                        {point.x, point.y}, {dx / length, dz / length}, ground,
+                        deck - deck_depth, std::max(corridor.left_extent, corridor.right_extent) * 1.02, true);
+                }
+            }
+            travelled += length;
+        }
+    }
     const auto color = placement.valid ?
         std::array{theme_color[0], theme_color[1], theme_color[2], 0.90F} :
         std::array{1.0F, 0.12F, 0.12F, 0.94F};
     metroplex::graphics::style_road_construction_preview(mesh, color);
 
-    const auto preview_height = [&request, terrain](metroplex::transport::RoadWorldPosition point,
+    const auto preview_height = [&request, terrain, long_preview, long_surface_lift](metroplex::transport::RoadWorldPosition point,
         double along) {
         double height = 0.0;
         if (request.elevation_mode == RoadElevationMode::Fixed) {
@@ -602,7 +731,9 @@ metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::Roa
             height = terrain->sample_height(point.x, point.y).height;
         }
         if (request.grade == RoadGrade::GradeSeparated) height += 0.18;
-        return height + 0.28;
+        const bool lifted = long_preview && request.elevation_mode == RoadElevationMode::FollowTerrain &&
+            request.grade == RoadGrade::AtGrade;
+        return height + (lifted ? long_surface_lift : 0.0) + 0.28;
     };
     const auto add_vertex = [&mesh](RoadWorldPosition point, double height,
         std::array<float, 4> vertex_color) {
@@ -699,9 +830,13 @@ metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::Roa
                 centreline[index].y - centreline[index - 1U].y);
         const auto finite_camera_height = std::isfinite(camera_world_height) ?
             std::max(1.0, camera_world_height) : 120.0;
-        const auto detail_step = finite_camera_height <= 130.0 ? 1.0 :
+        const auto camera_detail_step = finite_camera_height <= 130.0 ? 1.0 :
             (finite_camera_height <= 320.0 ? 2.0 :
             (finite_camera_height <= 720.0 ? 5.0 : 10.0));
+        // Long drags retain metre-scale terrain samples but draw fewer grid
+        // lines.  Otherwise every longitudinal line repeats the same terrain
+        // tessellation for kilometres on every cursor update.
+        const auto detail_step = long_preview ? std::max(2.0, camera_detail_step) : camera_detail_step;
         // Keep long drags bounded as well as screen-space stable.
         const auto cross_step = std::max(detail_step,
             std::ceil(total_length / 320.0 / detail_step) * detail_step);

@@ -199,7 +199,7 @@
                     regional_transport.state().fares > 0.0, "regional history demand setup failed");
                 auto before_removal = capture_infrastructure_history(false,true);
                 check(regional_transport.remove_facility(first), "regional history stop removal failed");
-                (void)refresh_zoned_parcels(true,true);
+                (void)refresh_zoned_parcels(ParcelRefresh::ZoningEdit);
                 push_regional_transport_history(std::move(before_removal));
                 regional_transport.refresh(road_source,demand,regional_transport_height);
                 regional_transport.advance(900.0,.25);
@@ -260,7 +260,7 @@
                     "regional history cleanup failed");
                 regional_transport_tool=-1; regional_transport_selected=0; pending_bus_stops.clear();
                 regional_facility_footprints.invalidate(); regional_transport_refresh_tick=UINT64_MAX;
-                (void)refresh_zoned_parcels(true,true);
+                (void)refresh_zoned_parcels(ParcelRefresh::ZoningEdit);
                 infrastructure_undo=std::move(saved_undo); infrastructure_redo=std::move(saved_redo);
             }
             check(power_network.remove_line(power_trunk), "trunk removal failed");

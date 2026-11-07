@@ -33,6 +33,120 @@ void equal(const graphics::RoadRenderMesh& a, const graphics::RoadRenderMesh& b)
     require(a.vertices.empty() || std::memcmp(a.vertices.data(), b.vertices.data(),
         a.vertices.size() * sizeof(graphics::RoadRenderVertex)) == 0, "vertex bytes differ");
 }
+void road_dependency_tests() {
+    terrain::TerrainConfig config;
+    config.fixture = terrain::TerrainFixture::Flat;
+    config.water_level = -100.0;
+    config.sample_spacing = 1.0;
+    terrain::TerrainHeightfield terrain(config);
+    (void)terrain.update_residency(50.0, 0.0, 8U);
+    rail::RailNetwork rail;
+    require(rail.build_track({0.0, 0.0, 100.0, 0.0}, terrain).success(), "road dependency track");
+    transport::RoadNetworkSource roads;
+    graphics::RailRoadVisualCache cache;
+    graphics::RailMeshSchedule schedule;
+    graphics::RoadRenderBounds bounds{-20.0, -20.0, 120.0, 20.0};
+    auto lod = graphics::CorridorRenderLod::Near;
+    std::uint64_t world = 1U;
+    const auto input = [&] {
+        const auto rail_signature = graphics::rail_static_visual_signature(rail);
+        return graphics::RailMeshInput{world, rail_signature,
+            cache.signature(rail, roads, world, rail_signature, bounds, lod),
+            terrain.render_content_hash(), 0U, 0U, bounds, lod};
+    };
+    const auto add_road = [&](std::uint64_t id, double x0, double z0, double x1, double z1) {
+        transport::RoadSourceNode from{}, to{};
+        from.id = id * 2U - 1U; from.position = {x0, z0};
+        to.id = id * 2U; to.position = {x1, z1};
+        require(roads.add_node(from) && roads.add_node(to), "road dependency nodes");
+        transport::RoadSourceSegment segment{};
+        segment.id = id; segment.from_node = from.id; segment.to_node = to.id;
+        require(roads.add_segment(segment), "road dependency segment");
+    };
+    const auto marker_present = [&](std::uint32_t marker, double left, double right) {
+        const auto mesh = graphics::build_rail_mesh(rail, 0.0, &terrain, &bounds, &roads, lod, false);
+        return std::any_of(mesh.vertices.begin(), mesh.vertices.end(), [&](const auto& vertex) {
+            return (vertex.asset_material & graphics::rail_earthwork_ground_marker) == 0U &&
+                (vertex.asset_material & marker) != 0U &&
+                vertex.position[0] >= left && vertex.position[0] <= right;
+        });
+    };
+    require(schedule.observe(input()), "initial road dependency");
+    schedule.commit();
+    require(marker_present(graphics::rail_perimeter_fence_marker, 45.0, 55.0),
+        "initial track fence missing");
+    require(!marker_present(graphics::rail_crossing_detail_marker, 0.0, 100.0),
+        "unexpected crossing");
+
+    // This road shares a spatial bucket with the track but is outside the
+    // opening and crossing envelopes; it must not trigger a mesh publication.
+    add_road(1U, 30.0, 55.0, 70.0, 55.0);
+    require(!schedule.observe(input()) && !schedule.needs_request(),
+        "unrelated road requested rail mesh");
+    add_road(2U, 50.0, -80.0, 50.0, 80.0);
+    require(schedule.observe(input()) && schedule.needs_request(),
+        "new crossing did not request rail mesh");
+    require(marker_present(graphics::rail_crossing_detail_marker, 0.0, 100.0) &&
+        !marker_present(graphics::rail_perimeter_fence_marker, 45.0, 55.0) &&
+        marker_present(graphics::rail_perimeter_fence_marker, 75.0, 90.0),
+        "crossing or fence opening missing");
+    schedule.commit();
+    const auto crossing = roads.capture_persistent_state();
+    require(roads.update_segment_profile(2U, transport::RoadProfile::Collector), "crossing upgrade");
+    require(schedule.observe(input()), "crossing profile did not request rail mesh");
+    schedule.commit();
+    require(roads.remove_segment(2U), "crossing removal");
+    require(schedule.observe(input()) &&
+        !marker_present(graphics::rail_crossing_detail_marker, 0.0, 100.0) &&
+        marker_present(graphics::rail_perimeter_fence_marker, 45.0, 55.0),
+        "crossing removal did not restore fence");
+    schedule.commit();
+    require(roads.restore_persistent_state(crossing), "crossing undo");
+    require(schedule.observe(input()) &&
+        marker_present(graphics::rail_crossing_detail_marker, 0.0, 100.0),
+        "restored crossing did not request rail mesh");
+    schedule.commit();
+    require(roads.update_segment_capacity(2U, 256.0), "crossing capacity update");
+    require(!schedule.observe(input()), "traffic capacity requested rail mesh");
+    auto separated = crossing;
+    separated.segments.back().grade = transport::RoadGrade::GradeSeparated;
+    require(roads.restore_persistent_state(separated), "grade separation restore");
+    require(schedule.observe(input()) &&
+        !marker_present(graphics::rail_crossing_detail_marker, 0.0, 100.0) &&
+        marker_present(graphics::rail_perimeter_fence_marker, 45.0, 55.0),
+        "grade separation did not remove crossing");
+    schedule.commit();
+    auto curved = crossing;
+    curved.segments.back().geometry = {{50.0, -80.0}, {48.0, 0.0}, {50.0, 80.0}};
+    require(roads.restore_persistent_state(curved), "crossing geometry restore");
+    require(schedule.observe(input()) &&
+        marker_present(graphics::rail_crossing_detail_marker, 0.0, 100.0),
+        "road polyline crossing did not request rail mesh");
+    schedule.commit();
+    require(roads.restore_persistent_state(crossing), "straight crossing restore");
+    require(schedule.observe(input()), "crossing geometry edit was not observed");
+    schedule.commit();
+    const auto near_signature = input().road_signature;
+    bounds = {-20.0, -20.0, 10.0, 20.0};
+    require(schedule.observe(input()) && input().road_signature != near_signature,
+        "camera coverage did not recheck road dependencies");
+    schedule.commit();
+    bounds = {-20.0, -20.0, 120.0, 20.0};
+    require(schedule.observe(input()) && input().road_signature == near_signature,
+        "returning to crossing coverage missed road");
+    schedule.commit();
+    lod = graphics::CorridorRenderLod::Far;
+    require(schedule.observe(input()), "far LOD change was not observed");
+    schedule.commit();
+    require(roads.remove_segment(2U), "far LOD crossing removal");
+    require(!schedule.observe(input()), "road edit rebuilt road-independent far LOD");
+    lod = graphics::CorridorRenderLod::Near;
+    require(schedule.observe(input()) && input().road_signature != near_signature,
+        "near LOD failed to observe crossing removal");
+    schedule.commit();
+    ++world;
+    require(schedule.observe(input()), "world replacement did not request rail mesh");
+}
 void world_replacement_tests() {
     terrain::TerrainConfig config;
     config.fixture = terrain::TerrainFixture::Flat;
@@ -368,6 +482,7 @@ int main() {
         (void)terrain.update_residency(100.0, 30.0, 8U);
         rail::RailNetwork rail;
         transport::RoadNetworkSource roads;
+        road_dependency_tests();
         station_guide_cache_tests(terrain, roads);
         world_replacement_tests();
         underground_visibility_tests();

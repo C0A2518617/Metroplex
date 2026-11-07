@@ -158,6 +158,21 @@ struct Plan {
         public_surfaces.push_back(std::move(surface));
     }
 
+    // Keep consumers of the plan's dependencies on the same spatial queries
+    // as property(): a changed obstacle outside these bins cannot clip it.
+    [[nodiscard]] static double property_reach(const building::ParcelRecord& owner) {
+        return std::clamp(std::max(owner.footprint.width,owner.footprint.depth)*3.,24.,72.);
+    }
+    [[nodiscard]] std::vector<std::size_t> nearby_parcels(const building::ParcelRecord& owner) const {
+        return parcels_index.query({owner.footprint.center_x,owner.footprint.center_z},property_reach(owner)*2.);
+    }
+    [[nodiscard]] std::vector<std::size_t> nearby_roads(const building::ParcelRecord& owner) const {
+        return roads_index.query({owner.footprint.center_x,owner.footprint.center_z},property_reach(owner)*1.5);
+    }
+    [[nodiscard]] std::vector<std::size_t> nearby_public_surfaces(const building::ParcelRecord& owner) const {
+        return public_index.query({owner.footprint.center_x,owner.footprint.center_z},property_reach(owner));
+    }
+
     [[nodiscard]] Polygon property(const building::ParcelRecord& owner,
         std::span<const building::ParcelRecord> neighbours,
         double maximum_extension = std::numeric_limits<double>::infinity()) const {
@@ -165,8 +180,7 @@ struct Plan {
         const Point centre{owner.footprint.center_x,owner.footprint.center_z};
         // The local search horizon is not painted: every accepted extension
         // must end at an observed neighbour, street or reserved public edge.
-        const double reach=std::clamp(std::max(owner.footprint.width,
-            owner.footprint.depth)*3.,24.,72.);
+        const double reach=property_reach(owner);
         Polygon result{{centre[0]-reach,centre[1]-reach},{centre[0]+reach,centre[1]-reach},
             {centre[0]+reach,centre[1]+reach},{centre[0]-reach,centre[1]+reach}};
         const auto separate=[&](std::span<const Point> obstacle,bool shared) {
@@ -191,7 +205,7 @@ struct Plan {
             if(best_gap>=0)result=clip(std::move(result),best_normal,
                 shared ? (own_edge+other_edge)*.5 : other_edge-.015);
         };
-        for(const auto index:parcels_index.query(centre,reach*2)) {
+        for(const auto index:nearby_parcels(owner)) {
             const auto& other=neighbours[index];
             if(other.id==owner.id)continue;
             const double radius=std::hypot(other.footprint.width,other.footprint.depth)*.5;
@@ -216,11 +230,11 @@ struct Plan {
             // Preserve both foundations for unusually unequal/close lots.
             separate(other_core,true);
         }
-        const auto nearby_roads=roads_index.query(centre,reach*1.5);
+        const auto road_candidates=nearby_roads(owner);
         // Apply actual side boundaries first. End caps are finite obstacles,
         // not infinite diagonal boundaries extending through other streets.
         for(unsigned endpoint_pass=0;endpoint_pass<2;++endpoint_pass)
-        for(const auto index:nearby_roads) {
+        for(const auto index:road_candidates) {
             const auto& line=corridors[index];
             const double dx=line.to[0]-line.from[0],dz=line.to[1]-line.from[1];
             const double length2=dx*dx+dz*dz;
@@ -253,7 +267,7 @@ struct Plan {
             const Point n{(closest[0]-centre[0])/distance,(closest[1]-centre[1])/distance};
             result=clip(std::move(result),n,dot(closest,n)-line.half_width-.035);
         }
-        for(const auto index:public_index.query(centre,reach)) {
+        for(const auto index:nearby_public_surfaces(owner)) {
             const auto& surface=public_surfaces[index];
             if(surface.maximum[0]<centre[0]-reach || surface.minimum[0]>centre[0]+reach ||
                 surface.maximum[1]<centre[1]-reach || surface.minimum[1]>centre[1]+reach)continue;

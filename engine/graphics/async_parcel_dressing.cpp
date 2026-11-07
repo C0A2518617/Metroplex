@@ -43,6 +43,33 @@ struct Membership {
         for (const auto& item:alternatives) fallback.emplace(item.id,item.occupancy);
     }
 };
+// Record every terrain read performed while constructing a tile. If those
+// pages are unchanged, the same control flow makes the same subsequent reads;
+// this also covers sites that return early after a failed terrain check.
+struct TerrainSamples {
+    double min_x=std::numeric_limits<double>::infinity(),min_z=min_x;
+    double max_x=-min_x,max_z=-min_x;
+    bool invalid=false;
+    void include(double x,double z) {
+        if(!std::isfinite(x)||!std::isfinite(z)){invalid=true;return;}
+        min_x=std::min(min_x,x);min_z=std::min(min_z,z);
+        max_x=std::max(max_x,x);max_z=std::max(max_z,z);
+    }
+    void include_grounding(const building::ParcelFootprint& footprint) {
+        // sample_building_grounding reads nine points in this footprint.
+        for(const auto point:parcel_ground::corners(footprint))include(point[0],point[1]);
+    }
+    [[nodiscard]] std::uint64_t revision(const terrain::TerrainHeightfield& terrain) const {
+        const double spacing=terrain.config().sample_spacing;
+        if(invalid || !std::isfinite(min_x) || !std::isfinite(spacing) || spacing<=0.)
+            return terrain.render_content_hash();
+        // Cover the bilinear lattice on both sides of a page boundary, as in
+        // footprint_render_height_dependency_hash(). Invalid bounds fall back
+        // to the global hash inside render_height_region_hash().
+        const double padding=2.*spacing;
+        return terrain.render_height_region_hash(min_x-padding,min_z-padding,max_x+padding,max_z+padding);
+    }
+};
 bool surface_only(const building::ParcelRecord& parcel, const ParcelDressingOptions& options) {
     return options.surface_only_far && options.focus.enabled &&
         std::hypot(parcel.footprint.center_x-options.focus.x,
@@ -52,7 +79,7 @@ ParcelLifeDressingContext context_for(const building::ParcelRecord& parcel,
     const building::BuildingEntity& building, const building::ParcelBuildingSystem& system,
     const assets::GrowableBuildingCatalog& catalog, const terrain::TerrainHeightfield& terrain,
     const parcel_ground::Plan& plan, const Membership& membership, const ParcelDressingOptions& options,
-    float ground_y) {
+    float ground_y, TerrainSamples* samples) {
     ParcelLifeDressingContext context;
     context.surface_only=surface_only(parcel,options);
     context.detail_density=options.detail_density;
@@ -62,15 +89,18 @@ ParcelLifeDressingContext context_for(const building::ParcelRecord& parcel,
     bool supported=context.ground_boundary.size()>=3;
     for (std::size_t i=0;i<context.ground_boundary.size()&&supported;++i) {
         const auto a=context.ground_boundary[i],b=context.ground_boundary[(i+1)%context.ground_boundary.size()];
-        const auto samples=static_cast<unsigned>(std::ceil(std::hypot(b[0]-a[0],b[1]-a[1])/3.))+1U;
-        for (unsigned step=0;step<=samples;++step) {
-            const double t=static_cast<double>(step)/samples;
-            const double y=terrain.sample_render_height(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t);
+        const auto sample_count=static_cast<unsigned>(std::ceil(std::hypot(b[0]-a[0],b[1]-a[1])/3.))+1U;
+        for (unsigned step=0;step<=sample_count;++step) {
+            const double t=static_cast<double>(step)/sample_count;
+            const double x=a[0]+(b[0]-a[0])*t,z=a[1]+(b[1]-a[1])*t;
+            if(samples)samples->include(x,z);
+            const double y=terrain.sample_render_height(x,z);
             if (y<=terrain.config().water_level+.08 || std::abs(y-ground_y)>1.25) {supported=false;break;}
         }
     }
     if (!supported) context.ground_boundary=parcel_ground::corners(parcel.footprint);
-    context.sample_ground_height=[&terrain](double x,double z) {
+    context.sample_ground_height=[&terrain,samples](double x,double z) {
+        if(samples)samples->include(x,z);
         return static_cast<float>(terrain.sample_render_height(x,z));
     };
     const auto* binding=system.asset_binding(building.id);
@@ -87,6 +117,7 @@ ParcelLifeDressingContext context_for(const building::ParcelRecord& parcel,
             binding->offset_x,binding->offset_z);
         if (context.townhouse_frontage || context.piloti_frontage || context.photo_detached_index>=0) {
             const auto& f=*context.building_occupancy;
+            if(samples)samples->include_grounding(f);
             const auto grounding=sample_building_grounding(&terrain,
                 f.center_x,f.center_z,f.rotation,f.width,f.depth);
             if (grounding.valid) {
@@ -115,7 +146,7 @@ ParcelDressingTileResult build_tile(const building::ParcelBuildingSystem& system
     const assets::GrowableBuildingCatalog& catalog, const terrain::TerrainHeightfield& terrain,
     const parcel_ground::Plan& plan, const Membership& membership,
     ParcelDressingOptions options, BuildingDetailTile tile,
-    std::span<const building::BuildingEntity* const> candidates={}) {
+    std::span<const building::BuildingEntity* const> candidates={}, TerrainSamples* samples=nullptr) {
     ParcelDressingTileResult result;
     const auto bounds=tile.bounds();
     constexpr auto maximum=std::numeric_limits<std::uint32_t>::max();
@@ -125,8 +156,9 @@ ParcelDressingTileResult build_tile(const building::ParcelBuildingSystem& system
         const auto* parcel=system.find(building.parcel);
         if (!parcel || parcel->footprint.center_x<bounds.minimum_x || parcel->footprint.center_x>=bounds.maximum_x ||
             parcel->footprint.center_z<bounds.minimum_y || parcel->footprint.center_z>=bounds.maximum_y) continue;
+        if(samples)samples->include(parcel->footprint.center_x,parcel->footprint.center_z);
         const auto ground_y=static_cast<float>(terrain.sample_render_height(parcel->footprint.center_x,parcel->footprint.center_z));
-        const auto context=context_for(*parcel,building,system,catalog,terrain,plan,membership,options,ground_y);
+        const auto context=context_for(*parcel,building,system,catalog,terrain,plan,membership,options,ground_y,samples);
         const ParcelLifeDressingBudget budget{maximum-result.mesh.vertices.size(),
             maximum-result.mesh.indices.size(),std::numeric_limits<std::size_t>::max()};
         const auto added=append_parcel_life_dressing(result.mesh,*parcel,building,
@@ -153,6 +185,23 @@ std::uint64_t support_revision(const ParcelDressingGroundSupport& support) {
     }
     return hash;
 }
+void mix_local_support(std::uint64_t& hash,const building::ParcelRecord& parcel,
+    const parcel_ground::Plan& plan) {
+    const auto roads=plan.nearby_roads(parcel);
+    hash=mix(hash,roads.size());
+    for(const auto index:roads) {
+        const auto& corridor=plan.corridors[index];
+        for(const double value:{corridor.from[0],corridor.from[1],corridor.to[0],corridor.to[1],corridor.half_width})
+            hash=mix(hash,std::bit_cast<std::uint64_t>(value));
+    }
+    const auto surfaces=plan.nearby_public_surfaces(parcel);
+    hash=mix(hash,surfaces.size());
+    for(const auto index:surfaces) {
+        const auto& polygon=plan.public_surfaces[index].polygon;
+        hash=mix(hash,polygon.size());
+        for(const auto point:polygon)for(const double value:point)hash=mix(hash,std::bit_cast<std::uint64_t>(value));
+    }
+}
 }
 ParcelDressingTileResult build_parcel_dressing_tile(const building::ParcelBuildingSystem& system,
     const assets::GrowableBuildingCatalog& catalog, const terrain::TerrainHeightfield& terrain,
@@ -174,7 +223,8 @@ struct AsyncParcelDressing::State {
     };
     struct Output {ParcelDressingResult result;std::uint64_t sequence=0;};
     struct CachedTile {std::shared_ptr<const BuildingBaseTile> tile;ParcelLifeDressingMetrics metrics;
-        std::shared_ptr<const IndividualVisualBatch> individuals;};
+        std::shared_ptr<const IndividualVisualBatch> individuals;
+        std::uint64_t base_revision=0,terrain_revision=0;TerrainSamples terrain_samples;};
     std::atomic<std::uint64_t> sequence{0};
     std::uint64_t reset=0;
     std::shared_ptr<const terrain::TerrainHeightfield> terrain_snapshot;
@@ -223,7 +273,10 @@ struct AsyncParcelDressing::State {
                         static_cast<std::int32_t>(std::floor(parcel->footprint.center_z/128.))};
                     members[tile.key()].push_back(&entity);
                 }
-                auto identity=mix(mix(support_hash,input->terrain->render_content_hash()),mix(input->epoch,input->reset));
+                // The global identity is retained for scene publication; only
+                // local dependencies belong in each reusable tile revision.
+                const auto identity=mix(mix(support_hash,input->terrain->render_content_hash()),mix(input->epoch,input->reset));
+                const auto tile_identity=mix(offset_basis,mix(input->epoch,input->reset));
                 std::map<std::uint64_t,std::pair<BuildingDetailTile,std::uint64_t>> revisions;
                 for (const auto& building:input->buildings->buildings()) {
                     if (sequence.load()!=input->sequence) return output;
@@ -232,7 +285,7 @@ struct AsyncParcelDressing::State {
                     const BuildingDetailTile coordinate{
                         static_cast<std::int32_t>(std::floor(parcel->footprint.center_x/128.0)),
                         static_cast<std::int32_t>(std::floor(parcel->footprint.center_z/128.0))};
-                    auto& hash=revisions.try_emplace(coordinate.key(),coordinate,identity).first->second.second;
+                    auto& hash=revisions.try_emplace(coordinate.key(),coordinate,tile_identity).first->second.second;
                     hash=mix(hash,parcel_life_dressing_revision(*parcel,building));
                     hash=mix(hash,membership.authored.contains(building.id));
                     const bool only_surfaces=surface_only(*parcel,input->options);
@@ -256,11 +309,18 @@ struct AsyncParcelDressing::State {
                     // Match Plan::property's maximum neighbour query exactly.
                     // A new/moved/deleted neighbouring parcel must invalidate
                     // this property even if its own simulation record is stable.
-                    const double reach=std::clamp(std::max(parcel->footprint.width,parcel->footprint.depth)*3.,24.,72.);
-                    for (auto index:plan.parcels_index.query({parcel->footprint.center_x,parcel->footprint.center_z},reach*2)) {
+                    for (auto index:plan.nearby_parcels(*parcel)) {
                         const auto& neighbor=input->buildings->parcels()[index];
-                        hash=mix(hash,neighbor.id);mix_footprint(hash,neighbor.footprint);
+                        // property() ignores the owner and reads only the
+                        // footprint of every other candidate. Road refreshes
+                        // can recreate vacant parcels with new IDs while
+                        // leaving their geometry and order unchanged.
+                        if(neighbor.id!=parcel->id)mix_footprint(hash,neighbor.footprint);
                     }
+                    // Use exactly the candidates property() visits, in source
+                    // order, so additions, removals and undo all invalidate
+                    // neighbouring lots without touching distant pages.
+                    mix_local_support(hash,*parcel,plan);
                 }
                 std::erase_if(cache,[&](const auto& item){return !revisions.contains(item.first);});
                 auto scene=std::make_shared<ParcelDressingScene>();scene->epoch=input->epoch;scene->revision=identity;
@@ -290,16 +350,19 @@ struct AsyncParcelDressing::State {
                 for(const auto& [key,item]:revisions) {
                     if(sequence.load()!=input->sequence)return output;
                     const auto found=cache.find(key);
-                    if(found==cache.end() || found->second.tile->revision!=item.second) {
+                    if(found==cache.end() || found->second.base_revision!=item.second ||
+                        found->second.terrain_revision!=found->second.terrain_samples.revision(*input->terrain)) {
                         auto task=std::make_shared<std::packaged_task<BuiltTile()>>([&,key,coordinate=item.first,revision=item.second] {
                             BuiltTile built;const auto cpu=current_thread_cpu_ms();
                             const auto geometry_started=std::chrono::steady_clock::now();
+                            TerrainSamples samples;
                             auto result=build_tile(*input->buildings,input->catalog,*input->terrain,plan,
-                                membership,input->options,coordinate,members.at(key));
+                                membership,input->options,coordinate,members.at(key),&samples);
                             built.geometry_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-geometry_started).count();
                             built.geometry_cpu_ms=current_thread_cpu_ms()-cpu;
                             const auto tags_started=std::chrono::steady_clock::now();
-                            auto tile=std::make_shared<BuildingBaseTile>();tile->tile=coordinate;tile->revision=revision;
+                            const auto terrain_revision=samples.revision(*input->terrain);
+                            auto tile=std::make_shared<BuildingBaseTile>();tile->tile=coordinate;tile->revision=mix(revision,terrain_revision);
                             tile->mesh=std::move(result.mesh);tile->bounds=mesh_vertex_bounds(tile->mesh.vertices);
                             tile->bounds.count=static_cast<std::uint32_t>(tile->mesh.indices.size());
                             bool smoke=false;tile->surface_tags=authored_surface_tags(tile->mesh,industrial_smoke_marker,&smoke);
@@ -307,7 +370,8 @@ struct AsyncParcelDressing::State {
                             built.tags_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-tags_started).count();
                             (void)tile->compress_geometry();
                             built.value={std::move(tile),result.metrics,
-                                std::make_shared<IndividualVisualBatch>(std::move(result.individuals))};
+                                std::make_shared<IndividualVisualBatch>(std::move(result.individuals)),
+                                revision,terrain_revision,samples};
                             built.job_cpu_ms=current_thread_cpu_ms()-cpu;
                             return built;
                         });
@@ -316,11 +380,12 @@ struct AsyncParcelDressing::State {
                         if(pending_tiles.jobs.size()>=tile_workers)collect();
                     } else {scene->tiles[slot]=found->second.tile;
                         scene->individuals[slot]=found->second.individuals;++scene->reused_tiles;}
-                    scene->revision=mix(mix(scene->revision,key),item.second);++slot;
+                    ++slot;
                 }
                 while(!pending_tiles.jobs.empty())collect();
                 scene->content_hash=offset_basis;
                 for(const auto& tile:scene->tiles) {
+                    scene->revision=mix(mix(scene->revision,tile->tile.key()),tile->revision);
                     accumulate(scene->metrics,cache.at(tile->tile.key()).metrics);
                     const auto checksum=tile->compressed_geometry.empty() ?
                         mix(graphics::geometry_checksum(std::as_bytes(std::span(tile->mesh.vertices))),

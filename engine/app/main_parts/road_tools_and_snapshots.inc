@@ -980,7 +980,7 @@
                 find_id(regional_transport.state().connections, regional_transport_selected) ==
                     regional_transport.state().connections.end()) regional_transport_selected = 0U;
             invalidate_visible_zoning_grid();
-            (void)refresh_zoned_parcels(true, true);
+            (void)refresh_zoned_parcels(ParcelRefresh::ZoningEdit);
             upgrade_cache_key.clear();
             preview_upload_required = true;
             regional_transport_status = redo ? "交通施設・路線をやり直しました" :

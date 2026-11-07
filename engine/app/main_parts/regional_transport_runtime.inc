@@ -285,7 +285,7 @@
                 (void)regional_transport.restore(candidate);
                 // The underlying zoning remains player's data; remove only
                 // candidate parcels now occupied by the new physical site.
-                (void)refresh_zoned_parcels(true,true);
+                (void)refresh_zoned_parcels(ParcelRefresh::ZoningEdit);
                 push_regional_transport_history(std::move(history_before));
                 const auto id=site->id;regional_transport_selected=id;
                 regional_transport_status=id?site->name+" を建設しました":"交通施設を建設できませんでした";refresh_regional_transport(true);

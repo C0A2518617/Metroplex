@@ -12,6 +12,20 @@ namespace metroplex::graphics {
 [[nodiscard]] std::uint64_t rail_static_visual_signature(
     const rail::RailNetwork&) noexcept;
 
+// Recheck nearby road geometry only on a content, world, or coverage change.
+// The road stamp is an input to this cache, not itself a rail mesh dependency.
+class RailRoadVisualCache {
+public:
+    [[nodiscard]] std::uint64_t signature(const rail::RailNetwork&,
+        const transport::RoadNetworkSource&, std::uint64_t world_identity,
+        std::uint64_t rail_signature, RoadRenderBounds, CorridorRenderLod);
+private:
+    bool initialized_ = false;
+    std::uint64_t world_identity_ = 0, rail_signature_ = 0, road_stamp_ = 0, signature_ = 0;
+    RoadRenderBounds bounds_{};
+    CorridorRenderLod lod_ = CorridorRenderLod::Near;
+};
+
 struct RailMeshResult {
     RoadRenderMesh mesh;
     RoadRenderBounds bounds;
@@ -34,7 +48,7 @@ struct RailMeshResult {
 struct RailMeshInput {
     std::uint64_t world_identity = 0;
     std::uint64_t rail_signature = 0;
-    std::uint64_t road_stamp = 0;
+    std::uint64_t road_signature = 0;
     std::uint64_t terrain_hash = 0;
     std::uint64_t static_slice_revision = 0;
     std::uint64_t visual_invalidation = 0;

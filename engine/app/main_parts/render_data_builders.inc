@@ -1317,6 +1317,13 @@
         double uploaded_road_cursor_elevation = std::numeric_limits<double>::quiet_NaN();
         bool uploaded_road_cursor_active = false;
         bool uploaded_road_cursor_on_surface = false;
+        std::optional<RoadPreviewMeshKey> road_preview_mesh_key;
+        graphics::RoadRenderMesh road_preview_mesh_cache;
+        std::uint64_t road_preview_observed_road_stamp = std::numeric_limits<std::uint64_t>::max();
+        std::uint64_t road_preview_observed_terrain_revision = std::numeric_limits<std::uint64_t>::max();
+        std::optional<std::uint64_t> road_preview_observed_building_revision;
+        std::uint64_t road_preview_observed_regional_revision = std::numeric_limits<std::uint64_t>::max();
+        std::uint64_t road_preview_observed_area_revision = std::numeric_limits<std::uint64_t>::max();
         bool terrain_upload_required = true;
         bool water_upload_required = true;
         const auto latch_terrain_cache_upload = [&] {
@@ -1459,12 +1466,14 @@
         parcel_formation = building::build_zoned_parcel_formation(utility_world, zoning, road_source);
         // Assigned in utility_coverage.inc. Logic entry points call it before reading hydrology / water geography.
         std::function<void()> terrain_water_ensure;
-        const auto refresh_zoned_parcels = [&](bool rebuild_authoritative_parcels = true, bool zoning_only = false) {
+        enum class ParcelRefresh { Full, ZoningEdit, RoadEdit };
+        const auto refresh_zoned_parcels = [&](ParcelRefresh scope = ParcelRefresh::Full,
+            bool rebuild_authoritative_parcels = true) {
             if (terrain_water_ensure) terrain_water_ensure();
             core::HitchScope hitch_scope_2("parcel-formation", "roads", road_source.segments().size());
-            // Road edits, load/undo, terrain and facility edits all take the
-            // conservative full path; only pure zoning reuses road searches.
-            if (!zoning_only) zoned_parcel_road_cache = {};
+            // Only pure zoning can reuse road searches. Road edits form fresh
+            // candidates but keep parcels where the formation did not change.
+            if (scope != ParcelRefresh::ZoningEdit) zoned_parcel_road_cache = {};
             const auto started = std::chrono::steady_clock::now();
             auto next_formation = building::build_zoned_parcel_formation(utility_world, zoning,
                 road_source, {.chunk_world_size = zoning.config().chunk_world_size,
@@ -1505,7 +1514,7 @@
             const auto formed = std::chrono::steady_clock::now();
             std::uint64_t rebuilt = 0U;
             if (rebuild_authoritative_parcels) {
-                if (zoning_only) {
+                if (scope != ParcelRefresh::Full) {
                     rebuilt = building::rebuild_changed_zoned_parcels(
                         parcel_buildings, parcel_formation, next_formation);
                 } else {
@@ -1540,7 +1549,7 @@
                 "Occupied parcel road frontage reconciled: {}", repaired_frontages);
             parcel_formation = std::move(next_formation);
             const auto rebuilt_at = std::chrono::steady_clock::now();
-            if (!zoning_only || rebuilt != 0U) {
+            if (scope != ParcelRefresh::ZoningEdit || rebuilt != 0U) {
                 ++construction_parcel_layout_revision;
                 (void)rebuild_authored_buildings();
                 // Tiled publication installs fallback and authored bodies

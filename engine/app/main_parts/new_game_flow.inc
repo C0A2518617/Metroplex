@@ -266,6 +266,7 @@
             const auto terrain_recipe_started = std::chrono::steady_clock::now();
             terrain_heightfield = terrain::TerrainHeightfield(terrain_config);
             terrain_brush_preview_cache.clear();
+            road_preview_mesh_key.reset();
             road_preview_cache.clear();
             parallel_road_preview_cache.clear();
             if (natural_new_world_test_output)

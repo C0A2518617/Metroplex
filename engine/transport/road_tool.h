@@ -20,6 +20,7 @@ struct RoadSnapSettings {
     bool grid = true;
     double grid_size = 1.0;
     double length_step = 1.0;
+    bool operator==(const RoadSnapSettings&) const = default;
 };
 
 struct RoadToolCommit {

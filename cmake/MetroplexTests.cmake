@@ -43,6 +43,7 @@ metroplex_add_test(growth_economy TIMEOUT 60 LABELS "cpu;economy;growth;regressi
 metroplex_add_test(hachiyo_fixture TIMEOUT 180 LABELS "city;cpu;determinism")
 metroplex_add_test(history_statistics LABELS "cpu;regression;save;statistics")
 metroplex_add_test(information_view TIMEOUT 90 LABELS "cpu;performance;regression")
+metroplex_add_test(infrastructure_clearance_index LABELS "cpu;regression;road;rail")
 metroplex_add_test(interchange_access LABELS "cpu")
 metroplex_add_test(japanese_coast LABELS "cpu;determinism;graphics;placement;terrain")
 metroplex_add_test(settlement_farmland LABELS "cpu;determinism;terrain;save")

@@ -235,6 +235,12 @@ struct RailObjectRenderRange {
     std::size_t first_index = 0U, index_count = 0U;
 };
 
+// Only surface-track fence openings and level-crossing details read roads.
+// Conservatively fingerprint the nearby road geometry queried by those paths.
+[[nodiscard]] std::uint64_t rail_road_visual_signature(
+    const rail::RailNetwork& network, const transport::RoadNetworkSource& roads,
+    const RoadRenderBounds& render_bounds, CorridorRenderLod lod);
+
 [[nodiscard]] RoadRenderMesh build_rail_mesh(
     const rail::RailNetwork& network, double visual_time_seconds = 0.0,
     const terrain::TerrainHeightfield* terrain = nullptr,

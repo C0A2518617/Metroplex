@@ -811,6 +811,7 @@
                         renderer.set_preview_mesh(service_preview);
                     } else {
                         auto road_mesh = graphics::RoadRenderMesh{};
+                        auto* road_mesh_to_upload = &road_mesh;
                         if (road_tool.placing() && !road_grid_preview_states.empty()) {
                             for (const auto& grid_preview : road_grid_preview_states) {
                                 const auto part = preview_mesh(grid_preview, &terrain_heightfield,
@@ -818,11 +819,35 @@
                                     camera.world_height, corridor_runtime.bindings(), theme_color, theme_accent_color);
                                 if (!append_rail_preview_mesh(road_mesh, part)) break;
                             }
+                        } else if (road_tool.placing() &&
+                            road_preview_state.distance > road_detailed_preview_limit_m) {
+                            const auto* runtime = selected_corridor_runtime();
+                            const auto& corridor = runtime != nullptr ? *runtime :
+                                transport::road_corridor_type(road_preview_state.request.profile);
+                            const RoadPreviewMeshKey key{road_preview_state.request,
+                                road_preview_state.edit.snapped_points,
+                                road_preview_state.edit.intersection_points,
+                                road_tool.snap_settings(), road_preview_state.edit.error,
+                                road_preview_state.edit.snap_node, road_preview_state.edit.snap_segment,
+                                road_source.committed_change_stamp(), terrain_heightfield.render_revision(),
+                                corridor.total_width, corridor.left_extent, corridor.right_extent,
+                                camera.world_height, road_preview_state.valid,
+                                theme_color, theme_accent_color};
+                            if (!road_preview_mesh_key || !(*road_preview_mesh_key == key)) {
+                                road_preview_mesh_cache = preview_mesh(road_preview_state, &terrain_heightfield,
+                                    runtime, &road_tool.snap_settings(), true,
+                                    camera.world_height, corridor_runtime.bindings(), theme_color, theme_accent_color);
+                                road_preview_mesh_key = key;
+                            }
+                            road_mesh_to_upload = &road_preview_mesh_cache;
                         } else if (road_tool.placing()) {
                             road_mesh = preview_mesh(road_preview_state, &terrain_heightfield,
                                 selected_corridor_runtime(), &road_tool.snap_settings(), true,
                                 camera.world_height, corridor_runtime.bindings(), theme_color, theme_accent_color);
                         }
+                        const auto base_vertices = road_mesh_to_upload->vertices.size();
+                        const auto base_indices = road_mesh_to_upload->indices.size();
+                        const auto base_structural_values = road_mesh_to_upload->structural_values.size();
                         if (road_pointer_active) {
                             auto cursor_elevation = cursor_surface_elevation + road_height_offset;
                             const auto cursor_request = road_tool.preview_request();
@@ -833,7 +858,7 @@
                                     cursor_request.fixed_elevation_end : cursor_request.fixed_elevation) +
                                     grade_separated_lift;
                             }
-                            append_road_cursor(road_mesh, cursor, cursor_elevation,
+                            append_road_cursor(*road_mesh_to_upload, cursor, cursor_elevation,
                                 std::clamp(camera.world_height * 0.012, 0.72, 4.0),
                                 cursor_on_road_surface, !road_tool.placing() || road_preview_state.valid);
                         }
@@ -844,7 +869,14 @@
                                 (void)append_asset_mesh(asset_mesh, asset_builder.preview_mesh);
                             renderer.set_preview_mesh(asset_mesh);
                         } else {
-                            renderer.set_preview_mesh(road_mesh);
+                            renderer.set_preview_mesh(*road_mesh_to_upload);
+                        }
+                        // Keep the cached geometry independent of the raw cursor,
+                        // which can move while the snapped road stays fixed.
+                        if (road_mesh_to_upload == &road_preview_mesh_cache) {
+                            road_mesh_to_upload->vertices.resize(base_vertices);
+                            road_mesh_to_upload->indices.resize(base_indices);
+                            road_mesh_to_upload->structural_values.resize(base_structural_values);
                         }
                     }
                     if (!information_regions_used) renderer.clear_information_regions();

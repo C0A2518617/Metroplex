@@ -7,7 +7,8 @@ namespace metroplex::graphics {
 // Plain immutable source data. The worker prepares spatial indices and ground
 // polygons; callers do not copy or rebuild landscape geometry to edit a lot.
 struct ParcelDressingGroundSupport {
-    // Owner change hint; cache identity is derived from the complete contents.
+    // Owner change hint; the worker derives tile dependencies from the
+    // spatially relevant corridor and reserved-surface contents.
     std::uint64_t revision = 0;
     std::vector<parcel_ground::Corridor> corridors;
     std::vector<parcel_ground::Polygon> reserved_surfaces;
@@ -54,8 +55,9 @@ struct ParcelDressingResult {
     std::shared_ptr<const ParcelDressingScene> scene;
     std::string error;
 };
-// One active job + newest pending snapshot. Tile revisions include neighbouring
-// parcel layouts, so moving/deleting a lot also repairs adjacent properties.
+// One active job + newest pending snapshot. Tile revisions include local
+// property obstacles and sampled terrain, so edits repair adjacent properties
+// while preserving distant immutable tiles.
 class AsyncParcelDressing {
 public:
     explicit AsyncParcelDressing(unsigned tile_workers=2);
