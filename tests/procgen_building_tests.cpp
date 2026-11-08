@@ -1,11 +1,13 @@
 #include "engine/assets/procgen/procgen_contract.h"
 #include "engine/assets/growable_buildings.h"
+#include "engine/assets/material_runtime.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <string>
 #include <vector>
 #include <iostream>
+#include <filesystem>
 #include <stdexcept>
 #include <string_view>
 
@@ -173,8 +175,23 @@ void generated_checks() {
     std::vector<ValidationIssue> issues; const auto specs=load_builtin_specs(&issues);
     require(issues.empty(),"embedded specifications must all validate");
     require(specs.size()>=7U,"expected embedded specifications");
+    auto root=std::filesystem::current_path();
+    while (!root.empty() && !std::filesystem::exists(root/"assets_source/textures/buildings/textures.manifest")) {
+        const auto parent=root.parent_path(); if(parent==root) break; root=parent;
+    }
+    TextureRegistry textures; std::string manifest_error;
+    require(textures.load_manifest(root/"assets_source/textures/buildings/textures.manifest",&manifest_error),
+        "building texture manifest cannot be loaded");
     for(const auto& spec:specs) {
         auto a=generate_building(spec), b=generate_building(spec); std::string error;
+        for(const auto& material:a.materials) if(!material.texture.empty()) {
+            const auto found=std::find_if(textures.definitions().begin(),textures.definitions().end(),[&](const auto& texture) {
+                return texture.id!=fallback_texture_id && (texture.name==material.texture ||
+                    texture.source_path.filename().string()==material.texture || texture.source_path.stem().string()==material.texture);
+            });
+            if(found==textures.definitions().end() || !std::filesystem::is_regular_file(found->source_path))
+                throw std::runtime_error(spec.id+": missing building texture "+material.texture);
+        }
         require(validate(a,&error),"generated document is invalid");
         require(a.revision==0,"editable document revision must remain zero");
         require(a.appearances.size()==spec.variants,"requested appearance variants are missing");

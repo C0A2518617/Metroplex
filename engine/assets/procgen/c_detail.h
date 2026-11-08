@@ -166,6 +166,12 @@ public:
         o.rotation_degrees = rotation;
         return &o;
     }
+    AssetObject* pane(std::string_view name, P p, float width, float height,
+        float yaw, std::uint16_t mat, std::string_view tags = kLodNear) {
+        if (!room()) return nullptr;
+        ++used_;
+        return &b.pane(label(name, tags), p, width, height, yaw, mat);
+    }
     void rod(std::string_view name, P a, P z, float width, std::uint16_t mat,
         std::string_view tags = kLodNear) {
         const P d{z[0]-a[0], z[1]-a[1], z[2]-a[2]};

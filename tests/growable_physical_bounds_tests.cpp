@@ -248,7 +248,10 @@ int main() {
                 });
             require(found!=generated_catalog.assets().end(), "generated density has no fixture");
             auto generated=found->document;
-            for (auto& material:generated.materials) material.texture.clear();
+            for (auto& material:generated.materials) {
+                material.texture.clear();
+                material.alpha_mode=assets::AssetAlphaMode::Opaque;
+            }
             generated.appearances.clear();
             assets::PublishedAssetCatalog published_generated;
             assets::AssetRevision generated_revision;

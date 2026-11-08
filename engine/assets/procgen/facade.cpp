@@ -310,7 +310,10 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
     const bool tile_site=spec.site==SiteKind::Landscaped && (spec.use==Use::Commercial || spec.use==Use::Office);
     const auto soil=b.material(Semantic::Ground,tile_site?"site tile paving":"gravel and earth",tile_site?"commercial_square_tile_offwhite_v01":"ground_gravel_mixed_01",tile_site?std::array<float,4>{.72F,.71F,.67F,1}:std::array<float,4>{.68F,.66F,.59F,1});
     const bool truck_yard=spec.attachments.truck_yard || (spec.site==SiteKind::Landscaped && spec.use==Use::Industrial);
-    const auto asphalt=b.material(Semantic::Ground,"parking asphalt",truck_yard?"asphalt001":"",{.31F,.32F,.31F,1});
+    // asphalt001 is already a dark photograph. Multiplying it by a dark
+    // tint a second time makes truck yards almost black in linear light.
+    const auto asphalt=b.material(Semantic::Ground,"parking asphalt",truck_yard?"asphalt001":"",
+        truck_yard?std::array<float,4>{.95F,.95F,.95F,1}:std::array<float,4>{.31F,.32F,.31F,1});
     const auto leaf=b.material(Semantic::Vegetation,"garden shrubs","",{.27F,.38F,.21F,1});
     b.box("[lod:body] lot gravel",{0,.025F,0},{spec.lot_width-.04F,.05F,spec.lot_depth-.04F},soil);
     for (const auto& mass:spec.masses) if (mass.base==0.F) {

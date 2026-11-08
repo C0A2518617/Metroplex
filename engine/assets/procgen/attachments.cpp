@@ -296,7 +296,8 @@ std::optional<P> open_site(Kit& k,const BuildingSpec& spec,const BuildingFrame& 
 
 void requested_site_and_industry(Kit& k,const BuildingSpec& spec,const BuildingFrame& f,const DetailMaterials& m) {
     const auto& a=spec.attachments;
-    if(spec.site==SiteKind::Default && !a.garden_trees && !a.garden_shed && !a.bicycle_shelter &&
+    const bool home_garden=spec.use==Use::Residential && spec.density==Density::Low;
+    if(spec.site==SiteKind::Default && !home_garden && !a.garden_trees && !a.garden_shed && !a.bicycle_shelter &&
         !a.tank && !a.silo && !a.cooling_tower && !a.pipe_rack && !a.external_stair) return;
     if(spec.site==SiteKind::Landscaped && k.room(2)) {
         if(const auto p=open_site(k,spec,f,{1.25F,.65F,.70F})) {
@@ -305,7 +306,6 @@ void requested_site_and_industry(Kit& k,const BuildingSpec& spec,const BuildingF
             if(shrub) { shrub->kind=AssetObjectKind::Sphere; shrub->segments=8; }
         }
     }
-    const bool home_garden=spec.site==SiteKind::Landscaped && spec.use==Use::Residential && spec.density==Density::Low;
     const unsigned tree_count=a.garden_trees?a.garden_trees:home_garden?1U:0U;
     const auto bark=tree_count?k.b.material(Semantic::WallWood,"garden tree bark","",{.30F,.25F,.18F,1}):m.metal;
     for(unsigned i=0;i<tree_count && k.room(2);++i) {
@@ -315,7 +315,14 @@ void requested_site_and_industry(Kit& k,const BuildingSpec& spec,const BuildingF
             if(crown) { crown->kind=AssetObjectKind::Sphere; crown->segments=8; }
         }
     }
-    if((a.garden_shed || home_garden) && k.room(2)) if(const auto p=open_site(k,spec,f,{1.5F,2.F,1.2F})) {
+    if(home_garden || (spec.site==SiteKind::Landscaped && (spec.use==Use::Office || spec.use==Use::Residential))) {
+        for(unsigned i=0;i<3 && k.room();++i) if(const auto p=open_site(k,spec,f,{.8F,.65F,.7F})) {
+            auto* shrub=k.box("garden irregular shrub",{(*p)[0],.34F,(*p)[2]},
+                {.72F,.48F+.08F*static_cast<float>(i),.62F},m.leaf,kLodMid);
+            if(shrub) { shrub->kind=AssetObjectKind::Sphere; shrub->segments=8; }
+        }
+    }
+    if((a.garden_shed || (home_garden && spec.site==SiteKind::Landscaped)) && k.room(2)) if(const auto p=open_site(k,spec,f,{1.5F,2.F,1.2F})) {
         k.box("garden storage shed",{(*p)[0],.92F,(*p)[2]},{1.35F,1.7F,1.05F},m.enamel,kLodMid);
         k.box("garden shed metal roof",{(*p)[0],1.80F,(*p)[2]},{1.5F,.08F,1.2F},m.metal,kLodMid);
     }
@@ -513,34 +520,40 @@ void append_decay_overlays(DocumentBuilder& b,const BuildingSpec& spec,const Bui
     }
     if (!band(f,2)) return;
     const float base=c_detail::floor(f);
+    const auto ivy=b.material(Semantic::Vegetation,"climbing leaf spray","foliage_broadleaf_spray_02",{.76F,.86F,.70F,1});
+    b.document().materials[ivy].alpha_mode=AssetAlphaMode::Mask;
+    b.document().materials[ivy].alpha_cutoff=.35F;
+    b.document().materials[ivy].double_sided=true;
     unsigned wall_count=0;
     for (const auto& fact:f.sides) {
         if (!valid(fact) || wall_count>=3 || !k.room(6)) continue;
         const Surface s{fact}; const float width=fact.u1-fact.u0;
         if (width<1.F || f.eave_height-base<1.F) continue;
         const float seed=unit(b,0xC31000+static_cast<std::uint64_t>(fact.side));
-        const float root=fact.u0+.30F+(width-.60F)*seed;
-        // Small irregular clumps, denser near the ground. Separate spheres
-        // leave a broken outline and avoid a continuous wall-sized sheet.
+        const float root=seed<.5F?fact.u0+.50F:fact.u1-.50F;
+        // Overlapping tapered sprays form irregular, connected climbing stems.
         for (unsigned j=0;j<12 && k.room();++j) {
-            const bool ruined=j>=3;
+            const bool ruined=j>=2;
             if (ruined && !band(f,3)) continue;
-            const float t=ruined?static_cast<float>(j-3U)/9.F:static_cast<float>(j)/5.F;
-            const float h=.32F+t*std::min(3.2F,f.eave_height-base-.65F);
+            const unsigned n=ruined?j-2U:j;
+            const float t=static_cast<float>(n%5U)/5.F;
             const float jitter=unit(b,0xC31100+fact.side*32U+j)-.5F;
-            const float u=std::clamp(root+jitter*(ruined?1.8F:.55F),fact.u0+.24F,fact.u1-.24F);
-            const float cw=.25F+unit(b,0xC31200+fact.side*32U+j)*.38F;
-            const float ch=.25F+unit(b,0xC31300+fact.side*32U+j)*.42F;
+            const float cw=std::min(width-.16F,(ruined?1.15F:.65F)*(1.F-.45F*t));
+            const float ch=std::min(f.eave_height-base-.15F,(ruined?1.55F:1.1F)*(1.F-.25F*t));
+            const float h=ch*.5F+t*std::max(0.F,std::min(3.5F,f.eave_height-base-ch-.1F));
+            const float direction=root< (fact.u0+fact.u1)*.5F ? 1.F : -1.F;
+            const float u=std::clamp(root+direction*(ruined?static_cast<float>(n/5U)*.55F:0.F)+jitter*.35F,
+                fact.u0+cw*.5F+.08F,fact.u1-cw*.5F-.08F);
             bool blocks_ground=false;
             for (const auto& opening:f.openings)
                 if (opening.side==fact.side && opening.ground && u+cw*.5F>opening.u0 && u-cw*.5F<opening.u1 &&
                     base+h+ch*.5F>opening.y0 && base+h-ch*.5F<opening.y1) blocks_ground=true;
             if (blocks_ground || (!ruined && !clear(f,s,u,base+h,cw,ch,.025F))) continue;
             if (!inside_lot(spec,s.point(u,base+h,.065F),world_size(s,{cw,ch,.12F}))) continue;
-            auto* clump=k.box("climbing ivy leaf cluster",s.point(u,base+h,.065F),
-                world_size(s,{cw,ch,.12F}),m.leaf,ruined?"[lod:near][cond>=3]":"[lod:near][cond>=2]");
-            if (clump) { clump->kind=AssetObjectKind::Sphere; clump->segments=8; }
-        }        ++wall_count;
+            k.pane("climbing ivy leaf spray",s.point(u,base+h,.065F),cw,ch,s.yaw(),ivy,
+                ruined?"[lod:near][cond>=3]":"[lod:near][cond>=2]");
+        }
+        ++wall_count;
     }
     if (!band(f,3) || !k.room(6)) return;
     Placements places(b,spec,f);
