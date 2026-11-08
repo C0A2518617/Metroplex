@@ -19,7 +19,7 @@
                     if constexpr (std::is_same_v<T, ui::BuildRoadCommand>) return "road";
                     else if constexpr (std::is_same_v<T, ui::BuildRoadGridCommand>) return "road_grid";
                     else if constexpr (std::is_same_v<T, ui::ApplyZoneCommand>) return "zone";
-                    else if constexpr (std::is_same_v<T, ui::PlaceUtilityFacilityCommand>)
+                    else if constexpr (std::is_same_v<T, ui::PlaceUtilityFacilityCommand> || std::is_same_v<T, ui::PlaceCivicCommand>)
                         return roads_zones_gate.is_facility_command(command.sequence) ? "facility" : "forbidden";
                     else if constexpr (std::is_same_v<T, ui::IssueMunicipalBondCommand>)
                         return roads_zones_gate.is_bond_command(command.sequence) ? "bond" : "forbidden";

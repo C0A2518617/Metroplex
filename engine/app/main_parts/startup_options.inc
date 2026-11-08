@@ -192,6 +192,10 @@
         const auto roads_zones_gate_output_text = launch_arguments.value(L"--roads-zones-gate-output=");
         const bool roads_zones_gate_requested = !roads_zones_gate_output_text.empty();
         const bool roads_zones_expand = arguments.find(L"--roads-zones-gate-expand") != std::wstring::npos;
+        if (!roads_zones_expand && (arguments.find(L"--roads-zones-gate-public-services") != std::wstring::npos ||
+            arguments.find(L"--roads-zones-gate-regional-layout") != std::wstring::npos ||
+            arguments.find(L"--roads-zones-gate-policy-seed=") != std::wstring::npos))
+            throw std::runtime_error("growth policy options require --roads-zones-gate-expand");
         const bool roads_zones_zone_mix_specified = arguments.find(L"--roads-zones-gate-zone-mix") != std::wstring::npos;
         const auto roads_zones_zone_mix_value = launch_arguments.value(L"--roads-zones-gate-zone-mix=");
         if (roads_zones_zone_mix_specified && !roads_zones_expand)

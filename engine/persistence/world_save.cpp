@@ -942,7 +942,7 @@ void write_zoning(Writer& w, const land_use::ZoningPersistentState& s) {
 }
 bool read_zoning(Reader& r, land_use::ZoningPersistentState& s, std::uint32_t section_version) {
     if (!r.f64(s.config.chunk_world_size) || !r.u64(s.config.seed) || !r.u64(s.next_serial)) return false;
-    return read_vector(r, s.designations, 1'000'000ULL, [&r, section_version](Reader&, land_use::ZoningDesignation& d) {
+    return read_vector(r, s.designations, 10'000'000ULL, [&r, section_version](Reader&, land_use::ZoningDesignation& d) {
         std::uint8_t type{}; std::uint32_t priority{};
         if (!r.u64(d.id) || !r.f64(d.area.minimum_x) || !r.f64(d.area.minimum_z) ||
             !r.f64(d.area.maximum_x) || !r.f64(d.area.maximum_z) ||

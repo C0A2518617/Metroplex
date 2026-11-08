@@ -33,6 +33,8 @@ struct RunConfig {
     bool from_normal_new_game = false;
     bool initially_blank = false;
     bool require_population_flow = false;
+    // Expansion diagnostics retain validation but do not use the fixed gate deadline.
+    bool diagnostic = false;
 };
 
 // Authoritative monthly demographic ledger, observed without changing it.
@@ -94,6 +96,7 @@ public:
             config.difficulty != Difficulty::Normal || !config.from_normal_new_game ||
             !config.initially_blank) return reject(Error::Configuration);
         population_flow_required_ = config.require_population_flow || initial.population_flow_tracked;
+        diagnostic_ = config.diagnostic;
         if (const auto error = common_error(initial); error != Error::None) return reject(error);
         if (initial.tick != 0 || initial.month != 0 || initial.population != 0 ||
             initial.completed_housing_people_capacity != 0 || initial.road_commands != 0 ||
@@ -152,7 +155,9 @@ public:
             return reject(Error::WrongMonthBoundary);
         accept_sample(sample);
         state_.completed_months = sample.month;
-        if (state_.phase == Phase::Growth) {
+        if (diagnostic_) {
+            state_.growth_months = sample.month;
+        } else if (state_.phase == Phase::Growth) {
             state_.growth_months = sample.month;
             if (sample.population >= target_population) {
                 state_.reached_month = sample.month;
@@ -183,6 +188,7 @@ public:
 private:
     Checkpoint state_{};
     bool population_flow_required_ = false;
+    bool diagnostic_ = false;
     static bool reconciles(std::uint64_t before, std::uint64_t after,
         std::uint64_t births, std::uint64_t deaths, std::uint64_t arrivals, std::uint64_t departures) noexcept {
         std::array<std::uint64_t,3> left{before,births,arrivals}, right{after,deaths,departures};
@@ -232,8 +238,16 @@ private:
         // cannot create an extra allowance or spend an old birth a second time.
         const auto old_excess=std::max(0.0,prior.population-prior.completed_housing_people_capacity);
         const auto excess=std::max(0.0,sample.population-sample.completed_housing_people_capacity);
-        if (excess>old_excess+static_cast<double>(births) ||
-            (arrivals>0 && sample.population-static_cast<double>(births)+static_cast<double>(deaths)>sample.completed_housing_people_capacity))
+        // An expanding city can have birth overcrowding in one chunk and
+        // real vacant homes in another. The adapter supplies the ordinary
+        // migration system, which caps arrivals by completed vacant dwellings
+        // per chunk. A city-wide count cannot disprove those local vacancies.
+        // This diagnostic is not an acceptance certificate: keep the fixed
+        // gate's stronger aggregate condition unchanged.
+        const auto permitted_increase=static_cast<double>(births) +
+            (diagnostic_ ? static_cast<double>(arrivals) : 0.0);
+        if (excess>old_excess+permitted_increase ||
+            (!diagnostic_ && arrivals>0 && sample.population-static_cast<double>(births)+static_cast<double>(deaths)>sample.completed_housing_people_capacity))
             return Error::HousingCapacityExceeded;
         return Error::None;
     }

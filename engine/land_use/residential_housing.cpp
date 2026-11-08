@@ -49,7 +49,24 @@ std::vector<std::uint64_t> cap_receiving_capacity_to_completed_housing(
             completed_dwelling_units[index] - occupied : 0U;
         const auto authored_spare = ceil_to_u64(std::floor(
             static_cast<double>(vacant) * household_size));
-        result[index] = std::min(estimated_people[index], authored_spare);
+        // An average 2.5 people per vacancy can overfill a small group after
+        // age-based household rounding. Bound incoming ages against the
+        // all-senior case for the current aggregate. Concurrent outgoing
+        // moves can also alter household demand and require separate checks.
+        const auto& existing = world.chunks()[index].aggregate();
+        auto upper = std::min(estimated_people[index], authored_spare);
+        upper = std::min(upper, std::numeric_limits<std::uint64_t>::max() - existing.population);
+        upper = std::min(upper, std::numeric_limits<std::uint64_t>::max() - existing.senior_population);
+        std::uint64_t lower=0;
+        while (lower < upper) {
+            const auto middle=lower+(upper-lower)/2U+(upper-lower)%2U;
+            auto projected=existing;
+            projected.population+=middle;
+            projected.senior_population+=middle;
+            if (world::estimated_households(projected)<=completed_dwelling_units[index]) lower=middle;
+            else upper=middle-1U;
+        }
+        result[index] = lower;
     }
     return result;
 }

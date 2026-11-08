@@ -132,8 +132,22 @@ void partial_household_receiving_capacity_regression() {
     housing.sync_after_migration();
     CHECK(world.chunks()[0].aggregate().households <= expanded[0]);
     CHECK(world.chunks()[1].aggregate().households <= expanded[1]);
-    CHECK(housing.receiving_capacity_people()[0] == 0U);
-    CHECK(housing.receiving_capacity_people()[1] == 0U);
+    // Conservative admission may leave a real vacancy for a later group.
+    for (std::size_t i=0;i<2;++i)
+        if (world.chunks()[i].aggregate().households==expanded[i])
+            CHECK(housing.receiving_capacity_people()[i] == 0U);
+
+    // Global overcrowding does not imply that every district is full.
+    world::ChunkWorld divided({0U, 2U, 0x44495649444544ULL});
+    const std::array<world::PopulationExternalMigration, 1U> initial{{{0U, 12U, 0U}}};
+    CHECK(divided.apply_external_migration(initial).valid);
+    const std::array<std::uint64_t, 2U> local_units{2U, 1U};
+    const auto local_room=land_use::cap_receiving_capacity_to_completed_housing(
+        exaggerated, local_units, divided, 3.0);
+    CHECK(divided.total_population()>9U && local_room[0]==0U && local_room[1]>0U);
+    const std::array<world::PopulationExternalMigration, 1U> move{{{1U,local_room[1],0U}}};
+    CHECK(divided.apply_external_migration(move).valid);
+    CHECK(divided.chunks()[1].aggregate().households<=local_units[1]);
 }
 
 void migration_feedback_cadence_regression() {

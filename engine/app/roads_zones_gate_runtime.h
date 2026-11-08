@@ -81,11 +81,14 @@ inline bool profile_is_isolated(std::wstring_view arguments, const std::filesyst
 
 class Runtime {
 public:
-    void open(const std::filesystem::path& output, unsigned smoke_months, unsigned maximum_wall_seconds, bool expanding = false) {
+    void open(const std::filesystem::path& output, unsigned smoke_months, unsigned maximum_wall_seconds, bool expanding = false,
+        unsigned diagnostic_target = target_population, unsigned diagnostic_months = growth_budget_months) {
         if (!output.is_absolute() || smoke_months > growth_budget_months ||
-            maximum_wall_seconds == 0 || maximum_wall_seconds > 3600)
+            maximum_wall_seconds == 0 || maximum_wall_seconds > 86400 ||
+            diagnostic_target == 0 || diagnostic_months == 0 ||
+            (!expanding && (maximum_wall_seconds > 3600 || diagnostic_target != target_population || diagnostic_months != growth_budget_months)))
             throw std::runtime_error("invalid roads/zones gate output or budget");
-        expanding_ = expanding;
+        expanding_ = expanding; diagnostic_target_ = diagnostic_target; diagnostic_months_ = diagnostic_months;
         output_ = output; smoke_months_ = smoke_months; maximum_wall_seconds_ = maximum_wall_seconds;
         std::filesystem::create_directories(output_);
         if (std::filesystem::exists(output_ / "trace.jsonl") || std::filesystem::exists(output_ / "result.json"))
@@ -94,7 +97,7 @@ public:
         if (!trace_) throw std::runtime_error("cannot create roads/zones trace");
         opened_ = true; started_ = last_checkpoint_ = last_heartbeat_ = Clock::now();
         trace_ << "{\"event\":\"protocol\",\"seed\":" << seed
-            << ",\"mode\":\"Standard\",\"difficulty\":\"Normal\",\"terrain\":\"Flat reproduction fixture\",\"target\":10000,\"growth_months\":120,\"hold_months\":12,\"month_ticks\":2400,\"smoke_months\":"
+            << ",\"mode\":\"Standard\",\"difficulty\":\"Normal\",\"terrain\":\"Flat reproduction fixture\",\"target\":" << diagnostic_target_ << ",\"growth_months\":" << diagnostic_months_ << ",\"hold_months\":12,\"month_ticks\":2400,\"smoke_months\":"
             << smoke_months_ << ",\"maximum_wall_seconds\":" << maximum_wall_seconds_
             << ",\"auto_zone_new_roads\":false,\"automatic_import_capacity\":600,\"automatic_import_monthly_fee\":150}\n";
         flush();
@@ -122,6 +125,7 @@ public:
     bool expansion_stopped() const noexcept { return expansion_stopped_; }
     [[nodiscard]] bool take_expansion_road_deferred() noexcept { const bool value = expansion_road_deferred_; expansion_road_deferred_ = false; return value; }
     [[nodiscard]] std::uint64_t expansion_road_deferrals() const noexcept { return expansion_road_deferrals_; }
+    [[nodiscard]] bool take_expansion_site_blocked() noexcept { const bool value=expansion_site_blocked_; expansion_site_blocked_=false; return value; }
     std::uint64_t expansion_blocks() const noexcept { return expansion_blocks_; }
     void register_expansion_command(std::uint64_t sequence) { expansion_sequence_ = sequence; }
     void register_zone_mix_command(std::uint64_t sequence) {
@@ -148,8 +152,8 @@ public:
         expansion_sequence_ = sequence; facility_pending_ = true; facility_kind_ = kind;
         facility_x_ = x; facility_z_ = z;
     }
-    std::uint64_t facility_count() const noexcept { return facilities_built_[0] + facilities_built_[1] + facilities_built_[2]; }
-    const std::array<std::uint64_t, 3>& facilities_built() const noexcept { return facilities_built_; }
+    std::uint64_t facility_count() const noexcept { std::uint64_t total=0; for (const auto count : facilities_built_) total+=count; return total; }
+    const std::array<std::uint64_t, 9>& facilities_built() const noexcept { return facilities_built_; }
     double facility_spend() const noexcept { return facility_spend_; }
     std::uint64_t facility_skipped_insufficient_cash() const noexcept { return facility_skipped_insufficient_cash_; }
     void skip_facility_cash(std::uint64_t tick, std::size_t kind, double cash, std::string_view reason) {
@@ -197,8 +201,9 @@ public:
                     ",\"z\":" + json_number(facility_z_) + ",\"cash_before\":" + json_number(before) +
                     ",\"cash_after\":" + json_number(after) + ",\"result_code\":" + std::to_string(code) +
                     ",\"message\":" + json_quote(message) + ",\"success\":" + (valid ? "true" : "false"));
-                if (valid) { ++facilities_built_[facility_kind_]; facility_spend_ += before - after; }
+                if (valid && facility_kind_ < facilities_built_.size()) { ++facilities_built_[facility_kind_]; facility_spend_ += before - after; }
                 else if (insufficient_funds) skip_facility_cash(tick, facility_kind_, after, message);
+                else if (facility_kind_ >= 3) audit("optional_facility_deferred", tick, "\"message\":" + json_quote(message));
                 else stop_expansion(tick, "facility command rejected: sequence=" + std::to_string(sequence) +
                     " code=" + std::to_string(code) + " message=" + std::string(message));
                 return;
@@ -209,6 +214,10 @@ public:
                 zone_mix_locked_ = true;
             } else if (success && changed && allowed && std::isfinite(cost) && std::isfinite(before) && std::isfinite(after)) {
                 if (kind == "road_grid") ++expansion_road_commands_; else ++expansion_zone_commands_;
+            } else if (kind == "road_grid" && message == "BuildingOccupied") {
+                // This planned block is blocked by existing development; the
+                // planner may try a different connected block next month.
+                expansion_site_blocked_ = true;
             } else if (kind == "road_grid" && message == "InsufficientFunds") {
                 // A lack of cash is a reason to wait, not to give up (facilities wait the same way).
                 expansion_road_deferred_ = true; ++expansion_road_deferrals_;
@@ -241,12 +250,34 @@ public:
     void observe(const Sample& sample, std::string_view details) {
         if (finished()) return;
         if (command_failed_) { fail("post-input or rejected command"); return; }
+        const auto previous = controller_.checkpoint().last_accepted_sample;
         const auto result = sample.tick % ticks_per_month == 0 ?
             controller_.observe_month(sample) : controller_.observe_tick(sample);
+        if (!result.accepted) {
+            const auto flow_json = [](const Sample& s) {
+                const auto& f=s.population_flow;
+                return std::string("{\"tick\":")+std::to_string(s.tick)+
+                    ",\"population\":"+json_number(s.population)+
+                    ",\"capacity\":"+json_number(s.completed_housing_people_capacity)+
+                    ",\"flow_tracked\":"+(s.population_flow_tracked ? "true" : "false")+
+                    ",\"flow_month\":"+std::to_string(f.month_index)+
+                    ",\"before\":"+std::to_string(f.population_before)+
+                    ",\"after\":"+std::to_string(f.population_after)+
+                    ",\"births\":"+std::to_string(f.births)+
+                    ",\"deaths\":"+std::to_string(f.deaths)+
+                    ",\"arrivals\":"+std::to_string(f.in_migration)+
+                    ",\"departures\":"+std::to_string(f.out_migration)+
+                    ",\"reconciled\":"+(f.reconciled ? "true" : "false")+
+                    ",\"fully_tracked\":"+(f.fully_tracked ? "true" : "false")+"}";
+            };
+            audit("observation_rejected", sample.tick,
+                "\"error\":"+std::to_string(static_cast<unsigned>(result.checkpoint.error))+
+                ",\"previous\":"+flow_json(previous)+",\"current\":"+flow_json(sample));
+        }
         apply(result, sample, details);
         if (expanding_ && !finished() && sample.tick % ticks_per_month == 0) {
-            if (sample.population >= target_population) stop("DIAGNOSTIC_COMPLETE", "target population reached", 0);
-            else if (sample.month >= growth_budget_months) stop("DIAGNOSTIC_COMPLETE", "120 month budget reached", 0);
+            if (sample.population >= diagnostic_target_) stop("DIAGNOSTIC_COMPLETE", "target population reached", 0);
+            else if (sample.month >= diagnostic_months_) stop("DIAGNOSTIC_COMPLETE", "month budget reached", 0);
             else if (expansion_stopped_) {
                 stagnant_months_ = sample.population <= previous_month_population_ ? stagnant_months_ + 1 : 0;
                 if (stagnant_months_ >= 6) stop("DIAGNOSTIC_COMPLETE", "population did not increase for six months after expansion stopped", 0);
@@ -347,7 +378,7 @@ private:
     Clock::time_point started_{}, last_checkpoint_{}, last_heartbeat_{};
     std::uint64_t roads_ = 0, zones_ = 0, forbidden_ = 0, checkpoint_world_hash_ = 0, checkpoint_session_hash_ = 0;
     std::uint64_t expansion_sequence_ = 0, expansion_blocks_ = 0, expansion_road_commands_ = 0, expansion_zone_commands_ = 0;
-    std::array<std::uint64_t, 3> facilities_built_{};
+    std::array<std::uint64_t, 9> facilities_built_{};
     std::uint64_t facility_skipped_insufficient_cash_ = 0;
     std::size_t facility_kind_ = 0;
     double facility_spend_ = 0, facility_x_ = 0, facility_z_ = 0;
@@ -357,10 +388,11 @@ private:
     std::string bond_issue_last_reason_;
     unsigned stagnant_months_ = 0;
     double previous_month_population_ = 0;
-    bool expanding_ = false, expansion_stopped_ = false;
+    bool expanding_ = false, expansion_stopped_ = false, expansion_site_blocked_ = false;
     bool expansion_road_deferred_ = false;
     std::uint64_t expansion_road_deferrals_ = 0U;
     unsigned smoke_months_ = 0, maximum_wall_seconds_ = 600;
+    unsigned diagnostic_target_ = target_population, diagnostic_months_ = growth_budget_months;
     bool zone_mix_pending_ = false, zone_mix_locked_ = false;
     bool opened_ = false, input_complete_ = false, command_failed_ = false, checkpoint_equal_ = false;
     std::string outcome_ = "RUNNING", reason_;

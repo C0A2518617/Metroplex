@@ -16,6 +16,7 @@
 #include "engine/app/fixed_renderer_fixture.h"
 #include "engine/game/simulation_clock.h"
 #include "engine/app/roads_zones_gate_runtime.h"
+#include "engine/app/roads_zones_growth_policy.h"
 #include "engine/app/new_world_setup.h"
 #include "engine/app/launch_options.h"
 #include "engine/app/save_library_snapshot.h"

@@ -1,4 +1,6 @@
 #include "engine/game/roads_zones_gate.h"
+#include "engine/app/roads_zones_gate_runtime.h"
+#include "engine/app/roads_zones_growth_policy.h"
 #include "engine/app/roads_zones_bond_plan.h"
 #include <iostream>
 #include <limits>
@@ -38,6 +40,68 @@ void facility_bond_planning() {
     check(!facility_funded_after_bond(6000, 5000, false), "rejected issue defers facility");
     check(!facility_funded_after_bond(3000, 5000, true), "partial issue defers facility");
     check(facility_funded_after_bond(5400, 5000, true), "successful funded issue permits facility");
+}
+void diagnostic_preserves_validation_without_fixed_deadline() {
+    Controller c; auto cfg=config(); cfg.diagnostic=true;
+    check(c.start(cfg, initial()).accepted, "diagnostic starts");
+    check(c.finish_input(input()).accepted, "diagnostic input");
+    for (std::uint32_t m=1; m<=140; ++m) {
+        const auto r=c.observe_month(month(m, 10000));
+        check(r.accepted && r.checkpoint.verdict==Verdict::Running && r.checkpoint.phase==Phase::Growth,
+              "diagnostic observes beyond fixed target and deadline");
+    }
+    auto invalid=month(141, 13000);
+    rejected(c.observe_month(invalid), Error::HousingCapacityExceeded);
+}
+void diagnostic_runtime_budgets() {
+    const auto path = std::filesystem::temp_directory_path() /
+        ("metroplex-gate-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    {
+        Runtime r; r.open(path, 0, 600, true, 20000, 121);
+        auto cfg=config(); cfg.diagnostic=true;
+        r.start(cfg, initial(), {}); r.finish_input(input(), {});
+        r.register_expansion_command(10);
+        r.command(10,0,"road_grid",true,false,false,0,5000,5000,"BuildingOccupied",7);
+        check(r.take_expansion_site_blocked() && !r.expansion_stopped(), "occupied block can be skipped");
+        check(!r.take_expansion_site_blocked(), "blocked-site signal is consumed once");
+        r.register_facility_command(1,3,20,30);
+        check(r.is_facility_command(1), "registered civic command is accepted by diagnostic adapter");
+        r.command(1,0,"facility",true,true,true,1000,5000,4000,"",0);
+        check(r.facility_count()==1 && r.facilities_built()[3]==1, "successful civic facility is counted");
+        r.register_facility_command(2,8,20,30);
+        r.command(2,0,"facility",true,false,false,0,4000,4000,"MilestoneLocked",0);
+        check(!r.expansion_stopped() && r.facility_count()==1, "optional facility rejection does not abort growth");
+        for (std::uint32_t m=1; m<=121; ++m) {
+            r.observe(month(m, 10000), {});
+            check(r.finished() == (m==121), "diagnostic runtime honors configured month budget");
+        }
+        check(r.exit_code()==0 && r.controller().checkpoint().completed_months==121,
+              "diagnostic terminates with last observed month");
+        r.write_result();
+    }
+    const auto rejected_path=path / "rejected";
+    {
+        Runtime r; r.open(rejected_path,0,600,true);
+        auto cfg=config(); cfg.diagnostic=true;
+        r.start(cfg, initial(), {}); r.finish_input(input(), {});
+        r.observe(month(1,13000), {});
+        check(r.finished() && r.exit_code()==3, "invalid diagnostic sample fails");
+    }
+    std::ifstream trace(rejected_path / "trace.jsonl");
+    const std::string trace_text((std::istreambuf_iterator<char>(trace)),std::istreambuf_iterator<char>());
+    check(trace_text.find("observation_rejected")!=std::string::npos && trace_text.find("\"previous\"")!=std::string::npos,
+          "rejection logs preceding and current observations");
+    trace.close();
+    std::error_code error; std::filesystem::remove_all(path,error);
+    check(!error, "remove temporary diagnostic output");
+}
+void growth_policy() {
+    unsigned opportunities=0;
+    for (std::uint64_t i=0;i<10000;++i) opportunities+=civic_opportunity(17,i);
+    check(opportunities>2300 && opportunities<2700, "one quarter of blocks create a seeded opportunity");
+    check(policy_random(17,25)==policy_random(17,25) && policy_random(17,25)!=policy_random(18,25), "policy seeds are reproducible and distinct");
+    check(civic_choice(2,3,{1.0,0.1,0.9,0.8},10,1000)==1, "most underserved civic service is selected");
+    check(civic_choice(2,3,{0.9,0.9,0.9,0.9},0,1000)==4, "park is selected when the park target is unmet");
 }
 void pass_twelve_after_reach() {
     auto c = ready(); check(c.observe_month(month(1, 9000)).accepted, "growth month1");
@@ -205,6 +269,16 @@ Controller flow_full() {
     auto c=flow_ready();auto s=populated_tick(1);flow(s,0,0,0,24,0);
     check(c.observe_tick(s).accepted,"actual migrant arrivals fit completed housing");return c;
 }
+void diagnostic_cross_district_overcrowding() {
+    Controller c; auto cfg=config(); cfg.diagnostic=true; require_flow(cfg);
+    auto s=initial(); flow(s,0,0,0,0,0); check(c.start(cfg,s).accepted,"diagnostic flow start");
+    s=input(); flow(s,0,0,0,0,0); check(c.finish_input(s).accepted,"diagnostic flow input");
+    s=populated_tick(1); flow(s,0,0,0,24,0); check(c.observe_tick(s).accepted,"diagnostic full housing");
+    s=populated_tick(2400,25); flow(s,0,1,0,24,0); check(c.observe_month(s).accepted,"diagnostic birth overcrowding");
+    s=populated_tick(2401,25); flow(s,25,0,0,0,0); check(c.observe_tick(s).accepted,"diagnostic new month");
+    s=populated_tick(2402,26); flow(s,25,0,0,1,0); check(c.observe_tick(s).accepted,"diagnostic allows arrival in a different vacant district");
+    s=populated_tick(2403,26,23); flow(s,25,0,0,1,0); rejected(c.observe_tick(s),Error::HousingCapacityExceeded);
+}
 void natural_overcrowding_and_population_proof() {
     auto c=flow_full();auto born=populated_tick(2400,25);flow(born,0,1,0,24,0);
     check(c.observe_month(born).accepted,"recorded birth25 over housing24 is valid demographic overcrowding");
@@ -243,7 +317,11 @@ void natural_overcrowding_and_population_proof() {
 int main() {
     try {
         facility_bond_planning();
+        diagnostic_preserves_validation_without_fixed_deadline();
+        diagnostic_runtime_budgets();
+        growth_policy();
         natural_overcrowding_and_population_proof();
+        diagnostic_cross_district_overcrowding();
         pass_twelve_after_reach(); budget_boundaries(); lost_hold_and_smoke();
         prerequisites(); broken_samples(); clock_and_checkpoints();
         std::cout << "roads/zones observation gate tests PASS: " << checks << " checks\n";

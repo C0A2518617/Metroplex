@@ -69,6 +69,23 @@ int main(int argc,char** argv) {
         require(error.code==persistence::SaveErrorCode::InvalidRecord,"validation error retained");
         require(read(fixture.path)==bytes,"invalid save preserves existing file");
         require(!std::filesystem::exists(fixture.path.string()+".tmp"),"rejection occurs before temporary write");
+        // Regression: ordinary zoning edits can exceed the old decoder's
+        // one-million record ceiling. The real decoder budget remains active.
+        auto large=std::make_unique<persistence::WorldSaveState>();
+        constexpr std::size_t count=1'000'001U;
+        large->zoning.designations.resize(count);
+        for (std::size_t i=0;i<count;++i) {
+            auto& d=large->zoning.designations[i]; d.id=i+1U;
+            d.area.minimum_x=static_cast<double>(i); d.area.maximum_x=d.area.minimum_x+1.0;
+            d.area.minimum_z=0; d.area.maximum_z=1;
+            d.type=land_use::ZoningDesignationType::Residential;
+        }
+        large->zoning.next_serial=count+1U;
+        require(persistence::save_world(fixture.path,*large,nullptr,&error),"save large zoning state");
+        auto restored=std::make_unique<persistence::WorldSaveState>();
+        require(persistence::load_world(fixture.path,*restored,nullptr,&error),"load zoning beyond old limit");
+        require(restored->zoning.designations.size()==count && restored->zoning.designations.back().id==count,
+            "large zoning round trip retained every record");
         std::cout<<"World save building byte contracts passed\n";
         return 0;
     } catch(const std::exception& error) { std::cerr<<error.what()<<'\n'; return 1; }
