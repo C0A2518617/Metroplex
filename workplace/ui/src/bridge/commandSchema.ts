@@ -14,7 +14,7 @@ export const UI_COMMAND_FIELDS = {
   railLine: { action:"string" },
   regionalTransport: { action:"string", id:"number?", name:"string?", buses:"number?", enabled:"boolean?" },
   railService: { action:"string", serviceId:"number", name:"string?", fare:"number?", stopIndex:"number?",
-    serviceType:"string?", red:"number?", green:"number?", blue:"number?", trainsets:"number?" },
+    serviceType:"string?", red:"number?", green:"number?", blue:"number?", trainsets:"number?", cars:"number?" },
   trainSelection: { action:"string", selectionToken:"string" },
   terrainTool: { mode:"string" }, terrainSettings: { radius:"number", strength:"number", falloff:"string" },
   terrainHistory: { action:"string" }, infrastructureHistory: { action:"string" },

@@ -497,6 +497,22 @@ int main() {
         motion_spec(), synchronized_line.service).has_value());
     CHECK(restored_excluded.bound_service_count() == 0U);
 
+    // Formation edits have to replace the runtime's physical length even
+    // when neither the route nor the number of trainsets changed.
+    auto formation_line = make_long_linear_network(terrain);
+    CHECK(formation_line.network.set_service_state(formation_line.service, RailOperatingState::Suspended));
+    CHECK(formation_line.network.assign_trainsets(formation_line.service, 1U));
+    RailVehicleRuntime formation_runtime(runtime_config());
+    for (const auto cars : {3U, 6U, 8U, 10U}) {
+        const auto formation = metroplex::rail::mtpx_formation_motion(cars);
+        CHECK(formation_line.network.set_service_formation(formation_line.service, formation, cars * 80U));
+        CHECK(!formation_runtime.synchronize_services(formation_line.network, motion_spec()));
+        const auto saved = formation_runtime.capture_persistent_state();
+        CHECK(saved.bindings.size() == 1U);
+        CHECK(nearly_equal(saved.bindings.front().motion.train_length_metres, formation.train_length_metres));
+        CHECK(formation_line.network.service_opening_status(formation_line.service).ready());
+    }
+
     bool visited_middle = false;
     double middle_stop_error = std::numeric_limits<double>::infinity();
     double observed_speed = 0.0;

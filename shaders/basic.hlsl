@@ -1936,6 +1936,12 @@ void foliageDepthPS(PixelInput input) {
             input.roadCoordinates,.90f).a;
         clip(alpha-float((input.assetMaterial>>8U)&255U)/255.0f);
     }
+    if (input.traffic == 31U && input.authoredTextureId != 0U &&
+        (input.assetMaterial & 0x8000ff00U) > 0x80000000U) {
+        const float alpha = sampleAuthoredTextureBindingBias(input.authoredTextureBinding,
+            input.roadCoordinates, .35f).a;
+        clip(alpha - float((input.assetMaterial >> 8U) & 255U) / 255.0f);
+    }
     if(leafSpray(input)) clip(leafSprayMask(input));
 }
 void opaqueOverlayDepthPS(PixelInput input) {
@@ -4012,13 +4018,22 @@ float4 shadeSurface(PixelInput input) {
         const bool physicalTrain = input.traffic == 31U;
         if (physicalTrain || (input.traffic == 50U &&
                 (input.roadFlags & (1U << 8U)) != 0U)) {
+            const bool mtpx = physicalTrain && (input.assetMaterial & 0x80000000U) != 0U;
+            float3 paint = input.color.rgb;
+            if (mtpx && input.authoredTextureId != 0U) {
+                const float4 texel = sampleAuthoredTextureBindingBias(input.authoredTextureBinding,
+                    input.roadCoordinates, .0f);
+                clip(texel.a - float((input.assetMaterial >> 8U) & 255U) / 255.0f);
+                paint *= texel.rgb;
+            }
             const uint material = vehicle_material_from(input.roadFlags);
             const bool glass = material == vehicle_material_glass;
             const bool metal = material == vehicle_material_metal;
             const bool satinMetal = material == vehicle_material_satin_metal;
-            const float roughness = physicalTrain && metal ? .38f : vehicle_material_roughness(material);
+            const float roughness = mtpx ? max(.04f, float(input.assetMaterial & 255U) / 255.0f) :
+                physicalTrain && metal ? .38f : vehicle_material_roughness(material);
             const float3 view = normalize(cameraEyeRelative-input.cameraRelativePosition);
-            const float3 diffuse = metal ? float3(0,0,0) : input.color.rgb * (satinMetal ? .65f : 1.0f);
+            const float3 diffuse = metal ? float3(0,0,0) : paint * (satinMetal ? .65f : 1.0f);
             lit=diffuse*cinemaAmbient(normal,daylight, nightFactor * nightAmbientScale(),wetness)*sceneIndirectScale()+
                 cinemaDirect(diffuse,normal,view,normalize(sunDirection),
                     roughness,vehicle_material_f0(material))*sunColor*3.5f*daylight*shadow;
@@ -4164,6 +4179,9 @@ float4 shadeSurface(PixelInput input) {
                     reflectionGuide=0;
                 }
             }
+            if (mtpx)
+                lit += paint * (float((input.assetMaterial >> 16U) & 255U) / 64.0f) *
+                    lerp(.55f, 1.0f, nightFactor);
         }
         if (input.traffic == 31U) {
             // Emission is added AFTER the material BRDF, never overwritten by

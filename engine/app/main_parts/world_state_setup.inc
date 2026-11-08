@@ -1326,6 +1326,15 @@
             return app::TrainIdentity{pose.service_id, pose.trainset_index, runtime.binding_revision(),
                 authored ? rail_vertical_slice.train_binding_revision() : 0U, authored, vehicle_index};
         };
+        const auto mtpx_service = [&](rail::RailServiceId id) -> const rail::RailService* {
+            if (!mtpx_meshes_loaded) return nullptr;
+            const auto services = rail_network.services();
+            const auto found = std::find_if(services.begin(), services.end(), [id](const auto& service) {
+                return service.id == id && service.type != rail::RailServiceType::Freight &&
+                    service.vehicle_asset == assets::AssetRevision{};
+            });
+            return found == services.end() ? nullptr : &*found;
+        };
         const auto visit_selected_train_boxes = [&](const ResolvedSelectedTrain& selected_train,
             bool authored, double interpolation, const graphics::RoadRenderBounds* bounds,
             auto&& visitor) {
@@ -1337,6 +1346,13 @@
                 for (const auto& car : rail_vertical_slice.train_document().cars) lengths.push_back(car.length);
                 app::visit_train_car_boxes(rail_network, *selected_train.runtime, selected_train.index,
                     lengths, elevations, interpolation, bounds, visitor);
+            } else if (const auto* service = mtpx_service(selected_train.runtime->poses()[selected_train.index].service_id)) {
+                std::array<double, 10> lengths;
+                lengths.fill(rail::mtpx_car_body_metres);
+                app::visit_train_car_boxes(rail_network, *selected_train.runtime, selected_train.index,
+                    std::span(lengths).first(rail::mtpx_formation_cars(*service)),
+                    elevations, interpolation, bounds, visitor,
+                    rail::mtpx_car_pitch_metres - rail::mtpx_car_body_metres);
             } else app::visit_train_car_boxes(rail_network, *selected_train.runtime, selected_train.index,
                 generic_lengths, elevations, interpolation, bounds, visitor);
         };
@@ -1352,6 +1368,9 @@
                 !cars.empty()) {
                 return rail::train_formation_body_span(rail_vertical_slice.train_document());
             }
+            if (const auto* service = mtpx_service(service_id))
+                return (rail::mtpx_formation_cars(*service) - 1U) * rail::mtpx_car_pitch_metres +
+                    rail::mtpx_car_body_metres;
             return rail::default_rail_service_body_span;
         };
         const auto select_cab_pose = [&]() -> std::optional<rail::RailVehiclePose> {
@@ -2173,10 +2192,13 @@
             // shuttle. Use one physically separated consist for the cab view;
             // the distant store compositions retain their lighter three-car
             // generic formations and denser presentation traffic.
-            const auto capture_trainsets = (playable_city_cab_demo ||
+            const auto capture_trainsets = (mtpx_capture_cars != 0U || playable_city_cab_demo ||
                 playable_city_capture_view == L"cab") ? 1U :
                 megacity_hero ? 10U : metropolitan_hero ? 6U : regional_hero ? 5U : 4U;
-            const bool trainsets_assigned = depot_assigned &&
+            const bool formation_assigned = mtpx_capture_cars == 0U ||
+                rail_network.set_service_formation(service, rail::mtpx_formation_motion(mtpx_capture_cars),
+                    mtpx_capture_cars * rail::default_rail_capacity_per_car);
+            const bool trainsets_assigned = depot_assigned && formation_assigned &&
                 rail_network.assign_trainsets(service, capture_trainsets);
             const bool service_active = trainsets_assigned &&
                 rail_network.set_service_state(service, rail::RailOperatingState::Active);
@@ -2185,6 +2207,7 @@
                     "playable city capture rail service setup failed (depot {}, service {}, assign {}, trainsets {}, active {})",
                     depot, service, depot_assigned, trainsets_assigned, service_active));
             }
+            if (mtpx_capture_cars != 0U) mtpx_capture_service = service;
             if (playable_city_cab_demo || playable_city_capture_view == L"cab") {
                 // The ordinary store suite can use the cheap generic service
                 // formations. This QA view must instead bind the same authored

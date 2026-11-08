@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <array>
+#include <filesystem>
 #include <span>
 #include <optional>
 #include <unordered_map>
@@ -256,6 +257,7 @@ struct RailObjectRenderRange {
 // supplied runtime is the same fixed-tick authority used for platform entry,
 // dwell, reversal and train separation; rendering never invents an unrelated
 // constant-speed timetable.
+bool initialize_mtpx_train_meshes(const std::filesystem::path& asset_root);
 [[nodiscard]] RoadRenderMesh build_rail_service_train_visuals(
     const rail::RailNetwork& network, const rail::RailVehicleRuntime& runtime,
     const terrain::TerrainHeightfield* terrain = nullptr,
@@ -283,7 +285,8 @@ struct RailObjectRenderRange {
     rail::RailServiceId hovered_service = 0U,
     std::uint32_t hovered_trainset = ~0U,
     RoadRenderMesh* hovered_geometry = nullptr,
-    std::vector<IndividualVisualRange>* individuals = nullptr);
+    std::vector<IndividualVisualRange>* individuals = nullptr,
+    const RoadCamera* visual_camera = nullptr);
 
 // Construction-only preview. It deliberately does not touch RailNetwork;
 // the authoritative edge is still created by the click handler. A point
@@ -325,7 +328,8 @@ struct RailVehicleRenderRig {
 [[nodiscard]] RailVehicleRenderRig rail_vehicle_render_rig(const rail::RailNetwork&,
     const rail::RailVehicleRuntime&,std::size_t vehicle,double formation_offset,
     double car_length,RailTrainElevationResolver&,double interpolation=1.,
-    const RailCantProfile* profile=nullptr);
+    const RailCantProfile* profile=nullptr,
+    double rear_bogie=0., double front_bogie=0., double half_wheelbase=.82);
 
 struct RailPresetPlacement {
     double x = 0.0;

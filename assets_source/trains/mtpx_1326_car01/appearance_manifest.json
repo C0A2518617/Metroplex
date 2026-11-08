@@ -1,0 +1,25 @@
+{
+  "states": [
+    0,
+    25,
+    50,
+    75,
+    100,
+    125,
+    150,
+    175,
+    200
+  ],
+  "capacity_reference": 170,
+  "tile_columns": 4,
+  "texture_size": [
+    4096,
+    512
+  ],
+  "tile_size": [
+    1024,
+    512
+  ],
+  "layout": "Four seeded window variants; shared empty interior; separate reflective glazing.",
+  "off": "Interior illumination off, independent of occupancy; interior visibility is separate."
+}

@@ -929,6 +929,12 @@ RailVehicleBindResult RailVehicleRuntime::bind_train(const RailNetwork& network,
 std::optional<RailVehicleBindResult> RailVehicleRuntime::synchronize_services(
     const RailNetwork& network, RailVehicleMotionSpec motion,
     RailServiceId excluded_service_id) {
+    const auto same_motion = [](const RailVehicleMotionSpec& a, const RailVehicleMotionSpec& b) {
+        return nearly_equal(a.train_length_metres, b.train_length_metres) &&
+            nearly_equal(a.maximum_speed_kmh, b.maximum_speed_kmh) &&
+            nearly_equal(a.acceleration_metres_per_second_squared, b.acceleration_metres_per_second_squared) &&
+            nearly_equal(a.deceleration_metres_per_second_squared, b.deceleration_metres_per_second_squared);
+    };
     // Work backwards because erase_plan compacts both the plan and vehicle
     // arrays. A manually suspended service deliberately remains bound so
     // Start resumes the same consist instead of making it vanish and respawn.
@@ -951,18 +957,23 @@ std::optional<RailVehicleBindResult> RailVehicleRuntime::synchronize_services(
                 service.state != RailOperatingState::Suspended)) continue;
         const auto existing = std::find_if(plans_.begin(), plans_.end(),
             [&service](const RoutePlan& plan) { return plan.service_id == service.id; });
+        // The service owns its saved formation. The caller's default still
+        // supplies stock for old services with no formation selection.
+        const auto selected_motion = same_motion(service.motion, default_rail_service_motion_spec) ?
+            motion : service.motion;
         if (existing != plans_.end() &&
             existing->trainsets == service.assigned_trainsets &&
+            same_motion(existing->motion, selected_motion) &&
             plan_matches_service(network, *existing, service)) continue;
 
         if (existing != plans_.end()) {
             RoutePlan replacement;
-            const auto rebuilt = make_plan(network, service.id, motion,
+            const auto rebuilt = make_plan(network, service.id, selected_motion,
                 service.assigned_trainsets, replacement);
             if (rebuilt.success() && preserve_plan_vehicles(network,
                 static_cast<std::size_t>(existing - plans_.begin()), replacement)) continue;
         }
-        const auto result = bind_service(network, service.id, motion,
+        const auto result = bind_service(network, service.id, selected_motion,
             service.assigned_trainsets);
         if (result.success()) continue;
         // bind_service preserves an old valid plan when replacement validation

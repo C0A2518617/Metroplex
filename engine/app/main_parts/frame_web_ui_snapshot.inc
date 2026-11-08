@@ -2481,6 +2481,7 @@
                             << ",\"turnaroundMinutes\":" << service.turnaround_minutes
                             << ",\"holdingMinutes\":" << (service.frequency_per_hour > 0 ? std::max(0.0, 60.0 * service.assigned_trainsets / service.frequency_per_hour - service.cycle_time_minutes) : 0.0)
                             << ",\"vehicleCapacity\":" << service.vehicle_capacity
+                            << ",\"mtpxCars\":" << (mtpx_service(service.id) ? rail::mtpx_formation_cars(service) : 0U)
                             << ",\"headwayMinutes\":" << service.headway_minutes
                             << ",\"trainsets\":" << service.assigned_trainsets
                             << ",\"fare\":" << service.fare

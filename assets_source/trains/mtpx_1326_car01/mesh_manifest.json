@@ -1,0 +1,55 @@
+{
+  "asset": "MTPX 1326-1",
+  "stage": "First-car visual study; not yet connected to live vehicle renderer",
+  "coordinate_system": "Blender metres: X right, -Y forward, Z up. GLB: X right, Y up, +Z forward.",
+  "requested_dimensions_m": {
+    "length": 20,
+    "width": 2.95,
+    "height": 4.05
+  },
+  "bounds_m": {
+    "min": [
+      -1.5340782403945923,
+      -10.0600004196167,
+      -0.00011781325156334788
+    ],
+    "max": [
+      1.5339534282684326,
+      10.082440376281738,
+      4.06879997253418
+    ]
+  },
+  "lods": [
+    {
+      "lod": 0,
+      "target_tris": 35000,
+      "source_tris": 88898,
+      "triangles": 34992,
+      "fraction_of_lod0": 1.0,
+      "vertices": 24181
+    },
+    {
+      "lod": 1,
+      "target_tris": 8750,
+      "source_tris": 26590,
+      "triangles": 8546,
+      "fraction_of_lod0": 0.24423,
+      "vertices": 9339
+    },
+    {
+      "lod": 2,
+      "target_tris": 1050,
+      "source_tris": 1682,
+      "triangles": 1049,
+      "fraction_of_lod0": 0.02998,
+      "vertices": 1045
+    }
+  ],
+  "references": {
+    "front": "User image 1",
+    "side_roof_underfloor": "User image 2"
+  },
+  "brand": "MTPX, no JR insignia",
+  "pantograph": false,
+  "doors_per_side": 4
+}

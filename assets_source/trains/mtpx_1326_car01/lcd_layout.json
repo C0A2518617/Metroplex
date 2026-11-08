@@ -1,0 +1,78 @@
+{
+  "font": "C:/Windows/Fonts/YuGothM.ttc",
+  "pixel_size": [
+    2240,
+    400
+  ],
+  "physical_size_m": [
+    2.24,
+    0.4
+  ],
+  "pixels_per_metre": [
+    1000,
+    1000
+  ],
+  "text_resize_operation": false,
+  "layout": [
+    {
+      "text": "快速",
+      "font_px": 160,
+      "glyph_bbox_px": [
+        0,
+        8,
+        320,
+        153
+      ],
+      "scale_x": 1,
+      "scale_y": 1
+    },
+    {
+      "text": "Rapid",
+      "font_px": 61,
+      "glyph_bbox_px": [
+        0,
+        7,
+        161,
+        64
+      ],
+      "scale_x": 1,
+      "scale_y": 1
+    },
+    {
+      "text": "東京",
+      "font_px": 184,
+      "glyph_bbox_px": [
+        0,
+        9,
+        368,
+        175
+      ],
+      "scale_x": 1,
+      "scale_y": 1
+    },
+    {
+      "text": "Tōkyō",
+      "font_px": 64,
+      "glyph_bbox_px": [
+        0,
+        8,
+        177,
+        67
+      ],
+      "scale_x": 1,
+      "scale_y": 1
+    },
+    {
+      "text": "1326K",
+      "font_px": 130,
+      "glyph_bbox_px": [
+        0,
+        16,
+        378,
+        115
+      ],
+      "scale_x": 1,
+      "scale_y": 1
+    }
+  ]
+}

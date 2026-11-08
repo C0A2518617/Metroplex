@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 
 #include "engine/assets/asset_builder.h"
 #include "engine/building/parcel_footprint.h"
@@ -773,6 +774,17 @@ inline constexpr double default_rail_service_body_span = 58.89;
 inline constexpr RailVehicleMotionSpec default_rail_service_motion_spec{
     default_rail_service_body_span + 2.0 * train_end_overhang_metres, 100.0, 1.0, 1.3};
 
+inline constexpr double mtpx_car_pitch_metres = 20.20;
+inline constexpr double mtpx_car_body_metres = 19.70;
+[[nodiscard]] constexpr bool mtpx_formation_supported(std::uint32_t cars) noexcept {
+    return cars == 3U || cars == 6U || cars == 8U || cars == 10U;
+}
+[[nodiscard]] constexpr RailVehicleMotionSpec mtpx_formation_motion(std::uint32_t cars) noexcept {
+    auto motion = default_rail_service_motion_spec;
+    motion.train_length_metres = cars * mtpx_car_pitch_metres;
+    return motion;
+}
+
 struct RailService {
     RailServiceId id = 0;
     std::string name;
@@ -823,6 +835,13 @@ struct RailService {
     // passenger choice and municipal rail revenue.
     double fare = 2.5;
 };
+
+[[nodiscard]] inline std::uint32_t mtpx_formation_cars(const RailService& service) noexcept {
+    for (const auto cars : {3U, 6U, 8U, 10U})
+        if (std::abs(service.motion.train_length_metres - mtpx_formation_motion(cars).train_length_metres) < 1e-6)
+            return cars;
+    return default_rail_car_count;
+}
 
 struct RailOperationsMetrics {
     std::uint64_t tick = 0;

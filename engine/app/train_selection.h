@@ -62,11 +62,12 @@ template<class Visitor>
 void visit_train_car_boxes(const rail::RailNetwork& network,
     const rail::RailVehicleRuntime& runtime, std::size_t vehicle_index,
     std::span<const double> car_lengths, graphics::RailTrainElevationResolver& elevations,
-    double interpolation, const graphics::RoadRenderBounds* bounds, Visitor&& visitor) {
+    double interpolation, const graphics::RoadRenderBounds* bounds, Visitor&& visitor,
+    double coupling_gap = rail::train_coupling_gap_metres) {
     if (vehicle_index >= runtime.poses().size() || car_lengths.empty()) return;
     const auto& reference = runtime.poses()[vehicle_index];
     if (!reference.valid) return;
-    double body_span = rail::train_coupling_gap_metres *
+    double body_span = coupling_gap *
         static_cast<double>(car_lengths.size() - 1U);
     for (const double length : car_lengths) body_span += length;
     double offset = -body_span * 0.5;
@@ -74,7 +75,7 @@ void visit_train_car_boxes(const rail::RailNetwork& network,
         vehicle_index, std::clamp(interpolation, 0.0, 1.0));
     for (const double length : car_lengths) {
         const double centre = offset + length * 0.5;
-        offset += length + rail::train_coupling_gap_metres;
+        offset += length + coupling_gap;
         auto pose = reference.dwelling ? std::optional{reference} :
             runtime.pose_at_formation_offset(network, vehicle_index, centre + visual_offset);
         if (!pose) continue;

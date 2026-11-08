@@ -330,6 +330,18 @@ export function TransportTray({ close }: FeatureProps) {
               <div><dt>{english ? "Service margin / h" : "路線収支 / 時"}</dt><dd className={balance !== null && balance < 0 ? "negative" : ""}>{balance === null ? "—" : `${balance < 0 ? "−" : "+"}${formatYen(Math.abs(Math.round(balance)))}`}</dd></div>
               <div><dt>{english ? "Frequency" : "運行本数"}</dt><dd>{(finite(service.frequency) ?? 0).toFixed(1)} / h</dd></div>
             </dl>
+            {(service.mtpxCars ?? 0) > 0 && <label>
+              MTPX 1326 {english ? "formation" : "編成"}
+              <select value={service.mtpxCars} disabled={active || id === 0}
+                title={english ? "Suspend service to change formation" : "運休中に編成を変更できます"}
+                onChange={(event) => sendCommand("railService", {
+                  action:"setFormation", serviceId:id, cars:Number(event.currentTarget.value),
+                })}>
+                {[3, 6, 8, 10].map((cars) => <option key={cars} value={cars}>
+                  {cars}{english ? " cars" : "両"}
+                </option>)}
+              </select>
+            </label>}
             {service.readiness && service.readiness !== "Ready" && <p className="mp-service-warning">
               {readinessCopy[service.readiness]?.[english ? 1 : 0] ||
                 (english ? service.readinessMessage : null) ||

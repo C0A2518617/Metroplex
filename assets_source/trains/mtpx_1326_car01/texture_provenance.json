@@ -1,0 +1,26 @@
+{
+  "method": "Built-in image_gen; original project texture assets, not reference-photo edits",
+  "assets": [
+    {
+      "file": "textures/cab_interior.png",
+      "prompt": "Create a photorealistic game texture, a wide rectangular interior BACKPLATE seen through the front windscreen of a contemporary Japanese commuter train from outside looking inward. Landscape 3:1 composition. We are facing the rear bulkhead of an EMPTY cab. No driver, no people, NO windshield, NO exterior body, NO window border, NO lettering or logos, NO outdoor scenery or reflections. Low horizontal charcoal dashboard occupies bottom quarter with a pair of realistically small greenish instrument screens, levers, switches; two empty dark fabric chairs behind the dashboard, pale warm grey rear bulkhead with a central narrow door and small dark window, side cabinets and subtle wiring. Camera level, centered symmetric shallow perspective, realistic scale, no fisheye. Soft indirect interior lighting, subdued detailed colors, teal grey, dark cloth, brushed controls. Fill the entire image edge to edge with the cab interior. This will be placed behind a separate reflective 3D windscreen; the windscreen must not be depicted. High material fidelity and crisp small detail, physically credible clean train cab, no fake UI graphics.",
+      "transparent_background": false
+    },
+    {
+      "file": "textures/passenger_interior.png",
+      "prompt": "Photorealistic game interior texture for the SIDE WINDOWS of a modern Japanese stainless steel commuter train. A single continuous wide view of an EMPTY passenger compartment from one side looking straight across toward the opposite wall, orthographic-like level view, 3:1 landscape aspect. Pale warm grey wall, a long teal turquoise fabric bench seat across the bottom quarter, realistic small seat separations, two slender vertical chrome grab poles, a row of white triangular hanging hand straps with yellowish short straps across the top. Opposite windows show only indistinct dark neutral blue-grey, no scenery. Subtle luggage rack along top, clean grey floor at very bottom. Soft white interior lighting, realistic proportions and materials, fine details, restrained natural colors. No people, no exterior car body, no foreground glass, no border, no lettering, no logos, no advertising, no reflections baked over the image. Fill the canvas edge to edge with the interior wall and seating. This is a shallow interior backplate to place behind independent 3D exterior glass, with passenger overlays added separately.",
+      "transparent_background": false
+    },
+    {
+      "file": "textures/passenger_sprites.png",
+      "prompt": "Production game texture sprite atlas of 12 DIFFERENT photorealistic adult Japanese commuter passengers, on truly TRANSPARENT BACKGROUND. Arrange in an exact evenly spaced FOUR COLUMN by THREE ROW grid, each person centered entirely within their own equal cell with a clear transparent gap around them. Portrait overall canvas aspect 4:5. Every figure shown FULL BODY head to shoes. Camera straight at chest height, very little perspective. Row 1: four seated commuters sitting on INVISIBLE seats, natural bent knees and feet down, hands on lap or phone, no furniture drawn. Rows 2 and 3: eight standing commuters, some facing front, some three-quarter or profile, one holding an overhead strap with raised arm but no strap drawn. Men and women ages 20-60, varied neutral office and casual clothes: charcoal suits, navy coat, grey sweater, muted blue shirt, cream cardigan, dark green jacket. Small ordinary bags, believable hands and proportions, varied hair. Soft diffuse neutral indoor lighting, no cast shadows on background, no glowing rim, no outlines, no scenery, no floor, no text, no logos, no grid lines, no labels. Keep each figure separate, no overlap across cells. Not stylized, these sprites will be seen behind tinted train windows.",
+      "transparent_background": true
+    }
+  ],
+  "derived_assets": {
+    "crowd_000..200.png": "Blender orthographic rendering of seated and standing sprite planes, four variants per 25-percent state",
+    "lcd_on.png": "Yu Gothic font rasterisation at original font aspect plus subtle LED dot aperture; no text-image resize",
+    "steel_brushed_normal.png": "Deterministic tangent normal texture",
+    "steel_roughness.png": "Deterministic roughness texture"
+  }
+}

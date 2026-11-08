@@ -1,0 +1,78 @@
+{
+  "font": "C:/Windows/Fonts/YuGothM.ttc",
+  "pixel_size": [
+    2240,
+    400
+  ],
+  "physical_size_m": [
+    2.24,
+    0.4
+  ],
+  "pixels_per_metre": [
+    1000,
+    1000
+  ],
+  "text_resize_operation": false,
+  "layout": [
+    {
+      "text": "中央特快",
+      "font_px": 96,
+      "glyph_bbox_px": [
+        0,
+        5,
+        384,
+        92
+      ],
+      "scale_x": 1,
+      "scale_y": 1
+    },
+    {
+      "text": "Chuo Special Rapid",
+      "font_px": 43,
+      "glyph_bbox_px": [
+        0,
+        5,
+        385,
+        45
+      ],
+      "scale_x": 1,
+      "scale_y": 1
+    },
+    {
+      "text": "高尾",
+      "font_px": 184,
+      "glyph_bbox_px": [
+        0,
+        9,
+        368,
+        174
+      ],
+      "scale_x": 1,
+      "scale_y": 1
+    },
+    {
+      "text": "Takao",
+      "font_px": 64,
+      "glyph_bbox_px": [
+        0,
+        8,
+        180,
+        57
+      ],
+      "scale_x": 1,
+      "scale_y": 1
+    },
+    {
+      "text": "1326K",
+      "font_px": 130,
+      "glyph_bbox_px": [
+        0,
+        16,
+        378,
+        115
+      ],
+      "scale_x": 1,
+      "scale_y": 1
+    }
+  ]
+}

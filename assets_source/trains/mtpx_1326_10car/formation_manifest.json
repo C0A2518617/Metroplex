@@ -1,0 +1,295 @@
+{
+  "train": "MTPX 1326",
+  "destination": "Chuo Special Rapid / Takao",
+  "car_pitch_m": 20.2,
+  "pantograph_cars": [
+    3,
+    6,
+    9
+  ],
+  "wire_contact_height_m": 4.96,
+  "lods": [
+    {
+      "lod": 0,
+      "cars": [
+        {
+          "number": 1,
+          "role": "Tc",
+          "center_y_m": -90.9000015258789,
+          "triangles": 34992
+        },
+        {
+          "number": 2,
+          "role": "M",
+          "center_y_m": -70.69999694824219,
+          "triangles": 29991
+        },
+        {
+          "number": 3,
+          "role": "Mp",
+          "center_y_m": -50.5,
+          "triangles": 29975
+        },
+        {
+          "number": 4,
+          "role": "T",
+          "center_y_m": -30.299999237060547,
+          "triangles": 29992
+        },
+        {
+          "number": 5,
+          "role": "M",
+          "center_y_m": -10.100000381469727,
+          "triangles": 29991
+        },
+        {
+          "number": 6,
+          "role": "Mp",
+          "center_y_m": 10.100000381469727,
+          "triangles": 29975
+        },
+        {
+          "number": 7,
+          "role": "T",
+          "center_y_m": 30.299999237060547,
+          "triangles": 29992
+        },
+        {
+          "number": 8,
+          "role": "M",
+          "center_y_m": 50.5,
+          "triangles": 29991
+        },
+        {
+          "number": 9,
+          "role": "Mp",
+          "center_y_m": 70.69999694824219,
+          "triangles": 29975
+        },
+        {
+          "number": 10,
+          "role": "Tc",
+          "center_y_m": 90.9000015258789,
+          "triangles": 34992
+        }
+      ],
+      "joints": [
+        668,
+        668,
+        668,
+        668,
+        668,
+        668,
+        668,
+        668,
+        668
+      ],
+      "middle_types": {
+        "T": {
+          "target_tris": 30000,
+          "source_tris": 73810,
+          "triangles": 29992
+        },
+        "M": {
+          "target_tris": 30000,
+          "source_tris": 76350,
+          "triangles": 29991
+        },
+        "Mp": {
+          "target_tris": 30000,
+          "source_tris": 78026,
+          "triangles": 29975
+        }
+      },
+      "total_triangles": 315878
+    },
+    {
+      "lod": 1,
+      "cars": [
+        {
+          "number": 1,
+          "role": "Tc",
+          "center_y_m": -90.9000015258789,
+          "triangles": 8546
+        },
+        {
+          "number": 2,
+          "role": "M",
+          "center_y_m": -70.69999694824219,
+          "triangles": 7372
+        },
+        {
+          "number": 3,
+          "role": "Mp",
+          "center_y_m": -50.5,
+          "triangles": 7356
+        },
+        {
+          "number": 4,
+          "role": "T",
+          "center_y_m": -30.299999237060547,
+          "triangles": 7372
+        },
+        {
+          "number": 5,
+          "role": "M",
+          "center_y_m": -10.100000381469727,
+          "triangles": 7372
+        },
+        {
+          "number": 6,
+          "role": "Mp",
+          "center_y_m": 10.100000381469727,
+          "triangles": 7356
+        },
+        {
+          "number": 7,
+          "role": "T",
+          "center_y_m": 30.299999237060547,
+          "triangles": 7372
+        },
+        {
+          "number": 8,
+          "role": "M",
+          "center_y_m": 50.5,
+          "triangles": 7372
+        },
+        {
+          "number": 9,
+          "role": "Mp",
+          "center_y_m": 70.69999694824219,
+          "triangles": 7356
+        },
+        {
+          "number": 10,
+          "role": "Tc",
+          "center_y_m": 90.9000015258789,
+          "triangles": 8546
+        }
+      ],
+      "joints": [
+        236,
+        236,
+        236,
+        236,
+        236,
+        236,
+        236,
+        236,
+        236
+      ],
+      "middle_types": {
+        "T": {
+          "target_tris": 7500,
+          "source_tris": 21002,
+          "triangles": 7372
+        },
+        "M": {
+          "target_tris": 7500,
+          "source_tris": 21398,
+          "triangles": 7372
+        },
+        "Mp": {
+          "target_tris": 7500,
+          "source_tris": 22242,
+          "triangles": 7356
+        }
+      },
+      "total_triangles": 78144
+    },
+    {
+      "lod": 2,
+      "cars": [
+        {
+          "number": 1,
+          "role": "Tc",
+          "center_y_m": -90.9000015258789,
+          "triangles": 1049
+        },
+        {
+          "number": 2,
+          "role": "M",
+          "center_y_m": -70.69999694824219,
+          "triangles": 900
+        },
+        {
+          "number": 3,
+          "role": "Mp",
+          "center_y_m": -50.5,
+          "triangles": 892
+        },
+        {
+          "number": 4,
+          "role": "T",
+          "center_y_m": -30.299999237060547,
+          "triangles": 900
+        },
+        {
+          "number": 5,
+          "role": "M",
+          "center_y_m": -10.100000381469727,
+          "triangles": 900
+        },
+        {
+          "number": 6,
+          "role": "Mp",
+          "center_y_m": 10.100000381469727,
+          "triangles": 892
+        },
+        {
+          "number": 7,
+          "role": "T",
+          "center_y_m": 30.299999237060547,
+          "triangles": 900
+        },
+        {
+          "number": 8,
+          "role": "M",
+          "center_y_m": 50.5,
+          "triangles": 900
+        },
+        {
+          "number": 9,
+          "role": "Mp",
+          "center_y_m": 70.69999694824219,
+          "triangles": 892
+        },
+        {
+          "number": 10,
+          "role": "Tc",
+          "center_y_m": 90.9000015258789,
+          "triangles": 1049
+        }
+      ],
+      "joints": [
+        44,
+        44,
+        44,
+        44,
+        44,
+        44,
+        44,
+        44,
+        44
+      ],
+      "middle_types": {
+        "T": {
+          "target_tris": 900,
+          "source_tris": 904,
+          "triangles": 900
+        },
+        "M": {
+          "target_tris": 900,
+          "source_tris": 904,
+          "triangles": 900
+        },
+        "Mp": {
+          "target_tris": 900,
+          "source_tris": 1100,
+          "triangles": 892
+        }
+      },
+      "total_triangles": 9670
+    }
+  ]
+}

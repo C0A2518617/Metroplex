@@ -313,6 +313,13 @@ int main() {
 
     // Explicit withdrawal is zero-only and never implicitly suspends a service.
     CHECK(validate_web_message(R"({"type":"railService","action":"setTrainsets","serviceId":1,"trainsets":0})").accepted);
+    for (const auto cars : {3, 6, 8, 10}) {
+        const auto command = R"({"type":"railService","action":"setFormation","serviceId":1,"cars":)" +
+            std::to_string(cars) + "}";
+        CHECK(validate_web_message(command).accepted);
+    }
+    CHECK(!validate_web_message(R"({"type":"railService","action":"setFormation","serviceId":1,"cars":5})").accepted);
+    CHECK(!validate_web_message(R"({"type":"railService","action":"setFormation","serviceId":1})").accepted);
     for (const auto* message : {
         R"({"type":"railService","action":"setTrainsets","serviceId":1})",
         R"({"type":"railService","action":"setTrainsets","serviceId":1,"trainsets":1})",

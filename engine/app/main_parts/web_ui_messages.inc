@@ -1960,6 +1960,18 @@
                             ui::apply_rail_service_edit(rail_network, ui::SetRailStateEdit{
                                 service_id, rail::RailOperatingState::Suspended}) :
                             commission_if_ready(service_id);
+                    } else if (action == "setFormation") {
+                        const auto cars = static_cast<std::uint32_t>(message.number("cars").value_or(0.));
+                        if (service->state == rail::RailOperatingState::Active) {
+                            edit.message = "Suspend this service before changing its formation";
+                        } else if (!rail::mtpx_formation_supported(cars) || !mtpx_service(service_id)) {
+                            edit.message = "This service cannot use an MTPX 1326 formation";
+                        } else {
+                            edit.success = rail_network.set_service_formation(service_id,
+                                rail::mtpx_formation_motion(cars), cars * rail::default_rail_capacity_per_car);
+                            edit.message = edit.success ? std::format("MTPX 1326 formation set to {} cars", cars) :
+                                "Could not change rail formation";
+                        }
                     } else if (action == "setTrainsets") {
                         const auto requested=message.number("trainsets").value_or(-1.0);
                         if (!app::station_extension_withdrawal_allowed(*service,requested)) {

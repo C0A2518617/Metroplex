@@ -1481,6 +1481,7 @@ private:
     std::unique_ptr<TexturePoolRuntime> texture_pool_runtime_;
     std::uint64_t texture_pool_generation_ = 0;
     std::vector<std::uint32_t> authored_texture_requests_, preview_texture_requests_, props_texture_requests_;
+    std::vector<std::uint32_t> train_texture_requests_;
     std::uint64_t preview_texture_request_revision_ = UINT64_MAX, props_texture_request_revision_ = UINT64_MAX;
     [[nodiscard]] std::uint32_t building_texture_binding_count() const noexcept {
         return building_texture_slices_ | 0x80000000U |

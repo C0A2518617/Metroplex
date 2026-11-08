@@ -1397,6 +1397,7 @@ window.updateLiveRailRoutes = snapshot => {
       turnaroundMinutes:Number(service.turnaroundMinutes) || 0,
       holdingMinutes:Number(service.holdingMinutes) || 0,
       vehicleCapacity:Number(service.vehicleCapacity) || 0,
+      mtpxCars:Number(service.mtpxCars) || 0,
       cycleMinutes:Number.isFinite(service.cycleMinutes) && service.cycleMinutes > 0 ? service.cycleMinutes : null,
       headway:Math.max(0, Number(service.headwayMinutes) || 0),
       depotId:Number(service.depotId) || 0
@@ -1774,6 +1775,11 @@ function renderTypeEditor() {
   const trainsets = ['<td>運用編成数</td>'].concat(line.types.map(t =>
     metaCell(t, `<div class="rte-runbox"><button type="button" data-trainsets="down" data-id="${t.rawId}" data-live-act="sets-down-${t.rawId}">−</button><strong>${t.trainsets}</strong><button type="button" data-trainsets="up" data-id="${t.rawId}" data-live-act="sets-up-${t.rawId}">＋</button></div>`)
   )).join('');
+  const formations = ['<td>MTPX 1326</td>'].concat(line.types.map(t =>
+    metaCell(t, t.mtpxCars ? `<select data-formation="${t.rawId}" aria-label="${uiString('編成の両数', 'Cars per train')}" ${t.active ? 'disabled' : ''}>${
+      [3, 6, 8, 10].map(cars => `<option value="${cars}" ${cars === t.mtpxCars ? 'selected' : ''}>${cars}${uiString('両', ' cars')}</option>`).join('')
+    }</select>` : '—')
+  )).join('');
   const runs = ['<td>運行本数／時</td>'].concat(line.types.map(t =>
     metaCell(t, `<strong>${Number(t.runs).toFixed(1)}</strong><small>自動計算</small>`)
   )).join('');
@@ -1809,7 +1815,7 @@ function renderTypeEditor() {
         <div class="rte-add-row">${addButtons}</div>
         <table class="rte-table">
           <thead><tr>${head}</tr></thead>
-          <tbody><tr>${colorRow}</tr><tr>${stateRow}</tr><tr>${trainsets}</tr><tr>${runs}</tr><tr>${headways}</tr><tr>${fares}</tr><tr>${riders}</tr>${rows}</tbody>
+          <tbody><tr>${colorRow}</tr><tr>${stateRow}</tr><tr>${trainsets}</tr>${line.types.some(t => t.mtpxCars) ? `<tr>${formations}</tr>` : ''}<tr>${runs}</tr><tr>${headways}</tr><tr>${fares}</tr><tr>${riders}</tr>${rows}</tbody>
         </table>
         <p class="route-meta">●は停車、｜は通過です。最低2駅は停車させてください。</p>
       </div>
@@ -1891,6 +1897,10 @@ function renderTypeEditor() {
   document.querySelectorAll('[data-trainsets]').forEach(btn => {
     btn.onclick = () => window.sendRailService?.(
       btn.dataset.trainsets === 'up' ? 'trainsetsUp' : 'trainsetsDown', Number(btn.dataset.id));
+  });
+  document.querySelectorAll('[data-formation]').forEach(select => {
+    select.onchange = () => window.sendRailService?.(
+      'setFormation', Number(select.dataset.formation), { cars:Number(select.value) });
   });
   document.querySelectorAll('[data-fare]').forEach(btn => {
     btn.onclick = () => {

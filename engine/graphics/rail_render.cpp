@@ -5,6 +5,7 @@
 #include "engine/rail/station_pedestrian_runtime.h"
 #include "engine/graphics/train_selection.h"
 #include "engine/graphics/product_geometry.h"
+#include "engine/assets/train_mesh_loader.h"
 #include "engine/rail/station_local_access.h"
 #include "engine/graphics/rail_station_photo_details.h"
 #include "engine/graphics/rail_station_hardware.h"
@@ -22,9 +23,11 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <charconv>
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -5642,7 +5645,8 @@ void append_rail_platform_exchange(RoadRenderMesh& mesh,const rail::RailNetwork&
 
 RailVehicleRenderRig rail_vehicle_render_rig(const rail::RailNetwork& network,
     const rail::RailVehicleRuntime& runtime,std::size_t vehicle,double formation_offset,
-    double car_length,RailTrainElevationResolver& elevations,double visual_offset,const RailCantProfile* profile) {
+    double car_length,RailTrainElevationResolver& elevations,double visual_offset,const RailCantProfile* profile,
+    double rear_bogie,double front_bogie,double half_wheelbase) {
     RailVehicleRenderRig rig;
     if(vehicle>=runtime.poses().size())return rig;
     const auto& cant=profile?*profile:rail_cant_profile(network);
@@ -5652,22 +5656,33 @@ RailVehicleRenderRig rail_vehicle_render_rig(const rail::RailNetwork& network,
         RailVehicleRenderFrame f{pose->x,pose->z,elevations.formation_elevation(*pose),pose->heading_radians,0.,0.};
         const auto* e=cant.edge(pose->edge_id);
         if(e) {
-            const double t=std::clamp(((pose->x-e->x)*e->dx+(pose->z-e->z)*e->dz)/(e->length*e->length),0.,1.);
+            const double along=((pose->x-e->x)*e->dx+(pose->z-e->z)*e->dz)/(e->length*e->length);
+            const double t=std::clamp(along,0.,1.);
             const double sign=std::cos(f.heading)*e->dx+std::sin(f.heading)*e->dz>=0.?1.:-1.;
             f.roll=sign*std::asin(cant.cross_level(pose->edge_id,t)/(2.*rail::rail_head_center_offset));
             const double lateral=(-(pose->x-e->x)*e->dz+(pose->z-e->z)*e->dx)/e->length;
-            f.x=e->x+e->dx*t+std::lerp(e->start_normal[0],e->end_normal[0],t)*lateral;
-            f.z=e->z+e->dz*t+std::lerp(e->start_normal[1],e->end_normal[1],t)*lateral;
+            f.x=e->x+e->dx*along+std::lerp(e->start_normal[0],e->end_normal[0],t)*lateral;
+            f.z=e->z+e->dz*along+std::lerp(e->start_normal[1],e->end_normal[1],t)*lateral;
         }
         return f;
     };
     const double bogie=std::min(6.35,car_length*.33);
-    const std::array<double,7> offsets{0.,-bogie,bogie,-bogie-.82,-bogie+.82,bogie-.82,bogie+.82};
+    if (rear_bogie == 0.) rear_bogie = -bogie;
+    if (front_bogie == 0.) front_bogie = bogie;
+    const std::array<double,7> offsets{0.,rear_bogie,front_bogie,
+        rear_bogie-half_wheelbase,rear_bogie+half_wheelbase,
+        front_bogie-half_wheelbase,front_bogie+half_wheelbase};
     for(std::size_t i=0;i<offsets.size();++i) {
         const auto center=sample(offsets[i]);if(!center)return {};
         rig.frames[i]=*center;
-        const auto a=sample(offsets[i]-.25),b=sample(offsets[i]+.25);
-        if(a&&b)rig.frames[i].pitch=std::atan2(b->elevation-a->elevation,std::hypot(b->x-a->x,b->z-a->z));
+        // Use a chord across each wheel instead of snapping yaw to the
+        // current edge tangent at every small construction segment.
+        const auto a=sample(offsets[i]-.75),b=sample(offsets[i]+.75);
+        if(a&&b) {
+            const auto span = std::hypot(b->x-a->x,b->z-a->z);
+            if (span > 1e-5) rig.frames[i].heading = std::atan2(b->z-a->z,b->x-a->x);
+            rig.frames[i].pitch=std::atan2(b->elevation-a->elevation,span);
+        }
     }
     // The body spans the two real bogie centres; each bogie and wheelset has
     // its own frame on the route, so the body need not deform through a curve.
@@ -5680,6 +5695,8 @@ RailVehicleRenderRig rail_vehicle_render_rig(const rail::RailNetwork& network,
     }
     rig.active=true;return rig;
 }
+
+#include "engine/graphics/mtpx_train_render.inc"
 
 RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network,
     const rail::RailVehicleRuntime& runtime, const terrain::TerrainHeightfield* terrain,
@@ -5697,7 +5714,7 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
     std::uint32_t selected_trainset, const rail::StationPedestrianRuntime* pedestrians,
     RoadRenderMesh* selected_geometry, rail::RailServiceId hovered_service,
     std::uint32_t hovered_trainset, RoadRenderMesh* hovered_geometry,
-    std::vector<IndividualVisualRange>* individuals) {
+    std::vector<IndividualVisualRange>* individuals, const RoadCamera* visual_camera) {
     RoadRenderMesh mesh;
     // Managed stock stations must not fall back to fabricated old walkers or
     // door exchange when the real access graph is blocked or disconnected.
@@ -5787,10 +5804,11 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
             service->state != rail::RailOperatingState::Active ||
             (authored_service != 0U && service->id == authored_service)) continue;
 
-        constexpr double car_length = rail::generic_commuter_car_length_metres;
-        constexpr double car_gap = rail::train_coupling_gap_metres;
-        constexpr double car_pitch = car_length + car_gap;
-        const std::size_t visual_car_count = rail::default_rail_car_count;
+        const bool use_mtpx = mtpx_meshes_ready && service->type != rail::RailServiceType::Freight;
+        const double car_length = use_mtpx ? rail::mtpx_car_body_metres : rail::generic_commuter_car_length_metres;
+        const double car_pitch = use_mtpx ? rail::mtpx_car_pitch_metres : car_length + rail::train_coupling_gap_metres;
+        const double car_gap = car_pitch - car_length;
+        const std::size_t visual_car_count = rail::mtpx_formation_cars(*service);
         const double formation_length = static_cast<double>(visual_car_count) * car_length +
             static_cast<double>(visual_car_count - 1U) * car_gap;
         const float color[] = {static_cast<float>(service->color_r),
@@ -5799,6 +5817,11 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
         const auto doors = rail::rail_door_state(
             network, states[vehicle], pose, visual_dwell_seconds);
         const double visual_offset = runtime.visual_interpolation_offset(vehicle, interpolation);
+        const auto eye = visual_camera ? visual_camera->eye_position() : std::array<double, 3>{pose.x,pose.elevation,pose.z};
+        const bool near = std::hypot(eye[0]-pose.x, eye[1]-pose.elevation, eye[2]-pose.z) < 205.;
+        const bool reverse = !states[vehicle].travelling_forward;
+        const double wheel_travel = (runtime.visual_route_metres(vehicle) + visual_offset * (reverse ? -1. : 1.)) *
+            (reverse ? -1. : 1.);
         for (std::size_t car_index = 0U; car_index < visual_car_count; ++car_index) {
             const double formation_offset = car_length * 0.5 +
                 static_cast<double>(car_index) * car_pitch - formation_length * 0.5;
@@ -5823,6 +5846,25 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
             const auto car_begin=mesh.vertices.size();
             const auto car_index_begin=mesh.indices.size();
             TrainPartRanges car_ranges;
+            if (use_mtpx) {
+                const auto physical_index = reverse ? visual_car_count-1U-car_index : car_index;
+                const auto model = first ? MtpxModel::Tail : last ? MtpxModel::Cab :
+                    physical_index % 3U == 1U ? MtpxModel::Pantograph :
+                    physical_index % 3U == 2U ? MtpxModel::Motor : MtpxModel::Trailer;
+                const auto rig = rail_vehicle_render_rig(network, runtime, vehicle,
+                    formation_offset, car_length, train_elevations, visual_offset, train_cant,
+                    first ? -6.75 : last ? -6.90 : -6.85, first ? 6.90 : last ? 6.75 : 6.85, 1.);
+                append_mtpx_model(mesh, model, near, *car_pose, rig, wheel_travel, doors,
+                    reverse && !first && !last);
+                if (!last) {
+                    auto joint = runtime.pose_at_formation_offset(network, vehicle,
+                        formation_offset + car_pitch*.5 + visual_offset);
+                    if (joint) {
+                        joint->elevation = train_elevations.formation_elevation(*joint);
+                        append_mtpx_model(mesh, MtpxModel::Joint, near, *joint, {}, 0., {});
+                    }
+                }
+            } else {
             append_tokyo_commuter_car_cached(mesh, car_templates,
                 car_pose->x, car_pose->z,
                 car_pose->elevation, car_pose->heading_radians, car_length,
@@ -5842,13 +5884,14 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
                 }
             }
             append_train_names(mesh,display,car_length,last,first);
+            apply_train_rig(mesh,car_begin,car_ranges,car_pose->x,car_pose->z,car_pose->elevation,
+                car_pose->heading_radians,car_length,rail_vehicle_render_rig(network,runtime,vehicle,
+                    formation_offset,car_length,train_elevations,visual_offset,train_cant));
+            }
             if (!selected_geometry && pose.service_id == selected_service && pose.trainset_index == selected_trainset)
                 append_train_selection_outline(mesh, {car_pose->x, car_pose->z,
                     car_pose->elevation + rail::rail_train_contact_height, car_pose->heading_radians,
                     car_length, 3.0, 4.15});
-            apply_train_rig(mesh,car_begin,car_ranges,car_pose->x,car_pose->z,car_pose->elevation,
-                car_pose->heading_radians,car_length,rail_vehicle_render_rig(network,runtime,vehicle,
-                    formation_offset,car_length,train_elevations,visual_offset,train_cant));
             if (selected_geometry && pose.service_id == selected_service && pose.trainset_index == selected_trainset)
                 append_selected_train_geometry(*selected_geometry,mesh,car_begin,car_index_begin);
             if (hovered_geometry && pose.service_id == hovered_service && pose.trainset_index == hovered_trainset)

@@ -42,6 +42,7 @@ export interface RailServiceState {
   frequency?: number;
   headwayMinutes?: number;
   trainsets?: number;
+  mtpxCars?: number;
   load?: number;
   operatingCost?: number;
   fareRevenue?: number;

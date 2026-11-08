@@ -1,0 +1,112 @@
+{
+  "reference": "User side destination photo, 2026-11-08",
+  "text": [
+    "中央",
+    "特快",
+    "高",
+    "尾",
+    "Takao"
+  ],
+  "pixel_size": [
+    1400,
+    400
+  ],
+  "physical_size_m": [
+    0.875,
+    0.25
+  ],
+  "outer_aspect_ratio": 3.5,
+  "active_aspect_ratio": 3.8294117647058825,
+  "pixels_per_metre": [
+    1600.0,
+    1600.0
+  ],
+  "text_resize_operation": false,
+  "layout": [
+    {
+      "text": "中央",
+      "font": "YuGothM.ttc",
+      "font_px": 172,
+      "scale_x": 1,
+      "scale_y": 1,
+      "glyph_bbox_px": [
+        0,
+        9,
+        344,
+        164
+      ],
+      "center_px": [
+        298,
+        119
+      ]
+    },
+    {
+      "text": "特快",
+      "font": "YuGothM.ttc",
+      "font_px": 172,
+      "scale_x": 1,
+      "scale_y": 1,
+      "glyph_bbox_px": [
+        0,
+        9,
+        344,
+        165
+      ],
+      "center_px": [
+        298,
+        284
+      ]
+    },
+    {
+      "text": "高",
+      "font": "YuGothM.ttc",
+      "font_px": 245,
+      "scale_x": 1,
+      "scale_y": 1,
+      "glyph_bbox_px": [
+        0,
+        12,
+        245,
+        232
+      ],
+      "center_px": [
+        720,
+        166
+      ]
+    },
+    {
+      "text": "尾",
+      "font": "YuGothM.ttc",
+      "font_px": 245,
+      "scale_x": 1,
+      "scale_y": 1,
+      "glyph_bbox_px": [
+        0,
+        23,
+        245,
+        229
+      ],
+      "center_px": [
+        1190,
+        166
+      ]
+    },
+    {
+      "text": "Takao",
+      "font": "segoeui.ttf",
+      "font_px": 105,
+      "scale_x": 1,
+      "scale_y": 1,
+      "glyph_bbox_px": [
+        0,
+        36,
+        275,
+        115
+      ],
+      "center_px": [
+        955,
+        321
+      ]
+    }
+  ]
+}

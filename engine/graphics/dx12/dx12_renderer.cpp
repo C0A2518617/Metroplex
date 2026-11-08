@@ -6136,12 +6136,14 @@ void Dx12Renderer::set_rail_mesh(const RoadRenderMesh& mesh) {
 
 void Dx12Renderer::set_rail_train_mesh(const RoadRenderMesh& mesh) {
     if (!initialized_) return;
+    train_texture_requests_ = requested_texture_ids(mesh);
     pending_rail_train_ = mesh;
     ++rail_train_revision_;
 }
 
 void Dx12Renderer::set_rail_train_mesh(RoadRenderMesh&& mesh) {
     if (!initialized_) return;
+    train_texture_requests_ = requested_texture_ids(mesh);
     pending_rail_train_ = std::move(mesh);
     ++rail_train_revision_;
 }
@@ -8553,6 +8555,7 @@ void Dx12Renderer::render_frame() {
         }
         append(preview_texture_requests_);
         append(props_texture_requests_);
+        append(train_texture_requests_);
         if (authored_building_tiles_visible_) for (const auto& [key, tile] : authored_building_tiles_) {
             (void)key;
             if (tile.published) append(tile.texture_ids);
@@ -13388,6 +13391,7 @@ void Dx12Renderer::shutdown() noexcept {
     authored_building_used_bytes_ = 0U;
     texture_pool_runtime_.reset();
     authored_texture_requests_.clear();
+    train_texture_requests_.clear();
     preview_texture_requests_.clear(); props_texture_requests_.clear();
     preview_texture_request_revision_ = props_texture_request_revision_ = UINT64_MAX;
     texture_pool_generation_ = 0;

@@ -62,6 +62,45 @@
                 // lower this explicit normal-fixture target in either OFF/ON.
                 if (wind_hdr_fixture_target_height)
                     camera.target_height = *wind_hdr_fixture_target_height;
+                std::optional<rail::RailVehiclePose> mtpx_running_capture_pose;
+                std::uint64_t mtpx_capture_rail_tick = 0;
+                if (mtpx_capture_cars != 0U) {
+                    // Keep the city fixed while the real fleet advances at its
+                    // normal fixed tick. Run up to the open line quickly, then
+                    // advance one tick per frame while the camera settles.
+                    const double shot_start = rail::mtpx_formation_motion(mtpx_capture_cars).train_length_metres*.5 + 30.;
+                    const unsigned steps = generic_rail_vehicle_runtime.visual_route_metres(0) < shot_start ? 32U : 1U;
+                    for (unsigned step = 0; step < steps; ++step)
+                        (void)generic_rail_vehicle_runtime.tick(rail_network);
+                    const auto poses = generic_rail_vehicle_runtime.poses();
+                    for (std::size_t i = 0; i < poses.size(); ++i) {
+                        const auto& pose = poses[i];
+                        if (pose.service_id != mtpx_capture_service ||
+                            generic_rail_vehicle_runtime.visual_route_metres(i) < shot_start ||
+                            !pose.valid || pose.dwelling || pose.signal_held ||
+                            pose.speed_metres_per_second < 3.) continue;
+                        const auto edge = std::find_if(rail_network.edges().begin(), rail_network.edges().end(),
+                            [&](const auto& candidate) { return candidate.id == pose.edge_id; });
+                        if (edge == rail_network.edges().end() || edge->elevation_mode != rail::RailElevationMode::Surface)
+                            continue;
+                        const auto offset = generic_rail_vehicle_runtime.visual_interpolation_offset(i,
+                            train_render_interpolation.alpha);
+                        mtpx_running_capture_pose = generic_rail_vehicle_runtime.pose_at_formation_offset(
+                            rail_network, i, offset);
+                        if (!mtpx_running_capture_pose) continue;
+                        mtpx_capture_rail_tick = generic_rail_vehicle_runtime.states()[i].fixed_ticks_elapsed;
+                        const auto& follow = *mtpx_running_capture_pose;
+                        camera.center_x = follow.x;
+                        camera.center_y = follow.z;
+                        camera.target_height = follow.elevation + 2.2;
+                        camera.yaw = .52 - follow.heading_radians;
+                        camera.pitch = 1.08;
+                        camera.world_height = 11. + mtpx_capture_cars * 15.0;
+                        camera.vertical_fov = 1.04;
+                        camera.projection = graphics::CameraProjection::Perspective;
+                        break;
+                    }
+                }
                 renderer.set_camera(camera, stable_metro_band);
                 if (!perf_legacy_building_updates && !playable_city_capture) {
                     const auto view = graphics::building_base_view(camera,static_cast<std::uint32_t>(window.height()));
@@ -1058,7 +1097,7 @@
                 const auto desired_hovered_train = hovered_train && hovered_train!=desired_selected_train ?
                     hovered_train : std::nullopt;
                 const bool rail_dynamic_train_visual_changed =
-                    station_information_changed || pedestrian_visual_changed ||
+                    mtpx_capture_cars != 0U || station_information_changed || pedestrian_visual_changed ||
                     desired_selected_train != selected_train_geometry_identity ||
                     desired_hovered_train != hovered_train_geometry_identity ||
                     uploaded_train_selection_revision != train_selection.revision() ||
@@ -1281,7 +1320,7 @@
                         selected_service, selected_trainset, &station_pedestrians,
                         capture_train_geometry ? &selected_train_geometry : nullptr,
                         hovered_service,hovered_trainset,capture_train_geometry ? &hovered_train_geometry : nullptr,
-                        &ambient_people);
+                        &ambient_people, &camera);
                     frame_phases.train_generic_ms = std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now()-rail_train_mesh_build_started).count();
                     const auto train_authored_started = std::chrono::steady_clock::now();
@@ -1332,7 +1371,10 @@
                         const auto activity_started = std::chrono::steady_clock::now();
                         graphics::RoadRenderMesh synchronous_road_activity;
                         graphics::RoadActorInstanceScene synchronous_actor_instances;
-                        if (!road_activity_async_enabled) {
+                        const bool update_road_actors = !road_activity_async_enabled &&
+                            (mtpx_capture_cars == 0U || cached_road_activity_visual_tick ==
+                                std::numeric_limits<std::uint64_t>::max());
+                        if (update_road_actors) {
                             synchronous_road_activity = graphics::build_representative_road_activity(
                                 road_source, traffic_statistics_for_frame(),
                                 static_cast<double>(utility_tick) * 0.05,
@@ -1343,7 +1385,7 @@
                         }
                         frame_phases.road_activity_ms += std::chrono::duration<double, std::milli>(
                             std::chrono::steady_clock::now() - activity_started).count();
-                        if (!road_activity_async_enabled) {
+                        if (update_road_actors) {
                             renderer.set_road_actor_mesh(std::move(synchronous_road_activity));
                             if (road_activity_config.compact_instances) {
                                 native_glass_record_actor_instances(synchronous_actor_instances);
@@ -2495,7 +2537,13 @@
                     city_capture_terrain_ready_frames = terrain_ready ? city_capture_terrain_ready_frames + 1U : 0U;
                 }
                 if (playable_city_capture && city_capture_terrain_ready_frames >= 3U && rendered_frames >= playable_city_capture_frame &&
-                    !playable_city_capture_requested) {
+                    !playable_city_capture_requested && (mtpx_capture_cars == 0U || mtpx_running_capture_pose)) {
+                    if (mtpx_running_capture_pose)
+                        core::log_format(core::LogLevel::Info,
+                            "MTPX 1326 capture: cars={} speed_kmh={} tick={} edge={} x={} z={}",
+                            mtpx_capture_cars, mtpx_running_capture_pose->speed_metres_per_second * 3.6,
+                            mtpx_capture_rail_tick, mtpx_running_capture_pose->edge_id,
+                            mtpx_running_capture_pose->x, mtpx_running_capture_pose->z);
                     const auto capture_eye = camera.eye_position();
                     core::log_format(core::LogLevel::Info,
                         "Capture camera: x={} y={} z={} yaw={} pitch={} fov={}",
@@ -3232,6 +3280,15 @@
                             std::chrono::steady_clock::now()-startup_started).count(), rendered_frames);
                     if (city_capture_sequence.empty() ||
                         ++city_capture_index >= city_capture_sequence.size()) break;
+                    if (mtpx_capture_all) {
+                        mtpx_capture_cars = mtpx_capture_formations[city_capture_index];
+                        if (!rail_network.set_service_formation(mtpx_capture_service,
+                                rail::mtpx_formation_motion(mtpx_capture_cars),
+                                mtpx_capture_cars * rail::default_rail_capacity_per_car) ||
+                            !rail_network.service_opening_status(mtpx_capture_service).ready())
+                            throw std::runtime_error("MTPX capture line cannot operate the requested formation");
+                        generic_rail_vehicle_runtime.clear();
+                    }
                     apply_city_capture_camera(city_capture_sequence[city_capture_index]);
                     playable_city_capture_requested = false;
                     city_capture_terrain_ready_frames = 0U;

@@ -1,11 +1,14 @@
     const auto runtime_paths = shipping::RuntimePaths::from_process();
     graphics::initialize_baked_residential_lods(runtime_paths.asset_root);
+    const bool mtpx_meshes_loaded = graphics::initialize_mtpx_train_meshes(runtime_paths.asset_root);
     if (!tenk_gate::profile_is_isolated(command_line ? std::wstring_view(command_line) : std::wstring_view{},
             runtime_paths.user_data_root)) return 64;
     core::LogRetentionPolicy logging_policy;
     logging_policy.flush_every_message = command_line &&
         std::wstring_view(command_line).find(L"--perf-flush-every-log") != std::wstring_view::npos;
     core::initialize_logging(runtime_paths.log_root / "metroplex.log", logging_policy);
+    if (!mtpx_meshes_loaded)
+        core::log(core::LogLevel::Warning, "MTPX 1326 mesh kit unavailable; using the built-in commuter mesh");
     graphics::configure_actor_geometry_reporting(runtime_paths.log_root / "actor_geometry",
         std::string(METROPLEX_BUILD_COMMIT)+" dirty="+METROPLEX_BUILD_DIRTY+
         " edition="+METROPLEX_BUILD_EDITION+" steam="+METROPLEX_BUILD_STEAM+
@@ -456,6 +459,18 @@
         if (const auto value = launch_arguments.value(L"--play-city-capture="); !value.empty())
             playable_city_capture_path = value;
         const bool playable_city_capture = !playable_city_capture_path.empty();
+        std::uint32_t mtpx_capture_cars = 0;
+        constexpr std::array<std::uint32_t,4> mtpx_capture_formations{3U, 6U, 8U, 10U};
+        bool mtpx_capture_all = false;
+        rail::RailServiceId mtpx_capture_service = 0;
+        if (const auto value = launch_arguments.value(L"--mtpx-capture-cars="); !value.empty()) {
+            if (!mtpx_meshes_loaded || !playable_city_capture || !playable_city_fixture ||
+                (value != L"3" && value != L"6" && value != L"8" && value != L"10" && value != L"all"))
+                throw std::runtime_error("mtpx-capture-cars requires a playable city capture and 3, 6, 8, 10 or all");
+            mtpx_capture_all = value == L"all";
+            mtpx_capture_cars = mtpx_capture_all ? mtpx_capture_formations.front() :
+                static_cast<std::uint32_t>(std::stoul(std::wstring(value)));
+        }
         std::uint64_t playable_city_capture_frame = 12U;
         if (const auto value = launch_arguments.value(L"--play-city-capture-frame="); !value.empty())
             playable_city_capture_frame = std::clamp<std::uint64_t>(
@@ -512,6 +527,8 @@
             }
             if (city_capture_sequence.empty()) throw std::runtime_error("empty capture sequence");
         }
+        if (mtpx_capture_all && city_capture_sequence.size() != mtpx_capture_formations.size())
+            throw std::runtime_error("mtpx-capture-cars=all requires a capture sequence with four output paths");
         if (const auto value=launch_arguments.value(L"--play-city-capture-lighting="); !value.empty()) {
             if(city_capture_sequence.empty())throw std::runtime_error("capture lighting requires a camera sequence");
             std::ifstream input{std::filesystem::path{value}};

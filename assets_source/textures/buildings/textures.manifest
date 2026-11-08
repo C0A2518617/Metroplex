@@ -175,3 +175,12 @@ texture|173|commercial_minamo_banner_type_v2|commercial_minamo_banner_type_v2.pn
 texture|174|commercial_minamo_departments_v3|commercial_minamo_departments_v3.png|BaseColor|OpenAI|ChatGPT built-in image generation 2026-10-14; six text-free department displays; provenance sidecar|project-generated
 texture|175|commercial_gojo_wayfinding_v4|commercial_gojo_wayfinding_v4.png|BaseColor|Metroplex|Exact native Noto Sans CJK Bold tenant and common-entrance typography; tools/generate_gojo_polish_labels.py; SIL OFL font outlines|project-generated
 texture|176|commercial_gojo_directory_v4|commercial_gojo_directory_v4.png|BaseColor|Metroplex|Exact native Noto Sans CJK Bold floor directory; tools/generate_gojo_polish_labels.py; SIL OFL font outlines|project-generated
+texture|1000|mtpx_1326_c16a70751dea|mtpx_1326_c16a70751dea.png|BaseColor|Metroplex|MTPX 1326 authored GLB|project-generated
+texture|1001|mtpx_1326_10fe8be76612|mtpx_1326_10fe8be76612.png|BaseColor|Metroplex|MTPX 1326 authored GLB|project-generated
+texture|1002|mtpx_1326_f50171dec7da|mtpx_1326_f50171dec7da.png|BaseColor|Metroplex|MTPX 1326 authored GLB|project-generated
+texture|1003|mtpx_1326_506704632cf4|mtpx_1326_506704632cf4.png|BaseColor|Metroplex|MTPX 1326 authored GLB|project-generated
+texture|1004|mtpx_1326_c3db0fc3b250|mtpx_1326_c3db0fc3b250.png|BaseColor|Metroplex|MTPX 1326 authored GLB|project-generated
+texture|1005|mtpx_1326_a55944390d53|mtpx_1326_a55944390d53.png|BaseColor|Metroplex|MTPX 1326 authored GLB|project-generated
+texture|1006|mtpx_1326_c20f737c20c4|mtpx_1326_c20f737c20c4.png|BaseColor|Metroplex|MTPX 1326 authored GLB|project-generated
+texture|1007|mtpx_1326_34736a27a48a|mtpx_1326_34736a27a48a.png|BaseColor|Metroplex|MTPX 1326 authored GLB|project-generated
+texture|1008|mtpx_1326_4fc2e7bcd381|mtpx_1326_4fc2e7bcd381.png|BaseColor|Metroplex|MTPX 1326 authored GLB|project-generated
