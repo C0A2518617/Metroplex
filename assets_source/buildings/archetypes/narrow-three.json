@@ -1,0 +1,77 @@
+{
+  "masses": [
+    {
+      "width": 3.1,
+      "depth": {
+        "min": 5.238,
+        "max": 5.4
+      },
+      "x": 0,
+      "z": -0.2,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 3,
+          "height": {
+            "min": 2.75,
+            "max": 2.85
+          },
+          "finish": "fibre-siding",
+          "color": {
+            "any": [
+              "#ad795e",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "small",
+          "window_width": 0.8,
+          "window_height": 1.2,
+          "sill": 0.8,
+          "balcony": "none"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.12,
+      "span": 2.7,
+      "corner_cut": 0.4,
+      "corner_windows": true,
+      "crown": "parapet",
+      "podium_storeys": 1,
+      "podium_finish": "exposed-concrete",
+      "podium_color": "#6b6c68"
+    }
+  ],
+  "ground": "residential",
+  "variants": 3,
+  "attachments": {
+    "ac_units": 1,
+    "water_heaters": 1,
+    "meters": 1,
+    "downpipes": 1
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        "block",
+        "hedge",
+        "none"
+      ]
+    },
+    "gate": {
+      "any": [
+        "left",
+        "right"
+      ]
+    },
+    "carport": {
+      "chance": 0.4
+    },
+    "street_wall": {
+      "chance": 0
+    }
+  }
+}

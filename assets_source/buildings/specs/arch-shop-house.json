@@ -1,0 +1,12 @@
+{
+  "id": "arch-shop-house",
+  "name": "??????????",
+  "use": "commercial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 10,
+  "lot_depth": 10,
+  "frontage": 10,
+  "seed": 10011,
+  "extends": "shop-house"
+}

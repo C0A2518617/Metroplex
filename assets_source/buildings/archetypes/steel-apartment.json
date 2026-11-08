@@ -1,0 +1,81 @@
+{
+  "masses": [
+    {
+      "width": {
+        "min": 11.64,
+        "max": 12
+      },
+      "depth": {
+        "min": 9.7,
+        "max": 10
+      },
+      "x": 0,
+      "z": 0.3,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 3,
+          "height": {
+            "min": 2.8,
+            "max": 2.9
+          },
+          "finish": "metal-siding",
+          "color": {
+            "any": [
+              "#547c7b",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "tall",
+          "window_width": 1.6,
+          "window_height": 1.95,
+          "sill": 0.2,
+          "balcony": "continuous",
+          "balcony_depth": 1.2,
+          "guard_material": "perforated",
+          "side_tall_windows": true
+        }
+      ],
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 13,
+      "eave": 0.3,
+      "span": 3.6
+    }
+  ],
+  "ground": "residential",
+  "variants": 4,
+  "attachments": {
+    "ac_units": 4,
+    "water_heaters": 4,
+    "meters": 4,
+    "downpipes": 2,
+    "laundry_poles": true,
+    "ladder": false,
+    "bicycle": true,
+    "bicycle_shelter": true
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        "block",
+        "hedge",
+        "none"
+      ]
+    },
+    "gate": {
+      "any": [
+        "left",
+        "right"
+      ]
+    },
+    "carport": {
+      "chance": 0
+    },
+    "street_wall": {
+      "chance": 0
+    }
+  }
+}

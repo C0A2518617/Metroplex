@@ -1,0 +1,12 @@
+{
+  "id": "arch-family-restaurant",
+  "name": "?????",
+  "use": "commercial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 18,
+  "lot_depth": 22,
+  "frontage": 18,
+  "seed": 10017,
+  "extends": "family-restaurant"
+}

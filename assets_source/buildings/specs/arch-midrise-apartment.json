@@ -1,0 +1,12 @@
+{
+  "id": "arch-midrise-apartment",
+  "name": "????????",
+  "use": "residential",
+  "density": "high",
+  "level": 3,
+  "lot_width": 15,
+  "lot_depth": 14,
+  "frontage": 15,
+  "seed": 10009,
+  "extends": "midrise-apartment"
+}

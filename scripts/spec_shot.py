@@ -56,6 +56,12 @@ def main() -> int:
             spec_dir.mkdir()
             for ident, path in specs:
                 shutil.copyfile(path, spec_dir / (ident + ".json"))
+            # The game resolves archetypes next to the temporary specs directory.
+            archetypes = temporary / "archetypes"
+            override = os.environ.get("METROPLEX_BUILDING_SPECS_DIR")
+            source = Path(override).parent / "archetypes" if override else ROOT / "assets_source/buildings/archetypes"
+            if source.is_dir():
+                shutil.copytree(source, archetypes)
             # Capture to a fresh staging directory, so failed runs cannot reuse old images.
             capture = temporary / "capture"
             profile = temporary / "profile"

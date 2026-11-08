@@ -1,0 +1,103 @@
+{
+  "masses": [
+    {
+      "width": {
+        "min": 15.52,
+        "max": 16
+      },
+      "depth": {
+        "min": 10.088,
+        "max": 10.4
+      },
+      "x": 0,
+      "z": -0.8,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.25,
+            "max": 3.35
+          },
+          "finish": "exposed-concrete",
+          "color": {
+            "any": [
+              "#727b7d",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "none"
+        },
+        {
+          "count": 13,
+          "height": {
+            "min": 2.85,
+            "max": 2.95
+          },
+          "finish": "precast",
+          "color": {
+            "any": [
+              "#c0c6c5",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "tall",
+          "window_width": 1.6,
+          "window_height": 2,
+          "sill": 0.2,
+          "balcony": "railing",
+          "balcony_depth": 1.1,
+          "guard_material": "glass",
+          "side_tall_windows": true
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": 4.6,
+      "crown": "penthouse"
+    }
+  ],
+  "ground": "pilotis",
+  "variants": 4,
+  "attachments": {
+    "ac_units": 6,
+    "water_heaters": 1,
+    "meters": 6,
+    "downpipes": 2,
+    "laundry_poles": true,
+    "rooftop_tank": false,
+    "satellite_dish": true,
+    "bicycle": true,
+    "bicycle_shelter": true
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        "block",
+        "hedge",
+        "none"
+      ]
+    },
+    "gate": {
+      "any": [
+        "left",
+        "right"
+      ]
+    },
+    "carport": {
+      "chance": 0
+    },
+    "street_wall": {
+      "chance": 0
+    }
+  }
+}

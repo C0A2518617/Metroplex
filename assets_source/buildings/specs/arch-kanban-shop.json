@@ -1,0 +1,12 @@
+{
+  "id": "arch-kanban-shop",
+  "name": "????",
+  "use": "commercial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 4.5,
+  "lot_depth": 6,
+  "frontage": 4.5,
+  "seed": 10012,
+  "extends": "kanban-shop"
+}

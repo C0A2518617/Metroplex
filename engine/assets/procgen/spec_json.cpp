@@ -7,6 +7,11 @@
 #include <cstdint>
 #include <initializer_list>
 #include <exception>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <cstdlib>
+#include <map>
 #include <limits>
 #include <string>
 #include <utility>
@@ -21,6 +26,84 @@ using json::JsonParser;
 const JsonValue* field(const JsonValue::Object& object, std::string_view key) {
     const auto it = std::find_if(object.begin(), object.end(), [&](const auto& p) { return p.first == key; });
     return it == object.end() ? nullptr : &it->second;
+}
+struct ArchetypeEntry { const char* id; const char* text; };
+constexpr ArchetypeEntry archetypes[] = {
+#include "procgen_archetypes.inc"
+    {nullptr, nullptr}
+};
+using Origins = std::map<std::string, std::string>;
+void merge_json(JsonValue& destination, const JsonValue& source, const std::string& path,
+                const std::string& origin, Origins& origins) {
+    auto* target = std::get_if<JsonValue::Object>(&destination.value);
+    const auto* incoming = source.object();
+    // Width expressions are values, not partial objects.
+    const bool expression = incoming && (field(*incoming,"any") || field(*incoming,"min") || field(*incoming,"max") || field(*incoming,"chance"));
+    const bool target_expression = target && (field(*target,"any") || field(*target,"min") || field(*target,"max") || field(*target,"chance"));
+    if(target && incoming && !expression && !target_expression) {
+        for(const auto& [key, value] : *incoming) {
+            if(key=="extends") continue;
+            auto it=std::find_if(target->begin(),target->end(),[&](const auto& item){return item.first==key;});
+            if(it==target->end()) { target->emplace_back(key,JsonValue{}); it=std::prev(target->end()); }
+            merge_json(it->second,value,path+"."+key,origin,origins);
+        }
+    } else {
+        destination=source;
+        for(auto it=origins.begin();it!=origins.end();) {
+            if(it->first==path || (it->first.size()>path.size() && it->first.compare(0,path.size(),path)==0 && (it->first[path.size()]=='.' || it->first[path.size()]=='['))) it=origins.erase(it); else ++it;
+        }
+        origins[path]=origin;
+    }
+}
+std::filesystem::path archetype_override() {
+#ifdef _MSC_VER
+    wchar_t* value=nullptr; std::size_t count=0;
+    if(_wdupenv_s(&value,&count,L"METROPLEX_BUILDING_SPECS_DIR")!=0 || !value) return {};
+    std::filesystem::path dir(value); std::free(value); return dir.parent_path()/"archetypes";
+#else
+    const char* value=std::getenv("METROPLEX_BUILDING_SPECS_DIR");
+    return value && *value ? std::filesystem::path(value).parent_path()/"archetypes" : std::filesystem::path{};
+#endif
+}
+bool resolve_inheritance(const JsonValue& input, JsonValue& output, Origins& origins,
+                         std::vector<std::string>& stack, std::vector<ValidationIssue>& issues,
+                         const std::string& origin) {
+    const auto* object=input.object();
+    if(!object) { issues.push_back({"$",origin+": expected an object"}); return false; }
+    output.value=JsonValue::Object{};
+    if(const auto* parent=field(*object,"extends")) {
+        std::vector<std::string> names;
+        if(const auto* name=parent->string()) names.push_back(*name);
+        else if(const auto* array=parent->array()) {
+            for(const auto& item:*array) { if(!item.string()) { issues.push_back({"$.extends",origin+": expected archetype id strings"}); return false; } names.push_back(*item.string()); }
+        } else { issues.push_back({"$.extends",origin+": expected a string or array"}); return false; }
+        for(const auto& name:names) {
+            if(name.empty() || name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-")!=std::string::npos) { issues.push_back({"$.extends",origin+": invalid archetype id: "+name}); return false; }
+            if(std::find(stack.begin(),stack.end(),name)!=stack.end()) { issues.push_back({"$.extends",origin+": archetype cycle at "+name}); return false; }
+            std::string text; const auto dir=archetype_override();
+            if(!dir.empty()) {
+                std::error_code ec; const auto path=dir/(name+".json"); const auto size=std::filesystem::file_size(path,ec);
+                if(!ec && size<=json::maximum_json_bytes) { std::ifstream file(path,std::ios::binary); if(file) text.assign(std::istreambuf_iterator<char>(file),{}); }
+            } else for(const auto& entry:archetypes) { if(!entry.id) break; if(name==entry.id) { text=entry.text; break; } }
+            if(text.empty()) { issues.push_back({"$.extends",origin+": cannot read archetype "+name}); return false; }
+            JsonValue parent_json; std::string error; JsonParser parser(text);
+            if(!parser.parse(parent_json,&error)) { issues.push_back({"$.extends","archetype "+name+": "+error}); return false; }
+            stack.push_back(name); JsonValue resolved; Origins parent_origins;
+            if(!resolve_inheritance(parent_json,resolved,parent_origins,stack,issues,"archetype "+name)) return false;
+            stack.pop_back();
+            // Preserve the true origin of fields inherited through another archetype.
+            merge_json(output,resolved,"$","archetype "+name,origins);
+            for(const auto& [path,source]:parent_origins) origins[path]=source;
+        }
+    }
+    merge_json(output,input,"$",origin,origins); return true;
+}
+void annotate_origins(std::vector<ValidationIssue>& issues, std::size_t first, const Origins& origins) {
+    for(std::size_t i=first;i<issues.size();++i) {
+        const auto& path=issues[i].path; const std::string* source=nullptr; std::size_t length=0;
+        for(const auto& [key,value]:origins) if(key.size()>=length && path.compare(0,key.size(),key)==0 && (path.size()==key.size() || path[key.size()]=='.' || path[key.size()]=='[')) { source=&value; length=key.size(); }
+        if(source && source->starts_with("archetype ")) issues[i].message+=" (from "+*source+", field "+path+")";
+    }
 }
 struct Reader {
     std::vector<ValidationIssue>& issues;
@@ -280,17 +363,20 @@ static bool read_resolved(const JsonValue& root, BuildingSpec& out, std::vector<
 bool parse_building_spec(std::string_view json, BuildingSpec& out, std::vector<ValidationIssue>& issues) {
     const auto initial=issues.size(); JsonValue root; std::string error; JsonParser parser(json);
     if(!parser.parse(root,&error)) { issues.push_back({"$",error}); return false; }
+    Origins origins; std::vector<std::string> stack; JsonValue merged;
+    if(!resolve_inheritance(root,merged,origins,stack,issues,"spec")) return false;
+    root=std::move(merged);
     const auto* obj=root.object(); if(!obj) { issues.push_back({"$","expected an object"}); return false; }
     Reader r{issues}; std::uint16_t count=1; std::uint64_t seed=1;
     r.integer(*obj,"variants_count","$",count); r.integer(*obj,"seed","$",seed);
     if(count<1 || count>64) issues.push_back({"$.variants_count","use 1 to 64 shape variants"});
-    if(issues.size()!=initial) return false;
+    if(issues.size()!=initial) { annotate_origins(issues,initial,origins); return false; }
     BuildingSpec result;
     for(unsigned i=0;i<count;++i) {
         JsonValue resolved=root; resolve_widths(resolved,"$",seed,i,issues);
-        if(issues.size()!=initial) return false;
+        if(issues.size()!=initial) { annotate_origins(issues,initial,origins); return false; }
         BuildingSpec variant;
-        if(!read_resolved(resolved,variant,issues)) { for(std::size_t j=initial;j<issues.size();++j) issues[j].message+=" (variant "+std::to_string(i)+")"; return false; }
+        if(!read_resolved(resolved,variant,issues)) { for(std::size_t j=initial;j<issues.size();++j) issues[j].message+=" (variant "+std::to_string(i)+")"; annotate_origins(issues,initial,origins); return false; }
         variant.variant_index=static_cast<std::uint16_t>(i);
         try { (void)generate_building(variant); }
         catch(const std::exception& e) { issues.push_back({"$.variants_count", "variant "+std::to_string(i)+": "+e.what()}); return false; }

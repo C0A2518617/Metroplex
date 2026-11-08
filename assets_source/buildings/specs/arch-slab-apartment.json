@@ -1,0 +1,12 @@
+{
+  "id": "arch-slab-apartment",
+  "name": "?????????",
+  "use": "residential",
+  "density": "high",
+  "level": 3,
+  "lot_width": 20,
+  "lot_depth": 18,
+  "frontage": 20,
+  "seed": 10008,
+  "extends": "slab-apartment"
+}

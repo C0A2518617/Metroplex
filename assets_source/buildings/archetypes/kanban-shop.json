@@ -1,0 +1,107 @@
+{
+  "masses": [
+    {
+      "width": 3.3,
+      "depth": 3.6,
+      "x": 0,
+      "z": -0.35,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 2.95,
+            "max": 3.05
+          },
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#864e40",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "small",
+          "window_width": 0.6,
+          "window_height": 0.6,
+          "sill": 1.5,
+          "balcony": "none"
+        },
+        {
+          "count": 1,
+          "height": {
+            "min": 2.65,
+            "max": 2.75
+          },
+          "finish": "mortar",
+          "color": {
+            "any": [
+              "#cbb78d",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "small",
+          "window_width": 0.65,
+          "window_height": 0.65,
+          "sill": 1.4,
+          "balcony": "none",
+          "spandrel_color": "#995c48",
+          "cornice": true
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "span": 2.5,
+      "crown": "parapet"
+    }
+  ],
+  "ground": "shop-house",
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 1,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "汐庭たばこ店",
+        "style": "enamel"
+      },
+      {
+        "kind": "enamel",
+        "text": "汐庭たばこ店",
+        "style": "enamel"
+      },
+      {
+        "kind": "standing",
+        "text": "汐庭たばこ店",
+        "style": "enamel"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 1,
+    "water_heaters": 0,
+    "meters": 2,
+    "downpipes": 1,
+    "antenna": true
+  },
+  "variants": 3,
+  "site": {
+    "kind": "default",
+    "boundary": "none",
+    "gate": {
+      "any": [
+        "left",
+        "right"
+      ]
+    },
+    "carport": {
+      "chance": 0
+    },
+    "street_wall": {
+      "chance": 0
+    }
+  }
+}

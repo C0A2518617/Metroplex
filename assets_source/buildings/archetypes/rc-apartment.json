@@ -1,0 +1,106 @@
+{
+  "masses": [
+    {
+      "width": {
+        "min": 15.52,
+        "max": 16
+      },
+      "depth": {
+        "min": 9.7,
+        "max": 10
+      },
+      "x": 0,
+      "z": -0.7,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.05,
+            "max": 3.15
+          },
+          "finish": "exposed-concrete",
+          "color": {
+            "any": [
+              "#98948a",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "none"
+        },
+        {
+          "count": 3,
+          "height": {
+            "min": 2.85,
+            "max": 2.95
+          },
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#684b3d",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "tall",
+          "window_width": 1.6,
+          "window_height": 2,
+          "sill": 0.2,
+          "balcony": "solid-parapet",
+          "balcony_depth": 1.1,
+          "guard_material": "solid",
+          "pilasters": true,
+          "side_tall_windows": true
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": 4,
+      "crown": "parapet",
+      "podium_storeys": 1,
+      "podium_finish": "ceramic-tile",
+      "podium_color": "#a38d72"
+    }
+  ],
+  "ground": "lobby",
+  "variants": 4,
+  "attachments": {
+    "ac_units": 4,
+    "water_heaters": 3,
+    "meters": 4,
+    "downpipes": 2,
+    "laundry_poles": true,
+    "bicycle": true,
+    "entrance_canopy": true,
+    "bicycle_shelter": true
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        "block",
+        "hedge",
+        "none"
+      ]
+    },
+    "gate": {
+      "any": [
+        "left",
+        "right"
+      ]
+    },
+    "carport": {
+      "chance": 0
+    },
+    "street_wall": {
+      "chance": 0
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "id": "arch-dual-family",
+  "name": "?????",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 14.6,
+  "lot_depth": 13,
+  "frontage": 14.6,
+  "seed": 10004,
+  "extends": "dual-family"
+}

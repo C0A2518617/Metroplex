@@ -1,0 +1,90 @@
+{
+  "masses": [
+    {
+      "width": {
+        "min": 12.61,
+        "max": 13
+      },
+      "depth": {
+        "min": 13.58,
+        "max": 14
+      },
+      "x": 0,
+      "z": -0.5,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.55,
+            "max": 3.65
+          },
+          "finish": "board",
+          "color": {
+            "any": [
+              "#72533a",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "fixed",
+          "window_width": 1.5,
+          "window_height": 1.5,
+          "sill": 0.8,
+          "balcony": "none"
+        }
+      ],
+      "roof": "hip",
+      "roof_material": "slate",
+      "roof_pitch_deg": 25,
+      "eave": 0.55,
+      "span": 3.5
+    }
+  ],
+  "ground": "shop",
+  "storefront": {
+    "type": "cafe",
+    "bays": 2,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "夕凪坂食堂",
+        "style": "ink-white"
+      },
+      {
+        "kind": "awning",
+        "text": "夕凪坂食堂",
+        "style": "ink-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 3,
+    "meters": 3,
+    "downpipes": 2,
+    "rooftop_cooling": false,
+    "ducts": true,
+    "planters": true,
+    "bicycle": false,
+    "vending_machine": false,
+    "rooftop_tank": false,
+    "garden_trees": 2
+  },
+  "variants": 5,
+  "site": {
+    "kind": "default",
+    "boundary": "none",
+    "gate": {
+      "any": [
+        "left",
+        "right"
+      ]
+    },
+    "carport": {
+      "chance": 0
+    },
+    "street_wall": {
+      "chance": 0
+    }
+  }
+}

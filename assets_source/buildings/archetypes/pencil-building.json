@@ -1,0 +1,141 @@
+{
+  "masses": [
+    {
+      "width": {
+        "min": 10.67,
+        "max": 11
+      },
+      "depth": {
+        "min": 9.7,
+        "max": 10
+      },
+      "x": 0,
+      "z": 0,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.45,
+            "max": 3.55
+          },
+          "finish": "exposed-concrete",
+          "color": {
+            "any": [
+              "#827f73",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "fixed",
+          "window_width": 1.6,
+          "window_height": 1.5,
+          "sill": 0.8,
+          "balcony": "none"
+        },
+        {
+          "count": 3,
+          "height": {
+            "min": 2.85,
+            "max": 2.95
+          },
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#6f8188",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "ribbon",
+          "window_width": 2.1,
+          "window_height": 1.4,
+          "sill": 0.8,
+          "balcony": "none",
+          "spandrel_color": "#4c616e"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 3.8,
+      "terrace_rail": true
+    },
+    {
+      "width": {
+        "min": 7.372,
+        "max": 7.6
+      },
+      "depth": {
+        "min": 6.79,
+        "max": 7
+      },
+      "x": 1,
+      "z": -0.7,
+      "base": 12.2,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 2.85,
+            "max": 2.95
+          },
+          "finish": "mortar",
+          "color": {
+            "any": [
+              "#b39f7d",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "fixed",
+          "window_width": 1.4,
+          "window_height": 1.6,
+          "sill": 0.6,
+          "balcony": "none"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 3.5,
+      "crown": "penthouse"
+    }
+  ],
+  "ground": "shop-house",
+  "variants": 3,
+  "attachments": {
+    "ac_units": 2,
+    "meters": 4,
+    "rooftop_cooling": false
+  },
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 2,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "Aoba",
+        "style": "navy-mincho"
+      }
+    ]
+  },
+  "site": {
+    "kind": "default",
+    "boundary": "none",
+    "gate": {
+      "any": [
+        "left",
+        "right"
+      ]
+    },
+    "carport": {
+      "chance": 0
+    },
+    "street_wall": {
+      "chance": 0.5
+    }
+  }
+}

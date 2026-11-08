@@ -1,0 +1,12 @@
+{
+  "id": "arch-warehouse",
+  "name": "??",
+  "use": "industrial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 26,
+  "lot_depth": 28,
+  "frontage": 26,
+  "seed": 10022,
+  "extends": "warehouse"
+}

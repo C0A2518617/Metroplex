@@ -1,0 +1,81 @@
+{
+  "masses": [
+    {
+      "width": {
+        "min": 8.924,
+        "max": 9.2
+      },
+      "depth": {
+        "min": 8.342,
+        "max": 8.6
+      },
+      "x": 0,
+      "z": -1.1,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": {
+            "min": 2.85,
+            "max": 2.95
+          },
+          "finish": "mortar",
+          "color": {
+            "any": [
+              "#c5ad7b",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "sliding-grille",
+          "window_width": 1.75,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "none"
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "kawara",
+      "roof_pitch_deg": 28,
+      "eave": 0.6,
+      "span": 3.4,
+      "podium_storeys": 1,
+      "podium_finish": "board",
+      "podium_color": "#554335"
+    }
+  ],
+  "ground": "residential",
+  "variants": 4,
+  "attachments": {
+    "ac_units": 1,
+    "water_heaters": 1,
+    "meters": 1,
+    "downpipes": 2,
+    "antenna": true,
+    "planters": true,
+    "garden_trees": 2,
+    "garden_shed": true
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        "block",
+        "hedge",
+        "none"
+      ]
+    },
+    "gate": {
+      "any": [
+        "left",
+        "right"
+      ]
+    },
+    "carport": {
+      "chance": 0.4
+    },
+    "street_wall": {
+      "chance": 0
+    }
+  }
+}

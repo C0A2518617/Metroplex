@@ -9,6 +9,7 @@
 #include <vector>
 #include <iostream>
 #include <filesystem>
+#include <fstream>
 #include <stdexcept>
 #include <string_view>
 
@@ -80,6 +81,27 @@ struct EnvironmentGuard {
         catch (...) {}
     }
 };
+void archetype_checks() {
+    EnvironmentGuard guard;
+    const auto root=std::filesystem::temp_directory_path()/"metroplex-archetype-test";
+    std::filesystem::create_directories(root/"specs");
+    std::filesystem::create_directories(root/"archetypes");
+    const auto write=[&](const char* id,const char* text) { std::ofstream(root/"archetypes"/(std::string(id)+".json")) << text; };
+    write("base",R"({"site":{"boundary":"block","gate":"left"},"masses":[{"width":6,"depth":7,"storeys":[{}]}]})");
+    write("child",R"({"extends":"base","site":{"gate":"right"}})");
+    write("later",R"({"site":{"boundary":"hedge"}})");
+    write("cycle-a",R"({"extends":"cycle-b"})"); write("cycle-b",R"({"extends":"cycle-a"})");
+    write("bad",R"({"site":{"boundary":"invalid"},"masses":[{"storeys":[{}]}]})");
+    set_environment("METROPLEX_BUILDING_SPECS_DIR",(root/"specs").string());
+    BuildingSpec spec; std::vector<ValidationIssue> issues;
+    require(parse_building_spec(R"({"id":"test","name":"Test","extends":["child","later"],"site":{"carport":false}})",spec,issues),"inherited specification rejected");
+    require(spec.site_boundary==SiteBoundary::Hedge && spec.site_gate==SiteGate::Right && spec.masses[0].width==6.F,"deep merge or precedence failed");
+    issues.clear(); require(parse_building_spec(R"({"id":"test","name":"Test","extends":"base","masses":[{"width":5,"depth":6,"storeys":[{}]}]})",spec,issues) && spec.masses.size()==1 && spec.masses[0].width==5.F,"array replacement failed");
+    issues.clear(); require(!parse_building_spec(R"({"id":"test","name":"Test","extends":"missing"})",spec,issues) && has_issue(issues,"$.extends"),"missing archetype accepted");
+    issues.clear(); require(!parse_building_spec(R"({"id":"test","name":"Test","extends":"cycle-a"})",spec,issues) && has_issue(issues,"$.extends"),"cycle not rejected");
+    issues.clear(); require(!parse_building_spec(R"({"id":"test","name":"Test","extends":"bad"})",spec,issues) && has_issue(issues,"$.site.boundary") && issues.front().message.find("archetype bad")!=std::string::npos,"origin not reported");
+    std::filesystem::remove_all(root);
+}
 void check_bounds(const AssetDocument& doc) {
     constexpr float rad=.0174532925199433F;
     for(const auto& o:doc.objects) {
@@ -323,7 +345,7 @@ void generated_checks() {
         require(a.appearances.size()==spec.variants,"requested appearance variants are missing");
         auto changed=spec; ++changed.revision; ++changed.seed;
         require(generate_building(changed).id==a.id,"stable spec ID must not depend on seed or revision");
-        check_bounds(a);
+        try { check_bounds(a); } catch(const std::exception& e) { throw std::runtime_error(spec.id+": "+e.what()); }
         check_wall_attachments(prepare_building_site(spec),a);
         std::vector<std::byte> aa,bb;
         require(encode_runtime(a,{a.id,spec.revision},aa,&error) && encode_runtime(b,{b.id,spec.revision},bb,&error),"document encoding failed");
@@ -372,7 +394,7 @@ void generated_checks() {
 }
 }
 int main() {
-    try { parser_checks(); builder_checks(); facade_checks(); vocabulary_checks(); extended_spec_checks(); site_checks(); shape_variant_checks(); generated_checks(); }
+    try { parser_checks(); builder_checks(); facade_checks(); vocabulary_checks(); extended_spec_checks(); site_checks(); shape_variant_checks(); archetype_checks(); generated_checks(); }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
     return 0;
 }

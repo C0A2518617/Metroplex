@@ -1,0 +1,12 @@
+{
+  "id": "arch-steel-apartment",
+  "name": "????????",
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 16,
+  "lot_depth": 16,
+  "frontage": 16,
+  "seed": 10006,
+  "extends": "steel-apartment"
+}
