@@ -389,8 +389,8 @@ int check_specs(int argc, char** argv) {
         pg::BuildingSpec spec; std::vector<pg::ValidationIssue> issues;
         bool good = input.good() || input.eof();
         if (!good) issues.push_back({"", "cannot read file"});
-        else good = pg::parse_building_spec(text.str(), spec, issues) &&
-            pg::validate_building_spec(spec, issues);
+        else { good = pg::parse_building_spec(text.str(), spec, issues);
+            good = good && pg::validate_building_spec(spec, issues); }
         std::size_t objects = 0, instances = 0, materials = 0;
         float min_x = 0, max_x = 0, min_z = 0, max_z = 0, max_y = 0;
         std::string error;
