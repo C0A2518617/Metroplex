@@ -3588,6 +3588,9 @@ function openModal(key) {
 function closeModal() {
   requestUtilityReport(false);
   document.getElementById('budgetTip')?.classList.remove('show');
+  // chartTip is a fixed <body> child now; closing the window under the pointer
+  // (Esc) fires no mouseleave, so hide it here as well.
+  hideChartTip();
   const closingBudget = document.querySelector('[data-win="budget"].open') !== null;
   modalLayer.classList.remove('open');
   document.querySelectorAll('.modal-window').forEach(w => w.classList.remove('open'));
