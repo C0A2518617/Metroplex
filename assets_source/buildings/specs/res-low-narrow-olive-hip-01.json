@@ -1,7 +1,8 @@
 {
   "id": "res-low-narrow-olive-hip-01",
-  "revision": 1,
+  "revision": 2,
   "name": "オリーブ色横板張りの二階住宅",
+  "extends": "siding-house",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -9,28 +10,52 @@
   "lot_depth": 7.5,
   "frontage": 4.8,
   "seed": 1108202704,
-  "ground": "residential",
+  "variants_count": 4,
   "variants": 4,
   "masses": [
     {
-      "width": 4,
-      "depth": 5.8,
+      "width": {
+        "min": 3.52,
+        "max": 4
+      },
+      "depth": {
+        "min": 5.162,
+        "max": 5.8
+      },
       "x": 0,
       "z": -0.3,
       "base": 0,
       "roof": "hip",
       "roof_material": "slate",
-      "roof_pitch_deg": 24,
+      "roof_pitch_deg": {
+        "min": 20,
+        "max": 26
+      },
       "eave": 0.25,
-      "span": 3,
+      "span": {
+        "min": 2.75,
+        "max": 3.3
+      },
       "storeys": [
         {
           "count": 2,
-          "height": 2.8,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
           "finish": "fibre-siding",
-          "color": "#737963",
+          "color": {
+            "any": [
+              "#737963",
+              "#64745c",
+              "#858368"
+            ]
+          },
           "window": "sliding",
-          "window_width": 1.35,
+          "window_width": {
+            "min": 1.229,
+            "max": 1.35
+          },
           "window_height": 1.15,
           "sill": 0.8,
           "balcony": "none"
@@ -39,11 +64,29 @@
     }
   ],
   "attachments": {
-    "ac_units": 1,
-    "water_heaters": 1,
     "meters": 1,
     "downpipes": 2,
-    "bicycle": true
+    "laundry_poles": false,
+    "garden_trees": 0,
+    "garden_shed": false,
+    "planters": true
   },
-  "site": "landscaped"
+  "site": {
+    "kind": "default",
+    "boundary": {
+      "any": [
+        [
+          "block",
+          3
+        ],
+        [
+          "none",
+          1
+        ]
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
 }

@@ -1,7 +1,8 @@
 {
   "id": "res-high-compact-03",
-  "revision": 2,
+  "revision": 3,
   "name": "焦茶タイルと隅切りガラス窓の七階住宅",
+  "extends": "midrise-apartment",
   "use": "residential",
   "density": "high",
   "level": 3,
@@ -9,63 +10,144 @@
   "lot_depth": 14,
   "frontage": 15,
   "seed": 8013021,
+  "variants_count": 5,
   "masses": [
     {
-      "width": 11.6,
-      "depth": 8.4,
+      "width": {
+        "min": 10.208,
+        "max": 11.6
+      },
+      "depth": {
+        "min": 7.476,
+        "max": 8.4
+      },
       "x": 0,
       "z": -0.7,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": 3.2,
+          "height": {
+            "min": 3.15,
+            "max": 3.28
+          },
           "finish": "exposed-concrete",
-          "color": "#969083",
+          "color": {
+            "any": [
+              "#969083",
+              "#878174",
+              "#a39d90"
+            ]
+          },
           "window": "sliding",
-          "window_width": 1.6,
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
           "window_height": 1.1,
           "sill": 0.9,
           "balcony": "none"
         },
         {
-          "count": 6,
-          "height": 2.9,
+          "count": {
+            "min": 5,
+            "max": 7
+          },
+          "height": {
+            "min": 2.85,
+            "max": 2.98
+          },
           "finish": "ceramic-tile",
-          "color": "#65483e",
+          "color": {
+            "any": [
+              "#65483e",
+              "#56392f",
+              "#72554b"
+            ]
+          },
           "window": "tall",
-          "window_width": 1.6,
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
           "window_height": 2,
           "sill": 0.2,
           "balcony": "railing",
-          "balcony_depth": 0.95,
-          "guard_material": "glass"
+          "balcony_depth": {
+            "min": 0.8,
+            "max": 0.95
+          },
+          "guard_material": {
+            "any": [
+              "glass",
+              "lattice"
+            ]
+          }
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.18,
-      "span": 4.2,
-      "corner_cut": 0.65,
+      "span": {
+        "min": 3.95,
+        "max": 4.5
+      },
+      "corner_cut": {
+        "min": 0.65,
+        "max": 0.73
+      },
       "corner_windows": true,
-      "crown": "penthouse",
+      "crown": {
+        "any": [
+          "penthouse",
+          "parapet"
+        ]
+      },
       "podium_storeys": 1,
       "podium_finish": "exposed-concrete",
-      "podium_color": "#969083"
+      "podium_color": {
+        "any": [
+          "#969083",
+          "#878174",
+          "#a39d90"
+        ]
+      }
     }
   ],
-  "ground": "lobby",
-  "variants": 4,
   "attachments": {
-    "ac_units": 4,
-    "water_heaters": 3,
-    "meters": 4,
-    "downpipes": 2,
-    "laundry_poles": true,
-    "antenna": true,
-    "entrance_canopy": true,
-    "bicycle_shelter": true
+    "ac_units": {
+      "min": 3,
+      "max": 4
+    },
+    "water_heaters": {
+      "min": 2,
+      "max": 3
+    },
+    "external_stair": false,
+    "rooftop_tank": false,
+    "rooftop_cooling": false
   },
-  "site": "landscaped"
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        [
+          "hedge",
+          3
+        ],
+        [
+          "block",
+          1
+        ],
+        [
+          "none",
+          1
+        ]
+      ]
+    },
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  }
 }

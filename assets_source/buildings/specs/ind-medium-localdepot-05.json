@@ -1,6 +1,7 @@
 {
+  "extends": "warehouse",
   "id": "ind-medium-localdepot-05",
-  "revision": 2,
+  "revision": 3,
   "name": "黄土色の谷屋根集配倉庫",
   "use": "industrial",
   "density": "medium",
@@ -9,49 +10,103 @@
   "lot_depth": 22,
   "frontage": 18,
   "seed": 4102005,
+  "variants_count": 5,
+  "variants": 4,
+  "site": {
+    "gate": {
+      "any": [
+        "centre",
+        "right"
+      ]
+    },
+    "carport": false,
+    "street_wall": false
+  },
   "masses": [
     {
-      "width": 12.8,
-      "depth": 13,
-      "x": 0,
-      "z": -2,
+      "width": {
+        "min": 11.008,
+        "max": 12.8
+      },
+      "depth": {
+        "min": 11.7,
+        "max": 13
+      },
+      "x": {
+        "min": -0.25,
+        "max": 0.25
+      },
+      "z": {
+        "min": -2.25,
+        "max": -1.85
+      },
       "base": 0,
       "storeys": [
         {
           "count": 2,
-          "height": 4.1,
+          "height": {
+            "min": 3.98,
+            "max": 4.26
+          },
           "finish": "metal-siding",
-          "color": "#b09a69",
+          "color": {
+            "any": [
+              "#b09a69",
+              "#907e56",
+              "#b4a174"
+            ]
+          },
           "window": "small",
-          "window_width": 0.8,
+          "window_width": {
+            "min": 0.704,
+            "max": 0.832
+          },
           "window_height": 0.65,
           "sill": 2.85,
           "balcony": "none"
         }
       ],
       "roof": "butterfly",
-      "roof_material": "folded-metal",
-      "roof_pitch_deg": 10,
+      "roof_material": {
+        "any": [
+          "corrugated",
+          "folded-metal"
+        ]
+      },
+      "roof_pitch_deg": {
+        "min": 7,
+        "max": 13
+      },
       "eave": 0.25,
-      "span": 6.2,
+      "span": {
+        "min": 5.58,
+        "max": 6.944
+      },
       "podium_storeys": 1,
       "podium_finish": "brick",
-      "podium_color": "#615343"
+      "podium_color": {
+        "any": [
+          "#615343",
+          "#504437",
+          "#6d6152"
+        ]
+      }
     }
   ],
-  "ground": "loading",
   "storefront": {
-    "type": "shutter",
-    "bays": 2,
-    "signs": []
+    "bays": 2
   },
   "attachments": {
     "loading_shutters": 2,
-    "ac_units": 1,
-    "meters": 2,
-    "downpipes": 3,
-    "truck_yard": true
-  },
-  "variants": 4,
-  "site": "default"
+    "meters": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": {
+      "min": 2,
+      "max": 3
+    },
+    "external_stair": false,
+    "bicycle_shelter": false
+  }
 }

@@ -1,6 +1,7 @@
 {
   "id": "com-low-cafe-04",
-  "revision": 2,
+  "extends": "shop-house",
+  "revision": 3,
   "name": "青緑の片流れ棟とガラス縁の喫茶住宅",
   "use": "commercial",
   "density": "low",
@@ -11,8 +12,14 @@
   "seed": 730104,
   "masses": [
     {
-      "width": 7.2,
-      "depth": 7.2,
+      "width": {
+        "min": 6.696,
+        "max": 7.2
+      },
+      "depth": {
+        "min": 6.696,
+        "max": 7.2
+      },
       "x": 0,
       "z": -0.5,
       "base": 0,
@@ -21,10 +28,22 @@
           "count": 1,
           "height": 3.2,
           "finish": "brick",
-          "color": "#816655",
+          "color": {
+            "any": [
+              "#816655",
+              "#785344",
+              "#86634f"
+            ]
+          },
           "window": "small",
-          "window_width": 0.7,
-          "window_height": 0.65,
+          "window_width": {
+            "min": 0.63,
+            "max": 0.721
+          },
+          "window_height": {
+            "min": 0.585,
+            "max": 0.67
+          },
           "sill": 1.5,
           "balcony": "none"
         }
@@ -32,43 +51,83 @@
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 3.5,
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 3.29,
+        "max": 3.92
+      },
       "terrace_rail": true
     },
     {
-      "width": 5.5,
-      "depth": 4.8,
+      "width": {
+        "min": 5.115,
+        "max": 5.5
+      },
+      "depth": {
+        "min": 4.464,
+        "max": 4.8
+      },
       "x": -0.35,
       "z": -1.2,
       "base": 3.2,
       "storeys": [
         {
           "count": 1,
-          "height": 2.9,
+          "height": {
+            "min": 2.82,
+            "max": 2.98
+          },
           "finish": "fibre-siding",
-          "color": "#71958e",
+          "color": {
+            "any": [
+              "#71958e",
+              "#507b79",
+              "#789080"
+            ]
+          },
           "window": "tall",
-          "window_width": 1.5,
-          "window_height": 2.1,
+          "window_width": {
+            "min": 1.35,
+            "max": 1.545
+          },
+          "window_height": {
+            "min": 1.89,
+            "max": 2.163
+          },
           "sill": 0.2,
-          "balcony": "railing",
+          "balcony": {
+            "chance": 0.7,
+            "value": "railing"
+          },
           "side_tall_windows": true,
-          "balcony_depth": 0.65,
+          "balcony_depth": {
+            "min": 0.52,
+            "max": 0.65
+          },
           "guard_material": "glass"
         }
       ],
       "roof": "shed",
       "roof_material": "folded-metal",
-      "roof_pitch_deg": 14,
-      "eave": 0.25,
-      "span": 3
+      "roof_pitch_deg": {
+        "min": 11,
+        "max": 17
+      },
+      "eave": {
+        "min": 0.188,
+        "max": 0.25
+      },
+      "span": {
+        "min": 2.82,
+        "max": 3.36
+      }
     }
   ],
-  "ground": "shop-house",
   "storefront": {
     "type": "cafe",
-    "bays": 1,
     "signs": [
       {
         "kind": "awning",
@@ -79,12 +138,23 @@
   },
   "attachments": {
     "ac_units": 1,
-    "water_heaters": 1,
-    "meters": 2,
-    "downpipes": 2,
-    "planters": true,
-    "garden_trees": 1
+    "meters": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
+    "garden_trees": {
+      "min": 1,
+      "max": 2
+    }
   },
-  "variants": 4,
-  "site": "landscaped"
+  "site": {
+    "kind": "landscaped",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 4
 }

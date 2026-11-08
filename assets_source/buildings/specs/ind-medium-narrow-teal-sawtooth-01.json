@@ -1,6 +1,7 @@
 {
+  "extends": "sawtooth-workshop",
   "id": "ind-medium-narrow-teal-sawtooth-01",
-  "revision": 1,
+  "revision": 2,
   "name": "青緑鋸屋根の二階町工場",
   "use": "industrial",
   "density": "medium",
@@ -9,28 +10,69 @@
   "lot_depth": 10,
   "frontage": 6.4,
   "seed": 9611083122,
-  "ground": "loading",
+  "variants_count": 4,
   "variants": 4,
+  "site": {
+    "boundary": "none",
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  },
   "masses": [
     {
-      "width": 6.1,
-      "depth": 7.8,
-      "x": 0,
-      "z": -0.5,
+      "width": {
+        "min": 5.49,
+        "max": 6.1
+      },
+      "depth": {
+        "min": 7.02,
+        "max": 7.8
+      },
+      "x": {
+        "min": -0.08,
+        "max": 0.08
+      },
+      "z": {
+        "min": -0.56,
+        "max": -0.44
+      },
       "base": 0,
       "roof": "sawtooth",
-      "roof_material": "folded-metal",
-      "roof_pitch_deg": 19,
+      "roof_material": {
+        "any": [
+          "corrugated",
+          "folded-metal"
+        ]
+      },
+      "roof_pitch_deg": {
+        "min": 16,
+        "max": 22
+      },
       "eave": 0.18,
-      "span": 3,
+      "span": {
+        "min": 2.7,
+        "max": 3.36
+      },
       "storeys": [
         {
           "count": 2,
-          "height": 3.4,
+          "height": {
+            "min": 3.28,
+            "max": 3.56
+          },
           "finish": "metal-siding",
-          "color": "#4f7d7e",
+          "color": {
+            "any": [
+              "#4f7d7e",
+              "#416667",
+              "#5d8687"
+            ]
+          },
           "window": "ribbon",
-          "window_width": 1.5,
+          "window_width": {
+            "min": 1.32,
+            "max": 1.56
+          },
           "window_height": 1.1,
           "sill": 1.65,
           "balcony": "none",
@@ -47,11 +89,20 @@
       ]
     }
   ],
-  "attachments": {
-    "loading_shutters": 2,
-    "meters": 2,
-    "downpipes": 2,
-    "ducts": true
+  "storefront": {
+    "signs": []
   },
-  "site": "default"
+  "attachments": {
+    "meters": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
+    "bicycle": false,
+    "garden_trees": 0,
+    "ducts": true
+  }
 }

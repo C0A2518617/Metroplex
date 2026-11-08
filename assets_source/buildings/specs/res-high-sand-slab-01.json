@@ -1,7 +1,8 @@
 {
   "id": "res-high-sand-slab-01",
-  "revision": 2,
+  "revision": 3,
   "name": "黄砂タイルと濃茶基壇の八階住宅",
+  "extends": "slab-apartment",
   "use": "residential",
   "density": "high",
   "level": 3,
@@ -9,36 +10,73 @@
   "lot_depth": 18,
   "frontage": 20,
   "seed": 8012819,
+  "variants_count": 5,
   "masses": [
     {
-      "width": 16.4,
-      "depth": 11.2,
+      "width": {
+        "min": 14.432,
+        "max": 16.4
+      },
+      "depth": {
+        "min": 9.968,
+        "max": 11.2
+      },
       "x": 0,
       "z": -1,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": 3.3,
+          "height": {
+            "min": 3.25,
+            "max": 3.38
+          },
           "finish": "ceramic-tile",
-          "color": "#695342",
+          "color": {
+            "any": [
+              "#695342",
+              "#5a4433",
+              "#76604f"
+            ]
+          },
           "window": "sliding",
-          "window_width": 1.6,
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
           "window_height": 1.1,
           "sill": 0.9,
           "balcony": "none"
         },
         {
-          "count": 7,
-          "height": 2.95,
+          "count": {
+            "min": 6,
+            "max": 8
+          },
+          "height": {
+            "min": 2.9,
+            "max": 3.03
+          },
           "finish": "ceramic-tile",
-          "color": "#b69768",
+          "color": {
+            "any": [
+              "#b69768",
+              "#a78859",
+              "#c3a475"
+            ]
+          },
           "window": "tall",
-          "window_width": 1.6,
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
           "window_height": 2,
           "sill": 0.2,
           "balcony": "solid-parapet",
-          "balcony_depth": 1.25,
+          "balcony_depth": {
+            "min": 1.1,
+            "max": 1.25
+          },
           "guard_material": "solid",
           "side_tall_windows": true,
           "spandrel_color": "#887249"
@@ -48,25 +86,55 @@
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.2,
-      "span": 4.2,
+      "span": {
+        "min": 3.95,
+        "max": 4.5
+      },
       "crown": "parapet",
       "podium_storeys": 1,
       "podium_finish": "ceramic-tile",
-      "podium_color": "#695342"
+      "podium_color": {
+        "any": [
+          "#695342",
+          "#5a4433",
+          "#76604f"
+        ]
+      }
     }
   ],
-  "ground": "lobby",
-  "variants": 5,
   "attachments": {
-    "ac_units": 6,
-    "water_heaters": 4,
-    "meters": 5,
-    "downpipes": 2,
-    "laundry_poles": true,
-    "rooftop_tank": false,
-    "bicycle": true,
-    "entrance_canopy": true,
-    "bicycle_shelter": true
+    "ac_units": {
+      "min": 5,
+      "max": 6
+    },
+    "water_heaters": {
+      "min": 3,
+      "max": 4
+    },
+    "rooftop_tank": true,
+    "external_stair": false,
+    "rooftop_cooling": false
   },
-  "site": "landscaped"
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        [
+          "hedge",
+          3
+        ],
+        [
+          "block",
+          1
+        ],
+        [
+          "none",
+          1
+        ]
+      ]
+    },
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  }
 }

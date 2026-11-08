@@ -1,7 +1,8 @@
 {
   "id": "com-high-retail-terrace-08",
-  "revision": 2,
-  "name": "打放しと緑腰帯の三段テラス商館",
+  "extends": "station-retail",
+  "revision": 3,
+  "name": "打放し壁と緑腰帯の段状テラス商業",
   "use": "commercial",
   "density": "high",
   "level": 3,
@@ -11,8 +12,14 @@
   "seed": 730308,
   "masses": [
     {
-      "width": 36,
-      "depth": 28,
+      "width": {
+        "min": 33.48,
+        "max": 36
+      },
+      "depth": {
+        "min": 26.04,
+        "max": 28
+      },
       "x": 0,
       "z": -1,
       "base": 0,
@@ -21,10 +28,22 @@
           "count": 1,
           "height": 4,
           "finish": "exposed-concrete",
-          "color": "#92998d",
+          "color": {
+            "any": [
+              "#92998d",
+              "#838781",
+              "#8a877c"
+            ]
+          },
           "window": "fixed",
-          "window_width": 2,
-          "window_height": 1.5,
+          "window_width": {
+            "min": 1.8,
+            "max": 2.06
+          },
+          "window_height": {
+            "min": 1.35,
+            "max": 1.545
+          },
           "sill": 0.8,
           "balcony": "none"
         },
@@ -32,25 +51,54 @@
           "count": 2,
           "height": 3.5,
           "finish": "exposed-concrete",
-          "color": "#abb2a4",
+          "color": {
+            "any": [
+              "#abb2a4",
+              "#7e9389",
+              "#8a988b"
+            ]
+          },
           "window": "ribbon",
-          "window_width": 2,
-          "window_height": 1.7,
+          "window_width": {
+            "min": 1.8,
+            "max": 2.06
+          },
+          "window_height": {
+            "min": 1.53,
+            "max": 1.751
+          },
           "sill": 0.85,
           "balcony": "none",
-          "spandrel_color": "#667e6e"
+          "spandrel_color": {
+            "any": [
+              "#667e6e",
+              "#7e9389"
+            ]
+          }
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 8,
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 7.52,
+        "max": 8.96
+      },
       "terrace_rail": true
     },
     {
-      "width": 25,
-      "depth": 21,
+      "width": {
+        "min": 23.25,
+        "max": 25
+      },
+      "depth": {
+        "min": 19.53,
+        "max": 21
+      },
       "x": 1,
       "z": -2,
       "base": 11,
@@ -59,38 +107,85 @@
           "count": 5,
           "height": 3.3,
           "finish": "exposed-concrete",
-          "color": "#9fa99e",
+          "color": {
+            "any": [
+              "#9fa99e",
+              "#7e9389",
+              "#8a988b"
+            ]
+          },
           "window": "ribbon",
-          "window_width": 2,
-          "window_height": 1.8,
+          "window_width": {
+            "min": 1.8,
+            "max": 2.06
+          },
+          "window_height": {
+            "min": 1.62,
+            "max": 1.854
+          },
           "sill": 0.7,
           "balcony": "none",
           "emphasized_mullions": true,
-          "spandrel_color": "#5d796d"
+          "spandrel_color": {
+            "any": [
+              "#5d796d",
+              "#7e9389"
+            ]
+          }
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 6,
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 5.64,
+        "max": 6.72
+      },
       "terrace_rail": true
     },
     {
-      "width": 15,
-      "depth": 13,
+      "width": {
+        "min": 13.95,
+        "max": 15
+      },
+      "depth": {
+        "min": 12.09,
+        "max": 13
+      },
       "x": 2,
       "z": -3,
       "base": 27.5,
       "storeys": [
         {
-          "count": 3,
-          "height": 3.3,
+          "count": {
+            "min": 2,
+            "max": 3
+          },
+          "height": {
+            "min": 3.22,
+            "max": 3.38
+          },
           "finish": "metal-siding",
-          "color": "#526d62",
+          "color": {
+            "any": [
+              "#526d62",
+              "#7e9389",
+              "#8a988b"
+            ]
+          },
           "window": "ribbon",
-          "window_width": 2,
-          "window_height": 1.8,
+          "window_width": {
+            "min": 1.8,
+            "max": 2.06
+          },
+          "window_height": {
+            "min": 1.62,
+            "max": 1.854
+          },
           "sill": 0.7,
           "balcony": "none"
         }
@@ -98,45 +193,47 @@
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 5,
-      "crown": "penthouse"
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 4.7,
+        "max": 5.6
+      },
+      "crown": {
+        "any": [
+          "penthouse",
+          "parapet"
+        ]
+      }
     }
   ],
-  "ground": "shop",
   "storefront": {
-    "type": "glass-sash",
-    "bays": 3,
-    "signs": [
-      {
-        "kind": "fascia",
-        "text": "まちの店",
-        "style": "ink-white"
-      },
-      {
-        "kind": "wall-lettering",
-        "text": "まちの店",
-        "style": "ink-white"
-      },
-      {
-        "kind": "lit-box",
-        "text": "ご案内",
-        "style": "backlit"
-      }
-    ]
+    "bays": {
+      "min": 2,
+      "max": 3
+    }
   },
   "attachments": {
-    "ac_units": 1,
-    "meters": 4,
-    "downpipes": 2,
-    "rooftop_tank": false,
-    "rooftop_cooling": true,
-    "ducts": false,
-    "ladder": false,
-    "planters": true,
-    "vending_machine": false,
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "meters": {
+      "min": 3,
+      "max": 5
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 3
+    },
     "garden_trees": 2
   },
-  "variants": 6,
-  "site": "landscaped"
+  "site": {
+    "kind": "landscaped",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 4
 }

@@ -1,6 +1,7 @@
 {
   "id": "com-low-bakery-05",
-  "revision": 2,
+  "extends": "shop-house",
+  "revision": 3,
   "name": "赤煉瓦とマンサード屋根の横長パン店",
   "use": "commercial",
   "density": "low",
@@ -11,45 +12,94 @@
   "seed": 730105,
   "masses": [
     {
-      "width": 12.6,
-      "depth": 6.4,
+      "width": {
+        "min": 10.962,
+        "max": 12.6
+      },
+      "depth": {
+        "min": 5.568,
+        "max": 6.4
+      },
       "x": 0,
       "z": -0.5,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": 3.3,
+          "height": {
+            "min": 3.22,
+            "max": 3.38
+          },
           "finish": "brick",
-          "color": "#97624b",
+          "color": {
+            "any": [
+              "#97624b",
+              "#785344",
+              "#86634f"
+            ]
+          },
           "window": "small",
-          "window_width": 0.75,
-          "window_height": 0.7,
+          "window_width": {
+            "min": 0.675,
+            "max": 0.772
+          },
+          "window_height": {
+            "min": 0.63,
+            "max": 0.721
+          },
           "sill": 1.4,
           "balcony": "none"
         },
         {
           "count": 1,
-          "height": 2.9,
+          "height": {
+            "min": 2.82,
+            "max": 2.98
+          },
           "finish": "brick",
-          "color": "#ab7354",
+          "color": {
+            "any": [
+              "#ab7354",
+              "#805847",
+              "#ad8064"
+            ]
+          },
           "window": "tall",
-          "window_width": 1.15,
-          "window_height": 1.85,
+          "window_width": {
+            "min": 1.035,
+            "max": 1.184
+          },
+          "window_height": {
+            "min": 1.665,
+            "max": 1.906
+          },
           "sill": 0.45,
           "balcony": "none",
           "pilasters": true,
-          "spandrel_color": "#665346"
+          "spandrel_color": {
+            "any": [
+              "#665346",
+              "#805847"
+            ]
+          }
         }
       ],
       "roof": "mansard",
       "roof_material": "slate",
-      "roof_pitch_deg": 30,
-      "eave": 0.32,
-      "span": 3
+      "roof_pitch_deg": {
+        "min": 27,
+        "max": 33
+      },
+      "eave": {
+        "min": 0.24,
+        "max": 0.32
+      },
+      "span": {
+        "min": 2.82,
+        "max": 3.36
+      }
     }
   ],
-  "ground": "shop-house",
   "storefront": {
     "type": "glass-sash",
     "bays": 2,
@@ -63,12 +113,21 @@
   },
   "attachments": {
     "ac_units": 1,
-    "water_heaters": 1,
-    "meters": 2,
-    "downpipes": 2,
-    "planters": true,
+    "meters": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
     "ducts": true
   },
   "variants": 5,
-  "site": "landscaped"
+  "site": {
+    "kind": "landscaped",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 4
 }

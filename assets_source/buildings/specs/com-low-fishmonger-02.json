@@ -1,6 +1,7 @@
 {
   "id": "com-low-fishmonger-02",
-  "revision": 2,
+  "extends": "shop-house",
+  "revision": 3,
   "name": "紺鼠金属壁と片流れ屋根の鮮魚店住宅",
   "use": "commercial",
   "density": "low",
@@ -11,48 +12,95 @@
   "seed": 730102,
   "masses": [
     {
-      "width": 5.4,
-      "depth": 5.8,
+      "width": {
+        "min": 4.698,
+        "max": 5.4
+      },
+      "depth": {
+        "min": 5.046,
+        "max": 5.8
+      },
       "x": 0,
       "z": -0.5,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": 3.1,
+          "height": {
+            "min": 3.02,
+            "max": 3.18
+          },
           "finish": "ceramic-tile",
-          "color": "#83948d",
+          "color": {
+            "any": [
+              "#83948d",
+              "#4f6366",
+              "#665b53"
+            ]
+          },
           "window": "small",
-          "window_width": 0.7,
-          "window_height": 0.65,
+          "window_width": {
+            "min": 0.63,
+            "max": 0.721
+          },
+          "window_height": {
+            "min": 0.585,
+            "max": 0.67
+          },
           "sill": 1.5,
           "balcony": "none"
         },
         {
           "count": 1,
-          "height": 2.9,
+          "height": {
+            "min": 2.82,
+            "max": 2.98
+          },
           "finish": "metal-siding",
-          "color": "#465e70",
+          "color": {
+            "any": [
+              "#465e70",
+              "#496e77",
+              "#697f83"
+            ]
+          },
           "window": "ribbon",
-          "window_width": 1.6,
-          "window_height": 0.95,
+          "window_width": {
+            "min": 1.44,
+            "max": 1.648
+          },
+          "window_height": {
+            "min": 0.855,
+            "max": 0.978
+          },
           "sill": 1.15,
           "balcony": "none",
           "emphasized_mullions": true,
-          "spandrel_color": "#344653"
+          "spandrel_color": {
+            "any": [
+              "#344653",
+              "#496e77"
+            ]
+          }
         }
       ],
       "roof": "shed",
       "roof_material": "corrugated",
-      "roof_pitch_deg": 14,
-      "eave": 0.28,
-      "span": 3.8
+      "roof_pitch_deg": {
+        "min": 11,
+        "max": 17
+      },
+      "eave": {
+        "min": 0.21,
+        "max": 0.28
+      },
+      "span": {
+        "min": 3.572,
+        "max": 4.256
+      }
     }
   ],
-  "ground": "shop-house",
   "storefront": {
-    "type": "open-stall",
-    "bays": 1,
     "signs": [
       {
         "kind": "fascia",
@@ -63,11 +111,20 @@
   },
   "attachments": {
     "ac_units": 1,
-    "water_heaters": 1,
-    "meters": 2,
-    "downpipes": 2,
+    "meters": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
     "ducts": true
   },
   "variants": 5,
-  "site": "default"
+  "site": {
+    "carport": false,
+    "street_wall": true
+  },
+  "variants_count": 4
 }

@@ -1,15 +1,137 @@
 {
-  "id": "com-medium-narrow-shop-01", "name": "細い敷地の店舗付き雑居ビル", "revision": 1,
-  "use": "commercial", "density": "medium", "level": 2,
-  "lot_width": 5, "lot_depth": 7.5, "frontage": 5, "seed": 840202,
-  "ground": "shop", "variants": 4,
-  "masses": [{"width": 4.2, "depth": 6.2, "z": -0.15, "eave": 0.1,
-    "roof": "flat-parapet", "roof_material": "membrane", "span": 2.5,
-    "storeys": [{"count": 1, "height": 3.3, "finish": "ceramic-tile", "color": "warm-gray",
-      "window": "fixed", "window_width": 1.2, "window_height": 1.3, "sill": 0.8},
-     {"count": 3, "height": 2.9, "finish": "sprayed-plaster", "color": "ivory",
-      "window": "sliding", "window_width": 1.2, "window_height": 1.2, "sill": 0.8}]}],
-  "storefront": {"type": "glass-sash", "bays": 1,
-    "signs": [{"kind": "fascia", "text": "喫茶", "style": "navy-white"}]},
-  "attachments": {"ac_units": 2, "meters": 2, "downpipes": 1}
+  "id": "com-medium-narrow-shop-01",
+  "extends": "pencil-building",
+  "name": "細い敷地の店舗付き雑居ビル",
+  "revision": 2,
+  "use": "commercial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 5,
+  "lot_depth": 7.5,
+  "frontage": 5,
+  "seed": 840202,
+  "ground": "shop",
+  "variants": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 3.654,
+        "max": 4.2
+      },
+      "depth": {
+        "min": 5.394,
+        "max": 6.2
+      },
+      "z": -0.15,
+      "eave": {
+        "min": 0.075,
+        "max": 0.1
+      },
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "span": {
+        "min": 2.35,
+        "max": 2.8
+      },
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.22,
+            "max": 3.38
+          },
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "warm-gray",
+              "#4f6366",
+              "#665b53"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 1.08,
+            "max": 1.236
+          },
+          "window_height": {
+            "min": 1.17,
+            "max": 1.339
+          },
+          "sill": 0.8
+        },
+        {
+          "count": {
+            "min": 2,
+            "max": 3
+          },
+          "height": {
+            "min": 2.82,
+            "max": 2.98
+          },
+          "finish": {
+            "any": [
+              "mortar",
+              "sprayed-plaster"
+            ]
+          },
+          "color": {
+            "any": [
+              "#829391",
+              "#9a8a7a",
+              "#6e7f8d"
+            ]
+          },
+          "window": {
+            "any": [
+              "sliding",
+              "sliding-grille"
+            ]
+          },
+          "window_width": {
+            "min": 1.08,
+            "max": 1.236
+          },
+          "window_height": {
+            "min": 1.08,
+            "max": 1.236
+          },
+          "sill": 0.8,
+          "tenant_window_text": "喫茶",
+          "tenant_style": "navy-white"
+        }
+      ]
+    }
+  ],
+  "storefront": {
+    "type": {
+      "any": [
+        "glass-sash",
+        "shutter"
+      ]
+    },
+    "bays": 1,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "喫茶",
+        "style": "navy-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "meters": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": 1
+  },
+  "variants_count": 5,
+  "site": {
+    "carport": false,
+    "street_wall": true
+  }
 }

@@ -1,7 +1,8 @@
 {
   "id": "com-high-dining-tower-07",
-  "revision": 2,
-  "name": "赤褐タイルとガラス縁の八階飲食商館",
+  "extends": "station-retail",
+  "revision": 3,
+  "name": "赤褐タイルとガラス縁の飲食館",
   "use": "commercial",
   "density": "high",
   "level": 3,
@@ -11,8 +12,14 @@
   "seed": 730307,
   "masses": [
     {
-      "width": 25,
-      "depth": 21,
+      "width": {
+        "min": 23.25,
+        "max": 25
+      },
+      "depth": {
+        "min": 19.53,
+        "max": 21
+      },
       "x": 0,
       "z": -1,
       "base": 0,
@@ -21,10 +28,22 @@
           "count": 1,
           "height": 4,
           "finish": "board",
-          "color": "#544338",
+          "color": {
+            "any": [
+              "#544338",
+              "#594c3e",
+              "#675041"
+            ]
+          },
           "window": "fixed",
-          "window_width": 1.8,
-          "window_height": 1.5,
+          "window_width": {
+            "min": 1.62,
+            "max": 1.854
+          },
+          "window_height": {
+            "min": 1.35,
+            "max": 1.545
+          },
           "sill": 0.8,
           "balcony": "none"
         },
@@ -32,10 +51,22 @@
           "count": 1,
           "height": 3.5,
           "finish": "ceramic-tile",
-          "color": "#ac805c",
+          "color": {
+            "any": [
+              "#ac805c",
+              "#69564d",
+              "#95684f"
+            ]
+          },
           "window": "ribbon",
-          "window_width": 2,
-          "window_height": 1.8,
+          "window_width": {
+            "min": 1.8,
+            "max": 2.06
+          },
+          "window_height": {
+            "min": 1.62,
+            "max": 1.854
+          },
           "sill": 0.7,
           "balcony": "none"
         }
@@ -43,40 +74,86 @@
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 7,
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 6.58,
+        "max": 7.84
+      },
       "terrace_rail": true
     },
     {
-      "width": 18,
-      "depth": 15,
+      "width": {
+        "min": 16.74,
+        "max": 18
+      },
+      "depth": {
+        "min": 13.95,
+        "max": 15
+      },
       "x": -1.5,
       "z": -2,
       "base": 7.5,
       "storeys": [
         {
-          "count": 6,
-          "height": 3.3,
+          "count": {
+            "min": 5,
+            "max": 6
+          },
+          "height": {
+            "min": 3.22,
+            "max": 3.38
+          },
           "finish": "ceramic-tile",
-          "color": "#7d5142",
+          "color": {
+            "any": [
+              "#7d5142",
+              "#69564d",
+              "#95684f"
+            ]
+          },
           "window": "tall",
-          "window_width": 1.65,
-          "window_height": 2.2,
+          "window_width": {
+            "min": 1.485,
+            "max": 1.7
+          },
+          "window_height": {
+            "min": 1.98,
+            "max": 2.266
+          },
           "sill": 0.25,
-          "balcony": "railing",
-          "balcony_depth": 0.85,
+          "balcony": {
+            "chance": 0.7,
+            "value": "railing"
+          },
+          "balcony_depth": {
+            "min": 0.68,
+            "max": 0.85
+          },
           "guard_material": "glass"
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 5.5,
-      "crown": "louvres"
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 5.17,
+        "max": 6.16
+      },
+      "crown": {
+        "any": [
+          "louvres",
+          "parapet"
+        ]
+      }
     }
   ],
-  "ground": "shop",
   "storefront": {
     "type": "izakaya",
     "bays": 2,
@@ -99,16 +176,27 @@
     ]
   },
   "attachments": {
-    "ac_units": 2,
-    "meters": 4,
-    "downpipes": 2,
-    "rooftop_tank": false,
+    "ac_units": {
+      "min": 1,
+      "max": 3
+    },
+    "meters": {
+      "min": 3,
+      "max": 5
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 3
+    },
     "rooftop_cooling": false,
     "ducts": true,
-    "ladder": false,
-    "planters": true,
     "vending_machine": true
   },
   "variants": 5,
-  "site": "default"
+  "site": {
+    "kind": "landscaped",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 6
 }

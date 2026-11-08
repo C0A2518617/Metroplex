@@ -1,6 +1,7 @@
 {
   "id": "com-low-ramen-08",
-  "revision": 2,
+  "extends": "shop-house",
+  "revision": 3,
   "name": "飴色塗壁と縦長格子窓の麺店住宅",
   "use": "commercial",
   "density": "low",
@@ -11,47 +12,105 @@
   "seed": 730108,
   "masses": [
     {
-      "width": 4.8,
-      "depth": 5.5,
+      "width": {
+        "min": 4.176,
+        "max": 4.8
+      },
+      "depth": {
+        "min": 4.785,
+        "max": 5.5
+      },
       "x": 0,
       "z": -0.5,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": 3.1,
+          "height": {
+            "min": 3.02,
+            "max": 3.18
+          },
           "finish": "board",
-          "color": "#654c37",
+          "color": {
+            "any": [
+              "#654c37",
+              "#594c3e",
+              "#675041"
+            ]
+          },
           "window": "small",
-          "window_width": 0.7,
-          "window_height": 0.65,
+          "window_width": {
+            "min": 0.63,
+            "max": 0.721
+          },
+          "window_height": {
+            "min": 0.585,
+            "max": 0.67
+          },
           "sill": 1.5,
           "balcony": "none"
         },
         {
           "count": 1,
-          "height": 2.9,
-          "finish": "mortar",
-          "color": "#b79662",
-          "window": "sliding-grille",
-          "window_width": 1.2,
-          "window_height": 1.35,
+          "height": {
+            "min": 2.82,
+            "max": 2.98
+          },
+          "finish": {
+            "any": [
+              "mortar",
+              "sprayed-plaster"
+            ]
+          },
+          "color": {
+            "any": [
+              "#b79662",
+              "#a28359",
+              "#8d725e"
+            ]
+          },
+          "window": {
+            "any": [
+              "sliding",
+              "sliding-grille"
+            ]
+          },
+          "window_width": {
+            "min": 1.08,
+            "max": 1.236
+          },
+          "window_height": {
+            "min": 1.215,
+            "max": 1.391
+          },
           "sill": 0.8,
           "balcony": "none",
           "side_tall_windows": true
         }
       ],
-      "roof": "gable",
+      "roof": {
+        "any": [
+          "gable",
+          "hip"
+        ]
+      },
       "roof_material": "kawara",
-      "roof_pitch_deg": 34,
-      "eave": 0.38,
-      "span": 2.5
+      "roof_pitch_deg": {
+        "min": 31,
+        "max": 37
+      },
+      "eave": {
+        "min": 0.285,
+        "max": 0.38
+      },
+      "span": {
+        "min": 2.35,
+        "max": 2.8
+      }
     }
   ],
-  "ground": "shop-house",
   "storefront": {
     "type": "wood-lattice",
-    "bays": 1,
     "signs": [
       {
         "kind": "fascia",
@@ -67,11 +126,20 @@
   },
   "attachments": {
     "ac_units": 1,
-    "water_heaters": 1,
-    "meters": 2,
-    "downpipes": 2,
+    "meters": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
     "ducts": true
   },
   "variants": 5,
-  "site": "default"
+  "site": {
+    "carport": false,
+    "street_wall": true
+  },
+  "variants_count": 4
 }

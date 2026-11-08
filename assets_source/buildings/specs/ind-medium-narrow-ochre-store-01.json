@@ -1,6 +1,7 @@
 {
+  "extends": "warehouse",
   "id": "ind-medium-narrow-ochre-store-01",
-  "revision": 1,
+  "revision": 2,
   "name": "黄土色切妻の二階小型倉庫",
   "use": "industrial",
   "density": "medium",
@@ -9,28 +10,69 @@
   "lot_depth": 7.5,
   "frontage": 5,
   "seed": 9611083120,
-  "ground": "loading",
+  "variants_count": 4,
   "variants": 4,
+  "site": {
+    "boundary": "none",
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  },
   "masses": [
     {
-      "width": 4.1,
-      "depth": 5.7,
-      "x": 0,
-      "z": -0.35,
+      "width": {
+        "min": 3.69,
+        "max": 4.1
+      },
+      "depth": {
+        "min": 5.13,
+        "max": 5.7
+      },
+      "x": {
+        "min": -0.08,
+        "max": 0.08
+      },
+      "z": {
+        "min": -0.41,
+        "max": -0.29
+      },
       "base": 0,
       "roof": "gable",
-      "roof_material": "corrugated",
-      "roof_pitch_deg": 23,
+      "roof_material": {
+        "any": [
+          "corrugated",
+          "folded-metal"
+        ]
+      },
+      "roof_pitch_deg": {
+        "min": 20,
+        "max": 26
+      },
       "eave": 0.2,
-      "span": 2.6,
+      "span": {
+        "min": 2.34,
+        "max": 2.912
+      },
       "storeys": [
         {
           "count": 2,
-          "height": 3.2,
+          "height": {
+            "min": 3.08,
+            "max": 3.36
+          },
           "finish": "fibre-siding",
-          "color": "#a1844f",
+          "color": {
+            "any": [
+              "#a1844f",
+              "#846c41",
+              "#a78d5d"
+            ]
+          },
           "window": "small",
-          "window_width": 0.8,
+          "window_width": {
+            "min": 0.704,
+            "max": 0.832
+          },
           "window_height": 0.7,
           "sill": 1.8,
           "balcony": "none"
@@ -47,9 +89,14 @@
     }
   ],
   "attachments": {
-    "loading_shutters": 1,
+    "ac_units": 0,
     "meters": 1,
-    "downpipes": 2
-  },
-  "site": "default"
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
+    "external_stair": false,
+    "truck_yard": false,
+    "bicycle_shelter": false
+  }
 }

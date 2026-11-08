@@ -1,7 +1,8 @@
 {
+  "extends": "small-office",
   "id": "off-low-white-dental-03",
-  "revision": 2,
-  "name": "白い後退診療棟とセージ色基壇の二階歯科",
+  "revision": 3,
+  "name": "白い後退診療棟とセージ色基壇の歯科",
   "use": "office",
   "density": "low",
   "level": 1,
@@ -13,8 +14,14 @@
   "variants": 3,
   "masses": [
     {
-      "width": 8.8,
-      "depth": 10.4,
+      "width": {
+        "min": 8.624,
+        "max": 8.8
+      },
+      "depth": {
+        "min": 10.192,
+        "max": 10.4
+      },
       "x": 0.4,
       "z": 0.1,
       "base": 0,
@@ -22,16 +29,31 @@
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.1,
-      "span": 3.7,
+      "span": {
+        "min": 3.441,
+        "max": 3.885
+      },
       "storeys": [
         {
           "count": 1,
           "height": 3.4,
           "finish": "ceramic-tile",
-          "color": "#7b9389",
+          "color": {
+            "any": [
+              "#7b9389",
+              "#849787",
+              "#749690"
+            ]
+          },
           "window": "fixed",
-          "window_width": 2.1,
-          "window_height": 1.7,
+          "window_width": {
+            "min": 1.89,
+            "max": 2.1
+          },
+          "window_height": {
+            "min": 1.598,
+            "max": 1.7
+          },
           "sill": 0.8,
           "balcony": "none"
         }
@@ -39,25 +61,52 @@
       "terrace_rail": true
     },
     {
-      "width": 6.8,
-      "depth": 7.6,
+      "width": {
+        "min": 5.984,
+        "max": 6.8
+      },
+      "depth": {
+        "min": 6.84,
+        "max": 7.6
+      },
       "x": -0.2,
       "z": -0.8,
       "base": 3.4,
       "roof": "butterfly",
       "roof_material": "folded-metal",
-      "roof_pitch_deg": 8,
+      "roof_pitch_deg": {
+        "min": 6,
+        "max": 11
+      },
       "eave": 0.25,
-      "span": 3.2,
+      "span": {
+        "min": 2.976,
+        "max": 3.36
+      },
       "storeys": [
         {
           "count": 1,
-          "height": 3,
+          "height": {
+            "min": 2.94,
+            "max": 3.06
+          },
           "finish": "sprayed-plaster",
-          "color": "#e0ddd0",
+          "color": {
+            "any": [
+              "#d4dbd3",
+              "#a8bcb4",
+              "#afbdc9"
+            ]
+          },
           "window": "fixed",
-          "window_width": 1.45,
-          "window_height": 1.85,
+          "window_width": {
+            "min": 1.305,
+            "max": 1.45
+          },
+          "window_height": {
+            "min": 1.739,
+            "max": 1.85
+          },
           "sill": 0.45,
           "balcony": "none",
           "side_tall_windows": true
@@ -66,8 +115,6 @@
     }
   ],
   "storefront": {
-    "type": "small-office",
-    "bays": 1,
     "signs": [
       {
         "kind": "lit-box",
@@ -77,13 +124,32 @@
     ]
   },
   "attachments": {
-    "ac_units": 1,
+    "ac_units": {
+      "min": 0,
+      "max": 1
+    },
     "water_heaters": 1,
-    "meters": 2,
-    "downpipes": 1,
+    "meters": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": {
+      "min": 0,
+      "max": 1
+    },
     "planters": true,
     "entrance_canopy": true,
-    "garden_trees": 1
+    "garden_trees": {
+      "min": 0,
+      "max": 2
+    },
+    "rooftop_cooling": false
   },
-  "site": "landscaped"
+  "site": {
+    "kind": "landscaped",
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 5
 }

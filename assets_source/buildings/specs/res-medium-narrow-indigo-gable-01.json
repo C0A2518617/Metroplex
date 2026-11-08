@@ -1,7 +1,8 @@
 {
   "id": "res-medium-narrow-indigo-gable-01",
-  "revision": 1,
+  "revision": 2,
   "name": "藍色サイディングの三階アパート",
+  "extends": "timber-apartment",
   "use": "residential",
   "density": "medium",
   "level": 2,
@@ -9,44 +10,84 @@
   "lot_depth": 7.5,
   "frontage": 5,
   "seed": 1108202602,
-  "ground": "residential",
-  "variants": 4,
+  "variants_count": 4,
   "masses": [
     {
-      "width": 4.1,
-      "depth": 5.7,
+      "width": {
+        "min": 3.608,
+        "max": 4.1
+      },
+      "depth": {
+        "min": 5.073,
+        "max": 5.7
+      },
       "x": 0,
       "z": 0.2,
       "base": 0,
       "roof": "gable",
       "roof_material": "slate",
-      "roof_pitch_deg": 26,
+      "roof_pitch_deg": {
+        "min": 22,
+        "max": 28
+      },
       "eave": 0.18,
-      "span": 3,
+      "span": {
+        "min": 2.75,
+        "max": 3.3
+      },
       "storeys": [
         {
           "count": 1,
-          "height": 2.8,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
           "finish": "fibre-siding",
-          "color": "#586d80",
+          "color": {
+            "any": [
+              "#586d80",
+              "#495e71",
+              "#657a8d"
+            ]
+          },
           "window": "sliding",
-          "window_width": 1.2,
+          "window_width": {
+            "min": 1.092,
+            "max": 1.2
+          },
           "window_height": 1.2,
           "sill": 0.8,
           "balcony": "none"
         },
         {
           "count": 2,
-          "height": 2.8,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
           "finish": "fibre-siding",
-          "color": "#354b64",
+          "color": {
+            "any": [
+              "#354b64",
+              "#263c55",
+              "#425871"
+            ]
+          },
           "window": "sliding",
-          "window_width": 1.2,
+          "window_width": {
+            "min": 1.092,
+            "max": 1.2
+          },
           "window_height": 1.2,
           "sill": 0.8,
           "balcony": "continuous",
           "balcony_depth": 0.5,
-          "guard_material": "lattice",
+          "guard_material": {
+            "any": [
+              "lattice",
+              "perforated"
+            ]
+          },
           "side_tall_windows": true
         }
       ],
@@ -54,11 +95,28 @@
     }
   ],
   "attachments": {
-    "ac_units": 3,
-    "water_heaters": 3,
-    "meters": 3,
-    "downpipes": 2,
-    "laundry_poles": true
+    "ac_units": {
+      "min": 2,
+      "max": 3
+    },
+    "water_heaters": {
+      "min": 2,
+      "max": 3
+    },
+    "bicycle": false,
+    "bicycle_shelter": false,
+    "external_stair": false
   },
-  "site": "default"
+  "site": {
+    "kind": "default",
+    "boundary": {
+      "any": [
+        "none",
+        "mesh"
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
 }

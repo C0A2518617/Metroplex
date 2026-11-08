@@ -1,7 +1,8 @@
 {
   "id": "res-medium-panel-05",
-  "revision": 2,
+  "revision": 3,
   "name": "青灰壁とパンチング手すりの隅切り五階住宅",
+  "extends": "rc-apartment",
   "use": "residential",
   "density": "medium",
   "level": 2,
@@ -9,36 +10,71 @@
   "lot_depth": 18,
   "frontage": 19,
   "seed": 8012617,
+  "variants_count": 4,
+  "variants": 5,
   "masses": [
     {
-      "width": 15,
-      "depth": 11,
+      "width": {
+        "min": 13.2,
+        "max": 15
+      },
+      "depth": {
+        "min": 9.79,
+        "max": 11
+      },
       "x": 0,
       "z": -0.9,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": 3.2,
+          "height": {
+            "min": 3.15,
+            "max": 3.28
+          },
           "finish": "ceramic-tile",
-          "color": "#656b6b",
+          "color": {
+            "any": [
+              "#656b6b",
+              "#565c5c",
+              "#727878"
+            ]
+          },
           "window": "sliding",
-          "window_width": 1.6,
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
           "window_height": 1.1,
           "sill": 0.9,
           "balcony": "none"
         },
         {
           "count": 4,
-          "height": 3,
+          "height": {
+            "min": 2.95,
+            "max": 3.08
+          },
           "finish": "sprayed-plaster",
-          "color": "#8295a1",
+          "color": {
+            "any": [
+              "#8295a1",
+              "#738692",
+              "#8fa2ae"
+            ]
+          },
           "window": "tall",
-          "window_width": 1.6,
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
           "window_height": 2,
           "sill": 0.2,
           "balcony": "perforated-panel",
-          "balcony_depth": 1.2,
+          "balcony_depth": {
+            "min": 1.05,
+            "max": 1.2
+          },
           "guard_material": "perforated"
         }
       ],
@@ -46,27 +82,59 @@
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.2,
-      "span": 4.2,
-      "corner_cut": 0.7,
+      "span": {
+        "min": 3.95,
+        "max": 4.5
+      },
+      "corner_cut": {
+        "min": 0.7,
+        "max": 0.78
+      },
       "corner_windows": true,
       "crown": "louvres",
       "podium_storeys": 1,
       "podium_finish": "ceramic-tile",
-      "podium_color": "#656b6b"
+      "podium_color": {
+        "any": [
+          "#656b6b",
+          "#565c5c",
+          "#727878"
+        ]
+      }
     }
   ],
-  "ground": "lobby",
-  "variants": 5,
   "attachments": {
-    "ac_units": 5,
+    "ac_units": {
+      "min": 4,
+      "max": 5
+    },
     "water_heaters": 1,
     "meters": 5,
-    "downpipes": 2,
-    "laundry_poles": true,
     "rooftop_tank": false,
     "satellite_dish": true,
-    "entrance_canopy": true,
-    "bicycle_shelter": true
+    "bicycle": false,
+    "external_stair": false
   },
-  "site": "landscaped"
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        [
+          "hedge",
+          3
+        ],
+        [
+          "block",
+          1
+        ],
+        [
+          "none",
+          1
+        ]
+      ]
+    },
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  }
 }

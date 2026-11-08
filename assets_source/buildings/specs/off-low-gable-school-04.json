@@ -1,7 +1,8 @@
 {
+  "extends": "small-office",
   "id": "off-low-gable-school-04",
-  "revision": 2,
-  "name": "赤茶レンガと切妻屋根・外廊下の三階学習事務所",
+  "revision": 3,
+  "name": "赤茶レンガと切妻屋根・外廊下の学習事務所",
   "use": "office",
   "density": "low",
   "level": 1,
@@ -9,40 +10,85 @@
   "lot_depth": 16,
   "frontage": 14,
   "seed": 83041004,
-  "ground": "shop",
-  "variants": 4,
   "masses": [
     {
-      "width": 10.4,
-      "depth": 11.6,
+      "width": {
+        "min": 9.152,
+        "max": 10.4
+      },
+      "depth": {
+        "min": 10.44,
+        "max": 11.6
+      },
       "x": 0,
       "z": 0.2,
       "base": 0,
-      "roof": "gable",
+      "roof": {
+        "any": [
+          "gable",
+          "hip"
+        ]
+      },
       "roof_material": "slate",
-      "roof_pitch_deg": 25,
+      "roof_pitch_deg": {
+        "min": 21,
+        "max": 28
+      },
       "eave": 0.35,
-      "span": 4.1,
+      "span": {
+        "min": 3.813,
+        "max": 4.305
+      },
       "storeys": [
         {
           "count": 1,
-          "height": 3.3,
+          "height": {
+            "min": 3.24,
+            "max": 3.36
+          },
           "finish": "brick",
-          "color": "#a16c50",
+          "color": {
+            "any": [
+              "#a16c50",
+              "#8e604f",
+              "#9a795b"
+            ]
+          },
           "window": "fixed",
-          "window_width": 1.9,
-          "window_height": 1.6,
+          "window_width": {
+            "min": 1.71,
+            "max": 1.9
+          },
+          "window_height": {
+            "min": 1.504,
+            "max": 1.6
+          },
           "sill": 0.8,
           "balcony": "none"
         },
         {
           "count": 2,
-          "height": 2.9,
+          "height": {
+            "min": 2.84,
+            "max": 2.96
+          },
           "finish": "brick",
-          "color": "#a16c50",
+          "color": {
+            "any": [
+              "#a16c50",
+              "#8e604f",
+              "#9a795b"
+            ]
+          },
           "window": "sliding",
-          "window_width": 1.5,
-          "window_height": 1.75,
+          "window_width": {
+            "min": 1.35,
+            "max": 1.5
+          },
+          "window_height": {
+            "min": 1.645,
+            "max": 1.75
+          },
           "sill": 0.5,
           "balcony": "continuous",
           "side_tall_windows": true,
@@ -53,12 +99,20 @@
       ],
       "podium_storeys": 1,
       "podium_finish": "mortar",
-      "podium_color": "#b59d77"
+      "podium_color": {
+        "any": [
+          "#b59d77",
+          "#bea175",
+          "#aea07e"
+        ]
+      }
     }
   ],
   "storefront": {
-    "type": "small-office",
-    "bays": 2,
+    "bays": {
+      "min": 1,
+      "max": 2
+    },
     "signs": [
       {
         "kind": "fascia",
@@ -68,11 +122,32 @@
     ]
   },
   "attachments": {
-    "ac_units": 2,
-    "meters": 3,
-    "downpipes": 2,
-    "bicycle": true,
-    "bicycle_shelter": true
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "meters": {
+      "min": 2,
+      "max": 3
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
+    "bicycle_shelter": true,
+    "garden_trees": {
+      "min": 0,
+      "max": 2
+    },
+    "planters": true,
+    "rooftop_cooling": false,
+    "entrance_canopy": true
   },
-  "site": "landscaped"
+  "site": {
+    "kind": "landscaped",
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 5
 }

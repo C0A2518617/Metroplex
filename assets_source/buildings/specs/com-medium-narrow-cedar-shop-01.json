@@ -1,6 +1,7 @@
 {
   "id": "com-medium-narrow-cedar-shop-01",
-  "revision": 1,
+  "extends": "shop-house",
+  "revision": 2,
   "name": "杉板の二階店舗併用住宅",
   "use": "commercial",
   "density": "medium",
@@ -9,40 +10,93 @@
   "lot_depth": 7.5,
   "frontage": 4.6,
   "seed": 9611083101,
-  "ground": "shop-house",
-  "variants": 4,
   "masses": [
     {
-      "width": 4,
-      "depth": 5.8,
+      "width": {
+        "min": 3.48,
+        "max": 4
+      },
+      "depth": {
+        "min": 5.046,
+        "max": 5.8
+      },
       "x": 0,
       "z": -0.25,
       "base": 0,
-      "roof": "gable",
+      "roof": {
+        "any": [
+          "gable",
+          "hip"
+        ]
+      },
       "roof_material": "kawara",
-      "roof_pitch_deg": 27,
-      "eave": 0.2,
-      "span": 2.6,
+      "roof_pitch_deg": {
+        "min": 24,
+        "max": 30
+      },
+      "eave": {
+        "min": 0.15,
+        "max": 0.2
+      },
+      "span": {
+        "min": 2.444,
+        "max": 2.912
+      },
       "storeys": [
         {
           "count": 1,
-          "height": 3.1,
+          "height": {
+            "min": 3.02,
+            "max": 3.18
+          },
           "finish": "mortar",
-          "color": "#655746",
+          "color": {
+            "any": [
+              "#655746",
+              "#776957",
+              "#76837a"
+            ]
+          },
           "window": "sliding",
-          "window_width": 1.25,
-          "window_height": 1.2,
+          "window_width": {
+            "min": 1.125,
+            "max": 1.288
+          },
+          "window_height": {
+            "min": 1.08,
+            "max": 1.236
+          },
           "sill": 0.9,
           "balcony": "none"
         },
         {
           "count": 1,
-          "height": 2.8,
+          "height": {
+            "min": 2.72,
+            "max": 2.88
+          },
           "finish": "board",
-          "color": "#79513a",
-          "window": "sliding-grille",
-          "window_width": 1.25,
-          "window_height": 1.2,
+          "color": {
+            "any": [
+              "#79513a",
+              "#69523e",
+              "#8c654b"
+            ]
+          },
+          "window": {
+            "any": [
+              "sliding",
+              "sliding-grille"
+            ]
+          },
+          "window_width": {
+            "min": 1.125,
+            "max": 1.288
+          },
+          "window_height": {
+            "min": 1.08,
+            "max": 1.236
+          },
           "sill": 0.9,
           "balcony": "none"
         }
@@ -51,15 +105,18 @@
   ],
   "attachments": {
     "ac_units": 1,
-    "water_heaters": 1,
-    "meters": 2,
-    "downpipes": 1,
-    "antenna": true
+    "meters": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": 1
   },
-  "site": "default",
+  "site": {
+    "carport": false,
+    "street_wall": true
+  },
   "storefront": {
     "type": "izakaya",
-    "bays": 1,
     "signs": [
       {
         "kind": "noren",
@@ -67,5 +124,6 @@
         "style": "navy-white"
       }
     ]
-  }
+  },
+  "variants_count": 5
 }

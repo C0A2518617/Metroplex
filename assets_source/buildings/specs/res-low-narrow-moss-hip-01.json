@@ -1,7 +1,8 @@
 {
   "id": "res-low-narrow-moss-hip-01",
-  "revision": 1,
+  "revision": 2,
   "name": "苔色塗壁と瓦寄棟の二階家",
+  "extends": "wood-kawara",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -9,28 +10,51 @@
   "lot_depth": 11.8,
   "frontage": 7.4,
   "seed": 1108202709,
-  "ground": "residential",
-  "variants": 4,
+  "variants_count": 4,
   "masses": [
     {
-      "width": 6.1,
-      "depth": 8,
+      "width": {
+        "min": 5.368,
+        "max": 6.1
+      },
+      "depth": {
+        "min": 7.12,
+        "max": 8
+      },
       "x": 0,
       "z": -0.9,
       "base": 0,
       "roof": "hip",
       "roof_material": "kawara",
-      "roof_pitch_deg": 27,
+      "roof_pitch_deg": {
+        "min": 23,
+        "max": 29
+      },
       "eave": 0.35,
-      "span": 3,
+      "span": {
+        "min": 2.75,
+        "max": 3.3
+      },
       "storeys": [
         {
           "count": 2,
-          "height": 2.8,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
           "finish": "mortar",
-          "color": "#7c8267",
+          "color": {
+            "any": [
+              "#7c8267",
+              "#68775f",
+              "#8c8b69"
+            ]
+          },
           "window": "sliding-grille",
-          "window_width": 1.55,
+          "window_width": {
+            "min": 1.411,
+            "max": 1.55
+          },
           "window_height": 1.3,
           "sill": 0.7,
           "balcony": "none"
@@ -39,13 +63,23 @@
     }
   ],
   "attachments": {
-    "ac_units": 2,
-    "water_heaters": 1,
-    "meters": 1,
-    "downpipes": 2,
-    "garden_trees": 1,
-    "garden_shed": true,
-    "antenna": true
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "garden_trees": 0,
+    "garden_shed": false
   },
-  "site": "landscaped"
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        "block",
+        "hedge"
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
 }

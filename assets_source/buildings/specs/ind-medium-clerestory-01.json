@@ -1,6 +1,7 @@
 {
+  "extends": "sawtooth-workshop",
   "id": "ind-medium-clerestory-01",
-  "revision": 2,
+  "revision": 3,
   "name": "青緑の高窓組立工場",
   "use": "industrial",
   "density": "medium",
@@ -9,21 +10,57 @@
   "lot_depth": 26,
   "frontage": 24,
   "seed": 4102001,
+  "variants_count": 5,
+  "variants": 5,
+  "site": {
+    "gate": {
+      "any": [
+        "centre",
+        "right"
+      ]
+    },
+    "carport": false,
+    "street_wall": false
+  },
   "masses": [
     {
-      "width": 18.5,
-      "depth": 17.5,
-      "x": -0.7,
-      "z": -2,
+      "width": {
+        "min": 15.91,
+        "max": 18.5
+      },
+      "depth": {
+        "min": 15.75,
+        "max": 17.5
+      },
+      "x": {
+        "min": -0.95,
+        "max": -0.45
+      },
+      "z": {
+        "min": -2.25,
+        "max": -1.85
+      },
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": 6.4,
+          "height": {
+            "min": 6.28,
+            "max": 6.56
+          },
           "finish": "metal-siding",
-          "color": "#54847e",
+          "color": {
+            "any": [
+              "#54847e",
+              "#456c67",
+              "#628d87"
+            ]
+          },
           "window": "fixed",
-          "window_width": 2.3,
+          "window_width": {
+            "min": 2.024,
+            "max": 2.392
+          },
           "window_height": 1.1,
           "sill": 4.7,
           "balcony": "none",
@@ -32,26 +69,47 @@
         }
       ],
       "roof": "sawtooth",
-      "roof_material": "folded-metal",
-      "roof_pitch_deg": 22,
+      "roof_material": {
+        "any": [
+          "corrugated",
+          "folded-metal"
+        ]
+      },
+      "roof_pitch_deg": {
+        "min": 19,
+        "max": 25
+      },
       "eave": 0.35,
-      "span": 6.1
+      "span": {
+        "min": 5.49,
+        "max": 6.832
+      }
     }
   ],
-  "ground": "loading",
   "storefront": {
-    "type": "shutter",
-    "bays": 3,
+    "bays": {
+      "min": 2,
+      "max": 3
+    },
     "signs": []
   },
   "attachments": {
-    "loading_shutters": 3,
-    "ac_units": 1,
-    "meters": 3,
-    "downpipes": 4,
+    "loading_shutters": {
+      "min": 2,
+      "max": 3
+    },
+    "meters": {
+      "min": 2,
+      "max": 3
+    },
+    "downpipes": {
+      "min": 3,
+      "max": 4
+    },
     "ducts": true,
-    "truck_yard": true
-  },
-  "variants": 5,
-  "site": "default"
+    "truck_yard": true,
+    "ac_units": 1,
+    "bicycle": false,
+    "garden_trees": 0
+  }
 }

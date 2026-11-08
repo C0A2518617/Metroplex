@@ -1,7 +1,8 @@
 {
+  "extends": "small-office",
   "id": "off-low-narrow-ochre-estate-01",
-  "revision": 1,
-  "name": "黄土色の二階不動産事務所",
+  "revision": 2,
+  "name": "黄土色の不動産事務所",
   "use": "office",
   "density": "low",
   "level": 1,
@@ -10,61 +11,119 @@
   "frontage": 6.4,
   "seed": 9611083110,
   "ground": "lobby",
-  "variants": 4,
   "masses": [
     {
-      "width": 6.1,
-      "depth": 8,
+      "width": {
+        "min": 5.368,
+        "max": 6.1
+      },
+      "depth": {
+        "min": 7.2,
+        "max": 8
+      },
       "x": 0,
       "z": -0.4,
       "base": 0,
-      "roof": "flat-parapet",
+      "roof": {
+        "any": [
+          "flat",
+          "flat-parapet"
+        ]
+      },
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.12,
-      "span": 3,
+      "span": {
+        "min": 2.79,
+        "max": 3.15
+      },
       "storeys": [
         {
           "count": 1,
-          "height": 3.1,
+          "height": {
+            "min": 3.04,
+            "max": 3.16
+          },
           "finish": "brick",
-          "color": "#795441",
+          "color": {
+            "any": [
+              "#795441",
+              "#82583f",
+              "#725748"
+            ]
+          },
           "window": "fixed",
-          "window_width": 1.25,
-          "window_height": 1.2,
+          "window_width": {
+            "min": 1.125,
+            "max": 1.25
+          },
+          "window_height": {
+            "min": 1.128,
+            "max": 1.2
+          },
           "sill": 0.9,
           "balcony": "none"
         },
         {
           "count": 1,
-          "height": 2.9,
+          "height": {
+            "min": 2.84,
+            "max": 2.96
+          },
           "finish": "sprayed-plaster",
-          "color": "#b09356",
+          "color": {
+            "any": [
+              "#b09356",
+              "#a07c4d",
+              "#aa915f"
+            ]
+          },
           "window": "ribbon",
-          "window_width": 1.6,
-          "window_height": 1.2,
+          "window_width": {
+            "min": 1.44,
+            "max": 1.6
+          },
+          "window_height": {
+            "min": 1.128,
+            "max": 1.2
+          },
           "sill": 1,
           "balcony": "none",
           "cornice": true
         }
-      ]
+      ],
+      "crown": {
+        "any": [
+          "parapet",
+          "louvres"
+        ]
+      }
     }
   ],
   "attachments": {
-    "ac_units": 1,
-    "meters": 1,
-    "downpipes": 2
+    "ac_units": {
+      "min": 0,
+      "max": 1
+    },
+    "meters": {
+      "min": 0,
+      "max": 1
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
+    "garden_trees": 0,
+    "planters": true,
+    "rooftop_cooling": false,
+    "entrance_canopy": true
   },
-  "site": "default",
-  "storefront": {
-    "type": "small-office",
-    "bays": 1,
-    "signs": [
-      {
-        "kind": "fascia",
-        "text": "ひさぎ台不動産",
-        "style": "navy-white"
-      }
-    ]
-  }
+  "site": {
+    "gate": "centre",
+    "carport": false,
+    "street_wall": {
+      "chance": 0.6
+    }
+  },
+  "variants_count": 4
 }

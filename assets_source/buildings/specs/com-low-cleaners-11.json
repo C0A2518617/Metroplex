@@ -1,6 +1,7 @@
 {
   "id": "com-low-cleaners-11",
-  "revision": 2,
+  "extends": "shop-house",
+  "revision": 3,
   "name": "青灰金属壁と手すり壁の洗濯取次店住宅",
   "use": "commercial",
   "density": "low",
@@ -11,50 +12,111 @@
   "seed": 730111,
   "masses": [
     {
-      "width": 5,
-      "depth": 5.6,
+      "width": {
+        "min": 4.35,
+        "max": 5
+      },
+      "depth": {
+        "min": 4.872,
+        "max": 5.6
+      },
       "x": 0,
       "z": -0.5,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": 3.1,
+          "height": {
+            "min": 3.02,
+            "max": 3.18
+          },
           "finish": "ceramic-tile",
-          "color": "#d0c9b7",
+          "color": {
+            "any": [
+              "#d0c9b7",
+              "#4f6366",
+              "#665b53"
+            ]
+          },
           "window": "small",
-          "window_width": 0.7,
-          "window_height": 0.65,
+          "window_width": {
+            "min": 0.63,
+            "max": 0.721
+          },
+          "window_height": {
+            "min": 0.585,
+            "max": 0.67
+          },
           "sill": 1.5,
           "balcony": "none"
         },
         {
           "count": 1,
-          "height": 2.9,
+          "height": {
+            "min": 2.82,
+            "max": 2.98
+          },
           "finish": "metal-siding",
-          "color": "#7f969e",
-          "window": "sliding",
-          "window_width": 1.6,
-          "window_height": 1.2,
+          "color": {
+            "any": [
+              "#7f969e",
+              "#526b83",
+              "#758e87"
+            ]
+          },
+          "window": {
+            "any": [
+              "sliding",
+              "sliding-grille"
+            ]
+          },
+          "window_width": {
+            "min": 1.44,
+            "max": 1.648
+          },
+          "window_height": {
+            "min": 1.08,
+            "max": 1.236
+          },
           "sill": 0.85,
-          "balcony": "solid-parapet",
-          "spandrel_color": "#526e79",
-          "balcony_depth": 0.65,
+          "balcony": {
+            "chance": 0.7,
+            "value": "solid-parapet"
+          },
+          "spandrel_color": {
+            "any": [
+              "#526e79",
+              "#526b83"
+            ]
+          },
+          "balcony_depth": {
+            "min": 0.52,
+            "max": 0.65
+          },
           "guard_material": "solid"
         }
       ],
       "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 3,
-      "crown": "parapet"
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 2.82,
+        "max": 3.36
+      },
+      "crown": {
+        "any": [
+          "parapet",
+          "louvres"
+        ]
+      }
     }
   ],
-  "ground": "shop-house",
   "storefront": {
     "type": "shutter",
-    "bays": 1,
     "signs": [
       {
         "kind": "fascia",
@@ -65,12 +127,22 @@
   },
   "attachments": {
     "ac_units": 1,
-    "water_heaters": 1,
-    "meters": 2,
-    "downpipes": 2,
+    "meters": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
     "bicycle": true,
     "laundry_poles": false
   },
   "variants": 5,
-  "site": "default"
+  "site": {
+    "kind": "landscaped",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 4
 }

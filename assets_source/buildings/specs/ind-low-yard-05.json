@@ -1,6 +1,7 @@
 {
+  "extends": "warehouse",
   "id": "ind-low-yard-05",
-  "revision": 2,
+  "revision": 3,
   "name": "赤錆色作業棟と外階段のある事務所",
   "use": "industrial",
   "density": "low",
@@ -9,46 +10,100 @@
   "lot_depth": 28,
   "frontage": 26,
   "seed": 4101005,
+  "variants_count": 5,
+  "site": {
+    "kind": "landscaped",
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  },
   "masses": [
     {
-      "width": 14,
-      "depth": 17,
+      "width": {
+        "min": 12.04,
+        "max": 14
+      },
+      "depth": {
+        "min": 15.3,
+        "max": 17
+      },
       "x": -4.5,
       "z": -3,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": 5,
+          "height": {
+            "min": 4.88,
+            "max": 5.16
+          },
           "finish": "metal-siding",
-          "color": "#9b624c",
+          "color": {
+            "any": [
+              "#9b624c",
+              "#7f503e",
+              "#a26e5a"
+            ]
+          },
           "window": "louvre",
-          "window_width": 1.8,
+          "window_width": {
+            "min": 1.584,
+            "max": 1.872
+          },
           "window_height": 0.9,
           "sill": 3.2,
           "balcony": "none"
         }
       ],
       "roof": "shed",
-      "roof_material": "corrugated",
-      "roof_pitch_deg": 12,
+      "roof_material": {
+        "any": [
+          "corrugated",
+          "folded-metal"
+        ]
+      },
+      "roof_pitch_deg": {
+        "min": 9,
+        "max": 15
+      },
       "eave": 0.3,
-      "span": 7
+      "span": {
+        "min": 6.3,
+        "max": 7.84
+      }
     },
     {
-      "width": 5.2,
-      "depth": 8,
+      "width": {
+        "min": 4.472,
+        "max": 5.2
+      },
+      "depth": {
+        "min": 7.2,
+        "max": 8
+      },
       "x": 6.3,
       "z": 3,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": 3.8,
+          "height": {
+            "min": 3.68,
+            "max": 3.96
+          },
           "finish": "mortar",
-          "color": "#bdb298",
+          "color": {
+            "any": [
+              "#bdb298",
+              "#9b927d",
+              "#c0b69f"
+            ]
+          },
           "window": "sliding",
-          "window_width": 1.3,
+          "window_width": {
+            "min": 1.144,
+            "max": 1.352
+          },
           "window_height": 1.1,
           "sill": 1.2,
           "balcony": "none"
@@ -58,25 +113,26 @@
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.2,
-      "span": 4,
-      "crown": "parapet"
+      "span": {
+        "min": 3.6,
+        "max": 4.48
+      },
+      "crown": {
+        "any": [
+          "parapet",
+          "louvres"
+        ]
+      }
     }
   ],
-  "ground": "loading",
-  "storefront": {
-    "type": "shutter",
-    "bays": 1,
-    "signs": []
-  },
   "attachments": {
-    "loading_shutters": 1,
-    "ac_units": 1,
-    "meters": 2,
-    "downpipes": 3,
-    "external_stair": true,
-    "truck_yard": true,
-    "bicycle_shelter": true
-  },
-  "variants": 5,
-  "site": "landscaped"
+    "meters": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": {
+      "min": 2,
+      "max": 3
+    }
+  }
 }

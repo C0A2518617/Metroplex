@@ -1,6 +1,7 @@
 {
   "id": "com-medium-drugstore-07",
-  "revision": 2,
+  "extends": "roadside-shop",
+  "revision": 3,
   "name": "淡灰パネルと青緑連窓の三階薬店",
   "use": "commercial",
   "density": "medium",
@@ -11,76 +12,126 @@
   "seed": 730207,
   "masses": [
     {
-      "width": 19,
-      "depth": 16,
+      "width": {
+        "min": 16.53,
+        "max": 19
+      },
+      "depth": {
+        "min": 13.92,
+        "max": 16
+      },
       "x": 0,
       "z": -1.5,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": 3.8,
+          "height": {
+            "min": 3.72,
+            "max": 3.88
+          },
           "finish": "ceramic-tile",
-          "color": "#607a76",
+          "color": {
+            "any": [
+              "#607a76",
+              "#4f6366",
+              "#665b53"
+            ]
+          },
           "window": "fixed",
-          "window_width": 1.6,
-          "window_height": 1.5,
+          "window_width": {
+            "min": 1.44,
+            "max": 1.648
+          },
+          "window_height": {
+            "min": 1.35,
+            "max": 1.545
+          },
           "sill": 0.8,
           "balcony": "none"
         },
         {
           "count": 2,
-          "height": 3.2,
+          "height": {
+            "min": 3.12,
+            "max": 3.28
+          },
           "finish": "precast",
-          "color": "#b5bdb4",
+          "color": {
+            "any": [
+              "#b5bdb4",
+              "#8fa5a0",
+              "#8a9da9"
+            ]
+          },
           "window": "ribbon",
-          "window_width": 2,
-          "window_height": 1.4,
+          "window_width": {
+            "min": 1.8,
+            "max": 2.06
+          },
+          "window_height": {
+            "min": 1.26,
+            "max": 1.442
+          },
           "sill": 0.9,
           "balcony": "none",
           "emphasized_mullions": true,
-          "spandrel_color": "#698b88"
+          "spandrel_color": {
+            "any": [
+              "#698b88",
+              "#8fa5a0"
+            ]
+          }
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 4.5,
-      "corner_cut": 0.8,
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 4.23,
+        "max": 5.04
+      },
+      "corner_cut": {
+        "min": 0.72,
+        "max": 0.8
+      },
       "corner_windows": true,
-      "crown": "parapet"
+      "crown": {
+        "any": [
+          "parapet",
+          "louvres"
+        ]
+      }
     }
   ],
-  "ground": "shop",
   "storefront": {
-    "type": "glass-sash",
-    "bays": 3,
-    "signs": [
-      {
-        "kind": "fascia",
-        "text": "薬 はすの葉",
-        "style": "red-white"
-      },
-      {
-        "kind": "rooftop",
-        "text": "薬 はすの葉",
-        "style": "red-white"
-      }
-    ]
+    "bays": {
+      "min": 2,
+      "max": 3
+    }
   },
   "attachments": {
-    "ac_units": 3,
-    "meters": 3,
-    "downpipes": 2,
-    "rooftop_cooling": true,
-    "ducts": false,
-    "planters": true,
-    "bicycle": true,
-    "vending_machine": true,
-    "rooftop_tank": false,
-    "bicycle_shelter": true
+    "ac_units": {
+      "min": 2,
+      "max": 3
+    },
+    "meters": {
+      "min": 2,
+      "max": 3
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    }
   },
-  "variants": 5,
-  "site": "landscaped"
+  "site": {
+    "kind": "landscaped",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 5
 }

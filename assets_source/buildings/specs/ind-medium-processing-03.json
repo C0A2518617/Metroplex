@@ -1,6 +1,7 @@
 {
+  "extends": "medium-factory",
   "id": "ind-medium-processing-03",
-  "revision": 2,
+  "revision": 3,
   "name": "オリーブ色のサイロ付き加工工場",
   "use": "industrial",
   "density": "medium",
@@ -9,21 +10,56 @@
   "lot_depth": 24,
   "frontage": 24,
   "seed": 4102003,
+  "variants_count": 5,
+  "site": {
+    "gate": {
+      "any": [
+        "centre",
+        "right"
+      ]
+    },
+    "carport": false,
+    "street_wall": false
+  },
   "masses": [
     {
-      "width": 14.5,
-      "depth": 15.5,
-      "x": -3,
-      "z": -1.8,
+      "width": {
+        "min": 12.47,
+        "max": 14.5
+      },
+      "depth": {
+        "min": 13.95,
+        "max": 15.5
+      },
+      "x": {
+        "min": -3.25,
+        "max": -2.75
+      },
+      "z": {
+        "min": -2.05,
+        "max": -1.65
+      },
       "base": 0,
       "storeys": [
         {
           "count": 2,
-          "height": 4.6,
+          "height": {
+            "min": 4.48,
+            "max": 4.76
+          },
           "finish": "metal-siding",
-          "color": "#7c8055",
+          "color": {
+            "any": [
+              "#7c8055",
+              "#666946",
+              "#868962"
+            ]
+          },
           "window": "louvre",
-          "window_width": 1.8,
+          "window_width": {
+            "min": 1.584,
+            "max": 1.872
+          },
           "window_height": 0.85,
           "sill": 3.2,
           "balcony": "none",
@@ -34,26 +70,26 @@
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.2,
-      "span": 6.8,
-      "crown": "louvres"
+      "span": {
+        "min": 6.12,
+        "max": 7.616
+      },
+      "crown": {
+        "any": [
+          "louvres",
+          "parapet"
+        ]
+      }
     }
   ],
-  "ground": "loading",
-  "storefront": {
-    "type": "shutter",
-    "bays": 2,
-    "signs": []
-  },
   "attachments": {
-    "loading_shutters": 2,
-    "meters": 3,
-    "downpipes": 3,
-    "ducts": true,
-    "silo": true,
-    "tank": true,
-    "pipe_rack": true,
-    "truck_yard": true
-  },
-  "variants": 5,
-  "site": "default"
+    "meters": {
+      "min": 2,
+      "max": 3
+    },
+    "downpipes": {
+      "min": 2,
+      "max": 3
+    }
+  }
 }

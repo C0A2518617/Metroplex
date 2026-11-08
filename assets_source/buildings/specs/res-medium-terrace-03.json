@@ -1,7 +1,8 @@
 {
   "id": "res-medium-terrace-03",
-  "revision": 2,
+  "revision": 3,
   "name": "赤レンガ切妻棟と緑壁片流れ棟の連棟住宅",
+  "extends": "timber-apartment",
   "use": "residential",
   "density": "medium",
   "level": 2,
@@ -9,76 +10,159 @@
   "lot_depth": 16,
   "frontage": 28,
   "seed": 8012415,
+  "variants_count": 4,
   "masses": [
     {
-      "width": 10.6,
-      "depth": 8.8,
+      "width": {
+        "min": 9.752,
+        "max": 10.6
+      },
+      "depth": {
+        "min": 8.36,
+        "max": 8.8
+      },
       "x": -5.8,
       "z": -0.6,
       "base": 0,
       "storeys": [
         {
           "count": 2,
-          "height": 2.9,
+          "height": {
+            "min": 2.85,
+            "max": 2.98
+          },
           "finish": "brick",
-          "color": "#9b6654",
+          "color": {
+            "any": [
+              "#9b6654",
+              "#8c5745",
+              "#a87361"
+            ]
+          },
           "window": "tall",
-          "window_width": 1.6,
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
           "window_height": 2,
           "sill": 0.2,
           "balcony": "railing",
-          "balcony_depth": 0.8,
+          "balcony_depth": {
+            "min": 0.65,
+            "max": 0.8
+          },
           "guard_material": "lattice",
           "side_tall_windows": true
         }
       ],
       "roof": "gable",
       "roof_material": "slate",
-      "roof_pitch_deg": 31,
+      "roof_pitch_deg": {
+        "min": 27,
+        "max": 33
+      },
       "eave": 0.25,
-      "span": 4.2
+      "span": {
+        "min": 3.95,
+        "max": 4.5
+      }
     },
     {
-      "width": 10.6,
-      "depth": 8.8,
+      "width": {
+        "min": 9.752,
+        "max": 10.6
+      },
+      "depth": {
+        "min": 8.36,
+        "max": 8.8
+      },
       "x": 5.8,
       "z": -0.6,
       "base": 0,
       "storeys": [
         {
           "count": 2,
-          "height": 2.9,
+          "height": {
+            "min": 2.85,
+            "max": 2.98
+          },
           "finish": "fibre-siding",
-          "color": "#8b997e",
+          "color": {
+            "any": [
+              "#8b997e",
+              "#7c8a6f",
+              "#98a68b"
+            ]
+          },
           "window": "tall",
-          "window_width": 1.6,
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
           "window_height": 2,
           "sill": 0.2,
           "balcony": "railing",
-          "balcony_depth": 0.8,
-          "guard_material": "glass",
+          "balcony_depth": {
+            "min": 0.65,
+            "max": 0.8
+          },
+          "guard_material": {
+            "any": [
+              "glass",
+              "lattice"
+            ]
+          },
           "side_tall_windows": true
         }
       ],
       "roof": "shed",
       "roof_material": "folded-metal",
-      "roof_pitch_deg": 12,
+      "roof_pitch_deg": {
+        "min": 8,
+        "max": 14
+      },
       "eave": 0.25,
-      "span": 4.2
+      "span": {
+        "min": 3.95,
+        "max": 4.5
+      }
     }
   ],
-  "ground": "residential",
-  "variants": 4,
   "attachments": {
-    "ac_units": 3,
-    "water_heaters": 2,
+    "ac_units": {
+      "min": 2,
+      "max": 3
+    },
+    "water_heaters": {
+      "min": 1,
+      "max": 2
+    },
     "meters": 2,
-    "downpipes": 2,
-    "laundry_poles": true,
-    "bicycle": true,
     "planters": true,
     "garden_trees": 2,
-    "entrance_canopy": true
+    "entrance_canopy": true,
+    "external_stair": false
   },
-  "site": "landscaped"
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        [
+          "hedge",
+          3
+        ],
+        [
+          "block",
+          1
+        ],
+        [
+          "none",
+          1
+        ]
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
 }

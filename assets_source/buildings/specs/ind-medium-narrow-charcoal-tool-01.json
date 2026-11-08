@@ -1,6 +1,7 @@
 {
+  "extends": "medium-factory",
   "id": "ind-medium-narrow-charcoal-tool-01",
-  "revision": 1,
+  "revision": 2,
   "name": "炭色片流れの二階工具作業場",
   "use": "industrial",
   "density": "medium",
@@ -9,28 +10,74 @@
   "lot_depth": 7.5,
   "frontage": 4.6,
   "seed": 9611083119,
-  "ground": "loading",
+  "variants_count": 4,
   "variants": 4,
+  "site": {
+    "boundary": "none",
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  },
   "masses": [
     {
-      "width": 4,
-      "depth": 5.5,
-      "x": 0,
-      "z": -0.45,
+      "width": {
+        "min": 3.6,
+        "max": 4
+      },
+      "depth": {
+        "min": 4.95,
+        "max": 5.5
+      },
+      "x": {
+        "min": -0.08,
+        "max": 0.08
+      },
+      "z": {
+        "min": -0.51,
+        "max": -0.39
+      },
       "base": 0,
-      "roof": "shed",
-      "roof_material": "corrugated",
-      "roof_pitch_deg": 12,
+      "roof": {
+        "any": [
+          "shed",
+          "gable"
+        ]
+      },
+      "roof_material": {
+        "any": [
+          "corrugated",
+          "folded-metal"
+        ]
+      },
+      "roof_pitch_deg": {
+        "min": 9,
+        "max": 15
+      },
       "eave": 0.18,
-      "span": 2.4,
+      "span": {
+        "min": 2.16,
+        "max": 2.688
+      },
       "storeys": [
         {
           "count": 2,
-          "height": 3.1,
+          "height": {
+            "min": 2.98,
+            "max": 3.26
+          },
           "finish": "metal-siding",
-          "color": "#41484b",
+          "color": {
+            "any": [
+              "#41484b",
+              "#353b3d",
+              "#50575a"
+            ]
+          },
           "window": "louvre",
-          "window_width": 1.1,
+          "window_width": {
+            "min": 0.968,
+            "max": 1.144
+          },
           "window_height": 0.85,
           "sill": 1.65,
           "balcony": "none"
@@ -46,11 +93,16 @@
       ]
     }
   ],
+  "storefront": {
+    "bays": 1
+  },
   "attachments": {
     "loading_shutters": 1,
     "meters": 1,
     "downpipes": 1,
-    "ducts": true
-  },
-  "site": "default"
+    "silo": false,
+    "tank": false,
+    "pipe_rack": false,
+    "truck_yard": false
+  }
 }

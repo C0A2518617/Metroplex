@@ -1,7 +1,8 @@
 {
   "id": "res-low-narrow-gable-07",
-  "revision": 2,
+  "revision": 3,
   "name": "赤茶レンガと急勾配切妻の狭小住宅",
+  "extends": "wood-kawara",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -9,43 +10,86 @@
   "lot_depth": 9.4,
   "frontage": 5.8,
   "seed": 8011607,
+  "variants_count": 4,
   "masses": [
     {
-      "width": 4.2,
-      "depth": 6.8,
+      "width": {
+        "min": 3.696,
+        "max": 4.2
+      },
+      "depth": {
+        "min": 6.052,
+        "max": 6.8
+      },
       "x": 0,
       "z": -0.35,
       "base": 0,
       "storeys": [
         {
           "count": 2,
-          "height": 2.9,
+          "height": {
+            "min": 2.85,
+            "max": 2.98
+          },
           "finish": "brick",
-          "color": "#95634f",
+          "color": {
+            "any": [
+              "#95634f",
+              "#805644",
+              "#a27559"
+            ]
+          },
           "window": "sliding-grille",
-          "window_width": 1.15,
+          "window_width": {
+            "min": 1.046,
+            "max": 1.15
+          },
           "window_height": 1.35,
           "sill": 0.7,
           "balcony": "none",
-          "cornice": true
+          "cornice": true,
+          "spandrel_color": {
+            "any": [
+              "#5b6460",
+              "#6a5e54"
+            ]
+          }
         }
       ],
       "roof": "gable",
       "roof_material": "slate",
-      "roof_pitch_deg": 36,
+      "roof_pitch_deg": {
+        "min": 32,
+        "max": 38
+      },
       "eave": 0.25,
-      "span": 2.8
+      "span": {
+        "min": 2.55,
+        "max": 3.1
+      }
     }
   ],
-  "ground": "residential",
-  "variants": 4,
   "attachments": {
-    "ac_units": 1,
-    "water_heaters": 1,
-    "meters": 1,
-    "downpipes": 2,
-    "antenna": true,
-    "entrance_canopy": true
+    "entrance_canopy": true,
+    "garden_trees": 0,
+    "garden_shed": false
   },
-  "site": "default"
+  "site": {
+    "kind": "default",
+    "boundary": {
+      "any": [
+        [
+          "block",
+          3
+        ],
+        [
+          "none",
+          1
+        ]
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
 }

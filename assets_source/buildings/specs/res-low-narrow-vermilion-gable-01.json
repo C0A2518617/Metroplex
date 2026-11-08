@@ -1,7 +1,8 @@
 {
   "id": "res-low-narrow-vermilion-gable-01",
-  "revision": 1,
+  "revision": 2,
   "name": "弁柄色塗壁の二階狭小住宅",
+  "extends": "wood-kawara",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -9,28 +10,51 @@
   "lot_depth": 7.3,
   "frontage": 4.6,
   "seed": 1108202701,
-  "ground": "residential",
-  "variants": 4,
+  "variants_count": 4,
   "masses": [
     {
-      "width": 3.7,
-      "depth": 5.9,
+      "width": {
+        "min": 3.256,
+        "max": 3.7
+      },
+      "depth": {
+        "min": 5.251,
+        "max": 5.9
+      },
       "x": 0,
       "z": -0.2,
       "base": 0,
       "roof": "gable",
       "roof_material": "kawara",
-      "roof_pitch_deg": 32,
+      "roof_pitch_deg": {
+        "min": 28,
+        "max": 34
+      },
       "eave": 0.22,
-      "span": 3,
+      "span": {
+        "min": 2.75,
+        "max": 3.3
+      },
       "storeys": [
         {
           "count": 2,
-          "height": 2.8,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
           "finish": "sprayed-plaster",
-          "color": "#995747",
+          "color": {
+            "any": [
+              "#995747",
+              "#864e40",
+              "#a56952"
+            ]
+          },
           "window": "sliding-grille",
-          "window_width": 1.25,
+          "window_width": {
+            "min": 1.137,
+            "max": 1.25
+          },
           "window_height": 1.25,
           "sill": 0.7,
           "balcony": "none"
@@ -39,11 +63,26 @@
     }
   ],
   "attachments": {
-    "ac_units": 1,
-    "water_heaters": 1,
-    "meters": 1,
     "downpipes": 1,
-    "antenna": true
+    "garden_trees": 0,
+    "garden_shed": false
   },
-  "site": "default"
+  "site": {
+    "kind": "default",
+    "boundary": {
+      "any": [
+        [
+          "block",
+          3
+        ],
+        [
+          "none",
+          1
+        ]
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
 }

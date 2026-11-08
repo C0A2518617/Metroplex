@@ -1,7 +1,8 @@
 {
   "id": "com-high-glass-retail-06",
-  "revision": 2,
-  "name": "青緑カーテンウォールと太い方立の十階商館",
+  "extends": "station-retail",
+  "revision": 3,
+  "name": "青緑カーテンウォールと袖看板の商業館",
   "use": "commercial",
   "density": "high",
   "level": 3,
@@ -11,8 +12,14 @@
   "seed": 730306,
   "masses": [
     {
-      "width": 30,
-      "depth": 23,
+      "width": {
+        "min": 27.9,
+        "max": 30
+      },
+      "depth": {
+        "min": 21.39,
+        "max": 23
+      },
       "x": 0,
       "z": -1,
       "base": 0,
@@ -21,10 +28,22 @@
           "count": 1,
           "height": 4,
           "finish": "ceramic-tile",
-          "color": "#484f50",
+          "color": {
+            "any": [
+              "#484f50",
+              "#4f6366",
+              "#665b53"
+            ]
+          },
           "window": "fixed",
-          "window_width": 2,
-          "window_height": 1.5,
+          "window_width": {
+            "min": 1.8,
+            "max": 2.06
+          },
+          "window_height": {
+            "min": 1.35,
+            "max": 1.545
+          },
           "sill": 0.8,
           "balcony": "none"
         },
@@ -32,10 +51,22 @@
           "count": 1,
           "height": 3.5,
           "finish": "curtain",
-          "color": "#6d9897",
+          "color": {
+            "any": [
+              "#6d9897",
+              "#467783",
+              "#527e73"
+            ]
+          },
           "window": "ribbon",
-          "window_width": 2,
-          "window_height": 2.6,
+          "window_width": {
+            "min": 1.8,
+            "max": 2.06
+          },
+          "window_height": {
+            "min": 2.34,
+            "max": 2.678
+          },
           "sill": 0.25,
           "balcony": "none",
           "emphasized_mullions": true
@@ -44,76 +75,115 @@
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 6,
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 5.64,
+        "max": 6.72
+      },
       "terrace_rail": true
     },
     {
-      "width": 22,
-      "depth": 17,
+      "width": {
+        "min": 20.46,
+        "max": 22
+      },
+      "depth": {
+        "min": 15.81,
+        "max": 17
+      },
       "x": 2,
       "z": -2,
       "base": 7.5,
       "storeys": [
         {
-          "count": 8,
-          "height": 3.3,
+          "count": {
+            "min": 7,
+            "max": 8
+          },
+          "height": {
+            "min": 3.22,
+            "max": 3.38
+          },
           "finish": "curtain",
-          "color": "#4f8588",
+          "color": {
+            "any": [
+              "#4f8588",
+              "#467783",
+              "#527e73"
+            ]
+          },
           "window": "ribbon",
-          "window_width": 2,
-          "window_height": 2.65,
+          "window_width": {
+            "min": 1.8,
+            "max": 2.06
+          },
+          "window_height": {
+            "min": 2.385,
+            "max": 2.729
+          },
           "sill": 0.25,
           "balcony": "none",
           "emphasized_mullions": true,
-          "spandrel_color": "#35636c"
+          "spandrel_color": {
+            "any": [
+              "#35636c",
+              "#467783"
+            ]
+          }
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 4.5,
-      "corner_cut": 1,
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 4.23,
+        "max": 5.04
+      },
+      "corner_cut": {
+        "min": 0.9,
+        "max": 1
+      },
       "corner_windows": true,
-      "crown": "louvres"
+      "crown": {
+        "any": [
+          "louvres",
+          "parapet"
+        ]
+      }
     }
   ],
   "ground": "lobby",
   "storefront": {
-    "type": "glass-sash",
-    "bays": 3,
-    "signs": [
-      {
-        "kind": "fascia",
-        "text": "まちの店",
-        "style": "ink-white"
-      },
-      {
-        "kind": "wall-lettering",
-        "text": "まちの店",
-        "style": "ink-white"
-      },
-      {
-        "kind": "lit-box",
-        "text": "ご案内",
-        "style": "backlit"
-      }
-    ]
+    "bays": {
+      "min": 2,
+      "max": 3
+    }
   },
   "attachments": {
     "ac_units": 0,
-    "meters": 4,
-    "downpipes": 2,
-    "rooftop_tank": false,
-    "rooftop_cooling": true,
-    "ducts": false,
-    "ladder": false,
+    "meters": {
+      "min": 3,
+      "max": 5
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 3
+    },
     "planters": false,
-    "vending_machine": false,
-    "entrance_canopy": true,
-    "garden_trees": 1
+    "entrance_canopy": true
   },
   "variants": 4,
-  "site": "landscaped"
+  "site": {
+    "kind": "landscaped",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 6
 }

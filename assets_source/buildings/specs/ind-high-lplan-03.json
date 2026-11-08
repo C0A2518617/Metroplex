@@ -1,6 +1,7 @@
 {
+  "extends": "logistics",
   "id": "ind-high-lplan-03",
-  "revision": 2,
+  "revision": 3,
   "name": "灰色鋸屋根と赤茶前棟のＬ字工場",
   "use": "industrial",
   "density": "high",
@@ -9,9 +10,18 @@
   "lot_depth": 28,
   "frontage": 30,
   "seed": 4103003,
+  "variants_count": 6,
+  "site": {
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  },
   "masses": [
     {
-      "width": 22,
+      "width": {
+        "min": 18.92,
+        "max": 22
+      },
       "depth": 11,
       "x": 0,
       "z": -7.3,
@@ -19,11 +29,23 @@
       "storeys": [
         {
           "count": 2,
-          "height": 5.2,
+          "height": {
+            "min": 5.08,
+            "max": 5.36
+          },
           "finish": "exposed-concrete",
-          "color": "#858b87",
+          "color": {
+            "any": [
+              "#858b87",
+              "#6d726f",
+              "#8e9390"
+            ]
+          },
           "window": "louvre",
-          "window_width": 2,
+          "window_width": {
+            "min": 1.76,
+            "max": 2.08
+          },
           "window_height": 0.9,
           "sill": 3.7,
           "balcony": "none",
@@ -31,13 +53,27 @@
         }
       ],
       "roof": "sawtooth",
-      "roof_material": "corrugated",
-      "roof_pitch_deg": 18,
+      "roof_material": {
+        "any": [
+          "corrugated",
+          "folded-metal"
+        ]
+      },
+      "roof_pitch_deg": {
+        "min": 15,
+        "max": 21
+      },
       "eave": 0.25,
-      "span": 8
+      "span": {
+        "min": 7.2,
+        "max": 8.96
+      }
     },
     {
-      "width": 8,
+      "width": {
+        "min": 6.88,
+        "max": 8
+      },
       "depth": 9.3,
       "x": -7,
       "z": 2.85,
@@ -45,11 +81,23 @@
       "storeys": [
         {
           "count": 1,
-          "height": 4.2,
+          "height": {
+            "min": 4.08,
+            "max": 4.36
+          },
           "finish": "brick",
-          "color": "#865444",
+          "color": {
+            "any": [
+              "#865444",
+              "#6e4538",
+              "#8f6253"
+            ]
+          },
           "window": "fixed",
-          "window_width": 1.35,
+          "window_width": {
+            "min": 1.188,
+            "max": 1.404
+          },
           "window_height": 1.2,
           "sill": 2,
           "balcony": "none",
@@ -60,25 +108,35 @@
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.2,
-      "span": 5,
-      "crown": "parapet"
+      "span": {
+        "min": 4.5,
+        "max": 5.6
+      },
+      "crown": {
+        "any": [
+          "parapet",
+          "louvres"
+        ]
+      }
     }
   ],
-  "ground": "loading",
   "storefront": {
-    "type": "shutter",
-    "bays": 2,
-    "signs": []
+    "bays": 2
   },
   "attachments": {
     "loading_shutters": 2,
-    "meters": 3,
-    "downpipes": 4,
+    "ac_units": 0,
+    "meters": {
+      "min": 2,
+      "max": 3
+    },
+    "downpipes": {
+      "min": 3,
+      "max": 4
+    },
+    "rooftop_cooling": false,
     "external_stair": true,
     "tank": true,
-    "pipe_rack": true,
-    "truck_yard": true
-  },
-  "variants": 5,
-  "site": "default"
+    "pipe_rack": true
+  }
 }

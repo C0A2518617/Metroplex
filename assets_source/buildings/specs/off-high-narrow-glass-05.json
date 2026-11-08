@@ -1,7 +1,8 @@
 {
+  "extends": "podium-office",
   "id": "off-high-narrow-glass-05",
-  "revision": 2,
-  "name": "緑灰の細身ガラスと角窓・ルーバー冠の十階塔",
+  "revision": 3,
+  "name": "緑灰の細身ガラスと角窓・ルーバー冠の塔",
   "use": "office",
   "density": "high",
   "level": 3,
@@ -9,65 +10,145 @@
   "lot_depth": 24,
   "frontage": 18,
   "seed": 83041018,
-  "ground": "lobby",
   "variants": 4,
   "masses": [
     {
-      "width": 14.4,
-      "depth": 19.2,
+      "width": {
+        "min": 12.672,
+        "max": 14.4
+      },
+      "depth": {
+        "min": 17.28,
+        "max": 19.2
+      },
       "x": -0.3,
       "z": 0.6,
       "base": 0,
-      "roof": "flat-parapet",
+      "roof": {
+        "any": [
+          "flat",
+          "flat-parapet"
+        ]
+      },
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.1,
-      "span": 3.2,
+      "span": {
+        "min": 2.976,
+        "max": 3.36
+      },
       "storeys": [
         {
           "count": 1,
-          "height": 4.1,
+          "height": {
+            "min": 4.04,
+            "max": 4.16
+          },
           "finish": "curtain",
-          "color": "#566f69",
+          "color": {
+            "any": [
+              "#566f69",
+              "#466c73",
+              "#5c7782"
+            ]
+          },
           "window": "fixed",
-          "window_width": 2.3,
-          "window_height": 2.45,
+          "window_width": {
+            "min": 2.07,
+            "max": 2.3
+          },
+          "window_height": {
+            "min": 2.303,
+            "max": 2.45
+          },
           "sill": 0.65,
           "balcony": "none"
         },
         {
-          "count": 9,
-          "height": 3.2,
+          "count": {
+            "min": 8,
+            "max": 10
+          },
+          "height": {
+            "min": 3.14,
+            "max": 3.26
+          },
           "finish": "curtain",
-          "color": "#566f69",
+          "color": {
+            "any": [
+              "#566f69",
+              "#466c73",
+              "#5c7782"
+            ]
+          },
           "window": "tall",
-          "window_width": 2.2,
-          "window_height": 2.5,
+          "window_width": {
+            "min": 1.98,
+            "max": 2.2
+          },
+          "window_height": {
+            "min": 2.35,
+            "max": 2.5
+          },
           "sill": 0.25,
           "balcony": "none",
           "emphasized_mullions": true,
-          "spandrel_color": "#3f5953"
+          "spandrel_color": {
+            "any": [
+              "#3f5953",
+              "#485d51",
+              "#385c5a"
+            ]
+          }
         }
       ],
-      "corner_cut": 0.6,
+      "corner_cut": {
+        "min": 0.48,
+        "max": 0.6
+      },
       "corner_windows": true,
       "podium_storeys": 1,
       "podium_finish": "precast",
-      "podium_color": "#9d9e8e",
-      "crown": "louvres"
+      "podium_color": {
+        "any": [
+          "#9d9e8e",
+          "#a6a28c",
+          "#96a195"
+        ]
+      },
+      "crown": {
+        "any": [
+          "parapet",
+          "louvres",
+          "penthouse"
+        ]
+      }
     }
   ],
-  "storefront": {
-    "type": "glass-sash",
-    "bays": 1,
-    "signs": []
-  },
   "attachments": {
-    "ac_units": 1,
-    "meters": 2,
-    "downpipes": 2,
-    "rooftop_cooling": true,
-    "entrance_canopy": true
+    "ac_units": {
+      "min": 0,
+      "max": 1
+    },
+    "meters": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
+    "garden_trees": {
+      "min": 0,
+      "max": 2
+    },
+    "bicycle": false
   },
-  "site": "landscaped"
+  "site": {
+    "kind": "landscaped",
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 6
 }

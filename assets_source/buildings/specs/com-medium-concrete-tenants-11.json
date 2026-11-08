@@ -1,7 +1,8 @@
 {
   "id": "com-medium-concrete-tenants-11",
-  "revision": 2,
-  "name": "打放し壁とパンチング縁の六階雑居",
+  "extends": "pencil-building",
+  "revision": 3,
+  "name": "打放し壁とパンチング縁の雑居ビル",
   "use": "commercial",
   "density": "medium",
   "level": 2,
@@ -11,44 +12,100 @@
   "seed": 730211,
   "masses": [
     {
-      "width": 11.8,
-      "depth": 14,
+      "width": {
+        "min": 10.266,
+        "max": 11.8
+      },
+      "depth": {
+        "min": 12.18,
+        "max": 14
+      },
       "x": 0,
       "z": -0.5,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": 3.6,
+          "height": {
+            "min": 3.52,
+            "max": 3.68
+          },
           "finish": "ceramic-tile",
-          "color": "#575751",
+          "color": {
+            "any": [
+              "#575751",
+              "#4f6366",
+              "#665b53"
+            ]
+          },
           "window": "fixed",
-          "window_width": 1.6,
-          "window_height": 1.5,
+          "window_width": {
+            "min": 1.44,
+            "max": 1.648
+          },
+          "window_height": {
+            "min": 1.35,
+            "max": 1.545
+          },
           "sill": 0.8,
           "balcony": "none"
         },
         {
-          "count": 5,
-          "height": 3.1,
+          "count": {
+            "min": 4,
+            "max": 5
+          },
+          "height": {
+            "min": 3.02,
+            "max": 3.18
+          },
           "finish": "exposed-concrete",
-          "color": "#929d98",
+          "color": {
+            "any": [
+              "#929d98",
+              "#7c8988",
+              "#a0a38f"
+            ]
+          },
           "window": "tall",
-          "window_width": 1.3,
-          "window_height": 2,
+          "window_width": {
+            "min": 1.17,
+            "max": 1.339
+          },
+          "window_height": {
+            "min": 1.8,
+            "max": 2.06
+          },
           "sill": 0.35,
-          "balcony": "perforated-panel",
+          "balcony": {
+            "chance": 0.7,
+            "value": "perforated-panel"
+          },
           "side_tall_windows": true,
-          "balcony_depth": 0.75,
+          "balcony_depth": {
+            "min": 0.6,
+            "max": 0.75
+          },
           "guard_material": "perforated"
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 3.8,
-      "crown": "louvres"
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 3.572,
+        "max": 4.256
+      },
+      "crown": {
+        "any": [
+          "louvres",
+          "parapet"
+        ]
+      }
     }
   ],
   "ground": "shop",
@@ -74,10 +131,18 @@
     ]
   },
   "attachments": {
-    "ac_units": 2,
-    "meters": 3,
-    "downpipes": 2,
-    "rooftop_cooling": false,
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "meters": {
+      "min": 2,
+      "max": 3
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
     "ducts": true,
     "planters": false,
     "bicycle": false,
@@ -85,5 +150,10 @@
     "rooftop_tank": false
   },
   "variants": 6,
-  "site": "default"
+  "site": {
+    "kind": "landscaped",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 5
 }

@@ -1,7 +1,8 @@
 {
+  "extends": "podium-office",
   "id": "off-high-blue-crown-10",
-  "revision": 2,
-  "name": "濃紺金属の縦窓塔と赤錆基壇の十三階ビル",
+  "revision": 3,
+  "name": "濃紺金属の縦窓塔と赤錆基壇のビル",
   "use": "office",
   "density": "high",
   "level": 3,
@@ -9,12 +10,16 @@
   "lot_depth": 28,
   "frontage": 28,
   "seed": 83041023,
-  "ground": "lobby",
-  "variants": 6,
   "masses": [
     {
-      "width": 23.4,
-      "depth": 22.8,
+      "width": {
+        "min": 22.932,
+        "max": 23.4
+      },
+      "depth": {
+        "min": 22.344,
+        "max": 22.8
+      },
       "x": 0,
       "z": 0.8,
       "base": 0,
@@ -22,16 +27,31 @@
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.1,
-      "span": 6.5,
+      "span": {
+        "min": 6.045,
+        "max": 6.825
+      },
       "storeys": [
         {
           "count": 2,
           "height": 3.9,
           "finish": "ceramic-tile",
-          "color": "#775543",
+          "color": {
+            "any": [
+              "#775543",
+              "#805941",
+              "#70584a"
+            ]
+          },
           "window": "fixed",
-          "window_width": 2.4,
-          "window_height": 2.1,
+          "window_width": {
+            "min": 2.16,
+            "max": 2.4
+          },
+          "window_height": {
+            "min": 1.974,
+            "max": 2.1
+          },
           "sill": 0.7,
           "balcony": "none",
           "pilasters": true
@@ -39,45 +59,102 @@
       ]
     },
     {
-      "width": 18,
-      "depth": 17.2,
+      "width": {
+        "min": 15.84,
+        "max": 18
+      },
+      "depth": {
+        "min": 15.48,
+        "max": 17.2
+      },
       "x": 0.9,
       "z": -1,
       "base": 7.8,
-      "roof": "flat-parapet",
+      "roof": {
+        "any": [
+          "flat",
+          "flat-parapet"
+        ]
+      },
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.1,
-      "span": 4.7,
+      "span": {
+        "min": 4.371,
+        "max": 4.935
+      },
       "storeys": [
         {
-          "count": 11,
-          "height": 3.3,
+          "count": {
+            "min": 10,
+            "max": 12
+          },
+          "height": {
+            "min": 3.24,
+            "max": 3.36
+          },
           "finish": "metal-siding",
-          "color": "#46596a",
+          "color": {
+            "any": [
+              "#46596a",
+              "#3e6474",
+              "#536478"
+            ]
+          },
           "window": "tall",
-          "window_width": 1.35,
-          "window_height": 2.3,
+          "window_width": {
+            "min": 1.215,
+            "max": 1.35
+          },
+          "window_height": {
+            "min": 2.162,
+            "max": 2.3
+          },
           "sill": 0.35,
           "balcony": "none",
           "emphasized_mullions": true,
-          "spandrel_color": "#637467"
+          "spandrel_color": {
+            "any": [
+              "#637467",
+              "#6c7865",
+              "#5c776e"
+            ]
+          }
         }
       ],
-      "crown": "louvres"
+      "crown": {
+        "any": [
+          "parapet",
+          "louvres",
+          "penthouse"
+        ]
+      }
     }
   ],
-  "storefront": {
-    "type": "glass-sash",
-    "bays": 1,
-    "signs": []
-  },
   "attachments": {
-    "ac_units": 1,
-    "meters": 4,
-    "downpipes": 2,
-    "rooftop_cooling": true,
-    "entrance_canopy": true
+    "ac_units": {
+      "min": 0,
+      "max": 1
+    },
+    "meters": {
+      "min": 3,
+      "max": 4
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
+    "garden_trees": {
+      "min": 0,
+      "max": 2
+    },
+    "bicycle": false
   },
-  "site": "landscaped"
+  "site": {
+    "kind": "landscaped",
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 6
 }

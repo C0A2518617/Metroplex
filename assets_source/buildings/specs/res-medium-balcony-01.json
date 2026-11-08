@@ -1,7 +1,8 @@
 {
   "id": "res-medium-balcony-01",
-  "revision": 2,
+  "revision": 3,
   "name": "赤茶タイルとガラスバルコニーの六階住宅",
+  "extends": "rc-apartment",
   "use": "residential",
   "density": "medium",
   "level": 1,
@@ -9,23 +10,51 @@
   "lot_depth": 18,
   "frontage": 18,
   "seed": 104,
+  "variants_count": 4,
+  "variants": 3,
   "masses": [
     {
-      "width": 13,
-      "depth": 11,
+      "width": {
+        "min": 11.44,
+        "max": 13
+      },
+      "depth": {
+        "min": 9.79,
+        "max": 11
+      },
       "storeys": [
         {
           "count": 6,
-          "height": 2.9,
+          "height": {
+            "min": 2.85,
+            "max": 2.98
+          },
           "finish": "ceramic-tile",
-          "color": "#93664f",
+          "color": {
+            "any": [
+              "#93664f",
+              "#845740",
+              "#a0735c"
+            ]
+          },
           "window": "tall",
-          "window_width": 1.6,
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
           "window_height": 2,
           "sill": 0.2,
           "balcony": "railing",
-          "balcony_depth": 1.1,
-          "guard_material": "glass",
+          "balcony_depth": {
+            "min": 0.95,
+            "max": 1.1
+          },
+          "guard_material": {
+            "any": [
+              "glass",
+              "lattice"
+            ]
+          },
           "side_tall_windows": true
         }
       ],
@@ -34,21 +63,54 @@
       "eave": 0.2,
       "z": -0.7,
       "crown": "penthouse",
-      "span": 3.8,
+      "span": {
+        "min": 3.55,
+        "max": 4.1
+      },
       "roof_pitch_deg": 0,
       "podium_storeys": 1,
       "podium_finish": "exposed-concrete",
-      "podium_color": "#807b70"
+      "podium_color": {
+        "any": [
+          "#807b70",
+          "#716c61",
+          "#8d887d"
+        ]
+      }
     }
   ],
-  "ground": "lobby",
-  "variants": 3,
   "attachments": {
-    "ac_units": 4,
-    "meters": 4,
+    "ac_units": {
+      "min": 3,
+      "max": 4
+    },
     "rooftop_tank": true,
-    "entrance_canopy": true,
-    "bicycle_shelter": true
+    "water_heaters": 0,
+    "downpipes": 0,
+    "laundry_poles": false,
+    "bicycle": false,
+    "external_stair": false
   },
-  "site": "landscaped"
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        [
+          "hedge",
+          3
+        ],
+        [
+          "block",
+          1
+        ],
+        [
+          "none",
+          1
+        ]
+      ]
+    },
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  }
 }

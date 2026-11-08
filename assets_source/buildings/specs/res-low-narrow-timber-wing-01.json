@@ -1,7 +1,8 @@
 {
   "id": "res-low-narrow-timber-wing-01",
-  "revision": 1,
+  "revision": 2,
   "name": "茶色板張りと低い玄関棟の二階家",
+  "extends": "wood-kawara",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -9,28 +10,48 @@
   "lot_depth": 12.8,
   "frontage": 8.3,
   "seed": 1108202711,
-  "ground": "residential",
-  "variants": 4,
+  "variants_count": 4,
   "masses": [
     {
-      "width": 5.2,
+      "width": {
+        "min": 4.784,
+        "max": 5.2
+      },
       "depth": 8.2,
       "x": -0.8,
       "z": -1.1,
       "base": 0,
       "roof": "gable",
       "roof_material": "kawara",
-      "roof_pitch_deg": 28,
+      "roof_pitch_deg": {
+        "min": 24,
+        "max": 30
+      },
       "eave": 0.28,
-      "span": 3,
+      "span": {
+        "min": 2.75,
+        "max": 3.3
+      },
       "storeys": [
         {
           "count": 2,
-          "height": 2.8,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
           "finish": "board",
-          "color": "#705340",
+          "color": {
+            "any": [
+              "#705340",
+              "#5b4939",
+              "#80634c"
+            ]
+          },
           "window": "sliding-grille",
-          "window_width": 1.4,
+          "window_width": {
+            "min": 1.274,
+            "max": 1.4
+          },
           "window_height": 1.3,
           "sill": 0.7,
           "balcony": "none"
@@ -38,24 +59,45 @@
       ]
     },
     {
-      "width": 3.4,
+      "width": {
+        "min": 3.128,
+        "max": 3.4
+      },
       "depth": 2.2,
       "x": 0.1,
       "z": 4.1,
       "base": 0,
       "roof": "shed",
       "roof_material": "folded-metal",
-      "roof_pitch_deg": 10,
+      "roof_pitch_deg": {
+        "min": 6,
+        "max": 12
+      },
       "eave": 0.18,
-      "span": 3,
+      "span": {
+        "min": 2.75,
+        "max": 3.3
+      },
       "storeys": [
         {
           "count": 1,
-          "height": 2.8,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
           "finish": "sprayed-plaster",
-          "color": "#a09b88",
+          "color": {
+            "any": [
+              "#a09b88",
+              "#918c79",
+              "#ada895"
+            ]
+          },
           "window": "small",
-          "window_width": 0.65,
+          "window_width": {
+            "min": 0.592,
+            "max": 0.65
+          },
           "window_height": 0.8,
           "sill": 1.1,
           "balcony": "none"
@@ -64,13 +106,24 @@
     }
   ],
   "attachments": {
-    "ac_units": 2,
-    "water_heaters": 1,
-    "meters": 1,
-    "downpipes": 2,
-    "garden_trees": 1,
-    "garden_shed": true,
-    "planters": true
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "garden_trees": 0,
+    "garden_shed": false,
+    "antenna": false
   },
-  "site": "landscaped"
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        "block",
+        "hedge"
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
 }

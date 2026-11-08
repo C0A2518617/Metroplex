@@ -1,7 +1,8 @@
 {
   "id": "res-low-bungalow-04",
-  "revision": 2,
+  "revision": 3,
   "name": "濃茶板張りと深い瓦軒の平屋",
+  "extends": "bungalow",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -9,21 +10,40 @@
   "lot_depth": 13,
   "frontage": 15,
   "seed": 8011304,
+  "variants_count": 5,
   "masses": [
     {
-      "width": 11.4,
-      "depth": 8.6,
+      "width": {
+        "min": 10.032,
+        "max": 11.4
+      },
+      "depth": {
+        "min": 7.654,
+        "max": 8.6
+      },
       "x": 0,
       "z": -0.6,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": 3,
+          "height": {
+            "min": 2.95,
+            "max": 3.08
+          },
           "finish": "board",
-          "color": "#594638",
+          "color": {
+            "any": [
+              "#594638",
+              "#6b513c",
+              "#4f5e53"
+            ]
+          },
           "window": "sliding-grille",
-          "window_width": 2.2,
+          "window_width": {
+            "min": 2.002,
+            "max": 2.2
+          },
           "window_height": 1.35,
           "sill": 0.6,
           "balcony": "none"
@@ -31,22 +51,33 @@
       ],
       "roof": "hip",
       "roof_material": "kawara",
-      "roof_pitch_deg": 18,
+      "roof_pitch_deg": {
+        "min": 14,
+        "max": 20
+      },
       "eave": 0.8,
-      "span": 3.6
+      "span": {
+        "min": 3.35,
+        "max": 3.9
+      }
     }
   ],
-  "ground": "residential",
-  "variants": 3,
   "attachments": {
-    "ac_units": 1,
-    "water_heaters": 1,
-    "meters": 1,
-    "downpipes": 2,
-    "antenna": true,
-    "planters": true,
-    "garden_trees": 2,
-    "garden_shed": true
+    "garden_trees": {
+      "min": 1,
+      "max": 2
+    }
   },
-  "site": "landscaped"
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        "block",
+        "hedge"
+      ]
+    },
+    "gate": "right",
+    "carport": true,
+    "street_wall": false
+  }
 }

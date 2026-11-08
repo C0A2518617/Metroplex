@@ -1,6 +1,7 @@
 {
   "id": "com-medium-stucco-tenants-10",
-  "revision": 2,
+  "extends": "pencil-building",
+  "revision": 3,
   "name": "麦色塗壁と手すり壁の裏廊下付き雑居",
   "use": "commercial",
   "density": "medium",
@@ -11,34 +12,85 @@
   "seed": 730210,
   "masses": [
     {
-      "width": 8.4,
-      "depth": 9.2,
+      "width": {
+        "min": 7.308,
+        "max": 8.4
+      },
+      "depth": {
+        "min": 8.004,
+        "max": 9.2
+      },
       "x": 0,
       "z": -0.5,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": 3.6,
+          "height": {
+            "min": 3.52,
+            "max": 3.68
+          },
           "finish": "board",
-          "color": "#6f5040",
+          "color": {
+            "any": [
+              "#6f5040",
+              "#594c3e",
+              "#675041"
+            ]
+          },
           "window": "fixed",
-          "window_width": 1.5,
-          "window_height": 1.5,
+          "window_width": {
+            "min": 1.35,
+            "max": 1.545
+          },
+          "window_height": {
+            "min": 1.35,
+            "max": 1.545
+          },
           "sill": 0.8,
           "balcony": "none"
         },
         {
           "count": 2,
-          "height": 3.1,
-          "finish": "mortar",
-          "color": "#c9b78d",
-          "window": "sliding",
-          "window_width": 1.65,
-          "window_height": 1.4,
+          "height": {
+            "min": 3.02,
+            "max": 3.18
+          },
+          "finish": {
+            "any": [
+              "mortar",
+              "sprayed-plaster"
+            ]
+          },
+          "color": {
+            "any": [
+              "#c9b78d",
+              "#a98c67",
+              "#969979"
+            ]
+          },
+          "window": {
+            "any": [
+              "sliding",
+              "sliding-grille"
+            ]
+          },
+          "window_width": {
+            "min": 1.485,
+            "max": 1.7
+          },
+          "window_height": {
+            "min": 1.26,
+            "max": 1.442
+          },
           "sill": 0.8,
           "balcony": "continuous",
-          "spandrel_color": "#9c8665",
+          "spandrel_color": {
+            "any": [
+              "#9c8665",
+              "#a98c67"
+            ]
+          },
           "balcony_depth": 0.8,
           "gallery_solid": true,
           "guard_material": "solid"
@@ -46,9 +98,18 @@
       ],
       "roof": "shed",
       "roof_material": "folded-metal",
-      "roof_pitch_deg": 9,
-      "eave": 0.3,
-      "span": 3
+      "roof_pitch_deg": {
+        "min": 6,
+        "max": 12
+      },
+      "eave": {
+        "min": 0.225,
+        "max": 0.3
+      },
+      "span": {
+        "min": 2.82,
+        "max": 3.36
+      }
     }
   ],
   "ground": "shop",
@@ -74,10 +135,18 @@
     ]
   },
   "attachments": {
-    "ac_units": 2,
-    "meters": 3,
-    "downpipes": 2,
-    "rooftop_cooling": false,
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "meters": {
+      "min": 2,
+      "max": 3
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
     "ducts": true,
     "planters": false,
     "bicycle": false,
@@ -85,5 +154,10 @@
     "rooftop_tank": false
   },
   "variants": 5,
-  "site": "default"
+  "site": {
+    "kind": "landscaped",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 5
 }

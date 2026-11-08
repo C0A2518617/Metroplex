@@ -1,7 +1,8 @@
 {
+  "extends": "sawtooth-workshop",
   "id": "ind-low-sawtooth-01",
-  "revision": 2,
-  "name": "Kogane Workshop",
+  "revision": 3,
+  "name": "こがね煉瓦工房",
   "use": "industrial",
   "density": "low",
   "level": 1,
@@ -9,21 +10,57 @@
   "lot_depth": 18,
   "frontage": 18,
   "seed": 107,
+  "variants_count": 5,
+  "site": {
+    "kind": "landscaped",
+    "gate": {
+      "any": [
+        "centre",
+        "right"
+      ]
+    },
+    "carport": false,
+    "street_wall": false
+  },
   "masses": [
     {
-      "width": 13,
-      "depth": 10.5,
-      "x": 0,
-      "z": -2,
+      "width": {
+        "min": 11.18,
+        "max": 13
+      },
+      "depth": {
+        "min": 9.45,
+        "max": 10.5
+      },
+      "x": {
+        "min": -0.25,
+        "max": 0.25
+      },
+      "z": {
+        "min": -2.25,
+        "max": -1.85
+      },
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": 4.2,
+          "height": {
+            "min": 4.08,
+            "max": 4.36
+          },
           "finish": "brick",
-          "color": "#9b613d",
+          "color": {
+            "any": [
+              "#9b613d",
+              "#7f5032",
+              "#a26d4d"
+            ]
+          },
           "window": "fixed",
-          "window_width": 1.4,
+          "window_width": {
+            "min": 1.232,
+            "max": 1.456
+          },
           "window_height": 1.25,
           "sill": 2.3,
           "balcony": "none",
@@ -31,31 +68,31 @@
         }
       ],
       "roof": "sawtooth",
-      "roof_material": "corrugated",
-      "roof_pitch_deg": 25,
+      "roof_material": {
+        "any": [
+          "corrugated",
+          "folded-metal"
+        ]
+      },
+      "roof_pitch_deg": {
+        "min": 22,
+        "max": 28
+      },
       "eave": 0.25,
-      "span": 4.3
+      "span": {
+        "min": 3.87,
+        "max": 4.816
+      }
     }
   ],
-  "ground": "loading",
-  "variants": 3,
   "attachments": {
-    "loading_shutters": 2,
-    "meters": 2,
-    "downpipes": 2,
-    "bicycle": true,
-    "garden_trees": 1
-  },
-  "storefront": {
-    "type": "shutter",
-    "bays": 2,
-    "signs": [
-      {
-        "kind": "wall-lettering",
-        "text": "Kogane",
-        "style": "ink-white"
-      }
-    ]
-  },
-  "site": "landscaped"
+    "meters": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    }
+  }
 }

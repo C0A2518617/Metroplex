@@ -1,7 +1,8 @@
 {
+  "extends": "small-office",
   "id": "off-medium-narrow-teal-clinic-01",
-  "revision": 1,
-  "name": "青緑の片流れ二階医院",
+  "revision": 2,
+  "name": "青緑の片流れ医院",
   "use": "office",
   "density": "medium",
   "level": 2,
@@ -10,28 +11,65 @@
   "frontage": 5,
   "seed": 9611083114,
   "ground": "lobby",
-  "variants": 4,
   "masses": [
     {
-      "width": 4.1,
-      "depth": 5.9,
+      "width": {
+        "min": 3.608,
+        "max": 4.1
+      },
+      "depth": {
+        "min": 5.31,
+        "max": 5.9
+      },
       "x": 0,
       "z": -0.25,
       "base": 0,
-      "roof": "shed",
+      "roof": {
+        "any": [
+          [
+            "shed",
+            3
+          ],
+          [
+            "gable",
+            1
+          ]
+        ]
+      },
       "roof_material": "folded-metal",
-      "roof_pitch_deg": 12,
+      "roof_pitch_deg": {
+        "min": 8,
+        "max": 15
+      },
       "eave": 0.18,
-      "span": 2.5,
+      "span": {
+        "min": 2.325,
+        "max": 2.625
+      },
       "storeys": [
         {
           "count": 2,
-          "height": 3.2,
+          "height": {
+            "min": 3.14,
+            "max": 3.26
+          },
           "finish": "metal-siding",
-          "color": "#487e80",
+          "color": {
+            "any": [
+              "#487e80",
+              "#426b7a",
+              "#568576"
+            ]
+          },
           "window": "fixed",
-          "window_width": 1.4,
-          "window_height": 1.4,
+          "window_width": {
+            "min": 1.26,
+            "max": 1.4
+          },
+          "window_height": {
+            "min": 1.316,
+            "max": 1.4
+          },
           "sill": 0.95,
           "balcony": "none"
         }
@@ -39,15 +77,30 @@
     }
   ],
   "attachments": {
-    "ac_units": 2,
-    "meters": 1,
-    "downpipes": 1,
-    "entrance_canopy": true
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "meters": {
+      "min": 0,
+      "max": 1
+    },
+    "downpipes": {
+      "min": 0,
+      "max": 1
+    },
+    "entrance_canopy": true,
+    "garden_trees": 0,
+    "planters": true,
+    "bicycle": false
   },
-  "site": "default",
+  "site": {
+    "kind": "landscaped",
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  },
   "storefront": {
-    "type": "small-office",
-    "bays": 1,
     "signs": [
       {
         "kind": "lit-box",
@@ -55,5 +108,6 @@
         "style": "backlit"
       }
     ]
-  }
+  },
+  "variants_count": 5
 }

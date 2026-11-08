@@ -1,7 +1,8 @@
 {
   "id": "res-high-wide-panel-04",
-  "revision": 2,
+  "revision": 3,
   "name": "紺鼠壁と太い方立の横長十二階住宅",
+  "extends": "slab-apartment",
   "use": "residential",
   "density": "high",
   "level": 3,
@@ -9,36 +10,73 @@
   "lot_depth": 18,
   "frontage": 28,
   "seed": 8013122,
+  "variants_count": 5,
   "masses": [
     {
-      "width": 24,
-      "depth": 10.4,
+      "width": {
+        "min": 21.12,
+        "max": 24
+      },
+      "depth": {
+        "min": 9.256,
+        "max": 10.4
+      },
       "x": 0,
       "z": -0.6,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": 3.3,
+          "height": {
+            "min": 3.25,
+            "max": 3.38
+          },
           "finish": "ceramic-tile",
-          "color": "#67645e",
+          "color": {
+            "any": [
+              "#67645e",
+              "#58554f",
+              "#74716b"
+            ]
+          },
           "window": "sliding",
-          "window_width": 1.6,
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
           "window_height": 1.1,
           "sill": 0.9,
           "balcony": "none"
         },
         {
-          "count": 11,
-          "height": 2.9,
+          "count": {
+            "min": 10,
+            "max": 12
+          },
+          "height": {
+            "min": 2.85,
+            "max": 2.98
+          },
           "finish": "precast",
-          "color": "#667e91",
+          "color": {
+            "any": [
+              "#667e91",
+              "#576f82",
+              "#738b9e"
+            ]
+          },
           "window": "tall",
-          "window_width": 1.6,
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
           "window_height": 2,
           "sill": 0.2,
           "balcony": "perforated-panel",
-          "balcony_depth": 1.2,
+          "balcony_depth": {
+            "min": 1.05,
+            "max": 1.2
+          },
           "guard_material": "perforated",
           "emphasized_mullions": true,
           "spandrel_color": "#465d6d"
@@ -48,25 +86,52 @@
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.2,
-      "span": 5,
+      "span": {
+        "min": 4.75,
+        "max": 5.3
+      },
       "crown": "parapet",
       "podium_storeys": 1,
       "podium_finish": "ceramic-tile",
-      "podium_color": "#67645e"
+      "podium_color": {
+        "any": [
+          "#67645e",
+          "#58554f",
+          "#74716b"
+        ]
+      }
     }
   ],
-  "ground": "lobby",
-  "variants": 5,
   "attachments": {
-    "ac_units": 6,
+    "ac_units": {
+      "min": 5,
+      "max": 6
+    },
     "water_heaters": 1,
     "meters": 6,
-    "downpipes": 2,
-    "laundry_poles": true,
-    "rooftop_tank": false,
-    "bicycle": true,
-    "entrance_canopy": true,
-    "bicycle_shelter": true
+    "external_stair": false,
+    "rooftop_cooling": false
   },
-  "site": "default"
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        [
+          "hedge",
+          3
+        ],
+        [
+          "block",
+          1
+        ],
+        [
+          "none",
+          1
+        ]
+      ]
+    },
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  }
 }

@@ -1,6 +1,7 @@
 {
   "id": "com-medium-narrow-terracotta-cafe-01",
-  "revision": 1,
+  "extends": "pencil-building",
+  "revision": 2,
   "name": "赤土色の片流れ三階喫茶店",
   "use": "commercial",
   "density": "medium",
@@ -13,36 +14,91 @@
   "variants": 4,
   "masses": [
     {
-      "width": 5,
-      "depth": 7,
+      "width": {
+        "min": 4.35,
+        "max": 5
+      },
+      "depth": {
+        "min": 6.09,
+        "max": 7
+      },
       "x": 0,
       "z": -0.35,
       "base": 0,
       "roof": "shed",
       "roof_material": "folded-metal",
-      "roof_pitch_deg": 14,
-      "eave": 0.25,
-      "span": 2.8,
+      "roof_pitch_deg": {
+        "min": 11,
+        "max": 17
+      },
+      "eave": {
+        "min": 0.188,
+        "max": 0.25
+      },
+      "span": {
+        "min": 2.632,
+        "max": 3.136
+      },
       "storeys": [
         {
           "count": 1,
-          "height": 3.25,
+          "height": {
+            "min": 3.17,
+            "max": 3.33
+          },
           "finish": "brick",
-          "color": "#8d5140",
+          "color": {
+            "any": [
+              "#8d5140",
+              "#785344",
+              "#86634f"
+            ]
+          },
           "window": "fixed",
-          "window_width": 1.25,
-          "window_height": 1.2,
+          "window_width": {
+            "min": 1.125,
+            "max": 1.288
+          },
+          "window_height": {
+            "min": 1.08,
+            "max": 1.236
+          },
           "sill": 0.9,
           "balcony": "none"
         },
         {
           "count": 2,
-          "height": 2.85,
-          "finish": "sprayed-plaster",
-          "color": "#b67a60",
-          "window": "fixed",
-          "window_width": 1.6,
-          "window_height": 1.4,
+          "height": {
+            "min": 2.77,
+            "max": 2.93
+          },
+          "finish": {
+            "any": [
+              "mortar",
+              "sprayed-plaster"
+            ]
+          },
+          "color": {
+            "any": [
+              "#b67a60",
+              "#9e6d58",
+              "#bd8d70"
+            ]
+          },
+          "window": {
+            "any": [
+              "fixed",
+              "tall"
+            ]
+          },
+          "window_width": {
+            "min": 1.44,
+            "max": 1.648
+          },
+          "window_height": {
+            "min": 1.26,
+            "max": 1.442
+          },
           "sill": 0.75,
           "balcony": "none"
         }
@@ -51,11 +107,20 @@
   ],
   "attachments": {
     "ac_units": 1,
-    "meters": 2,
-    "downpipes": 2,
+    "meters": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
     "planters": true
   },
-  "site": "default",
+  "site": {
+    "carport": false,
+    "street_wall": true
+  },
   "storefront": {
     "type": "cafe",
     "bays": 1,
@@ -66,5 +131,6 @@
         "style": "tent"
       }
     ]
-  }
+  },
+  "variants_count": 5
 }

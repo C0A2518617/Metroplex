@@ -1,7 +1,8 @@
 {
+  "extends": "small-office",
   "id": "off-medium-narrow-concrete-ribbon-01",
-  "revision": 1,
-  "name": "打放しと青帯の四階事務所",
+  "revision": 2,
+  "name": "打放しと青帯の事務所",
   "use": "office",
   "density": "medium",
   "level": 2,
@@ -10,51 +11,131 @@
   "frontage": 6.4,
   "seed": 9611083116,
   "ground": "lobby",
-  "variants": 4,
   "masses": [
     {
-      "width": 6.1,
-      "depth": 8,
+      "width": {
+        "min": 5.368,
+        "max": 6.1
+      },
+      "depth": {
+        "min": 7.2,
+        "max": 8
+      },
       "x": 0,
       "z": -0.4,
       "base": 0,
-      "roof": "flat-parapet",
+      "roof": {
+        "any": [
+          "flat",
+          "flat-parapet"
+        ]
+      },
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.1,
-      "span": 3,
+      "span": {
+        "min": 2.79,
+        "max": 3.15
+      },
       "storeys": [
         {
           "count": 1,
-          "height": 3.2,
+          "height": {
+            "min": 3.14,
+            "max": 3.26
+          },
           "finish": "exposed-concrete",
-          "color": "#858a88",
+          "color": {
+            "any": [
+              "#858a88",
+              "#8e8e86",
+              "#7e8d8f"
+            ]
+          },
           "window": "fixed",
-          "window_width": 1.25,
-          "window_height": 1.2,
+          "window_width": {
+            "min": 1.125,
+            "max": 1.25
+          },
+          "window_height": {
+            "min": 1.128,
+            "max": 1.2
+          },
           "sill": 0.9,
           "balcony": "none"
         },
         {
-          "count": 3,
-          "height": 2.95,
+          "count": {
+            "min": 2,
+            "max": 4
+          },
+          "height": {
+            "min": 2.89,
+            "max": 3.01
+          },
           "finish": "exposed-concrete",
-          "color": "#939996",
+          "color": {
+            "any": [
+              "#939996",
+              "#9c9d94",
+              "#8c9c9d"
+            ]
+          },
           "window": "ribbon",
-          "window_width": 1.7,
-          "window_height": 1.3,
+          "window_width": {
+            "min": 1.53,
+            "max": 1.7
+          },
+          "window_height": {
+            "min": 1.222,
+            "max": 1.3
+          },
           "sill": 0.95,
           "balcony": "none",
           "emphasized_mullions": true,
-          "spandrel_color": "#3f6377"
+          "spandrel_color": {
+            "any": [
+              "#3f6377",
+              "#486775",
+              "#38667e"
+            ]
+          }
         }
-      ]
+      ],
+      "crown": {
+        "any": [
+          "parapet",
+          "louvres"
+        ]
+      }
     }
   ],
   "attachments": {
-    "ac_units": 3,
-    "meters": 4,
-    "downpipes": 2
+    "ac_units": {
+      "min": 2,
+      "max": 3
+    },
+    "meters": {
+      "min": 3,
+      "max": 4
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
+    "garden_trees": 0,
+    "planters": true,
+    "bicycle": false
   },
-  "site": "default"
+  "site": {
+    "gate": "centre",
+    "carport": false,
+    "street_wall": {
+      "chance": 0.6
+    }
+  },
+  "variants_count": 5,
+  "storefront": {
+    "signs": []
+  }
 }

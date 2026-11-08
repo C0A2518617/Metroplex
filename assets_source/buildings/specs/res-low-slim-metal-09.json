@@ -1,7 +1,8 @@
 {
   "id": "res-low-slim-metal-09",
-  "revision": 2,
+  "revision": 3,
   "name": "紺鼠金属外壁と縦長FIX窓の三階家",
+  "extends": "narrow-three",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -9,21 +10,41 @@
   "lot_depth": 9.4,
   "frontage": 5.4,
   "seed": 8011809,
+  "variants_count": 4,
+  "variants": 4,
   "masses": [
     {
-      "width": 3.8,
-      "depth": 6.8,
+      "width": {
+        "min": 3.344,
+        "max": 3.8
+      },
+      "depth": {
+        "min": 6.052,
+        "max": 6.8
+      },
       "x": 0,
       "z": -0.3,
       "base": 0,
       "storeys": [
         {
           "count": 3,
-          "height": 2.8,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
           "finish": "metal-siding",
-          "color": "#3f5362",
+          "color": {
+            "any": [
+              "#3f5362",
+              "#405d5c",
+              "#555960"
+            ]
+          },
           "window": "fixed",
-          "window_width": 0.8,
+          "window_width": {
+            "min": 0.728,
+            "max": 0.8
+          },
           "window_height": 1.65,
           "sill": 0.55,
           "balcony": "none",
@@ -32,23 +53,54 @@
       ],
       "roof": "shed",
       "roof_material": "folded-metal",
-      "roof_pitch_deg": 18,
+      "roof_pitch_deg": {
+        "min": 14,
+        "max": 20
+      },
       "eave": 0.18,
-      "span": 2.7,
+      "span": {
+        "min": 2.45,
+        "max": 3.0
+      },
       "podium_storeys": 1,
       "podium_finish": "exposed-concrete",
-      "podium_color": "#858982"
+      "podium_color": {
+        "any": [
+          "#858982",
+          "#767a73",
+          "#92968f"
+        ]
+      }
     }
   ],
-  "ground": "residential",
-  "variants": 4,
   "attachments": {
-    "ac_units": 2,
-    "water_heaters": 1,
-    "meters": 1,
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
     "downpipes": 2,
     "satellite_dish": true,
-    "entrance_canopy": true
+    "entrance_canopy": true,
+    "garden_shed": false,
+    "garden_trees": 0,
+    "planters": true
   },
-  "site": "default"
+  "site": {
+    "kind": "default",
+    "boundary": {
+      "any": [
+        [
+          "block",
+          3
+        ],
+        [
+          "none",
+          1
+        ]
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
 }
