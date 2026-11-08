@@ -2629,6 +2629,10 @@ const modalLayer = document.getElementById('modalLayer');
 const statsChart = document.getElementById('statsChart');
 const statsChartLabel = document.getElementById('statsChartLabel');
 const chartTip = document.getElementById('chartTip');
+// The tooltip lives on <body> with position:fixed (like budgetTip): inside the
+// zoomed #frame its viewport-pixel position drifted, and near the chart's left
+// edge it was clipped under the window's left navigation.
+if (chartTip) document.body.appendChild(chartTip);
 const chartLegend = document.getElementById('chartLegend');
 const statsPeriod = document.getElementById('statsPeriod');
 const statsTransform = document.getElementById('statsTransform');
@@ -3428,7 +3432,7 @@ function drawChart(key) {
       ${series.map((s, i) => `<circle id="chartDot${i}" r="4" fill="${s.color}" stroke="#0b1118" stroke-width="1.5"></circle>`).join('')}
     </g>
   </svg>`);
-  if (tipEl && tipEl.parentNode !== statsChart) statsChart.appendChild(tipEl);
+  if (tipEl && tipEl.parentNode !== document.body) document.body.appendChild(tipEl);
   chartLegend.innerHTML = series.map(s => `<span><i style="background:${s.color}"></i>${uiText(s.name)}</span>`).join('');
   statsScaleLabel.textContent = `${uiText('表示範囲')} ${axisLabel(min, unit)}–${axisLabel(max, unit)} · ${uiText(unit)}`;
   chartCompare.classList.toggle('active', chartComparisonMonth != null);
@@ -3520,14 +3524,17 @@ function updateChartHover(e, preserveMonth = false) {
   const annotationRows = annotations.filter(annotation => annotation.month === date)
     .map(annotation => `<div class="tip-row" style="color:#ffb347">${formatPolicyAnnotation(annotation)}</div>`).join('');
   chartTip.innerHTML = `<div class="tip-date">${comparisonHeader}</div>${tooltipRows}${annotationRows}`;
+  // Viewport coordinates: flip away from the right/bottom edge of the chart,
+  // then clamp inside the window so no part is cut off.
   const box = statsChart.getBoundingClientRect();
-  let left = e.clientX - box.left + 12;
-  let top = e.clientY - box.top + 12;
   chartTip.classList.add('show');
-  const tw = chartTip.offsetWidth;
-  const th = chartTip.offsetHeight;
-  if (left + tw > box.width - 8) left = e.clientX - box.left - tw - 8;
-  if (top + th > box.height - 8) top = e.clientY - box.top - th - 8;
+  const {width:tw, height:th} = chartTip.getBoundingClientRect();
+  let left = e.clientX + 12;
+  let top = e.clientY + 12;
+  if (left + tw > Math.min(box.right, innerWidth) - 6) left = e.clientX - tw - 8;
+  if (top + th > Math.min(box.bottom, innerHeight) - 6) top = e.clientY - th - 8;
+  left = Math.max(6, Math.min(left, innerWidth - tw - 6));
+  top = Math.max(6, Math.min(top, innerHeight - th - 6));
   chartTip.style.left = left + 'px';
   chartTip.style.top = top + 'px';
   chartTip.style.transform = 'none';
@@ -4125,6 +4132,7 @@ budgetAside.addEventListener('mousemove', e => {
   const {width:tw, height:th} = budgetTip.getBoundingClientRect();
   if (left + tw > innerWidth - 6) left = Math.max(6, e.clientX - tw - 8);
   if (top + th > innerHeight - 6) top = Math.max(6, e.clientY - th - 8);
+  left = Math.min(left, Math.max(6, innerWidth - tw - 6));
   budgetTip.style.left = left + 'px';
   budgetTip.style.top = top + 'px';
 });

@@ -934,7 +934,7 @@ body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame 
   color:var(--text);
   backdrop-filter:none;
 }
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) > .budget-tip {
+body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) > :is(.budget-tip,.chart-tip) {
   background:rgba(24,24,24,var(--material-popover-alpha));
   color:var(--text);
   backdrop-filter:none;
@@ -953,7 +953,7 @@ body:is([data-material-theme="glass"],[data-material-theme="glass-low"]):is(
     .mp-assist-more,.tip,.tooltip,.mp-placement-hint,.tutorial-locator,.budget-tip,.chart-tip) {
     background:Canvas; color:CanvasText;
   }
-  body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) > .budget-tip { background:Canvas; color:CanvasText; }
+  body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) > :is(.budget-tip,.chart-tip) { background:Canvas; color:CanvasText; }
 }
 
 /* Road advanced/profile/snap/Grid rows are siblings. Their legacy absolute

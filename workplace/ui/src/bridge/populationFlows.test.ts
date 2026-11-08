@@ -22,7 +22,7 @@ class NodeStub {
   insertAdjacentHTML(_where:string,v:string){this.innerHTML=v;}
   appendChild(n:NodeStub){n.parentNode=this;}
   remove(){}
-  getBoundingClientRect(){return {left:0,top:0,width:640,height:280};}
+  getBoundingClientRect(){return {left:0,top:0,right:640,bottom:280,width:640,height:280};}
   createSVGPoint(){return {x:0,y:0,matrixTransform(){return {x:this.x,y:this.y};}};}
   getScreenCTM(){return {inverse:()=>({})};}
 }
@@ -33,14 +33,14 @@ function fixture(){
   const group=node('populationFlowsSubs');group.dataset.chartOwner='populationFlows';
   const toggles=keys.map(key=>{const n=node(key);n.dataset.series=key;n.classList.add('active');n.closest=()=>group;return n;});
   group.querySelector=()=>toggles.find(n=>n.classList.contains('active'))||null;
-  const document={getElementById:node,addEventListener(){},querySelector:()=>tab,querySelectorAll:(s:string)=>{
+  const document={body:node('body'),getElementById:node,addEventListener(){},querySelector:()=>tab,querySelectorAll:(s:string)=>{
     if(s==='#populationFlowsSubs .side-subtab.active')return toggles.filter(n=>n.classList.contains('active'));
     if(s.endsWith('.side-sub[data-chart-owner] .side-subtab'))return toggles;
     if(s.endsWith('.side-sub[data-chart-owner]'))return [group];
     if(s==='[data-nav="stats"] .side-tab')return [tab];return [];
   }};
   node('statsPeriod').value='12';node('statsTransform').value='level';node('statsChart').querySelector=()=>node('svg');
-  const window:any={};const context:any={document,window,uiText:(s:string)=>s,uiLocale:()=> 'en-US'};
+  const window:any={};const context:any={document,window,innerWidth:1920,innerHeight:1080,uiText:(s:string)=>s,uiLocale:()=> 'en-US'};
   const chart=source.slice(source.indexOf("const modalLayer = document.getElementById('modalLayer');"),source.indexOf('const financeSliderEdits'));
   const period=source.slice(source.indexOf('statsPeriod.onchange ='),source.indexOf('const dataAddLayer ='));
   runInNewContext(chart+period+';globalThis.api={drawChart,populationFlowHistory,chartFiniteRuns,get view(){return chartView;}};',context);
@@ -86,6 +86,10 @@ describe('native monthly population flow chart',()=>{
     ui.node('statsChart').listeners.click({clientX:54,clientY:100});expect(ui.api.view.comparisonIndex).toBe(0);
     ui.node('statsChart').listeners.mousemove({clientX:626,clientY:100});
     expect(ui.node('chartTip').innerHTML).toContain('1950/03');expect(ui.node('chartTip').innerHTML).toContain('Baseline -1');
+    // The tip is a fixed <body> child (not clipped by the window's left
+    // navigation); flipped left of the pointer, it is clamped into the viewport.
+    expect(ui.node('chartTip').parentNode).toBe(ui.node('body'));
+    expect(ui.node('chartTip').style.left).toBe('6px');
     ui.node('chartCompare').onclick!();expect(ui.api.view.comparisonIndex).toBe(-1);
     // Redrawing preserves the hovered month and immediately refreshes its
     // values. Clearing the comparison removes deltas without hiding that tip.
