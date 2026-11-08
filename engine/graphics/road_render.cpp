@@ -1219,10 +1219,9 @@ void append_road_junction_wires(RoadRenderMesh& mesh,
 }
 
 namespace {
-// Each calling thread owns a reusable road-only pool. LOD prewarm callers have
-// their own pool, so this barrier never waits for unrelated application jobs.
-void run_road_geometry_jobs(std::vector<std::function<void()>> tasks, std::size_t workers) {
-    thread_local std::unique_ptr<jobs::JobSystem> pool;
+// Each cache owns its road-only pool, independent of unrelated application jobs.
+void run_road_geometry_jobs(std::unique_ptr<jobs::JobSystem>& pool,
+    std::vector<std::function<void()>> tasks, std::size_t workers) {
     if (!pool || pool->worker_count() != workers) pool = std::make_unique<jobs::JobSystem>(workers);
     try {
         pool->submit_many(std::move(tasks));
@@ -3793,7 +3792,7 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transp
                 for (const auto i : page_work[page]) build_segment(i);
             });
         }
-        run_road_geometry_jobs(std::move(jobs), workers);
+        run_road_geometry_jobs(geometry_jobs_, std::move(jobs), workers);
     }
     const auto commit_start = std::chrono::steady_clock::now();
     // All cache mutations and page insertion remain in the original order.
@@ -3856,7 +3855,7 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transp
                 rebuild_page(*entry, revision);
             });
         }
-        run_road_geometry_jobs(std::move(jobs), workers);
+        run_road_geometry_jobs(geometry_jobs_, std::move(jobs), workers);
     } else {
         for (const auto [entry, revision] : rebuild_pages) rebuild_page(*entry, revision);
     }

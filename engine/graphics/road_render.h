@@ -4,6 +4,7 @@
 #include "engine/graphics/city_detail_tuning.h"
 
 #include "engine/graphics/corridor_render.h"
+#include "engine/jobs/job_system.h"
 #include "engine/transport/road_geometry.h"
 #include "engine/transport/road_network.h"
 #include "engine/transport/road_pedestrian_access.h"
@@ -14,6 +15,7 @@ namespace metroplex::transport { struct RoadEditResult; }
 #include <chrono>
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <unordered_map>
@@ -747,6 +749,8 @@ private:
     CorridorRenderLod detail_level_ = CorridorRenderLod::Near;
     std::uint64_t detail_tuning_revision_ = 0;
     RoadNodeRenderCache node_cache_;
+    // Destroy and join outside thread-local destruction and the loader lock.
+    std::unique_ptr<jobs::JobSystem> geometry_jobs_;
 };
 
 enum class CameraProjection : std::uint8_t { Perspective, Orthographic };
