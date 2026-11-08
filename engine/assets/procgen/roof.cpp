@@ -1,6 +1,342 @@
-// Procedural building generator - owner C. See procgen_contract.h.
-#include "engine/assets/procgen/procgen_contract.h"
+#include "engine/assets/procgen/c_detail.h"
 
 namespace metroplex::assets::procgen {
-void append_roof(DocumentBuilder&, const BuildingSpec&, const MassSpec&, const BuildingFrame&) {}
+namespace {
+using namespace c_detail;
+
+struct Roof {
+    DocumentBuilder& b;
+    const BuildingSpec& spec;
+    const MassSpec& m;
+    const BuildingFrame& frame;
+    float y, w, d, pitch;
+    std::uint16_t skin, trim, soffit, dark, tarp, flashing;
+    std::uint64_t salt;
+    bool damaged = false;
+
+    Roof(DocumentBuilder& builder, const BuildingSpec& s, const MassSpec& mass, const BuildingFrame& f)
+        : b(builder), spec(s), m(mass), frame(f), y(eave(mass,f)),
+          w(mass.width+2*std::max(0.F,mass.eave)), d(mass.depth+2*std::max(0.F,mass.eave)),
+          pitch(std::clamp(mass.roof_pitch_deg, 1.F, 65.F)), salt(0xC1000000ULL) {
+        for (std::size_t i=0; i<s.masses.size(); ++i)
+            if (&s.masses[i] == &mass) salt += static_cast<std::uint64_t>(i)*4099U;
+        switch (m.roof_material) {
+        case RoofMaterial::Kawara:
+            skin=b.material(Semantic::RoofTile,"smoked kawara","roof_kawara_weathered_japan_02",{.46F,.48F,.47F,1},.83F,.04F,0,1.8F); break;
+        case RoofMaterial::Slate:
+            skin=b.material(Semantic::RoofSlate,"charcoal slate","",{.24F,.28F,.28F,1},.90F); break;
+        case RoofMaterial::FoldedMetal:
+            skin=b.material(Semantic::RoofMetal,"painted standing seam","roof_metal_folded_smallshop_02",{.41F,.47F,.45F,1},.72F,.09F,0,2.5F); break;
+        case RoofMaterial::Corrugated:
+            skin=b.material(Semantic::RoofMetal,"corrugated factory roof","roof_metal_faded_corrugated_01",{.56F,.59F,.56F,1},.78F,.08F,0,2.5F); break;
+        case RoofMaterial::Membrane:
+            skin=b.material(Semantic::RoofFlat,"waterproof membrane","roof_waterproof_japan_02",{.49F,.52F,.50F,1},.95F,.02F,0,3.F); break;
+        }
+        trim=b.material(Semantic::Trim,"roof fascia and coping","",{.42F,.43F,.39F,1});
+        soffit=b.material(Semantic::Trim,"eave soffit","",{.69F,.69F,.63F,1});
+        dark=b.material(Semantic::RoofFlat,"missing tile shadow","",{.09F,.11F,.10F,1});
+        tarp=b.material(Semantic::Fabric,"blue repair tarpaulin","",{.11F,.30F,.51F,1});
+        flashing=b.material(Semantic::RoofMetal,"painted ridge flashing","",{.33F,.37F,.36F,1},.75F,.08F);
+    }
+    P point(float x, float h, float z) const { return {m.x+x,h,m.z+z}; }
+    AssetObject& box(std::string_view name, P p, P size, std::uint16_t mat,
+        P rotation={}, std::string_view tags=kLodBody) {
+        return b.oriented_box(std::string(tags)+" C roof "+std::string(name),point(p[0],p[1],p[2]),size,rotation,mat);
+    }
+    void rod(std::string_view name, P a, P z, float thick, std::uint16_t mat,
+        std::string_view tags=kLodMid) {
+        const P delta{z[0]-a[0],z[1]-a[1],z[2]-a[2]};
+        box(name,scale(plus(a,z),.5F),{thick,length(delta),thick},mat,rod_rotation(delta),tags);
+    }
+    void panel(std::string_view name, P p, P size, P rotation, bool may_damage=false) {
+        // Only a minority of ruined roofs lose a structural section. The
+        // replacement occupies the original section: no intact plane below it.
+        if (!may_damage || damaged || !band(frame,3) || b.random(salt+19)%5 != 0) {
+            box(name,p,size,skin,rotation); return;
+        }
+        damaged=true;
+        const float segment=size[2]/3.F;
+        for (int i=-1; i<=1; ++i) {
+            P q=plus(p,rotate({0,0,static_cast<float>(i)*segment},rotation)),dims=size; dims[2]=segment;
+            if (i != 0) { box(name,q,dims,skin,rotation); continue; }
+            box("intact replaceable section",q,dims,skin,rotation,"[lod:body][cond<3]");
+            q[1]-=.24F;
+            auto tilted=rotation; tilted[0]+=5.F;
+            box("sunken roof section",q,dims,skin,tilted,"[lod:body][cond>=3]");
+        }
+    }
+    void slope_x(float a,float ha,float z,float c,float hc,float width,bool details=false,bool damage=false) {
+        const float theta=std::atan2(hc-ha,c-a)*degrees;
+        const P pos{(a+c)*.5F,(ha+hc)*.5F,z}, size{std::hypot(c-a,hc-ha)+.006F,.14F,width};
+        panel("thick pitched roof",pos,size,{0,0,theta},damage);
+        if (!details) return;
+        if (m.roof_material == RoofMaterial::FoldedMetal || m.roof_material == RoofMaterial::Corrugated) {
+            const unsigned count=std::clamp(static_cast<unsigned>(width/.45F),2U,32U);
+            auto seam=pos; seam[1]+=.09F; seam[2]-=width*.5F+.04F;
+            auto& o=box(m.roof_material==RoofMaterial::Corrugated?"corrugated rib":"standing metal seam",seam,
+                {size[0],.032F,.025F},skin,{0,0,theta},kLodNear);
+            o.array_count[2]=count; o.array_spacing[2]=(width-.08F)/static_cast<float>(count-1U);
+        }
+        if (band(frame,2) && m.roof_material==RoofMaterial::Kawara && b.random(salt+31)%3==0) {
+            auto q=pos; q[1]+=.081F;
+            box("small missing tile patch",q,{.26F,.018F,.34F},dark,{0,0,theta},"[lod:near][cond>=2]");
+        }
+        if (band(frame,2) && b.random(salt+37)%4==0) {
+            auto q=pos; q[1]+=.105F;
+            const float tw=std::min(1.5F,size[0]*.65F), td=std::min(2.0F,width*.55F);
+            box("tied blue repair sheet",q,{tw,.028F,td},tarp,{0,0,theta},"[lod:near][cond>=2]");
+            for (float sz:{-.5F,.5F}) box("tarpaulin batten",{q[0],q[1]+.026F,q[2]+sz*td},
+                {tw,.025F,.035F},trim,{0,0,theta},"[lod:near][cond>=2]");
+        }
+    }
+    void slope_z(float z0,float h0,float x,float z1,float h1,float width,bool damage=false) {
+        const float theta=-std::atan2(h1-h0,z1-z0)*degrees;
+        panel("thick end roof",{x,(h0+h1)*.5F,(z0+z1)*.5F},
+            {width,.14F,std::hypot(z1-z0,h1-h0)+.006F},{theta,0,0},damage);
+    }
+    void ridge(P a,P z) {
+        if (length({z[0]-a[0],z[1]-a[1],z[2]-a[2]}) < .02F) return;
+        const bool tile=m.roof_material==RoofMaterial::Kawara;
+        rod(tile?"rounded ridge tile":"sheet ridge flashing",a,z,tile?.18F:.12F,tile?skin:flashing);
+        if (!tile) return;
+        for (unsigned i=0;i<2;++i) {
+            auto aa=a, zz=z; aa[1]-=.10F+static_cast<float>(i)*.055F; zz[1]=aa[1];
+            rod("stacked noshi ridge course",aa,zz,.23F+static_cast<float>(i)*.06F,skin,kLodNear);
+        }
+        for (P q:{a,z}) box("restrained onigawara end block",q,{.26F,.30F,.20F},skin,{},kLodNear);
+    }
+    void gable_ends(float base,float rise,float width,float depth) {
+        // Box-only contract: narrow infill strips close the attic triangle.
+        // The sloping bargeboard hides the small steps at the roof edge.
+        constexpr int strips=12;
+        const float step=width/static_cast<float>(strips);
+        for (int i=0;i<strips;++i) {
+            const float x=-width*.5F+(static_cast<float>(i)+.5F)*step;
+            const float h=std::max(.015F,rise-(std::abs(x)+step*.5F)*2.F*rise/w);
+            auto& o=box("closed gable infill",{x,base+h*.5F,-depth*.5F},{step+.003F,h,.09F},soffit);
+            o.array_count[2]=2; o.array_spacing[2]=depth;
+        }
+        for (float z:{-d*.5F,d*.5F}) {
+            rod("gable bargeboard",{-w*.5F,base-.02F,z},{0,base+rise,z},.16F,trim);
+            rod("gable bargeboard",{0,base+rise,z},{w*.5F,base-.02F,z},.16F,trim);
+        }
+    }
+    void gutter_x(float x,float h) {
+        // 70 mm eaves trough, split once so an abandoned end can come loose.
+        if (!band(frame,2) || x>0 || b.random(salt+43)%3U!=0U) {
+            box("continuous eaves trough",{x,h,0},{.07F,.07F,d},trim,{},kLodMid);
+            box("gutter collector",{x,h-.06F,-d*.5F+.10F},{.15F,.16F,.17F},trim,{},kLodMid);
+            return;
+        }
+        const float run=std::min(1.4F,d*.25F);
+        box("fixed eaves trough",{x,h,-run*.5F},{.07F,.07F,d-run},trim,{},kLodMid);
+        const P p{x,h,(d-run)*.5F};
+        box("attached gutter end",p,{.07F,.07F,run},trim,{},"[lod:mid][cond<2]");
+        if (band(frame,2)) box("loose sloping gutter end",{p[0],p[1]-.16F,p[2]},
+            {.07F,.07F,run},trim,{8,0,0},"[lod:mid][cond>=2]");
+        box("gutter collector",{x,h-.06F,-d*.5F+.10F},{.15F,.16F,.17F},trim,{},kLodMid);
+    }
+    void eaves(float left,float right,bool perimeter) {
+        const float projection=std::max(.06F,m.eave);
+        for (float sign:{-1.F,1.F}) {
+            const float h=sign<0?left:right;
+            box("eave soffit return",{sign*(w-projection)*.5F,h-.13F,0},{projection,.055F,d},soffit,{},kLodMid);
+            box("eaves fascia",{sign*w*.5F,h-.055F,0},{.09F,.20F,d},trim,{},kLodMid);
+            gutter_x(sign*(w*.5F+.055F),h-.14F);
+        }
+        if (perimeter) for (float sign:{-1.F,1.F}) {
+            box("hip end fascia",{0,y-.055F,sign*d*.5F},{w,.20F,.09F},trim,{},kLodMid);
+            box("hip end soffit",{0,y-.13F,sign*(d-projection)*.5F},{w,.055F,projection},soffit,{},kLodMid);
+            box("hip end gutter",{0,y-.14F,sign*(d*.5F+.055F)},{w,.07F,.07F},trim,{},kLodMid);
+        }
+    }
+    void hip_ring(float width,float depth,float run,float rise,float base,unsigned strips) {
+        for (unsigned i=0;i<strips;++i) {
+            const float a=static_cast<float>(i)/static_cast<float>(strips);
+            const float c=static_cast<float>(i+1U)/static_cast<float>(strips);
+            // Overlap at the outer edge: box strips must never leave a slit
+            // through to the attic. Hip flashings mask their stepped junction.
+            const float along_z=std::max(.025F,depth-2*run*a);
+            const float along_x=std::max(.025F,width-2*run*a);
+            for (float sign:{-1.F,1.F}) {
+                const float x0=sign*(width*.5F-run*c), x1=sign*(width*.5F-run*a);
+                const bool detail=i==strips/2U && sign<0;
+                if (sign>0) slope_x(x0,base+rise*c,0,x1,base+rise*a,along_z);
+                else slope_x(x1,base+rise*a,0,x0,base+rise*c,along_z,detail,detail);
+                const float z0=sign*(depth*.5F-run*c), z1=sign*(depth*.5F-run*a);
+                if (sign>0) slope_z(z0,base+rise*c,0,z1,base+rise*a,along_x);
+                else slope_z(z1,base+rise*a,0,z0,base+rise*c,along_x);
+            }
+        }
+        for (float sx:{-1.F,1.F}) for (float sz:{-1.F,1.F})
+            rod("hip corner flashing",{sx*width*.5F,base+.09F,sz*depth*.5F},
+                {sx*(width*.5F-run),base+rise+.09F,sz*(depth*.5F-run)},.19F,skin);
+    }
+    void flat_roof() {
+        const auto membrane=b.material(Semantic::RoofFlat,"waterproof membrane","roof_waterproof_japan_02",{.49F,.52F,.50F,1},.95F,.02F,0,3.F);
+        skin=membrane;
+        panel("thick flat roof deck",{0,y+.08F,0},{w,.16F,d},{},true);
+        for (float sign:{-1.F,1.F}) {
+            box("flat deck edge fascia",{sign*w*.5F,y+.03F,0},{.10F,.21F,d},trim,{},kLodMid);
+            box("flat deck edge fascia",{0,y+.03F,sign*d*.5F},{w,.21F,.10F},trim,{},kLodMid);
+            const float projection=std::max(.06F,m.eave);
+            box("flat deck soffit",{sign*(w-projection)*.5F,y-.025F,0},{projection,.045F,d},soffit,{},kLodMid);
+            box("flat deck end soffit",{0,y-.025F,sign*(d-projection)*.5F},{w,.045F,projection},soffit,{},kLodMid);
+        }
+        if (m.roof==RoofKind::FlatParapet) for (float sign:{-1.F,1.F}) {
+            box("parapet side",{sign*(w*.5F-.10F),y+.40F,0},{.20F,.64F,d},soffit);
+            box("parapet end",{0,y+.40F,sign*(d*.5F-.10F)},{w,.64F,.20F},soffit);
+            box("overhanging metal coping",{sign*(w*.5F-.10F),y+.74F,0},{.27F,.045F,d+.07F},trim,{},kLodMid);
+            box("overhanging metal coping",{0,y+.74F,sign*(d*.5F-.10F)},{w+.07F,.045F,.27F},trim,{},kLodMid);
+        }
+        auto& joint=box("membrane expansion joint",{-w*.5F+.6F,y+.168F,0},{.018F,.012F,d-.35F},trim,{},kLodNear);
+        joint.array_count[0]=std::clamp(static_cast<unsigned>(w/3.F),1U,12U);
+        joint.array_spacing[0]=3.F;
+        for (float sign:{-1.F,1.F}) {
+            box("recessed roof drain",{sign*(w*.5F-.42F),y+.169F,-d*.5F+.42F},{.25F,.018F,.25F},dark,{},kLodNear);
+            auto& grille=box("roof drain grate",{sign*(w*.5F-.42F)-.09F,y+.182F,-d*.5F+.42F},{.02F,.012F,.23F},trim,{},kLodNear);
+            grille.array_count[0]=4; grille.array_spacing[0]=.06F;
+        }
+        if (band(frame,2) && b.random(salt+37)%4==0)
+            box("flat roof blue repair sheet",{-.15F,y+.21F,.2F},{std::min(1.5F,w*.5F),.03F,std::min(2.F,d*.5F)},tarp,{},"[lod:near][cond>=2]");
+    }
+    void make() {
+        const float slope=std::tan(pitch*radians), rise=w*.5F*slope;
+        switch (m.roof) {
+        case RoofKind::Flat: case RoofKind::FlatParapet: flat_roof(); break;
+        case RoofKind::Gable:
+            slope_x(-w*.5F,y,0,0,y+rise,d,true,true);
+            slope_x(0,y+rise,0,w*.5F,y,d,true);
+            gable_ends(y,rise,m.width,m.depth); ridge({0,y+rise+.12F,-d*.5F},{0,y+rise+.12F,d*.5F});
+            eaves(y,y,false); break;
+        case RoofKind::Hip: {
+            const float run=std::min(w,d)*.5F;
+            hip_ring(w,d,run,run*slope,y,8);
+            if (d>=w) ridge({0,y+run*slope+.12F,-d*.5F+run},{0,y+run*slope+.12F,d*.5F-run});
+            else ridge({-w*.5F+run,y+run*slope+.12F,0},{w*.5F-run,y+run*slope+.12F,0});
+            eaves(y,y,true); break;
+        }
+        case RoofKind::Shed: {
+            const float high=y+w*slope;
+            slope_x(-w*.5F,y,0,w*.5F,high,d,true,true);
+            const float closure=(m.width+w)*.5F*slope;
+            box("shed high wall closure",{m.width*.5F,y+closure*.5F,0},{.09F,closure,m.depth},soffit);
+            constexpr unsigned n=12;
+            for (unsigned i=0;i<n;++i) {
+                const float x=-m.width*.5F+(static_cast<float>(i)+.5F)*m.width/static_cast<float>(n);
+                const float h=std::max(.02F,(x-m.width/(2.F*static_cast<float>(n))+w*.5F)*slope);
+                auto& o=box("shed end infill",{x,y+h*.5F,-m.depth*.5F},{m.width/static_cast<float>(n),h,.09F},soffit);
+                o.array_count[2]=2; o.array_spacing[2]=m.depth;
+            }
+            for (float z:{-d*.5F,d*.5F}) rod("shed bargeboard",{-w*.5F,y,z},{w*.5F,high,z},.16F,trim);
+            eaves(y,high,false); break;
+        }
+        case RoofKind::Sawtooth: {
+            const unsigned teeth=std::clamp(static_cast<unsigned>(d/4.F),2U,8U);
+            const float run=d/static_cast<float>(teeth), h=std::clamp(run*slope,.55F,2.F);
+            const auto glass=b.material(Semantic::Trim,"northlight roof glazing","",{.33F,.46F,.48F,1},.30F,.18F);
+            for (unsigned i=0;i<teeth;++i) {
+                const float z=-d*.5F+static_cast<float>(i)*run;
+                // Local -Z is the northlight side (the contract has no world azimuth).
+                slope_z(z,y+h,0,z+run,y,w,i==0);
+                box("vertical northlight glazing",{0,y+h*.5F,z},{w-.12F,h-.08F,.065F},glass);
+                box("northlight head flashing",{0,y+h,z},{w,.10F,.14F},trim,{},kLodMid);
+                auto& mullion=box("northlight mullion",{-w*.5F+.06F,y+h*.5F,z-.045F},{.055F,h,.07F},trim,{},kLodMid);
+                mullion.array_count[0]=std::clamp(static_cast<unsigned>(w/1.5F)+1U,2U,24U);
+                mullion.array_spacing[0]=(w-.12F)/static_cast<float>(mullion.array_count[0]-1U);
+                // Closed triangular end cheeks, without a giant solid gable.
+                for (unsigned j=0;j<6;++j) {
+                    const float height=h*(1.F-static_cast<float>(j+1U)/6.F)+.02F;
+                    auto& o=box("sawtooth end cheek",{-w*.5F,y+height*.5F,z+(static_cast<float>(j)+.5F)*run/6.F},
+                        {.08F,height,run/6.F},soffit);
+                    o.array_count[0]=2; o.array_spacing[0]=w;
+                }
+            }
+            eaves(y,y,false); break;
+        }
+        case RoofKind::Mansard: {
+            const float run=std::min(w,d)*.22F, lower=run*std::tan(std::clamp(pitch+25.F,45.F,65.F)*radians);
+            hip_ring(w,d,run,lower,y,5);
+            const float ww=w-2*run, dd=d-2*run, upper=std::min(ww,dd)*.5F;
+            hip_ring(ww,dd,upper,upper*std::tan(18.F*radians),y+lower,6);
+            const float top_y=y+lower+upper*std::tan(18.F*radians)+.12F;
+            if (dd>=ww) ridge({0,top_y,-dd*.5F+upper},{0,top_y,dd*.5F-upper});
+            else ridge({-ww*.5F+upper,top_y,0},{ww*.5F-upper,top_y,0});
+            eaves(y,y,true); break;
+        }
+        case RoofKind::Butterfly:
+            slope_x(-w*.5F,y+rise,0,0,y,d,true,true);
+            slope_x(0,y,0,w*.5F,y+rise,d,true);
+            box("butterfly valley channel",{0,y+.09F,0},{.22F,.08F,d},trim,{},kLodMid);
+            for (float sign:{-1.F,1.F}) {
+                rod("butterfly end flashing",{-w*.5F,y+rise,sign*d*.5F},{0,y,sign*d*.5F},.14F,trim);
+                rod("butterfly end flashing",{0,y,sign*d*.5F},{w*.5F,y+rise,sign*d*.5F},.14F,trim);
+            }
+            for (unsigned i=0;i<12;++i) {
+                const float step=m.width/12.F,x=-m.width*.5F+(static_cast<float>(i)+.5F)*step;
+                const float h=std::max(.015F,(std::abs(x)-step*.5F)*slope);
+                auto& infill=box("butterfly end closure",{x,y+h*.5F,-m.depth*.5F},{step+.003F,h,.09F},soffit);
+                infill.array_count[2]=2; infill.array_spacing[2]=m.depth;
+            }
+            for (float sign:{-1.F,1.F})
+                box("butterfly raised side closure",{sign*m.width*.5F,y+m.width*.25F*slope,0},
+                    {.09F,m.width*.5F*slope,m.depth},soffit);
+            eaves(y+rise,y+rise,false); break;
+        }
+    }
+};
+
+void rooftop_equipment(DocumentBuilder& b,const BuildingSpec& spec,const MassSpec& m,const BuildingFrame& f) {
+    if (!flat(m)) return;
+    const MassSpec* selected=nullptr;
+    for (const auto& candidate:spec.masses)
+        if (flat(candidate) && (!selected || top(candidate)>top(*selected))) selected=&candidate;
+    if (selected!=&m || m.width<3.2F || m.depth<3.8F) return;
+    Kit k(b); DetailMaterials mat(b);
+    const float y=eave(m,f)+.18F;
+    auto p=[&](float x,float h,float z) { return P{m.x+x,h,m.z+z}; };
+    auto free=[&](P centre,P size) {
+        return inside_lot(spec,centre,size) && outside_masses(spec,centre,size) && !occupied(b.document(),centre,size);
+    };
+    const bool tall=y-m.base>9.F;
+    if (tall && k.room(5) && free(p(-m.width*.20F,y+1.05F,-m.depth*.18F),{2.04F,2.10F,2.24F})) {
+        k.box("stair penthouse",p(-m.width*.20F,y+.95F,-m.depth*.18F),{1.9F,1.9F,2.1F},mat.concrete);
+        k.box("penthouse cap",p(-m.width*.20F,y+1.94F,-m.depth*.18F),{2.04F,.10F,2.24F},mat.metal);
+        k.box("rooftop service door",p(-m.width*.20F,y+.95F,-m.depth*.18F+1.06F),{.80F,1.78F,.04F},mat.enamel);
+        k.rod("lightning conductor",p(-m.width*.20F,y+1.95F,-m.depth*.18F),p(-m.width*.20F,y+3.2F,-m.depth*.18F),.025F,mat.metal);
+        k.box("rooftop switchgear",p(m.width*.20F,y+.55F,-m.depth*.20F),{.85F,1.1F,.65F},mat.enamel);
+    }
+    if (spec.attachments.rooftop_tank && m.width>=4.8F && m.depth>=5.2F && k.room(4) &&
+        free(p(m.width*.22F,y+1.15F,m.depth*.20F),{1.60F,2.3F,1.45F})) {
+        const float x=m.width*.22F,z=m.depth*.20F;
+        k.box("water tank bearer",p(x-.54F,y+.45F,z),{.09F,.90F,1.1F},mat.metal);
+        k.box("water tank bearer",p(x+.54F,y+.45F,z),{.09F,.90F,1.1F},mat.metal);
+        k.box("elevated sectional water tank",p(x,y+1.50F,z),{1.45F,1.3F,1.35F},mat.enamel);
+        k.rod("tank outlet",p(x+.76F,y+1.1F,z),p(x+.76F,y+.08F,z),.07F,mat.metal);
+    }
+    if (spec.attachments.rooftop_cooling && k.room(5) && free(p(-m.width*.21F,y+.70F,m.depth*.23F),{1.6F,1.4F,1.4F})) {
+        const float z=m.depth*.23F,x=-m.width*.21F;
+        k.box("cooling equipment skid",p(x,y+.12F,z),{1.45F,.24F,1.2F},mat.metal);
+        k.box("rooftop packaged cooler",p(x,y+.72F,z),{1.3F,.95F,1.05F},mat.enamel);
+        k.cylinder("cooler fan recess",p(x,y+1.21F,z),.39F,.035F,mat.dark);
+        array(k.box("cooler fan grille",p(x-.32F,y+1.24F,z),{.018F,.02F,.65F},mat.metal),0,7,.105F);
+        k.rod("cooling pipe",p(x+.70F,y+.5F,z),p(x+.70F,y+.1F,z),.06F,mat.metal);
+    }
+    if (tall && k.room(8)) for (float sign:{-1.F,1.F}) {
+        k.box("rooftop safety top rail",p(sign*(m.width*.5F-.26F),y+1.05F,0),{.045F,.045F,m.depth-.5F},mat.metal);
+        array(k.box("rooftop safety post",p(sign*(m.width*.5F-.26F),y+.53F,-m.depth*.5F+.26F),{.04F,1.05F,.04F},mat.metal),
+            2,5,(m.depth-.52F)/4.F);
+        k.box("rooftop safety end rail",p(0,y+1.05F,sign*(m.depth*.5F-.26F)),{m.width-.5F,.045F,.045F},mat.metal);
+        array(k.box("rooftop safety end post",p(-m.width*.5F+.26F,y+.53F,sign*(m.depth*.5F-.26F)),{.04F,1.05F,.04F},mat.metal),
+            0,5,(m.width-.52F)/4.F);
+    }
+}
+} // namespace
+
+void append_roof(DocumentBuilder& b,const BuildingSpec& spec,const MassSpec& mass,const BuildingFrame& frame) {
+    if (!(mass.width>0 && mass.depth>0)) return;
+    Roof roof(b,spec,mass,frame);
+    roof.make();
+    rooftop_equipment(b,spec,mass,frame);
+}
 } // namespace metroplex::assets::procgen
