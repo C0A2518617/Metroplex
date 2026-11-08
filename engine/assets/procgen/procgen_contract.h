@@ -214,7 +214,11 @@ struct AttachmentSpec {         // C; counts are "up to", placement is generator
     bool truck_yard = false, external_stair = false, tank = false, silo = false,
          cooling_tower = false, pipe_rack = false, garden_shed = false,
          bicycle_shelter = false, entrance_canopy = false;
+    bool auto_ac_units = false, auto_water_heaters = false, auto_meters = false;
 };
+
+enum class SiteBoundary : std::uint8_t { Auto, None, Block, Hedge, Mesh };
+enum class SiteGate : std::uint8_t { Auto, Left, Centre, Right };
 
 struct BuildingSpec {
     std::string id;              // stable slug, e.g. "res-low-mokuzo-01"
@@ -231,6 +235,11 @@ struct BuildingSpec {
     AttachmentSpec attachments;
     std::uint8_t variants = 3;   // palette/appearance variants emitted
     SiteKind site = SiteKind::Default;
+    // Optional site-object overrides; absent values retain automatic selection.
+    SiteBoundary site_boundary = SiteBoundary::Auto;
+    SiteGate site_gate = SiteGate::Auto;
+    std::optional<bool> site_carport;
+    bool street_wall = false;
     // Resolved shape variants after the first; each has variant_index set.
     std::uint16_t variants_count = 1, variant_index = 0;
     std::vector<BuildingSpec> resolved_variants;
@@ -292,12 +301,14 @@ void append_massing_and_facade(DocumentBuilder&, const BuildingSpec&, BuildingFr
 void append_storefront(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&);       // B
 void append_roof(DocumentBuilder&, const BuildingSpec&, const MassSpec&, const BuildingFrame&); // C
 void append_attachments(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&);      // C
+void append_site(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&);
 void append_decay_overlays(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&);   // C: ivy, debris, fallen gutters ([cond>=N])
 
 // Spec I/O and generation (A).
 [[nodiscard]] bool parse_building_spec(std::string_view json, BuildingSpec& out,
     std::vector<ValidationIssue>& issues);
 [[nodiscard]] bool validate_building_spec(const BuildingSpec&, std::vector<ValidationIssue>& issues);
+[[nodiscard]] BuildingSpec prepare_building_site(const BuildingSpec&);
 [[nodiscard]] AssetDocument generate_building(const BuildingSpec&);
 // All specs embedded at build time (plus METROPLEX_BUILDING_SPECS_DIR override in dev).
 [[nodiscard]] std::vector<BuildingSpec> load_builtin_specs(std::vector<ValidationIssue>* issues = nullptr);
