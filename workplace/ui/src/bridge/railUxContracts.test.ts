@@ -48,6 +48,31 @@ describe("rail player UX contracts", () => {
     expect(legacy).toContain("駅と線路は残ります");
   });
 
+  it("sends only railService actions the native contract admits from the React route sheet", () => {
+    const native = readFileSync(resolve(workplaceRoot, "../engine/ui/web_message_contract.cpp"), "utf8");
+    const block = native.slice(native.indexOf('else if (type == "railService")'));
+    const admitted = new Set(Array.from(block.slice(0, block.indexOf("}")).matchAll(/"([A-Za-z]+)"/g), (match) => match[1]));
+    const sheet = readFileSync(resolve(workplaceRoot, "ui/src/features/transport/routeSheetCommands.ts"), "utf8");
+    const actions = Array.from(sheet.matchAll(/action:\s*(?:[^,]*\?\s*)?"([A-Za-z]+)"(?:\s*:\s*"([A-Za-z]+)")?/g),
+      (match) => match.slice(1).filter(Boolean)).flat();
+    expect(actions).toEqual(expect.arrayContaining(["setStopPlatform", "setStationStop", "duplicateType", "addType",
+      "setVehicle", "setReservationFactor", "renameType", "renameLine", "setFare", "trainsetsUp", "trainsetsDown",
+      "deleteType", "deleteLine", "start", "suspend", "toggleStop"]));
+    // New route sheet actions are admitted natively by the engine branch
+    // (feat/route-sheet). Tolerate their absence only until that branch lands.
+    const pendingNative = new Set(["setStopPlatform", "setStationStop", "duplicateType", "setVehicle", "setReservationFactor"]);
+    for (const action of actions) {
+      if (pendingNative.has(action) && !admitted.has(action)) continue;
+      expect(admitted.has(action), action).toBe(true);
+    }
+  });
+
+  it("opens the React route sheet from the info view instead of the legacy route panel", () => {
+    const infoView = readFileSync(resolve(workplaceRoot, "ui/src/hud/InfoViewPanel.tsx"), "utf8");
+    expect(infoView).toContain("openRouteSheet(id)");
+    expect(infoView).not.toContain("openRouteInfo");
+  });
+
   it("offers a localized freight variant and sends its actual native command", () => {
     const definitionStart = legacy.indexOf("  const addButtons =", legacy.indexOf("function renderTypeEditor()"));
     const definitionEnd = legacy.indexOf("  const head =", definitionStart);

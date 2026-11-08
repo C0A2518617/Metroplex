@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { authoritativeSnapshotStore, sendCommand, sendControl } from "../bridge/webViewBridge";
 import { useExternalStore } from "../state/externalStore";
+import { openRouteSheet } from "../state/uiSessionStore";
 import { useEnglishUi } from "../features/shared/useLocale";
 import type { RailState } from "../bridge/protocol";
 
@@ -148,7 +149,7 @@ export function InfoViewPanel() {
       {chart && <button type="button" onClick={() => window.MetroplexPanels?.openStatsChart(chart[0])}>{t(chart[1], chart[2])}</button>}
       {active === "RailData" && <><b>{t("路線一覧", "Rail lines")}</b>
       {lines.size ? Array.from(lines, ([id, line]) => <button type="button" key={id}
-        onClick={() => { sendControl("ToggleDataPanel"); (window as Window & { openRouteInfo?: (id: string) => void }).openRouteInfo?.(`rail-line-${id}`); }}>
+        onClick={() => { sendControl("ToggleDataPanel"); openRouteSheet(id); }}>
         <i style={{ background: line.color || "var(--mp-ui-accent)" }} aria-hidden="true" />{line.name}
       </button>) : <p>{t("路線はまだありません。", "No rail lines yet.")}</p>}</>}
     </section>}

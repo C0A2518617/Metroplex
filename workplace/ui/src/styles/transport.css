@@ -109,7 +109,7 @@
 .mp-detail-grid b { color:#d9edf7; }
 .mp-line-builder {
   display:grid;
-  grid-template-columns:auto auto minmax(0,1fr) auto auto;
+  grid-template-columns:auto auto minmax(0,1fr) auto auto auto;
   align-items:center;
   gap:8px;
   padding:5px 8px;
@@ -160,6 +160,19 @@
 .mp-service-overview { display:grid; gap:6px; padding:8px; background:#10232c; }
 .mp-service-overview > header { display:flex; align-items:baseline; gap:10px; }
 .mp-service-overview > header span { color:var(--mp-ui-muted); }
+.mp-service-line { display:grid; gap:4px; }
+.mp-service-line-head {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  min-height:32px;
+  padding:4px 8px;
+  text-align:left;
+  cursor:pointer;
+}
+.mp-service-line-head i { width:6px; height:18px; flex:none; border-radius:3px; }
+.mp-service-line-head span { color:var(--mp-ui-muted); }
+.mp-service-line-head .mp-service-line-open { margin-left:auto; color:var(--mp-ui-accent); }
 .mp-service-overview article {
   display:grid;
   grid-template-columns:150px minmax(0,1fr) auto;

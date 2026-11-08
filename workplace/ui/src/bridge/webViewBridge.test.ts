@@ -27,6 +27,17 @@ describe("snapshot catalog retention", () => {
     expect(merged.directConstruction).toBe(next.directConstruction);
   });
 
+  it("keeps the last rail vehicle catalog when a snapshot omits it", () => {
+    const catalog = [{ vehicleType:"mtpx_1326", cars:6, label:"MTPX1326-6", labelEn:"MTPX1326-6", capacity:480, lengthMetres:121.2 }];
+    const withCatalog = { type:"snapshot", railVehicleCatalog:catalog } as PlayerSnapshot;
+    const full = retainSnapshotCatalogs(withCatalog, { type:"snapshot" } as PlayerSnapshot);
+    expect(full.railVehicleCatalog).toBe(catalog);
+    const delta = retainSnapshotCatalogs(withCatalog, { type:"snapshot", snapshotDelta:true } as PlayerSnapshot);
+    expect(delta.railVehicleCatalog).toBe(catalog);
+    const replaced = { type:"snapshot", railVehicleCatalog:[] } as PlayerSnapshot;
+    expect(retainSnapshotCatalogs(withCatalog, replaced).railVehicleCatalog).toBe(replaced.railVehicleCatalog);
+  });
+
   it("shares unchanged full-snapshot domains and replaces changed or omitted domains", () => {
     const old = { type: "snapshot", history: { dates: ["2026/01"], population: [42] },
       cityFeed: [{ id: "news-1", headline: "Old" }] } as unknown as PlayerSnapshot;

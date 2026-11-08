@@ -1,4 +1,6 @@
+import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { patchUiSession, uiSessionStore } from "../state/uiSessionStore";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlayerSnapshot } from "../bridge/protocol";
 import { authoritativeSnapshotStore } from "../bridge/webViewBridge";
@@ -41,5 +43,25 @@ describe("info view panel", () => {
     expect(html.match(/東線/g)).toHaveLength(1);
     expect(html.match(/西線/g)).toHaveLength(1);
     expect(html).toContain("路線一覧");
+  });
+  it("opens the React route sheet for the chosen line", () => {
+    const postMessage = vi.fn();
+    vi.stubGlobal("window", { chrome:{ webview:{ postMessage } } });
+    patchUiSession({ routeSheetLineId:null });
+    authoritativeSnapshotStore.set({ type:"snapshot", dataPanelOpen:true, activeDataView:"RailData",
+      rail:{ services:[{ id:11, lineId:4, name:"東線", type:"Local" }] } } as PlayerSnapshot);
+    let tree: ReactNode = null;
+    function Capture() { tree = InfoViewPanel(); return tree; }
+    renderToStaticMarkup(<Capture />);
+    const find = (node: ReactNode): ReactElement<{ onClick?: () => void; children?: ReactNode }> | null => {
+      if (Array.isArray(node)) { for (const child of node) { const hit = find(child); if (hit) return hit; } return null; }
+      if (!isValidElement<{ onClick?: () => void; children?: ReactNode }>(node)) return null;
+      if (node.type === "button" && renderToStaticMarkup(node).includes("東線")) return node;
+      return find(node.props.children);
+    };
+    find(tree)?.props.onClick?.();
+    expect(uiSessionStore.getSnapshot().routeSheetLineId).toBe(4);
+    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type:"control", name:"ToggleDataPanel" }));
+    patchUiSession({ routeSheetLineId:null });
   });
 });
