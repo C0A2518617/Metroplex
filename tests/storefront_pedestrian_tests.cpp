@@ -29,11 +29,11 @@ struct Fixture {
     building::BuildingReference ref;
     double angle;
     Fixture(unsigned slot,double yaw=0,double elevation=0,double road_phase=0):angle(yaw) {
-        catalog.reset_to_builtins();buildings.set_growable_asset_catalog(&catalog);
+        catalog.reset_to_builtins(assets::BuiltinBuildingRevisions::Current, assets::GeneratedBuildingMode::Off);buildings.set_growable_asset_catalog(&catalog);
         const auto& a=catalog.assets()[slot];const auto spec=*building::direct_building_spec(a);
         ref=buildings.create_direct_building(0,1,{0,0,spec.width,spec.depth,yaw},1,a.revision,spec.base_cost,1);
         check(ref.id!=0,"place store");
-        auto route=graphics::storefront_route(a.revision,a.document);
+        auto route=graphics::storefront_route(catalog,a.revision,a.document);
         check(route.has_value(),"local route rejected for slot "+std::to_string(slot));
         const auto width=transport::road_corridor_type(transport::RoadProfile::Local).total_width;
         const double z=route->port.position.z+width*.5;
@@ -140,7 +140,7 @@ void bounded_runtime_tests() {
     f.sync(1,0,true,block);check(f.runtime.statistics().connected==0,"interior world obstacle ignored");
     f.sync(2);check(f.runtime.statistics().connected==1,"removed obstacle did not invalidate");
     // Elevation and arbitrary placement use the same physical discovery code.
-    const auto local=*graphics::storefront_route(f.catalog.assets()[8].revision,f.catalog.assets()[8].document);
+    const auto local=*graphics::storefront_route(f.catalog,f.catalog.assets()[8].revision,f.catalog.assets()[8].document);
     const rail::StationPedestrianTransform transform{80,-40,5,.63};
     transport::RoadNetworkSource elevated;
     const double road_z=local.port.position.z+transport::road_corridor_type(transport::RoadProfile::Local).total_width*.5;
@@ -221,7 +221,7 @@ int main(int argc,char**argv)try {
         else {const auto count=f.runtime.statistics().completed;for(int tick=0;tick<1600;++tick)f.runtime.tick(0);check(f.runtime.statistics().completed>count,"24h storefront continues at midnight");}
         if(slot==49 || slot==50 || slot==11 || slot==39 || slot==73 || slot==53 || slot==58 || slot==12 || slot==68 || slot==41 || slot==75 || slot==14 || slot==32 || slot==60 || slot==13 || slot==46 || slot==76 || slot==69 || slot==74 || slot==33 || slot==45){
             const auto revision=f.catalog.assets()[slot].revision;
-            check(!graphics::storefront_route({revision.id,1},*f.catalog.resolve({revision.id,1})),"old medium revision has no new visitor route");
+            check(!graphics::storefront_route(f.catalog,{revision.id,1},*f.catalog.resolve({revision.id,1})),"old medium revision has no new visitor route");
             building::ParcelFootprint blocked{0,0,100,100,0};
             const std::array barriers{blocked};f.sync(2,0,true,barriers);
             check(f.runtime.statistics().connected==0 && !f.runtime.has_active_guests(),"blocked medium entrance fails closed");
@@ -271,7 +271,7 @@ int main(int argc,char**argv)try {
             f.sync(1,0,false);check(f.runtime.visits().empty(),"LOD suppression");
         }
         Fixture f(slot);
-        auto route=*graphics::storefront_route(f.catalog.assets()[slot].revision,f.catalog.assets()[slot].document);
+        auto route=*graphics::storefront_route(f.catalog,f.catalog.assets()[slot].revision,f.catalog.assets()[slot].document);
         const double middle=(route.waypoints[0].position.z+route.waypoints[1].position.z)*.5;
         auto blocked=route;blocked.exclusions.push_back({"thin mid-edge obstruction",{-1,0,middle-.001},{2,2.1,middle+.001}});
         check(graphics::storefront_sweep_clear(blocked,route.waypoints[0].position,route.waypoints[0].position) &&
@@ -279,10 +279,10 @@ int main(int argc,char**argv)try {
         check(!graphics::storefront_sweep_clear(blocked,route.waypoints[0].position,route.waypoints[1].position),"sweep missed mid-edge wall");
         auto old=f.catalog.assets()[slot].revision;old.revision=slot==8?6U:2U;
         const auto* operational_archive=f.catalog.resolve(old);
-        check(operational_archive && graphics::storefront_route(old,*operational_archive).has_value(),"published operational revision retains its visitor route");
+        check(operational_archive && graphics::storefront_route(f.catalog,old,*operational_archive).has_value(),"published operational revision retains its visitor route");
         old.revision=slot==8?5U:1U;
         const auto* pre_operations=f.catalog.resolve(old);
-        check(pre_operations && !graphics::storefront_route(old,*pre_operations),"pre-operational revision has no visitor route");
+        check(pre_operations && !graphics::storefront_route(f.catalog,old,*pre_operations),"pre-operational revision has no visitor route");
         if(!out.empty()) {
             const std::string prefix=slot==8?"grocery":"cafe";
             graphics::RoadRenderMesh mesh;std::string error;

@@ -1,0 +1,401 @@
+#include "engine/assets/procgen/procgen_contract.h"
+#include "engine/assets/procgen/signs_kit.h"
+#include "engine/assets/growable_buildings.h"
+#include "engine/assets/material_runtime.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <string>
+#include <vector>
+#include <iostream>
+#include <filesystem>
+#include <fstream>
+#include <stdexcept>
+#include <string_view>
+
+using namespace metroplex::assets;
+using namespace metroplex::assets::procgen;
+namespace {
+void require(bool ok, const char* message) { if (!ok) throw std::runtime_error(message); }
+bool has_issue(const std::vector<ValidationIssue>& issues, std::string_view path) {
+    return std::any_of(issues.begin(), issues.end(), [path](const auto& i) { return i.path == path && !i.message.empty(); });
+}
+void parser_checks() {
+    constexpr auto valid=R"({"id":"test-home","name":"Home","lot_width":10,"lot_depth":15,"frontage":10,"masses":[{"width":8,"depth":10,"storeys":[{"count":2,"window":"sliding-grille"}]}]})";
+    BuildingSpec spec; std::vector<ValidationIssue> issues;
+    require(parse_building_spec(valid,spec,issues),"valid specification rejected");
+    require(spec.masses[0].storeys[0].window==WindowKind::SlidingGrille,"enum parsing failed");
+    issues.clear();
+    require(parse_building_spec(R"({"id":"a","name":"A","seed":18446744073709551615,"masses":[{"storeys":[{}]}]})",spec,issues) && spec.seed==UINT64_MAX,"64-bit seed lost precision");
+    const auto before=spec.id;
+    issues.clear();
+    require(!parse_building_spec("{\"id\":",spec,issues) && has_issue(issues,"$"),"malformed JSON must explain error");
+    require(spec.id==before,"failed parse changed output");
+    issues.clear();
+    require(!parse_building_spec(R"({"id":"a","name":"A","typo":1,"masses":[]})",spec,issues) && has_issue(issues,"$.typo"),"unknown field must be reported");
+    issues.clear();
+    require(!parse_building_spec(R"({"id":"a","name":"A","masses":[{"width":12,"storeys":[{}]}]})",spec,issues) && has_issue(issues,"$.masses[0].width"),"out-of-lot mass must be reported");
+    issues.clear();
+    require(!parse_building_spec(R"({"id":"a","name":"A","masses":[{"storeys":[{"window":"sliding_grille"}]}]})",spec,issues) && has_issue(issues,"$.masses[0].storeys[0].window"),"invalid enum must be reported");
+    BuildingSpec too_large; too_large.id="budget"; too_large.name="Budget";
+    MassSpec mass; mass.storeys.push_back(StoreySpec{}); too_large.masses.assign(8,mass);
+    issues.clear();
+    require(!validate_building_spec(too_large,issues) && has_issue(issues,"$.masses"),"object budget must reject oversized specifications");
+}
+void builder_checks() {
+    AssetDocument doc; DocumentBuilder b(doc,42);
+    auto color=std::array<float,4>{.7F,.6F,.5F,1.F};
+    const auto wall=b.material(Semantic::WallPlaster,"wall","",color);
+    require(b.material(Semantic::WallPlaster,"wall","",color)==wall,"identical materials were not deduplicated");
+    const auto another=b.material(Semantic::WallPlaster,"wall","",color,.5F);
+    require(wall!=another && doc.materials[wall].name!=doc.materials[another].name,"different materials must have unique names");
+    require(doc.materials[wall].name.starts_with("[pg:wall-plaster]"),"semantic prefix missing");
+    b.box("wall",{0,1,0},{2,2,.2F},wall);
+    const auto& pane=b.pane("glass",{0,1,0},1,1,90,another);
+    require(pane.kind==AssetObjectKind::Plane && pane.rotation_degrees[1]==90 && pane.id!=doc.objects[0].id,"pane construction failed");
+    require(b.random(3)==b.random(3) && b.random(3)!=b.random(4),"salted random is not deterministic");
+    AssetDocument other; DocumentBuilder b2(other,43);
+    require(b.random(3)!=b2.random(3),"seed does not affect random stream");
+}
+void set_environment(const char* name,const std::string& value) {
+#ifdef _MSC_VER
+    if(_putenv_s(name,value.c_str())!=0) throw std::runtime_error("cannot set test environment");
+#else
+    if(value.empty()) unsetenv(name); else setenv(name,value.c_str(),1);
+#endif
+}
+std::string get_environment(const char* name) {
+#ifdef _MSC_VER
+    char* raw=nullptr; std::size_t size=0;
+    if(_dupenv_s(&raw,&size,name)!=0 || !raw) return {};
+    std::string value(raw); std::free(raw); return value;
+#else
+    const auto* raw=std::getenv(name); return raw?raw:"";
+#endif
+}
+struct EnvironmentGuard {
+    std::string mode=get_environment("METROPLEX_GENERATED_BUILDINGS");
+    std::string dir=get_environment("METROPLEX_BUILDING_SPECS_DIR");
+    ~EnvironmentGuard() {
+        try { set_environment("METROPLEX_GENERATED_BUILDINGS",mode); set_environment("METROPLEX_BUILDING_SPECS_DIR",dir); }
+        catch (...) {}
+    }
+};
+void archetype_checks() {
+    EnvironmentGuard guard;
+    const auto root=std::filesystem::temp_directory_path()/"metroplex-archetype-test";
+    std::filesystem::create_directories(root/"specs");
+    std::filesystem::create_directories(root/"archetypes");
+    const auto write=[&](const char* id,const char* text) { std::ofstream(root/"archetypes"/(std::string(id)+".json")) << text; };
+    write("base",R"({"site":{"boundary":"block","gate":"left"},"masses":[{"width":6,"depth":7,"storeys":[{}]}]})");
+    write("child",R"({"extends":"base","site":{"gate":"right"}})");
+    write("later",R"({"site":{"boundary":"hedge"}})");
+    write("cycle-a",R"({"extends":"cycle-b"})"); write("cycle-b",R"({"extends":"cycle-a"})");
+    write("bad",R"({"site":{"boundary":"invalid"},"masses":[{"storeys":[{}]}]})");
+    set_environment("METROPLEX_BUILDING_SPECS_DIR",(root/"specs").string());
+    BuildingSpec spec; std::vector<ValidationIssue> issues;
+    require(parse_building_spec(R"({"id":"test","name":"Test","extends":["child","later"],"site":{"carport":false}})",spec,issues),"inherited specification rejected");
+    require(spec.site_boundary==SiteBoundary::Hedge && spec.site_gate==SiteGate::Right && spec.masses[0].width==6.F,"deep merge or precedence failed");
+    issues.clear(); require(parse_building_spec(R"({"id":"test","name":"Test","extends":"base","masses":[{"width":5,"depth":6,"storeys":[{}]}]})",spec,issues) && spec.masses.size()==1 && spec.masses[0].width==5.F,"array replacement failed");
+    issues.clear(); require(!parse_building_spec(R"({"id":"test","name":"Test","extends":"missing"})",spec,issues) && has_issue(issues,"$.extends"),"missing archetype accepted");
+    issues.clear(); require(!parse_building_spec(R"({"id":"test","name":"Test","extends":"cycle-a"})",spec,issues) && has_issue(issues,"$.extends"),"cycle not rejected");
+    issues.clear(); require(!parse_building_spec(R"({"id":"test","name":"Test","extends":"bad"})",spec,issues) && has_issue(issues,"$.site.boundary") && issues.front().message.find("archetype bad")!=std::string::npos,"origin not reported");
+    std::filesystem::remove_all(root);
+}
+void check_bounds(const AssetDocument& doc) {
+    constexpr float rad=.0174532925199433F;
+    for(const auto& o:doc.objects) {
+        const float cx=std::cos(o.rotation_degrees[0]*rad),sx=std::sin(o.rotation_degrees[0]*rad);
+        const float cy=std::cos(o.rotation_degrees[1]*rad),sy=std::sin(o.rotation_degrees[1]*rad);
+        const float cz=std::cos(o.rotation_degrees[2]*rad),sz=std::sin(o.rotation_degrees[2]*rad);
+        for(int ix:{-1,1}) for(int iy:{-1,1}) for(int iz:{-1,1}) {
+            const float x=ix*o.dimensions[0]*.5F, y=iy*o.dimensions[1]*.5F, z=iz*o.dimensions[2]*.5F;
+            const float y1=y*cx-z*sx, z1=y*sx+z*cx, x2=x*cy+z1*sy;
+            const float rx=x2*cz-y1*sz, rz=-x*sy+z1*cy;
+            for(int a:{0,1}) for(int c:{0,1}) {
+                const float px=o.position[0]+rx+(a?static_cast<float>(o.array_count[0]-1U)*o.array_spacing[0]:0.F);
+                const float pz=o.position[2]+rz+(c?static_cast<float>(o.array_count[2]-1U)*o.array_spacing[2]:0.F);
+                if(std::abs(px)>doc.growable.footprint_width*.5F+.001F || std::abs(pz)>doc.growable.footprint_depth*.5F+.001F)
+                    throw std::runtime_error(doc.name+": object outside lot: "+o.name);
+            }
+        }
+    }
+}
+void check_wall_attachments(const BuildingSpec& spec,const AssetDocument& doc) {
+    for (const auto& object:doc.objects) {
+        const auto& name=object.name;
+        if (name.find("rain downpipe")==std::string::npos && name.find("service riser")==std::string::npos &&
+            name.find("service cable weather hood")==std::string::npos && name.find("water heater")==std::string::npos &&
+            name.find("meter cabinet")==std::string::npos) continue;
+        float closest=1.e6F;
+        for (const auto& mass:spec.masses) {
+            const float x=std::abs(object.position[0]-mass.x)-mass.width*.5F;
+            const float z=std::abs(object.position[2]-mass.z)-mass.depth*.5F;
+            closest=std::min(closest,std::hypot(std::max(0.F,x),std::max(0.F,z)));
+        }
+        if (closest>1.2F) throw std::runtime_error(doc.name+": wall attachment is detached: "+name);
+    }
+}
+void facade_checks() {
+    BuildingSpec spec; spec.id="fixture"; spec.name="Fixture";
+    MassSpec mass; StoreySpec storey; storey.count=2; storey.balcony=BalconyKind::Railing;
+    mass.storeys.push_back(storey); spec.masses.push_back(mass);
+    AssetDocument document; DocumentBuilder builder(document,spec.seed); BuildingFrame frame;
+    append_massing_and_facade(builder,spec,frame);
+    require(frame.spec==&spec && frame.mass!=nullptr && frame.eave_height>0 && frame.roof_top>=frame.eave_height,"frame identity or heights are missing");
+    require(!frame.bays.empty() && !frame.openings.empty() && !frame.balconies.empty() && !frame.free_wall_spots.empty(),"frame placement information is incomplete");
+    const auto opening=std::find_if(frame.openings.begin(),frame.openings.end(),[](const auto& o){return o.side==0 && o.ground && o.y0>1.F;});
+    require(opening!=frame.openings.end(),"front window opening missing");
+    const float u=(opening->u0+opening->u1)*.5F, y=(opening->y0+opening->y1)*.5F, plane=frame.sides[0].plane;
+    for(const auto& object:document.objects) if(object.name=="[lod:body] aperture wall") {
+        const float dx=std::abs(u-object.position[0]),dy=std::abs(y-object.position[1]),dz=std::abs(plane-object.position[2]);
+        require(!(dx<object.dimensions[0]*.5F-.001F && dy<object.dimensions[1]*.5F-.001F && dz<=object.dimensions[2]*.5F+.001F),"solid wall covers a window opening");
+    }
+    require(std::any_of(document.objects.begin(),document.objects.end(),[](const auto& o){return o.name.find("[cond>=2]")!=std::string::npos;}),"abandoned boarding is missing");
+    require(std::any_of(document.objects.begin(),document.objects.end(),[](const auto& o){return o.kind==AssetObjectKind::Plane && o.name.find("[lod:body]")!=std::string::npos;}),"body LOD must retain glazing");
+}
+void vocabulary_checks() {
+    const auto has=[](const AssetDocument& doc,std::string_view name) {
+        return std::any_of(doc.objects.begin(),doc.objects.end(),[&](const auto& o){return o.name.find(name)!=std::string::npos;});
+    };
+    BuildingSpec spec; std::vector<ValidationIssue> issues;
+    constexpr auto residential=R"({"id":"vocabulary-res","name":"Residential fixture","use":"residential","density":"high","lot_width":40,"lot_depth":40,"frontage":40,"site":"landscaped","ground":"lobby","attachments":{"garden_trees":2,"garden_shed":true,"bicycle_shelter":true,"entrance_canopy":true},"masses":[{"width":14,"depth":12,"span":7,"roof":"flat","eave":0,"corner_cut":0.8,"corner_windows":true,"terrace_rail":true,"podium_storeys":1,"podium_finish":"brick","podium_color":"brick","storeys":[{"count":2,"pilasters":true,"emphasized_mullions":true,"spandrel_color":"blue-gray","side_tall_windows":true,"balcony":"railing","guard_material":"glass"}]},{"width":8,"depth":6,"span":6,"base":5.8,"roof":"flat","eave":0,"crown":"louvres","storeys":[{"count":2,"window":"ribbon","emphasized_mullions":true,"balcony":"continuous","gallery_solid":true}]}]})";
+    if(!parse_building_spec(residential,spec,issues)) {
+        for(const auto& issue:issues) std::cerr<<issue.path<<": "<<issue.message<<'\n';
+        throw std::runtime_error("residential vocabulary specification rejected");
+    }
+    auto doc=generate_building(spec); check_bounds(doc);
+    for(const auto name:{"facade pilaster","colored spandrel","corner window","balcony glass guard","balcony parapet","setback terrace handrail","crown horizontal louvres","garden tree trunk","garden storage shed","bicycle shelter roof"})
+        require(has(doc,name),"requested residential vocabulary is missing");
+    for(const auto& [guard,label]:std::array{
+        std::pair{GuardMaterial::Perforated,"perforated panel"},
+        std::pair{GuardMaterial::Lattice,"balcony handrail"},
+        std::pair{GuardMaterial::Solid,"balcony parapet"}}) {
+        auto variant=spec; variant.masses[0].storeys[0].guard_material=guard;
+        auto candidate=generate_building(variant); check_bounds(candidate);
+        require(has(candidate,label),"requested balcony guard was not generated");
+    }
+    auto penthouse=spec; penthouse.masses[1].crown=CrownKind::Penthouse;
+    auto roof_doc=generate_building(penthouse); check_bounds(roof_doc);
+    require(has(roof_doc,"crown penthouse"),"requested roof penthouse was not generated");
+    constexpr auto industrial=R"({"id":"vocabulary-ind","name":"Industrial fixture","use":"industrial","density":"medium","lot_width":50,"lot_depth":50,"frontage":50,"ground":"loading","site":"landscaped","attachments":{"loading_shutters":3,"truck_yard":true,"tank":true,"silo":true,"cooling_tower":true,"pipe_rack":true,"external_stair":true},"masses":[{"width":14,"depth":14,"z":-2,"roof":"flat","eave":0,"storeys":[{"count":1,"height":3.6,"finish":"metal-siding","color":"#859a94","highside_ribbon":true}]}]})";
+    issues.clear(); if(!parse_building_spec(industrial,spec,issues)) {
+        for(const auto& issue:issues) std::cerr<<issue.path<<": "<<issue.message<<'\n';
+        throw std::runtime_error("industrial vocabulary specification rejected");
+    }
+    doc=generate_building(spec); check_bounds(doc);
+    for(const auto name:{"loading shutter slats","process tank","industrial silo","industrial cooling tower","industrial pipe rack","requested external steel stair tread"})
+        require(has(doc,name),"requested industrial vocabulary is missing");
+    AssetDocument facade; DocumentBuilder builder(facade,spec.seed); BuildingFrame frame;
+    append_massing_and_facade(builder,spec,frame);
+    const auto loading=std::count_if(frame.openings.begin(),frame.openings.end(),[](const auto& o){return o.ground && o.side==0 && o.y0<.25F;});
+    require(loading==3,"loading openings must match the requested count when space permits");
+    require(std::any_of(frame.openings.begin(),frame.openings.end(),[](const auto& o){return o.side>=2 && o.y0>2.F;}),"factory highside opening is missing");
+    issues.clear(); require(!parse_building_spec(R"({"id":"bad","name":"Bad","attachments":{"garden_trees":3},"masses":[{"storeys":[{}]}]})",spec,issues) && has_issue(issues,"$.attachments.garden_trees"),"tree limit must be validated");
+}
+void extended_spec_checks() {
+    constexpr auto json=R"({"id":"extended","name":"Extended","use":"industrial","density":"medium","lot_width":30,"lot_depth":30,"frontage":30,"ground":"loading","storefront":{"signs":[{"kind":"rooftop","text":"喫茶","roof_mass":0}]},"masses":[{"width":12,"depth":10,"eave":0,"roof":"flat","gallery_units":3,"loading_entrances":[{"side":"right","position":0,"count":2,"width":2.5}],"storeys":[{"height":3.4},{"count":2,"balcony":"continuous","tenant_window_text":"喫茶","tenant_projecting_text":"喫茶","tenant_style":"navy-white"}]}]})";
+    BuildingSpec spec; std::vector<ValidationIssue> issues;
+    if(!parse_building_spec(json,spec,issues)) {
+        for(const auto& issue:issues) std::cerr<<issue.path<<": "<<issue.message<<'\n';
+        throw std::runtime_error("extended specification rejected");
+    }
+    AssetDocument facade; DocumentBuilder builder(facade,spec.seed); BuildingFrame frame;
+    append_massing_and_facade(builder,spec,frame);
+    require(std::count_if(frame.openings.begin(),frame.openings.end(),[](const auto& o){return o.side==3 && o.ground && o.y0<.3F;})==2,"explicit loading count or side ignored");
+    require(std::count_if(frame.openings.begin(),frame.openings.end(),[](const auto& o){return o.side==1 && !o.ground && o.y0<5.F;})>=3,"gallery entrances missing");
+    auto doc=generate_building(spec); check_bounds(doc);
+    const auto count=[&](std::string_view name){return std::count_if(doc.objects.begin(),doc.objects.end(),[&](const auto& o){return o.name.find(name)!=std::string::npos;});};
+    require(count("gallery dwelling nameplate")==3 && count("gallery dwelling meter box")==3,"gallery equipment missing");
+    require(count("Rooftop sign steel upright")>=2 && count("Sign printed front")>=4,"tenant or rooftop signs missing");
+    for(const auto kind:{SignKind::WallLettering,SignKind::Projecting}) {
+        const SignSpec sign{kind,"喫茶","navy-white"};
+        const auto& entry=signs::lookup(sign,spec.storefront.type);
+        require(std::any_of(doc.materials.begin(),doc.materials.end(),[&](const auto& material){return material.texture==entry.clean;}),"tenant catalog texture missing");
+    }
+    auto second=spec.masses.front(); second.width=4.F; second.depth=4.F; second.x=8.F; second.z=-5.F;
+    second.gallery_units=0; second.loading_entrances.clear(); second.storeys.resize(1);
+    spec.masses.push_back(second); spec.storefront.signs[0].roof_mass=std::uint8_t{1};
+    auto second_roof=generate_building(spec); check_bounds(second_roof);
+    require(std::any_of(second_roof.objects.begin(),second_roof.objects.end(),[](const auto& o){return o.name.find("Rooftop sign steel upright")!=std::string::npos && o.position[0]>6.F;}),"roof mass selection ignored");
+    spec.masses[0].loading_entrances[0].position=9.F; issues.clear();
+    require(!validate_building_spec(spec,issues),"out-of-face loading entrance accepted");
+    spec.masses[0].loading_entrances[0].position=0.F; spec.storefront.signs[0].roof_mass=std::uint8_t{7}; issues.clear();
+    require(!validate_building_spec(spec,issues),"invalid roof mass accepted");
+}
+void site_checks() {
+    constexpr auto json=R"({"id":"site-test","name":"Site","lot_width":12,"lot_depth":16,"frontage":12,"site":{"kind":"landscaped","boundary":"block","gate":"right","carport":true},"masses":[{"width":7,"depth":8,"z":-2,"storeys":[{"count":2}]}]})";
+    BuildingSpec spec; std::vector<ValidationIssue> issues;
+    require(parse_building_spec(json,spec,issues),"site object rejected");
+    require(spec.site_boundary==SiteBoundary::Block && spec.site_gate==SiteGate::Right && spec.site_carport.value_or(false),"site options lost");
+    for (auto boundary:{SiteBoundary::None,SiteBoundary::Block,SiteBoundary::Hedge,SiteBoundary::Mesh}) {
+        for (auto gate:{SiteGate::Left,SiteGate::Centre,SiteGate::Right}) {
+            spec.site_boundary=boundary; spec.site_gate=gate;
+            check_bounds(generate_building(spec));
+        }
+    }
+    spec.site_boundary=SiteBoundary::Block; spec.site_gate=SiteGate::Right;
+    const auto gate_doc=generate_building(spec);
+    const float gate_centre=spec.lot_width*.5F-1.25F*.5F-.35F;
+    for (const auto& object:gate_doc.objects) if (object.name.find("site block wall")!=std::string::npos) {
+        require(object.position[0]+object.dimensions[0]*.5F<=gate_centre-1.25F*.5F+.001F ||
+            object.position[0]-object.dimensions[0]*.5F>=gate_centre+1.25F*.5F-.001F,
+            "site boundary blocks gate opening");
+    }
+    spec.street_wall=true;
+    AssetDocument facade_doc; DocumentBuilder builder(facade_doc,spec.seed); BuildingFrame frame;
+    append_massing_and_facade(builder,spec,frame);
+    require(std::none_of(frame.openings.begin(),frame.openings.end(),[](const auto& opening){return opening.side>=2;}),"street wall has side openings");
+    spec.street_wall=false;
+    const auto fitted=prepare_building_site(spec);
+    require(fitted.lot_width*.5F-(fitted.masses[0].x+fitted.masses[0].width*.5F)>=.5F &&
+        fitted.lot_width*.5F-(fitted.masses[0].x+fitted.masses[0].width*.5F)<=1.F,"house side setback is not fitted");
+    spec.use=Use::Commercial; spec.ground=GroundFloorKind::Shop; spec.street_wall=true;
+    const auto street=prepare_building_site(spec);
+    require(std::abs(street.masses[0].width-spec.lot_width)<.001F &&
+        std::abs(street.masses[0].z+street.masses[0].depth*.5F-spec.lot_depth*.5F)<.001F,"street wall not on lot edge");
+    check_bounds(generate_building(spec));
+    auto compound=spec; auto upper=compound.masses.front();
+    upper.base=5.8F; upper.width=4.F; upper.depth=4.F; upper.x=-.7F; upper.z=-2.F;
+    upper.storeys.resize(1); upper.storeys[0].count=1;
+    compound.masses.push_back(upper);
+    check_bounds(generate_building(compound));
+    spec.street_wall=false; spec.ground=GroundFloorKind::Residential;
+    issues.clear(); BuildingSpec choices;
+    require(parse_building_spec(R"({"id":"site-choice","name":"Choice","variants_count":3,"site":{"boundary":{"any":["block","mesh"]},"gate":{"any":["left","right"]},"carport":{"chance":1},"street_wall":{"chance":0}},"masses":[{"storeys":[{}]}]})",choices,issues),"site choices rejected");
+    require(choices.site_carport.value_or(false) && !choices.street_wall && choices.attachments.auto_ac_units,"site chance or automatic equipment incorrect");
+    issues.clear();
+    require(!parse_building_spec(R"({"id":"bad-site","name":"Bad","site":{"boundary":{"any":["block","invalid"]}},"masses":[{"storeys":[{}]}]})",choices,issues),"invalid unselected site option accepted");
+    issues.clear();
+    require(parse_building_spec(R"({"id":"explicit-equipment","name":"Explicit","attachments":{"ac_units":0,"water_heaters":0,"meters":0},"masses":[{"storeys":[{}]}]})",choices,issues) && !choices.attachments.auto_ac_units && !choices.attachments.auto_water_heaters && !choices.attachments.auto_meters,"explicit zero equipment count lost");
+    issues.clear();
+    require(parse_building_spec(R"({"id":"equipment-auto","name":"Equipment","density":"medium","lot_width":20,"lot_depth":20,"frontage":20,"masses":[{"width":10,"depth":10,"roof":"flat","eave":0,"storeys":[{"count":4}]}]})",choices,issues),"automatic equipment fixture rejected");
+    const auto automatic=generate_building(choices);
+    const auto has_part=[&](std::string_view part) {return std::any_of(automatic.objects.begin(),automatic.objects.end(),[&](const auto& object){return object.name.find(part)!=std::string::npos;});};
+    require(has_part("800mm condenser") && has_part("water heater") && has_part("meter cabinet"),"automatic residential equipment missing");
+    auto disabled=choices; disabled.attachments.auto_ac_units=false; disabled.attachments.auto_water_heaters=false; disabled.attachments.auto_meters=false;
+    disabled.attachments.ac_units=0; disabled.attachments.water_heaters=0; disabled.attachments.meters=0;
+    const auto no_equipment=generate_building(disabled);
+    require(std::none_of(no_equipment.objects.begin(),no_equipment.objects.end(),[](const auto& object){return object.name.find("800mm condenser")!=std::string::npos || object.name.find("water heater")!=std::string::npos || object.name.find("meter cabinet")!=std::string::npos;}),"explicit zero equipment ignored");
+    choices.use=Use::Commercial; choices.ground=GroundFloorKind::Shop;
+    const auto commercial=generate_building(choices);
+    require(std::any_of(commercial.objects.begin(),commercial.objects.end(),[](const auto& object){return object.name.find("automatic rooftop lettering")!=std::string::npos;}),"automatic rooftop sign missing");
+    spec.use=Use::Industrial; spec.site_boundary=SiteBoundary::Mesh;
+    check_bounds(generate_building(spec));
+    spec.use=Use::Residential; spec.density=Density::Medium;
+    check_bounds(generate_building(spec));
+    issues.clear();
+    require(!parse_building_spec(R"({"id":"site-test","name":"Site","site":{"boundary":"brick"},"masses":[{"storeys":[{}]}]})",spec,issues) && has_issue(issues,"$.site.boundary"),"invalid site boundary accepted");
+}
+void shape_variant_checks() {
+    constexpr auto text=R"({"id":"varied","name":"Varied","seed":42,"variants_count":12,"lot_width":12,"lot_depth":16,"frontage":10,"masses":[{"width":{"min":7,"max":8},"depth":9,"roof":{"any":[["gable",3],["hip",1]]},"roof_material":{"any":["kawara","slate"]},"storeys":[{"count":{"min":2,"max":3},"height":{"min":2.8,"max":3.1},"window":{"any":["sliding","sliding-grille","tall"]},"color":["ivory","sand"],"balcony":{"chance":0.6,"value":"railing"}}]}],"attachments":{"ac_units":{"min":1,"max":2}}})";
+    BuildingSpec a,b; std::vector<ValidationIssue> issues;
+    require(parse_building_spec(text,a,issues),"variant specification rejected");
+    issues.clear(); require(parse_building_spec(text,b,issues),"repeated variant parse failed");
+    require(a.variants_count==12 && a.resolved_variants.size()==11,"shape variant count incorrect");
+    std::vector<AssetUuid> ids;
+    for(unsigned i=0;i<a.variants_count;++i) {
+        const auto& x=i==0?a:a.resolved_variants[i-1]; const auto& y=i==0?b:b.resolved_variants[i-1];
+        issues.clear(); require(validate_building_spec(x,issues),"resolved variant invalid");
+        const auto& floor=x.masses[0].storeys[0];
+        require(floor.count>=2 && floor.count<=3 && floor.height>=2.8F && floor.height<=3.1F,"range outside endpoints");
+        require(floor.color=="ivory" || floor.color=="sand","palette choice invalid");
+        const auto doc=generate_building(x), same=generate_building(y);
+        check_bounds(doc);
+        require(doc.id==same.id && x.masses[0].width==y.masses[0].width && floor.window==y.masses[0].storeys[0].window,"variant resolution is not deterministic");
+        require(std::find(ids.begin(),ids.end(),doc.id)==ids.end(),"variant UUID collision"); ids.push_back(doc.id);
+        std::string error; require(validate(doc,&error),"variant document invalid");
+    }
+    issues.clear(); require(parse_building_spec(R"({"id":"chance","name":"Chance","variants_count":2,"masses":[{"storeys":[{"balcony":{"chance":0,"value":"railing"}},{"balcony":{"chance":1,"value":"railing"}}]}]})",b,issues),"chance endpoints rejected");
+    for(unsigned i=0;i<b.variants_count;++i) {
+        const auto& variant=i==0?b:b.resolved_variants[i-1];
+        require(variant.masses[0].storeys[0].balcony==BalconyKind::None && variant.masses[0].storeys[1].balcony==BalconyKind::Railing,"chance endpoints resolved incorrectly");
+    }
+    issues.clear(); require(!parse_building_spec(R"({"id":"bad","name":"Bad","variants_count":64,"masses":[{"width":{"min":7,"max":12},"storeys":[{}]}]})",b,issues),"out-of-lot generated variant accepted");
+    auto invalid=a; invalid.resolved_variants[3].masses[0].width=100;
+    issues.clear(); require(!validate_building_spec(invalid,issues),"invalid resolved variant accepted");
+    issues.clear(); require(!parse_building_spec(R"({"id":"bad","name":"Bad","masses":[{"storeys":[{"balcony":{"chance":0,"value":"invalid"}}]}]})",b,issues),"unselected invalid chance value accepted");
+    issues.clear(); require(!parse_building_spec(R"({"id":"bad","name":"Bad","masses":[{"roof":{"any":["gable","invalid"]},"storeys":[{}]}]})",b,issues),"unselected invalid option accepted");
+    issues.clear(); require(!parse_building_spec(R"({"id":"bad","name":"Bad","masses":[{"storeys":[{"count":{"min":3,"max":2}}]}]})",b,issues),"reversed range accepted");
+}
+void generated_checks() {
+    EnvironmentGuard guard; set_environment("METROPLEX_BUILDING_SPECS_DIR","");
+    std::vector<ValidationIssue> issues; const auto specs=load_builtin_specs(&issues);
+    if (!issues.empty()) throw std::runtime_error(issues.front().path+": "+issues.front().message);
+    require(specs.size()>=7U,"expected embedded specifications");
+    auto root=std::filesystem::current_path();
+    while (!root.empty() && !std::filesystem::exists(root/"assets_source/textures/buildings/textures.manifest")) {
+        const auto parent=root.parent_path(); if(parent==root) break; root=parent;
+    }
+    TextureRegistry textures; std::string manifest_error;
+    require(textures.load_manifest(root/"assets_source/textures/buildings/textures.manifest",&manifest_error),
+        "building texture manifest cannot be loaded");
+    for(const auto& spec:specs) {
+        auto a=generate_building(spec), b=generate_building(spec); std::string error;
+        for(const auto& material:a.materials) if(!material.texture.empty()) {
+            const auto found=std::find_if(textures.definitions().begin(),textures.definitions().end(),[&](const auto& texture) {
+                return texture.id!=fallback_texture_id && (texture.name==material.texture ||
+                    texture.source_path.filename().string()==material.texture || texture.source_path.stem().string()==material.texture);
+            });
+            if(found==textures.definitions().end() || !std::filesystem::is_regular_file(found->source_path))
+                throw std::runtime_error(spec.id+": missing building texture "+material.texture);
+        }
+        require(validate(a,&error),"generated document is invalid");
+        require(a.revision==0,"editable document revision must remain zero");
+        require(a.appearances.size()==spec.variants,"requested appearance variants are missing");
+        auto changed=spec; ++changed.revision; ++changed.seed;
+        require(generate_building(changed).id==a.id,"stable spec ID must not depend on seed or revision");
+        try { check_bounds(a); } catch(const std::exception& e) { throw std::runtime_error(spec.id+": "+e.what()); }
+        check_wall_attachments(prepare_building_site(spec),a);
+        std::vector<std::byte> aa,bb;
+        require(encode_runtime(a,{a.id,spec.revision},aa,&error) && encode_runtime(b,{b.id,spec.revision},bb,&error),"document encoding failed");
+        require(aa==bb,"same specification produced different documents");
+    }
+    BuildingSpec edge; edge.id="edge"; edge.name="Edge"; edge.lot_width=8; edge.lot_depth=10; edge.frontage=8;
+    MassSpec full; full.eave=0; StoreySpec edge_storey; edge_storey.window=WindowKind::SlidingGrille;
+    full.storeys.push_back(edge_storey); edge.masses.push_back(full);
+    const auto edge_doc=generate_building(edge); check_bounds(edge_doc);
+    for(const auto roof:{RoofKind::Gable,RoofKind::Hip,RoofKind::Shed,RoofKind::Sawtooth,RoofKind::Mansard,RoofKind::Butterfly}) {
+        auto snug=edge; snug.masses[0].roof=roof; snug.masses[0].roof_material=RoofMaterial::FoldedMetal;
+        check_bounds(generate_building(snug));
+    }
+    edge.lot_width=2; edge.frontage=2; edge.masses[0].width=2; edge.masses[0].depth=5;
+    edge.masses[0].storeys[0].window_width=1.5F;
+    for(const auto ground:{GroundFloorKind::Residential,GroundFloorKind::Shop,GroundFloorKind::ShopHouse,GroundFloorKind::Lobby,GroundFloorKind::Pilotis,GroundFloorKind::Loading}) {
+        edge.ground=ground; check_bounds(generate_building(edge));
+    }
+    set_environment("METROPLEX_BUILDING_SPECS_DIR",__FILE__);
+    std::vector<ValidationIssue> bad_dir_issues;
+    require(load_builtin_specs(&bad_dir_issues).empty() && !bad_dir_issues.empty(),"invalid override directory must report an issue and must not fall back");
+    set_environment("METROPLEX_BUILDING_SPECS_DIR","");
+    set_environment("METROPLEX_GENERATED_BUILDINGS","off"); GrowableBuildingCatalog old; old.reset_to_builtins();
+    set_environment("METROPLEX_GENERATED_BUILDINGS","mix"); GrowableBuildingCatalog mixed; mixed.reset_to_builtins();
+    set_environment("METROPLEX_GENERATED_BUILDINGS","only"); GrowableBuildingCatalog current; current.reset_to_builtins();
+    for(const auto& item:old.assets()) {
+        for(std::uint64_t revision=1;revision<=item.revision.revision;++revision) {
+            const AssetRevision reference{item.revision.id,revision};
+            if(old.resolve(reference)) require(current.resolve(reference)!=nullptr,"only mode lost an existing historical revision");
+        }
+    }
+    bool checked=false;
+    for(const auto& spec:specs) {
+        const auto generated=generate_building(spec); const auto& g=generated.growable;
+        const auto previous=std::find_if(old.assets().begin(),old.assets().end(),[&](const auto& item){
+            const auto& v=item.document.growable; return v.enabled && v.use==g.use && v.density==g.density && v.level==g.level;
+        });
+        if(previous==old.assets().end()) continue;
+        require(mixed.resolve(previous->revision)!=nullptr && std::any_of(mixed.assets().begin(),mixed.assets().end(),[&](const auto& item){return item.revision==previous->revision;}),"mix mode must keep old revisions selectable");
+        require(std::any_of(mixed.assets().begin(),mixed.assets().end(),[&](const auto& item){return item.revision.id==generated.id && item.revision.revision==spec.revision;}),"mix mode must contain generated revision");
+        require(current.resolve(previous->revision)!=nullptr,"only mode must resolve previous built-in revision");
+        require(std::none_of(current.assets().begin(),current.assets().end(),[&](const auto& item){return item.revision==previous->revision;}),"only mode must not select old revision");
+        checked=true;
+    }
+    require(checked,"no shared catalog cell available for compatibility test");
+}
+}
+int main() {
+    try { parser_checks(); builder_checks(); facade_checks(); vocabulary_checks(); extended_spec_checks(); site_checks(); shape_variant_checks(); archetype_checks(); generated_checks(); }
+    catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
+    return 0;
+}
+

@@ -1,0 +1,82 @@
+{
+  "masses": [
+    {
+      "width": {
+        "min": 6.208,
+        "max": 6.4
+      },
+      "depth": {
+        "min": 8.245,
+        "max": 8.5
+      },
+      "x": 0,
+      "z": 0.3,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": {
+            "min": 2.75,
+            "max": 2.85
+          },
+          "finish": "board",
+          "color": {
+            "any": [
+              "#655345",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "tall",
+          "window_width": 1.6,
+          "window_height": 1.95,
+          "sill": 0.2,
+          "balcony": "continuous",
+          "balcony_depth": 0.95,
+          "guard_material": "lattice",
+          "side_tall_windows": true
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "slate",
+      "roof_pitch_deg": 28,
+      "eave": 0.3,
+      "span": 3
+    }
+  ],
+  "ground": "residential",
+  "variants": 4,
+  "attachments": {
+    "ac_units": 3,
+    "water_heaters": 3,
+    "meters": 3,
+    "downpipes": 2,
+    "laundry_poles": true,
+    "ladder": false,
+    "bicycle": true,
+    "bicycle_shelter": true,
+    "external_stair": true
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        "block",
+        "hedge",
+        "none"
+      ]
+    },
+    "gate": {
+      "any": [
+        "left",
+        "right"
+      ]
+    },
+    "carport": {
+      "chance": 0
+    },
+    "street_wall": {
+      "chance": 0
+    }
+  }
+}

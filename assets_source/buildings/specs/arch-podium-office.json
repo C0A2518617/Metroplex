@@ -1,0 +1,12 @@
+{
+  "id": "arch-podium-office",
+  "name": "??????????",
+  "use": "office",
+  "density": "high",
+  "level": 3,
+  "lot_width": 30,
+  "lot_depth": 30,
+  "frontage": 30,
+  "seed": 10020,
+  "extends": "podium-office"
+}

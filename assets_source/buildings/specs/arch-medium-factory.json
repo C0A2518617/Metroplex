@@ -1,0 +1,12 @@
+{
+  "id": "arch-medium-factory",
+  "name": "?????",
+  "use": "industrial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 24,
+  "lot_depth": 24,
+  "frontage": 24,
+  "seed": 10023,
+  "extends": "medium-factory"
+}

@@ -1,0 +1,194 @@
+{
+  "id": "com-medium-slender-tenants-03",
+  "extends": "pencil-building",
+  "revision": 3,
+  "name": "紺鼠金属壁と上階後退の細身テナント",
+  "use": "commercial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 9,
+  "lot_depth": 14,
+  "frontage": 9,
+  "seed": 730203,
+  "masses": [
+    {
+      "width": {
+        "min": 6.324,
+        "max": 6.8
+      },
+      "depth": {
+        "min": 9.3,
+        "max": 10
+      },
+      "x": 0,
+      "z": -0.5,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.6,
+          "finish": "exposed-concrete",
+          "color": {
+            "any": [
+              "#827d72",
+              "#838781",
+              "#8a877c"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 1.26,
+            "max": 1.442
+          },
+          "window_height": {
+            "min": 1.35,
+            "max": 1.545
+          },
+          "sill": 0.8,
+          "balcony": "none"
+        },
+        {
+          "count": 3,
+          "height": 3.1,
+          "finish": "metal-siding",
+          "color": {
+            "any": [
+              "#3f5365",
+              "#3b6572",
+              "#586574"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.035,
+            "max": 1.184
+          },
+          "window_height": {
+            "min": 1.89,
+            "max": 2.163
+          },
+          "sill": 0.4,
+          "balcony": "none",
+          "side_tall_windows": true
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 2.632,
+        "max": 3.136
+      },
+      "terrace_rail": true
+    },
+    {
+      "width": {
+        "min": 4.836,
+        "max": 5.2
+      },
+      "depth": {
+        "min": 6.51,
+        "max": 7
+      },
+      "x": -0.4,
+      "z": -1.3,
+      "base": 12.9,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.02,
+            "max": 3.18
+          },
+          "finish": "metal-siding",
+          "color": {
+            "any": [
+              "#6b8089",
+              "#3b6572",
+              "#586574"
+            ]
+          },
+          "window": "ribbon",
+          "window_width": {
+            "min": 1.35,
+            "max": 1.545
+          },
+          "window_height": {
+            "min": 1.44,
+            "max": 1.648
+          },
+          "sill": 0.7,
+          "balcony": "none"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 2.82,
+        "max": 3.36
+      },
+      "crown": {
+        "any": [
+          "louvres",
+          "parapet"
+        ]
+      }
+    }
+  ],
+  "ground": "shop",
+  "storefront": {
+    "bays": 1,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "居酒屋 つき穂",
+        "style": "navy-white"
+      },
+      {
+        "kind": "projecting",
+        "text": "居酒屋 つき穂",
+        "style": "navy-white"
+      },
+      {
+        "kind": "lit-box",
+        "text": "若葉径学習塾",
+        "style": "green-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "meters": {
+      "min": 2,
+      "max": 3
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
+    "ducts": true,
+    "planters": false,
+    "bicycle": false,
+    "vending_machine": false,
+    "rooftop_tank": false
+  },
+  "variants": 4,
+  "site": {
+    "kind": "landscaped",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 5
+}

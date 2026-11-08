@@ -3,6 +3,7 @@
 #include "engine/assets/daily_shops.h"
 #include "engine/assets/medium_commercial.h"
 #include "engine/assets/high_commercial.h"
+#include "engine/assets/grocery_hybrid_materials.h"
 #include "engine/graphics/asset_preview.h"
 #include "engine/graphics/storefront_pedestrians.h"
 #include <algorithm>
@@ -14,9 +15,9 @@ void require(bool value,const std::string& message) { if(!value)throw std::runti
 int main(int argc,char** argv) try {
     require(argc==2,"asset root required");
     assets::GrowableBuildingCatalog current,reviewed;
-    current.reset_to_builtins();
+    current.reset_to_builtins(assets::BuiltinBuildingRevisions::Current, assets::GeneratedBuildingMode::Off);
     reviewed.reset_to_builtins(assets::BuiltinBuildingRevisions::BeforeReferenceBatch);
-    const auto generated=assets::make_builtin_growable_buildings();
+    const auto generated=assets::make_builtin_growable_buildings(assets::BuiltinBuildingRevisions::Current, assets::GeneratedBuildingMode::Off);
     require(current.size()==reviewed.size() && current.size()==generated.size(),"catalogue size changed");
     for(std::size_t slot=0;slot<current.size();++slot) {
         const auto& a=current.assets()[slot];
@@ -43,11 +44,40 @@ int main(int argc,char** argv) try {
         require(!near.indices.empty() && far.indices.size()<=near.indices.size(),context+"Far does not simplify");
         const bool shop=assets::daily_shops::contains(slot)||assets::medium_commercial::contains(slot)||assets::high_commercial::contains(slot)||slot==8||slot==9;
         if(shop) {
-            require(graphics::storefront_route(a.revision,a.document).has_value(),context+"current storefront route rejected");
+            require(graphics::storefront_route(current,a.revision,a.document).has_value(),context+"current storefront route rejected");
             auto unpublished=a.revision;++unpublished.revision;
-            require(!graphics::storefront_route(unpublished,a.document),context+"unpublished storefront revision accepted");
+            require(!graphics::storefront_route(current,unpublished,a.document),context+"unpublished storefront revision accepted");
         }
         std::cout<<context<<"Near="<<near.vertices.size()<<'/'<<near.indices.size()/3<<" Far="<<far.vertices.size()<<'/'<<far.indices.size()/3<<'\n';
+    }
+    // Every shipped generated document must resolve its materials through the
+    // same texture manifest used by runtime rendering.
+    assets::GrowableBuildingCatalog procedural;
+    procedural.reset_to_builtins(assets::BuiltinBuildingRevisions::Current,
+        assets::GeneratedBuildingMode::Only);
+    for (const auto& asset:procedural.assets()) {
+        if (!asset.document.provenance.starts_with("Metroplex procedural building: ")) continue;
+        graphics::RoadRenderMesh mesh;
+        std::string error;
+        require(graphics::build_asset_preview_mesh(argv[1],asset.document,mesh,&error),
+            "generated material/mesh rejected: "+error);
+        require(!mesh.indices.empty(),"generated mesh is empty");
+    }
+    // Reserved grocery atlas IDs are valid generic textures for tagged
+    // procedural materials, while legacy materials retain their strict gate.
+    const auto first_generated=std::find_if(procedural.assets().begin(),procedural.assets().end(),
+        [](const auto& asset) { return asset.document.provenance.starts_with("Metroplex procedural building: "); });
+    require(first_generated!=procedural.assets().end(),"generated material fixture missing");
+    for (const auto texture:{assets::grocery_hybrid::produce_texture,assets::grocery_hybrid::interior_texture}) {
+        auto document=first_generated->document;
+        document.materials.front().texture=std::string(texture);
+        graphics::RoadRenderMesh mesh;
+        std::string error;
+        require(graphics::build_asset_preview_mesh(argv[1],document,mesh,&error),
+            "generated atlas texture rejected: "+error);
+        document.materials.front().name="Legacy material without atlas contract";
+        require(!graphics::build_asset_preview_mesh(argv[1],document,mesh,&error),
+            "legacy atlas contract was bypassed");
     }
     return 0;
 } catch(const std::exception& e) { std::cerr<<e.what()<<'\n';return 1; }

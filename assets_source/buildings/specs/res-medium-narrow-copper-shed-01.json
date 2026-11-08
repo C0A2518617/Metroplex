@@ -1,0 +1,138 @@
+{
+  "id": "res-medium-narrow-copper-shed-01",
+  "revision": 2,
+  "name": "赤銅色と濃灰の三階アパート",
+  "extends": "steel-apartment",
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 7.8,
+  "lot_depth": 11.8,
+  "frontage": 7.5,
+  "seed": 1108202609,
+  "variants_count": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 5.632,
+        "max": 6.4
+      },
+      "depth": {
+        "min": 8.188,
+        "max": 9.2
+      },
+      "x": 0,
+      "z": 0.2,
+      "base": 0,
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": {
+        "min": 5,
+        "max": 11
+      },
+      "eave": 0.18,
+      "span": {
+        "min": 2.95,
+        "max": 3.5
+      },
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
+          "finish": "fibre-siding",
+          "color": {
+            "any": [
+              "#50595d",
+              "#414a4e",
+              "#5d666a"
+            ]
+          },
+          "window": "sliding",
+          "window_width": {
+            "min": 1.092,
+            "max": 1.2
+          },
+          "window_height": 1.2,
+          "sill": 0.8,
+          "balcony": "continuous",
+          "balcony_depth": 0.8,
+          "guard_material": {
+            "any": [
+              "perforated",
+              "solid"
+            ]
+          }
+        },
+        {
+          "count": 2,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
+          "finish": "metal-siding",
+          "color": {
+            "any": [
+              "#a57456",
+              "#966547",
+              "#b28163"
+            ]
+          },
+          "window": "sliding",
+          "window_width": {
+            "min": 1.092,
+            "max": 1.2
+          },
+          "window_height": 1.2,
+          "sill": 0.8,
+          "balcony": "continuous",
+          "balcony_depth": 0.8,
+          "guard_material": {
+            "any": [
+              "perforated",
+              "solid"
+            ]
+          },
+          "side_tall_windows": true
+        }
+      ],
+      "gallery_units": 2
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 3,
+      "max": 4
+    },
+    "water_heaters": {
+      "min": 3,
+      "max": 4
+    },
+    "bicycle_shelter": false,
+    "external_stair": false
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        [
+          "hedge",
+          3
+        ],
+        [
+          "block",
+          1
+        ],
+        [
+          "none",
+          1
+        ]
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
+}

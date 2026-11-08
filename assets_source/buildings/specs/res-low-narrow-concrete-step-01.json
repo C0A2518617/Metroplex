@@ -1,0 +1,132 @@
+{
+  "id": "res-low-narrow-concrete-step-01",
+  "revision": 2,
+  "name": "打放し下階と緑の上階の三階家",
+  "extends": "narrow-three",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 7,
+  "lot_depth": 10,
+  "frontage": 6.9,
+  "seed": 1108202708,
+  "variants_count": 4,
+  "variants": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 5.152,
+        "max": 5.6
+      },
+      "depth": {
+        "min": 7.125,
+        "max": 7.5
+      },
+      "x": 0,
+      "z": -0.3,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.18,
+      "span": {
+        "min": 2.75,
+        "max": 3.3
+      },
+      "storeys": [
+        {
+          "count": 2,
+          "height": 2.8,
+          "finish": "exposed-concrete",
+          "color": {
+            "any": [
+              "#8e9693",
+              "#7e8b87",
+              "#9ba09a"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 0.773,
+            "max": 0.85
+          },
+          "window_height": 1.5,
+          "sill": 0.7,
+          "balcony": "none"
+        }
+      ],
+      "terrace_rail": true
+    },
+    {
+      "width": {
+        "min": 3.956,
+        "max": 4.3
+      },
+      "depth": {
+        "min": 5.415,
+        "max": 5.7
+      },
+      "x": 0,
+      "z": -1.1,
+      "base": 5.6,
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": {
+        "min": 8,
+        "max": 14
+      },
+      "eave": 0.15,
+      "span": {
+        "min": 2.75,
+        "max": 3.3
+      },
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
+          "finish": "metal-siding",
+          "color": {
+            "any": [
+              "#53685f",
+              "#445950",
+              "#60756c"
+            ]
+          },
+          "window": "sliding",
+          "window_width": {
+            "min": 1.274,
+            "max": 1.4
+          },
+          "window_height": 1.35,
+          "sill": 0.7,
+          "balcony": "none"
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": 2,
+    "planters": true,
+    "garden_shed": false,
+    "garden_trees": 0
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        "block",
+        "hedge"
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
+}

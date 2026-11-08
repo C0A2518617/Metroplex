@@ -1,0 +1,131 @@
+{
+  "extends": "podium-office",
+  "id": "off-high-shallow-office-01",
+  "name": "浅い区画の事務所ビル",
+  "revision": 2,
+  "use": "office",
+  "density": "high",
+  "level": 3,
+  "lot_width": 13,
+  "lot_depth": 10,
+  "frontage": 13,
+  "seed": 840207,
+  "variants": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 10.032,
+        "max": 11.4
+      },
+      "depth": {
+        "min": 7.74,
+        "max": 8.6
+      },
+      "z": -0.1,
+      "eave": 0.1,
+      "roof": {
+        "any": [
+          "flat",
+          "flat-parapet"
+        ]
+      },
+      "roof_material": "membrane",
+      "span": {
+        "min": 2.79,
+        "max": 3.15
+      },
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.54,
+            "max": 3.66
+          },
+          "finish": "exposed-concrete",
+          "color": {
+            "any": [
+              "#8e958d",
+              "#87939a",
+              "#9a9185"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 1.44,
+            "max": 1.6
+          },
+          "window_height": {
+            "min": 1.316,
+            "max": 1.4
+          },
+          "sill": 0.8
+        },
+        {
+          "count": {
+            "min": 8,
+            "max": 10
+          },
+          "height": {
+            "min": 2.94,
+            "max": 3.06
+          },
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#8b7862",
+              "#657f7c",
+              "#6d7e91"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 1.35,
+            "max": 1.5
+          },
+          "window_height": {
+            "min": 1.316,
+            "max": 1.4
+          },
+          "sill": 0.8
+        }
+      ],
+      "crown": {
+        "any": [
+          "parapet",
+          "louvres",
+          "penthouse"
+        ]
+      }
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "meters": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": {
+      "min": 0,
+      "max": 1
+    },
+    "garden_trees": {
+      "min": 0,
+      "max": 2
+    },
+    "bicycle": false
+  },
+  "variants_count": 6,
+  "site": {
+    "gate": "centre",
+    "carport": false,
+    "street_wall": {
+      "chance": 0.6
+    }
+  },
+  "storefront": {
+    "type": "small-office"
+  }
+}

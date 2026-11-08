@@ -1,0 +1,109 @@
+{
+  "id": "res-low-board-12",
+  "revision": 3,
+  "name": "飴色板張りとバタフライ屋根の横長住宅",
+  "extends": "siding-house",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 10.4,
+  "lot_depth": 8.6,
+  "frontage": 10.4,
+  "seed": 8012112,
+  "variants_count": 5,
+  "variants": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 7.04,
+        "max": 8
+      },
+      "depth": {
+        "min": 5.162,
+        "max": 5.8
+      },
+      "x": 0,
+      "z": -0.35,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": {
+            "min": 2.85,
+            "max": 2.98
+          },
+          "finish": "board",
+          "color": {
+            "any": [
+              "#947048",
+              "#775b43",
+              "#8d7959"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
+          "window_height": 2,
+          "sill": 0.2,
+          "balcony": {
+            "chance": 0.78,
+            "value": "railing"
+          },
+          "balcony_depth": {
+            "min": 0.45,
+            "max": 0.6
+          },
+          "guard_material": "lattice",
+          "side_tall_windows": true
+        }
+      ],
+      "roof": {
+        "any": [
+          [
+            "butterfly",
+            2
+          ],
+          [
+            "shed",
+            1
+          ]
+        ]
+      },
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": {
+        "min": 8,
+        "max": 14
+      },
+      "eave": 0.3,
+      "span": {
+        "min": 3.35,
+        "max": 3.9
+      }
+    }
+  ],
+  "attachments": {
+    "meters": 1,
+    "downpipes": 2,
+    "planters": true,
+    "garden_trees": {
+      "min": 1,
+      "max": 2
+    },
+    "bicycle": false,
+    "garden_shed": false
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        "block",
+        "hedge"
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
+}

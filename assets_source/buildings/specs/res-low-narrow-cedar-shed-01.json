@@ -1,0 +1,96 @@
+{
+  "id": "res-low-narrow-cedar-shed-01",
+  "revision": 2,
+  "name": "赤杉板張りと片流れ屋根の二階家",
+  "extends": "siding-house",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 5.9,
+  "lot_depth": 8.8,
+  "frontage": 5.6,
+  "seed": 1108202705,
+  "variants_count": 4,
+  "variants": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 4.224,
+        "max": 4.8
+      },
+      "depth": {
+        "min": 5.785,
+        "max": 6.5
+      },
+      "x": -0.15,
+      "z": -0.5,
+      "base": 0,
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": {
+        "min": 12,
+        "max": 18
+      },
+      "eave": 0.25,
+      "span": {
+        "min": 2.75,
+        "max": 3.3
+      },
+      "storeys": [
+        {
+          "count": 2,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
+          "finish": "board",
+          "color": {
+            "any": [
+              "#8d6048",
+              "#77563e",
+              "#9e7655"
+            ]
+          },
+          "window": "sliding",
+          "window_width": {
+            "min": 1.365,
+            "max": 1.5
+          },
+          "window_height": 1.4,
+          "sill": 0.7,
+          "balcony": "none"
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "meters": 1,
+    "downpipes": 2,
+    "garden_trees": 0,
+    "laundry_poles": false,
+    "garden_shed": false,
+    "planters": true
+  },
+  "site": {
+    "kind": "default",
+    "boundary": {
+      "any": [
+        [
+          "block",
+          3
+        ],
+        [
+          "none",
+          1
+        ]
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
+}

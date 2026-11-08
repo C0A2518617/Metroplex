@@ -56,6 +56,8 @@ struct GrowableBuildingMeshMetrics {
     std::uint64_t construction_proxies = 0U;
     std::uint64_t missing_revisions = 0U;
     std::uint64_t skipped_limits = 0U;
+    std::uint64_t unbound = 0U;
+    std::uint64_t no_candidate = 0U;
     std::uint64_t skipped_steep_terrain = 0U;
     // Low-poly, deterministic lot dressing instances appended around the
     // authored building (including the existing plinth and roof accents).
@@ -147,11 +149,12 @@ private:
 [[nodiscard]] GrowableBuildingRevisions growable_building_revisions(
     const building::ParcelBuildingSystem& system,
     const terrain::TerrainHeightfield* terrain, std::uint64_t tick,
-    GrowableRevisionCache* cache = nullptr);
+    GrowableRevisionCache* cache = nullptr, const assets::GrowableBuildingCatalog* catalog = nullptr);
 [[nodiscard]] std::uint64_t growable_building_body_revision(
     const building::ParcelBuildingSystem& system,
     const terrain::TerrainHeightfield* terrain,
-    std::uint64_t tick, GrowableRevisionCache* cache = nullptr);
+    std::uint64_t tick, GrowableRevisionCache* cache = nullptr,
+    const assets::GrowableBuildingCatalog* catalog = nullptr);
 
 struct GrowableBuildingTileRevision {
     std::int32_t x = 0, z = 0;
@@ -163,7 +166,8 @@ struct GrowableBuildingTileRevision {
 // Missing/deleted tiles are absent from this list.
 [[nodiscard]] std::vector<GrowableBuildingTileRevision> growable_building_tile_revisions(
     const building::ParcelBuildingSystem&, const terrain::TerrainHeightfield*,
-    std::uint64_t tick, GrowableRevisionCache* cache = nullptr);
+    std::uint64_t tick, GrowableRevisionCache* cache = nullptr,
+    const assets::GrowableBuildingCatalog* catalog = nullptr);
 
 struct GrowableDetailFocus {
     bool enabled = false;

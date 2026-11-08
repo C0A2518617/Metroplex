@@ -1,0 +1,129 @@
+{
+  "id": "res-low-narrow-teal-corner-01",
+  "revision": 2,
+  "name": "青緑タイルと隅切り窓の三階家",
+  "extends": "narrow-three",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 9,
+  "lot_depth": 13,
+  "frontage": 8.7,
+  "seed": 1108202712,
+  "variants_count": 5,
+  "variants": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 5.984,
+        "max": 6.8
+      },
+      "depth": {
+        "min": 7.832,
+        "max": 8.8
+      },
+      "x": 0,
+      "z": -0.7,
+      "base": 0,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.18,
+      "span": {
+        "min": 3.15,
+        "max": 3.7
+      },
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
+          "finish": "exposed-concrete",
+          "color": {
+            "any": [
+              "#8a9190",
+              "#7b8281",
+              "#979e9d"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 0.773,
+            "max": 0.85
+          },
+          "window_height": 1.45,
+          "sill": 0.75,
+          "balcony": "none"
+        },
+        {
+          "count": 2,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#4c777a",
+              "#41696b",
+              "#618183"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.274,
+            "max": 1.4
+          },
+          "window_height": 1.95,
+          "sill": 0.25,
+          "balcony": "railing",
+          "balcony_depth": {
+            "min": 0.6,
+            "max": 0.75
+          },
+          "guard_material": {
+            "any": [
+              "glass",
+              "lattice"
+            ]
+          }
+        }
+      ],
+      "corner_cut": {
+        "min": 0.55,
+        "max": 0.63
+      },
+      "corner_windows": true,
+      "crown": "parapet"
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": 2,
+    "bicycle": true,
+    "garden_trees": {
+      "min": 1,
+      "max": 2
+    },
+    "entrance_canopy": true,
+    "garden_shed": false,
+    "planters": true
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        "block",
+        "hedge"
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
+}

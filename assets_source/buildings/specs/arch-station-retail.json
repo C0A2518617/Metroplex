@@ -1,0 +1,12 @@
+{
+  "id": "arch-station-retail",
+  "name": "??????",
+  "use": "commercial",
+  "density": "high",
+  "level": 3,
+  "lot_width": 44,
+  "lot_depth": 36,
+  "frontage": 44,
+  "seed": 10016,
+  "extends": "station-retail"
+}

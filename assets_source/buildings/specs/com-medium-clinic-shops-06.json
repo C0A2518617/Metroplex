@@ -1,0 +1,178 @@
+{
+  "id": "com-medium-clinic-shops-06",
+  "extends": "pencil-building",
+  "revision": 3,
+  "name": "淡い白タイルと緑腰帯の角窓クリニック",
+  "use": "commercial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 16,
+  "lot_depth": 19,
+  "frontage": 16,
+  "seed": 730206,
+  "masses": [
+    {
+      "width": {
+        "min": 9.57,
+        "max": 11
+      },
+      "depth": {
+        "min": 11.31,
+        "max": 13
+      },
+      "x": 0,
+      "z": -0.5,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.72,
+            "max": 3.88
+          },
+          "finish": "precast",
+          "color": {
+            "any": [
+              "#75908a",
+              "#8c9c93",
+              "#a49c88"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 1.26,
+            "max": 1.442
+          },
+          "window_height": {
+            "min": 1.35,
+            "max": 1.545
+          },
+          "sill": 0.8,
+          "balcony": "none"
+        },
+        {
+          "count": {
+            "min": 4,
+            "max": 5
+          },
+          "height": {
+            "min": 3.02,
+            "max": 3.18
+          },
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#d0d4c5",
+              "#9aafa9",
+              "#a3b4ba"
+            ]
+          },
+          "window": {
+            "any": [
+              "fixed",
+              "tall"
+            ]
+          },
+          "window_width": {
+            "min": 1.35,
+            "max": 1.545
+          },
+          "window_height": {
+            "min": 1.53,
+            "max": 1.751
+          },
+          "sill": 0.65,
+          "balcony": "none",
+          "spandrel_color": {
+            "any": [
+              "#78978e",
+              "#9aafa9"
+            ]
+          }
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 3.196,
+        "max": 3.808
+      },
+      "corner_cut": {
+        "min": 0.63,
+        "max": 0.7
+      },
+      "corner_windows": true,
+      "podium_storeys": 1,
+      "podium_finish": "precast",
+      "podium_color": {
+        "any": [
+          "#75908a",
+          "#8c9c93",
+          "#a49c88"
+        ]
+      },
+      "crown": {
+        "any": [
+          "penthouse",
+          "parapet"
+        ]
+      }
+    }
+  ],
+  "ground": "lobby",
+  "storefront": {
+    "bays": 2,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "薬 はすの葉",
+        "style": "red-white"
+      },
+      {
+        "kind": "projecting",
+        "text": "薬 はすの葉",
+        "style": "red-white"
+      },
+      {
+        "kind": "lit-box",
+        "text": "若葉径学習塾",
+        "style": "green-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "meters": {
+      "min": 2,
+      "max": 3
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
+    "rooftop_cooling": true,
+    "ducts": false,
+    "planters": false,
+    "bicycle": false,
+    "vending_machine": false,
+    "rooftop_tank": false,
+    "entrance_canopy": true,
+    "bicycle_shelter": true,
+    "garden_trees": 1
+  },
+  "variants": 4,
+  "site": {
+    "kind": "landscaped",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 5
+}

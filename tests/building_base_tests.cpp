@@ -29,7 +29,7 @@ namespace {
 void require(bool okay, const char* message) { if (!okay) throw std::runtime_error(message); }
 void benchmark_catalog_copy() {
     assets::GrowableBuildingCatalog catalog;
-    catalog.reset_to_builtins();
+    catalog.reset_to_builtins(assets::BuiltinBuildingRevisions::Current, assets::GeneratedBuildingMode::Off);
     std::vector<double> times;
     std::size_t observed=0;
     for (unsigned i=0;i<32;++i) {
@@ -87,7 +87,7 @@ void verify_catalog_snapshots(const assets::GrowableBuildingCatalog& builtin) {
     require(owner.resolve(added)!=nullptr && snapshot.resolve(added)==nullptr &&
         owner.size()==snapshot.size()+1,"append lost new entry or changed an older snapshot");
     const auto extended=owner;
-    owner.reset_to_builtins();
+    owner.reset_to_builtins(assets::BuiltinBuildingRevisions::Current, assets::GeneratedBuildingMode::Off);
     require(owner.resolve(added)==nullptr && extended.resolve(added)!=nullptr &&
         assets::deterministic_hash(*snapshot.resolve(historical))==history_hash,
         "reset modified a catalog still used by a worker");
@@ -549,7 +549,7 @@ int main(int argc,char** argv) {
         }
         graphics::BuildingBaseTile empty;
         require(!empty.compress_geometry()&&empty.index_count()==0,"empty tile/tombstone changed");
-        assets::GrowableBuildingCatalog catalog; catalog.reset_to_builtins();
+        assets::GrowableBuildingCatalog catalog; catalog.reset_to_builtins(assets::BuiltinBuildingRevisions::Current, assets::GeneratedBuildingMode::Off);
         verify_catalog_snapshots(catalog);
         const auto root=std::filesystem::current_path()/"bin/assets";
         building::ParcelBuildingConfig config;
@@ -618,6 +618,22 @@ int main(int argc,char** argv) {
         for(auto& entity:young.buildings)entity.age_ticks=0;
         restore(young);
         const auto young_body=graphics::growable_building_body_revision(system,&terrain,721);
+        // Continuous condition changes within a band must not invalidate the
+        // body, while crossing a presentation band must publish new geometry.
+        auto condition_state=young;
+        condition_state.buildings[0].lifecycle=building::BuildingLifecycleState::Active;
+        condition_state.buildings[0].condition=.9;
+        restore(condition_state);
+        const auto healthy_revision=graphics::growable_building_body_revision(system,&terrain,721);
+        condition_state.buildings[0].condition=.6;
+        restore(condition_state);
+        require(graphics::growable_building_body_revision(system,&terrain,721)==healthy_revision,
+            "continuous condition invalidated an unchanged band");
+        condition_state.buildings[0].condition=.4;
+        restore(condition_state);
+        require(graphics::growable_building_body_revision(system,&terrain,721)!=healthy_revision,
+            "condition band transition did not invalidate body");
+        restore(young);
         graphics::ParcelDressingGroundSupport geographic_support;
         const auto young_layout=graphics::construction_layout_identity(system,geographic_support,terrain.render_content_hash());
         require(young_layout!=0,"stable layout did not support independent publication");

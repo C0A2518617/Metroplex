@@ -9085,7 +9085,7 @@ void production_inspection_tests() {
     CHECK(building_name == display_building_name(building, "大町"));
     CHECK(building_name.find("大町") != std::string::npos);
     assets::GrowableBuildingCatalog identity_catalog;
-    identity_catalog.reset_to_builtins();
+    identity_catalog.reset_to_builtins(metroplex::assets::BuiltinBuildingRevisions::Current, metroplex::assets::GeneratedBuildingMode::Off);
     auto shop_entity = building;
     shop_entity.land_use = building::BuildingUse::Commercial;
     CHECK(display_building_name(shop_entity, "大町", &identity_catalog.assets()[8].document) == "青葉青果");

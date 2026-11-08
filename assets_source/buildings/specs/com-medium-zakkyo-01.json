@@ -1,0 +1,182 @@
+{
+  "id": "com-medium-zakkyo-01",
+  "extends": "pencil-building",
+  "revision": 3,
+  "name": "青灰タイルと砂色塔屋のあおば雑居ビル",
+  "use": "commercial",
+  "density": "medium",
+  "level": 1,
+  "lot_width": 16,
+  "lot_depth": 16,
+  "frontage": 16,
+  "seed": 105,
+  "masses": [
+    {
+      "width": {
+        "min": 10.23,
+        "max": 11
+      },
+      "depth": {
+        "min": 9.3,
+        "max": 10
+      },
+      "x": 0,
+      "z": 0,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.5,
+          "finish": "exposed-concrete",
+          "color": {
+            "any": [
+              "#827f73",
+              "#838781",
+              "#8a877c"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 1.44,
+            "max": 1.648
+          },
+          "window_height": {
+            "min": 1.35,
+            "max": 1.545
+          },
+          "sill": 0.8,
+          "balcony": "none"
+        },
+        {
+          "count": 3,
+          "height": 2.9,
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#6f8188",
+              "#4d6e7b",
+              "#7c8e80"
+            ]
+          },
+          "window": "ribbon",
+          "window_width": {
+            "min": 1.89,
+            "max": 2.163
+          },
+          "window_height": {
+            "min": 1.26,
+            "max": 1.442
+          },
+          "sill": 0.8,
+          "balcony": "none",
+          "spandrel_color": {
+            "any": [
+              "#4c616e",
+              "#4d6e7b"
+            ]
+          },
+          "tenant_window_text": "喫茶",
+          "tenant_style": "navy-white"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 3.572,
+        "max": 4.256
+      },
+      "terrace_rail": true
+    },
+    {
+      "width": {
+        "min": 7.068,
+        "max": 7.6
+      },
+      "depth": {
+        "min": 6.51,
+        "max": 7
+      },
+      "x": 1,
+      "z": -0.7,
+      "base": 12.2,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 2.82,
+            "max": 2.98
+          },
+          "finish": {
+            "any": [
+              "mortar",
+              "sprayed-plaster"
+            ]
+          },
+          "color": {
+            "any": [
+              "#b39f7d",
+              "#4d6e7b",
+              "#7c8e80"
+            ]
+          },
+          "window": {
+            "any": [
+              "fixed",
+              "tall"
+            ]
+          },
+          "window_width": {
+            "min": 1.26,
+            "max": 1.442
+          },
+          "window_height": {
+            "min": 1.44,
+            "max": 1.648
+          },
+          "sill": 0.6,
+          "balcony": "none"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 3.29,
+        "max": 3.92
+      },
+      "crown": {
+        "any": [
+          "penthouse",
+          "parapet"
+        ]
+      }
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "meters": {
+      "min": 3,
+      "max": 4
+    }
+  },
+  "storefront": {
+    "bays": 2
+  },
+  "site": {
+    "carport": false,
+    "street_wall": true
+  },
+  "variants_count": 5
+}

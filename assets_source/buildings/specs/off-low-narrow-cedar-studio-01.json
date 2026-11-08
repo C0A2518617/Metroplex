@@ -1,0 +1,108 @@
+{
+  "extends": "small-office",
+  "id": "off-low-narrow-cedar-studio-01",
+  "revision": 2,
+  "name": "濃茶板張りの設計事務所",
+  "use": "office",
+  "density": "low",
+  "level": 1,
+  "lot_width": 5,
+  "lot_depth": 7.5,
+  "frontage": 5,
+  "seed": 9611083108,
+  "ground": "lobby",
+  "masses": [
+    {
+      "width": {
+        "min": 3.608,
+        "max": 4.1
+      },
+      "depth": {
+        "min": 5.31,
+        "max": 5.9
+      },
+      "x": 0,
+      "z": -0.25,
+      "base": 0,
+      "roof": {
+        "any": [
+          [
+            "shed",
+            3
+          ],
+          [
+            "gable",
+            1
+          ]
+        ]
+      },
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": {
+        "min": 13,
+        "max": 20
+      },
+      "eave": 0.2,
+      "span": {
+        "min": 2.232,
+        "max": 2.52
+      },
+      "storeys": [
+        {
+          "count": 2,
+          "height": {
+            "min": 2.79,
+            "max": 2.91
+          },
+          "finish": "board",
+          "color": {
+            "any": [
+              "#574337",
+              "#715a43",
+              "#49594e"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.1,
+            "max": 1.35
+          },
+          "window_height": {
+            "min": 1.598,
+            "max": 1.7
+          },
+          "sill": 0.5,
+          "balcony": "none",
+          "side_tall_windows": true
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 0,
+      "max": 1
+    },
+    "meters": {
+      "min": 0,
+      "max": 1
+    },
+    "downpipes": {
+      "min": 0,
+      "max": 1
+    },
+    "garden_trees": 0,
+    "planters": true,
+    "rooftop_cooling": false,
+    "entrance_canopy": true
+  },
+  "site": {
+    "kind": "landscaped",
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 4,
+  "storefront": {
+    "signs": []
+  }
+}

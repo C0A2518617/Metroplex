@@ -1,0 +1,151 @@
+{
+  "extends": "ribbon-office",
+  "id": "off-medium-wide-brick-08",
+  "revision": 3,
+  "name": "赤褐色レンガと寄棟金属屋根の横長事務所",
+  "use": "office",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 22,
+  "lot_depth": 14,
+  "frontage": 22,
+  "seed": 83041012,
+  "variants": 5,
+  "masses": [
+    {
+      "width": {
+        "min": 16.016,
+        "max": 18.2
+      },
+      "depth": {
+        "min": 9.18,
+        "max": 10.2
+      },
+      "x": -0.3,
+      "z": 0.2,
+      "base": 0,
+      "roof": {
+        "any": [
+          "hip",
+          "gable"
+        ]
+      },
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": {
+        "min": 8,
+        "max": 15
+      },
+      "eave": 0.25,
+      "span": {
+        "min": 3.348,
+        "max": 3.78
+      },
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.74,
+            "max": 3.86
+          },
+          "finish": "brick",
+          "color": {
+            "any": [
+              "#8c5846",
+              "#9c6850",
+              "#795247"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 2.34,
+            "max": 2.6
+          },
+          "window_height": {
+            "min": 2.068,
+            "max": 2.2
+          },
+          "sill": 0.5,
+          "balcony": "none"
+        },
+        {
+          "count": {
+            "min": 4,
+            "max": 6
+          },
+          "height": {
+            "min": 2.99,
+            "max": 3.11
+          },
+          "finish": "brick",
+          "color": {
+            "any": [
+              "#8c5846",
+              "#9c6850",
+              "#795247"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.305,
+            "max": 1.45
+          },
+          "window_height": {
+            "min": 1.974,
+            "max": 2.1
+          },
+          "sill": 0.45,
+          "balcony": "none",
+          "pilasters": true
+        }
+      ],
+      "podium_storeys": 1,
+      "podium_finish": "exposed-concrete",
+      "podium_color": {
+        "any": [
+          "#6e6d63",
+          "#777161",
+          "#67706a"
+        ]
+      }
+    }
+  ],
+  "storefront": {
+    "bays": {
+      "min": 1,
+      "max": 2
+    },
+    "signs": [
+      {
+        "kind": "lit-box",
+        "text": "ご案内",
+        "style": "backlit"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "meters": {
+      "min": 3,
+      "max": 4
+    },
+    "downpipes": {
+      "min": 2,
+      "max": 3
+    },
+    "garden_trees": {
+      "min": 0,
+      "max": 2
+    },
+    "bicycle": false
+  },
+  "site": {
+    "kind": "landscaped",
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 5
+}

@@ -786,6 +786,123 @@
                     terrain_heightfield.resident_pages().end(),
                     [](const terrain::TerrainPage* page) { return page->edited; });
         };
+        struct SpecShotJob { std::size_t asset; std::string id, view, appearance; };
+        std::vector<SpecShotJob> spec_shot_jobs;
+        std::size_t spec_shot_index = 0U;
+        std::uint64_t spec_shot_next_frame = 10U;
+        if (spec_shot) {
+            std::string ids;
+            for (const auto c : spec_shot_ids) {
+                if (c > 127) throw std::runtime_error("spec shot IDs must be ASCII");
+                ids.push_back(static_cast<char>(c));
+            }
+            std::string requested_view;
+            for (const auto c : spec_shot_view) requested_view.push_back(static_cast<char>(c));
+            if (!requested_view.empty() && requested_view != "front" && requested_view != "rear" &&
+                requested_view != "top" && requested_view != "street")
+                throw std::runtime_error("invalid spec shot view");
+            const auto catalog = growable_building_catalog.assets();
+            std::size_t start = 0;
+            while (start < ids.size()) {
+                const auto end = ids.find(',', start);
+                const auto id = ids.substr(start, end == std::string::npos ? end : end - start);
+                const auto provenance = "Metroplex procedural building: " + id;
+                const auto found = std::find_if(catalog.begin(), catalog.end(), [&](const auto& asset) {
+                    return asset.document.provenance == provenance;
+                });
+                if (found == catalog.end()) throw std::runtime_error("unknown spec shot ID: " + id);
+                const auto index = static_cast<std::size_t>(found - catalog.begin());
+                std::vector<std::string> appearances{std::string{}};
+                if (spec_shot_variants) for (const auto& appearance : found->document.appearances)
+                    appearances.push_back(appearance.id);
+                for (const auto& appearance : appearances)
+                    for (const auto* view : {"front", "rear", "top", "street"})
+                        if (requested_view.empty() || requested_view == view)
+                            spec_shot_jobs.push_back({index, id, view, appearance});
+                if (end == std::string::npos) break;
+                start = end + 1U;
+            }
+            if (spec_shot_jobs.empty()) throw std::runtime_error("no spec shot jobs");
+        }
+        const auto prepare_spec_shot = [&](const SpecShotJob& job) {
+            graphics::GrowableBuildingGalleryLayout layout{};
+            std::string error;
+            if (!graphics::build_growable_building_gallery_page_mesh(growable_building_catalog,
+                runtime_paths.asset_root, job.asset, 1U, authored_building_mesh, &layout, &error,
+                false, job.appearance)) throw std::runtime_error("spec shot: " + error);
+            authored_building_metrics = {};
+            authored_building_metrics.authored_buildings = 1U;
+            authored_building_upload_required = true;
+            // The gallery rotates each single specimen by pi: the authored +Z
+            // frontage therefore faces world -Z. Measure the building itself,
+            // not the lot dressing or the gallery's conservative lot bounds.
+            graphics::RoadRenderMesh body;
+            graphics::AssetPreviewLimits limits;
+            limits.condition_band = spec_shot_band;
+            const auto& document = growable_building_catalog.assets()[job.asset].document;
+            if (!graphics::build_asset_preview_mesh(runtime_paths.asset_root, document, body, &error, limits) ||
+                body.vertices.empty()) throw std::runtime_error("spec shot bounds: " + error);
+            std::array<double, 3> lo{1e30, 1e30, 1e30}, hi{-1e30, -1e30, -1e30};
+            for (const auto& vertex : body.vertices) {
+                const std::array<double, 3> point{-vertex.position[0], vertex.position[1], -vertex.position[2]};
+                for (std::size_t axis = 0; axis < 3U; ++axis) {
+                    lo[axis] = std::min(lo[axis], point[axis]);
+                    hi[axis] = std::max(hi[axis], point[axis]);
+                }
+            }
+            const double aspect = window.height() == 0U ? 16.0 / 9.0 :
+                static_cast<double>(window.width()) / static_cast<double>(window.height());
+            camera.center_x = (lo[0] + hi[0]) * .5;
+            camera.center_y = (lo[2] + hi[2]) * .5;
+            camera.target_height = (lo[1] + hi[1]) * .5;
+            camera.yaw = std::numbers::pi * .25;
+            camera.pitch = std::numbers::pi * .25;
+            camera.allow_horizon = false;
+            camera.projection = graphics::CameraProjection::Orthographic;
+            if (job.view == "rear") camera.yaw += std::numbers::pi;
+            if (job.view == "top") camera.pitch = 0.0;
+            if (job.view == "street") {
+                // Level sightline from 1.6 m: an upward orbit is not supported
+                // by RoadCamera, so move back until the roof fits at 80 deg.
+                camera.allow_horizon = true;
+                camera.projection = graphics::CameraProjection::Perspective;
+                camera.yaw = 0.0;
+                camera.pitch = std::numbers::pi * .5;
+                // A level eye-height camera always spends the lower half on
+                // ground; a narrower lens keeps the facade large enough to judge.
+                camera.vertical_fov = 50.0 * std::numbers::pi / 180.0;
+                camera.target_height = 1.6;
+                const double tangent = std::tan(camera.vertical_fov * .5);
+                const double near_depth = camera.center_y - lo[2];
+                const double half_width = (hi[0] - lo[0]) * .5;
+                const double vertical_extent = std::max(std::abs(hi[1] - 1.6), std::abs(lo[1] - 1.6));
+                const double distance = std::max({near_depth + vertical_extent / (tangent * .72),
+                    near_depth + half_width / (tangent * aspect * .72),
+                    camera.center_y + static_cast<double>(document.growable.footprint_depth) * .5 + 3.0,
+                    4.0});
+                camera.world_height = 2.0 * distance * tangent;
+                camera.distance = distance;
+            } else {
+                // Project all eight AABB corners into the camera basis. The
+                // larger screen dimension occupies 72% of the viewport.
+                const double sx = (hi[0] - lo[0]) * .5, sy = (hi[1] - lo[1]) * .5,
+                    sz = (hi[2] - lo[2]) * .5;
+                const double projected_width = 2.0 * (std::abs(std::cos(camera.yaw)) * sx +
+                    std::abs(std::sin(camera.yaw)) * sz);
+                const double projected_height = 2.0 * (std::abs(std::sin(camera.yaw) * std::cos(camera.pitch)) * sx +
+                    std::abs(std::sin(camera.pitch)) * sy + std::abs(std::cos(camera.yaw) * std::cos(camera.pitch)) * sz);
+                camera.world_height = std::max({projected_height / .72, projected_width / (aspect * .72), 2.0});
+                camera.distance = std::max(8.0, camera.world_height * 1.8);
+            }
+            // Never retain simulated or asynchronously built neighbours.
+            parcel_visual_pages.clear();
+            building_upload_required = true;
+            renderer.set_authored_building_tiles_visible(false);
+            const auto directory = asset_utility_capture_dir / job.id;
+            std::filesystem::create_directories(directory);
+            asset_utility_capture_path = directory / (job.view + (job.appearance.empty() ? "" : "-" + job.appearance) + ".png");
+        };
+        if (spec_shot) prepare_spec_shot(spec_shot_jobs.front());
         std::ofstream reference_frame_times;
         if (quality_building_reference) {
             std::filesystem::create_directories(asset_utility_capture_dir);

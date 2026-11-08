@@ -1,0 +1,12 @@
+{
+  "id": "arch-rc-apartment",
+  "name": "RC???????",
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 20,
+  "lot_depth": 15,
+  "frontage": 20,
+  "seed": 10007,
+  "extends": "rc-apartment"
+}

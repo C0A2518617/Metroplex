@@ -1,0 +1,149 @@
+{
+  "extends": "podium-office",
+  "id": "off-high-charcoal-ribbon-07",
+  "revision": 3,
+  "name": "紺鼠の太い腰壁帯と赤茶基壇の塔",
+  "use": "office",
+  "density": "high",
+  "level": 3,
+  "lot_width": 26,
+  "lot_depth": 28,
+  "frontage": 26,
+  "seed": 83041020,
+  "variants": 5,
+  "masses": [
+    {
+      "width": {
+        "min": 18.832,
+        "max": 21.4
+      },
+      "depth": {
+        "min": 20.52,
+        "max": 22.8
+      },
+      "x": 0.4,
+      "z": 0.8,
+      "base": 0,
+      "roof": {
+        "any": [
+          "flat",
+          "flat-parapet"
+        ]
+      },
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "span": {
+        "min": 3.906,
+        "max": 4.41
+      },
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 4.44,
+            "max": 4.56
+          },
+          "finish": "precast",
+          "color": {
+            "any": [
+              "#515d65",
+              "#465b65",
+              "#5c6269"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 2.43,
+            "max": 2.7
+          },
+          "window_height": {
+            "min": 2.632,
+            "max": 2.8
+          },
+          "sill": 0.75,
+          "balcony": "none"
+        },
+        {
+          "count": {
+            "min": 14,
+            "max": 16
+          },
+          "height": {
+            "min": 3.14,
+            "max": 3.26
+          },
+          "finish": "precast",
+          "color": {
+            "any": [
+              "#515d65",
+              "#465b65",
+              "#5c6269"
+            ]
+          },
+          "window": "ribbon",
+          "window_width": {
+            "min": 1.98,
+            "max": 2.2
+          },
+          "window_height": {
+            "min": 1.551,
+            "max": 1.65
+          },
+          "sill": 0.85,
+          "balcony": "none",
+          "spandrel_color": {
+            "any": [
+              "#303e4a",
+              "#394248",
+              "#2a4151"
+            ]
+          },
+          "emphasized_mullions": true
+        }
+      ],
+      "podium_storeys": 2,
+      "podium_finish": "brick",
+      "podium_color": {
+        "any": [
+          "#865e49",
+          "#8f6247",
+          "#7f6150"
+        ]
+      },
+      "crown": {
+        "any": [
+          "parapet",
+          "louvres",
+          "penthouse"
+        ]
+      }
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 0,
+      "max": 1
+    },
+    "meters": {
+      "min": 2,
+      "max": 3
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
+    "garden_trees": {
+      "min": 0,
+      "max": 2
+    },
+    "bicycle": false
+  },
+  "site": {
+    "kind": "landscaped",
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 6
+}

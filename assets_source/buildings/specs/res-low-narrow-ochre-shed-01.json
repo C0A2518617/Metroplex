@@ -1,0 +1,121 @@
+{
+  "id": "res-low-narrow-ochre-shed-01",
+  "revision": 2,
+  "name": "黄土色サイディングの三階家",
+  "extends": "narrow-three",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 8,
+  "lot_depth": 12,
+  "frontage": 7.7,
+  "seed": 1108202710,
+  "variants_count": 4,
+  "variants": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 5.28,
+        "max": 6
+      },
+      "depth": {
+        "min": 7.387,
+        "max": 8.3
+      },
+      "x": 0,
+      "z": -0.65,
+      "base": 0,
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": {
+        "min": 10,
+        "max": 16
+      },
+      "eave": 0.18,
+      "span": {
+        "min": 2.75,
+        "max": 3.3
+      },
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
+          "finish": "metal-siding",
+          "color": {
+            "any": [
+              "#515953",
+              "#424a44",
+              "#5e6660"
+            ]
+          },
+          "window": "small",
+          "window_width": {
+            "min": 0.682,
+            "max": 0.75
+          },
+          "window_height": 0.9,
+          "sill": 1.15,
+          "balcony": "none"
+        },
+        {
+          "count": 2,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
+          "finish": "fibre-siding",
+          "color": {
+            "any": [
+              "#b19358",
+              "#a17c47",
+              "#a99268"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.319,
+            "max": 1.45
+          },
+          "window_height": 1.95,
+          "sill": 0.25,
+          "balcony": {
+            "chance": 0.78,
+            "value": "railing"
+          },
+          "balcony_depth": {
+            "min": 0.55,
+            "max": 0.7
+          },
+          "guard_material": "lattice"
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": 2,
+    "bicycle": true,
+    "entrance_canopy": true,
+    "garden_shed": false,
+    "garden_trees": 0,
+    "planters": true
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        "block",
+        "hedge"
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
+}

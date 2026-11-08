@@ -2,6 +2,7 @@
 
 #include "engine/building/parcel_footprint.h"
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/building_condition_band.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/transport/road_network_source.h"
 
@@ -30,6 +31,24 @@ struct NearGrassTuft {
     double height = 0.0, width = 0.0, yaw = 0.0;
     double fade = 1.0;
     std::uint64_t stable_id = 0U;
+    double dryness = 0.0;
+    bool crevice = false;
+};
+
+// Immutable, presentation-only snapshots. Body is the actual authored physical
+// bounds, lot is the private boundary; +local Z is the entrance-facing side.
+struct NearGrassSite {
+    building::ParcelFootprint body{}, lot{};
+    double elevation = 0.0;
+    std::uint64_t stable_id = 0U;
+    std::uint8_t condition_band = 0U;
+};
+struct NearGrassSeam {
+    double offset = 0.0, elevation_offset = 0.0;
+};
+[[nodiscard]] std::vector<NearGrassSeam> near_grass_road_seams(const corridor::RuntimeCorridorType& runtime);
+struct NearGrassRoot {
+    double x = 0.0, z = 0.0, elevation = 0.0, radius = .18;
 };
 
 struct NearGrassRequest {
@@ -54,7 +73,20 @@ struct NearGrassRequest {
     // Return true for additional occupied ground, e.g. station/utility slabs,
     // track beds or plaza paving. Called only inside the bounded local disk.
     std::function<bool(double, double)> additional_exclusion;
+    // Opt-in: old callers retain the original field-grass exclusion policy.
+    // At most one quarter of both work and mesh budgets is spent on crevices.
+    bool crevice_weeds = false;
+    double crevice_radius = 60.0;
+    std::vector<NearGrassSite> sites;
+    std::vector<NearGrassRoot> pole_roots;
+    std::function<std::vector<NearGrassSeam>(transport::RoadSegmentId)> road_seams;
+    // Hard public paving/rail/facility reservations, excluding private lot
+    // paving. Only explicit wall/curb bands may bypass additional_exclusion.
+    std::function<bool(double, double)> crevice_exclusion;
 };
+
+// Reads actual published shaft groups, not nominal spacing or wire anchors.
+void append_near_grass_pole_roots(NearGrassRequest& request, const RoadRenderMesh& mesh);
 
 struct NearGrassMetrics {
     std::size_t candidates = 0U;
@@ -66,6 +98,8 @@ struct NearGrassMetrics {
     std::size_t parcel_rejected = 0U;
     std::size_t additional_rejected = 0U;
     std::size_t edge_tufts = 0U;
+    std::size_t crevice_tufts = 0U;
+    std::size_t lot_tufts = 0U;
     bool budget_limited = false;
 };
 

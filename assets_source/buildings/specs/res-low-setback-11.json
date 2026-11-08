@@ -1,0 +1,139 @@
+{
+  "id": "res-low-setback-11",
+  "revision": 3,
+  "name": "墨色の下階と木色の上階の狭小テラス住宅",
+  "extends": "narrow-three",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 6.2,
+  "lot_depth": 10.4,
+  "frontage": 6.2,
+  "seed": 8012011,
+  "variants_count": 4,
+  "variants": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 4.232,
+        "max": 4.6
+      },
+      "depth": {
+        "min": 6.84,
+        "max": 7.2
+      },
+      "x": 0,
+      "z": -0.4,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 2.8,
+          "finish": "metal-siding",
+          "color": {
+            "any": [
+              "#505c61",
+              "#455851",
+              "#5d535a"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 0.819,
+            "max": 0.9
+          },
+          "window_height": 1.5,
+          "sill": 0.7,
+          "balcony": "none"
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": {
+        "min": 3.15,
+        "max": 3.7
+      },
+      "terrace_rail": true
+    },
+    {
+      "width": {
+        "min": 3.128,
+        "max": 3.4
+      },
+      "depth": {
+        "min": 4.75,
+        "max": 5
+      },
+      "x": 0,
+      "z": -1.1,
+      "base": 5.6,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 2.65,
+            "max": 2.78
+          },
+          "finish": "board",
+          "color": {
+            "any": [
+              "#aa8c68",
+              "#9b7d59",
+              "#b79975"
+            ]
+          },
+          "window": "sliding",
+          "window_width": {
+            "min": 1.183,
+            "max": 1.3
+          },
+          "window_height": 1.25,
+          "sill": 0.7,
+          "balcony": "none"
+        }
+      ],
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": {
+        "min": 10,
+        "max": 16
+      },
+      "eave": 0.18,
+      "span": {
+        "min": 3.15,
+        "max": 3.7
+      }
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": 2,
+    "entrance_canopy": true,
+    "garden_shed": false,
+    "garden_trees": 0,
+    "planters": true
+  },
+  "site": {
+    "kind": "default",
+    "boundary": {
+      "any": [
+        [
+          "block",
+          3
+        ],
+        [
+          "none",
+          1
+        ]
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
+}

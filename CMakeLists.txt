@@ -42,6 +42,31 @@ if(NOT METROPLEX_CPU_CONTRACTS_ONLY)
         add_subdirectory(tools/rmlui_probe)
     endif()
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    file(GLOB METROPLEX_PROCGEN_SPECS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets_source/buildings/specs/*.json")
+    list(SORT METROPLEX_PROCGEN_SPECS)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${METROPLEX_PROCGEN_SPECS})
+    set(METROPLEX_PROCGEN_INCLUDE "${CMAKE_CURRENT_BINARY_DIR}/generated/procgen_specs.inc")
+    file(WRITE "${METROPLEX_PROCGEN_INCLUDE}" "// Generated from assets_source/buildings/specs/*.json\n")
+    foreach(spec_file IN LISTS METROPLEX_PROCGEN_SPECS)
+        file(READ "${spec_file}" spec_text)
+        if(spec_text MATCHES "\\)MP_SPEC\"")
+            message(FATAL_ERROR "Reserved raw string delimiter in ${spec_file}")
+        endif()
+        file(APPEND "${METROPLEX_PROCGEN_INCLUDE}" "R\"MP_SPEC(${spec_text})MP_SPEC\",\n")
+    endforeach()
+    file(GLOB METROPLEX_PROCGEN_ARCHETYPES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets_source/buildings/archetypes/*.json")
+    list(SORT METROPLEX_PROCGEN_ARCHETYPES)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${METROPLEX_PROCGEN_ARCHETYPES})
+    set(METROPLEX_ARCHETYPE_INCLUDE "${CMAKE_CURRENT_BINARY_DIR}/generated/procgen_archetypes.inc")
+    file(WRITE "${METROPLEX_ARCHETYPE_INCLUDE}" "// Generated archetypes\n")
+    foreach(archetype_file IN LISTS METROPLEX_PROCGEN_ARCHETYPES)
+        get_filename_component(archetype_id "${archetype_file}" NAME_WE)
+        file(READ "${archetype_file}" archetype_text)
+        if(archetype_text MATCHES "\\)MP_SPEC\"")
+            message(FATAL_ERROR "Reserved raw string delimiter in ${archetype_file}")
+        endif()
+        file(APPEND "${METROPLEX_ARCHETYPE_INCLUDE}" "{\"${archetype_id}\", R\"MP_SPEC(${archetype_text})MP_SPEC\"},\n")
+    endforeach()
     configure_file(engine/shipping/product_version.h.in
         "${CMAKE_CURRENT_BINARY_DIR}/generated/product_version.h" @ONLY)
 endif()
@@ -125,7 +150,17 @@ set(METROPLEX_ENGINE_SOURCES
     engine/assets/mtx_asset.cpp
     engine/assets/asset_builder.cpp
     engine/assets/asset_command.cpp
+    engine/assets/json_value.h
     engine/assets/growable_buildings.cpp
+    engine/assets/procgen/procgen_document.cpp
+    engine/assets/procgen/spec_json.cpp
+    engine/assets/procgen/generate.cpp
+    engine/assets/procgen/facade.cpp
+    engine/assets/procgen/storefront.cpp
+    engine/assets/procgen/signs.cpp
+    engine/assets/procgen/roof.cpp
+    engine/assets/procgen/attachments.cpp
+    engine/assets/procgen/site.cpp
     engine/assets/published_asset_catalog.cpp
     engine/graphics/asset_preview.cpp
     engine/graphics/baked_lod_runtime.cpp

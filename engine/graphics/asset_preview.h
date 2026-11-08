@@ -4,10 +4,25 @@
 #include "engine/graphics/road_render.h"
 
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <string_view>
 
 namespace metroplex::graphics {
+
+struct PreviewTextureContext;
+// Reuse a validated manifest within one synchronous batch. Outside a scope,
+// previews continue to reload it on every call so editor changes are visible.
+class AssetPreviewTextureScope {
+public:
+    AssetPreviewTextureScope();
+    ~AssetPreviewTextureScope();
+    AssetPreviewTextureScope(const AssetPreviewTextureScope&) = delete;
+    AssetPreviewTextureScope& operator=(const AssetPreviewTextureScope&) = delete;
+private:
+    std::unique_ptr<PreviewTextureContext> context_;
+    PreviewTextureContext* previous_ = nullptr;
+};
 
 struct AssetPreviewLimits {
     std::size_t max_input_bytes = 8U * 1024U * 1024U;
@@ -18,6 +33,9 @@ struct AssetPreviewLimits {
     bool compact_facade_panels = false;
     // Exact complement of compact geometry; never repeats its outward faces.
     bool facade_detail_only = false;
+    // Preview normal condition by default; negative includes every variant.
+    int condition_band = 0;
+    bool mid_detail_only = false;
 };
 
 // Builds the complete editable document (procedural objects, arrays, and an

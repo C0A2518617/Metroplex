@@ -1,4 +1,4 @@
-#include "engine/graphics/shared_mesh_cache.h"
+﻿#include "engine/graphics/shared_mesh_cache.h"
 #include "engine/graphics/townhouse_lot.h"
 #include "engine/assets/piloti_house.h"
 #include "engine/graphics/photo_detached_lot.h"
@@ -6,8 +6,10 @@
 #include "engine/graphics/rooftop_equipment.h"
 #include "engine/graphics/tenant_storefront.h"
 #include "engine/graphics/growable_building_mesh.h"
+#include "engine/graphics/growable_building_presentation.h"
 #include "shaders/retail_operations.h"
 #include "engine/graphics/building_visual_event.h"
+#include "engine/graphics/building_condition_band.h"
 #include "engine/graphics/building_material_palette.h"
 
 #include "engine/graphics/asset_preview.h"
@@ -21,6 +23,9 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <deque>
 #include <limits>
 #include <numbers>
@@ -166,6 +171,8 @@ struct ConstructionMeshKeyHash {
 struct AppearanceMeshKey {
     assets::AssetRevision revision{};
     std::string id;
+    std::uint8_t band = 0U;
+    bool mid = false;
     bool operator==(const AppearanceMeshKey&) const noexcept = default;
 };
 
@@ -174,12 +181,12 @@ struct AppearanceMeshKeyHash {
         auto value=RevisionHash{}(key.revision);
         for (const auto character:key.id)
             value=(value^static_cast<unsigned char>(character))*1099511628211ULL;
-        return value;
+        return (value * 5U + key.band) * 2U + static_cast<std::size_t>(key.mid);
     }
 };
 
 struct MeshTemplateCache {
-    SharedMeshCache<assets::AssetRevision, RevisionHash> authored, compact, detail, far;
+    SharedMeshCache<AppearanceMeshKey, AppearanceMeshKeyHash> authored, compact, detail, far;
     SharedMeshCache<ConstructionMeshKey, ConstructionMeshKeyHash> construction;
     SharedMeshCache<AppearanceMeshKey, AppearanceMeshKeyHash> appearance_authored,
         appearance_compact, appearance_detail, appearance_far;
@@ -198,6 +205,22 @@ std::shared_ptr<MeshTemplateCache> mesh_template_cache(const std::filesystem::pa
         root = normalized;
     }
     return cache;
+}
+
+// A process-wide override makes reproducible condition sheets possible.
+std::uint8_t display_condition_band(const building::BuildingEntity& building) noexcept {
+    static const int override_band = [] {
+#if defined(_MSC_VER)
+        char buffer[3]{};
+        std::size_t length=0;
+        if (getenv_s(&length, buffer, sizeof(buffer), "METROPLEX_DEBUG_CONDITION_BAND") != 0) return -1;
+        const char* value=buffer;
+#else
+        const char* value=std::getenv("METROPLEX_DEBUG_CONDITION_BAND");
+#endif
+        return value && value[0]>='0' && value[0]<='3' && value[1]=='\0' ? value[0]-'0' : -1;
+    }();
+    return override_band >= 0 ? static_cast<std::uint8_t>(override_band) : building_condition_band(building);
 }
 
 constexpr std::uint64_t construction_steps = 16U;
@@ -617,6 +640,15 @@ bool append_transformed(RoadRenderMesh& destination, const RoadRenderMesh& sourc
     return true;
 }
 
+void mark_building_weathering(RoadRenderMesh& mesh, std::size_t first,
+    const building::BuildingEntity& building, std::uint8_t band) noexcept {
+    const auto seed=building_weathering_seed(building) >> 2U;
+    for (auto i=first;i<mesh.vertices.size();++i) {
+        auto& word=mesh.vertices[i].authored_texture_id;
+        word=pack_authored_building_metadata(word,band,authored_building_material(word),seed);
+    }
+}
+
 std::uint32_t authored_material_flags(float reflectivity, float roughness,
     float emission = 0.0F) noexcept {
     const auto encode = [](float value) noexcept {
@@ -782,6 +814,10 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
         std::max(1.0F, document.growable.footprint_depth * scale));
     const auto completed = building.lifecycle !=
         building::BuildingLifecycleState::UnderConstruction;
+    // Generated documents own their complete lot and all service equipment.
+    // Legacy dressing uses the lot dimensions as building dimensions and would
+    // place a second entrance and facade fittings at the parcel boundary.
+    if (completed && document.provenance.starts_with("Metroplex procedural building: ")) return;
     const auto append_box = [&](float x, float y, float z, float width, float height,
         float depth, const std::array<float, 4>& color, std::uint32_t material,
         std::uint32_t metadata = 0U) {
@@ -1765,7 +1801,8 @@ static std::uint64_t building_mesh_revision(
     const building::ParcelBuildingSystem& system,
     const terrain::TerrainHeightfield* terrain,
     std::uint64_t tick, GrowableRevisionCache* cache,
-    std::vector<GrowableBuildingTileRevision>* tile_revisions = nullptr) {
+    std::vector<GrowableBuildingTileRevision>* tile_revisions = nullptr,
+    const assets::GrowableBuildingCatalog* snapshot_catalog = nullptr) {
     if (cache != nullptr) cache->prepare(terrain);
     auto global_hash = mix_revision(revision_offset, 0x4255494C44564155ULL); // visual variation v5
     global_hash = mix_revision(global_hash,city_detail_tuning_revision());
@@ -1780,8 +1817,15 @@ static std::uint64_t building_mesh_revision(
         // instead of binary-searching the binding array for every city building.
         while (binding_index < bindings.size() && bindings[binding_index].building_id < building.id)
             ++binding_index;
-        if (binding_index == bindings.size() || bindings[binding_index].building_id != building.id) continue;
-        const auto* binding = &bindings[binding_index];
+        const auto* binding = binding_index < bindings.size() && bindings[binding_index].building_id == building.id ? &bindings[binding_index] : nullptr;
+        std::optional<building::BuildingAssetBinding> presentation;
+        const auto* catalog = snapshot_catalog ? snapshot_catalog : system.growable_asset_catalog();
+        if (catalog) {
+            presentation = resolve_presentation_binding(*catalog, building, *parcel, binding, generated_buildings_only());
+            binding = presentation ? &*presentation : nullptr;
+        }
+        const building::BuildingAssetBinding missing_binding{building.id};
+        if (!binding) binding=&missing_binding;
         auto* destination = &global_hash;
         if (tile_revisions != nullptr) {
             const auto x = static_cast<std::int32_t>(std::floor(parcel->footprint.center_x / 128.0));
@@ -1794,11 +1838,10 @@ static std::uint64_t building_mesh_revision(
         hash = mix_revision(hash, building.id);
         hash = mix_revision(hash,static_cast<std::uint8_t>(system.tenant_appearance(building.id)));
         hash = mix_revision(hash, building.floor_count);
-        // Age changes parcel-life ground/dressing, not the authored body,
-        // foundation or facade detail generated by this file. Parcel dressing
-        // owns its age-band revision separately; including it here rebuilt
-        // almost the whole city's body at a maturity boundary and retained
-        // a second GPU city until the transaction completed.
+        hash = mix_revision(hash, display_condition_band(building));
+        // Condition bands affect authored variants, but age_ticks only changes
+        // parcel-life dressing. Its independent revision avoids rebuilding the
+        // city's body at a site-maturity boundary.
         hash = mix_revision(hash, std::bit_cast<std::uint64_t>(parcel->footprint.width));
         hash = mix_revision(hash, std::bit_cast<std::uint64_t>(parcel->footprint.depth));
         for (const auto word : binding->revision.id.words) hash = mix_revision(hash, word);
@@ -1846,9 +1889,9 @@ static std::uint64_t building_mesh_revision(
 
 std::vector<GrowableBuildingTileRevision> growable_building_tile_revisions(
     const building::ParcelBuildingSystem& system, const terrain::TerrainHeightfield* terrain,
-    std::uint64_t tick, GrowableRevisionCache* cache) {
+    std::uint64_t tick, GrowableRevisionCache* cache, const assets::GrowableBuildingCatalog* catalog) {
     std::vector<GrowableBuildingTileRevision> result;
-    (void)building_mesh_revision(system, terrain, tick, cache, &result);
+    (void)building_mesh_revision(system, terrain, tick, cache, &result, catalog);
     return result;
 }
 
@@ -1858,14 +1901,16 @@ std::uint64_t growable_building_mesh_revision(const building::ParcelBuildingSyst
 }
 
 std::uint64_t growable_building_body_revision(const building::ParcelBuildingSystem& system,
-    const terrain::TerrainHeightfield* terrain, std::uint64_t tick, GrowableRevisionCache* cache) {
-    return building_mesh_revision(system, terrain, tick, cache);
+    const terrain::TerrainHeightfield* terrain, std::uint64_t tick, GrowableRevisionCache* cache,
+    const assets::GrowableBuildingCatalog* catalog) {
+    return building_mesh_revision(system, terrain, tick, cache, nullptr, catalog);
 }
 
 GrowableBuildingRevisions growable_building_revisions(const building::ParcelBuildingSystem& system,
-    const terrain::TerrainHeightfield* terrain, std::uint64_t tick, GrowableRevisionCache* cache) {
+    const terrain::TerrainHeightfield* terrain, std::uint64_t tick, GrowableRevisionCache* cache,
+    const assets::GrowableBuildingCatalog* catalog) {
     GrowableBuildingRevisions result;
-    result.body = building_mesh_revision(system, terrain, tick, cache);
+    result.body = building_mesh_revision(system, terrain, tick, cache, nullptr, catalog);
     result.scene = result.body;
     for (const auto& building : system.buildings()) {
         if (building.lifecycle == building::BuildingLifecycleState::Demolished) continue;
@@ -1888,6 +1933,7 @@ bool capture_growable_building_physical_bounds(
     const terrain::TerrainHeightfield* terrain, std::uint64_t tick,
     std::vector<GrowableBuildingPhysicalBounds>& output,
     GrowablePhysicalBoundsMetrics* output_metrics, std::string* error) {
+    AssetPreviewTextureScope texture_scope;
     struct HeightRange { float center, minimum, maximum; };
     struct LocalBounds {
         float min_x = std::numeric_limits<float>::infinity(), min_z = min_x;
@@ -1902,11 +1948,12 @@ bool capture_growable_building_physical_bounds(
         assets::AssetRevision revision{};
         std::string appearance_id;
         std::uint8_t step=255U;
+        std::uint8_t band=0U;
         bool operator==(const BoundsKey&) const noexcept = default;
     };
     struct BoundsKeyHash {
         std::size_t operator()(const BoundsKey& key) const noexcept {
-            const AppearanceMeshKey appearance{key.revision,key.appearance_id};
+            const AppearanceMeshKey appearance{key.revision,key.appearance_id,key.band};
             auto value=AppearanceMeshKeyHash{}(appearance);
             return value^static_cast<std::size_t>(key.step);
         }
@@ -1933,16 +1980,20 @@ bool capture_growable_building_physical_bounds(
             entity.lifecycle == building::BuildingLifecycleState::Demolished) continue;
         const auto* parcel = system.find(entity.parcel);
         const auto* binding = system.asset_binding(entity.id);
-        if (!parcel || !binding) continue;
+        if (!parcel) continue;
+        const auto presentation = resolve_presentation_binding(catalog, entity, *parcel, binding, generated_buildings_only());
+        if (!presentation) continue;
+        binding = &*presentation;
         const auto* document = catalog.resolve(binding->revision);
         if (!document) continue;
         const bool constructing = entity.lifecycle == building::BuildingLifecycleState::UnderConstruction;
+        const bool full_generated = !constructing && is_procedural_building(*document);
         const auto seed=entity.variation_seed==0U ? entity.id : entity.variation_seed;
         const auto* appearance=constructing ? nullptr :
             assets::select_asset_appearance(*document,seed);
         const BoundsKey key{binding->revision,
             appearance!=nullptr ? appearance->id : std::string{},
-            constructing ? construction_step(entity,tick) : std::uint8_t{255U}};
+            constructing ? construction_step(entity,tick) : std::uint8_t{255U}, display_condition_band(entity)};
         auto found = bounds_cache.entries.find(key);
         LocalBounds scratch;
         const LocalBounds* local = nullptr;
@@ -1960,25 +2011,26 @@ bool capture_growable_building_physical_bounds(
                     source = &generated;
                 }
             } else if (appearance!=nullptr) {
-                const AppearanceMeshKey template_key{binding->revision,appearance->id};
-                const auto existing=templates.appearance_compact.find(template_key);
-                if (existing!=templates.appearance_compact.end()) { generated=existing->second; source=&generated; }
+                const AppearanceMeshKey template_key{binding->revision,appearance->id,key.band};
+                auto& bounds_templates=full_generated ? templates.appearance_authored : templates.appearance_compact;
+                const auto existing=bounds_templates.find(template_key);
+                if (existing!=bounds_templates.end()) { generated=existing->second; source=&generated; }
                 else {
                     ++metrics.template_builds;
                     const auto resolved=assets::resolve_asset_appearance(*document,seed);
-                    AssetPreviewLimits limits; limits.compact_facade_panels=true;
+                    AssetPreviewLimits limits; limits.compact_facade_panels=!full_generated; limits.condition_band=key.band;
                     if (!build_asset_preview_mesh(asset_root,resolved.document,generated,
                         error,limits)) return false;
                     source=&generated;
-                    templates.retain_appearance(templates.appearance_compact,
-                        template_key,generated);
+                    templates.retain_appearance(bounds_templates, template_key,generated);
                 }
             } else {
-                const auto existing = templates.compact.find(binding->revision);
-                if (existing != templates.compact.end()) { generated = existing->second; source = &generated; }
+                auto& bounds_templates = full_generated ? templates.authored : templates.compact;
+                const auto existing = bounds_templates.find(AppearanceMeshKey{binding->revision,{},key.band});
+                if (existing != bounds_templates.end()) { generated = existing->second; source = &generated; }
                 else {
                     ++metrics.template_builds;
-                    AssetPreviewLimits limits; limits.compact_facade_panels = true;
+                    AssetPreviewLimits limits; limits.compact_facade_panels = !full_generated; limits.condition_band=key.band;
                     if (!build_asset_preview_mesh(asset_root, *document, generated, error, limits)) return false;
                     source = &generated;
                 }
@@ -2083,6 +2135,7 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
     GrowableMeshLayer layer, const RoadRenderBounds* region, building::BuildingId only_building,
     bool include_destroyed_body, std::span<const building::BuildingEntity* const> tile_members,
     std::vector<GrowableBuildingBodySpan>* output_body_spans) {
+    AssetPreviewTextureScope texture_scope;
     // Construction changes geometry, not terrain. Retain fitted footprint
     // samples across batches; each worker owns its own cache.
     auto& fitted_grounding=fitted_grounding_cache(terrain);
@@ -2096,6 +2149,18 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
     constexpr std::size_t cache_limit=64U*1024U*1024U;
     if(body_cache.root!=asset_root) {body_cache.entries.clear();body_cache.bytes=0;body_cache.root=asset_root;}
     GrowableBuildingMeshMetrics metrics;
+    const bool profile_mesh = [] {
+#ifdef _MSC_VER
+        std::size_t length = 0;
+        return getenv_s(&length, nullptr, 0, "METROPLEX_PROFILE_BUILDING_MESH") == 0 && length > 0;
+#else
+        return std::getenv("METROPLEX_PROFILE_BUILDING_MESH") != nullptr;
+#endif
+    }();
+    using ProfileClock = std::chrono::steady_clock;
+    const auto profile_start = profile_mesh ? ProfileClock::now() : ProfileClock::time_point{};
+    double selection_ms = 0, template_ms = 0, preview_ms = 0;
+    std::size_t template_hits = 0, template_misses = 0;
     RoadRenderMesh generated;
     // Appending one authored template per building used to reserve exactly the
     // next size on every iteration. A synchronized construction wave therefore
@@ -2149,22 +2214,30 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
             parcel->footprint.center_z < region->minimum_y ||
             parcel->footprint.center_z >= region->maximum_y)) continue;
         const auto* binding = system.asset_binding(building.id);
-        if (binding == nullptr) continue;
+        if (parcel == nullptr) { ++metrics.missing_revisions; continue; }
+        const auto selection_start = profile_mesh ? ProfileClock::now() : ProfileClock::time_point{};
+        const auto presentation = resolve_presentation_binding(catalog, building, *parcel, binding, generated_buildings_only());
+        if (profile_mesh) selection_ms += std::chrono::duration<double, std::milli>(ProfileClock::now()-selection_start).count();
+        if (!presentation) { if (!binding) ++metrics.unbound; ++metrics.no_candidate; continue; }
+        binding = &*presentation;
         const auto* document = catalog.resolve(binding->revision);
-        if (document == nullptr || parcel == nullptr) { ++metrics.missing_revisions; continue; }
+        if (document == nullptr) { ++metrics.missing_revisions; ++metrics.no_candidate; continue; }
         const auto visual_seed = building.variation_seed == 0U ?
             building.id : building.variation_seed;
         const auto damage_band = fire_damage_band(fire_state);
+        const auto condition_band = display_condition_band(building);
         const auto* appearance=assets::select_asset_appearance(*document,visual_seed);
         const bool explicit_appearance=appearance!=nullptr &&
             building.lifecycle!=building::BuildingLifecycleState::UnderConstruction;
         const AppearanceMeshKey appearance_key{binding->revision,
-            explicit_appearance ? appearance->id : std::string{}};
+            explicit_appearance ? appearance->id : std::string{}, condition_band,
+            layer == GrowableMeshLayer::MidDetails};
         const bool compact = layer == GrowableMeshLayer::CompactBase || layer == GrowableMeshLayer::FarBase ||
             (layer == GrowableMeshLayer::Combined && detail_focus.enabled && std::hypot(
             parcel->footprint.center_x - detail_focus.x,
             parcel->footprint.center_z - detail_focus.z) > detail_focus.radius);
         RoadRenderMesh owned_mesh;
+        const auto template_start = profile_mesh ? ProfileClock::now() : ProfileClock::time_point{};
         // Aliasing ownership pins immutable cache geometry across eviction by
         // other workers, without copying every template for every building.
         std::shared_ptr<const RoadRenderMesh> pinned_mesh;
@@ -2192,24 +2265,35 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
             if (explicit_appearance) {
                 const auto found=appearance_cache.find(appearance_key);
                 if (found==appearance_cache.end()) {
+                    ++template_misses;
+                    const auto preview_start=profile_mesh ? ProfileClock::now() : ProfileClock::time_point{};
                     const auto resolved=assets::resolve_asset_appearance(*document,visual_seed);
                     AssetPreviewLimits limits;
                     limits.compact_facade_panels=compact;
+                    limits.condition_band=condition_band;
+                    limits.mid_detail_only=layer==GrowableMeshLayer::MidDetails;
                     limits.facade_detail_only=(layer==GrowableMeshLayer::NearDetails || layer==GrowableMeshLayer::MidDetails);
                     if (!build_asset_preview_mesh(asset_root,resolved.document,owned_mesh,error,limits)) return false;
+                    if (profile_mesh) preview_ms += std::chrono::duration<double, std::milli>(ProfileClock::now()-preview_start).count();
                     templates.retain_appearance(appearance_cache,appearance_key,owned_mesh);
-                } else pinned_mesh = {found.entry, &found->second};
+                } else { ++template_hits; pinned_mesh = {found.entry, &found->second}; }
             } else {
-                const auto found = cache.find(binding->revision);
+                const auto found = cache.find(appearance_key);
                 if (found == cache.end()) {
+                    ++template_misses;
+                    const auto preview_start=profile_mesh ? ProfileClock::now() : ProfileClock::time_point{};
                     AssetPreviewLimits limits;
                     limits.compact_facade_panels = compact;
+                    limits.condition_band=condition_band;
+                    limits.mid_detail_only=layer==GrowableMeshLayer::MidDetails;
                     limits.facade_detail_only = (layer == GrowableMeshLayer::NearDetails || layer == GrowableMeshLayer::MidDetails);
                     if (!build_asset_preview_mesh(asset_root, *document, owned_mesh, error, limits)) return false;
-                    cache.emplace(binding->revision, owned_mesh);
-                } else pinned_mesh = {found.entry, &found->second};
+                    if (profile_mesh) preview_ms += std::chrono::duration<double, std::milli>(ProfileClock::now()-preview_start).count();
+                    cache.emplace(appearance_key, owned_mesh);
+                } else { ++template_hits; pinned_mesh = {found.entry, &found->second}; }
             }
         }
+        if (profile_mesh) template_ms += std::chrono::duration<double, std::milli>(ProfileClock::now()-template_start).count();
         // Current catalogue revisions have purpose-authored distant documents.
         // Unlike a height field these preserve their separate walls, roof
         // planes and ridges. Keep imported/custom and unknown historical assets
@@ -2230,6 +2314,7 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
                     assets::photo_building_sites::distant_document(source);
                 AssetPreviewLimits limits;
                 limits.compact_facade_panels = true;
+                limits.condition_band = condition_band;
                 RoadRenderMesh candidate;
                 std::string far_error;
                 if (!build_asset_preview_mesh(asset_root, distant, candidate, &far_error, limits) ||
@@ -2256,18 +2341,18 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
                     }
                 }
             } else {
-                const auto found = templates.far.find(binding->revision);
+                const auto found = templates.far.find(appearance_key);
                 if (found != templates.far.end()) pinned_mesh = {found.entry, &found->second};
                 else {
                     auto candidate = build_far();
                     if (!candidate.indices.empty()) {
-                        templates.far.emplace(binding->revision, candidate);
+                        templates.far.emplace(appearance_key, candidate);
                         pinned_mesh.reset();
                         owned_mesh = std::move(candidate);
                     } else {
                         candidate = *compact_mesh;
                         for (auto& vertex : candidate.vertices) normalize_far_facade_cutoff(vertex);
-                        templates.far.emplace(binding->revision, candidate);
+                        templates.far.emplace(appearance_key, candidate);
                         pinned_mesh.reset();
                         owned_mesh = std::move(candidate);
                     }
@@ -2324,8 +2409,10 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
                 const auto appended = append_transformed(generated,mesh,placed_parcel,effective_scale,ground,
                     visual_seed,document->growable.use,document->growable.density,
                     vertical_scale,nullptr,explicit_appearance,far_facade_tags);
-                if (appended)
+                if (appended) {
+                    mark_building_weathering(generated,first,building,condition_band);
                     mark_fire_damage_on_body(generated,first,first_index,damage_band,ground);
+                }
                 return appended;
             }
             auto revision=revision_offset;
@@ -2334,8 +2421,10 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
             revision=mix_revision(revision,std::bit_cast<std::uint32_t>(binding->offset_x));
             revision=mix_revision(revision,std::bit_cast<std::uint32_t>(binding->offset_z));
             revision=mix_revision(revision,visual_seed);
+            revision=mix_revision(revision,building_weathering_seed(building));
             revision=mix_revision(revision,static_cast<std::uint8_t>(system.tenant_appearance(building.id)));
             revision=mix_revision(revision,damage_band);
+            revision=mix_revision(revision,condition_band);
             for (const auto character:appearance_key.id)
                 revision=mix_revision(revision,static_cast<unsigned char>(character));
             revision=mix_revision(revision,static_cast<unsigned>(document->growable.use));
@@ -2350,6 +2439,7 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
                 if(!append_transformed(transformed,mesh,placed_parcel,effective_scale,ground,
                     visual_seed,document->growable.use,document->growable.density,
                     vertical_scale,nullptr,explicit_appearance,far_facade_tags))return false;
+                mark_building_weathering(transformed,0U,building,condition_band);
                 mark_fire_damage_on_body(transformed,0U,0U,damage_band,ground);
                 const auto bytes=transformed.vertices.size()*sizeof(RoadRenderVertex)+transformed.indices.size()*sizeof(std::uint32_t);
                 if(bytes>cache_limit) {
@@ -2358,8 +2448,10 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
                     const auto appended = append_transformed(generated,mesh,placed_parcel,effective_scale,
                         ground,visual_seed,document->growable.use,document->growable.density,
                         vertical_scale,nullptr,explicit_appearance,far_facade_tags);
-                    if (appended)
+                    if (appended) {
+                        mark_building_weathering(generated,first,building,condition_band);
                         mark_fire_damage_on_body(generated,first,first_index,damage_band,ground);
+                    }
                     return appended;
                 }
                 if(found!=body_cache.entries.end()) body_cache.bytes-=found->second.mesh.vertices.size()*sizeof(RoadRenderVertex)+found->second.mesh.indices.size()*sizeof(std::uint32_t);
@@ -2419,6 +2511,7 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
     if (output_metrics != nullptr) *output_metrics = metrics;
     if (output_body_spans != nullptr) *output_body_spans = std::move(body_spans);
     if (error != nullptr) error->clear();
+    if (profile_mesh) std::fprintf(stderr, "building mesh layer=%u count=%zu total=%.3f selection=%.3f template=%.3f preview=%.3f hits=%zu misses=%zu\n", static_cast<unsigned>(layer), count, std::chrono::duration<double, std::milli>(ProfileClock::now()-profile_start).count(), selection_ms, template_ms, preview_ms, template_hits, template_misses);
     return true;
 }
 
@@ -2454,6 +2547,7 @@ bool build_growable_building_data_overlay_mesh(
     std::string* error,
     const std::unordered_map<std::uint64_t, BuildingDataOverlayColor>* road_colors,
     const RoadRenderBounds* region) {
+    AssetPreviewTextureScope texture_scope;
     auto& overlay_grounding=fitted_grounding_cache(terrain);
     RoadRenderMesh generated;
     // Region-limited info views must not reserve memory for the whole metropolis.
@@ -2470,10 +2564,13 @@ bool build_growable_building_data_overlay_mesh(
         if (building.lifecycle == building::BuildingLifecycleState::Demolished) continue;
         const auto* binding = system.asset_binding(building.id);
         const auto* parcel = system.find(building.parcel);
-        if (binding == nullptr || parcel == nullptr ||
+        if (parcel == nullptr ||
             parcel->chunk_index >= chunk_colors.size()) continue;
         if (region && (parcel->footprint.center_x < region->minimum_x || parcel->footprint.center_x > region->maximum_x ||
             parcel->footprint.center_z < region->minimum_y || parcel->footprint.center_z > region->maximum_y)) continue;
+        const auto presentation = resolve_presentation_binding(catalog, building, *parcel, binding, generated_buildings_only());
+        if (!presentation) continue;
+        binding = &*presentation;
         const auto* document = catalog.resolve(binding->revision);
         if (document == nullptr) continue;
         const auto visual_seed=building.variation_seed==0U ?
@@ -2492,11 +2589,11 @@ bool build_growable_building_data_overlay_mesh(
                 templates.construction.emplace(key, body);
             } else body = found->second;
         } else if (appearance!=nullptr) {
-            const AppearanceMeshKey key{binding->revision,appearance->id};
+            const AppearanceMeshKey key{binding->revision,appearance->id,display_condition_band(building)};
             const auto found=templates.appearance_compact.find(key);
             if (found==templates.appearance_compact.end()) {
                 const auto resolved=assets::resolve_asset_appearance(*document,visual_seed);
-                AssetPreviewLimits limits; limits.compact_facade_panels=true;
+                AssetPreviewLimits limits; limits.compact_facade_panels=true; limits.condition_band=key.band;
                 if (!build_asset_preview_mesh(asset_root,resolved.document,body,error,
                     limits)) return false;
                 templates.retain_appearance(templates.appearance_compact,key,body);
@@ -2504,12 +2601,13 @@ bool build_growable_building_data_overlay_mesh(
         } else {
             // Info views need building silhouettes, not individual window
             // mullions, facade seams and accessories duplicated in the overlay.
-            const auto found = templates.compact.find(binding->revision);
+            const AppearanceMeshKey key{binding->revision,{},display_condition_band(building)};
+            const auto found = templates.compact.find(key);
             if (found == templates.compact.end()) {
                 AssetPreviewLimits limits;
-                limits.compact_facade_panels = true;
+                limits.compact_facade_panels = true; limits.condition_band=key.band;
                 if (!build_asset_preview_mesh(asset_root, *document, body, error, limits)) return false;
-                templates.compact.emplace(binding->revision, body);
+                templates.compact.emplace(key, body);
             } else body = found->second;
         }
 
@@ -2571,6 +2669,7 @@ bool build_growable_building_gallery_range_mesh(
     bool repeated_street = false, bool operating_industrial = false,
     std::span<const std::size_t> mixed_indices = {},
     std::string_view appearance_id = {}, std::uint64_t reference_revision = 0U) {
+    AssetPreviewTextureScope texture_scope;
     double spacing_x = 18.0;
     double spacing_z = 18.0;
     const auto assets = catalog.assets();
@@ -2641,18 +2740,20 @@ bool build_growable_building_gallery_range_mesh(
             display_document=&materialized;
         }
         RoadRenderMesh mesh;
+        const auto gallery_band=display_condition_band(building::BuildingEntity{});
+        AssetPreviewLimits gallery_limits; gallery_limits.condition_band=gallery_band;
         if (!appearance_id.empty()) {
-            const AppearanceMeshKey key{asset.revision,std::string(appearance_id)};
+            const AppearanceMeshKey key{asset.revision,std::string(appearance_id),gallery_band};
             const auto found=templates.appearance_authored.find(key);
             if (found==templates.appearance_authored.end()) {
-                if (!build_asset_preview_mesh(asset_root,*display_document,mesh,error)) return false;
+                if (!build_asset_preview_mesh(asset_root,*display_document,mesh,error,gallery_limits)) return false;
                 templates.retain_appearance(templates.appearance_authored,key,mesh);
             } else mesh=found->second;
         } else {
-            const auto found=templates.authored.find(asset.revision);
+            const auto found=templates.authored.find(AppearanceMeshKey{asset.revision,{},gallery_band});
             if (found==templates.authored.end()) {
-                if (!build_asset_preview_mesh(asset_root,asset.document,mesh,error)) return false;
-                templates.authored.emplace(asset.revision,mesh);
+                if (!build_asset_preview_mesh(asset_root,asset.document,mesh,error,gallery_limits)) return false;
+                templates.authored.emplace(AppearanceMeshKey{asset.revision,{},gallery_band},mesh);
             } else mesh=found->second;
         }
 
@@ -2685,6 +2786,7 @@ bool build_growable_building_gallery_range_mesh(
             assets::photo_building_sites::index(*display_document) : -1;
         const auto gallery_vertical=photo_index>=0 ? growable_authored_vertical_scale(2,1.F,1.F,
             building_visual_variation(gallery_seed,asset.document.growable.use).height_factor,false,true) : 1.F;
+        const auto gallery_first=generated.vertices.size();
         if (!append_transformed(generated, mesh, parcel, 1.0F, 0.0F,
                 gallery_seed, asset.document.growable.use,
                 asset.document.growable.density,gallery_vertical,nullptr,
@@ -2698,6 +2800,7 @@ bool build_growable_building_gallery_range_mesh(
         // height bands made roof equipment hover above the capture specimen
         // even though normal simulation already used a consistent seed.
         gallery_building.variation_seed = gallery_seed;
+        mark_building_weathering(generated,gallery_first,gallery_building,gallery_band);
         gallery_building.lifecycle = building::BuildingLifecycleState::Active;
         if(operating_industrial && asset.document.growable.use==assets::GrowableBuildingUse::Industrial) {
             gallery_building.industrial_capacity=100;
@@ -2778,3 +2881,4 @@ bool build_growable_building_mixed_street_mesh(
 }
 
 } // namespace metroplex::graphics
+

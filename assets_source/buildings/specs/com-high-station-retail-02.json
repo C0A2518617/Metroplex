@@ -1,0 +1,187 @@
+{
+  "id": "com-high-station-retail-02",
+  "extends": "station-retail",
+  "revision": 3,
+  "name": "青灰連窓と切欠き角の駅前商館",
+  "use": "commercial",
+  "density": "high",
+  "level": 3,
+  "lot_width": 44,
+  "lot_depth": 36,
+  "frontage": 44,
+  "seed": 730302,
+  "masses": [
+    {
+      "width": {
+        "min": 33.48,
+        "max": 36
+      },
+      "depth": {
+        "min": 24.18,
+        "max": 26
+      },
+      "x": 0,
+      "z": -1,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 4,
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#435e67",
+              "#4f6366",
+              "#665b53"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 1.8,
+            "max": 2.06
+          },
+          "window_height": {
+            "min": 1.35,
+            "max": 1.545
+          },
+          "sill": 0.8,
+          "balcony": "none"
+        },
+        {
+          "count": 2,
+          "height": 3.5,
+          "finish": "precast",
+          "color": {
+            "any": [
+              "#9caaa6",
+              "#577d88",
+              "#728d82"
+            ]
+          },
+          "window": "ribbon",
+          "window_width": {
+            "min": 1.8,
+            "max": 2.06
+          },
+          "window_height": {
+            "min": 1.44,
+            "max": 1.648
+          },
+          "sill": 0.9,
+          "balcony": "none",
+          "emphasized_mullions": true
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 5.64,
+        "max": 6.72
+      },
+      "terrace_rail": true
+    },
+    {
+      "width": {
+        "min": 26.97,
+        "max": 29
+      },
+      "depth": {
+        "min": 16.74,
+        "max": 18
+      },
+      "x": 1,
+      "z": -3,
+      "base": 11,
+      "storeys": [
+        {
+          "count": {
+            "min": 5,
+            "max": 6
+          },
+          "height": {
+            "min": 3.22,
+            "max": 3.38
+          },
+          "finish": "metal-siding",
+          "color": {
+            "any": [
+              "#718e99",
+              "#577d88",
+              "#728d82"
+            ]
+          },
+          "window": "ribbon",
+          "window_width": {
+            "min": 1.8,
+            "max": 2.06
+          },
+          "window_height": {
+            "min": 1.71,
+            "max": 1.957
+          },
+          "sill": 0.65,
+          "balcony": "none",
+          "spandrel_color": {
+            "any": [
+              "#455e70",
+              "#577d88"
+            ]
+          },
+          "emphasized_mullions": true
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 4.7,
+        "max": 5.6
+      },
+      "corner_cut": {
+        "min": 0.99,
+        "max": 1.1
+      },
+      "corner_windows": true,
+      "crown": {
+        "any": [
+          "louvres",
+          "parapet"
+        ]
+      }
+    }
+  ],
+  "storefront": {
+    "bays": {
+      "min": 2,
+      "max": 3
+    }
+  },
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 3
+    },
+    "meters": {
+      "min": 3,
+      "max": 5
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 3
+    }
+  },
+  "site": {
+    "carport": false,
+    "street_wall": true
+  },
+  "variants_count": 6
+}

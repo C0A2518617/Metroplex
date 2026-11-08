@@ -1,0 +1,147 @@
+{
+  "extends": "small-office",
+  "id": "off-low-shed-studio-02",
+  "revision": 3,
+  "name": "緑灰の金属壁と片流れ屋根の設計事務所",
+  "use": "office",
+  "density": "low",
+  "level": 1,
+  "lot_width": 14,
+  "lot_depth": 16,
+  "frontage": 14,
+  "seed": 83041002,
+  "variants": 5,
+  "masses": [
+    {
+      "width": {
+        "min": 8.8,
+        "max": 10
+      },
+      "depth": {
+        "min": 10.26,
+        "max": 11.4
+      },
+      "x": -0.6,
+      "z": 0.2,
+      "base": 0,
+      "roof": {
+        "any": [
+          [
+            "shed",
+            3
+          ],
+          [
+            "gable",
+            1
+          ]
+        ]
+      },
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": {
+        "min": 18,
+        "max": 25
+      },
+      "eave": 0.4,
+      "span": {
+        "min": 3.906,
+        "max": 4.41
+      },
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.14,
+            "max": 3.26
+          },
+          "finish": "exposed-concrete",
+          "color": {
+            "any": [
+              "#98978b",
+              "#a19b89",
+              "#919a92"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 2.34,
+            "max": 2.6
+          },
+          "window_height": {
+            "min": 1.786,
+            "max": 1.9
+          },
+          "sill": 0.5,
+          "balcony": "none"
+        },
+        {
+          "count": 1,
+          "height": {
+            "min": 3.04,
+            "max": 3.16
+          },
+          "finish": "metal-siding",
+          "color": {
+            "any": [
+              "#607164",
+              "#526c68",
+              "#6a705b"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 2.34,
+            "max": 2.6
+          },
+          "window_height": {
+            "min": 1.786,
+            "max": 1.9
+          },
+          "sill": 0.55,
+          "balcony": "none",
+          "emphasized_mullions": true
+        }
+      ]
+    }
+  ],
+  "storefront": {
+    "bays": {
+      "min": 1,
+      "max": 2
+    },
+    "signs": [
+      {
+        "kind": "wall-lettering",
+        "text": "ご案内",
+        "style": "backlit"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": {
+      "min": 0,
+      "max": 1
+    },
+    "meters": {
+      "min": 0,
+      "max": 1
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
+    "planters": true,
+    "garden_trees": {
+      "min": 0,
+      "max": 2
+    },
+    "rooftop_cooling": false,
+    "entrance_canopy": true
+  },
+  "site": {
+    "kind": "landscaped",
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 5
+}

@@ -1,0 +1,168 @@
+{
+  "id": "res-medium-terraced-06",
+  "revision": 3,
+  "name": "砂色タイルと緑の上階の段状テラス住宅",
+  "extends": "rc-apartment",
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 24,
+  "lot_depth": 22,
+  "frontage": 24,
+  "seed": 8012718,
+  "variants_count": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 17.48,
+        "max": 19
+      },
+      "depth": {
+        "min": 14.25,
+        "max": 15
+      },
+      "x": 0,
+      "z": -0.8,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 3,
+          "height": 2.95,
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#b69e7d",
+              "#a78f6e",
+              "#c3ab8a"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
+          "window_height": 2,
+          "sill": 0.2,
+          "balcony": "solid-parapet",
+          "balcony_depth": {
+            "min": 1.1,
+            "max": 1.25
+          },
+          "guard_material": "solid"
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": {
+        "min": 4.75,
+        "max": 5.3
+      },
+      "terrace_rail": true,
+      "podium_storeys": 1,
+      "podium_finish": "exposed-concrete",
+      "podium_color": {
+        "any": [
+          "#817e73",
+          "#726f64",
+          "#8e8b80"
+        ]
+      }
+    },
+    {
+      "width": {
+        "min": 11.96,
+        "max": 13
+      },
+      "depth": {
+        "min": 8.55,
+        "max": 9
+      },
+      "x": -1,
+      "z": -2,
+      "base": 8.85,
+      "storeys": [
+        {
+          "count": 2,
+          "height": {
+            "min": 2.95,
+            "max": 3.08
+          },
+          "finish": "metal-siding",
+          "color": {
+            "any": [
+              "#71877c",
+              "#62786d",
+              "#7e9489"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
+          "window_height": 2,
+          "sill": 0.2,
+          "balcony": "railing",
+          "balcony_depth": {
+            "min": 0.95,
+            "max": 1.1
+          },
+          "guard_material": {
+            "any": [
+              "glass",
+              "lattice"
+            ]
+          },
+          "side_tall_windows": true
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": {
+        "min": 4.25,
+        "max": 4.8
+      },
+      "crown": "penthouse"
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 3,
+      "max": 4
+    },
+    "water_heaters": {
+      "min": 1,
+      "max": 2
+    },
+    "rooftop_tank": false,
+    "garden_trees": 2,
+    "bicycle": false,
+    "external_stair": false
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        [
+          "hedge",
+          3
+        ],
+        [
+          "block",
+          1
+        ],
+        [
+          "none",
+          1
+        ]
+      ]
+    },
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  }
+}

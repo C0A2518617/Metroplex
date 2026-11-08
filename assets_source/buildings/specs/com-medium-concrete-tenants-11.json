@@ -1,0 +1,159 @@
+{
+  "id": "com-medium-concrete-tenants-11",
+  "extends": "pencil-building",
+  "revision": 3,
+  "name": "打放し壁とパンチング縁の雑居ビル",
+  "use": "commercial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 16,
+  "lot_depth": 20,
+  "frontage": 16,
+  "seed": 730211,
+  "masses": [
+    {
+      "width": {
+        "min": 10.266,
+        "max": 11.8
+      },
+      "depth": {
+        "min": 12.18,
+        "max": 14
+      },
+      "x": 0,
+      "z": -0.5,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.52,
+            "max": 3.68
+          },
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#575751",
+              "#4f6366",
+              "#665b53"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 1.44,
+            "max": 1.648
+          },
+          "window_height": {
+            "min": 1.35,
+            "max": 1.545
+          },
+          "sill": 0.8,
+          "balcony": "none"
+        },
+        {
+          "count": {
+            "min": 4,
+            "max": 5
+          },
+          "height": {
+            "min": 3.02,
+            "max": 3.18
+          },
+          "finish": "exposed-concrete",
+          "color": {
+            "any": [
+              "#929d98",
+              "#7c8988",
+              "#a0a38f"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.17,
+            "max": 1.339
+          },
+          "window_height": {
+            "min": 1.8,
+            "max": 2.06
+          },
+          "sill": 0.35,
+          "balcony": {
+            "chance": 0.7,
+            "value": "perforated-panel"
+          },
+          "side_tall_windows": true,
+          "balcony_depth": {
+            "min": 0.6,
+            "max": 0.75
+          },
+          "guard_material": "perforated"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 3.572,
+        "max": 4.256
+      },
+      "crown": {
+        "any": [
+          "louvres",
+          "parapet"
+        ]
+      }
+    }
+  ],
+  "ground": "shop",
+  "storefront": {
+    "type": "cafe",
+    "bays": 2,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "喫茶 こもれ路",
+        "style": "tent"
+      },
+      {
+        "kind": "projecting",
+        "text": "テナント募集",
+        "style": "red-white"
+      },
+      {
+        "kind": "lit-box",
+        "text": "若葉径学習塾",
+        "style": "green-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "meters": {
+      "min": 2,
+      "max": 3
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
+    "ducts": true,
+    "planters": false,
+    "bicycle": false,
+    "vending_machine": false,
+    "rooftop_tank": false
+  },
+  "variants": 6,
+  "site": {
+    "kind": "landscaped",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 5
+}

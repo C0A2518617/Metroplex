@@ -1,0 +1,126 @@
+{
+  "id": "res-low-slim-slate-02",
+  "revision": 3,
+  "name": "淡灰外壁と青灰ガラス手すりの細間口住宅",
+  "extends": "siding-house",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 6.4,
+  "lot_depth": 10.2,
+  "frontage": 6.4,
+  "seed": 8011102,
+  "variants_count": 4,
+  "variants": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 4.224,
+        "max": 4.8
+      },
+      "depth": {
+        "min": 6.408,
+        "max": 7.2
+      },
+      "x": 0,
+      "z": -0.4,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": {
+            "min": 2.85,
+            "max": 2.98
+          },
+          "finish": "fibre-siding",
+          "color": {
+            "any": [
+              "#7c8c9c",
+              "#8d8f78",
+              "#a3aaa6"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.229,
+            "max": 1.35
+          },
+          "window_height": 2,
+          "sill": 0.2,
+          "balcony": {
+            "chance": 0.78,
+            "value": "railing"
+          },
+          "balcony_depth": {
+            "min": 0.5,
+            "max": 0.65
+          },
+          "guard_material": {
+            "any": [
+              "glass",
+              "lattice"
+            ]
+          },
+          "side_tall_windows": true
+        }
+      ],
+      "roof": {
+        "any": [
+          [
+            "gable",
+            3
+          ],
+          [
+            "hip",
+            1
+          ]
+        ]
+      },
+      "roof_material": "slate",
+      "roof_pitch_deg": {
+        "min": 34,
+        "max": 40
+      },
+      "eave": 0.22,
+      "span": {
+        "min": 2.95,
+        "max": 3.5
+      },
+      "podium_storeys": 1,
+      "podium_finish": "ceramic-tile",
+      "podium_color": {
+        "any": [
+          "#5b6264",
+          "#4c5355",
+          "#686f71"
+        ]
+      }
+    }
+  ],
+  "attachments": {
+    "meters": 1,
+    "downpipes": 2,
+    "entrance_canopy": true,
+    "garden_trees": 0,
+    "garden_shed": false,
+    "planters": true
+  },
+  "site": {
+    "kind": "default",
+    "boundary": {
+      "any": [
+        [
+          "block",
+          3
+        ],
+        [
+          "none",
+          1
+        ]
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
+}

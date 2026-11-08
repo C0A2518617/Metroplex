@@ -1,9 +1,11 @@
 #include "engine/assets/asset_builder.h"
 #include "engine/assets/asset_command.h"
 #include "engine/assets/published_asset_catalog.h"
+#include "engine/assets/procgen/procgen_contract.h"
 #include "engine/graphics/asset_preview.h"
 #include "tools/asset_cli/export_builtin.h"
 
+#include <algorithm>
 #include <charconv>
 #include <filesystem>
 #include <fstream>
@@ -372,6 +374,67 @@ int inspect(int argc, char** argv) {
     return 0;
 }
 
+// Validates and generates procgen building specs so spec authors get the
+// same errors the game would report, without launching the game.
+int check_specs(int argc, char** argv) {
+    if (argc < 3) { usage(); return 2; }
+    namespace pg = metroplex::assets::procgen;
+    int failures = 0;
+    std::cout << "{\"ok\":";
+    std::ostringstream body;
+    for (int index = 2; index < argc; ++index) {
+        const std::filesystem::path path = argv[index];
+        std::ifstream input(path, std::ios::binary);
+        std::ostringstream text; text << input.rdbuf();
+        pg::BuildingSpec spec; std::vector<pg::ValidationIssue> issues;
+        bool good = input.good() || input.eof();
+        if (!good) issues.push_back({"", "cannot read file"});
+        else { good = pg::parse_building_spec(text.str(), spec, issues);
+            good = good && pg::validate_building_spec(spec, issues); }
+        std::size_t objects = 0, instances = 0, materials = 0;
+        float min_x = 0, max_x = 0, min_z = 0, max_z = 0, max_y = 0;
+        std::string error;
+        if (good) {
+            bool first = true;
+            try {
+            for (unsigned variant = 0; variant < spec.variants_count; ++variant) {
+            const auto& resolved = variant == 0 ? spec : spec.resolved_variants.at(variant - 1U);
+            const auto document = pg::generate_building(resolved);
+            objects += document.objects.size(); materials += document.materials.size();
+            for (const auto& object : document.objects) {
+                instances += std::size_t(object.array_count[0]) * object.array_count[1] * object.array_count[2];
+                const float hx = object.dimensions[0] * .5F, hz = object.dimensions[2] * .5F;
+                const float x0 = object.position[0] - hx, x1 = object.position[0] + hx +
+                    object.array_spacing[0] * float(object.array_count[0] - 1U);
+                const float z0 = object.position[2] - hz, z1 = object.position[2] + hz +
+                    object.array_spacing[2] * float(object.array_count[2] - 1U);
+                const float y1 = object.position[1] + object.dimensions[1] * .5F +
+                    object.array_spacing[1] * float(object.array_count[1] - 1U);
+                if (first) { min_x = x0; max_x = x1; min_z = z0; max_z = z1; max_y = y1; first = false; }
+                min_x = std::min(min_x, x0); max_x = std::max(max_x, x1);
+                min_z = std::min(min_z, z0); max_z = std::max(max_z, z1); max_y = std::max(max_y, y1);
+            }
+            if (!metroplex::assets::validate(document, &error)) { good = false; issues.push_back({"document", error}); }
+            }
+            } catch (const std::exception& e) { good = false; issues.push_back({"document", e.what()}); }
+        }
+        if (!good) ++failures;
+        if (index > 2) body << ",";
+        body << "{\"file\":\"" << json_escape(path.generic_string()) << "\",\"ok\":" << (good ? "true" : "false");
+        if (good) body << ",\"id\":\"" << json_escape(spec.id) << "\",\"variants_count\":" << spec.variants_count << ",\"objects\":" << objects
+            << ",\"instances\":" << instances << ",\"materials\":" << materials
+            << ",\"bounds\":[" << min_x << "," << max_x << "," << min_z << "," << max_z << "," << max_y << "]";
+        body << ",\"issues\":[";
+        for (std::size_t i = 0; i < issues.size(); ++i) {
+            if (i) body << ",";
+            body << "{\"path\":\"" << json_escape(issues[i].path) << "\",\"message\":\"" << json_escape(issues[i].message) << "\"}";
+        }
+        body << "]}";
+    }
+    std::cout << (failures == 0 ? "true" : "false") << ",\"specs\":[" << body.str() << "]}\n";
+    return failures == 0 ? 0 : 1;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -383,6 +446,7 @@ int main(int argc, char** argv) {
         if (operation == "build") return build(argc, argv);
         if (operation == "inspect") return inspect(argc, argv);
         if (operation == "export-builtin") return export_builtin(argc, argv);
+        if (operation == "spec") return check_specs(argc, argv);
         usage();
         return 2;
     } catch (const std::exception& exception) {

@@ -1,0 +1,12 @@
+{
+  "id": "arch-narrow-three",
+  "name": "??3???",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 4.6,
+  "lot_depth": 7.4,
+  "frontage": 4.6,
+  "seed": 10002,
+  "extends": "narrow-three"
+}

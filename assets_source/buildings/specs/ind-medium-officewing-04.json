@@ -1,0 +1,154 @@
+{
+  "extends": "medium-factory",
+  "id": "ind-medium-officewing-04",
+  "revision": 3,
+  "name": "青灰の切妻工場とレンガ事務所",
+  "use": "industrial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 28,
+  "lot_depth": 28,
+  "frontage": 28,
+  "seed": 4102004,
+  "variants_count": 5,
+  "variants": 4,
+  "site": {
+    "kind": "landscaped",
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  },
+  "masses": [
+    {
+      "width": {
+        "min": 14.2,
+        "max": 15.4
+      },
+      "depth": {
+        "min": 16.2,
+        "max": 18
+      },
+      "x": -4,
+      "z": -3,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 6.08,
+            "max": 6.36
+          },
+          "finish": "metal-siding",
+          "color": {
+            "any": [
+              "#576e86",
+              "#475a6e",
+              "#64798f"
+            ]
+          },
+          "window": "louvre",
+          "window_width": {
+            "min": 1.672,
+            "max": 1.976
+          },
+          "window_height": 1.0,
+          "sill": 4.5,
+          "balcony": "none",
+          "highside_ribbon": true
+        }
+      ],
+      "roof": "gable",
+      "roof_material": {
+        "any": [
+          "corrugated",
+          "folded-metal"
+        ]
+      },
+      "roof_pitch_deg": {
+        "min": 15,
+        "max": 21
+      },
+      "eave": 0.3,
+      "span": {
+        "min": 5.4,
+        "max": 6.72
+      }
+    },
+    {
+      "width": {
+        "min": 5.3,
+        "max": 5.8
+      },
+      "depth": {
+        "min": 9.0,
+        "max": 10
+      },
+      "x": 7.4,
+      "z": 0.8,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": {
+            "min": 3.18,
+            "max": 3.46
+          },
+          "finish": "brick",
+          "color": {
+            "any": [
+              "#a57957",
+              "#876347",
+              "#aa8364"
+            ]
+          },
+          "window": "ribbon",
+          "window_width": {
+            "min": 1.32,
+            "max": 1.56
+          },
+          "window_height": 1.2,
+          "sill": 1.1,
+          "balcony": "none",
+          "side_tall_windows": true,
+          "emphasized_mullions": true
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": {
+        "min": 4.5,
+        "max": 5.6
+      },
+      "crown": {
+        "any": [
+          "louvres",
+          "parapet"
+        ]
+      },
+      "corner_cut": 0.55,
+      "corner_windows": true
+    }
+  ],
+  "attachments": {
+    "meters": {
+      "min": 2,
+      "max": 3
+    },
+    "downpipes": {
+      "min": 3,
+      "max": 4
+    },
+    "silo": false,
+    "tank": false,
+    "pipe_rack": false,
+    "truck_yard": false,
+    "bicycle_shelter": true,
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "garden_trees": 1
+  }
+}

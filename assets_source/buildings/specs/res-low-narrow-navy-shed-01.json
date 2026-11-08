@@ -1,0 +1,118 @@
+{
+  "id": "res-low-narrow-navy-shed-01",
+  "revision": 2,
+  "name": "濃紺金属張りの三階狭小住宅",
+  "extends": "narrow-three",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 5,
+  "lot_depth": 7.5,
+  "frontage": 4.9,
+  "seed": 1108202702,
+  "variants_count": 4,
+  "variants": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 3.52,
+        "max": 4
+      },
+      "depth": {
+        "min": 5.34,
+        "max": 6
+      },
+      "x": 0,
+      "z": -0.2,
+      "base": 0,
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": {
+        "min": 6,
+        "max": 12
+      },
+      "eave": 0.18,
+      "span": {
+        "min": 2.75,
+        "max": 3.3
+      },
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
+          "finish": "fibre-siding",
+          "color": {
+            "any": [
+              "#797c7a",
+              "#6a6d6b",
+              "#868987"
+            ]
+          },
+          "window": "small",
+          "window_width": {
+            "min": 0.592,
+            "max": 0.65
+          },
+          "window_height": 0.8,
+          "sill": 1.2,
+          "balcony": "none"
+        },
+        {
+          "count": 2,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
+          "finish": "metal-siding",
+          "color": {
+            "any": [
+              "#334756",
+              "#294252",
+              "#405766"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 0.773,
+            "max": 0.85
+          },
+          "window_height": 1.65,
+          "sill": 0.6,
+          "balcony": "none",
+          "side_tall_windows": true
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "entrance_canopy": true,
+    "garden_shed": false,
+    "garden_trees": 0,
+    "planters": true
+  },
+  "site": {
+    "kind": "default",
+    "boundary": {
+      "any": [
+        [
+          "block",
+          3
+        ],
+        [
+          "none",
+          1
+        ]
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
+}

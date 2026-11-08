@@ -1,0 +1,12 @@
+{
+  "id": "arch-wood-kawara",
+  "name": "????2???",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 12.6,
+  "lot_depth": 13.8,
+  "frontage": 12.6,
+  "seed": 10000,
+  "extends": "wood-kawara"
+}

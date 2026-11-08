@@ -638,7 +638,7 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
     ParcelLifeDressingMetrics metrics{};
     if (mesh.structural_values.size() != mesh.vertices.size())
         mesh.structural_values.resize(mesh.vertices.size(), 0U);
-    if (!context.building_mesh_present ||
+    if (context.authored_complete_site || !context.building_mesh_present ||
         building.lifecycle == building::BuildingLifecycleState::Vacant ||
         building.lifecycle == building::BuildingLifecycleState::Planned ||
         building.lifecycle == building::BuildingLifecycleState::UnderConstruction ||
@@ -2155,7 +2155,7 @@ const ParcelLifeDressingCache::Result& ParcelLifeDressingCache::get(
     mix(city_detail_tuning_revision());
     mix(budget.max_vertices); mix(budget.max_indices); mix(budget.max_props);
     mix(budget.family_filter ? 1U + static_cast<unsigned>(*budget.family_filter) : 0U);
-    mix(context.building_mesh_present); mix(static_cast<bool>(context.sample_ground_height));
+    mix(context.building_mesh_present); mix(context.authored_complete_site); mix(static_cast<bool>(context.sample_ground_height));
     mix(std::bit_cast<std::uint32_t>(context.building_clearance));
     mix(context.surface_only);
     mix(context.landscaped_backland);

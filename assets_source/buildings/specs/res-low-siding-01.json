@@ -1,0 +1,114 @@
+{
+  "id": "res-low-siding-01",
+  "revision": 3,
+  "name": "苔色サイディングと格子バルコニーの家",
+  "extends": "siding-house",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 10,
+  "lot_depth": 15,
+  "frontage": 10,
+  "seed": 102,
+  "variants_count": 5,
+  "masses": [
+    {
+      "width": {
+        "min": 6.688,
+        "max": 7.6
+      },
+      "depth": {
+        "min": 8.188,
+        "max": 9.2
+      },
+      "storeys": [
+        {
+          "count": 2,
+          "height": {
+            "min": 2.85,
+            "max": 2.98
+          },
+          "finish": "fibre-siding",
+          "color": {
+            "any": [
+              "#8b9671",
+              "#687e74",
+              "#768791"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
+          "window_height": 2,
+          "sill": 0.2,
+          "balcony": {
+            "chance": 0.78,
+            "value": "railing"
+          },
+          "balcony_depth": {
+            "min": 0.6,
+            "max": 0.75
+          },
+          "guard_material": "lattice",
+          "side_tall_windows": true
+        }
+      ],
+      "roof": {
+        "any": [
+          [
+            "gable",
+            3
+          ],
+          [
+            "hip",
+            1
+          ]
+        ]
+      },
+      "roof_material": "slate",
+      "z": -0.6,
+      "eave": 0.35,
+      "roof_pitch_deg": {
+        "min": 28,
+        "max": 34
+      },
+      "span": {
+        "min": 3.25,
+        "max": 3.8
+      },
+      "podium_storeys": 1,
+      "podium_finish": "board",
+      "podium_color": {
+        "any": [
+          "#665b46",
+          "#574c37",
+          "#736853"
+        ]
+      }
+    }
+  ],
+  "attachments": {
+    "garden_trees": {
+      "min": 1,
+      "max": 2
+    },
+    "garden_shed": false,
+    "planters": true
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        "block",
+        "hedge"
+      ]
+    },
+    "gate": "right",
+    "carport": {
+      "chance": 0.55
+    },
+    "street_wall": false
+  }
+}

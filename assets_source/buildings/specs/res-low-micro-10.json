@@ -1,0 +1,100 @@
+{
+  "id": "res-low-micro-10",
+  "revision": 3,
+  "name": "赤銅色外壁と隅切り窓の極小三階家",
+  "extends": "narrow-three",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 4.6,
+  "lot_depth": 7.4,
+  "frontage": 4.6,
+  "seed": 8011910,
+  "variants_count": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 2.728,
+        "max": 3.1
+      },
+      "depth": {
+        "min": 4.806,
+        "max": 5.4
+      },
+      "x": 0,
+      "z": -0.2,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 3,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
+          "finish": "fibre-siding",
+          "color": {
+            "any": [
+              "#ad795e",
+              "#976551",
+              "#8d7861"
+            ]
+          },
+          "window": "small",
+          "window_width": {
+            "min": 0.728,
+            "max": 0.8
+          },
+          "window_height": 1.2,
+          "sill": 0.8,
+          "balcony": "none"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.12,
+      "span": {
+        "min": 2.45,
+        "max": 3.0
+      },
+      "corner_cut": {
+        "min": 0.4,
+        "max": 0.48
+      },
+      "corner_windows": true,
+      "crown": "parapet",
+      "podium_storeys": 1,
+      "podium_finish": "exposed-concrete",
+      "podium_color": {
+        "any": [
+          "#6b6c68",
+          "#5c5d59",
+          "#787975"
+        ]
+      }
+    }
+  ],
+  "attachments": {
+    "garden_shed": false,
+    "garden_trees": 0,
+    "planters": true
+  },
+  "site": {
+    "kind": "default",
+    "boundary": {
+      "any": [
+        [
+          "block",
+          3
+        ],
+        [
+          "none",
+          1
+        ]
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
+}

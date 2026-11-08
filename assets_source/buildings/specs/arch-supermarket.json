@@ -1,0 +1,12 @@
+{
+  "id": "arch-supermarket",
+  "name": "???????",
+  "use": "commercial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 28,
+  "lot_depth": 24,
+  "frontage": 28,
+  "seed": 10015,
+  "extends": "supermarket"
+}

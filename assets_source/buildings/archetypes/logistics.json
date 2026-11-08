@@ -1,0 +1,80 @@
+{
+  "masses": [
+    {
+      "width": {
+        "min": 21.34,
+        "max": 22
+      },
+      "depth": {
+        "min": 17.945,
+        "max": 18.5
+      },
+      "x": 0,
+      "z": -2.5,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 3,
+          "height": {
+            "min": 4.75,
+            "max": 4.85
+          },
+          "finish": "precast",
+          "color": {
+            "any": [
+              "#3f536c",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "small",
+          "window_width": 1.05,
+          "window_height": 0.7,
+          "sill": 3.5,
+          "balcony": "none",
+          "highside_ribbon": true
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": 7.2,
+      "podium_storeys": 1,
+      "podium_finish": "exposed-concrete",
+      "podium_color": "#96968c",
+      "crown": "penthouse"
+    }
+  ],
+  "ground": "loading",
+  "storefront": {
+    "type": "shutter",
+    "bays": 4,
+    "signs": []
+  },
+  "attachments": {
+    "loading_shutters": 4,
+    "ac_units": 1,
+    "meters": 4,
+    "downpipes": 4,
+    "rooftop_cooling": true,
+    "truck_yard": true
+  },
+  "variants": 5,
+  "site": {
+    "kind": "default",
+    "boundary": "mesh",
+    "gate": {
+      "any": [
+        "left",
+        "right"
+      ]
+    },
+    "carport": {
+      "chance": 0
+    },
+    "street_wall": {
+      "chance": 0
+    }
+  }
+}

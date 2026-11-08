@@ -1,0 +1,137 @@
+{
+  "id": "com-medium-narrow-green-corner-01",
+  "extends": "pencil-building",
+  "revision": 2,
+  "name": "深緑の隅切り三階商店",
+  "use": "commercial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 9,
+  "lot_depth": 13,
+  "frontage": 8.4,
+  "seed": 9611083106,
+  "ground": "shop",
+  "variants": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 6.786,
+        "max": 7.8
+      },
+      "depth": {
+        "min": 9.135,
+        "max": 10.5
+      },
+      "x": 0,
+      "z": -0.6,
+      "base": 0,
+      "roof": "gable",
+      "roof_material": "slate",
+      "roof_pitch_deg": {
+        "min": 19,
+        "max": 25
+      },
+      "eave": {
+        "min": 0.225,
+        "max": 0.3
+      },
+      "span": {
+        "min": 3.196,
+        "max": 3.808
+      },
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.32,
+            "max": 3.48
+          },
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#394e45",
+              "#4f6366",
+              "#665b53"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 1.125,
+            "max": 1.288
+          },
+          "window_height": {
+            "min": 1.08,
+            "max": 1.236
+          },
+          "sill": 0.9,
+          "balcony": "none"
+        },
+        {
+          "count": 2,
+          "height": {
+            "min": 2.92,
+            "max": 3.08
+          },
+          "finish": "fibre-siding",
+          "color": {
+            "any": [
+              "#58766a",
+              "#426b62",
+              "#6d7c66"
+            ]
+          },
+          "window": {
+            "any": [
+              "fixed",
+              "tall"
+            ]
+          },
+          "window_width": {
+            "min": 1.35,
+            "max": 1.545
+          },
+          "window_height": {
+            "min": 1.35,
+            "max": 1.545
+          },
+          "sill": 0.7,
+          "balcony": "none",
+          "cornice": true
+        }
+      ],
+      "corner_cut": {
+        "min": 0.405,
+        "max": 0.45
+      },
+      "corner_windows": true
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "meters": {
+      "min": 2,
+      "max": 3
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    }
+  },
+  "site": {
+    "carport": false,
+    "street_wall": true
+  },
+  "storefront": {
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "文具 はる庭",
+        "style": "ink-white"
+      }
+    ]
+  },
+  "variants_count": 5
+}

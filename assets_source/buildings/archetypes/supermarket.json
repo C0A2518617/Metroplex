@@ -1,0 +1,93 @@
+{
+  "masses": [
+    {
+      "width": {
+        "min": 21.34,
+        "max": 22
+      },
+      "depth": {
+        "min": 14.55,
+        "max": 15
+      },
+      "x": 0,
+      "z": -1.8,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.75,
+            "max": 3.85
+          },
+          "finish": "brick",
+          "color": {
+            "any": [
+              "#896951",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "small",
+          "window_width": 1,
+          "window_height": 0.8,
+          "sill": 1.8,
+          "balcony": "none"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 5.5,
+      "podium_storeys": 1,
+      "podium_finish": "brick",
+      "podium_color": "#896951",
+      "crown": "louvres"
+    }
+  ],
+  "ground": "shop",
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 3,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "まちの店",
+        "style": "ink-white"
+      },
+      {
+        "kind": "rooftop",
+        "text": "まちの店",
+        "style": "ink-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 2,
+    "meters": 3,
+    "downpipes": 2,
+    "rooftop_cooling": true,
+    "ducts": false,
+    "planters": true,
+    "bicycle": true,
+    "vending_machine": false,
+    "rooftop_tank": false
+  },
+  "variants": 6,
+  "site": {
+    "kind": "default",
+    "boundary": "none",
+    "gate": {
+      "any": [
+        "left",
+        "right"
+      ]
+    },
+    "carport": {
+      "chance": 0
+    },
+    "street_wall": {
+      "chance": 0
+    }
+  }
+}

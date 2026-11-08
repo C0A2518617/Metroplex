@@ -1,0 +1,100 @@
+{
+  "id": "res-medium-narrow-charcoal-shed-01",
+  "revision": 2,
+  "name": "墨色金属張りの二階アパート",
+  "extends": "steel-apartment",
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 4.9,
+  "lot_depth": 7.4,
+  "frontage": 4.7,
+  "seed": 1108202601,
+  "variants_count": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 3.52,
+        "max": 4.0
+      },
+      "depth": {
+        "min": 5.162,
+        "max": 5.8
+      },
+      "x": 0,
+      "z": 0.1,
+      "base": 0,
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": {
+        "min": 8,
+        "max": 14
+      },
+      "eave": 0.18,
+      "span": {
+        "min": 2.75,
+        "max": 3.3
+      },
+      "storeys": [
+        {
+          "count": 2,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
+          "finish": "metal-siding",
+          "color": {
+            "any": [
+              "#424b50",
+              "#333c41",
+              "#4f585d"
+            ]
+          },
+          "window": "sliding",
+          "window_width": {
+            "min": 1.092,
+            "max": 1.2
+          },
+          "window_height": 1.2,
+          "sill": 0.8,
+          "balcony": "continuous",
+          "balcony_depth": 0.55,
+          "guard_material": {
+            "any": [
+              "perforated",
+              "solid"
+            ]
+          }
+        }
+      ],
+      "gallery_units": 1
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "water_heaters": {
+      "min": 1,
+      "max": 2
+    },
+    "meters": 2,
+    "downpipes": 1,
+    "laundry_poles": false,
+    "bicycle_shelter": false,
+    "external_stair": false
+  },
+  "site": {
+    "kind": "default",
+    "boundary": {
+      "any": [
+        "none",
+        "mesh"
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
+}

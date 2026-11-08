@@ -4,6 +4,7 @@
 #include "engine/graphics/city_detail_tuning.h"
 
 #include "engine/graphics/corridor_render.h"
+#include "engine/jobs/job_system.h"
 #include "engine/transport/road_geometry.h"
 #include "engine/transport/road_network.h"
 #include "engine/transport/road_pedestrian_access.h"
@@ -14,6 +15,7 @@ namespace metroplex::transport { struct RoadEditResult; }
 #include <chrono>
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <unordered_map>
@@ -21,6 +23,32 @@ namespace metroplex::transport { struct RoadEditResult; }
 #include <vector>
 
 namespace metroplex::graphics {
+
+// Authored texture word: stable manifest ID [0..19], building band [20..21],
+// material class [22..25], weathering seed [26..31]. The class is stored in
+// templates; the building-specific fields are filled at placement time.
+// procgen semantic -> class:
+// wall-plaster/plaster, wall-siding/siding, wall-tile/tile,
+// wall-concrete/concrete, wall-wood/wood, trim/door/fabric/trim,
+// window-glass/window, shop-glass/shop, roof-tile/roof-tile,
+// roof-metal/metal/metal, roof-slate/roof-flat/roof,
+// sign/emissive/sign, ground/ground, vegetation/vegetation, boards/boards.
+inline constexpr std::uint32_t authored_texture_id_mask = 0x000fffffU;
+inline constexpr unsigned authored_building_meta_shift = 20U;
+enum class AuthoredBuildingMaterial : std::uint32_t {
+    Unknown=0, Plaster=1, Siding=2, Tile=3, Concrete=4, Wood=5,
+    Trim=6, WindowGlass=7, ShopGlass=8, RoofTile=9, Metal=10,
+    Roof=11, Sign=12, Ground=13, Vegetation=14, Boards=15
+};
+[[nodiscard]] inline constexpr std::uint32_t pack_authored_building_metadata(
+    std::uint32_t texture_id, std::uint32_t band, AuthoredBuildingMaterial material,
+    std::uint32_t seed6) noexcept {
+    return (texture_id & authored_texture_id_mask) | ((band & 3U) << 20U) |
+        ((static_cast<std::uint32_t>(material) & 15U) << 22U) | ((seed6 & 63U) << 26U);
+}
+[[nodiscard]] inline constexpr std::uint32_t authored_building_band(std::uint32_t word) noexcept { return (word >> 20U) & 3U; }
+[[nodiscard]] inline constexpr AuthoredBuildingMaterial authored_building_material(std::uint32_t word) noexcept { return static_cast<AuthoredBuildingMaterial>((word >> 22U) & 15U); }
+[[nodiscard]] inline constexpr std::uint32_t authored_building_seed(std::uint32_t word) noexcept { return (word >> 26U) & 63U; }
 
 struct RoadRenderVertex {
     float position[3]{};
@@ -35,8 +63,7 @@ struct RoadRenderVertex {
     // Asset Builder-only alpha-test metadata. Keeping it separate avoids
     // stealing bits from the mature road/material flag contracts.
     std::uint32_t asset_material = 0;
-    // Render-only stable manifest ID. Zero retains the legacy packed texture
-    // contract; nonzero IDs never borrow alpha, glazing or lighting bits.
+    // Stable manifest ID in low 20 bits; high 12 bits carry building metadata.
     std::uint32_t authored_texture_id = 0;
 };
 
@@ -62,7 +89,7 @@ inline constexpr std::uint32_t storefront_glazing_family_mask = 3U <<
 inline constexpr std::uint32_t photographic_texture_high_bit_marker=1U<<7U;
 inline constexpr std::uint32_t authored_texture_index(const RoadRenderVertex& vertex) noexcept {
     return decode_authored_texture_id(vertex.road_flags,vertex.asset_material,
-        vertex.authored_texture_id);
+        vertex.authored_texture_id & authored_texture_id_mask);
 }
 // Standalone bit 25 (without storefront bit 23) retains reference-house local
 // coordinates in road_profile with top bits 11; the cafe uses 10. VS clears
@@ -722,6 +749,8 @@ private:
     CorridorRenderLod detail_level_ = CorridorRenderLod::Near;
     std::uint64_t detail_tuning_revision_ = 0;
     RoadNodeRenderCache node_cache_;
+    // Destroy and join outside thread-local destruction and the loader lock.
+    std::unique_ptr<jobs::JobSystem> geometry_jobs_;
 };
 
 enum class CameraProjection : std::uint8_t { Perspective, Orthographic };

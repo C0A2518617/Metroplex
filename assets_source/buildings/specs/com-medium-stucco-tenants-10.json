@@ -1,0 +1,163 @@
+{
+  "id": "com-medium-stucco-tenants-10",
+  "extends": "pencil-building",
+  "revision": 3,
+  "name": "麦色塗壁と手すり壁の裏廊下付き雑居",
+  "use": "commercial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 12,
+  "lot_depth": 14,
+  "frontage": 12,
+  "seed": 730210,
+  "masses": [
+    {
+      "width": {
+        "min": 7.308,
+        "max": 8.4
+      },
+      "depth": {
+        "min": 8.004,
+        "max": 9.2
+      },
+      "x": 0,
+      "z": -0.5,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.52,
+            "max": 3.68
+          },
+          "finish": "board",
+          "color": {
+            "any": [
+              "#6f5040",
+              "#594c3e",
+              "#675041"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 1.35,
+            "max": 1.545
+          },
+          "window_height": {
+            "min": 1.35,
+            "max": 1.545
+          },
+          "sill": 0.8,
+          "balcony": "none"
+        },
+        {
+          "count": 2,
+          "height": {
+            "min": 3.02,
+            "max": 3.18
+          },
+          "finish": {
+            "any": [
+              "mortar",
+              "sprayed-plaster"
+            ]
+          },
+          "color": {
+            "any": [
+              "#c9b78d",
+              "#a98c67",
+              "#969979"
+            ]
+          },
+          "window": {
+            "any": [
+              "sliding",
+              "sliding-grille"
+            ]
+          },
+          "window_width": {
+            "min": 1.485,
+            "max": 1.7
+          },
+          "window_height": {
+            "min": 1.26,
+            "max": 1.442
+          },
+          "sill": 0.8,
+          "balcony": "continuous",
+          "spandrel_color": {
+            "any": [
+              "#9c8665",
+              "#a98c67"
+            ]
+          },
+          "balcony_depth": 0.8,
+          "gallery_solid": true,
+          "guard_material": "solid"
+        }
+      ],
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": {
+        "min": 6,
+        "max": 12
+      },
+      "eave": {
+        "min": 0.225,
+        "max": 0.3
+      },
+      "span": {
+        "min": 2.82,
+        "max": 3.36
+      }
+    }
+  ],
+  "ground": "shop",
+  "storefront": {
+    "type": "izakaya",
+    "bays": 1,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "居酒屋 つき穂",
+        "style": "navy-white"
+      },
+      {
+        "kind": "projecting",
+        "text": "居酒屋 つき穂",
+        "style": "navy-white"
+      },
+      {
+        "kind": "lit-box",
+        "text": "若葉径学習塾",
+        "style": "green-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "meters": {
+      "min": 2,
+      "max": 3
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
+    "ducts": true,
+    "planters": false,
+    "bicycle": false,
+    "vending_machine": false,
+    "rooftop_tank": false
+  },
+  "variants": 5,
+  "site": {
+    "kind": "landscaped",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 5
+}

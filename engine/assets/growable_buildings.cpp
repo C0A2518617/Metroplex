@@ -1,5 +1,7 @@
 #include "engine/assets/reference_batch/registry_impl.h"
 #include "engine/assets/growable_buildings.h"
+#include "engine/assets/procgen/procgen_contract.h"
+#include "engine/core/log.h"
 #include "engine/assets/first4_pass1/photo_house_0.h"
 #include "engine/assets/first4_pass1/industrial_small.h"
 #include "engine/assets/first4_pass1/grocery_market_finish.h"
@@ -11,6 +13,9 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
+#include <iterator>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -1672,7 +1677,8 @@ static void archive_previous_commercial_revisions(
 
 static std::vector<PublishedBuildingAsset> register_builtin_buildings(
     BuiltinBuildingRevisions revisions,
-    std::vector<PublishedBuildingAsset>* legacy_revisions = nullptr) {
+    std::vector<PublishedBuildingAsset>* legacy_revisions = nullptr,
+    GeneratedBuildingMode requested_mode = GeneratedBuildingMode::Environment) {
     auto result=make_legacy_builtin_buildings();
     const auto archive_slot=[&](std::size_t slot) {
         if(legacy_revisions)legacy_revisions->push_back(result[slot]);
@@ -1722,6 +1728,52 @@ static std::vector<PublishedBuildingAsset> register_builtin_buildings(
     apply_first4_reference_buildings(result);
     if(revisions==BuiltinBuildingRevisions::Current)
         reference_batch::apply_catalog(result,legacy_revisions);
+    if(revisions==BuiltinBuildingRevisions::Current) {
+        std::string mode;
+#ifdef _MSC_VER
+        char* raw=nullptr; std::size_t length=0;
+        if(_dupenv_s(&raw,&length,"METROPLEX_GENERATED_BUILDINGS")==0 && raw) { mode=raw; std::free(raw); }
+#else
+        if(const char* raw=std::getenv("METROPLEX_GENERATED_BUILDINGS")) mode=raw;
+#endif
+        if(requested_mode != GeneratedBuildingMode::Environment) {
+            mode = requested_mode == GeneratedBuildingMode::Off ? "off" :
+                requested_mode == GeneratedBuildingMode::Mix ? "mix" : "only";
+        }
+        if(!mode.empty() && mode!="off" && mode!="mix" && mode!="only")
+            core::log(core::LogLevel::Warning,"Unknown METROPLEX_GENERATED_BUILDINGS value; using only");
+        if(mode!="off") {
+            std::vector<PublishedBuildingAsset> generated;
+            std::vector<procgen::ValidationIssue> issues;
+            const auto specs=procgen::load_builtin_specs(&issues);
+            for(const auto& issue:issues) core::log(core::LogLevel::Warning,"Procedural building spec "+issue.path+": "+issue.message);
+            for(const auto& family:specs) {
+              for(unsigned variant=0;variant<family.variants_count;++variant) {
+                const auto& spec=variant==0 ? family : family.resolved_variants.at(variant-1U);
+                auto document=procgen::generate_building(spec);
+                const AssetRevision rev{document.id,spec.revision};
+                const auto collides=[&](const PublishedBuildingAsset& old){return old.revision.id==rev.id;};
+                if(std::any_of(result.begin(),result.end(),collides) ||
+                    (legacy_revisions && std::any_of(legacy_revisions->begin(),legacy_revisions->end(),collides)) ||
+                    std::any_of(generated.begin(),generated.end(),collides))
+                    throw std::runtime_error("procedural building UUID collision: "+spec.id);
+                generated.push_back({rev,std::move(document)});
+              }
+            }
+            if(mode!="mix") {
+                auto is_replaced=[&](const PublishedBuildingAsset& old) {
+                    const auto& g=old.document.growable;
+                    return std::any_of(generated.begin(),generated.end(),[&](const auto& next) {
+                        const auto& n=next.document.growable;
+                        return g.enabled && n.use==g.use && n.density==g.density && n.level==g.level;
+                    });
+                };
+                if(legacy_revisions) for(const auto& old:result) if(is_replaced(old)) legacy_revisions->push_back(old);
+                result.erase(std::remove_if(result.begin(),result.end(),is_replaced),result.end());
+            }
+            result.insert(result.end(),std::make_move_iterator(generated.begin()),std::make_move_iterator(generated.end()));
+        }
+    }
     return result;
 }
 
@@ -1729,9 +1781,18 @@ std::vector<PublishedBuildingAsset> make_builtin_growable_buildings(BuiltinBuild
     return register_builtin_buildings(revisions);
 }
 
+std::vector<PublishedBuildingAsset> make_builtin_growable_buildings(
+    BuiltinBuildingRevisions revisions, GeneratedBuildingMode mode) {
+    return register_builtin_buildings(revisions, nullptr, mode);
+}
+
 void GrowableBuildingCatalog::reset_to_builtins(BuiltinBuildingRevisions revisions) {
+    reset_to_builtins(revisions, GeneratedBuildingMode::Environment);
+}
+
+void GrowableBuildingCatalog::reset_to_builtins(BuiltinBuildingRevisions revisions, GeneratedBuildingMode mode) {
     auto next=std::make_shared<Data>();
-    next->assets=register_builtin_buildings(revisions,&next->legacy_revisions);
+    next->assets=register_builtin_buildings(revisions,&next->legacy_revisions,mode);
     rebuild_revision_index(*next);
     data_=std::move(next);
 }

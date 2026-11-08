@@ -944,13 +944,20 @@
                         if (building.lifecycle == building::BuildingLifecycleState::Demolished) continue;
                         const auto* parcel = std::as_const(parcel_buildings).find(building.parcel);
                         const auto* binding = parcel_buildings.asset_binding(building.id);
-                        const auto* doc = binding ? growable_building_catalog.resolve(binding->revision) : nullptr;
-                        if (!parcel || !doc) continue;
+                        if (!parcel) continue;
+                        const auto presentation = graphics::resolve_presentation_binding(growable_building_catalog, building, *parcel, binding, graphics::generated_buildings_only());
+                        if (!presentation) continue;
+                        binding = &*presentation;
+                        const auto* doc = growable_building_catalog.resolve(binding->revision);
+                        if (!doc) continue;
                         const auto scale = std::max(.05, std::min({static_cast<double>(binding->scale),
                             parcel->footprint.width/std::max(.01F,doc->growable.footprint_width),
                             parcel->footprint.depth/std::max(.01F,doc->growable.footprint_depth)}));
-                        const auto dx=candidate.x-parcel->footprint.center_x, dz=candidate.z-parcel->footprint.center_z;
-                        const auto c=std::cos(parcel->footprint.rotation), s=std::sin(parcel->footprint.rotation);
+                        const auto fitted=building::fitted_building_occupancy_footprint(parcel->footprint,
+                            doc->growable.footprint_width,doc->growable.footprint_depth,
+                            static_cast<float>(scale),binding->offset_x,binding->offset_z);
+                        const auto dx=candidate.x-fitted.center_x, dz=candidate.z-fitted.center_z;
+                        const auto c=std::cos(fitted.rotation), s=std::sin(fitted.rotation);
                         const double prop_clearance=candidate.kind>=world::PropKind::Driftwood ?
                             std::hypot(prop_size[0],prop_size[1])*.5 : .3;
                         if (std::abs(dx*c+dz*s) < doc->growable.footprint_width*scale*.5+prop_clearance &&
@@ -1880,7 +1887,7 @@
                 // Ground-following would move that target to the floor and
                 // raise the eye, changing the requested photographic view.
                 if (!native_glass_benchmark && !cities2_comparison_requested && !japan_night_showcase && !pv_city_showcase && !capture_eye_locked &&
-                    !(asset_utility_capture && (quality_kind==L"vehicle-style" || !quality_track_view.empty() || quality_building_reference || quality_house_eye || quality_estate_eye || !quality_estate_view.empty() || quality_shop_eye))) {
+                    !(asset_utility_capture && (spec_shot || quality_kind==L"vehicle-style" || !quality_track_view.empty() || quality_building_reference || quality_house_eye || quality_estate_eye || !quality_estate_view.empty() || quality_shop_eye))) {
                     if (metro_overview_hash == 0U) overview_ground_surface.clear();
                     if (metro_ground_fallback.terrain.vertices.empty())
                         coarse_ground_surface.clear();
@@ -2295,7 +2302,7 @@
                     }
                 }
                 const bool selection_was_enabled=selection_overlay_enabled;
-                selection_overlay_enabled = game_active &&
+                selection_overlay_enabled = !spec_shot && game_active &&
                     !simulation_priority_mode && !train_cab_view && !photo_mode &&
                     !player_ui.overview_active && !municipal_brush.active && !area_tool.active && regional_transport_tool<0 &&
                     player_ui.screen == ui::UiScreen::City && terrain_tool_mode == TerrainToolMode::None &&
@@ -2305,7 +2312,7 @@
                 world_hover_allowed=world_hover_allowed &&
                     (!web_ui_enabled || (web_world_hover && rml_world_hover));
 #endif
-                entity_hover_enabled = world_hover_allowed && (selection_overlay_enabled ||
+                entity_hover_enabled = !spec_shot && world_hover_allowed && (selection_overlay_enabled ||
                     (game_active && !simulation_priority_mode && !train_cab_view && !photo_mode &&
                         !player_ui.overview_active && !municipal_brush.active && player_ui.screen == ui::UiScreen::City &&
                         terrain_tool_mode == TerrainToolMode::None && player_ui.tool == ui::PlayerTool::Demolition));

@@ -1,0 +1,138 @@
+{
+  "id": "res-high-gallery-02",
+  "revision": 3,
+  "name": "セージ色プレキャストと手すり壁片廊下の十階住宅",
+  "extends": "slab-apartment",
+  "use": "residential",
+  "density": "high",
+  "level": 3,
+  "lot_width": 24,
+  "lot_depth": 18,
+  "frontage": 24,
+  "seed": 8012920,
+  "variants_count": 5,
+  "ground": "pilotis",
+  "masses": [
+    {
+      "width": {
+        "min": 17.6,
+        "max": 20
+      },
+      "depth": {
+        "min": 10.146,
+        "max": 11.4
+      },
+      "x": 0,
+      "z": -0.8,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.25,
+            "max": 3.38
+          },
+          "finish": "exposed-concrete",
+          "color": {
+            "any": [
+              "#757d75",
+              "#666e66",
+              "#828a82"
+            ]
+          },
+          "window": "sliding",
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "none"
+        },
+        {
+          "count": {
+            "min": 8,
+            "max": 10
+          },
+          "height": {
+            "min": 2.9,
+            "max": 3.03
+          },
+          "finish": "precast",
+          "color": {
+            "any": [
+              "#425f50",
+              "#4a6b60",
+              "#536e5e"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
+          "window_height": 2,
+          "sill": 0.2,
+          "balcony": "continuous",
+          "balcony_depth": 1.1,
+          "gallery_solid": true,
+          "side_tall_windows": true,
+          "guard_material": {
+            "any": [
+              "perforated",
+              "solid"
+            ]
+          }
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": {
+        "min": 4.55,
+        "max": 5.1
+      },
+      "crown": {
+        "any": [
+          "louvres",
+          "parapet"
+        ]
+      },
+      "podium_storeys": 1,
+      "podium_finish": "exposed-concrete",
+      "podium_color": {
+        "any": [
+          "#757d75",
+          "#666e66",
+          "#828a82"
+        ]
+      }
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 5,
+      "max": 6
+    },
+    "water_heaters": 1,
+    "meters": 6,
+    "rooftop_tank": true,
+    "satellite_dish": true,
+    "entrance_canopy": false,
+    "external_stair": false,
+    "rooftop_cooling": false
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        "hedge",
+        "none"
+      ]
+    },
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  }
+}

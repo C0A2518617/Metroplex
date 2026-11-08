@@ -1,3 +1,4 @@
+#include "engine/graphics/growable_building_presentation.h"
 #include "engine/app/population_city_fixture.h"
 #include "engine/assets/growable_buildings.h"
 #include "engine/graphics/growable_building_mesh.h"
@@ -1046,7 +1047,7 @@ int main() {
         runtime.set_growable_asset_catalog(&catalog);
         std::unordered_map<std::string, std::size_t> selected_designs;
         std::unordered_map<std::string,std::size_t> selected_finishes;
-        std::size_t new_urban_blocks=0U, authored_bindings=0U;
+        std::size_t generated_bindings=0U, authored_bindings=0U;
         for (const auto& body:runtime.buildings()) {
             const auto* binding=runtime.asset_binding(body.id);
             if (!binding) continue;
@@ -1056,30 +1057,17 @@ int main() {
             ++selected_designs[document->name];
             const auto* appearance=metroplex::assets::select_asset_appearance(*document,body.variation_seed);
             ++selected_finishes[document->name+" / "+(appearance?appearance->id:std::string{})];
-            // Family identity survives later model renaming and revisions.
-            const auto* original=catalog.resolve({binding->revision.id,1U});
-            const auto& family=original?original->name:document->name;
-            new_urban_blocks += family=="Canal Balcony Slab" ||
-                family=="Garden L Apartments" ||
-                family=="Open Court Apartments" ||
-                family=="Parkside Long Residence" ||
-                family=="Station Courtyard Residence" ||
-                family=="Covered Shopping Row" ||
-                family=="Market Street Terrace" ||
-                family=="Corner Retail Court" ||
-                family=="Department Court Block" ||
-                family=="Horizontal Office House" ||
-                family=="Civic L Offices" ||
-                family=="Business Garden Court";
+            generated_bindings += metroplex::graphics::is_procedural_building(*document) &&
+                body.development_level!=metroplex::building::DevelopmentDensity::Low;
         }
         const auto largest_family=std::max_element(selected_finishes.begin(),selected_finishes.end(),
             [](const auto& a,const auto& b){return a.second<b.second;});
         std::cout<<"Regional runtime growables: authored="<<authored_bindings
-            <<" urban_blocks="<<new_urban_blocks
+            <<" urban_generated_bindings="<<generated_bindings
             <<" designs="<<selected_designs.size()
             <<" largest_name="<<(largest_family==selected_finishes.end()?"":largest_family->first)
             <<" largest_rendered_finish="<<(largest_family==selected_finishes.end()?0U:largest_family->second)<<'\n';
-        if(check(authored_bindings>0U && new_urban_blocks>0U &&
+        if(check(authored_bindings>0U && generated_bindings>0U &&
                 selected_designs.size()>=12U && largest_family!=selected_finishes.end() &&
                 largest_family->second*2U<authored_bindings)!=0) return 125;
         metroplex::graphics::RoadRenderMesh bodies;
@@ -1108,6 +1096,74 @@ int main() {
         std::vector<metroplex::building::BuildingId> unavailable_authored_ids;
         for(const auto id:expected_ids)
             if(!runtime.authored_asset_available(id)) unavailable_authored_ids.push_back(id);
+        // A saved binding is not necessary for presentation: the resolver may
+        // fit a generated design to an unbound parcel without changing the save.
+        // Require every resolvable body to be emitted and only genuinely
+        // unresolved bodies to use fallback on this flat, unconstrained fixture.
+        std::vector<metroplex::building::BuildingId> expected_authored, expected_fallback;
+        std::size_t fitting_unbound=0U, emitted_unbound=0U;
+        for(const auto& body:runtime.buildings()) {
+            const auto* lot=runtime.find(body.parcel);
+            if(!lot) { expected_fallback.push_back(body.id); continue; }
+            const auto* saved=runtime.asset_binding(body.id);
+            const auto resolved=metroplex::graphics::resolve_presentation_binding(catalog,body,*lot,
+                saved,metroplex::graphics::generated_buildings_only());
+            if(!saved && metroplex::graphics::generated_buildings_only()) {
+                using BU=metroplex::building::BuildingUse; using GU=metroplex::assets::GrowableBuildingUse;
+                const auto use=body.land_use==BU::Residential?GU::Residential:body.land_use==BU::Commercial?GU::Commercial:
+                    body.land_use==BU::Industrial?GU::Industrial:body.land_use==BU::Office?GU::Office:GU::None;
+                const auto density=static_cast<metroplex::assets::GrowableBuildingDensity>(static_cast<unsigned>(body.development_level)+1U);
+                const auto level=static_cast<unsigned>(body.development_level)+1U;
+                const bool fits=std::any_of(catalog.assets().begin(),catalog.assets().end(),[&](const auto& item) {
+                    const auto& g=item.document.growable;
+                    if(!metroplex::graphics::is_procedural_building(item.document) || !g.enabled || g.use!=use ||
+                        g.density!=density || g.level!=level || g.footprint_width<=0.F || g.footprint_depth<=0.F) return false;
+                    const auto width=static_cast<float>(lot->footprint.width);
+                    return std::min({width/g.footprint_width,static_cast<float>(lot->footprint.depth)/g.footprint_depth,
+                        g.road_frontage>0.F?width/g.road_frontage:g.maximum_scale,g.maximum_scale})>=.70F;
+                });
+                if(fits) {
+                    ++fitting_unbound;
+                    const auto* document=resolved?catalog.resolve(resolved->revision):nullptr;
+                    if(document && metroplex::graphics::is_procedural_building(*document)) ++emitted_unbound;
+                }
+            }
+            if(resolved && catalog.resolve(resolved->revision)) expected_authored.push_back(body.id);
+            else expected_fallback.push_back(body.id);
+        }
+        struct FallbackAnalysis { std::size_t count=0, no_use=0, no_cell=0, below_half=0, below_seventy=0, fitting=0, narrow_fit=0; double min_width=1.e9,min_depth=1.e9,max_width=0,max_depth=0; };
+        std::array<std::array<FallbackAnalysis,3>,5> analysis{};
+        const std::unordered_set<metroplex::building::BuildingId> fallback_set(fallback_ids.begin(),fallback_ids.end());
+        for(const auto& body:runtime.buildings()) if(fallback_set.contains(body.id)) {
+            const auto* lot=runtime.find(body.parcel); if(!lot) continue;
+            auto& stats=analysis[static_cast<std::size_t>(body.land_use)][static_cast<std::size_t>(body.development_level)];
+            ++stats.count;
+            stats.min_width=std::min(stats.min_width,lot->footprint.width); stats.max_width=std::max(stats.max_width,lot->footprint.width);
+            stats.min_depth=std::min(stats.min_depth,lot->footprint.depth); stats.max_depth=std::max(stats.max_depth,lot->footprint.depth);
+            if(lot->footprint.width>=5.F*.70F && lot->footprint.depth>=7.5F*.70F) ++stats.narrow_fit;
+            using BU=metroplex::building::BuildingUse; using GU=metroplex::assets::GrowableBuildingUse;
+            const auto use=body.land_use==BU::Residential?GU::Residential:body.land_use==BU::Commercial?GU::Commercial:
+                body.land_use==BU::Industrial?GU::Industrial:body.land_use==BU::Office?GU::Office:GU::None;
+            if(use==GU::None) { ++stats.no_use; continue; }
+            const auto density=static_cast<metroplex::assets::GrowableBuildingDensity>(static_cast<unsigned>(body.development_level)+1U);
+            const auto level=static_cast<unsigned>(body.development_level)+1U;
+            float best=0.F;
+            for(const auto& item:catalog.assets()) {
+                const auto& g=item.document.growable;
+                if(!metroplex::graphics::is_procedural_building(item.document) || g.use!=use || g.density!=density || g.level!=level) continue;
+                best=std::max(best,std::min(static_cast<float>(lot->footprint.width)/g.footprint_width,static_cast<float>(lot->footprint.depth)/g.footprint_depth));
+            }
+            if(best==0.F)++stats.no_cell;
+            else if(best<.5F)++stats.below_half;
+            else if(best<.70F)++stats.below_seventy;
+            else ++stats.fitting;
+        }
+        for(std::size_t use=0;use<analysis.size();++use) for(std::size_t density=0;density<3;++density) {
+            const auto& v=analysis[use][density]; if(!v.count)continue;
+            std::cout<<"Regional fallback use="<<use<<" density="<<density<<" total="<<v.count<<" unmapped="<<v.no_use
+                <<" no_cell="<<v.no_cell<<" scale_below_0.5="<<v.below_half<<" scale_0.5_to_0.7="<<v.below_seventy<<" scale_at_least_0.7="<<v.fitting
+                <<" narrow_fit="<<v.narrow_fit<<" width="<<v.min_width<<".."<<v.max_width<<" depth="<<v.min_depth<<".."<<v.max_depth<<'\n';
+        }
         auto authored_ids=body_metrics.rendered_building_ids;
         const auto unique_count=[](const auto& ids) {
             return std::unordered_set<metroplex::building::BuildingId>(
@@ -1117,6 +1173,8 @@ int main() {
         std::sort(authored_ids.begin(),authored_ids.end());
         std::sort(fallback_ids.begin(),fallback_ids.end());
         std::sort(unavailable_authored_ids.begin(),unavailable_authored_ids.end());
+        std::sort(expected_authored.begin(),expected_authored.end());
+        std::sort(expected_fallback.begin(),expected_fallback.end());
         std::vector<metroplex::building::BuildingId> represented=authored_ids;
         represented.insert(represented.end(),fallback_ids.begin(),fallback_ids.end());
         std::sort(represented.begin(),represented.end());
@@ -1128,11 +1186,18 @@ int main() {
         std::set_difference(represented.begin(),represented.end(),
             expected_ids.begin(),expected_ids.end(),std::back_inserter(extra));
         const bool representation_valid=body_metrics.skipped_limits==0U&&
-            body_metrics.missing_revisions==0U&&
+            body_metrics.missing_revisions==0U&&body_metrics.skipped_steep_terrain==0U&&
             body_metrics.authored_buildings==authored_ids.size()&&
             unique_count(authored_ids)==authored_ids.size()&&
             unique_count(fallback_ids)==fallback_ids.size()&&overlap.empty()&&
-            fallback_ids==unavailable_authored_ids&&represented==expected_ids;
+            authored_ids==expected_authored&&fallback_ids==expected_fallback&&represented==expected_ids&&
+            body_metrics.no_candidate==expected_fallback.size()&&body_metrics.unbound==expected_fallback.size()&&
+            fitting_unbound==emitted_unbound;
+        std::cout<<"Regional visual representation: created="<<expected_ids.size()
+            <<" authored="<<authored_ids.size()<<" fallback="<<fallback_ids.size()
+            <<" unavailable_authored="<<unavailable_authored_ids.size()
+            <<" fitting_unbound="<<fitting_unbound<<" resolved_unbound="<<emitted_unbound
+            <<" no_candidate="<<body_metrics.no_candidate<<" budget="<<body_metrics.skipped_limits<<'\n';
         if(!representation_valid) {
             std::cerr<<"regional visual representation: created="<<expected_ids.size()
                 <<" authored="<<authored_ids.size()<<" fallback="<<fallback_ids.size()

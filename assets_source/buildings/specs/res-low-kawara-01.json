@@ -1,0 +1,92 @@
+{
+  "id": "res-low-kawara-01",
+  "revision": 3,
+  "name": "黄土壁と焦茶腰板の瓦屋根住宅",
+  "extends": "wood-kawara",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 12.6,
+  "lot_depth": 13.8,
+  "frontage": 12.6,
+  "seed": 8011001,
+  "variants_count": 5,
+  "masses": [
+    {
+      "width": {
+        "min": 8.096,
+        "max": 9.2
+      },
+      "depth": {
+        "min": 7.654,
+        "max": 8.6
+      },
+      "x": 0,
+      "z": -1.1,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": {
+            "min": 2.85,
+            "max": 2.98
+          },
+          "finish": "mortar",
+          "color": {
+            "any": [
+              "#b29862",
+              "#879078",
+              "#a37e60"
+            ]
+          },
+          "window": "sliding-grille",
+          "window_width": {
+            "min": 1.593,
+            "max": 1.75
+          },
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "none"
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "kawara",
+      "roof_pitch_deg": {
+        "min": 24,
+        "max": 30
+      },
+      "eave": 0.6,
+      "span": {
+        "min": 3.15,
+        "max": 3.7
+      },
+      "podium_storeys": 1,
+      "podium_finish": "board",
+      "podium_color": {
+        "any": [
+          "#554335",
+          "#463426",
+          "#625042"
+        ]
+      }
+    }
+  ],
+  "attachments": {
+    "garden_trees": {
+      "min": 1,
+      "max": 2
+    }
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        "block",
+        "hedge"
+      ]
+    },
+    "gate": "right",
+    "carport": true,
+    "street_wall": false
+  }
+}

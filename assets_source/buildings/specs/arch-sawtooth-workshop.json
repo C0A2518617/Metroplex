@@ -1,0 +1,12 @@
+{
+  "id": "arch-sawtooth-workshop",
+  "name": "??????????",
+  "use": "industrial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 18,
+  "lot_depth": 18,
+  "frontage": 18,
+  "seed": 10021,
+  "extends": "sawtooth-workshop"
+}

@@ -1,0 +1,115 @@
+{
+  "extends": "sawtooth-workshop",
+  "id": "ind-medium-clerestory-01",
+  "revision": 3,
+  "name": "青緑の高窓組立工場",
+  "use": "industrial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 24,
+  "lot_depth": 26,
+  "frontage": 24,
+  "seed": 4102001,
+  "variants_count": 5,
+  "variants": 5,
+  "site": {
+    "gate": {
+      "any": [
+        "centre",
+        "right"
+      ]
+    },
+    "carport": false,
+    "street_wall": false
+  },
+  "masses": [
+    {
+      "width": {
+        "min": 15.91,
+        "max": 18.5
+      },
+      "depth": {
+        "min": 15.75,
+        "max": 17.5
+      },
+      "x": {
+        "min": -0.95,
+        "max": -0.45
+      },
+      "z": {
+        "min": -2.25,
+        "max": -1.85
+      },
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 6.28,
+            "max": 6.56
+          },
+          "finish": "metal-siding",
+          "color": {
+            "any": [
+              "#54847e",
+              "#456c67",
+              "#628d87"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 2.024,
+            "max": 2.392
+          },
+          "window_height": 1.1,
+          "sill": 4.7,
+          "balcony": "none",
+          "highside_ribbon": true,
+          "emphasized_mullions": true
+        }
+      ],
+      "roof": "sawtooth",
+      "roof_material": {
+        "any": [
+          "corrugated",
+          "folded-metal"
+        ]
+      },
+      "roof_pitch_deg": {
+        "min": 19,
+        "max": 25
+      },
+      "eave": 0.35,
+      "span": {
+        "min": 5.49,
+        "max": 6.832
+      }
+    }
+  ],
+  "storefront": {
+    "bays": {
+      "min": 2,
+      "max": 3
+    },
+    "signs": []
+  },
+  "attachments": {
+    "loading_shutters": {
+      "min": 2,
+      "max": 3
+    },
+    "meters": {
+      "min": 2,
+      "max": 3
+    },
+    "downpipes": {
+      "min": 3,
+      "max": 4
+    },
+    "ducts": true,
+    "truck_yard": true,
+    "ac_units": 1,
+    "bicycle": false,
+    "garden_trees": 0
+  }
+}

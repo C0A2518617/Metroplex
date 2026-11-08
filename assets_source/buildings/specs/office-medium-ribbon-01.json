@@ -1,0 +1,45 @@
+{
+  "id": "office-medium-ribbon-01",
+  "revision": 1,
+  "name": "Sakura Office Building",
+  "use": "office",
+  "density": "medium",
+  "level": 1,
+  "lot_width": 18,
+  "lot_depth": 18,
+  "frontage": 18,
+  "seed": 106,
+  "masses": [
+    {
+      "width": 13,
+      "depth": 11,
+      "storeys": [
+        {
+          "count": 1,
+          "finish": "exposed-concrete",
+          "window": "sliding",
+          "balcony": "none",
+          "height": 3.5
+        },
+        {
+          "count": 4,
+          "finish": "precast",
+          "window": "ribbon",
+          "balcony": "none",
+          "window_width": 2.2,
+          "window_height": 1.55,
+          "color": "#c3c7c5"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "eave": 0.2
+    }
+  ],
+  "ground": "lobby",
+  "variants": 3,
+  "attachments": {
+    "rooftop_cooling": true,
+    "meters": 3
+  }
+}

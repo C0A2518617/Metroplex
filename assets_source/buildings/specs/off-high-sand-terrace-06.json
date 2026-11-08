@@ -1,0 +1,207 @@
+{
+  "extends": "podium-office",
+  "id": "off-high-sand-terrace-06",
+  "revision": 3,
+  "name": "砂岩色の三段テラスと緑灰冠のビル",
+  "use": "office",
+  "density": "high",
+  "level": 3,
+  "lot_width": 30,
+  "lot_depth": 24,
+  "frontage": 30,
+  "seed": 83041019,
+  "masses": [
+    {
+      "width": {
+        "min": 24.892,
+        "max": 25.4
+      },
+      "depth": {
+        "min": 18.62,
+        "max": 19
+      },
+      "x": 0,
+      "z": 0.1,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "span": {
+        "min": 5.766,
+        "max": 6.51
+      },
+      "storeys": [
+        {
+          "count": 2,
+          "height": 3.8,
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#967758",
+              "#9f7b56",
+              "#8f7a5f"
+            ]
+          },
+          "window": "ribbon",
+          "window_width": {
+            "min": 2.25,
+            "max": 2.5
+          },
+          "window_height": {
+            "min": 1.927,
+            "max": 2.05
+          },
+          "sill": 0.7,
+          "balcony": "none"
+        }
+      ],
+      "terrace_rail": true
+    },
+    {
+      "width": {
+        "min": 19.6,
+        "max": 20
+      },
+      "depth": {
+        "min": 14.896,
+        "max": 15.2
+      },
+      "x": 1,
+      "z": -0.6,
+      "base": 7.6,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "span": {
+        "min": 5.115,
+        "max": 5.775
+      },
+      "storeys": [
+        {
+          "count": 6,
+          "height": 3.3,
+          "finish": "precast",
+          "color": {
+            "any": [
+              "#b09a76",
+              "#a18d71",
+              "#b3a58c"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 1.8,
+            "max": 2
+          },
+          "window_height": {
+            "min": 1.786,
+            "max": 1.9
+          },
+          "sill": 0.7,
+          "balcony": "none",
+          "pilasters": true
+        }
+      ],
+      "terrace_rail": true
+    },
+    {
+      "width": {
+        "min": 12.144,
+        "max": 13.8
+      },
+      "depth": {
+        "min": 10.26,
+        "max": 11.4
+      },
+      "x": 2,
+      "z": -1.6,
+      "base": 27.4,
+      "roof": {
+        "any": [
+          "flat",
+          "flat-parapet"
+        ]
+      },
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "span": {
+        "min": 4.464,
+        "max": 5.04
+      },
+      "storeys": [
+        {
+          "count": {
+            "min": 4,
+            "max": 6
+          },
+          "height": {
+            "min": 3.24,
+            "max": 3.36
+          },
+          "finish": "metal-siding",
+          "color": {
+            "any": [
+              "#707e71",
+              "#79826f",
+              "#698178"
+            ]
+          },
+          "window": "ribbon",
+          "window_width": {
+            "min": 1.98,
+            "max": 2.2
+          },
+          "window_height": {
+            "min": 2.162,
+            "max": 2.3
+          },
+          "sill": 0.4,
+          "balcony": "none",
+          "spandrel_color": {
+            "any": [
+              "#536757",
+              "#5c6b55",
+              "#4c6a5e"
+            ]
+          }
+        }
+      ],
+      "crown": {
+        "any": [
+          "parapet",
+          "louvres",
+          "penthouse"
+        ]
+      }
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 0,
+      "max": 1
+    },
+    "meters": {
+      "min": 2,
+      "max": 3
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
+    "garden_trees": {
+      "min": 0,
+      "max": 2
+    },
+    "bicycle": false
+  },
+  "site": {
+    "kind": "landscaped",
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 6
+}

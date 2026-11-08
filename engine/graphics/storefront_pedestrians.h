@@ -27,7 +27,7 @@ struct StorefrontRoute {
 };
 // Exact revision gate: old saves retain old visuals without acquiring new routes.
 [[nodiscard]] std::optional<StorefrontRoute> storefront_route(
-    const assets::AssetRevision&, const assets::AssetDocument&);
+    const assets::GrowableBuildingCatalog&, const assets::AssetRevision&, const assets::AssetDocument&);
 [[nodiscard]] bool storefront_sweep_clear(const StorefrontRoute&,
     rail::StationPedestrianPoint from, rail::StationPedestrianPoint to);
 struct StorefrontVisit {
@@ -71,6 +71,7 @@ public:
     [[nodiscard]] const StorefrontPedestrianStats& statistics() const { return stats_; }
     [[nodiscard]] std::uint64_t visual_revision() const { return visual_revision_; }
 private:
+    assets::GrowableBuildingCatalog catalog_snapshot_;
     std::vector<StorefrontVisit> visits_;
     StorefrontPedestrianStats stats_;
     std::optional<std::uint64_t> building_revision_;

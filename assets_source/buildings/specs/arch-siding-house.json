@@ -1,0 +1,12 @@
+{
+  "id": "arch-siding-house",
+  "name": "????????2?",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 10,
+  "lot_depth": 15,
+  "frontage": 10,
+  "seed": 10001,
+  "extends": "siding-house"
+}

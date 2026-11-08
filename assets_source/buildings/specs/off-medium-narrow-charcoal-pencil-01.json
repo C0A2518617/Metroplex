@@ -1,0 +1,131 @@
+{
+  "extends": "small-office",
+  "id": "off-medium-narrow-charcoal-pencil-01",
+  "revision": 2,
+  "name": "炭色タイルの事務所",
+  "use": "office",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 5,
+  "lot_depth": 7.5,
+  "frontage": 4.6,
+  "seed": 9611083113,
+  "ground": "lobby",
+  "masses": [
+    {
+      "width": {
+        "min": 3.52,
+        "max": 4
+      },
+      "depth": {
+        "min": 5.22,
+        "max": 5.8
+      },
+      "x": 0,
+      "z": -0.25,
+      "base": 0,
+      "roof": {
+        "any": [
+          "flat",
+          "flat-parapet"
+        ]
+      },
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.08,
+      "span": {
+        "min": 2.325,
+        "max": 2.625
+      },
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.04,
+            "max": 3.16
+          },
+          "finish": "exposed-concrete",
+          "color": {
+            "any": [
+              "#777c7d",
+              "#80807b",
+              "#707f84"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 1.125,
+            "max": 1.25
+          },
+          "window_height": {
+            "min": 1.128,
+            "max": 1.2
+          },
+          "sill": 0.9,
+          "balcony": "none"
+        },
+        {
+          "count": 2,
+          "height": {
+            "min": 2.89,
+            "max": 3.01
+          },
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#3e4249",
+              "#414d56",
+              "#4f4e56"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 0.855,
+            "max": 0.95
+          },
+          "window_height": {
+            "min": 1.692,
+            "max": 1.8
+          },
+          "sill": 0.55,
+          "balcony": "none",
+          "side_tall_windows": true
+        }
+      ],
+      "crown": {
+        "any": [
+          "parapet",
+          "louvres"
+        ]
+      }
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "meters": {
+      "min": 2,
+      "max": 3
+    },
+    "downpipes": {
+      "min": 0,
+      "max": 1
+    },
+    "garden_trees": 0,
+    "planters": true,
+    "bicycle": false
+  },
+  "site": {
+    "gate": "centre",
+    "carport": false,
+    "street_wall": {
+      "chance": 0.6
+    }
+  },
+  "variants_count": 5,
+  "storefront": {
+    "signs": []
+  }
+}

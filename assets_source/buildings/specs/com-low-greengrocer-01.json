@@ -1,0 +1,128 @@
+{
+  "id": "com-low-greengrocer-01",
+  "extends": "shop-house",
+  "revision": 3,
+  "name": "黄土塗壁と瓦屋根の青果店住宅",
+  "use": "commercial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 10,
+  "lot_depth": 10,
+  "frontage": 10,
+  "seed": 730101,
+  "masses": [
+    {
+      "width": {
+        "min": 6.612,
+        "max": 7.6
+      },
+      "depth": {
+        "min": 5.916,
+        "max": 6.8
+      },
+      "x": 0,
+      "z": -0.5,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.02,
+            "max": 3.18
+          },
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#777f62",
+              "#4f6366",
+              "#665b53"
+            ]
+          },
+          "window": "small",
+          "window_width": {
+            "min": 0.63,
+            "max": 0.721
+          },
+          "window_height": {
+            "min": 0.585,
+            "max": 0.67
+          },
+          "sill": 1.5,
+          "balcony": "none"
+        },
+        {
+          "count": 1,
+          "height": {
+            "min": 2.82,
+            "max": 2.98
+          },
+          "finish": {
+            "any": [
+              "mortar",
+              "sprayed-plaster"
+            ]
+          },
+          "color": {
+            "any": [
+              "#c3ad78",
+              "#8f986c",
+              "#a57b59"
+            ]
+          },
+          "window": {
+            "any": [
+              "sliding",
+              "sliding-grille"
+            ]
+          },
+          "window_width": {
+            "min": 1.62,
+            "max": 1.854
+          },
+          "window_height": {
+            "min": 1.08,
+            "max": 1.236
+          },
+          "sill": 0.85,
+          "balcony": "none",
+          "side_tall_windows": true
+        }
+      ],
+      "roof": {
+        "any": [
+          "gable",
+          "hip"
+        ]
+      },
+      "roof_material": "kawara",
+      "roof_pitch_deg": {
+        "min": 25,
+        "max": 31
+      },
+      "eave": {
+        "min": 0.36,
+        "max": 0.48
+      },
+      "span": {
+        "min": 2.914,
+        "max": 3.472
+      }
+    }
+  ],
+  "attachments": {
+    "ac_units": 1,
+    "meters": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    }
+  },
+  "site": {
+    "carport": false,
+    "street_wall": true
+  },
+  "variants_count": 4
+}

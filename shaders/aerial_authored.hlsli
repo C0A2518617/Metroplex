@@ -10,9 +10,9 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
         ((input.roadFlags&0x80000000U)!=0U||ground);
     const float3 normal=!authored&&(input.assetMaterial&0x08000000U)!=0U?
         normalize(input.foliageNormal):surfaceNormal(input);
-    const bool explicitTexture=authored&&input.authoredTextureId!=0U;
+    const bool explicitTexture=authored&&(input.authoredTextureId & 0x000fffffU)!=0U;
     const uint textureId=authored?decode_authored_texture_id(input.roadFlags,
-        input.assetMaterial,input.authoredTextureId):0U;
+        input.assetMaterial,input.authoredTextureId & 0x000fffffU):0U;
     const bool window=!explicitTexture&&textureId>=15U&&textureId<=22U;
     const float roughness=float((input.roadFlags>>8U)&255U)/255.0f;
     const float reflectivity=float(input.roadFlags&255U)/255.0f;

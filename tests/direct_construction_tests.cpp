@@ -241,7 +241,7 @@ int main() { try {
         require(state.category != ui::BuildCategory::Rail && state.category != ui::BuildCategory::Utilities &&
             state.category != ui::BuildCategory::Zoning,"stale rail/utility/zoning assists remain active");
     }
-    assets::GrowableBuildingCatalog catalog; catalog.reset_to_builtins();
+    assets::GrowableBuildingCatalog catalog; catalog.reset_to_builtins(assets::BuiltinBuildingRevisions::Current, assets::GeneratedBuildingMode::Off);
     verify_photo_direct_variation(catalog);
     const auto house_asset = std::find_if(catalog.assets().begin(),catalog.assets().end(),[](const auto& a) {
         return a.revision.id == assets::make_test_asset_uuid(0x47524F5741424C45ULL+44ULL);

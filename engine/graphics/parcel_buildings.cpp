@@ -121,7 +121,7 @@ void prepare_parcel_buildings(
             body_emitted = emitted_index < rendered_authored->size() &&
                 (*rendered_authored)[emitted_index] == building.id;
         } else if (rendered_authored) body_emitted = emitted.contains(building.id);
-        if (body_emitted && system.authored_asset_available(building.id)) {
+        if (body_emitted && (rendered_authored || system.authored_asset_available(building.id))) {
             ++metrics.authored_buildings;
             continue;
         }

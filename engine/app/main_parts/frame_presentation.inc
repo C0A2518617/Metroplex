@@ -522,7 +522,7 @@
                     const auto tile_x = static_cast<std::int64_t>(std::floor(eye[0] / near_grass_snap));
                     const auto tile_z = static_cast<std::int64_t>(std::floor(eye[2] / near_grass_snap));
                     const auto spatial_revision = parcel_buildings.spatial_revision();
-                    const std::array<std::uint64_t,13U> content_key{
+                    std::array<std::uint64_t,13U> content_key{
                         frame_terrain_content_hash, road_source_content_hash(),
                         spatial_revision.value_or(0U),
                         !spatial_revision && authored_building_revision_valid ? authored_building_revision : 0U,
@@ -530,6 +530,15 @@
                         rail_vertical_slice.static_visual_revision(), metro_edit_generation,
                         news_session_revision, station_pedestrian_corridor_revision,
                         landscape_cache_misses, parcel_ground_generation,regional_sites_generation};
+                    // Condition changes need not move a footprint. Invalidate
+                    // grass only when a nearby building crosses a decay band.
+                    for (const auto& entity : std::as_const(parcel_buildings).buildings()) {
+                        const auto* parcel=std::as_const(parcel_buildings).find(entity.parcel);
+                        if (parcel && std::hypot(parcel->footprint.center_x-eye[0],
+                                parcel->footprint.center_z-eye[2])<160.)
+                            content_key[3]^=(entity.id*0x9e3779b97f4a7c15ULL)*
+                                (1U+graphics::building_condition_band(entity));
+                    }
                     if(near_grass_mesh_active &&
                         near_grass_content_key.back()!=regional_sites_generation) {
                         renderer.set_near_grass_mesh({});
@@ -549,8 +558,9 @@
                             const auto now = std::chrono::steady_clock::now();
                             if (now >= near_grass_log_after) {
                                 core::log_format(core::LogLevel::Info,
-                                    "Near grass: tufts {} vertices {} candidates {} road reject {} occupied reject {} paving reject {} terrain reject {} water reject {} budget {} generation {:.3f} ms",
+                                    "Near grass: tufts {} vertices {} crevices {} lot {} candidates {} road reject {} occupied reject {} paving reject {} terrain reject {} water reject {} budget {} generation {:.3f} ms",
                                     near_grass_metrics.tufts,near_grass_vertex_count,
+                                    near_grass_metrics.crevice_tufts,near_grass_metrics.lot_tufts,
                                     near_grass_metrics.candidates,near_grass_metrics.road_rejected,
                                     near_grass_metrics.parcel_rejected,near_grass_metrics.additional_rejected,
                                     near_grass_metrics.terrain_rejected,near_grass_metrics.water_rejected,
@@ -573,6 +583,10 @@
                         request.cell_size = 1.0;
                         request.density = .80;
                         request.maximum_tufts = 16'000U;
+                        request.crevice_weeds = true;
+                        // The snapped focus can be 11.4 m from the eye; this
+                        // keeps crevices within about 60 m without shader edits.
+                        request.crevice_radius = 48.0;
                         std::vector<building::ParcelFootprint> occupied_ground;
                         const auto append_occupied = [&](const building::ParcelFootprint& footprint) {
                             const double reach = request.radius +
@@ -606,10 +620,20 @@
                                 (from->second->z+to->second->z)*.5,length,4.2,std::atan2(dz,dx)});
                         }
                         std::unordered_map<transport::RoadSegmentId,double> custom_grass_widths;
+                        std::unordered_map<transport::RoadSegmentId,std::vector<graphics::NearGrassSeam>> custom_grass_seams;
                         custom_grass_widths.reserve(corridor_runtime.bindings().size());
                         for (const auto& binding : corridor_runtime.bindings())
-                            if (binding.runtime) custom_grass_widths.emplace(binding.segment_id,
-                                binding.runtime->total_width*.5);
+                            if (binding.runtime) {
+                                custom_grass_widths.emplace(binding.segment_id,binding.runtime->total_width*.5);
+                                custom_grass_seams.emplace(binding.segment_id,graphics::near_grass_road_seams(*binding.runtime));
+                            }
+                        for (const auto* page : road_cache.pages()) {
+                            if (!page || page->bounds.maximum_x<request.focus.x-request.crevice_radius ||
+                                page->bounds.minimum_x>request.focus.x+request.crevice_radius ||
+                                page->bounds.maximum_y<request.focus.y-request.crevice_radius ||
+                                page->bounds.minimum_y>request.focus.y+request.crevice_radius) continue;
+                            graphics::append_near_grass_pole_roots(request,page->mesh);
+                        }
                         // Managed public underlays and decorative open spaces
                         // can be paved without a simulation building/parcel.
                         // Index their actual ground triangles once per landscape
@@ -635,6 +659,30 @@
                                 local_surfaces.reserve_polygon(points);
                             }
                         }
+                        // Hard public reservations also apply to crevices;
+                        // private paving below is permitted only by explicit
+                        // wall/boundary bands or abandoned-lot open ground.
+                        auto crevice_surfaces=local_surfaces;
+                        std::vector<graphics::GrowableBuildingPhysicalBounds> grass_bounds;
+                        std::string grass_bounds_error;
+                        if (graphics::capture_growable_building_physical_bounds(parcel_buildings,
+                                growable_building_catalog,runtime_paths.asset_root,&terrain_heightfield,
+                                utility_tick,grass_bounds,nullptr,&grass_bounds_error)) {
+                            std::unordered_map<building::BuildingId,const graphics::GrowableBuildingPhysicalBounds*> by_id;
+                            for (const auto& bound : grass_bounds) by_id.emplace(bound.building_id,&bound);
+                            for (const auto& entity : std::as_const(parcel_buildings).buildings()) {
+                                const auto found=by_id.find(entity.id);
+                                const auto* parcel=std::as_const(parcel_buildings).find(entity.parcel);
+                                if (found==by_id.end() || !parcel ||
+                                    entity.lifecycle==building::BuildingLifecycleState::UnderConstruction) continue;
+                                const auto& bound=*found->second;
+                                if (std::hypot(bound.center_x-request.focus.x,bound.center_z-request.focus.y)>
+                                    request.crevice_radius+std::hypot(bound.width,bound.depth)*.5) continue;
+                                request.sites.push_back({{bound.center_x,bound.center_z,bound.width,bound.depth,bound.rotation},
+                                    parcel->footprint,bound.base_elevation,entity.variation_seed ^ (entity.id*0x9e3779b97f4a7c15ULL),
+                                    graphics::building_condition_band(entity)});
+                            }
+                        } else core::log_format(core::LogLevel::Warning,"Grass physical bounds unavailable: {}",grass_bounds_error);
                         // The actual private paving is a clipped property
                         // polygon and can extend beyond its recorded lot.
                         for (const auto& entity : std::as_const(parcel_buildings).buildings()) {
@@ -655,7 +703,9 @@
                         job.occupied = std::move(occupied_ground);
                         job.request = std::move(request);
                         job.surfaces = std::move(local_surfaces);
+                        job.crevice_surfaces = std::move(crevice_surfaces);
                         job.road_widths = std::move(custom_grass_widths);
+                        job.road_seams = std::move(custom_grass_seams);
                         job.seed = terrain_heightfield.config().seed;
                         job.x = tile_x; job.z = tile_z; job.key = content_key;
                         near_grass_worker.submit(std::move(job));
@@ -2036,7 +2086,15 @@
                 if (!zoning_view && zoning_overlay_worker.ready()) {
                     if (auto ready = zoning_overlay_worker.poll()) zoning_base_overlay_cache = std::move(*ready);
                 }
+                if (spec_shot) {
+                    if (preview_upload_required) {
+                        renderer.set_preview_mesh({});
+                        renderer.clear_information_regions();
+                        preview_upload_required = false;
+                    }
+                } else {
 #include "engine/app/main_parts/frame_preview_upload.inc"
+                }
                 // Prewarm only after every normal terrain/water/road/building/preview
                 // upload for this frame, so its strict capacity projection sees
                 // all newly allocated DEFAULT destinations and pending copies.
@@ -2493,8 +2551,8 @@
                     (rendered_frames==32 || rendered_frames==40 || rendered_frames==48 || rendered_frames==56 ||
                      rendered_frames==64 || rendered_frames==72 || rendered_frames>=96) :
                     quality_reference_sweep ? (rendered_frames>=32 && rendered_frames%32==0) : true;
-                if (asset_utility_capture && rendered_frames >= asset_capture_warmup_frames && rail_grade_capture_ready &&
-                    reference_capture_due && !asset_utility_capture_requested) {
+                if (asset_utility_capture && rendered_frames >= (spec_shot ? spec_shot_next_frame : asset_capture_warmup_frames) && rail_grade_capture_ready &&
+                    reference_capture_due && (!spec_shot || !authored_building_upload_required) && !asset_utility_capture_requested) {
                     if (quality_reference_motion || quality_reference_sweep)
                         asset_utility_capture_path=asset_utility_capture_dir / ("reference_frame_"+std::to_string(rendered_frames)+".png");
                     if (!renderer.request_frame_capture(asset_utility_capture_path)) {
@@ -3137,6 +3195,13 @@
                     if (result->non_ui_pixel_hash == 0U)
                         throw std::runtime_error(
                             "asset utility gallery capture produced an empty image");
+                    if (spec_shot) {
+                        ++spec_shot_index;
+                        if (spec_shot_index == spec_shot_jobs.size()) break;
+                        prepare_spec_shot(spec_shot_jobs[spec_shot_index]);
+                        spec_shot_next_frame = rendered_frames + 8U;
+                        asset_utility_capture_requested = false;
+                    } else {
                     const auto manifest_path = asset_utility_capture_dir /
                         ((quality_reference_motion || quality_reference_sweep) ?
                             "reference_frame_"+std::to_string(rendered_frames)+".txt" : "asset_utility_capture.txt");
@@ -3259,6 +3324,7 @@
                         (quality_reference_motion && rendered_frames>=96) ||
                         (quality_reference_sweep && rendered_frames>=160)) break;
                     asset_utility_capture_requested=false;
+                    }
                 }
                 if (playable_city_capture_requested) {
                     const auto result = renderer.take_frame_capture_result();

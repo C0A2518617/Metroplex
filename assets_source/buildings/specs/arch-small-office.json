@@ -1,0 +1,12 @@
+{
+  "id": "arch-small-office",
+  "name": "??????",
+  "use": "office",
+  "density": "low",
+  "level": 1,
+  "lot_width": 12,
+  "lot_depth": 14,
+  "frontage": 12,
+  "seed": 10018,
+  "extends": "small-office"
+}

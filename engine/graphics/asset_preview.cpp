@@ -4,6 +4,7 @@
 #include "engine/graphics/parcel_life_dressing.h"
 
 #include "engine/assets/material_runtime.h"
+#include "engine/assets/procgen/procgen_contract.h"
 #include "engine/assets/industrial_interiors.h"
 #include "engine/assets/grocery_hybrid_materials.h"
 #include "engine/assets/grocery_market_lettering.h"
@@ -25,9 +26,24 @@
 #include <sstream>
 #include <string_view>
 #include <tuple>
+#include <unordered_map>
 #include <vector>
 
 namespace metroplex::graphics {
+struct PreviewTextureContext {
+    std::filesystem::path root;
+    assets::TextureRegistry registry;
+    std::unordered_map<std::string, std::size_t> aliases;
+    bool ready = false;
+};
+namespace { thread_local PreviewTextureContext* active_preview_textures = nullptr; }
+
+AssetPreviewTextureScope::AssetPreviewTextureScope()
+    : context_(std::make_unique<PreviewTextureContext>()), previous_(active_preview_textures) {
+    active_preview_textures = context_.get();
+}
+AssetPreviewTextureScope::~AssetPreviewTextureScope() { active_preview_textures = previous_; }
+
 namespace {
 bool reference_lettering(std::string_view path){
     return path=="models/high_commercial/45_letters_v3.obj" ||
@@ -163,15 +179,50 @@ std::uint32_t asset_material_flags(const assets::AssetMaterialSlot* material, bo
     return flags;
 }
 
+AuthoredBuildingMaterial procgen_material(const assets::AssetMaterialSlot* material) noexcept {
+    if (!material) return AuthoredBuildingMaterial::Unknown;
+    using M=AuthoredBuildingMaterial;
+    constexpr std::array classes{M::Plaster,M::Siding,M::Tile,M::Concrete,M::Wood,
+        M::Trim,M::WindowGlass,M::ShopGlass,M::Trim,M::RoofTile,M::Metal,M::Roof,
+        M::Roof,M::Metal,M::Sign,M::Trim,M::Sign,M::Ground,M::Vegetation,M::Boards};
+    for (std::size_t i=0;i<classes.size();++i)
+        if (material->name.starts_with(assets::procgen::kSemanticTag[i])) return classes[i];
+    return M::Unknown;
+}
+
 bool resolve_texture_slots(const std::filesystem::path& root,
     const assets::AssetDocument& document, std::vector<std::uint32_t>& slots,
     std::string* error) {
     slots.assign(document.materials.size(),0U);
     if (std::none_of(document.materials.begin(),document.materials.end(),
         [](const auto& material){return !material.texture.empty();})) return true;
-    assets::TextureRegistry registry;
+    assets::TextureRegistry local_registry;
+    auto* registry = &local_registry;
     std::string manifest_error;
-    if (!registry.load_manifest(root/"textures/buildings/textures.manifest",&manifest_error)) {
+    auto* context = active_preview_textures;
+    bool loaded = false;
+    if (context != nullptr) {
+        if (!context->ready || context->root != root) {
+            context->ready = false;
+            context->aliases.clear();
+            if (context->registry.load_manifest(root/"textures/buildings/textures.manifest",&manifest_error)) {
+                context->root = root;
+                const auto& definitions = context->registry.definitions();
+                for (std::size_t i=0; i<definitions.size(); ++i) {
+                    const auto& texture = definitions[i];
+                    if (texture.id == assets::fallback_texture_id) continue;
+                    // try_emplace preserves the original lowest-ID match when aliases collide.
+                    context->aliases.try_emplace(texture.name, i);
+                    context->aliases.try_emplace(texture.source_path.filename().string(), i);
+                    context->aliases.try_emplace(texture.source_path.stem().string(), i);
+                }
+                context->ready = true;
+            }
+        }
+        loaded = context->ready;
+        registry = &context->registry;
+    } else loaded = local_registry.load_manifest(root/"textures/buildings/textures.manifest",&manifest_error);
+    if (!loaded) {
         // Version-2 OBJ assets stored texture metadata without requiring a
         // texture registry. Keep those published revisions renderable.
         if (document.objects.empty()) return true;
@@ -182,7 +233,14 @@ bool resolve_texture_slots(const std::filesystem::path& root,
         const auto& requested=document.materials[material_index].texture;
         if (requested.empty()) continue;
         bool found=false;
-        for (const auto& texture:registry.definitions()) {
+        const auto& definitions = registry->definitions();
+        const auto alias = context != nullptr ? context->aliases.find(requested) :
+            std::unordered_map<std::string, std::size_t>::const_iterator{};
+        const std::size_t first = context != nullptr && alias != context->aliases.end() ? alias->second : 0U;
+        const std::size_t last = context != nullptr ?
+            (alias != context->aliases.end() ? first+1U : 0U) : definitions.size();
+        for (std::size_t texture_index=first; texture_index<last; ++texture_index) {
+            const auto& texture=definitions[texture_index];
             if (texture.id==assets::fallback_texture_id) continue;
             const bool match=texture.name==requested || texture.source_path.filename().string()==requested ||
                 texture.source_path.stem().string()==requested;
@@ -193,8 +251,8 @@ bool resolve_texture_slots(const std::filesystem::path& root,
                     if (error != nullptr) *error="missing texture: "+requested;
                     return false;
                 }
-                if (texture.id>std::numeric_limits<std::uint32_t>::max()) {
-                    fail(error,"building texture ID exceeds the 32-bit render range");return false;
+                if (texture.id>authored_texture_id_mask) {
+                    fail(error,"building texture ID exceeds the 20-bit render range");return false;
                 }
                 const auto& grocery_material=document.materials[material_index];
                 // These two legacy IDs select dedicated UV crops/day-night
@@ -206,16 +264,17 @@ bool resolve_texture_slots(const std::filesystem::path& root,
                 const bool interior_atlas=texture.id==assets::grocery_hybrid::interior_encoded_texture ||
                     texture.name==assets::grocery_hybrid::interior_texture ||
                     requested==assets::grocery_hybrid::interior_texture;
-                if((produce_atlas && (texture.id!=assets::grocery_hybrid::produce_encoded_texture ||
+                const bool procedural_material = grocery_material.name.starts_with("[pg:");
+                if(!procedural_material && ((produce_atlas && (texture.id!=assets::grocery_hybrid::produce_encoded_texture ||
                     !assets::grocery_hybrid::produce_cell(grocery_material))) ||
                    (interior_atlas && (texture.id!=assets::grocery_hybrid::interior_encoded_texture ||
-                    !assets::grocery_hybrid::interior_column(grocery_material)))) {
+                    !assets::grocery_hybrid::interior_column(grocery_material))))) {
                     fail(error,"grocery photographic material contract mismatch");return false;
                 }
                 // IDs 128..176 retain the pre-extension authoring contract.
                 // New generic materials use their stable IDs beyond that
                 // reserved range, independently of manifest row ordering.
-                if(texture.id>=128U && texture.id<=authored_texture_legacy_count &&
+                if(!procedural_material && texture.id>=128U && texture.id<=authored_texture_legacy_count &&
                     !photographic_interior_family(grocery_material) &&
                     !assets::grocery_hybrid::photographic(grocery_material) &&
                     !commercial_photograph(grocery_material) &&
@@ -253,7 +312,8 @@ bool append_quad(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const auto explicit_texture=authored_texture_needs_explicit_id(encoded,asset_flags)?encoded:0U;
     if(explicit_texture!=0U)flags&=0x80ffffffU;
     else if(encoded>127U)asset_flags|=photographic_texture_high_bit_marker;
-    if (encoded >= 15U && encoded <= 22U) {
+    if ((encoded >= 15U && encoded <= 22U) || procgen_material(material)==AuthoredBuildingMaterial::WindowGlass ||
+        procgen_material(material)==AuthoredBuildingMaterial::ShopGlass) {
         // Window quads reset UVs to zero. Give each authored opening a stable
         // identity instead of synchronizing every room on the same facade.
         // Bits 2..7 are reserved here only for authored window materials;
@@ -273,6 +333,16 @@ bool append_quad(RoadRenderMesh& mesh, const assets::AssetDocument& document,
         asset_flags |= (seed & 63U) << 2U;
     }
     std::array<std::array<float,2>,4> uv{{{0,repeat_v},{repeat_u,repeat_v},{repeat_u,0},{0,0}}};
+    // A tagged wall's V origin is the document ground plane. This preserves
+    // the existing texture repeat while making height above ground recoverable
+    // from UV/world derivatives after placement on elevated terrain.
+    const auto pg_class=procgen_material(material);
+    if (material && pg_class>=AuthoredBuildingMaterial::Plaster && pg_class<=AuthoredBuildingMaterial::Wood) {
+        float min_y=local[0].y,max_y=local[0].y;
+        for (const auto& point:local) { min_y=std::min(min_y,point.y); max_y=std::max(max_y,point.y); }
+        if (max_y-min_y>.001F) for (std::size_t i=0;i<4U;++i)
+            uv[i][1]=-local[i].y/material->texture_scale_m;
+    }
     if(material && commercial_photograph(*material))uv={{{1,1},{0,1},{0,0},{1,0}}};
     if(material && commercial_photograph(*material)){
         const auto tag=material->name.find("[atlas:");
@@ -326,7 +396,7 @@ bool append_quad(RoadRenderMesh& mesh, const assets::AssetDocument& document,
         const auto point=document_transform(local[corner],document);
         const auto color=material==nullptr?std::array<float,4>{0.75F,0.78F,0.82F,1.0F}:material->base_color;
         mesh.vertices.push_back({{point.x,point.y,point.z},{color[0],color[1],color[2],color[3]},
-            {uv[corner][0],uv[corner][1]},surface_wear==0U?0U:0x30000000U|(surface_wear<<23U),flags,asset_flags,explicit_texture});
+            {uv[corner][0],uv[corner][1]},surface_wear==0U?0U:0x30000000U|(surface_wear<<23U),flags,asset_flags,pack_authored_building_metadata(explicit_texture,0U,procgen_material(material),0U)});
     }
     mesh.indices.insert(mesh.indices.end(),{base,base+1U,base+2U,base,base+2U,base+3U});
     return true;
@@ -487,7 +557,7 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     for (std::size_t face=0;face<faces.size();++face) {
         if((visible_faces&(1U<<face))==0U) continue;
         if(flat_medium && ((limits.compact_facade_panels && face!=0U) || (limits.facade_detail_only && face==0U)))continue;
-        if ((limits.compact_facade_panels || limits.facade_detail_only) && !flat_medium && !assets::medium_commercial::near_only(document,object.name) && !assets::high_commercial::near_only(document,object.name) &&
+        if ((limits.compact_facade_panels || limits.facade_detail_only) && object.name.find("[lod:")==std::string::npos && !flat_medium && !assets::medium_commercial::near_only(document,object.name) && !assets::high_commercial::near_only(document,object.name) &&
             !metropolitan_letter_volume(object.name) && !authored_life_detail_part(object.name) && !cafe_life_detail_part(document,object.name) && !((assets::daily_shops::owns_lot(document) || assets::medium_commercial::owns_lot(document) || assets::high_commercial::owns_lot(document)) && object.name.starts_with("Detail "))) {
             const int axis = (grocery_wall_volume || grocery_storage_volume || grocery_market_basket_volume || cafe_volume || daily_volume) ? -1 : object.dimensions[0] <= .20F ? 0 :
                 object.dimensions[2] <= .20F ? 2 : -1;
@@ -544,7 +614,7 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
         const auto material_index=object.face_materials[face];
         const auto scale=document.materials[material_index].texture_scale_m;
         const auto& face_material=document.materials[material_index];
-        const bool sign=face_material.texture.starts_with("sign_");
+        const bool sign=face_material.texture.starts_with("sign_") || face_material.name.starts_with("[pg:sign]");
         const bool storefront=storefront_glazing_family(face_material).has_value() ||
             photographic_interior_family(face_material).has_value() ||
             assets::grocery_hybrid::photographic(face_material);
@@ -568,9 +638,12 @@ bool append_plane(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     std::array<Point,4> points{{{-x,0,z},{x,0,z},{x,0,-z},{-x,0,-z}}};
     for (auto& point:points) point=object_point(point,object,offset);
     const auto material_index=object.face_materials[0];
-    const auto scale=document.materials[material_index].texture_scale_m;
+    const auto& material=document.materials[material_index];
+    const auto scale=material.texture_scale_m;
+    const bool pane=material.name.starts_with("[pg:window-glass]") || material.name.starts_with("[pg:shop-glass]") ||
+        material.name.starts_with("[pg:sign]");
     return append_quad(mesh,document,texture_slots,material_index,points,
-        object.dimensions[0]/scale,object.dimensions[2]/scale,limits,error);
+        pane ? 1.0F : object.dimensions[0]/scale,pane ? 1.0F : object.dimensions[2]/scale,limits,error);
 }
 
 bool append_triangle(RoadRenderMesh& mesh, const assets::AssetDocument& document,
@@ -595,7 +668,7 @@ bool append_triangle(RoadRenderMesh& mesh, const assets::AssetDocument& document
         const auto point=document_transform(points[corner],document);
         mesh.vertices.push_back({{point.x,point.y,point.z},
             {material.base_color[0],material.base_color[1],material.base_color[2],material.base_color[3]},
-            {uv[corner].u,uv[corner].v},0U,flags,asset_flags,explicit_texture});
+            {uv[corner].u,uv[corner].v},0U,flags,asset_flags,pack_authored_building_metadata(explicit_texture,0U,procgen_material(&material),0U)});
     }
     mesh.indices.insert(mesh.indices.end(),{base,base+1U,base+2U});
     return true;
@@ -698,12 +771,26 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     for (const auto& object:document.objects) {
         const auto first_vertex=mesh.vertices.size();
         const auto first_index=mesh.indices.size();
+        if (limits.condition_band >= 0) {
+            bool visible=true;
+            for (int band=0; band<4; ++band) {
+                if (object.name.find(assets::procgen::kCondAtLeast[band])!=std::string::npos && limits.condition_band<band) visible=false;
+                if (object.name.find(assets::procgen::kCondBelow[band])!=std::string::npos && limits.condition_band>=band) visible=false;
+            }
+            if (!visible) continue;
+        }
+        const bool lod_body=object.name.find(assets::procgen::kLodBody)!=std::string::npos;
+        const bool lod_mid=object.name.find(assets::procgen::kLodMid)!=std::string::npos;
+        const bool lod_near=object.name.find(assets::procgen::kLodNear)!=std::string::npos;
+        const bool tagged_lod=lod_body || lod_mid || lod_near;
+        if (tagged_lod && ((limits.compact_facade_panels && !lod_body) ||
+            (limits.facade_detail_only && (lod_body || (limits.mid_detail_only && lod_near))))) continue;
         const bool shared_foliage=object.name.find("[shared:foliage]")!=std::string::npos;
         const bool shared_bicycle=object.name.find("[shared:bicycle]")!=std::string::npos;
         if (object.kind==assets::AssetObjectKind::ImportedMesh) continue;
         const bool life_detail=assets::high_commercial::near_only(document,object.name)||assets::medium_commercial::near_only(document,object.name)||authored_life_detail_part(object.name)||cafe_life_detail_part(document,object.name)||((daily||medium||high) && object.name.starts_with("Detail "));
-        if(limits.compact_facade_panels && life_detail)continue;
-        if (limits.facade_detail_only && object.kind != assets::AssetObjectKind::Box && !life_detail) continue;
+        if(!tagged_lod && limits.compact_facade_panels && life_detail)continue;
+        if (!tagged_lod && limits.facade_detail_only && object.kind != assets::AssetObjectKind::Box && !life_detail) continue;
         // These tiny, genuinely extruded letter parts belong wholly to the
         // compact silhouette. Splitting away five sides leaves a flat glyph.
         if (limits.facade_detail_only && metropolitan_letter_volume(object.name)) continue;
@@ -921,7 +1008,8 @@ bool append_obj(const std::filesystem::path& asset_root, const assets::AssetDocu
                 assets::daily_shops::owns_lot(document)?assets::daily_shops::schedule(document):0U;
             const auto letter_profile=low_reference?0x10000000U|(7U<<23U)|(letter_schedule<<26U):0U;
             mesh.vertices.push_back({{point.x,point.y,point.z},{color[0],color[1],color[2],color[3]},
-                {uv.u,1.0F-uv.v},letter_profile,flags,asset_flags|(low_reference?architectural_lighting_material_marker:0U),explicit_texture});
+                {uv.u,1.0F-uv.v},letter_profile,flags,asset_flags|(low_reference?architectural_lighting_material_marker:0U),
+                pack_authored_building_metadata(explicit_texture,0U,procgen_material(material),0U)});
             mesh.indices.push_back(vertex_index);
             if(indexed_lettering)lettering_vertices.emplace(key,vertex_index);
         }
