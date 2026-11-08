@@ -1,0 +1,39 @@
+{
+  "id": "res-medium-balcony-01",
+  "revision": 1,
+  "name": "Nagisa Balcony Apartments",
+  "use": "residential",
+  "density": "medium",
+  "level": 1,
+  "lot_width": 18,
+  "lot_depth": 18,
+  "frontage": 18,
+  "seed": 104,
+  "masses": [
+    {
+      "width": 13,
+      "depth": 11,
+      "storeys": [
+        {
+          "count": 6,
+          "finish": "ceramic-tile",
+          "window": "tall",
+          "balcony": "solid-parapet",
+          "window_height": 2,
+          "sill": 0.3,
+          "color": "#bda38b"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "eave": 0.2
+    }
+  ],
+  "ground": "lobby",
+  "variants": 3,
+  "attachments": {
+    "ac_units": 4,
+    "meters": 4,
+    "rooftop_tank": true
+  }
+}

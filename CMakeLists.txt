@@ -42,6 +42,18 @@ if(NOT METROPLEX_CPU_CONTRACTS_ONLY)
         add_subdirectory(tools/rmlui_probe)
     endif()
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    file(GLOB METROPLEX_PROCGEN_SPECS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets_source/buildings/specs/*.json")
+    list(SORT METROPLEX_PROCGEN_SPECS)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${METROPLEX_PROCGEN_SPECS})
+    set(METROPLEX_PROCGEN_INCLUDE "${CMAKE_CURRENT_BINARY_DIR}/generated/procgen_specs.inc")
+    file(WRITE "${METROPLEX_PROCGEN_INCLUDE}" "// Generated from assets_source/buildings/specs/*.json\n")
+    foreach(spec_file IN LISTS METROPLEX_PROCGEN_SPECS)
+        file(READ "${spec_file}" spec_text)
+        if(spec_text MATCHES "\\)MP_SPEC\"")
+            message(FATAL_ERROR "Reserved raw string delimiter in ${spec_file}")
+        endif()
+        file(APPEND "${METROPLEX_PROCGEN_INCLUDE}" "R\"MP_SPEC(${spec_text})MP_SPEC\",\n")
+    endforeach()
     configure_file(engine/shipping/product_version.h.in
         "${CMAKE_CURRENT_BINARY_DIR}/generated/product_version.h" @ONLY)
 endif()
@@ -125,6 +137,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/assets/mtx_asset.cpp
     engine/assets/asset_builder.cpp
     engine/assets/asset_command.cpp
+    engine/assets/json_value.h
     engine/assets/growable_buildings.cpp
     engine/assets/procgen/procgen_document.cpp
     engine/assets/procgen/spec_json.cpp

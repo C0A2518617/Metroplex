@@ -1,0 +1,52 @@
+{
+  "id": "ind-low-sawtooth-01",
+  "revision": 1,
+  "name": "Kogane Workshop",
+  "use": "industrial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 18,
+  "lot_depth": 18,
+  "frontage": 18,
+  "seed": 107,
+  "masses": [
+    {
+      "width": 13,
+      "depth": 12,
+      "storeys": [
+        {
+          "count": 1,
+          "finish": "metal-siding",
+          "window": "louvre",
+          "balcony": "none",
+          "height": 4,
+          "sill": 1.8,
+          "window_height": 1.0,
+          "color": "#b9bec0"
+        }
+      ],
+      "roof": "sawtooth",
+      "roof_material": "corrugated",
+      "roof_pitch_deg": 20,
+      "eave": 0.25
+    }
+  ],
+  "ground": "loading",
+  "variants": 3,
+  "attachments": {
+    "ducts": true,
+    "meters": 2,
+    "downpipes": 2
+  },
+  "storefront": {
+    "type": "shutter",
+    "bays": 2,
+    "signs": [
+      {
+        "kind": "wall-lettering",
+        "text": "Kogane",
+        "style": "ink-white"
+      }
+    ]
+  }
+}

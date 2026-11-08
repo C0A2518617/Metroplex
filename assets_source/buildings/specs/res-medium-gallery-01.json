@@ -1,0 +1,37 @@
+{
+  "id": "res-medium-gallery-01",
+  "revision": 1,
+  "name": "Asahi Gallery Apartments",
+  "use": "residential",
+  "density": "medium",
+  "level": 1,
+  "lot_width": 16,
+  "lot_depth": 16,
+  "frontage": 16,
+  "seed": 103,
+  "masses": [
+    {
+      "width": 12,
+      "depth": 10,
+      "storeys": [
+        {
+          "count": 3,
+          "finish": "sprayed-plaster",
+          "window": "sliding",
+          "balcony": "continuous",
+          "color": "#dfd5c3"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "eave": 0.2
+    }
+  ],
+  "ground": "residential",
+  "variants": 3,
+  "attachments": {
+    "ac_units": 3,
+    "meters": 3,
+    "laundry_poles": true
+  }
+}
