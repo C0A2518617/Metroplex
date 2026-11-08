@@ -4,6 +4,9 @@
 #include "engine/building/parcel_building.h"
 
 #include <cstdlib>
+#include <algorithm>
+#include <cmath>
+#include <optional>
 #include <string>
 
 namespace metroplex::graphics {
@@ -29,13 +32,13 @@ inline bool generated_buildings_only() {
     return only;
 }
 
-[[nodiscard]] inline building::BuildingAssetBinding resolve_presentation_revision(
+[[nodiscard]] inline std::optional<building::BuildingAssetBinding> resolve_presentation_binding(
     const assets::GrowableBuildingCatalog& catalog, const building::BuildingEntity& entity,
-    const building::ParcelRecord& parcel, const building::BuildingAssetBinding& binding, bool only) {
-    auto result = binding;
-    const auto* old = catalog.resolve(binding.revision);
-    if (!only || !old || !old->growable.enabled ||
-        is_procedural_building(*old)) return result;
+    const building::ParcelRecord& parcel, const building::BuildingAssetBinding* binding, bool only) {
+    std::optional<building::BuildingAssetBinding> result;
+    if (binding) result=*binding;
+    const auto* old = binding ? catalog.resolve(binding->revision) : nullptr;
+    if (!only || (old && (!old->growable.enabled || is_procedural_building(*old)))) return result;
     assets::GrowableBuildingUse use = assets::GrowableBuildingUse::None;
     switch (entity.land_use) {
     case building::BuildingUse::Residential: use = assets::GrowableBuildingUse::Residential; break;
@@ -55,14 +58,37 @@ inline bool generated_buildings_only() {
         static_cast<float>(parcel.footprint.width), static_cast<float>(parcel.footprint.depth),
         entity.variation_seed, static_cast<float>(parcel.footprint.center_x),
         static_cast<float>(parcel.footprint.center_z));
-    if (!selection) return result;
-    const auto* replacement = catalog.resolve(selection->revision);
+    auto chosen=selection;
+    if (!chosen || !catalog.resolve(chosen->revision) || !is_procedural_building(*catalog.resolve(chosen->revision))) {
+        // Rescue slightly undersized lots only. Shrinking a house below 70%
+        // would make doors and floors implausibly small in street view.
+        float best_area=0.F;
+        for (const auto& item:catalog.assets()) {
+            const auto& g=item.document.growable;
+            if (!is_procedural_building(item.document) || !g.enabled || g.use!=use || g.density!=density || g.level!=level ||
+                g.footprint_width<=0.F || g.footprint_depth<=0.F) continue;
+            const float scale=std::min({static_cast<float>(parcel.footprint.width)/g.footprint_width,
+                static_cast<float>(parcel.footprint.depth)/g.footprint_depth,g.maximum_scale});
+            if (!std::isfinite(scale) || scale<.70F || g.road_frontage*scale>parcel.footprint.width) continue;
+            const float area=g.footprint_width*g.footprint_depth*scale*scale;
+            if (area>best_area) { best_area=area; chosen=assets::GrowableBuildingSelection{item.revision,scale}; }
+        }
+    }
+    if (!chosen) return result;
+    const auto* replacement = catalog.resolve(chosen->revision);
     if (!replacement || !is_procedural_building(*replacement)) return result;
-    result.revision = selection->revision;
-    result.scale = selection->scale;
-    result.offset_x = 0.F;
-    result.offset_z = 0.F;
+    if (!result) result=building::BuildingAssetBinding{entity.id};
+    result->revision = chosen->revision;
+    result->scale = chosen->scale;
+    result->offset_x = 0.F;
+    result->offset_z = 0.F;
     return result;
+}
+
+[[nodiscard]] inline building::BuildingAssetBinding resolve_presentation_revision(
+    const assets::GrowableBuildingCatalog& catalog, const building::BuildingEntity& entity,
+    const building::ParcelRecord& parcel, const building::BuildingAssetBinding& binding, bool only) {
+    return *resolve_presentation_binding(catalog,entity,parcel,&binding,only);
 }
 
 } // namespace metroplex::graphics

@@ -1,4 +1,5 @@
 #include "engine/assets/procgen/procgen_contract.h"
+#include "engine/assets/procgen/signs_kit.h"
 #include "engine/assets/json_value.h"
 #include <algorithm>
 #include <charconv>
@@ -83,7 +84,7 @@ struct Reader {
 
 void read_storey(Reader& r, const JsonValue& value, const std::string& path, StoreySpec& s) {
     const auto* o = r.object(value, path); if (!o) return;
-    r.keys(*o,path,{"count","height","finish","color","window","window_width","window_height","sill","balcony","balcony_depth","cornice","pilasters","emphasized_mullions","side_tall_windows","gallery_solid","highside_ribbon","guard_material","spandrel_color"});
+    r.keys(*o,path,{"count","height","finish","color","window","window_width","window_height","sill","balcony","balcony_depth","cornice","pilasters","emphasized_mullions","side_tall_windows","gallery_solid","highside_ribbon","guard_material","spandrel_color","tenant_window_text","tenant_projecting_text","tenant_style"});
     r.integer(*o,"count",path,s.count); r.number(*o,"height",path,s.height);
     r.enumeration(*o,"finish",path,s.finish,{{"mortar",WallFinish::Mortar},{"sprayed-plaster",WallFinish::SprayedPlaster},{"fibre-siding",WallFinish::FibreSiding},{"metal-siding",WallFinish::MetalSiding},{"board",WallFinish::Board},{"ceramic-tile",WallFinish::CeramicTile},{"brick",WallFinish::Brick},{"exposed-concrete",WallFinish::ExposedConcrete},{"precast",WallFinish::Precast},{"curtain",WallFinish::Curtain}});
     r.string(*o,"color",path,s.color);
@@ -94,11 +95,12 @@ void read_storey(Reader& r, const JsonValue& value, const std::string& path, Sto
     r.boolean(*o,"pilasters",path,s.pilasters); r.boolean(*o,"emphasized_mullions",path,s.emphasized_mullions);
     r.boolean(*o,"side_tall_windows",path,s.side_tall_windows); r.boolean(*o,"gallery_solid",path,s.gallery_solid);
     r.boolean(*o,"highside_ribbon",path,s.highside_ribbon); r.string(*o,"spandrel_color",path,s.spandrel_color);
+    r.string(*o,"tenant_window_text",path,s.tenant_window_text); r.string(*o,"tenant_projecting_text",path,s.tenant_projecting_text); r.string(*o,"tenant_style",path,s.tenant_style);
     r.enumeration(*o,"guard_material",path,s.guard_material,{{"default",GuardMaterial::Default},{"glass",GuardMaterial::Glass},{"perforated",GuardMaterial::Perforated},{"lattice",GuardMaterial::Lattice},{"solid",GuardMaterial::Solid}});
 }
 void read_mass(Reader& r, const JsonValue& value, const std::string& path, MassSpec& m) {
     const auto* o = r.object(value,path); if (!o) return;
-    r.keys(*o,path,{"width","depth","x","z","base","storeys","roof","roof_material","roof_pitch_deg","eave","span","podium_finish","podium_color","podium_storeys","crown","corner_cut","corner_windows","terrace_rail"});
+    r.keys(*o,path,{"width","depth","x","z","base","storeys","roof","roof_material","roof_pitch_deg","eave","span","podium_finish","podium_color","podium_storeys","crown","corner_cut","corner_windows","terrace_rail","loading_entrances","gallery_units"});
     r.number(*o,"width",path,m.width); r.number(*o,"depth",path,m.depth); r.number(*o,"x",path,m.x); r.number(*o,"z",path,m.z); r.number(*o,"base",path,m.base);
     r.enumeration(*o,"roof",path,m.roof,{{"gable",RoofKind::Gable},{"hip",RoofKind::Hip},{"shed",RoofKind::Shed},{"flat",RoofKind::Flat},{"flat-parapet",RoofKind::FlatParapet},{"sawtooth",RoofKind::Sawtooth},{"mansard",RoofKind::Mansard},{"butterfly",RoofKind::Butterfly}});
     r.enumeration(*o,"roof_material",path,m.roof_material,{{"kawara",RoofMaterial::Kawara},{"slate",RoofMaterial::Slate},{"folded-metal",RoofMaterial::FoldedMetal},{"corrugated",RoofMaterial::Corrugated},{"membrane",RoofMaterial::Membrane}});
@@ -111,6 +113,17 @@ void read_mass(Reader& r, const JsonValue& value, const std::string& path, MassS
     r.string(*o,"podium_color",path,m.podium_color); r.integer(*o,"podium_storeys",path,m.podium_storeys);
     r.enumeration(*o,"crown",path,m.crown,{{"default",CrownKind::Default},{"parapet",CrownKind::Parapet},{"louvres",CrownKind::Louvres},{"penthouse",CrownKind::Penthouse}});
     r.number(*o,"corner_cut",path,m.corner_cut); r.boolean(*o,"corner_windows",path,m.corner_windows); r.boolean(*o,"terrace_rail",path,m.terrace_rail);
+    r.integer(*o,"gallery_units",path,m.gallery_units);
+    if (const auto* v=field(*o,"loading_entrances")) {
+        if (const auto* a=v->array()) for (std::size_t i=0;i<a->size();++i) {
+            const auto p=path+".loading_entrances["+std::to_string(i)+"]";
+            const auto* item=r.object((*a)[i],p); if(!item) continue;
+            m.loading_entrances.emplace_back(); auto& entry=m.loading_entrances.back();
+            r.keys(*item,p,{"side","position","count","width"});
+            r.enumeration(*item,"side",p,entry.side,{{"front",std::uint8_t{0}},{"back",std::uint8_t{1}},{"left",std::uint8_t{2}},{"right",std::uint8_t{3}}});
+            r.number(*item,"position",p,entry.position); r.integer(*item,"count",p,entry.count); r.number(*item,"width",p,entry.width);
+        } else r.error(path+".loading_entrances","expected an array");
+    }
     const auto* v=field(*o,"storeys");
     if (!v) { r.error(path+".storeys","required array is missing"); return; }
     const auto* a=v->array(); if (!a) { r.error(path+".storeys","expected an array"); return; }
@@ -123,9 +136,10 @@ void read_storefront(Reader& r, const JsonValue& value, const std::string& path,
         const auto* a=v->array(); if (!a) { r.error(path+".signs","expected an array"); return; }
         for (std::size_t i=0;i<a->size();++i) {
             const auto p=path+".signs["+std::to_string(i)+"]"; const auto* item=r.object((*a)[i],p); if (!item) continue;
-            s.signs.emplace_back(); auto& sign=s.signs.back(); r.keys(*item,p,{"kind","text","style"});
+            s.signs.emplace_back(); auto& sign=s.signs.back(); r.keys(*item,p,{"kind","text","style","roof_mass"});
             r.enumeration(*item,"kind",p,sign.kind,{{"none",SignKind::None},{"fascia",SignKind::Fascia},{"projecting",SignKind::Projecting},{"rooftop",SignKind::Rooftop},{"noren",SignKind::Noren},{"awning",SignKind::Awning},{"standing",SignKind::Standing},{"enamel",SignKind::Enamel},{"wall-lettering",SignKind::WallLettering},{"lit-box",SignKind::LitBox}});
             r.string(*item,"text",p,sign.text); r.string(*item,"style",p,sign.style);
+            if(field(*item,"roof_mass")) { std::uint8_t mass=0; r.integer(*item,"roof_mass",p,mass); sign.roof_mass=mass; }
         }
     }
 }
@@ -197,6 +211,8 @@ bool validate_building_spec(const BuildingSpec& spec, std::vector<ValidationIssu
         if (static_cast<unsigned>(sign.kind)>static_cast<unsigned>(SignKind::LitBox)) issue(p+".kind","invalid sign kind");
         if (!safe_text(sign.text)) issue(p+".text","use at most 256 bytes without control characters");
         if (!safe_text(sign.style)) issue(p+".style","use at most 256 bytes without control characters");
+        if (sign.roof_mass && (sign.kind!=SignKind::Rooftop || *sign.roof_mass>=spec.masses.size())) issue(p+".roof_mass","must reference an existing mass for a rooftop sign");
+        if(sign.roof_mass && (spec.ground==GroundFloorKind::Residential || spec.ground==GroundFloorKind::Pilotis)) issue(p+".roof_mass","rooftop signs require a storefront, lobby or loading ground floor");
     }
     if (spec.attachments.ac_units>32) issue("$.attachments.ac_units","use at most 32 units");
     if (spec.attachments.water_heaters>32) issue("$.attachments.water_heaters","use at most 32 heaters");
@@ -222,6 +238,24 @@ bool validate_building_spec(const BuildingSpec& spec, std::vector<ValidationIssu
         if (m.crown!=CrownKind::Default && m.roof!=RoofKind::Flat && m.roof!=RoofKind::FlatParapet) issue(p+".crown","crown requires a flat roof");
         if (m.crown==CrownKind::Penthouse && (m.width<3.F || m.depth<3.F)) issue(p+".crown","penthouse needs at least 3 metres width and depth");
         if (m.span>0.F && m.span<1.F) issue(p+".span","use 0 for automatic spacing or at least 1 metre");
+        if(m.gallery_units>16U || (m.gallery_units && (m.width-2.F*m.corner_cut-.7F)/static_cast<float>(m.gallery_units)<1.2F)) issue(p+".gallery_units","use at most 16 units with at least 1.2 metres per unit between corners");
+        if(m.gallery_units && std::none_of(m.storeys.begin(),m.storeys.end(),[](const auto& s){return s.balcony==BalconyKind::Continuous;})) issue(p+".gallery_units","requires a continuous gallery storey");
+        if(m.loading_entrances.size()>8U) issue(p+".loading_entrances","use at most eight groups");
+        if(!m.loading_entrances.empty() && spec.ground!=GroundFloorKind::Loading) issue(p+".loading_entrances","requires loading ground floor");
+        for(std::size_t j=0;j<m.loading_entrances.size();++j) {
+            const auto& v=m.loading_entrances[j]; const auto q=p+".loading_entrances["+std::to_string(j)+"]";
+            if(v.side>3U || v.count<1U || v.count>8U) issue(q,"invalid side or count (1 to 8)");
+            range(q+".width",v.width,.8F,6.F); range(q+".position",v.position,-256.F,256.F);
+            const float extent=v.side<2U?m.width:m.depth;
+            const float total=v.width*static_cast<float>(v.count)+.25F*static_cast<float>(v.count>0?v.count-1U:0U);
+            if(std::abs(v.position)+total*.5F>extent*.5F-m.corner_cut-.15F) issue(q,"loading entrances must fit the face between corners");
+            if(m.base!=0.F) issue(q,"loading entrances require a ground-level mass");
+            for(std::size_t k=0;k<j;++k) if(m.loading_entrances[k].side==v.side) {
+                const auto& prev=m.loading_entrances[k];
+                const float prev_total=prev.width*static_cast<float>(prev.count)+.25F*static_cast<float>(prev.count>0?prev.count-1U:0U);
+                if(std::abs(v.position-prev.position)<(total+prev_total)*.5F+.1F) issue(q,"loading entrance groups overlap");
+            }
+        }
         if (static_cast<unsigned>(m.roof)>static_cast<unsigned>(RoofKind::Butterfly)) issue(p+".roof","invalid roof kind");
         if (static_cast<unsigned>(m.roof_material)>static_cast<unsigned>(RoofMaterial::Membrane)) issue(p+".roof_material","invalid roof material");
         if (std::isfinite(m.width) && std::isfinite(m.x) && std::isfinite(spec.lot_width) && std::abs(m.x)+m.width*.5F>spec.lot_width*.5F+.0001F)
@@ -248,6 +282,9 @@ bool validate_building_spec(const BuildingSpec& spec, std::vector<ValidationIssu
             if (static_cast<unsigned>(s.guard_material)>static_cast<unsigned>(GuardMaterial::Solid)) issue(q+".guard_material","invalid guard material");
             if (!valid_color(s.spandrel_color)) issue(q+".spandrel_color","use #rrggbb or a documented palette id");
             if (!safe_text(s.color)) issue(q+".color","use at most 256 bytes without control characters");
+            if(!safe_text(s.tenant_window_text) || !safe_text(s.tenant_projecting_text) || !safe_text(s.tenant_style)) issue(q,"tenant text and style must contain at most 256 bytes without control characters");
+            if((!s.tenant_window_text.empty() || !s.tenant_projecting_text.empty()) && j==0 && m.base==0.F) issue(q,"tenant signs require an upper-storey group");
+            if(!s.tenant_projecting_text.empty() && spec.lot_depth*.5F-(m.z+m.depth*.5F)<.53F) issue(q+".tenant_projecting_text","projecting sign needs at least 0.53 metres of front setback");
             if (!s.color.empty() && s.color[0]!='#' && s.color!="ivory" && s.color!="cream" && s.color!="warm-gray" && s.color!="blue-gray" && s.color!="charcoal" && s.color!="brick" && s.color!="white" && s.color!="sand")
                 issue(q+".color","use #rrggbb or a documented palette id");
             if (!s.color.empty() && s.color[0]=='#' && (s.color.size()!=7U ||
@@ -274,6 +311,7 @@ bool validate_building_spec(const BuildingSpec& spec, std::vector<ValidationIssu
         try {
             AssetDocument trial; DocumentBuilder builder(trial,spec.seed); BuildingFrame frame;
             append_massing_and_facade(builder,spec,frame);
+            signs::append_tenant_signs(builder,spec);
             std::uint64_t instances=0;
             for(const auto& object:trial.objects)
                 instances+=static_cast<std::uint64_t>(object.array_count[0])*object.array_count[1]*object.array_count[2];

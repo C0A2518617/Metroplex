@@ -944,9 +944,10 @@
                         if (building.lifecycle == building::BuildingLifecycleState::Demolished) continue;
                         const auto* parcel = std::as_const(parcel_buildings).find(building.parcel);
                         const auto* binding = parcel_buildings.asset_binding(building.id);
-                        if (!parcel || !binding) continue;
-                        const auto presentation = graphics::resolve_presentation_revision(growable_building_catalog, building, *parcel, *binding, graphics::generated_buildings_only());
-                        binding = &presentation;
+                        if (!parcel) continue;
+                        const auto presentation = graphics::resolve_presentation_binding(growable_building_catalog, building, *parcel, binding, graphics::generated_buildings_only());
+                        if (!presentation) continue;
+                        binding = &*presentation;
                         const auto* doc = growable_building_catalog.resolve(binding->revision);
                         if (!doc) continue;
                         const auto scale = std::max(.05, std::min({static_cast<double>(binding->scale),

@@ -56,6 +56,8 @@ struct GrowableBuildingMeshMetrics {
     std::uint64_t construction_proxies = 0U;
     std::uint64_t missing_revisions = 0U;
     std::uint64_t skipped_limits = 0U;
+    std::uint64_t unbound = 0U;
+    std::uint64_t no_candidate = 0U;
     std::uint64_t skipped_steep_terrain = 0U;
     // Low-poly, deterministic lot dressing instances appended around the
     // authored building (including the existing plinth and roof accents).

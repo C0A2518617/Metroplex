@@ -2,6 +2,8 @@
 #include "engine/graphics/async_parcel_dressing.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/graphics/storefront_pedestrians.h"
+#include "engine/graphics/parcel_buildings.h"
+#include "engine/graphics/growable_building_mesh.h"
 #include "engine/transport/road_network_source.h"
 
 #include <cstdlib>
@@ -95,6 +97,48 @@ int main() try {
         const auto direct_tile=graphics::build_parcel_dressing_tile(directly_generated,current,terrain,generated_plan,ids,{}, {},tile);
         require(direct_tile.mesh.vertices.empty() && direct_tile.metrics.props == 0U,
             "direct generated site received parcel dressing");
+        auto unbound_state=state; unbound_state.asset_bindings.clear();
+        building::ParcelBuildingSystem unbound(0);
+        require(unbound.restore_persistent_state(unbound_state,&error),"restore unbound save fixture failed");
+        const auto* unbound_entity=unbound.find(building::BuildingReference{ref.id,ref.generation});
+        require(unbound_entity!=nullptr,"unbound entity missing");
+        const auto* unbound_parcel=unbound.find(unbound_entity->parcel);
+        require(unbound_parcel!=nullptr,"unbound parcel missing");
+        const auto selected=graphics::resolve_presentation_binding(current,*unbound_entity,*unbound_parcel,nullptr,true);
+        require(selected && graphics::is_procedural_building(*current.resolve(selected->revision)),"unbound building was not resolved");
+        graphics::RoadRenderMesh unbound_mesh; graphics::GrowableBuildingMeshMetrics unbound_metrics;
+        require(graphics::build_growable_building_mesh(unbound,current,"assets_source",nullptr,0U,unbound_mesh,&unbound_metrics,&error),"unbound mesh failed");
+        require(unbound_metrics.rendered_building_ids.size()==1U && !unbound_mesh.vertices.empty(),"unbound building not emitted");
+        std::vector<graphics::GrowableBuildingPhysicalBounds> unbound_bounds;
+        require(graphics::capture_growable_building_physical_bounds(unbound,current,"assets_source",nullptr,0U,unbound_bounds,nullptr,&error) && unbound_bounds.size()==1U,"unbound bounds missing");
+        std::vector<graphics::BuildingDataOverlayChunk> colors(unbound.chunk_count());
+        graphics::RoadRenderMesh overlay;
+        require(graphics::build_growable_building_data_overlay_mesh(unbound,current,"assets_source",nullptr,0U,colors,std::nullopt,overlay,&error) && !overlay.vertices.empty(),"unbound data overlay missing");
+        graphics::ParcelBuildingProjectionMetrics projection;
+        const auto pages=graphics::project_parcel_buildings(unbound,graphics::BuildingAssetCatalog::make_procedural_generalized(),0U,&projection,nullptr,&unbound_metrics.rendered_building_ids);
+        (void)pages;
+        require(projection.visual_buildings==0U && projection.authored_buildings==1U,"unbound authored body duplicated by fallback");
+        graphics::parcel_ground::Plan unbound_plan; unbound_plan.prepare(unbound.parcels());
+        const auto unbound_tile=graphics::build_parcel_dressing_tile(unbound,current,terrain,unbound_plan,ids,{}, {},tile);
+        require(unbound_tile.mesh.vertices.empty(),"unbound generated site received legacy dressing");
+        require(unbound.asset_binding(ref.id)==nullptr,"presentation persisted a binding");
+        const assets::PublishedBuildingAsset* smallest=nullptr;
+        for(const auto& item:current.assets()) {
+            const auto& candidate=item.document.growable;
+            if(!graphics::is_procedural_building(item.document) || candidate.use!=doc->growable.use ||
+                candidate.density!=doc->growable.density || candidate.level!=doc->growable.level) continue;
+            if(!smallest || candidate.footprint_width*candidate.footprint_depth <
+                smallest->document.growable.footprint_width*smallest->document.growable.footprint_depth) smallest=&item;
+        }
+        require(smallest!=nullptr,"no candidate for scale rescue");
+        auto snug=parcel;
+        snug.footprint.width=smallest->document.growable.footprint_width*.78;
+        snug.footprint.depth=smallest->document.growable.footprint_depth*.78;
+        const auto rescued=graphics::resolve_presentation_binding(current,entity,snug,nullptr,true);
+        require(rescued && rescued->scale>=.70F && rescued->scale<.85F,"slightly undersized lot was not rescued");
+        const auto* rescued_doc=current.resolve(rescued->revision);
+        require(rescued_doc && rescued_doc->growable.footprint_width*rescued->scale<=snug.footprint.width+.001 &&
+            rescued_doc->growable.footprint_depth*rescued->scale<=snug.footprint.depth+.001,"rescued building exceeds lot");
         require(restored.asset_binding(ref.id)->revision == binding.revision, "tile builder changed saved binding");
         parcel.footprint.width = .01; parcel.footprint.depth = .01;
         require(graphics::resolve_presentation_revision(current, entity, parcel, binding, true).revision == binding.revision,

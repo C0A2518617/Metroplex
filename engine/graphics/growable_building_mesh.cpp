@@ -1815,14 +1815,15 @@ static std::uint64_t building_mesh_revision(
         // instead of binary-searching the binding array for every city building.
         while (binding_index < bindings.size() && bindings[binding_index].building_id < building.id)
             ++binding_index;
-        if (binding_index == bindings.size() || bindings[binding_index].building_id != building.id) continue;
-        const auto* binding = &bindings[binding_index];
-        auto presentation = *binding;
+        const auto* binding = binding_index < bindings.size() && bindings[binding_index].building_id == building.id ? &bindings[binding_index] : nullptr;
+        std::optional<building::BuildingAssetBinding> presentation;
         const auto* catalog = snapshot_catalog ? snapshot_catalog : system.growable_asset_catalog();
         if (catalog) {
-            presentation = resolve_presentation_revision(*catalog, building, *parcel, *binding, generated_buildings_only());
-            binding = &presentation;
+            presentation = resolve_presentation_binding(*catalog, building, *parcel, binding, generated_buildings_only());
+            binding = presentation ? &*presentation : nullptr;
         }
+        const building::BuildingAssetBinding missing_binding{building.id};
+        if (!binding) binding=&missing_binding;
         auto* destination = &global_hash;
         if (tile_revisions != nullptr) {
             const auto x = static_cast<std::int32_t>(std::floor(parcel->footprint.center_x / 128.0));
@@ -1976,9 +1977,10 @@ bool capture_growable_building_physical_bounds(
             entity.lifecycle == building::BuildingLifecycleState::Demolished) continue;
         const auto* parcel = system.find(entity.parcel);
         const auto* binding = system.asset_binding(entity.id);
-        if (!parcel || !binding) continue;
-        const auto presentation = resolve_presentation_revision(catalog, entity, *parcel, *binding, generated_buildings_only());
-        binding = &presentation;
+        if (!parcel) continue;
+        const auto presentation = resolve_presentation_binding(catalog, entity, *parcel, binding, generated_buildings_only());
+        if (!presentation) continue;
+        binding = &*presentation;
         const auto* document = catalog.resolve(binding->revision);
         if (!document) continue;
         const bool constructing = entity.lifecycle == building::BuildingLifecycleState::UnderConstruction;
@@ -2196,12 +2198,12 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
             parcel->footprint.center_z < region->minimum_y ||
             parcel->footprint.center_z >= region->maximum_y)) continue;
         const auto* binding = system.asset_binding(building.id);
-        if (binding == nullptr) continue;
         if (parcel == nullptr) { ++metrics.missing_revisions; continue; }
-        const auto presentation = resolve_presentation_revision(catalog, building, *parcel, *binding, generated_buildings_only());
-        binding = &presentation;
+        const auto presentation = resolve_presentation_binding(catalog, building, *parcel, binding, generated_buildings_only());
+        if (!presentation) { if (!binding) ++metrics.unbound; ++metrics.no_candidate; continue; }
+        binding = &*presentation;
         const auto* document = catalog.resolve(binding->revision);
-        if (document == nullptr) { ++metrics.missing_revisions; continue; }
+        if (document == nullptr) { ++metrics.missing_revisions; ++metrics.no_candidate; continue; }
         const auto visual_seed = building.variation_seed == 0U ?
             building.id : building.variation_seed;
         const auto damage_band = fire_damage_band(fire_state);
@@ -2534,12 +2536,13 @@ bool build_growable_building_data_overlay_mesh(
         if (building.lifecycle == building::BuildingLifecycleState::Demolished) continue;
         const auto* binding = system.asset_binding(building.id);
         const auto* parcel = system.find(building.parcel);
-        if (binding == nullptr || parcel == nullptr ||
+        if (parcel == nullptr ||
             parcel->chunk_index >= chunk_colors.size()) continue;
         if (region && (parcel->footprint.center_x < region->minimum_x || parcel->footprint.center_x > region->maximum_x ||
             parcel->footprint.center_z < region->minimum_y || parcel->footprint.center_z > region->maximum_y)) continue;
-        const auto presentation = resolve_presentation_revision(catalog, building, *parcel, *binding, generated_buildings_only());
-        binding = &presentation;
+        const auto presentation = resolve_presentation_binding(catalog, building, *parcel, binding, generated_buildings_only());
+        if (!presentation) continue;
+        binding = &*presentation;
         const auto* document = catalog.resolve(binding->revision);
         if (document == nullptr) continue;
         const auto visual_seed=building.variation_seed==0U ?

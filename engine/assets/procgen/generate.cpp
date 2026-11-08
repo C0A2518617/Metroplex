@@ -1,4 +1,5 @@
 #include "engine/assets/procgen/procgen_contract.h"
+#include "engine/assets/procgen/signs_kit.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -78,6 +79,7 @@ AssetDocument generate_building(const BuildingSpec& spec) {
         roof_frame.sides={{{0,mass.x-mass.width*.5F,mass.x+mass.width*.5F,mass.z+mass.depth*.5F},{1,mass.x-mass.width*.5F,mass.x+mass.width*.5F,mass.z-mass.depth*.5F},{2,mass.z-mass.depth*.5F,mass.z+mass.depth*.5F,mass.x-mass.width*.5F},{3,mass.z-mass.depth*.5F,mass.z+mass.depth*.5F,mass.x+mass.width*.5F}}};
         append_roof(builder,spec,mass,roof_frame);
     }
+    signs::append_tenant_signs(builder,spec);
     append_attachments(builder,spec,frame); append_decay_overlays(builder,spec,frame); appearance_variants(doc,spec.variants);
     std::string error; if(!validate(doc,&error)) throw std::runtime_error("generated building "+spec.id+": "+error);
     return doc;

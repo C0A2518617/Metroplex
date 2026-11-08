@@ -17,5 +17,6 @@ struct CatalogEntry {
 // if that trade has no dedicated design in the requested format.
 const CatalogEntry& lookup(const SignSpec&, std::string_view storefront_type);
 void append(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&);
+void append_tenant_signs(DocumentBuilder&, const BuildingSpec&);
 void canopy(DocumentBuilder&, float x, float y, float front, float width, bool canvas);
 } // namespace metroplex::assets::procgen::signs

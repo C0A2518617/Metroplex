@@ -866,7 +866,7 @@
             renderer.set_authored_building_tiles_visible(true);
             const auto& body_metrics=update.bodies->metrics;
             const bool native_complete=!update.bodies->tiles.empty() && body_metrics.authored_buildings>0U &&
-                body_metrics.missing_revisions==0U && body_metrics.skipped_limits==0U &&
+                body_metrics.missing_revisions==0U && body_metrics.no_candidate==0U && body_metrics.skipped_limits==0U &&
                 body_metrics.skipped_steep_terrain==0U &&
                 body_metrics.rendered_building_ids.size()==body_metrics.authored_buildings;
             const bool facilities_complete=std::all_of(update.facilities.begin(),update.facilities.end(),[](const auto& entry){
@@ -899,6 +899,11 @@
             for (const auto& [key,tile] : update.uploads)
                 if (tile->index_count()) committed_construction_keys.emplace(key,tile->revision);
             authored_building_metrics = update.bodies->metrics;
+            {
+                static std::array<std::uint64_t,3> previous{~0ULL,~0ULL,~0ULL};
+                const std::array<std::uint64_t,3> current{authored_building_metrics.unbound,authored_building_metrics.skipped_limits,authored_building_metrics.no_candidate};
+                if (current!=previous) { core::log_format(core::LogLevel::Info,"Growable fallback: unbound={} budget={} no_candidate={}",current[0],current[1],current[2]); previous=current; }
+            }
             parcel_life_dressing_metrics = update.lots->metrics;
             parcel_vehicle_pick_index.clear();parcel_person_pick_index.clear();parcel_tree_pick_index.clear();
             selection_parcel_scene=update.lots;
@@ -1290,6 +1295,11 @@
                 "Building projection geometry_ms={} snapshot_ms={}",body_geometry_ms,detail_snapshot_ms);
             construction_scene_ready = true;
             authored_building_metrics = metrics;
+            {
+                static std::array<std::uint64_t,3> previous{~0ULL,~0ULL,~0ULL};
+                const std::array<std::uint64_t,3> current{metrics.unbound,metrics.skipped_limits,metrics.no_candidate};
+                if (current!=previous) { core::log_format(core::LogLevel::Info,"Growable fallback: unbound={} budget={} no_candidate={}",current[0],current[1],current[2]); previous=current; }
+            }
             authored_building_revision = revision;
             authored_building_revision_valid = true;
             overview_published_buildings.reset(); overview_published_terrain.reset();

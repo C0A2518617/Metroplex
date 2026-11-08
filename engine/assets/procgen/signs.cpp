@@ -1,5 +1,6 @@
 // Manufactured sign graphics and supported sign assemblies; owner B.
 #include "engine/assets/procgen/signs_kit.h"
+#include "engine/assets/procgen/c_detail.h"
 #include <algorithm>
 #include <cmath>
 
@@ -197,16 +198,31 @@ void append(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFrame& f
             break;
         }
         case SignKind::Rooftop: {
-            const float span=std::min(width-.3F,5.8F), h=(span-.07F)/entry.aspect+.07F;
-            const float x=middle+(rooftop++ ? width*.20F : 0.F), y=frame.roof_top+.45F+h*.5F;
+            const auto& mass=sign.roof_mass ? spec.masses[*sign.roof_mass] : *frame.mass;
+            const float roof_width=sign.roof_mass ? mass.width : width;
+            const float roof_middle=sign.roof_mass ? mass.x : middle;
+            const float roof_front=sign.roof_mass ? mass.z+mass.depth*.5F : front;
+            BuildingFrame roof_frame=frame;
+            if(sign.roof_mass) {
+                roof_frame.mass=&mass;
+                roof_frame.eave_height=mass.base+(mass.base==0.F?(spec.use==Use::Residential && spec.density==Density::Low?.4F:.15F):0.F);
+                for(const auto& floor:mass.storeys) roof_frame.eave_height+=floor.height*static_cast<float>(floor.count);
+            }
+            const float roof_height=sign.roof_mass ? c_detail::roof_surface(mass,roof_frame,0.F,mass.depth*.5F-.38F) : frame.roof_top;
+            const float span=std::min(roof_width-.3F,5.8F), h=(span-.07F)/entry.aspect+.07F;
+            const float offset=rooftop++ ? roof_width*.20F : 0.F;
+            const float x=roof_middle+(sign.roof_mass ? std::clamp(offset,-(roof_width-span)*.5F+.08F,(roof_width-span)*.5F-.08F) : offset);
+            const float y=roof_height+.45F+h*.5F;
             for (float direction : {-1.F,1.F}) {
                 const float px=x+direction*span*.38F;
-                b.box("[lod:mid] Rooftop sign steel upright",{px,frame.roof_top+.35F+h*.5F,front-.38F},
-                    {.09F,h+.70F,.09F},steel);
-                b.oriented_box("[lod:mid] Rooftop sign diagonal rear stay",{px,frame.roof_top+.35F,front-.82F},
+                const float anchor=sign.roof_mass ? c_detail::roof_surface(mass,roof_frame,px-mass.x,mass.depth*.5F-.38F) : roof_height;
+                const float upper=roof_height+.70F+h;
+                b.box("[lod:mid] Rooftop sign steel upright",{px,(anchor+upper)*.5F,roof_front-.38F},
+                    {.09F,upper-anchor,.09F},steel);
+                b.oriented_box("[lod:mid] Rooftop sign diagonal rear stay",{px,roof_height+.35F,roof_front-.82F},
                     {.07F,.85F,1.1F},{-30,0,0},steel);
             }
-            variants(b,entry,{x,y,front-.28F},span,h,.22F,"[lod:mid]");
+            variants(b,entry,{x,y,roof_front-.28F},span,h,.22F,"[lod:mid]");
             break;
         }
         case SignKind::Noren:
@@ -242,6 +258,43 @@ void append(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFrame& f
             variants(b,entry,{middle,ground-.40F,front+.035F},width*.72F,.48F,.055F,"[lod:mid]",false,0,false,false);
             break;
         default: break;
+        }
+    }
+}
+
+void append_tenant_signs(DocumentBuilder& b,const BuildingSpec& spec) {
+    for(const auto& mass:spec.masses) {
+        const float foundation=mass.base==0.F?(spec.use==Use::Residential && spec.density==Density::Low?.4F:.15F):0.F;
+        float base=mass.base+foundation;
+        const float front=mass.z+mass.depth*.5F;
+        for(const auto& storey:mass.storeys) {
+            for(unsigned floor=0;floor<storey.count;++floor) {
+                const float y=base+storey.height*static_cast<float>(floor);
+                if(!storey.tenant_window_text.empty()) {
+                    SignSpec sign{SignKind::WallLettering,storey.tenant_window_text,storey.tenant_style};
+                    const auto& entry=lookup(sign,spec.storefront.type);
+                    const float span=mass.span>0.F?mass.span:3.F;
+                    const int bays=std::clamp(static_cast<int>(std::floor((mass.width-2.F*mass.corner_cut-.7F)/span)),1,6);
+                    const float step=(mass.width-2.F*mass.corner_cut-.7F)/static_cast<float>(bays);
+                    const float x=storey.window==WindowKind::Ribbon ? mass.x : mass.x-mass.width*.5F+mass.corner_cut+.35F+step*.5F;
+                    const bool small=storey.window==WindowKind::Small;
+                    const bool balcony=storey.balcony!=BalconyKind::None;
+                    const float w=std::min({balcony?std::max(storey.window_width,1.8F):storey.window_width,step-.2F,small?.72F:1.6F});
+                    const float h=std::min(balcony?std::max(storey.window_height,2.F):storey.window_height,small?.65F:storey.height-.3F);
+                    const float sill=small?std::max(storey.sill,storey.height-h-.35F):balcony?.12F:storey.sill;
+                    variants(b,entry,{x,y+sill+h*.55F,front-.06F},w*.8F,std::min(.38F,h*.4F),.025F,"[lod:mid]",false,0,false,false);
+                }
+                if(!storey.tenant_projecting_text.empty()) {
+                    const float gap=spec.lot_depth*.5F-front;
+                    const float sign_width=std::min(.55F,2.F*(gap-.45F));
+                    if(sign_width>.15F) {
+                        SignSpec sign{SignKind::Projecting,storey.tenant_projecting_text,storey.tenant_style};
+                        const auto& entry=lookup(sign,spec.storefront.type);
+                        variants(b,entry,{mass.x+mass.width*.5F-.22F,y+storey.height*.55F,front+.35F},sign_width,std::min(1.6F,storey.height-.3F),.12F,"[lod:mid]",false,90,true);
+                    }
+                }
+            }
+            base+=storey.height*static_cast<float>(storey.count);
         }
     }
 }

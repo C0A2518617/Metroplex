@@ -105,12 +105,9 @@ ParcelLifeDressingContext context_for(const building::ParcelRecord& parcel,
         return static_cast<float>(terrain.sample_render_height(x,z));
     };
     const auto* binding=system.asset_binding(building.id);
-    building::BuildingAssetBinding presentation;
-    if (binding) {
-        presentation=resolve_presentation_revision(catalog,building,parcel,*binding,generated_buildings_only());
-        binding=&presentation;
-    }
-    const auto* document=binding ? catalog.resolve(binding->revision) : nullptr;
+    const auto presentation=resolve_presentation_binding(catalog,building,parcel,binding,generated_buildings_only());
+    binding=presentation ? &*presentation : nullptr;
+    const auto* document=binding && membership.authored.contains(building.id) ? catalog.resolve(binding->revision) : nullptr;
     if (binding)context.surface_override=binding->surface_override;
     if (document) {
         context.authored_complete_site=is_procedural_building(*document);
@@ -303,9 +300,8 @@ struct AsyncParcelDressing::State {
                         hash=mix(hash,std::bit_cast<std::uint32_t>(input->options.detail_density));
                         hash=mix(hash,input->options.mid_cards?1U:0U);
                     }
-                    if (const auto* saved=input->buildings->asset_binding(building.id)) {
-                        const auto presentation=resolve_presentation_revision(input->catalog,building,*parcel,*saved,generated_buildings_only());
-                        const auto* binding=&presentation;
+                    if (const auto presentation=resolve_presentation_binding(input->catalog,building,*parcel,input->buildings->asset_binding(building.id),generated_buildings_only())) {
+                        const auto* binding=&*presentation;
                         for (auto word:binding->revision.id.words) hash=mix(hash,word);
                         hash=mix(hash,binding->revision.revision);hash=mix(hash,std::bit_cast<std::uint32_t>(binding->scale));
                         hash=mix(hash,std::bit_cast<std::uint32_t>(binding->offset_x));

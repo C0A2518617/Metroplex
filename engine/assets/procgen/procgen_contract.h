@@ -153,6 +153,7 @@ struct SignSpec {
     SignKind kind = SignKind::None;
     std::string text;          // must exist in the sign atlas (B); otherwise generic fallback
     std::string style;         // B-defined style id, e.g. "ink-white", "red-gothic", "navy-mincho"
+    std::optional<std::uint8_t> roof_mass; // omitted retains the street-facing mass
 };
 
 struct StorefrontSpec {
@@ -175,6 +176,14 @@ struct StoreySpec {             // one entry applies to `count` storeys
     bool gallery_solid = false, highside_ribbon = false;
     GuardMaterial guard_material = GuardMaterial::Default;
     std::string spandrel_color;
+    std::string tenant_window_text, tenant_projecting_text, tenant_style;
+};
+
+struct LoadingEntranceSpec {
+    std::uint8_t side = 0;      // front, back, left, right = 0..3
+    float position = 0;        // local coordinate relative to mass centre along the face
+    std::uint8_t count = 1;
+    float width = 2.5F;
 };
 
 struct MassSpec {               // one box volume; multiple masses allowed (setbacks, wings)
@@ -192,6 +201,8 @@ struct MassSpec {               // one box volume; multiple masses allowed (setb
     CrownKind crown = CrownKind::Default;
     float corner_cut = 0;
     bool corner_windows = false, terrace_rail = false;
+    std::vector<LoadingEntranceSpec> loading_entrances;
+    std::uint8_t gallery_units = 0; // 0 retains legacy automatic layout
 };
 
 struct AttachmentSpec {         // C; counts are "up to", placement is generator-chosen

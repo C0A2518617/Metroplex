@@ -51,11 +51,19 @@ WallStyle style(WallFinish finish) {
     }
     return {Semantic::WallPlaster,"mortar","",{.8F,.8F,.8F,1}};
 }
-std::vector<Hole> holes_for(const Surface& side,const StoreySpec& storey,float span,bool ground,GroundFloorKind ground_kind,bool tall_commercial,unsigned shutters) {
+std::vector<Hole> holes_for(const Surface& side,const StoreySpec& storey,float span,bool ground,GroundFloorKind ground_kind,bool tall_commercial,unsigned shutters,const MassSpec& mass) {
     std::vector<Hole> holes;
     const float width=side.hi-side.lo;
     if (ground && side.side==0 && (ground_kind==GroundFloorKind::Shop || ground_kind==GroundFloorKind::ShopHouse || ground_kind==GroundFloorKind::Pilotis)) return holes;
-    if (ground && side.side==0 && (ground_kind==GroundFloorKind::Residential || ground_kind==GroundFloorKind::Lobby || ground_kind==GroundFloorKind::Loading)) {
+    if(ground) for(const auto& loading:mass.loading_entrances) if(loading.side==side.side) {
+        const float centre=(side.side<2?mass.x:mass.z)+loading.position;
+        const float step=loading.width+.25F;
+        for(unsigned i=0;i<loading.count;++i) {
+            const float u=centre+(static_cast<float>(i)-(static_cast<float>(loading.count)-1.F)*.5F)*step;
+            holes.push_back({u-loading.width*.5F,u+loading.width*.5F,.04F,std::min(storey.height-.15F,2.8F),true,WindowKind::Fixed});
+        }
+    }
+    if (ground && side.side==0 && (ground_kind==GroundFloorKind::Residential || ground_kind==GroundFloorKind::Lobby || (ground_kind==GroundFloorKind::Loading && mass.loading_entrances.empty()))) {
         const unsigned n=ground_kind==GroundFloorKind::Loading && shutters ? std::min(shutters,std::max(1U,static_cast<unsigned>(width/1.3F))) : 1U;
         const float step=(width-.4F)/static_cast<float>(n);
         const float door_width=ground_kind==GroundFloorKind::Loading?(shutters?std::min(3.5F,step-.25F):std::min(3.F,width*.48F)):ground_kind==GroundFloorKind::Lobby?std::min(2.4F,width*.40F):.95F;
@@ -64,30 +72,31 @@ std::vector<Hole> holes_for(const Surface& side,const StoreySpec& storey,float s
             holes.push_back({center-door_width*.5F,center+door_width*.5F,.04F,std::min(storey.height-.15F,ground_kind==GroundFloorKind::Loading?2.8F:2.3F),true,WindowKind::Fixed});
         }
     }
-    if (storey.highside_ribbon && side.side!=0 && width>1.F) {
+    if (storey.highside_ribbon && side.side!=0 && width>1.F && holes.empty()) {
         const float top=storey.height-.15F, bottom=std::max(.2F,top-.65F);
         holes.push_back({side.lo+.35F,side.hi-.35F,bottom,top,false,WindowKind::Ribbon});
         return holes;
     }
-    if (!ground && storey.window==WindowKind::Ribbon && !(storey.side_tall_windows && side.side>=2)) {
+    if (!ground && storey.window==WindowKind::Ribbon && !(storey.side_tall_windows && side.side>=2) &&
+        !(side.side==1 && storey.balcony==BalconyKind::Continuous && mass.gallery_units)) {
         const float h=std::min(storey.window_height,storey.height-storey.sill-.1F);
         if (width>.8F && h>.15F)
             holes.push_back({side.lo+.35F,side.hi-.35F,storey.sill,storey.sill+h,false,WindowKind::Ribbon});
         return holes;
     }
     const int max_bays=tall_commercial && !ground ? 6 : side.side==0?5:side.side==1?3:2;
-    const int count=std::clamp(static_cast<int>(std::floor((width-.7F)/span)),1,max_bays);
+    const int count=!ground && side.side==1 && storey.balcony==BalconyKind::Continuous && mass.gallery_units ? mass.gallery_units : std::clamp(static_cast<int>(std::floor((width-.7F)/span)),1,max_bays);
     const float step=(width-.7F)/static_cast<float>(count);
     for(int i=0;i<count;++i) {
         const float center=side.lo+.35F+step*(static_cast<float>(i)+.5F);
         const bool tall_side=storey.side_tall_windows && side.side>=2 && !ground;
-        const bool small=!tall_side && (storey.window==WindowKind::Small || (!tall_commercial && side.side==1 && i%2==0));
+        const bool corridor_door=!ground && side.side==1 && storey.balcony==BalconyKind::Continuous && (mass.gallery_units || i%2==0);
+        const bool small=!(corridor_door && mass.gallery_units) && !tall_side && (storey.window==WindowKind::Small || (!tall_commercial && side.side==1 && i%2==0));
         const bool balcony_window=!ground && side.side==0 && storey.balcony!=BalconyKind::None;
-        const float w=std::min({balcony_window?std::max(storey.window_width,1.8F):storey.window_width,step-.2F,small?.72F:side.side>=2 && !tall_commercial?1.25F:std::max(storey.window_width,balcony_window?1.8F:storey.window_width)});
+        const float w=corridor_door && mass.gallery_units ? std::min(.9F,step-.3F) : std::min({balcony_window?std::max(storey.window_width,1.8F):storey.window_width,step-.2F,small?.72F:side.side>=2 && !tall_commercial?1.25F:std::max(storey.window_width,balcony_window?1.8F:storey.window_width)});
         const float h=std::min(tall_side?std::max(storey.window_height,1.8F):balcony_window?std::max(storey.window_height,2.F):storey.window_height,small?.65F:storey.height-.3F);
         const float y=tall_side?.25F:small?std::max(storey.sill,storey.height-h-.35F):balcony_window?.12F:storey.sill;
         if (w<=.15F || y+h>storey.height-.05F) continue;
-        const bool corridor_door=!ground && side.side==1 && storey.balcony==BalconyKind::Continuous && i%2==0;
         Hole hole{center-w*.5F,center+w*.5F,corridor_door?.04F:y,corridor_door?std::min(2.15F,storey.height-.15F):y+h,corridor_door,small?WindowKind::Small:storey.window};
         bool overlap=false;
         for(const auto& existing:holes) if(hole.u0<existing.u1+.2F && hole.u1>existing.u0-.2F) overlap=true;
@@ -103,7 +112,7 @@ void wall_box(DocumentBuilder& b,const Surface& side,std::string name,float u0,f
     repeat(o,count,height);
 }
 void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey,float base,unsigned count,
-    float span,bool ground,GroundFloorKind ground_kind,bool record,BuildingFrame& frame,std::uint64_t salt,bool tall_commercial,unsigned shutters) {
+    float span,bool ground,GroundFloorKind ground_kind,bool record,BuildingFrame& frame,std::uint64_t salt,bool tall_commercial,unsigned shutters,const MassSpec& mass) {
     const auto wall_style=style(storey.finish);
     const auto wall=b.material(wall_style.semantic,wall_style.name,wall_style.texture,color(storey.color,wall_style.color));
     const auto trim=b.material(Semantic::Trim,"sash and trim","",{.35F,.38F,.38F,1});
@@ -113,7 +122,7 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
     const auto boards=b.material(Semantic::Boards,"plywood boards","",{.52F,.41F,.29F,1});
     if(ground && ground_kind==GroundFloorKind::Pilotis) return;
     if(ground && side.side==0 && (ground_kind==GroundFloorKind::Shop || ground_kind==GroundFloorKind::ShopHouse)) return;
-    const auto holes=holes_for(side,storey,span,ground,ground_kind,tall_commercial,shutters);
+    const auto holes=holes_for(side,storey,span,ground,ground_kind,tall_commercial,shutters,mass);
     // Horizontal strips and vertical piers are the wall itself; there is no box behind an opening.
     std::vector<float> cuts{0.F,storey.height};
     for(const auto& hole:holes) { cuts.push_back(hole.y0); cuts.push_back(hole.y1); }
@@ -166,9 +175,13 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
         if(!h.door && h.kind==WindowKind::Louvre) {
             for(float f:{.25F,.5F,.75F}) { auto& slat=b.box("[lod:near] louvre horizontal slat",side.point(u,base+h.y0+hh*f,-.035F),side.size(width-.08F,.035F,.07F),trim); repeat(slat,count,storey.height); }
         }
-        if(ground && h.door && ground_kind==GroundFloorKind::Loading) {
+        if(ground && h.door && (ground_kind==GroundFloorKind::Loading || !mass.loading_entrances.empty())) {
             auto& slats=b.box("[lod:near] loading shutter slats",side.point(u,base+h.y0+.18F,-.035F),side.size(width-.08F,.025F,.04F),trim);
             slats.array_count[1]=static_cast<unsigned>(std::clamp(static_cast<int>(hh/.22F),2,32)); slats.array_spacing[1]=(hh-.3F)/static_cast<float>(slats.array_count[1]-1U);
+        }
+        if(!ground && h.door && side.side==1 && mass.gallery_units) {
+            auto& plate=b.box("[lod:near] gallery dwelling nameplate",side.point(h.u1+.08F,base+1.6F,.035F),side.size(.12F,.08F,.04F),trim); repeat(plate,count,storey.height);
+            auto& meter=b.box("[lod:near] gallery dwelling meter box",side.point(h.u1+.11F,base+1.05F,.06F),side.size(.18F,.30F,.10F),trim); repeat(meter,count,storey.height);
         }
         if(!h.door && h.kind==WindowKind::SlidingGrille) {
             auto& o=b.box("[lod:near] window grille bars",side.point(h.u0+.1F,y,-.02F),side.size(.025F,hh-.1F,.035F),trim);
@@ -312,8 +325,11 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
     const bool truck_yard=spec.attachments.truck_yard || (spec.site==SiteKind::Landscaped && spec.use==Use::Industrial);
     // asphalt001 is already a dark photograph. Multiplying it by a dark
     // tint a second time makes truck yards almost black in linear light.
-    const auto asphalt=b.material(Semantic::Ground,"parking asphalt",truck_yard?"asphalt001":"",
-        truck_yard?std::array<float,4>{.95F,.95F,.95F,1}:std::array<float,4>{.31F,.32F,.31F,1});
+    // asphalt001 is a dark, magenta-cast photograph that reads as maroon on
+    // wide yards. Truck yards use the same neutral untextured asphalt as car
+    // parks, only a little lighter and dustier.
+    const auto asphalt=b.material(Semantic::Ground,"parking asphalt","",
+        truck_yard?std::array<float,4>{.36F,.36F,.35F,1}:std::array<float,4>{.31F,.32F,.31F,1});
     const auto leaf=b.material(Semantic::Vegetation,"garden shrubs","",{.27F,.38F,.21F,1});
     b.box("[lod:body] lot gravel",{0,.025F,0},{spec.lot_width-.04F,.05F,spec.lot_depth-.04F},soil);
     for (const auto& mass:spec.masses) if (mass.base==0.F) {
@@ -380,7 +396,7 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
                 if(podium) { if(m.podium_finish) effective.finish=*m.podium_finish; if(!m.podium_color.empty()) effective.color=m.podium_color; }
                 const bool tall_commercial=spec.density==Density::High && (spec.use==Use::Commercial || spec.use==Use::Office);
                 for(const auto& side:sides) facade_side(b,side,effective,y,count,m.span>0?m.span:3.F,ground,spec.ground,record,frame,
-                    static_cast<std::uint64_t>(mi*10000U+gi*1000U+static_cast<unsigned>(side.side)*100U+(ground?1U:0U)),tall_commercial,spec.attachments.loading_shutters);
+                    static_cast<std::uint64_t>(mi*10000U+gi*1000U+static_cast<unsigned>(side.side)*100U+(ground?1U:0U)),tall_commercial,spec.attachments.loading_shutters,m);
                 corner_facades(b,m,effective,y,count);
                 if(!ground) balcony(b,m,storey,y,count,record,frame);
                 if(storey.cornice || !ground) {

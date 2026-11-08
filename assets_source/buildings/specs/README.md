@@ -45,6 +45,8 @@
 | `corner_cut` | 0 | 四隅の切り欠き幅。0 または 0.2m 以上、短辺の24%以下 |
 | `corner_windows` | false | 切り欠き面を腰壁付き窓にする。`corner_cut` は 0.4m 以上 |
 | `terrace_rail` | false | 同じ高さに載る、平面内に収まった上部 mass がある陸屋根の露出端に手すりを付ける |
+| `loading_entrances` | 空配列 | 搬入口の列。各要素は `side`（`front`, `back`, `left`, `right`）、面の中心からの `position`（m）、`count`（1〜8）、1口の `width`（m）。間隔は0.25m。`ground: "loading"` の地上 mass のみに指定する |
+| `gallery_units` | 0 | `continuous` 片廊下の各階の住戸数。0 は従来の自動配置。1〜16 を指定すると各住戸に扉・表札・メーターボックスを設ける |
 
 ## storey
 
@@ -67,6 +69,30 @@
 | `gallery_solid` | false | `continuous` の片廊下を手すり壁にする |
 | `highside_ribbon` | false | 側面・背面の高所に連窓を設ける |
 | `guard_material` | `default` | `default`, `glass`, `perforated`, `lattice`, `solid`。バルコニーまたは片廊下の手すり材を指定 |
+| `tenant_window_text`, `tenant_projecting_text`, `tenant_style` | 空文字 | 各階の窓文字看板と袖看板の文字・スタイル。看板は既存 sign catalog から選び、同一グループの `count` 階に繰り返す |
+
+### 追加指定の最小例
+
+以下はそれぞれ既存 JSON の該当オブジェクトに追加する断片です。看板の文字は架空の名称を使います。
+
+```json
+"loading_entrances": [{"side":"right", "position":0, "count":2, "width":2.5}]
+```
+
+```json
+"gallery_units": 3,
+"storeys": [{"count":2, "balcony":"continuous"}]
+```
+
+```json
+"storeys": [{"count":1, "tenant_window_text":"喫茶", "tenant_projecting_text":"喫茶", "tenant_style":"navy-white"}]
+```
+
+```json
+"storefront": {"signs":[{"kind":"rooftop", "text":"喫茶", "roof_mass":1}]}
+```
+
+`roof_mass` は `masses` 配列の0始まりのインデックスです。省略した場合は従来どおり道路側 mass に取り付けます。
 
 `ribbon` は上階の各面に連続した開口と縦枠を生成します。バルコニー付き上階の道路側は、寸法を省略した場合も掃き出し窓に近い寸法にします。`continuous` は背面の片廊下で、道路側に掃き出し窓、背面に住戸扉と小窓を配置します。敷地には砂利、壁際の犬走りと入口アプローチを生成し、道路側に十分な余地のある住宅以外では駐車面を設けます。
 

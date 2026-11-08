@@ -1,4 +1,5 @@
 #include "engine/assets/procgen/procgen_contract.h"
+#include "engine/assets/procgen/signs_kit.h"
 #include "engine/assets/growable_buildings.h"
 #include "engine/assets/material_runtime.h"
 #include <algorithm>
@@ -170,6 +171,36 @@ void vocabulary_checks() {
     require(std::any_of(frame.openings.begin(),frame.openings.end(),[](const auto& o){return o.side>=2 && o.y0>2.F;}),"factory highside opening is missing");
     issues.clear(); require(!parse_building_spec(R"({"id":"bad","name":"Bad","attachments":{"garden_trees":3},"masses":[{"storeys":[{}]}]})",spec,issues) && has_issue(issues,"$.attachments.garden_trees"),"tree limit must be validated");
 }
+void extended_spec_checks() {
+    constexpr auto json=R"({"id":"extended","name":"Extended","use":"industrial","density":"medium","lot_width":30,"lot_depth":30,"frontage":30,"ground":"loading","storefront":{"signs":[{"kind":"rooftop","text":"喫茶","roof_mass":0}]},"masses":[{"width":12,"depth":10,"eave":0,"roof":"flat","gallery_units":3,"loading_entrances":[{"side":"right","position":0,"count":2,"width":2.5}],"storeys":[{"height":3.4},{"count":2,"balcony":"continuous","tenant_window_text":"喫茶","tenant_projecting_text":"喫茶","tenant_style":"navy-white"}]}]})";
+    BuildingSpec spec; std::vector<ValidationIssue> issues;
+    if(!parse_building_spec(json,spec,issues)) {
+        for(const auto& issue:issues) std::cerr<<issue.path<<": "<<issue.message<<'\n';
+        throw std::runtime_error("extended specification rejected");
+    }
+    AssetDocument facade; DocumentBuilder builder(facade,spec.seed); BuildingFrame frame;
+    append_massing_and_facade(builder,spec,frame);
+    require(std::count_if(frame.openings.begin(),frame.openings.end(),[](const auto& o){return o.side==3 && o.ground && o.y0<.3F;})==2,"explicit loading count or side ignored");
+    require(std::count_if(frame.openings.begin(),frame.openings.end(),[](const auto& o){return o.side==1 && !o.ground && o.y0<5.F;})>=3,"gallery entrances missing");
+    auto doc=generate_building(spec); check_bounds(doc);
+    const auto count=[&](std::string_view name){return std::count_if(doc.objects.begin(),doc.objects.end(),[&](const auto& o){return o.name.find(name)!=std::string::npos;});};
+    require(count("gallery dwelling nameplate")==3 && count("gallery dwelling meter box")==3,"gallery equipment missing");
+    require(count("Rooftop sign steel upright")>=2 && count("Sign printed front")>=4,"tenant or rooftop signs missing");
+    for(const auto kind:{SignKind::WallLettering,SignKind::Projecting}) {
+        const SignSpec sign{kind,"喫茶","navy-white"};
+        const auto& entry=signs::lookup(sign,spec.storefront.type);
+        require(std::any_of(doc.materials.begin(),doc.materials.end(),[&](const auto& material){return material.texture==entry.clean;}),"tenant catalog texture missing");
+    }
+    auto second=spec.masses.front(); second.width=4.F; second.depth=4.F; second.x=8.F; second.z=-5.F;
+    second.gallery_units=0; second.loading_entrances.clear(); second.storeys.resize(1);
+    spec.masses.push_back(second); spec.storefront.signs[0].roof_mass=std::uint8_t{1};
+    auto second_roof=generate_building(spec); check_bounds(second_roof);
+    require(std::any_of(second_roof.objects.begin(),second_roof.objects.end(),[](const auto& o){return o.name.find("Rooftop sign steel upright")!=std::string::npos && o.position[0]>6.F;}),"roof mass selection ignored");
+    spec.masses[0].loading_entrances[0].position=9.F; issues.clear();
+    require(!validate_building_spec(spec,issues),"out-of-face loading entrance accepted");
+    spec.masses[0].loading_entrances[0].position=0.F; spec.storefront.signs[0].roof_mass=std::uint8_t{7}; issues.clear();
+    require(!validate_building_spec(spec,issues),"invalid roof mass accepted");
+}
 void generated_checks() {
     EnvironmentGuard guard; set_environment("METROPLEX_BUILDING_SPECS_DIR","");
     std::vector<ValidationIssue> issues; const auto specs=load_builtin_specs(&issues);
@@ -246,7 +277,7 @@ void generated_checks() {
 }
 }
 int main() {
-    try { parser_checks(); builder_checks(); facade_checks(); vocabulary_checks(); generated_checks(); }
+    try { parser_checks(); builder_checks(); facade_checks(); vocabulary_checks(); extended_spec_checks(); generated_checks(); }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
     return 0;
 }
