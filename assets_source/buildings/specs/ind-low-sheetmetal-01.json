@@ -1,0 +1,53 @@
+{
+  "id": "ind-low-sheetmetal-01",
+  "revision": 1,
+  "name": "紺鼠の片流れ板金工場",
+  "use": "industrial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 12,
+  "lot_depth": 16,
+  "frontage": 12,
+  "seed": 4101001,
+  "masses": [
+    {
+      "width": 9,
+      "depth": 10.2,
+      "x": 0,
+      "z": -1.1,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 4.2,
+          "finish": "metal-siding",
+          "color": "#747e82",
+          "window": "louvre",
+          "window_width": 1.4,
+          "window_height": 0.8,
+          "sill": 2.6,
+          "balcony": "none",
+          "cornice": false
+        }
+      ],
+      "roof": "shed",
+      "roof_material": "corrugated",
+      "roof_pitch_deg": 9,
+      "eave": 0.3,
+      "span": 4.5
+    }
+  ],
+  "ground": "loading",
+  "storefront": {
+    "type": "shutter",
+    "bays": 1,
+    "signs": []
+  },
+  "attachments": {
+    "ac_units": 1,
+    "meters": 1,
+    "downpipes": 2,
+    "ducts": true
+  },
+  "variants": 4
+}

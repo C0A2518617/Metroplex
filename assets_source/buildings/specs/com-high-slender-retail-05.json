@@ -1,0 +1,88 @@
+{
+  "id": "com-high-slender-retail-05",
+  "revision": 1,
+  "name": "狭小敷地の九階飲食テナントビル",
+  "use": "commercial",
+  "density": "high",
+  "level": 3,
+  "lot_width": 14,
+  "lot_depth": 20,
+  "frontage": 14,
+  "seed": 730305,
+  "masses": [
+    {
+      "width": 10.4,
+      "depth": 14.5,
+      "x": 0,
+      "z": -0.5,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 4,
+          "finish": "precast",
+          "color": "#c9c5b9",
+          "window": "fixed",
+          "window_width": 2,
+          "window_height": 1.8,
+          "sill": 1,
+          "balcony": "none",
+          "balcony_depth": 0.55,
+          "cornice": false
+        },
+        {
+          "count": 8,
+          "height": 3.2,
+          "finish": "ceramic-tile",
+          "color": "#989d99",
+          "window": "fixed",
+          "window_width": 2,
+          "window_height": 1.65,
+          "sill": 0.95,
+          "balcony": "none",
+          "balcony_depth": 0.55,
+          "cornice": false
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 5
+    }
+  ],
+  "ground": "shop",
+  "storefront": {
+    "type": "izakaya",
+    "bays": 1,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "居酒屋 つき穂",
+        "style": "navy-white"
+      },
+      {
+        "kind": "rooftop",
+        "text": "居酒屋 つき穂",
+        "style": "navy-white"
+      },
+      {
+        "kind": "projecting",
+        "text": "居酒屋 つき穂",
+        "style": "navy-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 3,
+    "meters": 4,
+    "downpipes": 2,
+    "rooftop_tank": true,
+    "rooftop_cooling": true,
+    "ducts": true,
+    "ladder": false,
+    "planters": false,
+    "vending_machine": true
+  },
+  "variants": 6
+}

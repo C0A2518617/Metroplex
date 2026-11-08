@@ -1,0 +1,73 @@
+{
+  "id": "com-low-bakery-05",
+  "revision": 1,
+  "name": "横長の煉瓦壁パン店住宅",
+  "use": "commercial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 16,
+  "lot_depth": 10,
+  "frontage": 16,
+  "seed": 730105,
+  "masses": [
+    {
+      "width": 12,
+      "depth": 6.4,
+      "x": 0,
+      "z": -0.3,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.1,
+          "finish": "mortar",
+          "color": "#c5c0b1",
+          "window": "small",
+          "window_width": 0.7,
+          "window_height": 0.65,
+          "sill": 1.5,
+          "balcony": "none",
+          "balcony_depth": 0.55,
+          "cornice": false
+        },
+        {
+          "count": 1,
+          "height": 2.9,
+          "finish": "brick",
+          "color": "#9c8070",
+          "window": "fixed",
+          "window_width": 1.6,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "none",
+          "balcony_depth": 0.55,
+          "cornice": false
+        }
+      ],
+      "roof": "mansard",
+      "roof_material": "slate",
+      "roof_pitch_deg": 22,
+      "eave": 0.22,
+      "span": 3.8
+    }
+  ],
+  "ground": "shop-house",
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 2,
+    "signs": [
+      {
+        "kind": "awning",
+        "text": "パン工房 ほの枝",
+        "style": "tent"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 1,
+    "water_heaters": 1,
+    "meters": 2,
+    "downpipes": 2
+  },
+  "variants": 5
+}

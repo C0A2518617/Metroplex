@@ -1,0 +1,84 @@
+{
+  "id": "com-low-tobacco-06",
+  "revision": 1,
+  "name": "極小敷地のたばこ店住宅",
+  "use": "commercial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 4.5,
+  "lot_depth": 6,
+  "frontage": 4.5,
+  "seed": 730106,
+  "masses": [
+    {
+      "width": 3.3,
+      "depth": 3.6,
+      "x": 0,
+      "z": -0.3,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.1,
+          "finish": "mortar",
+          "color": "#c5c0b1",
+          "window": "small",
+          "window_width": 0.7,
+          "window_height": 0.65,
+          "sill": 1.5,
+          "balcony": "none",
+          "balcony_depth": 0.55,
+          "cornice": false
+        },
+        {
+          "count": 1,
+          "height": 2.9,
+          "finish": "mortar",
+          "color": "#c7c4b8",
+          "window": "small",
+          "window_width": 1.6,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "none",
+          "balcony_depth": 0.55,
+          "cornice": false
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.22,
+      "span": 3.8
+    }
+  ],
+  "ground": "shop-house",
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 1,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "汐庭たばこ店",
+        "style": "enamel"
+      },
+      {
+        "kind": "enamel",
+        "text": "汐庭たばこ店",
+        "style": "enamel"
+      },
+      {
+        "kind": "standing",
+        "text": "汐庭たばこ店",
+        "style": "enamel"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 1,
+    "water_heaters": 1,
+    "meters": 2,
+    "downpipes": 2,
+    "antenna": true
+  },
+  "variants": 3
+}

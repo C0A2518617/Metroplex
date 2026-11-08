@@ -1,0 +1,71 @@
+{
+  "id": "off-medium-brown-tile-02",
+  "revision": 1,
+  "name": "茶タイルとガラス玄関の七階ビル",
+  "use": "office",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 18,
+  "lot_depth": 20,
+  "frontage": 18,
+  "seed": 83041006,
+  "ground": "lobby",
+  "variants": 5,
+  "masses": [
+    {
+      "width": 14.2,
+      "depth": 15.2,
+      "x": -0.4,
+      "z": 0.9,
+      "base": 0,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 4.8,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.7,
+          "finish": "exposed-concrete",
+          "color": "#c3beb1",
+          "window": "fixed",
+          "window_width": 2.4,
+          "window_height": 2.15,
+          "sill": 0.55,
+          "balcony": "none",
+          "cornice": true
+        },
+        {
+          "count": 6,
+          "height": 3.05,
+          "finish": "ceramic-tile",
+          "color": "#a18d7b",
+          "window": "fixed",
+          "window_width": 2.3,
+          "window_height": 1.65,
+          "sill": 0.85,
+          "balcony": "none",
+          "cornice": true
+        }
+      ]
+    }
+  ],
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 2,
+    "signs": [
+      {
+        "kind": "wall-lettering",
+        "text": "ご案内",
+        "style": "backlit"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 3,
+    "meters": 4,
+    "downpipes": 2,
+    "rooftop_tank": true
+  }
+}

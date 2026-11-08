@@ -1,0 +1,64 @@
+{
+  "id": "res-low-two-tone-05",
+  "revision": 1,
+  "name": "茶色の一階と白い二階の家",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 12,
+  "lot_depth": 12.8,
+  "frontage": 12,
+  "seed": 8011405,
+  "masses": [
+    {
+      "width": 9,
+      "depth": 8.6,
+      "x": 0,
+      "z": -0.8,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.9,
+          "finish": "fibre-siding",
+          "color": "#938474",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "none",
+          "balcony_depth": 0.9,
+          "cornice": false
+        },
+        {
+          "count": 1,
+          "height": 2.9,
+          "finish": "fibre-siding",
+          "color": "#e5e0d4",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "perforated-panel",
+          "balcony_depth": 0.85,
+          "cornice": false
+        }
+      ],
+      "roof": "hip",
+      "roof_material": "slate",
+      "roof_pitch_deg": 21,
+      "eave": 0.4,
+      "span": 3
+    }
+  ],
+  "ground": "residential",
+  "variants": 4,
+  "attachments": {
+    "ac_units": 1,
+    "water_heaters": 1,
+    "meters": 1,
+    "downpipes": 2,
+    "laundry_poles": true,
+    "bicycle": true
+  }
+}

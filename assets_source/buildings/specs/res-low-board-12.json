@@ -1,0 +1,51 @@
+{
+  "id": "res-low-board-12",
+  "revision": 1,
+  "name": "横長敷地のこげ茶板張り二階家",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 10.4,
+  "lot_depth": 8.6,
+  "frontage": 10.4,
+  "seed": 8012112,
+  "masses": [
+    {
+      "width": 8,
+      "depth": 5.8,
+      "x": 0,
+      "z": -0.35,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 2.9,
+          "finish": "board",
+          "color": "#756052",
+          "window": "sliding",
+          "window_width": 1.5,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "railing",
+          "balcony_depth": 0.6,
+          "cornice": false
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "slate",
+      "roof_pitch_deg": 24,
+      "eave": 0.35,
+      "span": 3.2
+    }
+  ],
+  "ground": "residential",
+  "variants": 4,
+  "attachments": {
+    "ac_units": 1,
+    "water_heaters": 1,
+    "meters": 1,
+    "downpipes": 2,
+    "laundry_poles": true,
+    "planters": true
+  }
+}

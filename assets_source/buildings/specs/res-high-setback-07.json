@@ -1,0 +1,79 @@
+{
+  "id": "res-high-setback-07",
+  "revision": 1,
+  "name": "上三階を後退させた薄灰の十一階住宅",
+  "use": "residential",
+  "density": "high",
+  "level": 3,
+  "lot_width": 24,
+  "lot_depth": 22,
+  "frontage": 24,
+  "seed": 8013425,
+  "masses": [
+    {
+      "width": 19.8,
+      "depth": 12.8,
+      "x": 0,
+      "z": -0.8,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 8,
+          "height": 3,
+          "finish": "precast",
+          "color": "#c7cac4",
+          "window": "tall",
+          "window_width": 1.6,
+          "window_height": 2,
+          "sill": 0.2,
+          "balcony": "solid-parapet",
+          "balcony_depth": 1.3,
+          "cornice": false
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 5.5
+    },
+    {
+      "width": 14,
+      "depth": 9,
+      "x": 0,
+      "z": -1.4,
+      "base": 24.15,
+      "storeys": [
+        {
+          "count": 3,
+          "height": 3,
+          "finish": "ceramic-tile",
+          "color": "#a9aaa1",
+          "window": "fixed",
+          "window_width": 1.8,
+          "window_height": 1.9,
+          "sill": 0.2,
+          "balcony": "railing",
+          "balcony_depth": 1.1,
+          "cornice": false
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": 5.5
+    }
+  ],
+  "ground": "lobby",
+  "variants": 5,
+  "attachments": {
+    "ac_units": 5,
+    "water_heaters": 1,
+    "meters": 5,
+    "downpipes": 2,
+    "laundry_poles": true,
+    "rooftop_tank": true,
+    "planters": true
+  }
+}

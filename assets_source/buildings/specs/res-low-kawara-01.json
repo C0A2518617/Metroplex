@@ -1,0 +1,51 @@
+{
+  "id": "res-low-kawara-01",
+  "revision": 1,
+  "name": "瓦切妻と砂色モルタルの二階家",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 12.6,
+  "lot_depth": 13.8,
+  "frontage": 12.6,
+  "seed": 8011001,
+  "masses": [
+    {
+      "width": 9.2,
+      "depth": 8.6,
+      "x": 0,
+      "z": -1.1,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 2.9,
+          "finish": "mortar",
+          "color": "#d8cfbb",
+          "window": "sliding-grille",
+          "window_width": 1.6,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "none",
+          "balcony_depth": 0.9,
+          "cornice": false
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "kawara",
+      "roof_pitch_deg": 25,
+      "eave": 0.4,
+      "span": 3
+    }
+  ],
+  "ground": "residential",
+  "variants": 4,
+  "attachments": {
+    "ac_units": 1,
+    "water_heaters": 1,
+    "meters": 1,
+    "downpipes": 2,
+    "antenna": true,
+    "planters": true
+  }
+}

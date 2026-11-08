@@ -1,0 +1,71 @@
+{
+  "id": "off-medium-narrow-blue-05",
+  "revision": 1,
+  "name": "淡い水色タイルの細身六階ビル",
+  "use": "office",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 11,
+  "lot_depth": 15,
+  "frontage": 11,
+  "seed": 83041009,
+  "ground": "lobby",
+  "variants": 4,
+  "masses": [
+    {
+      "width": 8,
+      "depth": 11.2,
+      "x": -0.2,
+      "z": 0.9,
+      "base": 0,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 4.2,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.5,
+          "finish": "ceramic-tile",
+          "color": "#c9d2cd",
+          "window": "fixed",
+          "window_width": 1.8,
+          "window_height": 2,
+          "sill": 0.5,
+          "balcony": "none",
+          "cornice": true
+        },
+        {
+          "count": 5,
+          "height": 3,
+          "finish": "ceramic-tile",
+          "color": "#aebfc0",
+          "window": "ribbon",
+          "window_width": 2,
+          "window_height": 1.6,
+          "sill": 0.8,
+          "balcony": "none",
+          "cornice": true
+        }
+      ]
+    }
+  ],
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 1,
+    "signs": [
+      {
+        "kind": "projecting",
+        "text": "テナント募集",
+        "style": "red-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 2,
+    "meters": 3,
+    "downpipes": 1,
+    "rooftop_cooling": true
+  }
+}

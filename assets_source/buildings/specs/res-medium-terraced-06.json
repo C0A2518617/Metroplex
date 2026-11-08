@@ -1,0 +1,78 @@
+{
+  "id": "res-medium-terraced-06",
+  "revision": 1,
+  "name": "上二階を後退させた灰色の五階集合住宅",
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 24,
+  "lot_depth": 22,
+  "frontage": 24,
+  "seed": 8012718,
+  "masses": [
+    {
+      "width": 19,
+      "depth": 15,
+      "x": 0,
+      "z": -0.8,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 3,
+          "height": 2.95,
+          "finish": "precast",
+          "color": "#bfc1b9",
+          "window": "tall",
+          "window_width": 1.6,
+          "window_height": 2,
+          "sill": 0.2,
+          "balcony": "solid-parapet",
+          "balcony_depth": 1.25,
+          "cornice": false
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 5
+    },
+    {
+      "width": 15,
+      "depth": 11,
+      "x": 0,
+      "z": -1.2,
+      "base": 9,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 3,
+          "finish": "ceramic-tile",
+          "color": "#d2c7b5",
+          "window": "fixed",
+          "window_width": 1.8,
+          "window_height": 1.9,
+          "sill": 0.2,
+          "balcony": "railing",
+          "balcony_depth": 1.1,
+          "cornice": false
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": 5
+    }
+  ],
+  "ground": "lobby",
+  "variants": 4,
+  "attachments": {
+    "ac_units": 4,
+    "water_heaters": 2,
+    "meters": 4,
+    "downpipes": 2,
+    "laundry_poles": true,
+    "rooftop_tank": true
+  }
+}

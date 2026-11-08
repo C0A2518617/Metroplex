@@ -1,0 +1,82 @@
+{
+  "id": "ind-high-lplan-03",
+  "revision": 1,
+  "name": "低い前棟を持つＬ字型工場",
+  "use": "industrial",
+  "density": "high",
+  "level": 3,
+  "lot_width": 30,
+  "lot_depth": 28,
+  "frontage": 30,
+  "seed": 4103003,
+  "masses": [
+    {
+      "width": 22.8,
+      "depth": 13,
+      "x": 0,
+      "z": -6.5,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 5.2,
+          "finish": "exposed-concrete",
+          "color": "#a9aaa2",
+          "window": "louvre",
+          "window_width": 2,
+          "window_height": 1,
+          "sill": 3.5,
+          "balcony": "none",
+          "cornice": false
+        }
+      ],
+      "roof": "sawtooth",
+      "roof_material": "corrugated",
+      "roof_pitch_deg": 16,
+      "eave": 0.25,
+      "span": 8
+    },
+    {
+      "width": 9,
+      "depth": 8,
+      "x": -6,
+      "z": 5,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 4,
+          "finish": "metal-siding",
+          "color": "#c1b9a9",
+          "window": "fixed",
+          "window_width": 1.8,
+          "window_height": 1,
+          "sill": 2.3,
+          "balcony": "none",
+          "cornice": false
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 6
+    }
+  ],
+  "ground": "loading",
+  "storefront": {
+    "type": "shutter",
+    "bays": 2,
+    "signs": []
+  },
+  "attachments": {
+    "ac_units": 2,
+    "meters": 4,
+    "downpipes": 4,
+    "rooftop_cooling": true,
+    "rooftop_tank": true,
+    "ducts": true,
+    "ladder": true
+  },
+  "variants": 5
+}

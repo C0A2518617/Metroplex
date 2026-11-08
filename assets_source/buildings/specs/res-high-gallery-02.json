@@ -1,0 +1,66 @@
+{
+  "id": "res-high-gallery-02",
+  "revision": 1,
+  "name": "ピロティと背面片廊下の十階共同住宅",
+  "use": "residential",
+  "density": "high",
+  "level": 3,
+  "lot_width": 24,
+  "lot_depth": 18,
+  "frontage": 24,
+  "seed": 8012920,
+  "masses": [
+    {
+      "width": 20,
+      "depth": 11.4,
+      "x": 0,
+      "z": -0.8,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.3,
+          "finish": "exposed-concrete",
+          "color": "#acaea5",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "none",
+          "balcony_depth": 0.9,
+          "cornice": false
+        },
+        {
+          "count": 9,
+          "height": 2.95,
+          "finish": "precast",
+          "color": "#d4d6ce",
+          "window": "tall",
+          "window_width": 1.6,
+          "window_height": 2,
+          "sill": 0.2,
+          "balcony": "continuous",
+          "balcony_depth": 1.1,
+          "cornice": false
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": 4.4
+    }
+  ],
+  "ground": "pilotis",
+  "variants": 5,
+  "attachments": {
+    "ac_units": 6,
+    "water_heaters": 1,
+    "meters": 6,
+    "downpipes": 2,
+    "laundry_poles": true,
+    "rooftop_tank": true,
+    "satellite_dish": true,
+    "bicycle": true
+  }
+}

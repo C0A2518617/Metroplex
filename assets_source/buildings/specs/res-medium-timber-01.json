@@ -1,0 +1,52 @@
+{
+  "id": "res-medium-timber-01",
+  "revision": 1,
+  "name": "白いサイディングと背面廊下の二階アパート",
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 9,
+  "lot_depth": 14,
+  "frontage": 9,
+  "seed": 8012213,
+  "masses": [
+    {
+      "width": 6.4,
+      "depth": 8.5,
+      "x": 0,
+      "z": 1,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 2.8,
+          "finish": "fibre-siding",
+          "color": "#dedbcf",
+          "window": "tall",
+          "window_width": 1.6,
+          "window_height": 1.95,
+          "sill": 0.2,
+          "balcony": "continuous",
+          "balcony_depth": 0.95,
+          "cornice": false
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "slate",
+      "roof_pitch_deg": 20,
+      "eave": 0.3,
+      "span": 2.7
+    }
+  ],
+  "ground": "residential",
+  "variants": 4,
+  "attachments": {
+    "ac_units": 3,
+    "water_heaters": 3,
+    "meters": 3,
+    "downpipes": 2,
+    "laundry_poles": true,
+    "ladder": true,
+    "bicycle": true
+  }
+}

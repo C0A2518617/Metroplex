@@ -1,0 +1,115 @@
+{
+  "id": "com-high-dining-tower-07",
+  "revision": 1,
+  "name": "暖色タイルの八階飲食商業ビル",
+  "use": "commercial",
+  "density": "high",
+  "level": 3,
+  "lot_width": 32,
+  "lot_depth": 30,
+  "frontage": 32,
+  "seed": 730307,
+  "masses": [
+    {
+      "width": 25,
+      "depth": 21,
+      "x": 0,
+      "z": -1,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 4,
+          "finish": "precast",
+          "color": "#c9c5b9",
+          "window": "fixed",
+          "window_width": 2,
+          "window_height": 1.8,
+          "sill": 1,
+          "balcony": "none",
+          "balcony_depth": 0.55,
+          "cornice": false
+        },
+        {
+          "count": 1,
+          "height": 3.5,
+          "finish": "ceramic-tile",
+          "color": "#b2a08e",
+          "window": "fixed",
+          "window_width": 2.4,
+          "window_height": 1.75,
+          "sill": 1,
+          "balcony": "none",
+          "balcony_depth": 0.55,
+          "cornice": false
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 20
+    },
+    {
+      "width": 18,
+      "depth": 15,
+      "x": -1.5,
+      "z": -2,
+      "base": 7.5,
+      "storeys": [
+        {
+          "count": 6,
+          "height": 3.3,
+          "finish": "ceramic-tile",
+          "color": "#b2a08e",
+          "window": "fixed",
+          "window_width": 2.6,
+          "window_height": 1.8,
+          "sill": 0.9,
+          "balcony": "none",
+          "balcony_depth": 0.55,
+          "cornice": false
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 9
+    }
+  ],
+  "ground": "shop",
+  "storefront": {
+    "type": "izakaya",
+    "bays": 2,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "居酒屋 つき穂",
+        "style": "navy-white"
+      },
+      {
+        "kind": "rooftop",
+        "text": "居酒屋 つき穂",
+        "style": "navy-white"
+      },
+      {
+        "kind": "projecting",
+        "text": "居酒屋 つき穂",
+        "style": "navy-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 3,
+    "meters": 4,
+    "downpipes": 2,
+    "rooftop_tank": true,
+    "rooftop_cooling": true,
+    "ducts": true,
+    "ladder": false,
+    "planters": false,
+    "vending_machine": true
+  },
+  "variants": 5
+}

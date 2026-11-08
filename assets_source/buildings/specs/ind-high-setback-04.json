@@ -1,0 +1,81 @@
+{
+  "id": "ind-high-setback-04",
+  "revision": 1,
+  "name": "上部管理棟を載せた大型倉庫",
+  "use": "industrial",
+  "density": "high",
+  "level": 3,
+  "lot_width": 28,
+  "lot_depth": 28,
+  "frontage": 28,
+  "seed": 4103004,
+  "masses": [
+    {
+      "width": 23,
+      "depth": 19,
+      "x": 0,
+      "z": -1,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 3,
+          "height": 4.2,
+          "finish": "precast",
+          "color": "#b8bdb9",
+          "window": "small",
+          "window_width": 0.85,
+          "window_height": 0.7,
+          "sill": 2.9,
+          "balcony": "none",
+          "cornice": false
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 8
+    },
+    {
+      "width": 10,
+      "depth": 8,
+      "x": -2,
+      "z": -3,
+      "base": 12.75,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.4,
+          "finish": "metal-siding",
+          "color": "#7c898c",
+          "window": "ribbon",
+          "window_width": 2,
+          "window_height": 1,
+          "sill": 1.6,
+          "balcony": "none",
+          "cornice": false
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 6
+    }
+  ],
+  "ground": "loading",
+  "storefront": {
+    "type": "shutter",
+    "bays": 4,
+    "signs": []
+  },
+  "attachments": {
+    "ac_units": 2,
+    "meters": 4,
+    "downpipes": 4,
+    "rooftop_cooling": true,
+    "ducts": true,
+    "ladder": true
+  },
+  "variants": 4
+}

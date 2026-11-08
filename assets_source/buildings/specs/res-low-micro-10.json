@@ -1,0 +1,49 @@
+{
+  "id": "res-low-micro-10",
+  "revision": 1,
+  "name": "最小敷地の白い陸屋根三階家",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 4.6,
+  "lot_depth": 7.4,
+  "frontage": 4.6,
+  "seed": 8011910,
+  "masses": [
+    {
+      "width": 3.1,
+      "depth": 5.4,
+      "x": 0,
+      "z": -0.2,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 3,
+          "height": 2.8,
+          "finish": "fibre-siding",
+          "color": "#dcdcd5",
+          "window": "sliding",
+          "window_width": 1.2,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "solid-parapet",
+          "balcony_depth": 0.45,
+          "cornice": false
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.12,
+      "span": 2.7
+    }
+  ],
+  "ground": "residential",
+  "variants": 3,
+  "attachments": {
+    "ac_units": 1,
+    "water_heaters": 1,
+    "meters": 1,
+    "downpipes": 1
+  }
+}

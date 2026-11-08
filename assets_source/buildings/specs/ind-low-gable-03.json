@@ -1,0 +1,51 @@
+{
+  "id": "ind-low-gable-03",
+  "revision": 1,
+  "name": "砂色の切妻資材倉庫",
+  "use": "industrial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 20,
+  "lot_depth": 24,
+  "frontage": 20,
+  "seed": 4101003,
+  "masses": [
+    {
+      "width": 15.8,
+      "depth": 16.5,
+      "x": 0,
+      "z": -1.5,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 4.8,
+          "finish": "metal-siding",
+          "color": "#b8ad96",
+          "window": "small",
+          "window_width": 0.8,
+          "window_height": 0.65,
+          "sill": 3.3,
+          "balcony": "none",
+          "cornice": false
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 14,
+      "eave": 0.45,
+      "span": 6.5
+    }
+  ],
+  "ground": "loading",
+  "storefront": {
+    "type": "shutter",
+    "bays": 2,
+    "signs": []
+  },
+  "attachments": {
+    "meters": 1,
+    "downpipes": 2
+  },
+  "variants": 4
+}

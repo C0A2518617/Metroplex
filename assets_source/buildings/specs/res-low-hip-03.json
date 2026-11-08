@@ -1,0 +1,51 @@
+{
+  "id": "res-low-hip-03",
+  "revision": 1,
+  "name": "寄棟と腰壁バルコニーの二階家",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 13.8,
+  "lot_depth": 12.6,
+  "frontage": 13.8,
+  "seed": 8011203,
+  "masses": [
+    {
+      "width": 10.8,
+      "depth": 8.8,
+      "x": 0,
+      "z": -0.5,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 2.9,
+          "finish": "sprayed-plaster",
+          "color": "#d4c7b4",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "solid-parapet",
+          "balcony_depth": 0.8,
+          "cornice": false
+        }
+      ],
+      "roof": "hip",
+      "roof_material": "kawara",
+      "roof_pitch_deg": 23,
+      "eave": 0.5,
+      "span": 3.4
+    }
+  ],
+  "ground": "residential",
+  "variants": 4,
+  "attachments": {
+    "ac_units": 1,
+    "water_heaters": 1,
+    "meters": 1,
+    "downpipes": 2,
+    "satellite_dish": true,
+    "planters": true
+  }
+}

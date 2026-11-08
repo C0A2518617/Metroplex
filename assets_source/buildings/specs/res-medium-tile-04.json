@@ -1,0 +1,64 @@
+{
+  "id": "res-medium-tile-04",
+  "revision": 1,
+  "name": "ベージュタイルと腰壁の四階マンション",
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 20,
+  "lot_depth": 15,
+  "frontage": 20,
+  "seed": 8012516,
+  "masses": [
+    {
+      "width": 16,
+      "depth": 10,
+      "x": 0,
+      "z": -0.7,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.1,
+          "finish": "exposed-concrete",
+          "color": "#b8b7ae",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "none",
+          "balcony_depth": 0.9,
+          "cornice": false
+        },
+        {
+          "count": 3,
+          "height": 2.9,
+          "finish": "ceramic-tile",
+          "color": "#c4af98",
+          "window": "tall",
+          "window_width": 1.6,
+          "window_height": 2,
+          "sill": 0.2,
+          "balcony": "solid-parapet",
+          "balcony_depth": 1.1,
+          "cornice": false
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": 3.7
+    }
+  ],
+  "ground": "lobby",
+  "variants": 4,
+  "attachments": {
+    "ac_units": 4,
+    "water_heaters": 3,
+    "meters": 4,
+    "downpipes": 2,
+    "laundry_poles": true,
+    "bicycle": true
+  }
+}

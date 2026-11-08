@@ -1,0 +1,54 @@
+{
+  "id": "ind-medium-processing-03",
+  "revision": 1,
+  "name": "青灰の二階建て加工工場",
+  "use": "industrial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 24,
+  "lot_depth": 24,
+  "frontage": 24,
+  "seed": 4102003,
+  "masses": [
+    {
+      "width": 18.5,
+      "depth": 16.5,
+      "x": 0,
+      "z": -1,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 4.8,
+          "finish": "metal-siding",
+          "color": "#929fa3",
+          "window": "louvre",
+          "window_width": 2,
+          "window_height": 1,
+          "sill": 3.2,
+          "balcony": "none",
+          "cornice": false
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 9,
+      "eave": 0.4,
+      "span": 6
+    }
+  ],
+  "ground": "loading",
+  "storefront": {
+    "type": "shutter",
+    "bays": 3,
+    "signs": []
+  },
+  "attachments": {
+    "ac_units": 2,
+    "meters": 3,
+    "downpipes": 4,
+    "ducts": true,
+    "ladder": true
+  },
+  "variants": 5
+}

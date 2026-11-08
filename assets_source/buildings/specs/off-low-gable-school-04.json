@@ -1,0 +1,72 @@
+{
+  "id": "off-low-gable-school-04",
+  "revision": 1,
+  "name": "砂色の切妻三階学習事務所",
+  "use": "office",
+  "density": "low",
+  "level": 1,
+  "lot_width": 14,
+  "lot_depth": 16,
+  "frontage": 14,
+  "seed": 83041004,
+  "ground": "shop",
+  "variants": 4,
+  "masses": [
+    {
+      "width": 10.4,
+      "depth": 11.6,
+      "x": 0,
+      "z": 0.2,
+      "base": 0,
+      "roof": "gable",
+      "roof_material": "slate",
+      "roof_pitch_deg": 16,
+      "eave": 0.35,
+      "span": 4.1,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.3,
+          "finish": "brick",
+          "color": "#9b8271",
+          "window": "fixed",
+          "window_width": 1.9,
+          "window_height": 1.6,
+          "sill": 0.8,
+          "balcony": "none",
+          "cornice": true
+        },
+        {
+          "count": 2,
+          "height": 2.9,
+          "finish": "mortar",
+          "color": "#d4cbb6",
+          "window": "sliding",
+          "window_width": 1.7,
+          "window_height": 1.3,
+          "sill": 0.9,
+          "balcony": "railing",
+          "balcony_depth": 0.65,
+          "cornice": true
+        }
+      ]
+    }
+  ],
+  "storefront": {
+    "type": "small-office",
+    "bays": 2,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "若葉径学習塾",
+        "style": "green-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 3,
+    "meters": 3,
+    "downpipes": 2,
+    "bicycle": true
+  }
+}

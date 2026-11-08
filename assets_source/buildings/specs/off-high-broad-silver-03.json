@@ -1,0 +1,72 @@
+{
+  "id": "off-high-broad-silver-03",
+  "revision": 1,
+  "name": "銀灰の大きな連窓を持つ十五階ビル",
+  "use": "office",
+  "density": "high",
+  "level": 3,
+  "lot_width": 32,
+  "lot_depth": 32,
+  "frontage": 32,
+  "seed": 83041016,
+  "ground": "lobby",
+  "variants": 6,
+  "masses": [
+    {
+      "width": 26.4,
+      "depth": 27,
+      "x": 0,
+      "z": 1,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "span": 8.2,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 4.8,
+          "finish": "precast",
+          "color": "#b7bbb7",
+          "window": "fixed",
+          "window_width": 3,
+          "window_height": 3.2,
+          "sill": 0.8,
+          "balcony": "none",
+          "cornice": true
+        },
+        {
+          "count": 14,
+          "height": 3.4,
+          "finish": "curtain",
+          "color": "#aab7b8",
+          "window": "ribbon",
+          "window_width": 2.6,
+          "window_height": 2.55,
+          "sill": 0.45,
+          "balcony": "none",
+          "cornice": true
+        }
+      ]
+    }
+  ],
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 3,
+    "signs": [
+      {
+        "kind": "wall-lettering",
+        "text": "ご案内",
+        "style": "backlit"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 1,
+    "meters": 3,
+    "downpipes": 3,
+    "rooftop_cooling": true,
+    "rooftop_tank": true
+  }
+}

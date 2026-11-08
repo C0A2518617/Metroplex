@@ -1,0 +1,66 @@
+{
+  "id": "ind-low-printing-04",
+  "revision": 1,
+  "name": "茶タイル二階建て印刷所",
+  "use": "industrial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 22,
+  "lot_depth": 22,
+  "frontage": 22,
+  "seed": 4101004,
+  "masses": [
+    {
+      "width": 16,
+      "depth": 14,
+      "x": 0,
+      "z": -1,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.8,
+          "finish": "exposed-concrete",
+          "color": "#b4b4aa",
+          "window": "fixed",
+          "window_width": 1.8,
+          "window_height": 1,
+          "sill": 1.9,
+          "balcony": "none",
+          "cornice": false
+        },
+        {
+          "count": 1,
+          "height": 3.2,
+          "finish": "ceramic-tile",
+          "color": "#968472",
+          "window": "sliding",
+          "window_width": 1.8,
+          "window_height": 1.2,
+          "sill": 1.05,
+          "balcony": "none",
+          "cornice": true
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 5.5
+    }
+  ],
+  "ground": "loading",
+  "storefront": {
+    "type": "shutter",
+    "bays": 2,
+    "signs": []
+  },
+  "attachments": {
+    "ac_units": 2,
+    "meters": 2,
+    "downpipes": 3,
+    "ducts": true,
+    "bicycle": true
+  },
+  "variants": 4
+}

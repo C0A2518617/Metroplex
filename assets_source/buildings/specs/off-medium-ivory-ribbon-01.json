@@ -1,0 +1,65 @@
+{
+  "id": "off-medium-ivory-ribbon-01",
+  "revision": 1,
+  "name": "象牙色の連窓六階オフィス",
+  "use": "office",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 16,
+  "lot_depth": 18,
+  "frontage": 16,
+  "seed": 83041005,
+  "ground": "lobby",
+  "variants": 4,
+  "masses": [
+    {
+      "width": 12.2,
+      "depth": 13.2,
+      "x": 0,
+      "z": 0.9,
+      "base": 0,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 4.5,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.8,
+          "finish": "exposed-concrete",
+          "color": "#aaa99f",
+          "window": "fixed",
+          "window_width": 2.2,
+          "window_height": 2.2,
+          "sill": 0.6,
+          "balcony": "none",
+          "cornice": true
+        },
+        {
+          "count": 5,
+          "height": 3.1,
+          "finish": "precast",
+          "color": "#d4d1c4",
+          "window": "ribbon",
+          "window_width": 2.2,
+          "window_height": 1.65,
+          "sill": 0.85,
+          "balcony": "none",
+          "cornice": true
+        }
+      ]
+    }
+  ],
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 1,
+    "signs": []
+  },
+  "attachments": {
+    "ac_units": 2,
+    "meters": 3,
+    "downpipes": 2,
+    "rooftop_cooling": true
+  }
+}

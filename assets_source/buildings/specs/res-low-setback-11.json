@@ -1,0 +1,76 @@
+{
+  "id": "res-low-setback-11",
+  "revision": 1,
+  "name": "三階を小さく載せた薄灰の狭小住宅",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 6.2,
+  "lot_depth": 10.4,
+  "frontage": 6.2,
+  "seed": 8012011,
+  "masses": [
+    {
+      "width": 4.6,
+      "depth": 7.2,
+      "x": 0,
+      "z": -0.4,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 2.8,
+          "finish": "fibre-siding",
+          "color": "#c6c9c5",
+          "window": "sliding",
+          "window_width": 1.4,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "none",
+          "balcony_depth": 0.9,
+          "cornice": false
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 3.4
+    },
+    {
+      "width": 3.8,
+      "depth": 5.6,
+      "x": 0,
+      "z": -1.1,
+      "base": 6,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.7,
+          "finish": "metal-siding",
+          "color": "#777e7c",
+          "window": "sliding",
+          "window_width": 1.2,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "none",
+          "balcony_depth": 0.9,
+          "cornice": false
+        }
+      ],
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 10,
+      "eave": 0.18,
+      "span": 3.4
+    }
+  ],
+  "ground": "residential",
+  "variants": 4,
+  "attachments": {
+    "ac_units": 2,
+    "water_heaters": 1,
+    "meters": 1,
+    "downpipes": 2
+  }
+}

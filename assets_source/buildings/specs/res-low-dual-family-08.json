@@ -1,0 +1,78 @@
+{
+  "id": "res-low-dual-family-08",
+  "revision": 1,
+  "name": "上階を後退させた瓦屋根の二世帯風住宅",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 14.6,
+  "lot_depth": 13,
+  "frontage": 14.6,
+  "seed": 8011708,
+  "masses": [
+    {
+      "width": 11.4,
+      "depth": 8.8,
+      "x": 0,
+      "z": -0.5,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.9,
+          "finish": "sprayed-plaster",
+          "color": "#bbae99",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "none",
+          "balcony_depth": 0.9,
+          "cornice": false
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.18,
+      "span": 4.5
+    },
+    {
+      "width": 8.4,
+      "depth": 7.2,
+      "x": -0.8,
+      "z": -0.9,
+      "base": 3.3,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.9,
+          "finish": "mortar",
+          "color": "#dfd9cb",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "railing",
+          "balcony_depth": 0.7,
+          "cornice": false
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "kawara",
+      "roof_pitch_deg": 25,
+      "eave": 0.4,
+      "span": 4.5
+    }
+  ],
+  "ground": "residential",
+  "variants": 5,
+  "attachments": {
+    "ac_units": 2,
+    "water_heaters": 2,
+    "meters": 2,
+    "downpipes": 2,
+    "laundry_poles": true,
+    "planters": true
+  }
+}

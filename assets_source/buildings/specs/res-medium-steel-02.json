@@ -1,0 +1,52 @@
+{
+  "id": "res-medium-steel-02",
+  "revision": 1,
+  "name": "淡灰色の片流れ三階片廊下アパート",
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 16,
+  "lot_depth": 16,
+  "frontage": 16,
+  "seed": 8012314,
+  "masses": [
+    {
+      "width": 12,
+      "depth": 10,
+      "x": 0,
+      "z": 0.3,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 3,
+          "height": 2.85,
+          "finish": "metal-siding",
+          "color": "#bbc2bf",
+          "window": "tall",
+          "window_width": 1.6,
+          "window_height": 1.95,
+          "sill": 0.2,
+          "balcony": "continuous",
+          "balcony_depth": 1.2,
+          "cornice": false
+        }
+      ],
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 8,
+      "eave": 0.3,
+      "span": 3.4
+    }
+  ],
+  "ground": "residential",
+  "variants": 4,
+  "attachments": {
+    "ac_units": 4,
+    "water_heaters": 4,
+    "meters": 4,
+    "downpipes": 2,
+    "laundry_poles": true,
+    "ladder": true,
+    "bicycle": true
+  }
+}

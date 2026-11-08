@@ -1,0 +1,71 @@
+{
+  "id": "off-high-warm-precast-09",
+  "revision": 1,
+  "name": "暖灰の柱間窓が並ぶ十二階ビル",
+  "use": "office",
+  "density": "high",
+  "level": 3,
+  "lot_width": 24,
+  "lot_depth": 26,
+  "frontage": 24,
+  "seed": 83041022,
+  "ground": "lobby",
+  "variants": 5,
+  "masses": [
+    {
+      "width": 19.8,
+      "depth": 21.4,
+      "x": -0.4,
+      "z": 0.9,
+      "base": 0,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 6.1,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 4.1,
+          "finish": "exposed-concrete",
+          "color": "#b9b8af",
+          "window": "fixed",
+          "window_width": 2.4,
+          "window_height": 2.5,
+          "sill": 0.7,
+          "balcony": "none",
+          "cornice": true
+        },
+        {
+          "count": 11,
+          "height": 3.25,
+          "finish": "precast",
+          "color": "#b5b1a5",
+          "window": "fixed",
+          "window_width": 2.5,
+          "window_height": 2.15,
+          "sill": 0.55,
+          "balcony": "none",
+          "cornice": true
+        }
+      ]
+    }
+  ],
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 2,
+    "signs": [
+      {
+        "kind": "wall-lettering",
+        "text": "ご案内",
+        "style": "backlit"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 2,
+    "meters": 3,
+    "downpipes": 2,
+    "rooftop_cooling": true
+  }
+}

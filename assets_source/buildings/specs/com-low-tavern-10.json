@@ -1,0 +1,84 @@
+{
+  "id": "com-low-tavern-10",
+  "revision": 1,
+  "name": "濃茶板壁と提灯の居酒屋住宅",
+  "use": "commercial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 6,
+  "lot_depth": 8,
+  "frontage": 6,
+  "seed": 730110,
+  "masses": [
+    {
+      "width": 4,
+      "depth": 4.8,
+      "x": 0,
+      "z": -0.3,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.1,
+          "finish": "mortar",
+          "color": "#c5c0b1",
+          "window": "small",
+          "window_width": 0.7,
+          "window_height": 0.65,
+          "sill": 1.5,
+          "balcony": "none",
+          "balcony_depth": 0.55,
+          "cornice": false
+        },
+        {
+          "count": 1,
+          "height": 2.9,
+          "finish": "board",
+          "color": "#625247",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "none",
+          "balcony_depth": 0.55,
+          "cornice": false
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "kawara",
+      "roof_pitch_deg": 25,
+      "eave": 0.22,
+      "span": 3.8
+    }
+  ],
+  "ground": "shop-house",
+  "storefront": {
+    "type": "izakaya",
+    "bays": 1,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "居酒屋 つき穂",
+        "style": "navy-white"
+      },
+      {
+        "kind": "noren",
+        "text": "居酒屋 つき穂",
+        "style": "navy-white"
+      },
+      {
+        "kind": "projecting",
+        "text": "居酒屋 つき穂",
+        "style": "navy-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 1,
+    "water_heaters": 1,
+    "meters": 2,
+    "downpipes": 2,
+    "ducts": true
+  },
+  "variants": 4
+}

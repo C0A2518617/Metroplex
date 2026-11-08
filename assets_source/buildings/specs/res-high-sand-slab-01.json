@@ -1,0 +1,65 @@
+{
+  "id": "res-high-sand-slab-01",
+  "revision": 1,
+  "name": "砂色タイルと連続腰壁の八階マンション",
+  "use": "residential",
+  "density": "high",
+  "level": 3,
+  "lot_width": 20,
+  "lot_depth": 18,
+  "frontage": 20,
+  "seed": 8012819,
+  "masses": [
+    {
+      "width": 16.4,
+      "depth": 11.2,
+      "x": 0,
+      "z": -1,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.3,
+          "finish": "exposed-concrete",
+          "color": "#b5b3a8",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "none",
+          "balcony_depth": 0.9,
+          "cornice": false
+        },
+        {
+          "count": 7,
+          "height": 2.95,
+          "finish": "ceramic-tile",
+          "color": "#bdaa91",
+          "window": "tall",
+          "window_width": 1.6,
+          "window_height": 2,
+          "sill": 0.2,
+          "balcony": "solid-parapet",
+          "balcony_depth": 1.25,
+          "cornice": false
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": 3.8
+    }
+  ],
+  "ground": "lobby",
+  "variants": 5,
+  "attachments": {
+    "ac_units": 6,
+    "water_heaters": 4,
+    "meters": 5,
+    "downpipes": 2,
+    "laundry_poles": true,
+    "rooftop_tank": true,
+    "bicycle": true
+  }
+}

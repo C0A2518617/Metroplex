@@ -1,0 +1,115 @@
+{
+  "id": "com-high-glass-retail-06",
+  "revision": 1,
+  "name": "紺鼠パネルと横長窓の十階商業棟",
+  "use": "commercial",
+  "density": "high",
+  "level": 3,
+  "lot_width": 40,
+  "lot_depth": 32,
+  "frontage": 40,
+  "seed": 730306,
+  "masses": [
+    {
+      "width": 32,
+      "depth": 24,
+      "x": 0,
+      "z": -1,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 4,
+          "finish": "precast",
+          "color": "#c9c5b9",
+          "window": "fixed",
+          "window_width": 2,
+          "window_height": 1.8,
+          "sill": 1,
+          "balcony": "none",
+          "balcony_depth": 0.55,
+          "cornice": false
+        },
+        {
+          "count": 1,
+          "height": 3.5,
+          "finish": "curtain",
+          "color": "#89999b",
+          "window": "fixed",
+          "window_width": 2.4,
+          "window_height": 1.75,
+          "sill": 1,
+          "balcony": "none",
+          "balcony_depth": 0.55,
+          "cornice": false
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 20
+    },
+    {
+      "width": 23,
+      "depth": 16,
+      "x": 1.5,
+      "z": -2,
+      "base": 7.5,
+      "storeys": [
+        {
+          "count": 8,
+          "height": 3.3,
+          "finish": "curtain",
+          "color": "#89999b",
+          "window": "fixed",
+          "window_width": 2.4,
+          "window_height": 1.8,
+          "sill": 0.9,
+          "balcony": "none",
+          "balcony_depth": 0.55,
+          "cornice": false
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 9
+    }
+  ],
+  "ground": "shop",
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 3,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "まちの店",
+        "style": "ink-white"
+      },
+      {
+        "kind": "rooftop",
+        "text": "まちの店",
+        "style": "ink-white"
+      },
+      {
+        "kind": "lit-box",
+        "text": "ご案内",
+        "style": "backlit"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 3,
+    "meters": 4,
+    "downpipes": 2,
+    "rooftop_tank": false,
+    "rooftop_cooling": true,
+    "ducts": false,
+    "ladder": false,
+    "planters": false,
+    "vending_machine": false
+  },
+  "variants": 4
+}

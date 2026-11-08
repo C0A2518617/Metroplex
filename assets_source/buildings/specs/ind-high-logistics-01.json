@@ -1,0 +1,56 @@
+{
+  "id": "ind-high-logistics-01",
+  "revision": 1,
+  "name": "アイボリーの三層物流倉庫",
+  "use": "industrial",
+  "density": "high",
+  "level": 3,
+  "lot_width": 28,
+  "lot_depth": 28,
+  "frontage": 28,
+  "seed": 4103001,
+  "masses": [
+    {
+      "width": 22,
+      "depth": 19,
+      "x": 0,
+      "z": -1,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 3,
+          "height": 4.8,
+          "finish": "precast",
+          "color": "#d2d2c6",
+          "window": "small",
+          "window_width": 0.9,
+          "window_height": 0.7,
+          "sill": 3.3,
+          "balcony": "none",
+          "cornice": false
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": 7
+    }
+  ],
+  "ground": "loading",
+  "storefront": {
+    "type": "shutter",
+    "bays": 4,
+    "signs": []
+  },
+  "attachments": {
+    "ac_units": 2,
+    "meters": 4,
+    "downpipes": 4,
+    "rooftop_cooling": true,
+    "rooftop_tank": true,
+    "ducts": true,
+    "ladder": true
+  },
+  "variants": 5
+}

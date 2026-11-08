@@ -1,0 +1,71 @@
+{
+  "id": "off-medium-wide-brick-08",
+  "revision": 1,
+  "name": "横長レンガ壁の六階事務所",
+  "use": "office",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 22,
+  "lot_depth": 14,
+  "frontage": 22,
+  "seed": 83041012,
+  "ground": "lobby",
+  "variants": 5,
+  "masses": [
+    {
+      "width": 18.2,
+      "depth": 10.2,
+      "x": -0.3,
+      "z": 0.5,
+      "base": 0,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 5.8,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.8,
+          "finish": "exposed-concrete",
+          "color": "#bdb5a8",
+          "window": "fixed",
+          "window_width": 2.6,
+          "window_height": 2.2,
+          "sill": 0.5,
+          "balcony": "none",
+          "cornice": true
+        },
+        {
+          "count": 5,
+          "height": 3.05,
+          "finish": "brick",
+          "color": "#927b6a",
+          "window": "ribbon",
+          "window_width": 2.3,
+          "window_height": 1.65,
+          "sill": 0.8,
+          "balcony": "none",
+          "cornice": true
+        }
+      ]
+    }
+  ],
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 2,
+    "signs": [
+      {
+        "kind": "lit-box",
+        "text": "ご案内",
+        "style": "backlit"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 2,
+    "meters": 4,
+    "downpipes": 3,
+    "rooftop_cooling": true
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "id": "res-high-compact-03",
+  "revision": 1,
+  "name": "小敷地の灰タイル七階マンション",
+  "use": "residential",
+  "density": "high",
+  "level": 3,
+  "lot_width": 15,
+  "lot_depth": 14,
+  "frontage": 15,
+  "seed": 8013021,
+  "masses": [
+    {
+      "width": 11.6,
+      "depth": 8.4,
+      "x": 0,
+      "z": -0.7,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.2,
+          "finish": "ceramic-tile",
+          "color": "#9a9488",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "none",
+          "balcony_depth": 0.9,
+          "cornice": false
+        },
+        {
+          "count": 6,
+          "height": 2.9,
+          "finish": "ceramic-tile",
+          "color": "#b7b6ae",
+          "window": "tall",
+          "window_width": 1.6,
+          "window_height": 2,
+          "sill": 0.2,
+          "balcony": "railing",
+          "balcony_depth": 0.95,
+          "cornice": false
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.18,
+      "span": 3.4
+    }
+  ],
+  "ground": "lobby",
+  "variants": 4,
+  "attachments": {
+    "ac_units": 4,
+    "water_heaters": 3,
+    "meters": 4,
+    "downpipes": 2,
+    "laundry_poles": true,
+    "antenna": true
+  }
+}

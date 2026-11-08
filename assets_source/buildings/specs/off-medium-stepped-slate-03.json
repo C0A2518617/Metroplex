@@ -1,0 +1,92 @@
+{
+  "id": "off-medium-stepped-slate-03",
+  "revision": 1,
+  "name": "灰青の後退最上階を持つ八階ビル",
+  "use": "office",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 20,
+  "lot_depth": 20,
+  "frontage": 20,
+  "seed": 83041007,
+  "ground": "lobby",
+  "variants": 4,
+  "masses": [
+    {
+      "width": 16,
+      "depth": 15.2,
+      "x": 0,
+      "z": 0.9,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "span": 5.8,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.8,
+          "finish": "exposed-concrete",
+          "color": "#bbbdb7",
+          "window": "fixed",
+          "window_width": 2.3,
+          "window_height": 2.1,
+          "sill": 0.6,
+          "balcony": "none",
+          "cornice": true
+        },
+        {
+          "count": 5,
+          "height": 3.1,
+          "finish": "precast",
+          "color": "#aab5b7",
+          "window": "ribbon",
+          "window_width": 2.2,
+          "window_height": 1.65,
+          "sill": 0.85,
+          "balcony": "none",
+          "cornice": true
+        }
+      ]
+    },
+    {
+      "width": 12.8,
+      "depth": 11.2,
+      "x": -0.7,
+      "z": -0.7,
+      "base": 19.45,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 5.8,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 3.2,
+          "finish": "curtain",
+          "color": "#74878c",
+          "window": "ribbon",
+          "window_width": 2.2,
+          "window_height": 2.2,
+          "sill": 0.45,
+          "balcony": "none",
+          "cornice": true
+        }
+      ]
+    }
+  ],
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 1,
+    "signs": []
+  },
+  "attachments": {
+    "ac_units": 1,
+    "meters": 2,
+    "downpipes": 2,
+    "rooftop_cooling": true,
+    "planters": true
+  }
+}

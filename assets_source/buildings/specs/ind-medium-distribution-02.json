@@ -1,0 +1,66 @@
+{
+  "id": "ind-medium-distribution-02",
+  "revision": 1,
+  "name": "白い二層の配送センター",
+  "use": "industrial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 30,
+  "lot_depth": 28,
+  "frontage": 30,
+  "seed": 4102002,
+  "masses": [
+    {
+      "width": 24,
+      "depth": 19.5,
+      "x": 0,
+      "z": -1.5,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 4.8,
+          "finish": "precast",
+          "color": "#c9c9bf",
+          "window": "fixed",
+          "window_width": 1.8,
+          "window_height": 1,
+          "sill": 3.2,
+          "balcony": "none",
+          "cornice": false
+        },
+        {
+          "count": 1,
+          "height": 4.2,
+          "finish": "metal-siding",
+          "color": "#d9dcd4",
+          "window": "fixed",
+          "window_width": 2.4,
+          "window_height": 1.1,
+          "sill": 2.5,
+          "balcony": "none",
+          "cornice": false
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": 7
+    }
+  ],
+  "ground": "loading",
+  "storefront": {
+    "type": "shutter",
+    "bays": 4,
+    "signs": []
+  },
+  "attachments": {
+    "ac_units": 2,
+    "meters": 3,
+    "downpipes": 4,
+    "rooftop_cooling": true,
+    "ladder": true
+  },
+  "variants": 4
+}

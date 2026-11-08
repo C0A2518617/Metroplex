@@ -1,0 +1,88 @@
+{
+  "id": "com-medium-tile-tenants-01",
+  "revision": 1,
+  "name": "薄茶タイルの四階雑居ビル",
+  "use": "commercial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 10,
+  "lot_depth": 13,
+  "frontage": 10,
+  "seed": 730201,
+  "masses": [
+    {
+      "width": 7.6,
+      "depth": 9,
+      "x": 0,
+      "z": -0.5,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.6,
+          "finish": "precast",
+          "color": "#c3bfb4",
+          "window": "fixed",
+          "window_width": 1.7,
+          "window_height": 1.5,
+          "sill": 1,
+          "balcony": "none",
+          "balcony_depth": 0.55,
+          "cornice": false
+        },
+        {
+          "count": 3,
+          "height": 3.1,
+          "finish": "ceramic-tile",
+          "color": "#b6a18a",
+          "window": "fixed",
+          "window_width": 2.1,
+          "window_height": 1.55,
+          "sill": 0.85,
+          "balcony": "none",
+          "balcony_depth": 0.55,
+          "cornice": false
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 5
+    }
+  ],
+  "ground": "shop",
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 1,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "薬 はすの葉",
+        "style": "red-white"
+      },
+      {
+        "kind": "projecting",
+        "text": "薬 はすの葉",
+        "style": "red-white"
+      },
+      {
+        "kind": "lit-box",
+        "text": "若葉径学習塾",
+        "style": "green-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 3,
+    "meters": 3,
+    "downpipes": 2,
+    "rooftop_cooling": true,
+    "ducts": false,
+    "planters": false,
+    "bicycle": false,
+    "vending_machine": false,
+    "rooftop_tank": false
+  },
+  "variants": 5
+}

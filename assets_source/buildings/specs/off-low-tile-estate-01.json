@@ -1,0 +1,71 @@
+{
+  "id": "off-low-tile-estate-01",
+  "revision": 1,
+  "name": "薄茶タイルの三階不動産事務所",
+  "use": "office",
+  "density": "low",
+  "level": 1,
+  "lot_width": 12,
+  "lot_depth": 14,
+  "frontage": 12,
+  "seed": 83041001,
+  "ground": "shop",
+  "variants": 4,
+  "masses": [
+    {
+      "width": 9,
+      "depth": 10.2,
+      "x": 0,
+      "z": 0.5,
+      "base": 0,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 3.8,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.3,
+          "finish": "ceramic-tile",
+          "color": "#b7aa96",
+          "window": "fixed",
+          "window_width": 1.9,
+          "window_height": 1.7,
+          "sill": 0.75,
+          "balcony": "none",
+          "cornice": true
+        },
+        {
+          "count": 2,
+          "height": 2.95,
+          "finish": "ceramic-tile",
+          "color": "#c5b8a4",
+          "window": "sliding",
+          "window_width": 1.8,
+          "window_height": 1.35,
+          "sill": 0.9,
+          "balcony": "none",
+          "cornice": true
+        }
+      ]
+    }
+  ],
+  "storefront": {
+    "type": "small-office",
+    "bays": 1,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "ひさぎ台不動産",
+        "style": "navy-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 3,
+    "meters": 3,
+    "downpipes": 2,
+    "bicycle": true
+  }
+}

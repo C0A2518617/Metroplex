@@ -1,0 +1,50 @@
+{
+  "id": "res-low-slim-metal-09",
+  "revision": 1,
+  "name": "紺鼠の片流れ狭小三階家",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 5.4,
+  "lot_depth": 9.4,
+  "frontage": 5.4,
+  "seed": 8011809,
+  "masses": [
+    {
+      "width": 3.8,
+      "depth": 6.8,
+      "x": 0,
+      "z": -0.3,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 3,
+          "height": 2.8,
+          "finish": "metal-siding",
+          "color": "#58646b",
+          "window": "sliding",
+          "window_width": 1.25,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "none",
+          "balcony_depth": 0.9,
+          "cornice": false
+        }
+      ],
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 10,
+      "eave": 0.18,
+      "span": 2.7
+    }
+  ],
+  "ground": "residential",
+  "variants": 4,
+  "attachments": {
+    "ac_units": 2,
+    "water_heaters": 1,
+    "meters": 1,
+    "downpipes": 2,
+    "satellite_dish": true
+  }
+}

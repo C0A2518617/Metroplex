@@ -1,0 +1,79 @@
+{
+  "id": "res-medium-terrace-03",
+  "revision": 1,
+  "name": "切妻二棟が並ぶ砂色と白のテラス風住宅",
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 28,
+  "lot_depth": 16,
+  "frontage": 28,
+  "seed": 8012415,
+  "masses": [
+    {
+      "width": 10.8,
+      "depth": 8.8,
+      "x": -5.7,
+      "z": -0.6,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 2.9,
+          "finish": "fibre-siding",
+          "color": "#cec3af",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "railing",
+          "balcony_depth": 0.8,
+          "cornice": false
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "slate",
+      "roof_pitch_deg": 22,
+      "eave": 0.3,
+      "span": 5.5
+    },
+    {
+      "width": 10.8,
+      "depth": 8.8,
+      "x": 5.7,
+      "z": -0.6,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 2.9,
+          "finish": "fibre-siding",
+          "color": "#e1dfd5",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "solid-parapet",
+          "balcony_depth": 0.8,
+          "cornice": false
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "slate",
+      "roof_pitch_deg": 22,
+      "eave": 0.3,
+      "span": 5.5
+    }
+  ],
+  "ground": "residential",
+  "variants": 4,
+  "attachments": {
+    "ac_units": 3,
+    "water_heaters": 2,
+    "meters": 2,
+    "downpipes": 2,
+    "laundry_poles": true,
+    "bicycle": true,
+    "planters": true
+  }
+}

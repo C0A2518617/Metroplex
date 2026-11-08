@@ -1,0 +1,75 @@
+{
+  "id": "com-low-greengrocer-01",
+  "revision": 1,
+  "name": "瓦屋根と青果台の店舗住宅",
+  "use": "commercial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 10,
+  "lot_depth": 10,
+  "frontage": 10,
+  "seed": 730101,
+  "masses": [
+    {
+      "width": 7.6,
+      "depth": 6.8,
+      "x": 0,
+      "z": -0.3,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.1,
+          "finish": "mortar",
+          "color": "#c5c0b1",
+          "window": "small",
+          "window_width": 0.7,
+          "window_height": 0.65,
+          "sill": 1.5,
+          "balcony": "none",
+          "balcony_depth": 0.55,
+          "cornice": false
+        },
+        {
+          "count": 1,
+          "height": 2.9,
+          "finish": "mortar",
+          "color": "#d7cfb9",
+          "window": "sliding-grille",
+          "window_width": 1.6,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "none",
+          "balcony_depth": 0.55,
+          "cornice": false
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "kawara",
+      "roof_pitch_deg": 25,
+      "eave": 0.22,
+      "span": 3.8
+    }
+  ],
+  "ground": "shop-house",
+  "storefront": {
+    "type": "open-stall",
+    "bays": 1,
+    "signs": [
+      {
+        "kind": "awning",
+        "text": "青果 あお枝",
+        "style": "green-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 1,
+    "water_heaters": 1,
+    "meters": 2,
+    "downpipes": 2,
+    "planters": true,
+    "antenna": true
+  },
+  "variants": 4
+}

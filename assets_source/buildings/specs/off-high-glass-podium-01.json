@@ -1,0 +1,80 @@
+{
+  "id": "off-high-glass-podium-01",
+  "revision": 1,
+  "name": "淡青ガラスと石色基壇の十四階ビル",
+  "use": "office",
+  "density": "high",
+  "level": 3,
+  "lot_width": 30,
+  "lot_depth": 30,
+  "frontage": 30,
+  "seed": 83041014,
+  "ground": "lobby",
+  "variants": 6,
+  "masses": [
+    {
+      "width": 25.2,
+      "depth": 24,
+      "x": 0,
+      "z": 1.6,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "span": 7.8,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 4,
+          "finish": "precast",
+          "color": "#c5c6bd",
+          "window": "ribbon",
+          "window_width": 2.6,
+          "window_height": 2.6,
+          "sill": 0.65,
+          "balcony": "none",
+          "cornice": true
+        }
+      ]
+    },
+    {
+      "width": 20,
+      "depth": 18.6,
+      "x": -0.7,
+      "z": -0.7,
+      "base": 8.15,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 6.4,
+      "storeys": [
+        {
+          "count": 12,
+          "height": 3.35,
+          "finish": "curtain",
+          "color": "#9aaeb3",
+          "window": "ribbon",
+          "window_width": 2.4,
+          "window_height": 2.45,
+          "sill": 0.45,
+          "balcony": "none",
+          "cornice": true
+        }
+      ]
+    }
+  ],
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 1,
+    "signs": []
+  },
+  "attachments": {
+    "ac_units": 1,
+    "meters": 3,
+    "downpipes": 2,
+    "rooftop_cooling": true,
+    "rooftop_tank": true
+  }
+}

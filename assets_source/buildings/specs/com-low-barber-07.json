@@ -1,0 +1,73 @@
+{
+  "id": "com-low-barber-07",
+  "revision": 1,
+  "name": "薄灰タイルと帯看板の理容住宅",
+  "use": "commercial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 8.6,
+  "lot_depth": 8.6,
+  "frontage": 8.6,
+  "seed": 730107,
+  "masses": [
+    {
+      "width": 6.2,
+      "depth": 5.6,
+      "x": 0,
+      "z": -0.3,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.1,
+          "finish": "mortar",
+          "color": "#c5c0b1",
+          "window": "small",
+          "window_width": 0.7,
+          "window_height": 0.65,
+          "sill": 1.5,
+          "balcony": "none",
+          "balcony_depth": 0.55,
+          "cornice": false
+        },
+        {
+          "count": 1,
+          "height": 2.9,
+          "finish": "ceramic-tile",
+          "color": "#bebcb2",
+          "window": "fixed",
+          "window_width": 1.6,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "none",
+          "balcony_depth": 0.55,
+          "cornice": false
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.22,
+      "span": 3.8
+    }
+  ],
+  "ground": "shop-house",
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 1,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "理容 こずえ",
+        "style": "ink-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 1,
+    "water_heaters": 1,
+    "meters": 2,
+    "downpipes": 2
+  },
+  "variants": 4
+}

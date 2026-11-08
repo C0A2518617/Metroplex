@@ -1,0 +1,54 @@
+{
+  "id": "ind-medium-localdepot-05",
+  "revision": 1,
+  "name": "狭小敷地の二層集配倉庫",
+  "use": "industrial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 18,
+  "lot_depth": 22,
+  "frontage": 18,
+  "seed": 4102005,
+  "masses": [
+    {
+      "width": 13.5,
+      "depth": 14,
+      "x": 0,
+      "z": -1.8,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 4.2,
+          "finish": "precast",
+          "color": "#b7b6ab",
+          "window": "small",
+          "window_width": 0.85,
+          "window_height": 0.65,
+          "sill": 2.9,
+          "balcony": "none",
+          "cornice": false
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 5.5
+    }
+  ],
+  "ground": "loading",
+  "storefront": {
+    "type": "shutter",
+    "bays": 2,
+    "signs": []
+  },
+  "attachments": {
+    "ac_units": 1,
+    "meters": 2,
+    "downpipes": 3,
+    "rooftop_tank": true,
+    "ladder": true
+  },
+  "variants": 4
+}

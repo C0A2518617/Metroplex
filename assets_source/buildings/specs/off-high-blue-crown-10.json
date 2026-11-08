@@ -1,0 +1,80 @@
+{
+  "id": "off-high-blue-crown-10",
+  "revision": 1,
+  "name": "青灰の塔と低いタイル基壇の十三階",
+  "use": "office",
+  "density": "high",
+  "level": 3,
+  "lot_width": 28,
+  "lot_depth": 28,
+  "frontage": 28,
+  "seed": 83041023,
+  "ground": "lobby",
+  "variants": 6,
+  "masses": [
+    {
+      "width": 23.4,
+      "depth": 22.8,
+      "x": 0,
+      "z": 1.2,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "span": 7.8,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 3.9,
+          "finish": "ceramic-tile",
+          "color": "#c8c1b3",
+          "window": "ribbon",
+          "window_width": 2.6,
+          "window_height": 2.1,
+          "sill": 0.7,
+          "balcony": "none",
+          "cornice": true
+        }
+      ]
+    },
+    {
+      "width": 18,
+      "depth": 17.2,
+      "x": 0.9,
+      "z": -1,
+      "base": 7.95,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 6.2,
+      "storeys": [
+        {
+          "count": 11,
+          "height": 3.3,
+          "finish": "curtain",
+          "color": "#7f939a",
+          "window": "ribbon",
+          "window_width": 2.2,
+          "window_height": 2.35,
+          "sill": 0.45,
+          "balcony": "none",
+          "cornice": true
+        }
+      ]
+    }
+  ],
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 1,
+    "signs": []
+  },
+  "attachments": {
+    "ac_units": 1,
+    "meters": 4,
+    "downpipes": 3,
+    "rooftop_cooling": true,
+    "rooftop_tank": true
+  }
+}

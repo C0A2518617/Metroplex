@@ -1,0 +1,65 @@
+{
+  "id": "res-high-wide-panel-04",
+  "revision": 1,
+  "name": "横長の白壁と金属パネルの十二階住宅",
+  "use": "residential",
+  "density": "high",
+  "level": 3,
+  "lot_width": 28,
+  "lot_depth": 18,
+  "frontage": 28,
+  "seed": 8013122,
+  "masses": [
+    {
+      "width": 24,
+      "depth": 10.4,
+      "x": 0,
+      "z": -0.6,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.3,
+          "finish": "exposed-concrete",
+          "color": "#afb1a8",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "none",
+          "balcony_depth": 0.9,
+          "cornice": false
+        },
+        {
+          "count": 11,
+          "height": 2.9,
+          "finish": "sprayed-plaster",
+          "color": "#deded6",
+          "window": "tall",
+          "window_width": 1.6,
+          "window_height": 2,
+          "sill": 0.2,
+          "balcony": "perforated-panel",
+          "balcony_depth": 1.2,
+          "cornice": false
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": 5
+    }
+  ],
+  "ground": "lobby",
+  "variants": 5,
+  "attachments": {
+    "ac_units": 6,
+    "water_heaters": 1,
+    "meters": 6,
+    "downpipes": 2,
+    "laundry_poles": true,
+    "rooftop_tank": true,
+    "bicycle": true
+  }
+}

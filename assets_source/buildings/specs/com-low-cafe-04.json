@@ -1,0 +1,74 @@
+{
+  "id": "com-low-cafe-04",
+  "revision": 1,
+  "name": "淡い水色外壁とテントの喫茶住宅",
+  "use": "commercial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 10,
+  "lot_depth": 11,
+  "frontage": 10,
+  "seed": 730104,
+  "masses": [
+    {
+      "width": 7.2,
+      "depth": 7.2,
+      "x": 0,
+      "z": -0.3,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.1,
+          "finish": "mortar",
+          "color": "#c5c0b1",
+          "window": "small",
+          "window_width": 0.7,
+          "window_height": 0.65,
+          "sill": 1.5,
+          "balcony": "none",
+          "balcony_depth": 0.55,
+          "cornice": false
+        },
+        {
+          "count": 1,
+          "height": 2.9,
+          "finish": "fibre-siding",
+          "color": "#acb9b7",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "none",
+          "balcony_depth": 0.55,
+          "cornice": false
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "slate",
+      "roof_pitch_deg": 23,
+      "eave": 0.22,
+      "span": 3.8
+    }
+  ],
+  "ground": "shop-house",
+  "storefront": {
+    "type": "cafe",
+    "bays": 1,
+    "signs": [
+      {
+        "kind": "awning",
+        "text": "喫茶 こもれ路",
+        "style": "tent"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 1,
+    "water_heaters": 1,
+    "meters": 2,
+    "downpipes": 2,
+    "planters": true
+  },
+  "variants": 4
+}

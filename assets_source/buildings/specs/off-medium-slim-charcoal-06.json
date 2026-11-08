@@ -1,0 +1,66 @@
+{
+  "id": "off-medium-slim-charcoal-06",
+  "revision": 1,
+  "name": "紺鼠の縦長九階オフィス",
+  "use": "office",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 14,
+  "lot_depth": 20,
+  "frontage": 14,
+  "seed": 83041010,
+  "ground": "lobby",
+  "variants": 5,
+  "masses": [
+    {
+      "width": 10.6,
+      "depth": 15.4,
+      "x": 0.3,
+      "z": 0.9,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "span": 4.9,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.9,
+          "finish": "precast",
+          "color": "#babdb8",
+          "window": "fixed",
+          "window_width": 2,
+          "window_height": 2.3,
+          "sill": 0.45,
+          "balcony": "none",
+          "cornice": true
+        },
+        {
+          "count": 8,
+          "height": 3.15,
+          "finish": "curtain",
+          "color": "#69787e",
+          "window": "fixed",
+          "window_width": 1.65,
+          "window_height": 2.15,
+          "sill": 0.45,
+          "balcony": "none",
+          "cornice": true
+        }
+      ]
+    }
+  ],
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 1,
+    "signs": []
+  },
+  "attachments": {
+    "ac_units": 1,
+    "meters": 2,
+    "downpipes": 2,
+    "rooftop_cooling": true,
+    "rooftop_tank": true
+  }
+}

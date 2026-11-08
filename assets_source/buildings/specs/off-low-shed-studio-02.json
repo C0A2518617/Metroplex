@@ -1,0 +1,72 @@
+{
+  "id": "off-low-shed-studio-02",
+  "revision": 1,
+  "name": "紺鼠の片流れ二階設計事務所",
+  "use": "office",
+  "density": "low",
+  "level": 1,
+  "lot_width": 14,
+  "lot_depth": 16,
+  "frontage": 14,
+  "seed": 83041002,
+  "ground": "shop",
+  "variants": 5,
+  "masses": [
+    {
+      "width": 10,
+      "depth": 11.4,
+      "x": -0.6,
+      "z": 0.5,
+      "base": 0,
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 12,
+      "eave": 0.4,
+      "span": 4.8,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.2,
+          "finish": "exposed-concrete",
+          "color": "#c9c6be",
+          "window": "fixed",
+          "window_width": 2,
+          "window_height": 1.8,
+          "sill": 0.6,
+          "balcony": "none",
+          "cornice": true
+        },
+        {
+          "count": 1,
+          "height": 3.1,
+          "finish": "metal-siding",
+          "color": "#666f74",
+          "window": "fixed",
+          "window_width": 2.1,
+          "window_height": 1.65,
+          "sill": 0.85,
+          "balcony": "none",
+          "cornice": true
+        }
+      ]
+    }
+  ],
+  "storefront": {
+    "type": "small-office",
+    "bays": 2,
+    "signs": [
+      {
+        "kind": "wall-lettering",
+        "text": "ご案内",
+        "style": "backlit"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 2,
+    "meters": 1,
+    "downpipes": 2,
+    "planters": true,
+    "bicycle": true
+  }
+}
