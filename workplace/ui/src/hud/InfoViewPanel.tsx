@@ -65,16 +65,19 @@ const GROUPS: [string, string, [string, string, string, string, string][]][] = [
 ];
 
 const UTILITY_VIEWS = ["UtilityData", "PowerData", "WaterData", "SewageData"];
-const CHARTS: Record<string, [string, string, string]> = {
-  PowerData:["power", "電力需給のグラフ", "Power supply and demand"],
-  WaterData:["water", "上水需給のグラフ", "Water supply and demand"],
-  SewageData:["sewage", "下水処理のグラフ", "Sewage treatment"],
-  CivicData:["policyOutcomes", "公共サービスの成果", "Public service outcomes"],
-  Transportation:["traffic", "交通のグラフ", "Traffic history"],
-  RailData:["transit", "鉄道利用のグラフ", "Rail ridership history"],
-  Development:["demand", "開発圧力のグラフ", "Development pressure history"],
-  LandValue:["landValue", "地価のグラフ", "Land value history"],
-  Economy:["gdp", "都市総生産のグラフ", "City product history"],
+/** Related charts per view; views without a matching chart (air, noise and water pollution) get none. */
+const CHARTS: Record<string, [string, string, string][]> = {
+  PowerData:[["power", "電力需給のグラフ", "Power supply and demand"]],
+  WaterData:[["water", "上水需給のグラフ", "Water supply and demand"]],
+  SewageData:[["sewage", "下水処理のグラフ", "Sewage treatment"]],
+  CivicData:[["policyOutcomes", "公共サービスの成果", "Public service outcomes"]],
+  Transportation:[["traffic", "交通のグラフ", "Traffic history"]],
+  RailData:[["transit", "鉄道利用のグラフ", "Rail ridership history"]],
+  Freight:[["traffic", "道路混雑のグラフ", "Road congestion history"],
+    ["rejections", "建設保留のグラフ（貨物アクセス不足を含む）", "Held construction (incl. freight access)"]],
+  Development:[["demand", "開発圧力のグラフ", "Development pressure history"]],
+  LandValue:[["landValue", "地価のグラフ", "Land value history"]],
+  Economy:[["gdp", "都市総生産のグラフ", "City product history"]],
 };
 
 export function InfoViewPanel() {
@@ -82,8 +85,14 @@ export function InfoViewPanel() {
   const english = useEnglishUi();
   // While dragging, the slider leads; the engine echoes the value back.
   const [dragOpacity, setDragOpacity] = useState<number | null>(null);
-  const [expanded, setExpanded] = useState(true);
-  if (!snapshot?.dataPanelOpen) return null;
+  // The selector stays a single row while a view is active, however the view
+  // was chosen (tile, adviser, status chip, native control). 「展開する」 opens
+  // the groups for the current view only; a new view collapses them again.
+  const [expandedFor, setExpandedFor] = useState<string | null>(null);
+  if (!snapshot?.dataPanelOpen) {
+    if (expandedFor !== null) setExpandedFor(null);
+    return null;
+  }
   const opacity = dragOpacity ?? snapshot.infoOverlayOpacity ?? 1;
   const setOpacity = (value: number, commit: boolean) => {
     setDragOpacity(commit ? null : value);
@@ -93,8 +102,9 @@ export function InfoViewPanel() {
   const active = snapshot.activeDataView === "UtilityData" ? "PowerData" : snapshot.activeDataView ?? "";
   const legend = VIEW_LEGENDS[snapshot.activeDataView ?? ""];
   const buildingStatus = Boolean(snapshot.roadDistribution) && UTILITY_VIEWS.includes(snapshot.activeDataView ?? "");
+  const expanded = !active || expandedFor === active;
   const selectedView = GROUPS.flatMap(group => group[2]).find(view => view[1] === active);
-  const chart = CHARTS[active];
+  const charts = CHARTS[active] ?? [];
   const lines = new Map<number, { name: string; color?: string }>();
   for (const service of snapshot.rail?.services ?? []) {
     const id = Number(service.lineId) || Number(service.id);
@@ -107,9 +117,9 @@ export function InfoViewPanel() {
       <b>{t("情報ビュー", "Info views")}</b>
       <button type="button" className="mp-info-close" aria-label={t("閉じる", "Close")} onClick={() => sendControl("ToggleDataPanel")}>×</button>
     </header>
-    <button type="button" className="mp-info-selector" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+    <button type="button" className="mp-info-selector" aria-expanded={expanded} onClick={() => setExpandedFor(expanded ? null : active)}>
       <span>{selectedView ? t(selectedView[3], selectedView[4]) : t("ビューを選択", "Choose a view")}</span>
-      <span>{expanded ? t("閉じる", "Collapse") : t("展開する", "Expand")}</span>
+      {active && <span>{expanded ? t("閉じる", "Collapse") : t("展開する", "Expand")}</span>}
     </button>
     {expanded && GROUPS.map(([ja, en, views]) => <div key={ja} className="mp-info-group">
       <div className="mp-info-group-label">{t(ja, en)}</div>
@@ -117,7 +127,7 @@ export function InfoViewPanel() {
         {views.map(([control, view, icon, viewJa, viewEn]) => <button type="button" key={control} data-info-view={control}
           className={`mp-info-tile${active === view ? " is-active" : ""}`} aria-pressed={active === view}
           title={VIEW_LEGENDS[view] ? t(VIEW_LEGENDS[view].ja, VIEW_LEGENDS[view].en) : undefined}
-          onClick={() => { sendControl(control); setExpanded(false); }}>
+          onClick={() => { sendControl(control); setExpandedFor(null); }}>
           <span className="mp-ic" data-ui-icon={icon} data-ui-icon-size="22" aria-hidden="true" />
           <span>{t(viewJa, viewEn)}</span>
         </button>)}
@@ -143,9 +153,10 @@ export function InfoViewPanel() {
       </label>
       <p className="mp-info-hint">{t("地図にカーソルを合わせると、その地点の値を表示します。", "Point at the map to read the value there.")}</p>
     </div>}
-    {(chart || active === "RailData") && <section className="mp-info-operations" aria-label={t("関連操作", "Related actions")}>
+    {(charts.length > 0 || active === "RailData") && <section className="mp-info-operations" aria-label={t("関連操作", "Related actions")}>
       <b>{t("関連操作", "Related actions")}</b>
-      {chart && <button type="button" onClick={() => window.MetroplexPanels?.openStatsChart(chart[0])}>{t(chart[1], chart[2])}</button>}
+      {charts.map(([key, ja, en]) => <button type="button" key={key} data-info-chart={key}
+        onClick={() => window.MetroplexPanels?.openStatsChart(key)}>{t(ja, en)}</button>)}
       {active === "RailData" && <><b>{t("路線一覧", "Rail lines")}</b>
       {lines.size ? Array.from(lines, ([id, line]) => <button type="button" key={id}
         onClick={() => { sendControl("ToggleDataPanel"); (window as Window & { openRouteInfo?: (id: string) => void }).openRouteInfo?.(`rail-line-${id}`); }}>

@@ -448,11 +448,13 @@ body[data-material-motion="reduce"] #frame .mp-build-flyout { animation: none; }
 #frame .mp-build-panel .mp-transport-impact { flex-direction: column; }
 #frame .mp-hud-demo { display: block; font-size: var(--mp-type-caption); color: var(--mp-hud-sev-warn, #f2b23c); }
 
-/* Compact HUD navigation: a single information-view launcher at the top right. */
+/* Compact HUD navigation: a single icon-only information-view launcher at the
+   top right (its name is in the tooltip and aria-label). */
 :root body #frame #hudControlStaging[hidden] { display: none; }
 #frame .info-view-launch {
   position: absolute; top: var(--mp-hud-gap); right: var(--mp-hud-gap); z-index: 42;
-  display: flex; align-items: center; gap: 7px; box-sizing: border-box; height: 38px; padding: 0 12px; white-space: nowrap;
+  display: flex; align-items: center; justify-content: center; box-sizing: border-box;
+  width: 38px; height: 38px; padding: 0; white-space: nowrap;
   color: var(--text, #e9eef4); font: 600 var(--mp-type-caption) var(--mp-font-ui); cursor: pointer;
   border: 1px solid var(--material-rim, rgba(255,255,255,.2)); border-radius: 12px;
   background: var(--material-panel, rgba(18,26,36,.88)); box-shadow: var(--material-shadow);

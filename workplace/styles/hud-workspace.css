@@ -4,7 +4,7 @@
   transform: none; width: min(620px, calc(100% - 410px));
 }
 :root body #frame .city-connection-hint {
-  top: var(--mp-hud-gap, 12px); right: calc(var(--mp-info-launch-w, 120px) + 2 * var(--mp-hud-gap, 12px));
+  top: var(--mp-hud-gap, 12px); right: calc(var(--mp-info-launch-w, 38px) + 2 * var(--mp-hud-gap, 12px));
   left: auto; bottom: auto; width: auto; height: 38px; max-width: min(360px, calc(100% - 240px));
   padding: 0 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   font-size: var(--mp-type-caption); border-radius: 12px;
