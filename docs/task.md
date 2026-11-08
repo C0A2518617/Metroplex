@@ -251,3 +251,30 @@ CS2の産業特化エリアのように、囲んだ多角形に役割を持た�
 - [ ] 大量ゾーンを持つ街での施設建設確定を高速化する。試行では数十秒から約109秒の停止を観測した。単独実行で再計測し、ゾーニング更新・保存・建設の内訳と操作性能を評価する。
 - [ ] 異なる**世界・地形シード**でも比較する。現在は施設選択の政策シード2種類だけ。1万人到達後の維持、100万人規模の時間・メモリ・保存・交通も未検証。
 - [ ] 全体テストと実プレイ条件での確認を行う。診断の設定値、基準との違い、失敗・未到達と到達を区別し、[詳細記録](records/population-expansion-diagnostic.md) と実測ログを更新する。
+
+## 10. 成長建物の作り直し（手続き型ジェネレータ、2026-11-08〜09）
+
+住宅・商業・オフィス・工業の成長建物を、AIが書く仕様JSONから C++ ジェネレータが作る方式へ全面的に置き換え、master へマージした。
+
+### 入ったもの
+
+- 仕組み: 仕様 `assets_source/buildings/specs/*.json`（181件、形の変種を含め757種）→ `engine/assets/procgen/` → AssetDocument。型 `assets_source/buildings/archetypes/*.json`（25種）を `extends` で継承し、数値の範囲・選択肢・確率（`{min,max}` / `{any}` / `{chance}`）と `variants_count` で1仕様から複数の形を出す。書き方は [仕様 README](../assets_source/buildings/specs/README.md)。
+- 確認: `metroplex_asset_cli spec <json...>`（検証と生成）、`dev.bat spec-shot <json...> [--band 0-3] [--hour 21] [--view front|rear|top|street]`（実レンダラーで撮影、再ビルド不要）。
+- `METROPLEX_GENERATED_BUILDINGS=off|mix|only`（既定 only）。only では従来94棟は resolve できるが選ばれない。既存セーブの従来 binding は描画時だけ生成建物へ差し替える（`engine/graphics/growable_building_presentation.h`、セーブは書き換えない）。
+- 劣化4段階（`engine/graphics/building_condition_band.h`、`[cond>=N]`/`[cond<N]` タグ）。`METROPLEX_DEBUG_CONDITION_BAND=0..3` で全建物を上書きできる。
+- シェーダ: Interior Mapping（full PSO のみ）、経年（雨だれ・泥はね・苔・ひび）、道路の乾燥時の質感・ひび・補修跡、隙間草（写真モード限定）。頂点の `authored_texture_id` 上位12ビットに段階・材質クラス・seed を詰めている（`road_render.h`）。
+- 看板: Noto Sans JP で生成（`scripts/generate_procgen_signs.py`、manifest id 1100〜1199）。正常版と劣化版。
+- 既存の不具合の修正: 撮影後にゲームが終了しない（道路ジオメトリのスレッドローカルなジョブプールがローダーロック下で join していた。`road_render.cpp`）。生成建物のメッシュ化でテクスチャ manifest を毎回読み直していた（2495棟で 111秒 → 4.4秒、起動から撮影まで 224秒 → 20秒）。
+- 確認済み: `build.bat test` 227件すべて通過。20万人セーブの俯瞰・路上・夜の撮影。
+
+### 残り
+
+- [ ] **夜の窓がほぼ点灯しない**（20:30 の路上で住宅の窓が暗い）。Interior Mapping の点灯判定と既存の夜間窓スケジュールの接続を確認する。
+- [ ] 路上視点で、一部の塀・フェンスが水色の半透明に見え、夜も明るく浮く。材質（ガラス/alpha）か遮蔽物の透過表示の誤適用かを調べる。
+- [ ] 既存セーブでは敷地の地面がセーブ側の芝のまま。生成建物の敷地（砂利・土間・塀）とパーセル側の地面の役割を整理する。
+- [ ] 実プレイでの確認: 建設中・成長中の切り替え、劣化段階の変化（実際の衰退・廃墟化）、情報表示、選択、LOD の遷移、昼夜・雨。
+- [ ] 性能: Interior Mapping と経年シェーダを入れた後の建物色パスの GPU 時間を、7530U と 3080 で同条件 A/B する（`gpu_early_building_tiles_ms`）。隙間草を通常プレイでも出せるか計測する。テンプレートキャッシュは容量上限で退避が起きているので、メモリと再構築時間も見る。
+- [ ] `dev.bat spec-shot` の正面・背面・俯瞰の画角がまだ遠い（敷地全体の外形で距離を決めている）。形の変種番号を指定して撮る機能も欲しい（`--variants` は色変種用）。
+- [ ] 仕様の改訂担当が挙げた不足: 住戸ごとの玄関配置の細かさ、工業の大型設備（冷却塔・タンク）の専用形状、階ごとのテナント看板の文字の種類（看板カタログは48組）。
+- [ ] 従来の手作り建物（94棟、`engine/assets/` の各ビルダー）とテストの旧カタログ明示（`GeneratedBuildingMode::Off`）を、いつ整理するか決める。
+- [ ] 並列作業用の worktree（`../Metroplex-wt/a`〜`e`）と作業ブランチ（`pg/*`、`pg2/*`、`fix/shutdown-hang`）は残してある。不要なら削除する。
