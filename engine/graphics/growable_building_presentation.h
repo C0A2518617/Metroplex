@@ -67,9 +67,14 @@ inline bool generated_buildings_only() {
             const auto& g=item.document.growable;
             if (!is_procedural_building(item.document) || !g.enabled || g.use!=use || g.density!=density || g.level!=level ||
                 g.footprint_width<=0.F || g.footprint_depth<=0.F) continue;
+            // Include frontage in the fit itself. Multiplying the rounded
+            // float scale back into a double-width parcel can reject an
+            // otherwise exact fit by a few ulps.
+            const float frontage_scale=g.road_frontage>0.F ?
+                static_cast<float>(parcel.footprint.width)/g.road_frontage : g.maximum_scale;
             const float scale=std::min({static_cast<float>(parcel.footprint.width)/g.footprint_width,
-                static_cast<float>(parcel.footprint.depth)/g.footprint_depth,g.maximum_scale});
-            if (!std::isfinite(scale) || scale<.70F || g.road_frontage*scale>parcel.footprint.width) continue;
+                static_cast<float>(parcel.footprint.depth)/g.footprint_depth,frontage_scale,g.maximum_scale});
+            if (!std::isfinite(scale) || scale<.70F) continue;
             const float area=g.footprint_width*g.footprint_depth*scale*scale;
             if (area>best_area) { best_area=area; chosen=assets::GrowableBuildingSelection{item.revision,scale}; }
         }

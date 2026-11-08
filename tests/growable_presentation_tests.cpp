@@ -23,6 +23,7 @@ int main() try {
     assets::GrowableBuildingCatalog current, old_catalog;
     current.reset_to_builtins();
     old_catalog.reset_to_builtins(assets::BuiltinBuildingRevisions::BeforeReferenceBatch);
+    const auto asset_root=std::filesystem::current_path()/"bin"/"assets";
     building::BuildingEntity entity; entity.id = 9; entity.variation_seed = 12345;
     building::ParcelRecord parcel; parcel.footprint = {101.0, 205.0, 30.0, 24.0, 0.0};
     bool checked = false;
@@ -107,13 +108,14 @@ int main() try {
         const auto selected=graphics::resolve_presentation_binding(current,*unbound_entity,*unbound_parcel,nullptr,true);
         require(selected && graphics::is_procedural_building(*current.resolve(selected->revision)),"unbound building was not resolved");
         graphics::RoadRenderMesh unbound_mesh; graphics::GrowableBuildingMeshMetrics unbound_metrics;
-        require(graphics::build_growable_building_mesh(unbound,current,"assets_source",nullptr,0U,unbound_mesh,&unbound_metrics,&error),"unbound mesh failed");
+        if (!graphics::build_growable_building_mesh(unbound,current,asset_root,nullptr,0U,unbound_mesh,&unbound_metrics,&error))
+            throw std::runtime_error("unbound mesh failed: "+error);
         require(unbound_metrics.rendered_building_ids.size()==1U && !unbound_mesh.vertices.empty(),"unbound building not emitted");
         std::vector<graphics::GrowableBuildingPhysicalBounds> unbound_bounds;
-        require(graphics::capture_growable_building_physical_bounds(unbound,current,"assets_source",nullptr,0U,unbound_bounds,nullptr,&error) && unbound_bounds.size()==1U,"unbound bounds missing");
+        require(graphics::capture_growable_building_physical_bounds(unbound,current,asset_root,nullptr,0U,unbound_bounds,nullptr,&error) && unbound_bounds.size()==1U,"unbound bounds missing");
         std::vector<graphics::BuildingDataOverlayChunk> colors(unbound.chunk_count());
         graphics::RoadRenderMesh overlay;
-        require(graphics::build_growable_building_data_overlay_mesh(unbound,current,"assets_source",nullptr,0U,colors,std::nullopt,overlay,&error) && !overlay.vertices.empty(),"unbound data overlay missing");
+        require(graphics::build_growable_building_data_overlay_mesh(unbound,current,asset_root,nullptr,0U,colors,std::nullopt,overlay,&error) && !overlay.vertices.empty(),"unbound data overlay missing");
         graphics::ParcelBuildingProjectionMetrics projection;
         const auto pages=graphics::project_parcel_buildings(unbound,graphics::BuildingAssetCatalog::make_procedural_generalized(),0U,&projection,nullptr,&unbound_metrics.rendered_building_ids);
         (void)pages;
@@ -139,6 +141,12 @@ int main() try {
         const auto* rescued_doc=current.resolve(rescued->revision);
         require(rescued_doc && rescued_doc->growable.footprint_width*rescued->scale<=snug.footprint.width+.001 &&
             rescued_doc->growable.footprint_depth*rescued->scale<=snug.footprint.depth+.001,"rescued building exceeds lot");
+        // Width just below a representable float exercises the frontage fit:
+        // float-to-double rounding must not reject the same fitted footprint.
+        snug.footprint.width=std::nextafter(static_cast<double>(smallest->document.growable.footprint_width*.78F),0.0);
+        snug.footprint.depth=std::nextafter(static_cast<double>(smallest->document.growable.footprint_depth*.78F),0.0);
+        const auto rounded=graphics::resolve_presentation_binding(current,entity,snug,nullptr,true);
+        require(rounded && rounded->scale>=.70F,"frontage rounding rejected a fitting generated building");
         require(restored.asset_binding(ref.id)->revision == binding.revision, "tile builder changed saved binding");
         parcel.footprint.width = .01; parcel.footprint.depth = .01;
         require(graphics::resolve_presentation_revision(current, entity, parcel, binding, true).revision == binding.revision,

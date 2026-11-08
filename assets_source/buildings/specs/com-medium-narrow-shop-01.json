@@ -1,0 +1,15 @@
+{
+  "id": "com-medium-narrow-shop-01", "name": "細い敷地の店舗付き雑居ビル", "revision": 1,
+  "use": "commercial", "density": "medium", "level": 2,
+  "lot_width": 5, "lot_depth": 7.5, "frontage": 5, "seed": 840202,
+  "ground": "shop", "variants": 4,
+  "masses": [{"width": 4.2, "depth": 6.2, "z": -0.15, "eave": 0.1,
+    "roof": "flat-parapet", "roof_material": "membrane", "span": 2.5,
+    "storeys": [{"count": 1, "height": 3.3, "finish": "ceramic-tile", "color": "warm-gray",
+      "window": "fixed", "window_width": 1.2, "window_height": 1.3, "sill": 0.8},
+     {"count": 3, "height": 2.9, "finish": "sprayed-plaster", "color": "ivory",
+      "window": "sliding", "window_width": 1.2, "window_height": 1.2, "sill": 0.8}]}],
+  "storefront": {"type": "glass-sash", "bays": 1,
+    "signs": [{"kind": "fascia", "text": "喫茶", "style": "navy-white"}]},
+  "attachments": {"ac_units": 2, "meters": 2, "downpipes": 1}
+}

@@ -1,0 +1,11 @@
+{
+  "id": "off-low-narrow-office-01", "name": "細い敷地の二階事務所", "revision": 1,
+  "use": "office", "density": "low", "level": 1,
+  "lot_width": 5, "lot_depth": 7.5, "frontage": 5, "seed": 840204,
+  "ground": "lobby", "variants": 4,
+  "masses": [{"width": 4.2, "depth": 6.2, "z": -0.15, "eave": 0.1,
+    "roof": "flat", "roof_material": "membrane", "span": 2.5,
+    "storeys": [{"count": 2, "height": 2.9, "finish": "sprayed-plaster", "color": "cream",
+      "window": "sliding", "window_width": 1.2, "window_height": 1.2, "sill": 0.8}]}],
+  "attachments": {"ac_units": 1, "meters": 1, "downpipes": 1}
+}

@@ -1,0 +1,11 @@
+{
+  "id": "ind-medium-small-workshop-01", "name": "小さな区画の町工場", "revision": 1,
+  "use": "industrial", "density": "medium", "level": 2,
+  "lot_width": 6, "lot_depth": 9, "frontage": 6, "seed": 840205,
+  "ground": "loading", "variants": 4,
+  "masses": [{"width": 5, "depth": 7.4, "z": -0.2, "eave": 0.1,
+    "roof": "gable", "roof_material": "corrugated", "roof_pitch_deg": 15,
+    "storeys": [{"count": 2, "height": 3.2, "finish": "metal-siding", "color": "blue-gray",
+      "window": "sliding", "window_width": 1.1, "window_height": 1.1, "sill": 1.1}]}],
+  "attachments": {"loading_shutters": 1, "truck_yard": true, "meters": 1, "downpipes": 1}
+}

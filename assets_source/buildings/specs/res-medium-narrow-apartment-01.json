@@ -1,0 +1,12 @@
+{
+  "id": "res-medium-narrow-apartment-01", "name": "細い敷地の三階アパート", "revision": 1,
+  "use": "residential", "density": "medium", "level": 2,
+  "lot_width": 5, "lot_depth": 7.5, "frontage": 5, "seed": 840201,
+  "ground": "residential", "variants": 4,
+  "masses": [{"width": 4.2, "depth": 6.2, "z": -0.1, "eave": 0.1,
+    "roof": "flat-parapet", "roof_material": "membrane", "gallery_units": 2,
+    "storeys": [{"count": 3, "height": 2.8, "finish": "sprayed-plaster", "color": "cream",
+      "window": "sliding", "window_width": 1.15, "window_height": 1.2, "sill": 0.8,
+      "balcony": "continuous", "balcony_depth": 0.35}]}],
+  "attachments": {"ac_units": 2, "water_heaters": 2, "meters": 2, "downpipes": 1}
+}
