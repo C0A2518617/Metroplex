@@ -74,40 +74,25 @@ body {
 }
 :root body #frame #feedList > .feed-item:hover { background: #ffffff0e; }
 :root body #frame #feedList > .feed-item.is-selected { background: #ffffff13; border-color: #ffffff40; }
-:root body #frame #feedList .adviser-portrait { grid-column: 1; grid-row: 1 / 3; width: 26px; height: 30px; min-width: 0; border-radius: 6px; border-width: 1px; margin: 0; }
 :root body #frame #feedList .feed-title { font-size: var(--mp-type-caption); font-weight: 650; line-height: 1.45; color:var(--news-tone, var(--text, #e9eef4)); }
 .feed-item[data-sentiment="good"] { --news-tone:#75dfa2; }
 .feed-item[data-sentiment="bad"] { --news-tone:#ff898e; }
 .feed-item[data-sentiment="ended"] { --news-tone:#9caab4; }
-:root body #frame #feedList .feed-department { grid-column: 2; grid-row: 2; font-size: var(--mp-type-caption); color: var(--mp-ui-muted, #a6b5c3); }
-:root body #frame #feedList .feed-meta { grid-column: 3; grid-row: 2; display: flex; gap: 8px; font-size: var(--mp-type-caption); color: var(--mp-ui-muted, #a6b5c3); }
-:root body #frame #feedList .feed-meta > :first-child { display: none; }
-:root body #frame #feedList .feed-tag { font-size: var(--mp-type-caption); font-weight: 500; }
-:root body #frame #feedList .feed-tag::before { content: none; }
-:root body #frame #feedList .feed-summary { grid-column: 2 / -1; grid-row: 3; font-size: var(--mp-type-caption); line-height: 1.5; color: var(--mp-ui-muted, #bdc7cf); }
-:root body #frame #feedList .feed-facts { grid-column: 2 / -1; grid-row: 4; font-size: var(--mp-type-caption); line-height: 1.5; color: var(--mp-ui-accent, #9bcddd); }
 :root body #frame #feedList [hidden] { display: none; }
 :root body #frame #feedPanel #feedArchiveToggle { flex: none; min-height: 28px; width: calc(100% - 20px); margin: 5px 10px 8px; padding: 5px; font-size: var(--mp-type-caption); border-radius: 7px; }
 :root body #frame .mp-report-header { display: flex; align-items: center; gap: 8px; flex: none; min-height: 44px; padding: 9px 12px; border-bottom: 1px solid #ffffff18; }
-:root body #frame .mp-report-header > img { width: 34px; height: 38px; object-fit: cover; border-radius: 7px; }
-:root body #frame .mp-report-header > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-:root body #frame .mp-report-header > div span { font-size: var(--mp-type-caption); color: var(--mp-ui-muted, #a6b5c3); }
-:root body #frame .mp-report-header > div b { font-size: var(--mp-type-caption); }
 :root body #frame #mpHudReport .mp-report-body { flex:1 1 auto; min-height:0; overflow-y:auto; padding:14px 16px; }
 :root body #frame #mpHudReport .mp-report-head { flex:1; min-width:0; margin:0; padding:0; border:0; background:none; font-size:var(--mp-type-heading); line-height:1.45; }
 :root body #frame .mp-report-text { font-size: var(--mp-type-caption); line-height: 1.65; }
 :root body #frame .mp-report-next { font-size: var(--mp-type-caption); line-height: 1.6; padding-left: 10px; border-left: 2px solid var(--mp-ui-accent, #9bcddd); }
 :root body #frame .mp-report-next b { display: block; margin-bottom: 4px; }
-:root body #frame .mp-report-evidence { font-size: var(--mp-type-caption); line-height: 1.6; color: var(--mp-ui-muted, #a6b5c3); margin-top: 12px; }
-:root body #frame .mp-report-evidence summary { cursor: pointer; }
 :root body #frame .mp-report-metrics { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
 :root body #frame .mp-report-metrics > div { border-radius: 8px; padding: 8px 10px; background: #ffffff08; }
 :root body #frame .mp-report-metrics dt { font-size: var(--mp-type-caption); color: var(--mp-ui-muted, #a6b5c3); }
 :root body #frame .mp-report-metrics dd { margin: 4px 0 0; font-size: 17px; font-weight: 650; }
 :root body #frame #articleLayer .article-head { display: flex; align-items: center; gap: 9px; flex: none; padding: 12px; margin: 0; border-bottom: 1px solid #ffffff18; }
 :root body #frame #articleLayer .article-head > div:not(.article-window-actions) { flex: 1; min-width: 0; }
-:root body #frame #articleLayer .article-head > .adviser-portrait { width: 32px; height: 36px; flex: 0 0 32px; min-width: 0; margin: 0; border-radius: 7px; }
-:root body #frame #articleLayer .article-adviser, :root body #frame #articleLayer .article-kicker { font-size: var(--mp-type-caption); line-height: 1.5; color: var(--mp-ui-muted, #a6b5c3); }
+:root body #frame #articleLayer .article-kicker { font-size: var(--mp-type-caption); line-height: 1.5; color: var(--mp-ui-muted, #a6b5c3); }
 :root body #frame #articleLayer .article-title { margin:0; font-size:var(--mp-type-heading); line-height:1.45; }
 :root body #frame #articleLayer .article-window-actions { display: flex; flex: none; align-items: center; gap: 5px; }
 :root body #frame #articleLayer .article-window-actions > button:not(.close-x) { padding: 5px 7px; font-size: var(--mp-type-caption); color: var(--text); background: #ffffff0d; border: 1px solid #ffffff20; border-radius: 7px; cursor: pointer; }
@@ -117,8 +102,6 @@ body {
 :root body #frame #articleLayer .article-metric { min-width: 0; padding: 8px 10px; border: 0; border-radius: 8px; background: #ffffff08; }
 :root body #frame #articleLayer .article-metric dt { font-size: var(--mp-type-caption); line-height: 1.5; color: var(--mp-ui-muted, #a6b5c3); }
 :root body #frame #articleLayer .article-metric dd { margin: 4px 0 0; font-size: 18px; line-height: 1.3; }
-:root body #frame #articleLayer .article-cause { margin-top: 14px; padding: 10px 0 0; border-top: 1px solid #ffffff18; font-size: var(--mp-type-caption); line-height: 1.6; }
-:root body #frame #articleLayer .article-cause-label { margin: 0; font-size: var(--mp-type-caption); cursor: pointer; color: var(--mp-ui-muted, #a6b5c3); }
 :root body #frame #articleLayer .cause-chain { display: grid; justify-content:stretch; gap: 8px; margin-top: 10px; }
 :root body #frame #articleLayer .cause-node { padding: 0; border: 0; background: none; box-shadow: none; text-align: left; font-size: var(--mp-type-caption); line-height: 1.6; }
 :root body #frame #articleLayer .cause-factor { background: none; border:0; padding:0; font-size:var(--mp-type-caption); }

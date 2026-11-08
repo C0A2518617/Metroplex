@@ -47,44 +47,6 @@
     const [id, ja, en, color] = departments[index];
     return {id, index, label:text(ja, en), color};
   }
-  function decorateFeedCard(card, item) {
-    const profile = department(item);
-    card.dataset.department = profile.id;
-    card.style.setProperty('--department-color', profile.color);
-    let portrait = card.querySelector('.adviser-portrait');
-    if (!portrait) {
-      portrait = document.createElement('span');
-      portrait.className = 'adviser-portrait';
-      portrait.setAttribute('aria-hidden', 'true');
-      card.prepend(portrait);
-    }
-    const character = window.MetroplexAdvisers?.profile(item);
-    const state = character ? window.MetroplexAdvisers.decorate(portrait,item,character) : '';
-    if (!character) {
-      window.MetroplexAdvisers?.clear(portrait);
-      portrait.style.backgroundPosition = `${(profile.index % 4) * 100 / 3}% ${profile.index < 4 ? 0 : 100}%`;
-    }
-    card.dataset.archived = String(!!item.archived);
-    let byline = card.querySelector('.feed-department');
-    if (!byline) { byline = document.createElement('span'); byline.className = 'feed-department'; card.insertBefore(byline, card.querySelector('.feed-title')); }
-    const count = item.relatedItems?.length || 1;
-    const isNews = String(item.id).startsWith('news-');
-    const label = (isNews ? item.category || text('街の変化', 'City news') : profile.label) +
-      (item.archived ? text(' · 記録', ' · Archive') : '') +
-      (count > 1 ? text(` · 更新${count}件`, ` · ${count} updates`) : '');
-    if (byline.textContent !== label) byline.textContent = label;
-    let summary = card.querySelector('.feed-summary');
-    if (!summary) { summary = document.createElement('span'); summary.className = 'feed-summary'; card.appendChild(summary); }
-    const detail = item.summary || '';
-    if (summary.textContent !== detail) summary.textContent = detail;
-    summary.hidden = !detail;
-    let facts = card.querySelector('.feed-facts');
-    if (!facts) { facts = document.createElement('span'); facts.className = 'feed-facts'; card.appendChild(facts); }
-    const factsText = (item.metrics || []).slice(0, 2).map(metric => `${metric.label} ${metric.value}`).join(' · ');
-    if (facts.textContent !== factsText) facts.textContent = factsText;
-    facts.hidden = !factsText;
-
-  }
   function groupFeedItems(items) {
     const output = [], groups = new Map();
     for (const item of items) {
@@ -171,5 +133,5 @@
       if (control && document.activeElement !== input) input.value = String(control.value);
     }
   };
-  window.MetroplexHud = {applyScale, get scale() { return scale; }, department, decorateFeedCard, groupFeedItems, appendRelatedArticles, updateSnapshot};
+  window.MetroplexHud = {applyScale, get scale() { return scale; }, department, groupFeedItems, appendRelatedArticles, updateSnapshot};
 })();

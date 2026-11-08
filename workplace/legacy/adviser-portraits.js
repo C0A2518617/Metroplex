@@ -90,20 +90,6 @@
     portrait.classList.remove('adviser-model-portrait');delete portrait.dataset.adviserState;
     portrait.style.removeProperty('--adviser-state-color');portrait.style.removeProperty('--adviser-state-background');
   }
-  function decorateArticle(item) {
-    const head=document.querySelector('#articleLayer .article-head');
-    if (!head) return;
-    let portrait=head.querySelector('.adviser-portrait');
-    let byline=head.querySelector('.article-adviser');
-    const character=profile(item);
-    if (!character) {if(portrait){clear(portrait);portrait.remove();}byline?.remove();return;}
-    if (!portrait) {portrait=document.createElement('span');portrait.className='adviser-portrait';portrait.setAttribute('aria-hidden','true');head.prepend(portrait);}
-    const state=decorate(portrait,item);
-    if (!byline) {byline=document.createElement('div');byline.className='article-adviser';document.getElementById('articleTitle').parentElement.prepend(byline);}
-    byline.textContent=`${window.MetroplexHud.department(item).label} · ${name(character)} · ${state}`;
-    document.getElementById('articleLayer').dataset.archived=String(!!item.archived);
-    refresh();
-  }
   const changes=new MutationObserver(refresh);
   changes.observe(document.body,{attributes:true,attributeFilter:['data-material-motion']});
   changes.observe(document.documentElement,{attributes:true,attributeFilter:['data-material-motion']});
@@ -117,5 +103,5 @@
   }
   motion.addEventListener('change',refresh);
   document.addEventListener('visibilitychange',refresh);
-  window.MetroplexAdvisers={adviserState,profile,name,decorate,clear,decorateArticle,refresh};
+  window.MetroplexAdvisers={adviserState,profile,name,decorate,clear,refresh};
 })();
