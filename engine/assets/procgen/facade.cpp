@@ -41,7 +41,7 @@ WallStyle style(WallFinish finish) {
     case WallFinish::Mortar: return {Semantic::WallPlaster,"mortar","wall_mortar_light_01",{.83F,.80F,.73F,1}};
     case WallFinish::SprayedPlaster: return {Semantic::WallPlaster,"sprayed plaster","wall_sprayed_mortar_japan_02",{.84F,.82F,.76F,1}};
     case WallFinish::FibreSiding: return {Semantic::WallSiding,"fibre siding","japan_house_refine_siding_warmwhite_v01",{.88F,.86F,.79F,1}};
-    case WallFinish::MetalSiding: return {Semantic::WallSiding,"metal siding","",{.68F,.70F,.69F,1}};
+    case WallFinish::MetalSiding: return {Semantic::WallSiding,"metal siding","roof_metal_folded_factory_01",{.68F,.70F,.69F,1}};
     case WallFinish::Board: return {Semantic::WallWood,"timber boards","",{.50F,.38F,.28F,1}};
     case WallFinish::CeramicTile: return {Semantic::WallTile,"ceramic tile","wall_small_tile_japan_02",{.68F,.58F,.48F,1}};
     case WallFinish::Brick: return {Semantic::WallTile,"brick","",{.58F,.40F,.31F,1}};
@@ -51,7 +51,7 @@ WallStyle style(WallFinish finish) {
     }
     return {Semantic::WallPlaster,"mortar","",{.8F,.8F,.8F,1}};
 }
-std::vector<Hole> holes_for(const Surface& side,const StoreySpec& storey,float span,bool ground,GroundFloorKind ground_kind) {
+std::vector<Hole> holes_for(const Surface& side,const StoreySpec& storey,float span,bool ground,GroundFloorKind ground_kind,bool tall_commercial) {
     std::vector<Hole> holes;
     const float width=side.hi-side.lo;
     if (ground && side.side==0 && (ground_kind==GroundFloorKind::Shop || ground_kind==GroundFloorKind::ShopHouse || ground_kind==GroundFloorKind::Pilotis)) return holes;
@@ -66,13 +66,14 @@ std::vector<Hole> holes_for(const Surface& side,const StoreySpec& storey,float s
             holes.push_back({side.lo+.35F,side.hi-.35F,storey.sill,storey.sill+h,false,WindowKind::Ribbon});
         return holes;
     }
-    const int count=std::clamp(static_cast<int>(std::floor((width-.7F)/span)),1,side.side==0?5:side.side==1?3:2);
+    const int max_bays=tall_commercial && !ground ? 6 : side.side==0?5:side.side==1?3:2;
+    const int count=std::clamp(static_cast<int>(std::floor((width-.7F)/span)),1,max_bays);
     const float step=(width-.7F)/static_cast<float>(count);
     for(int i=0;i<count;++i) {
         const float center=side.lo+.35F+step*(static_cast<float>(i)+.5F);
-        const bool small=storey.window==WindowKind::Small || (side.side==1 && i%2==0);
+        const bool small=storey.window==WindowKind::Small || (!tall_commercial && side.side==1 && i%2==0);
         const bool balcony_window=!ground && side.side==0 && storey.balcony!=BalconyKind::None;
-        const float w=std::min({balcony_window?std::max(storey.window_width,1.8F):storey.window_width,step-.2F,small?.72F:side.side>=2?1.25F:std::max(storey.window_width,balcony_window?1.8F:storey.window_width)});
+        const float w=std::min({balcony_window?std::max(storey.window_width,1.8F):storey.window_width,step-.2F,small?.72F:side.side>=2 && !tall_commercial?1.25F:std::max(storey.window_width,balcony_window?1.8F:storey.window_width)});
         const float h=std::min(balcony_window?std::max(storey.window_height,2.F):storey.window_height,small?.65F:storey.height-.3F);
         const float y=small?std::max(storey.sill,storey.height-h-.35F):balcony_window?.12F:storey.sill;
         if (w<=.15F || y+h>storey.height-.05F) continue;
@@ -92,7 +93,7 @@ void wall_box(DocumentBuilder& b,const Surface& side,std::string name,float u0,f
     repeat(o,count,height);
 }
 void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey,float base,unsigned count,
-    float span,bool ground,GroundFloorKind ground_kind,bool record,BuildingFrame& frame,std::uint64_t salt) {
+    float span,bool ground,GroundFloorKind ground_kind,bool record,BuildingFrame& frame,std::uint64_t salt,bool tall_commercial) {
     const auto wall_style=style(storey.finish);
     const auto wall=b.material(wall_style.semantic,wall_style.name,wall_style.texture,color(storey.color,wall_style.color));
     const auto trim=b.material(Semantic::Trim,"sash and trim","",{.35F,.38F,.38F,1});
@@ -102,7 +103,7 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
     const auto boards=b.material(Semantic::Boards,"plywood boards","",{.52F,.41F,.29F,1});
     if(ground && ground_kind==GroundFloorKind::Pilotis) return;
     if(ground && side.side==0 && (ground_kind==GroundFloorKind::Shop || ground_kind==GroundFloorKind::ShopHouse)) return;
-    const auto holes=holes_for(side,storey,span,ground,ground_kind);
+    const auto holes=holes_for(side,storey,span,ground,ground_kind,tall_commercial);
     // Horizontal strips and vertical piers are the wall itself; there is no box behind an opening.
     std::vector<float> cuts{0.F,storey.height};
     for(const auto& hole:holes) { cuts.push_back(hole.y0); cuts.push_back(hole.y1); }
@@ -218,7 +219,7 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
     const bool wood=spec.use==Use::Residential && spec.density==Density::Low;
     const auto concrete=b.material(Semantic::Ground,"foundation","concrete001",{.62F,.63F,.60F,1});
     const auto trim=b.material(Semantic::Trim,"entrance fittings","",{.36F,.37F,.35F,1});
-    const auto soil=b.material(Semantic::Ground,"gravel and earth","ground_weedy_soil_01",{.58F,.55F,.46F,1});
+    const auto soil=b.material(Semantic::Ground,"gravel and earth","ground_gravel_mixed_01",{.68F,.66F,.59F,1});
     const auto asphalt=b.material(Semantic::Ground,"parking asphalt","",{.31F,.32F,.31F,1});
     const auto leaf=b.material(Semantic::Vegetation,"garden shrubs","",{.27F,.38F,.21F,1});
     b.box("[lod:body] lot gravel",{0,.025F,0},{spec.lot_width-.04F,.05F,spec.lot_depth-.04F},soil);
@@ -275,8 +276,9 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
             const auto& storey=m.storeys[gi]; unsigned remaining=storey.count;
             while(remaining) {
                 const bool ground=first; const unsigned count=ground?1U:remaining;
+                const bool tall_commercial=spec.density==Density::High && (spec.use==Use::Commercial || spec.use==Use::Office);
                 for(const auto& side:sides) facade_side(b,side,storey,y,count,m.span>0?m.span:3.F,ground,spec.ground,record,frame,
-                    static_cast<std::uint64_t>(mi*10000U+gi*1000U+static_cast<unsigned>(side.side)*100U+(ground?1U:0U)));
+                    static_cast<std::uint64_t>(mi*10000U+gi*1000U+static_cast<unsigned>(side.side)*100U+(ground?1U:0U)),tall_commercial);
                 if(!ground) balcony(b,m,storey,y,count,record,frame);
                 if(storey.cornice || !ground) {
                     const auto band=b.material(Semantic::Trim,"horizontal water table","",{.64F,.64F,.60F,1});

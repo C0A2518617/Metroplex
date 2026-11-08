@@ -3172,7 +3172,12 @@ float4 shadeSurface(PixelInput input) {
             if(weatherFade>.001f) {
                 const float roofFace=smoothstep(.72f,.90f,normal.y);
                 const float wallFace=1.0f-smoothstep(.18f,.42f,abs(normal.y));
-                if(roofFace>.001f) {
+                // Procedural roofs use condition-aware weathering below. The
+                // legacy overlay predates condition bands and otherwise paints
+                // even a new roof with broad green patches.
+                const uint weatherClass=(input.authoredTextureId>>22U)&15U;
+                const bool proceduralRoof=weatherClass==9U || weatherClass==10U || weatherClass==11U;
+                if(roofFace>.001f && !proceduralRoof) {
                     const float mossField=cinemaNoise(input.worldPosition.xz*.55f+3.7f)*.6f+
                         cinemaNoise(input.worldPosition.xz*2.9f+17.3f)*.4f;
                     const float moss=pow(saturate((mossField-.50f)*2.2f),1.4f);

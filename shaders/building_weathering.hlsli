@@ -53,11 +53,22 @@ float3 buildingWeather(float3 color, float3 p, float3 n, float2 uv,
         float coarse=buildingWeatherHash(floor(float2(horizontal,p.y)*2.4f)+float(seed6));
         float seam=1-smoothstep(.015f,.07f,abs(frac(horizontal*.61f)-.5f));
         dirt+=strength*vertical*(seam*.18f+coarse*.12f);
-        bool mineral=cls==1U || cls==3U || cls==4U || cls==9U || (cls==0U && legacyWall);
+        bool mineral=cls==1U || cls==3U || cls==4U || (cls==0U && legacyWall);
         if (mineral) {
             float shade=saturate(-n.z*.6f+.35f)+saturate(n.y)*.4f;
             float moss=saturate(ground*.8f+shade*.25f)*smoothstep(.42f,.76f,coarse)*strength;
             color=lerp(color,color*float3(.60f,.73f,.55f),saturate(moss));
+        }
+        // Roofs have tiled UVs, not an absolute roof footprint or drain
+        // positions. Bias small deposits to seams and shaded slopes; do not
+        // pretend that a repeated texture edge is a real roof boundary.
+        if ((cls==9U || cls==10U || cls==11U) && band>0U && n.y>.25f) {
+            float seamRoof=1-smoothstep(.025f,.10f,abs(frac(uv.x)-.5f));
+            float shade=saturate(.35f-n.z*.65f);
+            float spots=buildingWeatherHash(floor(p.xz*2.0f)+float(seed6));
+            float amount=(band==1U?.018f:band==2U?.065f:.105f);
+            float moss=amount*shade*seamRoof*smoothstep(.55f,.85f,spots);
+            color=lerp(color,color*float3(.68f,.77f,.62f),moss);
         }
         if ((cls==1U || cls==4U || (cls==0U && legacyWall)) && band>0U) {
             float2 crackp=float2(horizontal,p.y)*1.25f;

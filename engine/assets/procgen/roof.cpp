@@ -28,7 +28,7 @@ struct Roof {
         case RoofMaterial::FoldedMetal:
             skin=b.material(Semantic::RoofMetal,"painted standing seam","roof_metal_folded_smallshop_02",{.41F,.47F,.45F,1},.72F,.09F,0,2.5F); break;
         case RoofMaterial::Corrugated:
-            skin=b.material(Semantic::RoofMetal,"corrugated factory roof","roof_metal_faded_corrugated_01",{.56F,.59F,.56F,1},.78F,.08F,0,2.5F); break;
+            skin=b.material(Semantic::RoofMetal,"corrugated factory roof","roof_metal_folded_factory_01",{.56F,.59F,.56F,1},.78F,.08F,0,2.5F); break;
         case RoofMaterial::Membrane:
             skin=b.material(Semantic::RoofFlat,"waterproof membrane","roof_waterproof_japan_02",{.49F,.52F,.50F,1},.95F,.02F,0,3.F); break;
         }

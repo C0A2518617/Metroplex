@@ -567,7 +567,7 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
         const auto material_index=object.face_materials[face];
         const auto scale=document.materials[material_index].texture_scale_m;
         const auto& face_material=document.materials[material_index];
-        const bool sign=face_material.texture.starts_with("sign_");
+        const bool sign=face_material.texture.starts_with("sign_") || face_material.name.starts_with("[pg:sign]");
         const bool storefront=storefront_glazing_family(face_material).has_value() ||
             photographic_interior_family(face_material).has_value() ||
             assets::grocery_hybrid::photographic(face_material);
@@ -593,7 +593,8 @@ bool append_plane(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const auto material_index=object.face_materials[0];
     const auto& material=document.materials[material_index];
     const auto scale=material.texture_scale_m;
-    const bool pane=material.name.starts_with("[pg:window-glass]") || material.name.starts_with("[pg:shop-glass]");
+    const bool pane=material.name.starts_with("[pg:window-glass]") || material.name.starts_with("[pg:shop-glass]") ||
+        material.name.starts_with("[pg:sign]");
     return append_quad(mesh,document,texture_slots,material_index,points,
         pane ? 1.0F : object.dimensions[0]/scale,pane ? 1.0F : object.dimensions[2]/scale,limits,error);
 }

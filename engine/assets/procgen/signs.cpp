@@ -180,6 +180,11 @@ void append(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFrame& f
             break;
         }
         case SignKind::Projecting: {
+            // Allow room for the whole rotated casing and its frame, not only
+            // the wall bracket. Narrow front setbacks cannot fit this sign.
+            const float front_gap=spec.lot_depth*.5F-front;
+            const float sign_width=std::min(.66F,2.F*(front_gap-.70F-.04F));
+            if (sign_width<.15F) break;
             const float x=projecting++%2==0 ? side.u0+.18F : side.u1-.18F;
             const float top=std::max(ground-.05F,std::min(frame.eave_height-.2F,ground+1.5F));
             const float height=std::min(2.4F,top-.65F), z=front+.70F;
@@ -188,7 +193,7 @@ void append(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFrame& f
                     {.055F,.055F,.70F},steel);
             b.box("[lod:body] Sleeve sign bolted wall rail",{x,top-height*.5F,front+.04F},
                 {.12F,height*.9F,.10F},steel);
-            variants(b,entry,{x,top-height*.5F,z},.66F,height,.19F,"[lod:body]",false,90,true);
+            variants(b,entry,{x,top-height*.5F,z},sign_width,height,.19F,"[lod:body]",false,90,true);
             break;
         }
         case SignKind::Rooftop: {

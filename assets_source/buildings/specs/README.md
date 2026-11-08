@@ -56,6 +56,8 @@
 
 `ribbon` は上階の各面に連続した開口と縦枠を生成します。バルコニー付き上階の道路側は、寸法を省略した場合も掃き出し窓に近い寸法にします。`continuous` は背面の片廊下で、道路側に掃き出し窓、背面に住戸扉と小窓を配置します。敷地には砂利、壁際の犬走りと入口アプローチを生成し、道路側に十分な余地のある住宅以外では駐車面を設けます。
 
+高密度の商業・オフィスでは、上階の側面・背面にも指定した `span` と窓幅を反映し、従来より多くの窓を配置します。連窓にしたい階は `window: "ribbon"` を指定できます。基壇と塔は別の storey グループまたは mass にし、それぞれの `finish` と `color` を指定できます。工場の `metal-siding` は縦筋の金属材になります。敷地の基本面は砂利で、駐車面などはその上に配置します。
+
 ## storefront と attachments
 
 `storefront` のキーは `type`（キットで解釈する文字列、例 `glass-sash`, `shutter`）、`bays`（1〜32、既定 1）、`signs`（配列、最大 32）。看板は `{ "kind": "fascia", "text": "Aoba", "style": "navy-mincho" }` の形で、`kind` は `none`, `fascia`, `projecting`, `rooftop`, `noren`, `awning`, `standing`, `enamel`, `wall-lettering`, `lit-box`。看板文字とスタイルは B のアトラスに無ければ汎用表示になります。
