@@ -29,7 +29,6 @@ export function PropsTray({ close }: FeatureProps) {
   const snapshot = useExternalStore(authoritativeSnapshotStore);
   const [selected, setSelected] = useState("");
   const [category, setCategory] = useState("city");
-  const [details, setDetails] = useState(false);
   const row = Boolean(snapshot?.propRowMode);
   const spacing = Number(snapshot?.propSpacing ?? 3);
   const align = snapshot?.propAlignRow !== false;
@@ -48,7 +47,7 @@ export function PropsTray({ close }: FeatureProps) {
     category={category} onCategory={setCategory}
     selectedId={selected} onSelect={item => {
       setSelected(item.id); sendCommand("propTool", { kind: item.id.slice(5) });
-    }} close={close} detailsExpanded={details} onToggleDetails={() => setDetails(!details)}
+    }} close={close}
     detailsLabel={english ? "Details" : "詳細"} lessLabel={english ? "Less" : "閉じる"}
     detailLabels={english ? ["Price", "Upkeep", "Effect", "Footprint"] : ["価格", "維持費", "効果", "サイズ"]}
     assist={<div className="mp-assist-bar" aria-label={english ? "Prop construction aids" : "Prop建設支援"}>

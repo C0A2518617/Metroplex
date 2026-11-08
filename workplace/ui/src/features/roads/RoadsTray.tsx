@@ -21,7 +21,6 @@ export function RoadsTray({ close }: FeatureProps) {
   const text = trayText(english);
   const [category, setCategory] = useState(() => previewCategory(categoryIds, "local"));
   const [selectedId, setSelectedId] = useState("road.local");
-  const [detailsExpanded, setDetailsExpanded] = useState(new URLSearchParams(location.search).get("details") === "1");
   const construction = snapshot?.construction ?? {};
   const unlocks = snapshot?.unlocks ?? {};
   const constructionMultiplier = Number(snapshot?.constructionCostMultiplier) || 1;
@@ -70,7 +69,7 @@ export function RoadsTray({ close }: FeatureProps) {
     unlocks.collector, unlocks.arterial, unlocks.highway]);
 
   const pickCategory = (next: string) => {
-    setCategory(next); setDetailsExpanded(false);
+    setCategory(next);
     setSelectedId(`road.${next}`);
     const entry = data[next as keyof typeof data];
     if (entry?.control) sendControl(entry.control);
@@ -79,7 +78,7 @@ export function RoadsTray({ close }: FeatureProps) {
     if (item.id === "road.narrow") {
       setSelectedId(item.id); sendCommand("roadBuilder", { action:"selectNarrowLane" }); return;
     }
-    setSelectedId(item.id); setDetailsExpanded(false);
+    setSelectedId(item.id);
     data[category as keyof typeof data]?.control && sendControl(data[category as keyof typeof data].control);
   };
   const setElevation = (height: number) => sendCommand("roadElevation", { height:Math.max(-12, Math.min(30, height)) });
@@ -150,6 +149,5 @@ export function RoadsTray({ close }: FeatureProps) {
 
   return <CompactConstructionTray ariaLabel={english ? "Road construction" : "道路建設"} title={english ? "Roads" : "道路"}
     categories={categories} category={category} onCategory={pickCategory} items={items} selectedId={selectedId}
-    onSelect={select} close={close} assist={assist} {...text}
-    detailsExpanded={detailsExpanded} onToggleDetails={() => setDetailsExpanded(!detailsExpanded)} />;
+    onSelect={select} close={close} assist={assist} {...text} />;
 }

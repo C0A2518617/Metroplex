@@ -93,7 +93,6 @@ export function ZonesTray({ close }: FeatureProps) {
   const [selectedId, setSelectedId] = useState(`zone.${initialState.category}.${initialState.index}`);
   const [depth, setDepth] = useState(initialState.depth);
   const [paintMode, setPaintMode] = useState<string>(initialState.paintMode);
-  const [detailsExpanded, setDetailsExpanded] = useState(new URLSearchParams(location.search).get("details") === "1");
   const entry = zoneData[category as keyof typeof zoneData];
   const industrialUnlocked = snapshot?.unlocks?.industrial === true;
   const industrialLockReason = typeof snapshot?.unlocks?.industrialReason === "string" &&
@@ -136,14 +135,14 @@ export function ZonesTray({ close }: FeatureProps) {
     if (next === "smart") { sendCommand("zoneAuto", { preset:autoPreset, roadside }); return; }
     const nextCategory = next as ZoneCategory;
     const selection = defaultZoneSelection(nextCategory);
-    setCategory(nextCategory); setSelectedId(selection.id); setDetailsExpanded(false);
+    setCategory(nextCategory); setSelectedId(selection.id);
     sendControl(selection.command.control);
     if (selection.command.density !== null)
       sendCommand("zoneStyle", { density:selection.command.density });
   };
   const select = (item: CompactItem) => {
     const index = Number(item.id.split(".").at(-1)) || 0;
-    setSelectedId(item.id); setDetailsExpanded(false);
+    setSelectedId(item.id);
     const command = zoneSelectionCommand(category as ZoneCategory, index);
     sendControl(command.control);
     if (command.density !== null)
@@ -174,6 +173,5 @@ export function ZonesTray({ close }: FeatureProps) {
 
   return <CompactConstructionTray ariaLabel={english ? "Zoning" : "ゾーニング"} title={english ? "Zoning" : "ゾーニング"}
     categories={categories} category={smart ? "smart" : category} onCategory={selectCategory} items={smart ? ["RCIO", "RCO", "RC"].map(preset => ({ id:`auto.${preset}`, label:`${preset}-Auto`, price:"¥0", summary:english ? "Automatically balances the selected land uses along roads according to demand." : "道路沿いに、需要に応じて選んだ用途を自動配分します。", accent:"#66cfae" })) : items} selectedId={smart ? `auto.${autoPreset}` : selectedId}
-    onSelect={smart ? item => { const preset = item.id.split(".")[1]; setAutoPreset(preset); sendCommand("zoneAuto", { preset, roadside }); } : select} close={close} assist={assist} status={status} {...text}
-    detailsExpanded={detailsExpanded} onToggleDetails={() => setDetailsExpanded(!detailsExpanded)} />;
+    onSelect={smart ? item => { const preset = item.id.split(".")[1]; setAutoPreset(preset); sendCommand("zoneAuto", { preset, roadside }); } : select} close={close} assist={assist} status={status} {...text} />;
 }

@@ -2,10 +2,22 @@
 // commands and prices remain authoritative in the native application.
 (() => {
   'use strict';
-  let enabled=false, open=false, previous='', scheduled=0;
+  let enabled=false, open=false, previous='', scheduled=0, featureWasOpen=false;
   const send=value=>window.chrome?.webview?.postMessage(value);
+  const proCameraOpen=()=>{const panel=document.getElementById('photoSettingsPanel');return Boolean(panel && !panel.hidden);};
+  // Construction (native menu/options or a web tray) and the ProCamera panel
+  // never share the screen; pro-camera.js closes its panel on this event.
+  const constructionOpened=()=>window.dispatchEvent(new Event('metroplex:constructionopen'));
+  const setOpen=value=>{
+    if(value && !open)constructionOpened();
+    open=value;
+    document.body.classList.toggle('retained-construction-open',open);
+  };
   const publish=()=>{
     scheduled=0;
+    const featureOpen=Boolean(window.MetroplexUI?.activeFeature());
+    if(featureOpen && !featureWasOpen)constructionOpened();
+    featureWasOpen=featureOpen;
     if(!enabled)return;
     const frame=document.getElementById('frame');
     const cluster=document.querySelector('.mp-hud-cluster');
@@ -20,7 +32,7 @@
       reducedMotion:document.body.dataset.materialMotion==='reduce' || matchMedia('(prefers-reduced-motion: reduce)').matches,
       highContrast:document.body.dataset.materialHighContrast==='true' || matchMedia('(forced-colors: active)').matches,
       reduceTransparency:document.body.dataset.materialReduceTransparency==='true' || matchMedia('(prefers-reduced-transparency: reduce)').matches,
-      featureOpen:Boolean(window.MetroplexUI?.activeFeature() || document.querySelector('.mp-hud-report,#articleLayer.open,#feedPanel.open'))};
+      featureOpen:Boolean(featureOpen || proCameraOpen() || document.querySelector('.mp-hud-report,#articleLayer.open,#feedPanel.open'))};
     const signature=JSON.stringify(payload);
     if(signature!==previous){previous=signature;send(payload);}
   };
@@ -33,9 +45,9 @@
     if(value.action==='enable') {
       enabled=value.enabled===true;
       document.body.classList.toggle('retained-construction',enabled);
-      if(!enabled)open=false;
+      if(!enabled)setOpen(false);
       previous='';schedule();
-    } else if(value.action==='open' || value.action==='closed') open=value.action==='open';
+    } else if(value.action==='open' || value.action==='closed') setOpen(value.action==='open');
     else if(value.action==='pointer' || value.action==='worldPointer') document.body.classList.toggle('retained-pointer',value.action==='pointer');
     else if(value.action==='closeFeature') {window.MetroplexUI?.closeFeature();schedule();}
     else if(value.action==='closeNews') {
@@ -58,6 +70,7 @@
   const panels=new MutationObserver(schedule);
   for(const panel of document.querySelectorAll('#articleLayer,#feedPanel')) panels.observe(panel,{attributes:true,attributeFilter:['class','hidden']});
   window.addEventListener('resize',schedule);
+  window.addEventListener('metroplex:procamerapanel',schedule);
   document.addEventListener('metroplex:hudlayoutchange',attach);
   document.addEventListener('metroplex:themechange',schedule);
   document.addEventListener('metroplex:uiscalechange',schedule);

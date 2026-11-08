@@ -29,7 +29,7 @@ describe("appearance-led construction", () => {
   it("renders actual model images and keeps explanatory details available on hover and focus", () => {
     const html = renderToStaticMarkup(<CompactConstructionTray ariaLabel="Build" title="Build" items={[
       { id:"build.power", label:"Oil power plant", price:"3,000万円", summary:"Needs a road", thumbnail:"icons/build-thumbnails/Power.png" }
-    ]} onSelect={() => {}} close={() => {}} detailsLabel="Details" lessLabel="Less" detailLabels={["Cost","Upkeep","Capacity","Footprint"]} detailsExpanded={false} onToggleDetails={() => {}} />);
+    ]} onSelect={() => {}} close={() => {}} detailsLabel="Details" lessLabel="Less" detailLabels={["Cost","Upkeep","Capacity","Footprint"]} />);
     expect(html).toContain('class="mp-build-thumb"');
     expect(html).toContain('role="tooltip"');
     expect(html).toContain("Needs a road");

@@ -28,7 +28,6 @@ export function TerrainTray({ close }: FeatureProps) {
   const [radius, setRadius] = useState(() => Number(terrain.radius) || 8);
   const [strength, setStrength] = useState(() => Number(terrain.strength) || .8);
   const [falloff, setFalloff] = useState(() => terrain.falloff || "Smooth");
-  const [detailsExpanded, setDetailsExpanded] = useState(false);
   useEffect(() => {
     setSelectedId(terrainModeSelection(terrain.mode));
     if (Number(terrain.radius)) setRadius(Number(terrain.radius));
@@ -59,7 +58,6 @@ export function TerrainTray({ close }: FeatureProps) {
   </div>;
   const status = <><strong>CUT {Number(terrain.cut || 0).toFixed(1)}m³ · FILL {Number(terrain.fill || 0).toFixed(1)}m³</strong><span>{Number(terrain.affected || 0).toLocaleString()} {english ? "points affected" : "点を編集"}</span><span className="mp-status-actions"><button disabled={terrain.canInfrastructureUndo !== true} onClick={() => sendCommand("infrastructureHistory", { action:"undo" })}>{infrastructureHistoryLabel("undo", english)}</button><button disabled={terrain.canInfrastructureRedo !== true} onClick={() => sendCommand("infrastructureHistory", { action:"redo" })}>{infrastructureHistoryLabel("redo", english)}</button></span></>;
   return <CompactConstructionTray ariaLabel={english ? "Terrain tools" : "地形編集"} title={english ? "Terrain" : "地形編集"}
-    items={items} selectedId={selectedId} onSelect={(item) => { setSelectedId(item.id); setDetailsExpanded(false); sendCommand("terrainTool", { mode:item.id.slice(8) }); }}
-    close={close} assist={assist} status={status} {...text} detailsExpanded={detailsExpanded}
-    onToggleDetails={() => setDetailsExpanded(!detailsExpanded)} />;
+    items={items} selectedId={selectedId} onSelect={(item) => { setSelectedId(item.id); sendCommand("terrainTool", { mode:item.id.slice(8) }); }}
+    close={close} assist={assist} status={status} {...text} />;
 }

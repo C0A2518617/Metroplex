@@ -85,14 +85,15 @@ describe("Standard New Game tutorial localization contract", () => {
     expect(runtime).toContain("InspectTool: '#frame'");
   });
 
-  it("uses the unified bottom bar locations for speed and information views", () => {
+  it("points at the current HUD locations for speed and information views", () => {
     const tutorial = readFileSync(resolve(workplaceRoot, "../engine/ui/tutorial.cpp"), "utf8");
     expect(tutorial).toContain("画面下端の1倍または10倍");
-    expect(tutorial).toContain("下端バー上段の「情報ビュー」");
+    expect(tutorial).toContain("画面右上の情報ビューボタン");
+    expect(tutorial).not.toContain("下端バー上段の「情報ビュー」");
     expect(tutorial).not.toContain("右下の1倍または10倍");
     expect(tutorial).not.toContain("左上の情報ビューボタン");
     expect(localization).toContain("Select 1x or 10x in the bottom status bar");
-    expect(localization).toContain("Use Info Views in the upper row of the bottom bar");
+    expect(localization).toContain("Use the Info Views button at the top right of the screen.");
   });
 
   it("keeps Japanese tutorial status free of untranslated milestone labels", () => {

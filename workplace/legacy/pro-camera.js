@@ -80,10 +80,19 @@
     const markEdit = element => edits.set(element.id,performance.now()+500);
     const canSync = element => document.activeElement !== element && performance.now() > (edits.get(element.id)||0);
     const readout = element => { const output = input(`${element.id}Value`); if (output) output.value = Number(element.value).toFixed(Number(element.step)<1?2:0); };
+    // The settings panel and construction surfaces share the bottom-right of
+    // the screen: opening the panel closes any construction tray (the native
+    // menu follows the published featureOpen), and opening construction
+    // closes the panel (metroplex:constructionopen). ProCamera itself stays on.
     function setOpen(open) {
+      const changed = panel.hidden === open;
       panel.hidden = !open;
       document.getElementById('photoModeBtn')?.setAttribute('aria-expanded',String(open));
+      if (!changed) return;
+      if (open) window.MetroplexUI?.closeFeature?.();
+      window.dispatchEvent(new CustomEvent('metroplex:procamerapanel',{detail:{open}}));
     }
+    window.addEventListener('metroplex:constructionopen',()=>{if(!panel.hidden)setOpen(false);});
     function selectTab(id, focus = false) {
       activeTab = id;
       for (const tab of panel.querySelectorAll('[data-pro-tab]')) {

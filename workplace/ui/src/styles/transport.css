@@ -49,7 +49,7 @@
 .mp-primary-tabs button,.mp-category-tabs button { min-width:58px; padding:4px 10px; }
 .mp-category-tabs { flex:1; }
 .mp-category-tabs::before { content:""; width:1px; margin:3px 5px; background:rgba(255,255,255,.22); }
-.mp-close { width:32px; font-size:17px !important; }
+.mp-close { width:32px; font-size:var(--mp-type-title) !important; }
 .mp-assist-bar {
   min-height:36px;
   display:flex;

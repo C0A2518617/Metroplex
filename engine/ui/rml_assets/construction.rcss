@@ -1,7 +1,10 @@
-body { width: 100%; height: 100%; margin: 0; color: #f2f4f7; font-family: "Metroplex JP"; font-size: 14dp; }
+/* Text sizes mirror the web --mp-type-* tokens (caption 14.2, body 15,
+   heading 16, title 18): at the 85% UI scale (dp ratio .85) the smallest
+   text stays at 12px or more. */
+body { width: 100%; height: 100%; margin: 0; color: #f2f4f7; font-family: "Metroplex JP"; font-size: 15dp; }
 div, button { box-sizing: border-box; }
 div { display: block; }
-button { display: inline-block; font-family: "Metroplex JP"; font-size: 13dp; cursor: pointer; color: #edf1f5; background-color: #ffffff10; border: 1dp #ffffff20; border-radius: 10dp; padding: 8dp 12dp; margin-right: 6dp; transition: background-color .12s, border-color .12s; }
+button { display: inline-block; font-family: "Metroplex JP"; font-size: 14.2dp; cursor: pointer; color: #edf1f5; background-color: #ffffff10; border: 1dp #ffffff20; border-radius: 10dp; padding: 8dp 12dp; margin-right: 6dp; transition: background-color .12s, border-color .12s; }
 button:hover { background-color: #ffffff30; border-color: #ffffff80; }
 button:active { background-color: #ffffff50; }
 button.selected { background-color: #b9d9e836; border-color: #d9edf7cc; }
@@ -48,18 +51,18 @@ body.group-7 button.selected { border-color: #deb28fcc; background-color: #deb28
 #selection { min-width: 100dp; margin-right: 16dp; }
 .close { width: 30dp; height: 30dp; padding: 0; margin: 0; border-radius: 15dp; text-align: center; font-size: 20dp; }
 .fill { flex: 1; }
-#tooltip { visibility: hidden; position: absolute; padding: 10dp 12dp; font-size: 13dp; line-height: 1.5; word-break: break-word; pointer-events: none; border-radius: 10dp; background-color: #111a2370; }
+#tooltip { visibility: hidden; position: absolute; padding: 10dp 12dp; font-size: 14.2dp; line-height: 1.5; word-break: break-word; pointer-events: none; border-radius: 10dp; background-color: #111a2370; }
 #tooltip strong, #tooltip small, #tooltip span { display: block; }
 #tooltip strong { font-size: 15dp; }
-#tooltip small { font-size: 11dp; color: #bcc6d0; margin-bottom: 3dp; }
+#tooltip small { font-size: 14.2dp; color: #bcc6d0; margin-bottom: 3dp; }
 #tooltip span { margin-top: 5dp; color: #d1d9e0; }
 #tooltip .price { color: #b9dce9; }
-#tooltip .condition { color: #a8bdcb; font-size: 11dp; }
+#tooltip .condition { color: #a8bdcb; font-size: 14.2dp; }
 #tooltip .unavailable { color: #e7bd84; }
 @keyframes item-arrive { from { margin-left: 6dp; } to { margin-left: 0; } }
 #flyout.opening #item-panel { animation: item-arrive .16s cubic-out; }
 body.reduced #flyout.opening #item-panel { animation: none; }
-@media (max-width: 1200dp) { #options { left: 95dp; bottom: 150dp; height: 54dp; } #options button { font-size: 12dp; padding: 7dp; } }
+@media (max-width: 1200dp) { #options { left: 95dp; bottom: 150dp; height: 54dp; } #options button { font-size: 14.2dp; padding: 7dp; } }
 /* The old HUD artwork and tool-specific controls share the retained layout. */
 #toolbar img { width: 30dp; height: 30dp; }
 #toolbar button { padding: 4dp; }
@@ -68,9 +71,9 @@ body.reduced #flyout.opening #item-panel { animation: none; }
 #categories button { padding: 5dp; }
 #filters { display: flex; flex-wrap: wrap; padding: 2dp; }
 #filters:empty, #panel:empty { display: none; }
-#filters .option { height: 26dp; min-width: 25dp; padding: 3dp 5dp; margin: 1dp; font-size: 12dp; }
+#filters .option { height: 26dp; min-width: 25dp; padding: 3dp 5dp; margin: 1dp; font-size: 14.2dp; }
 #filters img { width: 16dp; height: 16dp; }
-#panel { max-height: 180dp; overflow-y: auto; padding: 5dp; font-size: 12dp; line-height: 1.5; word-break: break-word; }
+#panel { max-height: 180dp; overflow-y: auto; padding: 5dp; font-size: 14.2dp; line-height: 1.5; word-break: break-word; }
 .panel-help { color: #b8c8d3; margin-bottom: 8dp; }
 .service { padding: 7dp; border-top: 1dp #ffffff20; }
 .service strong, .service span { display: block; margin-bottom: 5dp; }
@@ -83,17 +86,17 @@ body.reduced #flyout.opening #item-panel { animation: none; }
 .chip-picture .symbol, #folded .symbol { width: 28dp; height: 28dp; }
 .chip-picture .schematic, #folded .schematic { width: 36dp; height: 27dp; }
 .chip-label { flex: 1; min-width: 65dp; word-break: break-word; }
-.chip-label small { display: block; font-size: 10dp; color: #afc2d0; }
-.chip-label strong { display: block; font-size: 12dp; }
-.chip-price { font-size: 12dp; color: #c6e4ef; margin-left: 8dp; }
+.chip-label small { display: block; font-size: 14.2dp; color: #afc2d0; }
+.chip-label strong { display: block; font-size: 15dp; }
+.chip-price { font-size: 14.2dp; color: #c6e4ef; margin-left: 8dp; }
 #assist { display: flex; align-items: center; flex-wrap: wrap; flex: 1; }
-.option { height: 30dp; min-width: 28dp; padding: 5dp 6dp; margin: 2dp; border-radius: 8dp; font-size: 12dp; }
+.option { height: 30dp; min-width: 28dp; padding: 5dp 6dp; margin: 2dp; border-radius: 8dp; font-size: 14.2dp; }
 .option img { display: block; width: 18dp; height: 18dp; }
 .option:disabled { background-color: #06101b44; color: #7e8a96; border-color: #ffffff10; }
 .option:disabled img { image-color: #6c798b; }
-.option-label { font-size: 11dp; color: #b0c1cd; margin: 0 5dp 0 8dp; }
-.readout { font-size: 12dp; min-width: 30dp; text-align: center; }
-#context { color: #b7c7d2; font-size: 11dp; line-height: 16dp; margin: 2dp 5dp; word-break: break-word; }
+.option-label { font-size: 14.2dp; color: #b0c1cd; margin: 0 5dp 0 8dp; }
+.readout { font-size: 14.2dp; min-width: 30dp; text-align: center; }
+#context { color: #b7c7d2; font-size: 14.2dp; line-height: 20dp; margin: 2dp 5dp; word-break: break-word; }
 #context:empty { display: none; }
 #advanced { visibility: hidden; position: absolute; left: 396dp; right: 12dp; bottom: 150dp; display: flex; flex-wrap: wrap; align-items: center; padding: 7dp; }
 #folded { visibility: hidden; position: absolute; left: 74dp; bottom: 235dp; display: flex; align-items: center; justify-content: center; width: 48dp; height: 44dp; margin: 0; padding: 4dp; }
@@ -102,7 +105,7 @@ body.reduced #flyout.opening #item-panel { animation: none; }
 #toolbar button { padding: 2dp; }
 #items { width: 100%; }
 #selection { width: 230dp; min-width: 230dp; flex-shrink: 0; }
-.tile-mark { position: absolute; right: 4dp; bottom: 3dp; padding: 1dp 3dp; border-radius: 4dp; background-color: #233847; font-size: 10dp; color: #f4e1b9; }
+.tile-mark { position: absolute; right: 4dp; bottom: 3dp; padding: 1dp 3dp; border-radius: 4dp; background-color: #233847; font-size: 14.2dp; color: #f4e1b9; }
 .service-controls { display: flex; align-items: center; }
 .service-controls > span { flex: 1; margin: 0 4dp; text-align: center; }
 #items { display: block; }

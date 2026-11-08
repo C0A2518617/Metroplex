@@ -32,12 +32,12 @@
 }
 .mp-train-head { display:flex; align-items:start; justify-content:space-between; gap:12px; padding:12px 14px 9px; }
 .mp-train-kicker { color:var(--mp-ui-accent); font-size:var(--mp-type-caption); letter-spacing:.12em; }
-.mp-train-head h2 { margin:3px 0 0; font-size:18px; line-height:1.3; overflow-wrap:anywhere; }
+.mp-train-head h2 { margin:3px 0 0; font-size:var(--mp-type-title); line-height:1.3; overflow-wrap:anywhere; }
 .mp-selected-train button { color:inherit; background:#283f4c; border:1px solid #617786; border-radius:3px; cursor:pointer; font:inherit; }
 .mp-selected-train button:focus-visible { outline:2px solid #b5e5ff; outline-offset:2px; }
 .mp-selected-train button:hover:not(:disabled) { background:#375669; }
 .mp-selected-train button:disabled { opacity:.45; cursor:default; }
-.mp-train-head button { min-width:28px; min-height:28px; font-size:20px; line-height:1; }
+.mp-train-head button { min-width:28px; min-height:28px; font-size:var(--mp-type-title); line-height:1; }
 .mp-train-details { margin:0; padding:0 14px 9px; }
 .mp-train-details > div { display:grid; grid-template-columns:62px minmax(0,1fr); gap:10px; margin:3px 0; }
 .mp-train-details dt { color:var(--mp-ui-muted); }

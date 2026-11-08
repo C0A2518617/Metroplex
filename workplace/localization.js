@@ -904,7 +904,7 @@
     '選択・調査':'Select / Inspect', '建設パネルを閉じて選択モードへ戻る':'Close construction and return to Select mode',
     '建設トレイや配置モードが開いている場合はEscで閉じます。':'If a construction tray or placement mode is open, press Esc to close it.', '何もない地面ではなく、既存の対象をクリックして詳細を開きます。':'Click an existing entity, not empty terrain, to open its details.',
     '情報ビューを開き、利用可能な診断オーバーレイを1つ有効にしてください。':'Open Info Views and enable one available diagnostic overlay.',
-    '下端バー上段の「情報ビュー」を使います。':'Use Info Views in the upper row of the bottom bar.', '開発、インフラ、交通、地価から確認するのがおすすめです。':'Development, utilities, traffic, and land value are good places to start.',
+    '画面右上の情報ビューボタンを使います。':'Use the Info Views button at the top right of the screen.', '開発、インフラ、交通、地価から確認するのがおすすめです。':'Development, utilities, traffic, and land value are good places to start.',
     '都市財政':'City Finances', '財政画面を開き、収入・経常支出・現金・準備金・債務を確認してください。':'Open Finances and review revenue, operating expenses, cash, reserves, and debt.',
     '財政画面を開き、予算・税率・維持費・債務を任意の順で確認してください。':'Open Finances and review Budget, Tax Rates, Maintenance, and Debt in any order.',
     '4つのタブは好きな順で確認できます。数値を変更する必要はありません。':'Review the four tabs in any order. You do not need to change any values.',

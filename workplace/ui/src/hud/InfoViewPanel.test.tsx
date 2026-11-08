@@ -15,12 +15,48 @@ describe("info view panel", () => {
     expect(renderToStaticMarkup(<InfoViewPanel />)).toBe("");
   });
 
-  it("marks the active view and shows its legend", () => {
+  it("offers every view while none is active", () => {
+    authoritativeSnapshotStore.set({ type: "snapshot", dataPanelOpen: true } as PlayerSnapshot);
+    const html = renderToStaticMarkup(<InfoViewPanel />);
+    expect(html).toContain("ビューを選択");
+    expect(html).toContain('data-info-view="DataTransportation"');
+    expect(html).toContain('data-info-view="DataWaterPollution"');
+    expect(html).not.toContain("is-active");
+  });
+
+  it("collapses to one row for an active view, however it was chosen", () => {
+    // The snapshot alone sets the view here, as the adviser, status chips and
+    // native controls do: the panel must not open with every group expanded.
     authoritativeSnapshotStore.set({ type: "snapshot", dataPanelOpen: true, activeDataView: "Transportation" } as PlayerSnapshot);
     const html = renderToStaticMarkup(<InfoViewPanel />);
-    expect(html).toMatch(/class="mp-info-tile is-active" aria-pressed="true"[^>]*>[\s\S]*?交通・混雑/);
+    expect(html).toMatch(/class="mp-info-selector" aria-expanded="false"[^>]*><span>交通・混雑<\/span><span>展開する<\/span>/);
+    expect(html).not.toContain("mp-info-tile");
     expect(html).toContain(VIEW_LEGENDS.Transportation.unitJa);
     expect(html).toContain(VIEW_LEGENDS.Transportation.max.replace(">", "&gt;"));
+  });
+
+  it("orders the selector, then the legend, then the related actions", () => {
+    authoritativeSnapshotStore.set({ type: "snapshot", dataPanelOpen: true, activeDataView: "LandValue" } as PlayerSnapshot);
+    const html = renderToStaticMarkup(<InfoViewPanel />);
+    const selector = html.indexOf("mp-info-selector");
+    const legend = html.indexOf("mp-info-legend");
+    const operations = html.indexOf("mp-info-operations");
+    expect(selector).toBeGreaterThan(-1);
+    expect(legend).toBeGreaterThan(selector);
+    expect(operations).toBeGreaterThan(legend);
+  });
+
+  it("links freight to its charts and leaves views without a chart free of an empty actions box", () => {
+    authoritativeSnapshotStore.set({ type: "snapshot", dataPanelOpen: true, activeDataView: "Freight" } as PlayerSnapshot);
+    const freight = renderToStaticMarkup(<InfoViewPanel />);
+    expect(freight).toContain('data-info-chart="traffic"');
+    expect(freight).toContain('data-info-chart="rejections"');
+    for (const view of ["AirPollution", "NoisePollution", "WaterPollution"]) {
+      authoritativeSnapshotStore.set({ type: "snapshot", dataPanelOpen: true, activeDataView: view } as PlayerSnapshot);
+      const html = renderToStaticMarkup(<InfoViewPanel />);
+      expect(html).toContain(VIEW_LEGENDS[view].unitJa);
+      expect(html).not.toContain("mp-info-operations");
+    }
   });
 
   it("explains building status when utilities are distributed by road", () => {
