@@ -1747,7 +1747,9 @@ static std::vector<PublishedBuildingAsset> register_builtin_buildings(
             std::vector<procgen::ValidationIssue> issues;
             const auto specs=procgen::load_builtin_specs(&issues);
             for(const auto& issue:issues) core::log(core::LogLevel::Warning,"Procedural building spec "+issue.path+": "+issue.message);
-            for(const auto& spec:specs) {
+            for(const auto& family:specs) {
+              for(unsigned variant=0;variant<family.variants_count;++variant) {
+                const auto& spec=variant==0 ? family : family.resolved_variants.at(variant-1U);
                 auto document=procgen::generate_building(spec);
                 const AssetRevision rev{document.id,spec.revision};
                 const auto collides=[&](const PublishedBuildingAsset& old){return old.revision.id==rev.id;};
@@ -1756,6 +1758,7 @@ static std::vector<PublishedBuildingAsset> register_builtin_buildings(
                     std::any_of(generated.begin(),generated.end(),collides))
                     throw std::runtime_error("procedural building UUID collision: "+spec.id);
                 generated.push_back({rev,std::move(document)});
+              }
             }
             if(mode!="mix") {
                 auto is_replaced=[&](const PublishedBuildingAsset& old) {

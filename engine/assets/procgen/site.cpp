@@ -48,7 +48,14 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
             const unsigned bars=std::clamp(static_cast<unsigned>(width/.2F),1U,64U);
             array(mesh,0,bars,(width-.16F)/static_cast<float>(std::max(1U,bars-1U)));
         } else {
-            k.box("site block wall",{x,.43F,gz},{width,.80F,.20F},wall,kLodMid);
+            const bool openwork=width>1.1F && b.random(0x51b0+static_cast<unsigned>((x+half)*10.F))%2U==0U && k.room(7);
+            k.box("site block wall",{x,openwork?.32F:.43F,gz},{width,openwork?.58F:.80F,.20F},wall,kLodMid);
+            if(openwork) {
+                k.box("openwork block top rail",{x,.81F,gz},{width,.08F,.20F},wall,kLodMid);
+                auto* web=k.box("openwork block webs",{lo+.08F,.68F,gz},{.12F,.22F,.20F},wall,kLodMid);
+                const unsigned n=std::clamp(static_cast<unsigned>(width/.4F)+1U,2U,64U);
+                array(web,0,n,(width-.16F)/static_cast<float>(n-1U));
+            }
             k.box("site block wall coping",{x,.85F,gz},{width,.06F,.24F},cap,kLodMid);
             auto* joints=k.box("site block horizontal joints",{x,.25F,gz+.102F},{width,.012F,.012F},cap,kLodNear);
             array(joints,1,3,.20F);

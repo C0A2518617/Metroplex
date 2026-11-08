@@ -1,5 +1,6 @@
 #include "engine/assets/procgen/procgen_contract.h"
 #include "engine/assets/procgen/signs_kit.h"
+#include "engine/assets/procgen/c_detail.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -47,6 +48,28 @@ GrowableBuildingUse use(Use v) {
 GrowableBuildingDensity density(Density v) {
     switch(v) {case Density::Low:return GrowableBuildingDensity::Low; case Density::Medium:return GrowableBuildingDensity::Medium; case Density::High:return GrowableBuildingDensity::High;} return GrowableBuildingDensity::Unspecified;
 }
+void fit_street_objects(AssetDocument& doc,std::size_t first,const BuildingSpec& spec) {
+    for(std::size_t i=first;i<doc.objects.size();++i) {
+        auto& o=doc.objects[i];
+        for(unsigned axis:{0U,2U}) {
+            const float limit=(axis==0U?spec.lot_width:spec.lot_depth)*.5F-.001F;
+            const float available=2.F*limit;
+            float spread=static_cast<float>(o.array_count[axis]-1U)*o.array_spacing[axis];
+            if(std::abs(spread)>available-.002F && o.array_count[axis]>1U) {
+                o.array_spacing[axis]=std::copysign((available-.002F)/static_cast<float>(o.array_count[axis]-1U),spread);
+                spread=static_cast<float>(o.array_count[axis]-1U)*o.array_spacing[axis];
+            }
+            float half=0.F;
+            for(unsigned j=0;j<3;++j) { c_detail::P v{}; v[j]=o.dimensions[j]*.5F; half+=std::abs(c_detail::rotate(v,o.rotation_degrees)[axis]); }
+            if(2.F*half+std::abs(spread)>available && half>0.F) {
+                const float factor=std::max(.001F,(available-std::abs(spread))/(2.F*half));
+                for(auto& d:o.dimensions) d*=factor;
+                half*=factor;
+            }
+            o.position[axis]=std::clamp(o.position[axis],-limit+half-std::min(0.F,spread),limit-half-std::max(0.F,spread));
+        }
+    }
+}
 void appearance_variants(AssetDocument& doc,unsigned count) {
     for(unsigned i=0;i<count;++i) {
         AssetAppearanceVariant variant; variant.id="palette-"+std::to_string(i+1U); variant.name="Palette "+std::to_string(i+1U);
@@ -64,13 +87,72 @@ void appearance_variants(AssetDocument& doc,unsigned count) {
     }
 }
 } // namespace
-AssetDocument generate_building(const BuildingSpec& spec) {
+BuildingSpec prepare_building_site(const BuildingSpec& source) {
+    BuildingSpec spec=source;
+    if(spec.masses.empty()) return spec;
+    if (spec.street_wall && (spec.use==Use::Commercial || spec.use==Use::Office)) {
+        float left=spec.lot_width*.5F, right=-left, front=-spec.lot_depth*.5F;
+        for(const auto& m:spec.masses) {
+            left=std::min(left,m.x-m.width*.5F); right=std::max(right,m.x+m.width*.5F);
+            front=std::max(front,m.z+m.depth*.5F);
+        }
+        const float scale=spec.lot_width/(right-left), middle=(right+left)*.5F;
+        const float dz=spec.lot_depth*.5F-front;
+        for(auto& m:spec.masses) {
+            m.x=(m.x-middle)*scale; m.width*=scale; m.z+=dz; m.eave=0.F;
+            for(auto& floor:m.storeys) if(floor.balcony!=BalconyKind::Continuous &&
+                m.z+m.depth*.5F+floor.balcony_depth>spec.lot_depth*.5F)
+                floor.balcony=BalconyKind::None;
+        }
+    } else if (spec.use==Use::Residential && spec.density==Density::Low && spec.lot_width>=5.F && spec.lot_depth>=7.F) {
+        float left=spec.lot_width*.5F, right=-left, side=.65F;
+        for(const auto& m:spec.masses) {
+            left=std::min(left,m.x-m.width*.5F); right=std::max(right,m.x+m.width*.5F);
+            side=std::max(side,m.eave+.05F);
+        }
+        const float available=spec.lot_width-2.F*side, span=right-left;
+        if(available>0.F && span>0.F) {
+            const float scale=available/span, middle=(right+left)*.5F;
+            bool fits=true;
+            for(const auto& m:spec.masses) {
+                const float width=m.width*scale;
+                if(width<2.F || m.corner_cut>width*.24F ||
+                    (m.gallery_units && (width-2.F*m.corner_cut-.7F)/static_cast<float>(m.gallery_units)<1.2F)) fits=false;
+                for(const auto& floor:m.storeys) if(floor.window_width>width-.4F) fits=false;
+                for(const auto& entry:m.loading_entrances) if(entry.side<2U) {
+                    const float total=entry.width*static_cast<float>(entry.count)+.25F*static_cast<float>(entry.count-1U);
+                    if(std::abs(entry.position)+total*.5F>width*.5F-m.corner_cut-.15F) fits=false;
+                }
+            }
+            if(fits) for(auto& m:spec.masses) {m.x=(m.x-middle)*scale; m.width*=scale;}
+        }
+        if(spec.masses.size()==1U && spec.masses.front().base==0.F) {
+            auto& m=spec.masses.front();
+            float back=std::max(.65F,m.eave+.05F);
+            for(const auto& floor:m.storeys) if(floor.balcony==BalconyKind::Continuous) back=std::max(back,floor.balcony_depth+.10F);
+            float front=std::max(1.5F,m.eave+.1F);
+            for(const auto& floor:m.storeys) if(floor.balcony!=BalconyKind::None && floor.balcony!=BalconyKind::Continuous)
+                front=std::max(front,floor.balcony_depth+.10F);
+            if(spec.lot_depth>=m.depth+back+3.2F && (spec.site_carport.value_or(spec.seed%2U==0U))) front=std::max(front,3.2F);
+            const float available_depth=spec.lot_depth-front-back;
+            if (available_depth>m.depth) m.depth=std::min(available_depth,m.depth*1.25F);
+            if(m.depth+front+back<=spec.lot_depth) m.z=spec.lot_depth*.5F-front-m.depth*.5F;
+        }
+    }
+    return spec;
+}
+AssetDocument generate_building(const BuildingSpec& source) {
     std::vector<ValidationIssue> issues;
-    if(!validate_building_spec(spec,issues)) throw std::invalid_argument(issues.front().path+": "+issues.front().message);
-    AssetDocument doc; doc.id=identity(spec.id); doc.name=spec.name; doc.provenance="Metroplex procedural building: "+spec.id;
+    if(!validate_building_spec(source,issues)) throw std::invalid_argument(issues.front().path+": "+issues.front().message);
+    const BuildingSpec spec=prepare_building_site(source);
+    AssetDocument doc; doc.id=identity(spec.variant_index==0 ? spec.id : spec.id+"/variant/"+std::to_string(spec.variant_index)); doc.name=spec.name; doc.provenance="Metroplex procedural building: "+spec.id;
     doc.growable={true,use(spec.use),density(spec.density),spec.level,spec.lot_width,spec.lot_depth,spec.frontage,.85F,1.15F,"japan"};
-    DocumentBuilder builder(doc,spec.seed); BuildingFrame frame; append_massing_and_facade(builder,spec,frame);
-    if(spec.ground==GroundFloorKind::Shop || spec.ground==GroundFloorKind::ShopHouse || spec.ground==GroundFloorKind::Lobby || spec.ground==GroundFloorKind::Loading) append_storefront(builder,spec,frame);
+    const auto generation_seed=spec.variant_index==0 ? spec.seed : hash_id(std::to_string(spec.variant_index),spec.seed);
+    DocumentBuilder builder(doc,generation_seed); BuildingFrame frame; append_massing_and_facade(builder,spec,frame);
+    if(spec.ground==GroundFloorKind::Shop || spec.ground==GroundFloorKind::ShopHouse || spec.ground==GroundFloorKind::Lobby || spec.ground==GroundFloorKind::Loading) {
+        const auto first=doc.objects.size(); append_storefront(builder,spec,frame);
+        if(spec.street_wall) fit_street_objects(doc,first,spec);
+    }
     for(const auto& mass:spec.masses) {
         BuildingFrame roof_frame=frame; roof_frame.mass=&mass;
         roof_frame.eave_height=mass.base+(mass.base==0.F?(spec.use==Use::Residential && spec.density==Density::Low?.4F:.15F):0.F);
@@ -79,7 +161,8 @@ AssetDocument generate_building(const BuildingSpec& spec) {
         roof_frame.sides={{{0,mass.x-mass.width*.5F,mass.x+mass.width*.5F,mass.z+mass.depth*.5F},{1,mass.x-mass.width*.5F,mass.x+mass.width*.5F,mass.z-mass.depth*.5F},{2,mass.z-mass.depth*.5F,mass.z+mass.depth*.5F,mass.x-mass.width*.5F},{3,mass.z-mass.depth*.5F,mass.z+mass.depth*.5F,mass.x+mass.width*.5F}}};
         append_roof(builder,spec,mass,roof_frame);
     }
-    signs::append_tenant_signs(builder,spec);
+    const auto first_tenant_sign=doc.objects.size(); signs::append_tenant_signs(builder,spec);
+    if(spec.street_wall) fit_street_objects(doc,first_tenant_sign,spec);
     append_attachments(builder,spec,frame); append_decay_overlays(builder,spec,frame); appearance_variants(doc,spec.variants);
     std::string error; if(!validate(doc,&error)) throw std::runtime_error("generated building "+spec.id+": "+error);
     return doc;

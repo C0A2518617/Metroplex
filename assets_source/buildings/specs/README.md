@@ -102,7 +102,7 @@
 
 `storefront` のキーは `type`（キットで解釈する文字列、例 `glass-sash`, `shutter`）、`bays`（1〜32、既定 1）、`signs`（配列、最大 32）。看板は `{ "kind": "fascia", "text": "Aoba", "style": "navy-mincho" }` の形で、`kind` は `none`, `fascia`, `projecting`, `rooftop`, `noren`, `awning`, `standing`, `enamel`, `wall-lettering`, `lit-box`。看板文字とスタイルは B のアトラスに無ければ汎用表示になります。
 
-`attachments` は個数 `ac_units`（既定 0）、`water_heaters`（0）、`meters`（1）、`downpipes`（2）。各 0〜32 は「最大個数」です。真偽値 `laundry_poles`, `rooftop_tank`, `rooftop_cooling`, `ducts`, `ladder`, `antenna`, `satellite_dish`, `planters`, `bicycle`, `vending_machine` はすべて既定 false です。実際の配置は C のキットが決めます。
+`attachments` の `ac_units`, `water_heaters`, `meters` は住宅では省略時に住戸数を目安に自動配置します。住宅以外の省略時は順に 0、0、1 です。`downpipes` は省略時 2 です。明示した個数 0〜32 は「最大個数」です。真偽値 `laundry_poles`, `rooftop_tank`, `rooftop_cooling`, `ducts`, `ladder`, `antenna`, `satellite_dish`, `planters`, `bicycle`, `vending_machine` はすべて既定 false です。実際の配置は空き壁面などに依存します。
 
 追加項目は `loading_shutters`（0〜8、0 は従来の搬入口）、`garden_trees`（0〜2、`landscaped` の戸建てでは 0 も自動で1本）、真偽値 `truck_yard`, `external_stair`, `tank`, `silo`, `cooling_tower`, `pipe_rack`, `garden_shed`, `bicycle_shelter`, `entrance_canopy` です。真偽値の既定はすべて false。搬入口は `ground: "loading"` の正面に、指定数を幅に応じて収めます。工業設備と外階段は industrial 用で、外階段は陸屋根まで届く高さ・余地がある場合に作ります。設備・樹木・物置・駐輪屋根は空き地とオブジェクト予算が足りなければ省略します。`truck_yard` または工業の `landscaped` は正面の駐車面を区画線なしのアスファルトにします。敷地内に正面の余地が必要です。`entrance_canopy` は住宅・ロビーの庇を広げます。
 
@@ -131,12 +131,64 @@
 
 通常は CMake がこのフォルダーの JSON をビルドに埋め込みます。`METROPLEX_BUILDING_SPECS_DIR` に別のフォルダーを指定すると、次回カタログ作成時にそのフォルダーの `.json` を優先して読みます。重複 ID はエラーです。`METROPLEX_GENERATED_BUILDINGS=off|mix|only` でカタログを切り替えます（既定 `only`）。`only` は生成建物がある用途・密度・レベルのセルで旧建物を新規選択から外しますが、保存済み revision は解決できるよう残します。 `only` ではカタログの一覧インデックスが変わります。固定インデックスの既存テストや撮影は `off` を指定するか UUID で参照してください。
 
-## ???????
+## 敷地の詳細指定
 
-`site` ?????? `"default"` / `"landscaped"` ??????????????????????????????
+`site` は従来の文字列 `"default"` / `"landscaped"` または次のオブジェクトです。
 
 ```json
 "site": {"kind":"landscaped", "boundary":"block", "gate":"right", "carport":true, "street_wall":false}
 ```
 
-`boundary` ? `auto`???? seed ?????`none`?`block`?`hedge`?`mesh`?`gate` ? `auto`?`left`?`centre`?`right`?`carport` ?????????????????????????????????????????????????????????????????????`street_wall` ????????????????????????????? `mass` ??????????
+`boundary` は `auto`, `none`, `block`, `hedge`, `mesh`、`gate` は `auto`, `left`, `centre`, `right`。`carport` は真偽値で、省略時は敷地に余裕のある戸建てから決定的に選びます。商業・オフィスに `street_wall: true` を指定すると、mass 群を道路際と隣地境界に合わせ、側面の窓を省きます。敷地外にはみ出す正面バルコニーは省きます。
+
+`kind`, `boundary`, `gate` は `{"any":[...]}`、`carport`, `street_wall` は `{"chance":0.6}` の形式でも指定できます。
+
+低密度住宅の mass 群は敷地の側方に約 0.65 m の余地を残すよう横幅を調整します。単独 mass では前後の空きも調整します。住宅の `attachments` に `ac_units`, `water_heaters`, `meters` を省略すると住戸数を目安に自動配置し、明示した数値は従来どおり上限です。いずれも空き壁面と生成予算が不足する場合は配置数が減ります。
+
+## 形の変種と値の幅
+
+`variants_count` は形の変種数（1〜64、既定 1）です。各変種は `seed` と 0 始まりの変種番号から決定され、独立した AssetDocument と UUID を持ちます。0 番の UUID は既存の仕様 ID と同じです。`variants` は各 AssetDocument 内の色の見え方の数であり、形の変種数とは別です。省略した既存仕様の結果は変わりません。検証では各変種を実際に生成します。指定可能な範囲のすべての組み合わせを検査するものではありません。
+
+| 対象 | 幅を指定できるキー | 書式 |
+|---|---|---|
+| mass | `width`, `depth`, `x`, `z`, `base`, `roof_pitch_deg`, `eave`, `span`, `corner_cut` | 数値範囲 |
+| mass | `podium_storeys`, `gallery_units` | 整数範囲 |
+| mass | `roof`, `roof_material`, `podium_finish`, `crown` | 選択肢 |
+| mass | `podium_color` | 色の選択肢 |
+| storey | `count` | 整数範囲 |
+| storey | `height`, `window_width`, `window_height`, `sill`, `balcony_depth` | 数値範囲 |
+| storey | `finish`, `window`, `balcony`, `guard_material`, `tenant_style` | 選択肢。`balcony` は確率も可 |
+| storey | `color`, `spandrel_color` | 色の選択肢 |
+| storefront | `bays` | 整数範囲 |
+| storefront | `type`, 各 `signs` の `kind`, `style` | 選択肢 |
+| attachments | `ac_units`, `water_heaters`, `meters`, `downpipes`, `loading_shutters`, `garden_trees` | 整数範囲 |
+| site | `kind`, `boundary`, `gate` | 選択肢 |
+| site | `carport`, `street_wall` | 真偽値の確率 `{"chance":0.6}` |
+
+範囲は `{"min":2,"max":3}` のように両端を指定します。整数は両端を含み、実数は範囲内から選びます。選択肢は `{"any":["gable","hip"]}`、重み付きは `{"any":[["gable",3],["hip",1]]}` です。重みは正の数です。色は `{"any":["ivory","sand"]}` または ` ["ivory","sand"]` と書けます。バルコニーは `{"chance":0.6,"value":"railing"}` と書け、外れた場合は `none` になります。各候補は通常の単一値と同じ値を指定します。固定値も引き続き使えます。`id`, `use`, `density`, `level`, `lot_width`, `lot_depth` など上表にないキーは固定値です。
+
+戸建ての例:
+```json
+{"id":"width-house","name":"House","variants_count":8,"seed":21,
+ "masses":[{"width":{"min":7,"max":8},"depth":9,"roof":{"any":[["gable",3],["hip",1]]},
+ "storeys":[{"count":2,"height":{"min":2.8,"max":3.1},"color":["ivory","sand"],"window":{"any":["sliding","sliding-grille"]}}]}]}
+```
+
+マンションの例:
+```json
+{"id":"width-apartment","name":"Apartment","variants_count":8,"seed":31,
+ "lot_width":16,"lot_depth":20,"frontage":16,
+ "masses":[{"width":12,"depth":12,"roof":"flat","storeys":[{"count":{"min":3,"max":4},"finish":{"any":["mortar","ceramic-tile"]},"balcony":{"chance":0.6,"value":"railing"}}]}],
+ "attachments":{"ac_units":{"min":1,"max":3}}}
+```
+
+商店の例:
+```json
+{"id":"width-shop","name":"Shop","use":"commercial","ground":"shop","variants_count":6,"seed":41,
+ "masses":[{"width":8,"depth":10,"roof":{"any":["gable","hip"]},"storeys":[{"count":2,"window":{"any":["sliding","tall"]}}]}],
+ "storefront":{"type":{"any":["glass-sash","shutter"]},"signs":[{"kind":"fascia","text":"Aoba","style":{"any":["navy-mincho","red-gothic"]}}]}}
+```
+
+## 仕様の撮影
+
+`dev.bat spec-shot path/to/spec.json [path/to/another.json ...] --band 0 --hour 12` で再ビルドせず実レンダラーで撮影します。`out/spec_shots/<id>/` に4方向の PNG と `sheet.png` を出力します。`--view front|rear|top|street` で方向を絞り、`--variants` で色変種も確認できます。

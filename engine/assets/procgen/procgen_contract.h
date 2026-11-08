@@ -214,6 +214,7 @@ struct AttachmentSpec {         // C; counts are "up to", placement is generator
     bool truck_yard = false, external_stair = false, tank = false, silo = false,
          cooling_tower = false, pipe_rack = false, garden_shed = false,
          bicycle_shelter = false, entrance_canopy = false;
+    bool auto_ac_units = false, auto_water_heaters = false, auto_meters = false;
 };
 
 enum class SiteBoundary : std::uint8_t { Auto, None, Block, Hedge, Mesh };
@@ -239,6 +240,9 @@ struct BuildingSpec {
     SiteGate site_gate = SiteGate::Auto;
     std::optional<bool> site_carport;
     bool street_wall = false;
+    // Resolved shape variants after the first; each has variant_index set.
+    std::uint16_t variants_count = 1, variant_index = 0;
+    std::vector<BuildingSpec> resolved_variants;
 };
 
 struct ValidationIssue { std::string path, message; };
@@ -304,6 +308,7 @@ void append_decay_overlays(DocumentBuilder&, const BuildingSpec&, const Building
 [[nodiscard]] bool parse_building_spec(std::string_view json, BuildingSpec& out,
     std::vector<ValidationIssue>& issues);
 [[nodiscard]] bool validate_building_spec(const BuildingSpec&, std::vector<ValidationIssue>& issues);
+[[nodiscard]] BuildingSpec prepare_building_site(const BuildingSpec&);
 [[nodiscard]] AssetDocument generate_building(const BuildingSpec&);
 // All specs embedded at build time (plus METROPLEX_BUILDING_SPECS_DIR override in dev).
 [[nodiscard]] std::vector<BuildingSpec> load_builtin_specs(std::vector<ValidationIssue>* issues = nullptr);

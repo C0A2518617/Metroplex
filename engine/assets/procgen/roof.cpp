@@ -1,4 +1,5 @@
 #include "engine/assets/procgen/c_detail.h"
+#include "engine/assets/procgen/signs_kit.h"
 
 namespace metroplex::assets::procgen {
 namespace {
@@ -322,15 +323,34 @@ void rooftop_equipment(DocumentBuilder& b,const BuildingSpec& spec,const MassSpe
         array(k.box("cooler fan grille",p(x-.32F,y+1.24F,z),{.018F,.02F,.65F},mat.metal),0,7,.105F);
         k.rod("cooling pipe",p(x+.70F,y+.5F,z),p(x+.70F,y+.1F,z),.06F,mat.metal);
     }
-    // A row of compact condensers gives ordinary flat roofs visible service
-    // equipment even when the spec does not request a large cooling plant.
     if (tall && m.width>=5.F && m.depth>=5.F && k.room(3)) {
-        const float x=-m.width*.23F,z=m.depth*.26F;
-        const P centre=p(x,y+.42F,z), size{1.F,.84F,.8F};
+        const unsigned n=std::clamp(static_cast<unsigned>((m.width-1.F)/1.1F),1U,4U);
+        const float step=1.05F, row_width=.86F+step*static_cast<float>(n-1U);
+        const float x=-row_width*.5F+.43F,z=m.depth*.26F;
+        const P centre=p(0,y+.42F,z), size{row_width+.14F,.84F,.8F};
         if (free(centre,size)) {
-            k.box("rooftop condenser footing",p(x,y+.08F,z),{1.F,.16F,.8F},mat.concrete,kLodMid);
-            k.box("rooftop condenser",p(x,y+.45F,z),{.86F,.58F,.68F},mat.enamel,kLodMid);
-            k.cylinder("rooftop condenser fan",p(x,y+.76F,z),.24F,.025F,mat.dark,kLodNear);
+            auto* footing=k.box("rooftop condenser footing",p(x,y+.08F,z),{1.F,.16F,.8F},mat.concrete,kLodMid);
+            array(footing,0,n,step);
+            auto* unit=k.box("rooftop condenser row",p(x,y+.45F,z),{.86F,.58F,.68F},mat.enamel,kLodMid);
+            array(unit,0,n,step);
+            auto* fan=k.cylinder("rooftop condenser fan",p(x,y+.76F,z),.24F,.025F,mat.dark,kLodNear);
+            array(fan,0,n,step);
+        }
+    }
+    const bool requested_sign=std::any_of(spec.storefront.signs.begin(),spec.storefront.signs.end(),[](const auto& sign){return sign.kind==SignKind::Rooftop;});
+    if (tall && !requested_sign && (spec.use==Use::Commercial || spec.use==Use::Office) && m.width>=5.F && k.room(6)) {
+        const float width=std::min(m.width-1.F,4.F), z=m.depth*.5F-.35F;
+        const P centre=p(0,y+1.5F,z), size{width,1.2F,.12F};
+        if (free(centre,size)) {
+            const auto sign=b.material(Semantic::Sign,"generic rooftop sign","",{.22F,.32F,.38F,1});
+            for(float x:{-width*.4F,width*.4F}) k.box("automatic rooftop sign support",p(x,y+.75F,z),{.08F,1.5F,.08F},mat.metal,kLodMid);
+            k.box("automatic rooftop sign",centre,size,sign,"[lod:mid][cond<2]");
+            k.box("weathered rooftop sign",centre,size,mat.rust,"[lod:mid][cond>=2]");
+            const auto& entry=signs::lookup(SignSpec{SignKind::Rooftop,"",""},spec.storefront.type);
+            const auto clean=b.material(Semantic::Sign,"automatic rooftop print",entry.clean,{1,1,1,1},.67F,.025F,0.F,1.F);
+            const auto worn=b.material(Semantic::Sign,"weathered rooftop print",entry.worn,{1,1,1,1},.67F,.025F,0.F,1.F);
+            k.pane("automatic rooftop lettering",p(0,y+1.5F,z+.07F),width-.08F,1.12F,0,clean,"[lod:mid][cond<2]");
+            k.pane("weathered rooftop lettering",p(0,y+1.5F,z+.07F),width-.08F,1.12F,0,worn,"[lod:mid][cond>=2]");
         }
     }
     if (tall && k.room(8)) for (float sign:{-1.F,1.F}) {

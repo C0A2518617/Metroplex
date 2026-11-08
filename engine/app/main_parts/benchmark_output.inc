@@ -786,6 +786,70 @@
                     terrain_heightfield.resident_pages().end(),
                     [](const terrain::TerrainPage* page) { return page->edited; });
         };
+        struct SpecShotJob { std::size_t asset; std::string id, view, appearance; };
+        std::vector<SpecShotJob> spec_shot_jobs;
+        std::size_t spec_shot_index = 0U;
+        std::uint64_t spec_shot_next_frame = 10U;
+        if (spec_shot) {
+            std::string ids;
+            for (const auto c : spec_shot_ids) {
+                if (c > 127) throw std::runtime_error("spec shot IDs must be ASCII");
+                ids.push_back(static_cast<char>(c));
+            }
+            std::string requested_view;
+            for (const auto c : spec_shot_view) requested_view.push_back(static_cast<char>(c));
+            if (!requested_view.empty() && requested_view != "front" && requested_view != "rear" &&
+                requested_view != "top" && requested_view != "street")
+                throw std::runtime_error("invalid spec shot view");
+            const auto catalog = growable_building_catalog.assets();
+            std::size_t start = 0;
+            while (start < ids.size()) {
+                const auto end = ids.find(',', start);
+                const auto id = ids.substr(start, end == std::string::npos ? end : end - start);
+                const auto provenance = "Metroplex procedural building: " + id;
+                const auto found = std::find_if(catalog.begin(), catalog.end(), [&](const auto& asset) {
+                    return asset.document.provenance == provenance;
+                });
+                if (found == catalog.end()) throw std::runtime_error("unknown spec shot ID: " + id);
+                const auto index = static_cast<std::size_t>(found - catalog.begin());
+                std::vector<std::string> appearances{std::string{}};
+                if (spec_shot_variants) for (const auto& appearance : found->document.appearances)
+                    appearances.push_back(appearance.id);
+                for (const auto& appearance : appearances)
+                    for (const auto* view : {"front", "rear", "top", "street"})
+                        if (requested_view.empty() || requested_view == view)
+                            spec_shot_jobs.push_back({index, id, view, appearance});
+                if (end == std::string::npos) break;
+                start = end + 1U;
+            }
+            if (spec_shot_jobs.empty()) throw std::runtime_error("no spec shot jobs");
+        }
+        const auto prepare_spec_shot = [&](const SpecShotJob& job) {
+            graphics::GrowableBuildingGalleryLayout layout{};
+            std::string error;
+            if (!graphics::build_growable_building_gallery_page_mesh(growable_building_catalog,
+                runtime_paths.asset_root, job.asset, 1U, authored_building_mesh, &layout, &error,
+                false, job.appearance)) throw std::runtime_error("spec shot: " + error);
+            authored_building_metrics = {};
+            authored_building_metrics.authored_buildings = 1U;
+            authored_building_upload_required = true;
+            frame_building_visual_gallery(layout, true);
+            camera.projection = graphics::CameraProjection::Orthographic;
+            if (job.view == "rear") camera.yaw += std::numbers::pi;
+            if (job.view == "top") camera.pitch = 0.12;
+            if (job.view == "street") {
+                camera.allow_horizon = true;
+                camera.projection = graphics::CameraProjection::Perspective;
+                camera.pitch = std::numbers::pi * .5 - .02;
+                camera.distance = std::max({layout.width, layout.depth, layout.maximum_height * 1.6, 18.0});
+                camera.world_height = 2.0 * camera.distance * std::tan(camera.vertical_fov * .5);
+                camera.target_height = 1.7 - camera.distance * std::cos(camera.pitch);
+            } else camera.allow_horizon = false;
+            const auto directory = asset_utility_capture_dir / job.id;
+            std::filesystem::create_directories(directory);
+            asset_utility_capture_path = directory / (job.view + (job.appearance.empty() ? "" : "-" + job.appearance) + ".png");
+        };
+        if (spec_shot) prepare_spec_shot(spec_shot_jobs.front());
         std::ofstream reference_frame_times;
         if (quality_building_reference) {
             std::filesystem::create_directories(asset_utility_capture_dir);

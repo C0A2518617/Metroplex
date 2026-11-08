@@ -2543,8 +2543,8 @@
                     (rendered_frames==32 || rendered_frames==40 || rendered_frames==48 || rendered_frames==56 ||
                      rendered_frames==64 || rendered_frames==72 || rendered_frames>=96) :
                     quality_reference_sweep ? (rendered_frames>=32 && rendered_frames%32==0) : true;
-                if (asset_utility_capture && rendered_frames >= asset_capture_warmup_frames && rail_grade_capture_ready &&
-                    reference_capture_due && !asset_utility_capture_requested) {
+                if (asset_utility_capture && rendered_frames >= (spec_shot ? spec_shot_next_frame : asset_capture_warmup_frames) && rail_grade_capture_ready &&
+                    reference_capture_due && (!spec_shot || !authored_building_upload_required) && !asset_utility_capture_requested) {
                     if (quality_reference_motion || quality_reference_sweep)
                         asset_utility_capture_path=asset_utility_capture_dir / ("reference_frame_"+std::to_string(rendered_frames)+".png");
                     if (!renderer.request_frame_capture(asset_utility_capture_path)) {
@@ -3187,6 +3187,13 @@
                     if (result->non_ui_pixel_hash == 0U)
                         throw std::runtime_error(
                             "asset utility gallery capture produced an empty image");
+                    if (spec_shot) {
+                        ++spec_shot_index;
+                        if (spec_shot_index == spec_shot_jobs.size()) break;
+                        prepare_spec_shot(spec_shot_jobs[spec_shot_index]);
+                        spec_shot_next_frame = rendered_frames + 8U;
+                        asset_utility_capture_requested = false;
+                    } else {
                     const auto manifest_path = asset_utility_capture_dir /
                         ((quality_reference_motion || quality_reference_sweep) ?
                             "reference_frame_"+std::to_string(rendered_frames)+".txt" : "asset_utility_capture.txt");
@@ -3309,6 +3316,7 @@
                         (quality_reference_motion && rendered_frames>=96) ||
                         (quality_reference_sweep && rendered_frames>=160)) break;
                     asset_utility_capture_requested=false;
+                    }
                 }
                 if (playable_city_capture_requested) {
                     const auto result = renderer.take_frame_capture_result();

@@ -225,12 +225,76 @@ void site_checks() {
     append_massing_and_facade(builder,spec,frame);
     require(std::none_of(frame.openings.begin(),frame.openings.end(),[](const auto& opening){return opening.side>=2;}),"street wall has side openings");
     spec.street_wall=false;
+    const auto fitted=prepare_building_site(spec);
+    require(fitted.lot_width*.5F-(fitted.masses[0].x+fitted.masses[0].width*.5F)>=.5F &&
+        fitted.lot_width*.5F-(fitted.masses[0].x+fitted.masses[0].width*.5F)<=1.F,"house side setback is not fitted");
+    spec.use=Use::Commercial; spec.ground=GroundFloorKind::Shop; spec.street_wall=true;
+    const auto street=prepare_building_site(spec);
+    require(std::abs(street.masses[0].width-spec.lot_width)<.001F &&
+        std::abs(street.masses[0].z+street.masses[0].depth*.5F-spec.lot_depth*.5F)<.001F,"street wall not on lot edge");
+    check_bounds(generate_building(spec));
+    auto compound=spec; auto upper=compound.masses.front();
+    upper.base=5.8F; upper.width=4.F; upper.depth=4.F; upper.x=-.7F; upper.z=-2.F;
+    upper.storeys.resize(1); upper.storeys[0].count=1;
+    compound.masses.push_back(upper);
+    check_bounds(generate_building(compound));
+    spec.street_wall=false; spec.ground=GroundFloorKind::Residential;
+    issues.clear(); BuildingSpec choices;
+    require(parse_building_spec(R"({"id":"site-choice","name":"Choice","variants_count":3,"site":{"boundary":{"any":["block","mesh"]},"gate":{"any":["left","right"]},"carport":{"chance":1},"street_wall":{"chance":0}},"masses":[{"storeys":[{}]}]})",choices,issues),"site choices rejected");
+    require(choices.site_carport.value_or(false) && !choices.street_wall && choices.attachments.auto_ac_units,"site chance or automatic equipment incorrect");
+    issues.clear();
+    require(!parse_building_spec(R"({"id":"bad-site","name":"Bad","site":{"boundary":{"any":["block","invalid"]}},"masses":[{"storeys":[{}]}]})",choices,issues),"invalid unselected site option accepted");
+    issues.clear();
+    require(parse_building_spec(R"({"id":"explicit-equipment","name":"Explicit","attachments":{"ac_units":0,"water_heaters":0,"meters":0},"masses":[{"storeys":[{}]}]})",choices,issues) && !choices.attachments.auto_ac_units && !choices.attachments.auto_water_heaters && !choices.attachments.auto_meters,"explicit zero equipment count lost");
+    issues.clear();
+    require(parse_building_spec(R"({"id":"equipment-auto","name":"Equipment","density":"medium","lot_width":20,"lot_depth":20,"frontage":20,"masses":[{"width":10,"depth":10,"roof":"flat","eave":0,"storeys":[{"count":4}]}]})",choices,issues),"automatic equipment fixture rejected");
+    const auto automatic=generate_building(choices);
+    const auto has_part=[&](std::string_view part) {return std::any_of(automatic.objects.begin(),automatic.objects.end(),[&](const auto& object){return object.name.find(part)!=std::string::npos;});};
+    require(has_part("800mm condenser") && has_part("water heater") && has_part("meter cabinet"),"automatic residential equipment missing");
+    auto disabled=choices; disabled.attachments.auto_ac_units=false; disabled.attachments.auto_water_heaters=false; disabled.attachments.auto_meters=false;
+    disabled.attachments.ac_units=0; disabled.attachments.water_heaters=0; disabled.attachments.meters=0;
+    const auto no_equipment=generate_building(disabled);
+    require(std::none_of(no_equipment.objects.begin(),no_equipment.objects.end(),[](const auto& object){return object.name.find("800mm condenser")!=std::string::npos || object.name.find("water heater")!=std::string::npos || object.name.find("meter cabinet")!=std::string::npos;}),"explicit zero equipment ignored");
+    choices.use=Use::Commercial; choices.ground=GroundFloorKind::Shop;
+    const auto commercial=generate_building(choices);
+    require(std::any_of(commercial.objects.begin(),commercial.objects.end(),[](const auto& object){return object.name.find("automatic rooftop lettering")!=std::string::npos;}),"automatic rooftop sign missing");
     spec.use=Use::Industrial; spec.site_boundary=SiteBoundary::Mesh;
     check_bounds(generate_building(spec));
     spec.use=Use::Residential; spec.density=Density::Medium;
     check_bounds(generate_building(spec));
     issues.clear();
     require(!parse_building_spec(R"({"id":"site-test","name":"Site","site":{"boundary":"brick"},"masses":[{"storeys":[{}]}]})",spec,issues) && has_issue(issues,"$.site.boundary"),"invalid site boundary accepted");
+}
+void shape_variant_checks() {
+    constexpr auto text=R"({"id":"varied","name":"Varied","seed":42,"variants_count":12,"lot_width":12,"lot_depth":16,"frontage":10,"masses":[{"width":{"min":7,"max":8},"depth":9,"roof":{"any":[["gable",3],["hip",1]]},"roof_material":{"any":["kawara","slate"]},"storeys":[{"count":{"min":2,"max":3},"height":{"min":2.8,"max":3.1},"window":{"any":["sliding","sliding-grille","tall"]},"color":["ivory","sand"],"balcony":{"chance":0.6,"value":"railing"}}]}],"attachments":{"ac_units":{"min":1,"max":2}}})";
+    BuildingSpec a,b; std::vector<ValidationIssue> issues;
+    require(parse_building_spec(text,a,issues),"variant specification rejected");
+    issues.clear(); require(parse_building_spec(text,b,issues),"repeated variant parse failed");
+    require(a.variants_count==12 && a.resolved_variants.size()==11,"shape variant count incorrect");
+    std::vector<AssetUuid> ids;
+    for(unsigned i=0;i<a.variants_count;++i) {
+        const auto& x=i==0?a:a.resolved_variants[i-1]; const auto& y=i==0?b:b.resolved_variants[i-1];
+        issues.clear(); require(validate_building_spec(x,issues),"resolved variant invalid");
+        const auto& floor=x.masses[0].storeys[0];
+        require(floor.count>=2 && floor.count<=3 && floor.height>=2.8F && floor.height<=3.1F,"range outside endpoints");
+        require(floor.color=="ivory" || floor.color=="sand","palette choice invalid");
+        const auto doc=generate_building(x), same=generate_building(y);
+        check_bounds(doc);
+        require(doc.id==same.id && x.masses[0].width==y.masses[0].width && floor.window==y.masses[0].storeys[0].window,"variant resolution is not deterministic");
+        require(std::find(ids.begin(),ids.end(),doc.id)==ids.end(),"variant UUID collision"); ids.push_back(doc.id);
+        std::string error; require(validate(doc,&error),"variant document invalid");
+    }
+    issues.clear(); require(parse_building_spec(R"({"id":"chance","name":"Chance","variants_count":2,"masses":[{"storeys":[{"balcony":{"chance":0,"value":"railing"}},{"balcony":{"chance":1,"value":"railing"}}]}]})",b,issues),"chance endpoints rejected");
+    for(unsigned i=0;i<b.variants_count;++i) {
+        const auto& variant=i==0?b:b.resolved_variants[i-1];
+        require(variant.masses[0].storeys[0].balcony==BalconyKind::None && variant.masses[0].storeys[1].balcony==BalconyKind::Railing,"chance endpoints resolved incorrectly");
+    }
+    issues.clear(); require(!parse_building_spec(R"({"id":"bad","name":"Bad","variants_count":64,"masses":[{"width":{"min":7,"max":12},"storeys":[{}]}]})",b,issues),"out-of-lot generated variant accepted");
+    auto invalid=a; invalid.resolved_variants[3].masses[0].width=100;
+    issues.clear(); require(!validate_building_spec(invalid,issues),"invalid resolved variant accepted");
+    issues.clear(); require(!parse_building_spec(R"({"id":"bad","name":"Bad","masses":[{"storeys":[{"balcony":{"chance":0,"value":"invalid"}}]}]})",b,issues),"unselected invalid chance value accepted");
+    issues.clear(); require(!parse_building_spec(R"({"id":"bad","name":"Bad","masses":[{"roof":{"any":["gable","invalid"]},"storeys":[{}]}]})",b,issues),"unselected invalid option accepted");
+    issues.clear(); require(!parse_building_spec(R"({"id":"bad","name":"Bad","masses":[{"storeys":[{"count":{"min":3,"max":2}}]}]})",b,issues),"reversed range accepted");
 }
 void generated_checks() {
     EnvironmentGuard guard; set_environment("METROPLEX_BUILDING_SPECS_DIR","");
@@ -260,7 +324,7 @@ void generated_checks() {
         auto changed=spec; ++changed.revision; ++changed.seed;
         require(generate_building(changed).id==a.id,"stable spec ID must not depend on seed or revision");
         check_bounds(a);
-        check_wall_attachments(spec,a);
+        check_wall_attachments(prepare_building_site(spec),a);
         std::vector<std::byte> aa,bb;
         require(encode_runtime(a,{a.id,spec.revision},aa,&error) && encode_runtime(b,{b.id,spec.revision},bb,&error),"document encoding failed");
         require(aa==bb,"same specification produced different documents");
@@ -308,7 +372,7 @@ void generated_checks() {
 }
 }
 int main() {
-    try { parser_checks(); builder_checks(); facade_checks(); vocabulary_checks(); extended_spec_checks(); site_checks(); generated_checks(); }
+    try { parser_checks(); builder_checks(); facade_checks(); vocabulary_checks(); extended_spec_checks(); site_checks(); shape_variant_checks(); generated_checks(); }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
     return 0;
 }

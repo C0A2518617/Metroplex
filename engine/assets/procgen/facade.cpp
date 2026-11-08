@@ -164,6 +164,21 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
             auto& hood=b.box("[lod:mid] window rain hood",side.point(u,base+h.y1+.055F,projection*.5F),
                 side.size(width,.07F,projection),trim); repeat(hood,count,storey.height);
         }
+        if (!h.door && frame.spec && frame.spec->use==Use::Residential && frame.spec->density==Density::Low &&
+            side.side==0 && setback>.42F && b.document().objects.size()<145U && h.kind!=WindowKind::Ribbon) {
+            if (b.random(salt+600U+i)%3U==0U && h.u1+.30F<side.hi) {
+                auto& pocket=b.box("[lod:mid] shutter storage pocket",side.point(h.u1+.14F,y,.065F),side.size(.24F,hh,.13F),trim);
+                repeat(pocket,count,storey.height);
+                auto& shutter=b.box("[lod:mid][cond>=2] closed weathered rain shutter",side.point(u,y,.015F),side.size(width,.0F+hh,.04F),trim);
+                repeat(shutter,count,storey.height);
+            } else if (ground && width>.8F && b.random(salt+601U+i)%3U==0U) {
+                const float projection=std::min(.30F,setback-.08F);
+                auto& bay=b.pane("[lod:mid][cond<2] projecting bay window",side.point(u,y,projection),width-.08F,hh-.08F,side.yaw(),glass);
+                repeat(bay,count,storey.height);
+                auto& sill=b.box("[lod:mid] bay window sill",side.point(u,base+h.y0-.025F,projection*.5F),side.size(width+.08F,.07F,projection),trim);
+                repeat(sill,count,storey.height);
+            }
+        }
         for(float edge:{h.u0+.025F,h.u1-.025F}) { auto& o=b.box("[lod:near] window jamb",side.point(edge,y,-.055F),side.size(.05F,hh,.11F),trim); repeat(o,count,storey.height); }
         for(float edge:{h.y0+.025F,h.y1-.025F}) { auto& o=b.box("[lod:near] window head or sill",side.point(u,base+edge,-.065F),side.size(width,.05F,.13F),trim); repeat(o,count,storey.height); }
         if(!h.door && (h.kind==WindowKind::Sliding || h.kind==WindowKind::SlidingGrille || h.kind==WindowKind::Tall)) {

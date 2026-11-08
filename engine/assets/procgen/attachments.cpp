@@ -22,22 +22,27 @@ public:
             const P p=f_.free_wall_spots[(i+start)%n];
             const auto* fact=nearest(p);
             if (!fact || !(side_mask & (1U<<static_cast<unsigned>(fact->side)))) continue;
-            const Surface s{*fact}; const float u=s.u(p), y=fixed_y.value_or(p[1]);
-            if (y-height*.5F<floor_+.06F || y+height*.5F>f_.eave_height-.1F ||
-                !available(s,u,y,width,height)) continue;
-            const P size=world_size(s,{width,height,depth});
-            const float out=depth*.5F+.045F;
-            const auto at=s.point(u,y,out);
-            if (!inside_lot(spec_,at,size) || !outside_masses(spec_,at,size) || occupied(b_.document(),at,size)) continue;
-            if (ground) {
-                bool balcony_post=false;
-                for (const auto& balcony:f_.balconies)
-                    if (balcony.side==s.wall.side && u>balcony.u0-.15F && u<balcony.u1+.15F &&
-                        balcony.floor_y<y+height*.5F) balcony_post=true;
-                if (balcony_post) continue;
+            const Surface s{*fact}; const float y=fixed_y.value_or(p[1]);
+            if (y-height*.5F<(height>2.5F?.05F:floor_+.06F) || y+height*.5F>f_.eave_height-.1F) continue;
+            // Probe the entire facade rather than only its corner fact: large
+            // dwellings often have several independent appliance locations.
+            for(unsigned j=0;j<9U;++j) {
+                const float u=j==0U?s.u(p):fact->u0+(fact->u1-fact->u0)*(static_cast<float>(j)-.5F)/8.F;
+                if (!available(s,u,y,width,height)) continue;
+                const P size=world_size(s,{width,height,depth});
+                const float out=depth*.5F+.045F;
+                const auto at=s.point(u,y,out);
+                if (!inside_lot(spec_,at,size) || !outside_masses(spec_,at,size) || occupied(b_.document(),at,size)) continue;
+                if (ground) {
+                    bool balcony_post=false;
+                    for (const auto& balcony:f_.balconies)
+                        if (balcony.side==s.wall.side && u>balcony.u0-.15F && u<balcony.u1+.15F &&
+                            balcony.floor_y<y+height*.5F) balcony_post=true;
+                    if (balcony_post) continue;
+                }
+                claims_.push_back({s.wall.side,u,y,width,height});
+                return Anchor{s,u,y,out};
             }
-            claims_.push_back({s.wall.side,u,y,width,height});
-            return Anchor{s,u,y,out};
         }
         return {};
     }
@@ -380,7 +385,47 @@ void append_attachments(DocumentBuilder& b,const BuildingSpec& spec,const Buildi
     const float base=places.floor();
     // Counts are upper bounds. A small lot or an occupied wall can legitimately
     // yield fewer appliances; never force an item onto glazing to reach a count.
-    for (unsigned i=0;i<std::min(8U,static_cast<unsigned>(req.ac_units)) && k.room(9);++i) {
+    unsigned floors=0; if(f.mass) for(const auto& storey:f.mass->storeys) floors+=storey.count;
+    const unsigned per_floor=spec.density==Density::Low?1U:std::clamp(static_cast<unsigned>(f.mass?f.mass->width/5.F:1.F),1U,4U);
+    const unsigned dwellings=spec.use==Use::Residential?std::max(1U,(spec.density==Density::Low?1U:floors*per_floor)):0U;
+    const unsigned ac=req.auto_ac_units?std::min(4U,dwellings):static_cast<unsigned>(req.ac_units);
+    const unsigned heaters=req.auto_water_heaters?std::min(4U,dwellings):static_cast<unsigned>(req.water_heaters);
+    const unsigned meters=req.auto_meters && spec.use==Use::Residential?std::min(4U,dwellings):static_cast<unsigned>(req.meters);
+    if (spec.use==Use::Industrial) { industrial(k,spec,f,m,places); requested_site_and_industry(k,spec,f,m); }
+    for (unsigned i=0;i<std::min(4U,static_cast<unsigned>(req.downpipes)) && k.room(3);++i) {
+        const float bottom=.12F, pipe_top=f.eave_height-.20F;
+        if (pipe_top-bottom<.6F) break;
+        unsigned mask=15U;
+        if (f.mass && (f.mass->roof==RoofKind::Gable || f.mass->roof==RoofKind::Shed ||
+            f.mass->roof==RoofKind::Sawtooth || f.mass->roof==RoofKind::Butterfly)) mask=12U;
+        const auto a=places.wall(.16F,pipe_top-bottom,.29F,0xC26000+i,(bottom+pipe_top)*.5F,false,mask); if (!a) continue;
+        float gutter_y=f.eave_height-.14F;
+        if (f.mass && (f.mass->roof==RoofKind::Butterfly || (f.mass->roof==RoofKind::Shed && a->s.wall.side==3))) {
+            const float x=(f.mass->width*.5F+std::max(0.F,f.mass->eave))*(a->s.wall.side==2?-1.F:1.F);
+            gutter_y=roof_surface(*f.mass,f,x,0)-.14F;
+        }
+        if (f.mass && flat(*f.mass)) gutter_y=f.eave_height+.17F;
+        k.rod("rain downpipe 70mm",a->s.point(a->u,bottom,.09F),a->s.point(a->u,gutter_y-.10F,.09F),.07F,m.metal,kLodMid);
+        const float edge=a->s.wall.side<2?spec.lot_depth*.5F:spec.lot_width*.5F;
+        const float clearance=edge-std::abs(a->s.wall.plane);
+        const float e=f.mass?std::min(std::max(0.F,f.mass->eave),std::max(0.F,clearance-.10F)):0.F;
+        k.rod("downpipe eaves offset",a->s.point(a->u,gutter_y-.10F,.09F),a->s.point(a->u,gutter_y,e+.055F),.07F,m.metal,kLodMid);
+        k.rod("downpipe discharge shoe",a->s.point(a->u,bottom,.09F),a->s.point(a->u,.08F,.25F),.07F,m.metal,kLodMid);
+    }
+    for (unsigned i=0;i<std::min(8U,heaters) && k.room(4);++i) {
+        const auto a=places.wall(.60F,1.1F,.25F,0xC24000+i); if (!a) continue;
+        k.wall_box("wall mounted water heater",a->s,a->u,a->y,a->out,{.36F,.58F,.18F},m.enamel,kLodMid);
+        k.wall_box("water heater exhaust",a->s,a->u,a->y+.21F,a->out+.10F,{.23F,.065F,.035F},m.dark,kLodMid);
+        for (float du:{-.10F,.10F}) k.rod("water heater covered pipe",a->s.point(a->u+du,a->y-.29F,.065F),
+            a->s.point(a->u+du,a->y-.52F,.065F),.035F,m.enamel,kLodMid);
+    }
+    for (unsigned i=0;i<std::min(8U,meters) && k.room(3);++i) {
+        const auto a=places.wall(.36F,.75F,.22F,0xC25000+i,base+1.25F); if (!a) continue;
+        k.wall_box(i%2U?"gas meter cabinet":"electric meter cabinet",a->s,a->u,a->y,a->out,{.23F,.35F,.15F},m.enamel);
+        k.cylinder("meter dial",a->s.point(a->u,a->y+.04F,a->out+.082F),.075F,.012F,m.glass,kLodNear,{90,a->s.yaw(),0});
+        k.rod("meter service pipe",a->s.point(a->u+.09F,a->y-.18F,.08F),a->s.point(a->u+.09F,a->y-.35F,.08F),.025F,m.metal);
+    }
+    for (unsigned i=0;i<std::min(8U,ac) && k.room(9);++i) {
         std::optional<Anchor> a;
         bool floor_mount=false;
         if (i%3U==0U) { a=places.balcony(0xC23000+i); floor_mount=a.has_value(); }
@@ -400,37 +445,6 @@ void append_attachments(DocumentBuilder& b,const BuildingSpec& spec,const Buildi
             }
         }
     }
-    for (unsigned i=0;i<std::min(3U,static_cast<unsigned>(req.water_heaters)) && k.room(4);++i) {
-        const auto a=places.wall(.60F,1.1F,.25F,0xC24000+i); if (!a) continue;
-        k.wall_box("wall mounted water heater",a->s,a->u,a->y,a->out,{.36F,.58F,.18F},m.enamel,kLodMid);
-        k.wall_box("water heater exhaust",a->s,a->u,a->y+.21F,a->out+.10F,{.23F,.065F,.035F},m.dark,kLodMid);
-        for (float du:{-.10F,.10F}) k.rod("water heater covered pipe",a->s.point(a->u+du,a->y-.29F,.065F),
-            a->s.point(a->u+du,a->y-.52F,.065F),.035F,m.enamel,kLodMid);
-    }
-    for (unsigned i=0;i<std::min(4U,static_cast<unsigned>(req.meters)) && k.room(3);++i) {
-        const auto a=places.wall(.36F,.75F,.22F,0xC25000+i,base+1.25F); if (!a) continue;
-        k.wall_box(i%2U?"gas meter cabinet":"electric meter cabinet",a->s,a->u,a->y,a->out,{.23F,.35F,.15F},m.enamel);
-        k.cylinder("meter dial",a->s.point(a->u,a->y+.04F,a->out+.082F),.075F,.012F,m.glass,kLodNear,{90,a->s.yaw(),0});
-        k.rod("meter service pipe",a->s.point(a->u+.09F,a->y-.18F,.08F),a->s.point(a->u+.09F,a->y-.35F,.08F),.025F,m.metal);
-    }
-    for (unsigned i=0;i<std::min(4U,static_cast<unsigned>(req.downpipes)) && k.room(3);++i) {
-        const float bottom=.12F, pipe_top=f.eave_height-.20F;
-        if (pipe_top-bottom<.6F) break;
-        unsigned mask=15U;
-        if (f.mass && (f.mass->roof==RoofKind::Gable || f.mass->roof==RoofKind::Shed ||
-            f.mass->roof==RoofKind::Sawtooth || f.mass->roof==RoofKind::Butterfly)) mask=12U;
-        const auto a=places.wall(.16F,pipe_top-bottom,.29F,0xC26000+i,(bottom+pipe_top)*.5F,false,mask); if (!a) continue;
-        float gutter_y=f.eave_height-.14F;
-        if (f.mass && (f.mass->roof==RoofKind::Butterfly || (f.mass->roof==RoofKind::Shed && a->s.wall.side==3))) {
-            const float x=(f.mass->width*.5F+std::max(0.F,f.mass->eave))*(a->s.wall.side==2?-1.F:1.F);
-            gutter_y=roof_surface(*f.mass,f,x,0)-.14F;
-        }
-        if (f.mass && flat(*f.mass)) gutter_y=f.eave_height+.17F;
-        k.rod("rain downpipe 70mm",a->s.point(a->u,bottom,.09F),a->s.point(a->u,gutter_y-.10F,.09F),.07F,m.metal,kLodMid);
-        const float e=f.mass?std::max(0.F,f.mass->eave):0.F;
-        k.rod("downpipe eaves offset",a->s.point(a->u,gutter_y-.10F,.09F),a->s.point(a->u,gutter_y,e+.055F),.07F,m.metal,kLodMid);
-        k.rod("downpipe discharge shoe",a->s.point(a->u,bottom,.09F),a->s.point(a->u,.08F,.25F),.07F,m.metal,kLodMid);
-    }
     // Vent hoods use the same free-wall allocator, separate from requested meters.
     if (spec.use==Use::Residential || req.water_heaters || spec.use==Use::Industrial) {
         const auto a=places.wall(.38F,.30F,.30F,0xC27001);
@@ -449,7 +463,6 @@ void append_attachments(DocumentBuilder& b,const BuildingSpec& spec,const Buildi
             k.rod("LPG regulator manifold",a->s.point(a->u-.19F,base+.86F,.07F),a->s.point(a->u+.19F,base+.86F,.07F),.025F,m.metal);
         }
     }
-    industrial(k,spec,f,m,places);
     if (req.laundry_poles) laundry(k,spec,f,m,places);
     if (req.planters && k.room(4)) {
         const auto a=places.wall(.86F,.70F,.50F,0xC28001,base+.44F,true);
@@ -485,7 +498,7 @@ void append_attachments(DocumentBuilder& b,const BuildingSpec& spec,const Buildi
     }
     antennas(k,spec,f,m);
     service_wire(k,spec,f,m);
-    requested_site_and_industry(k,spec,f,m);
+    if (spec.use!=Use::Industrial) requested_site_and_industry(k,spec,f,m);
     append_site(b,spec,f);
 }
 
