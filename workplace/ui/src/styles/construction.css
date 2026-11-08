@@ -150,7 +150,7 @@ body[data-ui-density="accessible"] { --mp-bottom-height:108px; }
 body[data-ui-density="standard"] .mp-feature-tray { font-size:var(--mp-type-caption); }
 body[data-ui-density="accessible"] .mp-feature-tray { font-size:var(--mp-type-caption); }
 body[data-ui-density="standard"] .mp-feature-title { font-size:var(--mp-type-caption); }
-body[data-ui-density="accessible"] .mp-feature-title { font-size:15px; }
+body[data-ui-density="accessible"] .mp-feature-title { font-size:var(--mp-type-body); }
 body[data-ui-density="accessible"] .mp-construction-tray .mp-tool-card { min-height:62px; }
 
 /* Construction is a focus state. Keep tutorial guidance, but collapse it to
