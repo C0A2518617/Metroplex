@@ -557,8 +557,8 @@ PixelInput main(VertexInput input) {
         output.color.a=1.0f;
     output.assetMaterial = input.assetMaterial;
     output.authoredTextureId = input.authoredTextureId;
-    output.authoredTextureBinding = input.authoredTextureId != 0U ?
-        authoredTextureBinding(input.authoredTextureId) : uint2(0U,0U);
+    output.authoredTextureBinding = (input.authoredTextureId & 0x000fffffU) != 0U ?
+        authoredTextureBinding(input.authoredTextureId & 0x000fffffU) : uint2(0U,0U);
     float2 oct=input.roadCoordinates;
     if(input.traffic==254U && input.roadProfile==0U &&
         (input.assetMaterial&0x0c000000U)==0x0c000000U &&
@@ -696,8 +696,8 @@ PixelInput stockActorVertex(VertexInput input) {
     output.materialTint=input.vertexColor;
     output.assetMaterial=input.assetMaterial;
     output.authoredTextureId=input.authoredTextureId;
-    output.authoredTextureBinding=input.authoredTextureId!=0U ?
-        authoredTextureBinding(input.authoredTextureId) : uint2(0U,0U);
+    output.authoredTextureBinding=(input.authoredTextureId & 0x000fffffU)!=0U ?
+        authoredTextureBinding(input.authoredTextureId & 0x000fffffU) : uint2(0U,0U);
     const float2 oct=input.roadCoordinates;
     float3 normal=float3(oct.x,1-abs(oct.x)-abs(oct.y),oct.y);
     if(normal.y<0)normal.xz=(1-abs(normal.zx))*float2(oct.x<0?-1:1,oct.y<0?-1:1);
@@ -1514,6 +1514,8 @@ uint windowRoomHash(PixelInput input, float3 normal) {
 #include "reference_cafe_lighting.hlsli"
 #include "reference_workshop_lighting.hlsli"
 #include "industrial_interior_lighting.hlsli"
+#include "building_weathering.hlsli"
+#include "building_interior.hlsli"
 
 float windowCurtainTransmission(float2 uv, uint roomHash) {
     // Broad, derivative-filtered curtains: no fine stripe pattern to shimmer
@@ -1930,13 +1932,13 @@ void foliageDepthPS(PixelInput input) {
         const float cutoff = float((input.assetMaterial >> 8U) & 0xffU) / 255.0f;
         clip(alpha - cutoff);
     }
-    if (input.authoredTextureId!=0U && input.traffic==254U &&
+    if ((input.authoredTextureId & 0x000fffffU)!=0U && input.traffic==254U &&
         input.roadProfile==0U && (input.assetMaterial&1U)!=0U) {
         const float alpha=sampleAuthoredTextureBindingBias(input.authoredTextureBinding,
             input.roadCoordinates,.90f).a;
         clip(alpha-float((input.assetMaterial>>8U)&255U)/255.0f);
     }
-    if (input.traffic == 31U && input.authoredTextureId != 0U &&
+    if (input.traffic == 31U && (input.authoredTextureId & 0x000fffffU) != 0U &&
         (input.assetMaterial & 0x8000ff00U) > 0x80000000U) {
         const float alpha = sampleAuthoredTextureBindingBias(input.authoredTextureBinding,
             input.roadCoordinates, .35f).a;
@@ -2744,8 +2746,8 @@ float4 shadeSurface(PixelInput input) {
         // Bit 7 is otherwise a window seed; bit 30 distinguishes clear glazing.
         const bool extendedRoomTexture=(input.assetMaterial&(1U<<23U))!=0U &&
             (input.assetMaterial&(1U<<7U))!=0U && (input.assetMaterial&(1U<<30U))==0U;
-        const bool explicitTexture=input.authoredTextureId!=0U;
-        const uint encodedTexture = explicitTexture ? input.authoredTextureId :
+        const bool explicitTexture=(input.authoredTextureId & 0x000fffffU)!=0U;
+        const uint encodedTexture = explicitTexture ? (input.authoredTextureId & 0x000fffffU) :
             ((input.roadFlags >> 24U) & 0x7fU) | (extendedRoomTexture?128U:0U);
         const bool storefrontGlazing=encodedTexture==0U&&
             (input.assetMaterial&(1U<<23U))!=0U;
@@ -3232,6 +3234,18 @@ float4 shadeSurface(PixelInput input) {
                     tankMask*smoothstep(.43f,.76f,mottling)*.75f);
             }
         }
+        const uint buildingClass=(input.authoredTextureId>>22U)&15U;
+        const uint conditionBand=(input.authoredTextureId>>20U)&3U;
+        const uint weatherSeed=(input.authoredTextureId>>26U)&63U;
+        const bool legacyWeatherWall=buildingClass==0U && (input.authoredTextureId & 0xfff00000U)!=0U && !parcelGroundSurface &&
+            !clearAssetGlass && !assetWindowGraphic && !analyticPane && !organicBark &&
+            ((encodedTexture>=31U && encodedTexture<=39U) || encodedTexture==44U || encodedTexture==45U ||
+                encodedTexture==2U || encodedTexture==3U || encodedTexture==6U || encodedTexture==12U || encodedTexture==13U);
+        [branch] if (input.traffic==254U && !parcelGroundSurface &&
+            buildingWeatherSurface(buildingClass,legacyWeatherWall)) {
+            assetAlbedo=buildingWeather(assetAlbedo,input.worldPosition,normal,input.roadCoordinates,
+                conditionBand,weatherSeed,buildingClass,legacyWeatherWall,METROPLEX_AUTHORED_LIGHT!=0);
+        }
         const float ndotl = saturate(dot(normal, normalize(sunDirection)));
         // Same cascade visibility as roads and terrain: shared boundaries
         // must not change shadow density when crossing a parcel edge.
@@ -3355,6 +3369,9 @@ float4 shadeSurface(PixelInput input) {
                 photographicInterior && storefrontFamily==0U,lightPadding0*24.0f);
             emissionTint=1.0f.xxx;
         }
+        const bool decayedWindow=conditionBand>=2U &&
+            (buildingClass==7U || buildingClass==8U || assetWindowGraphic || analyticPane);
+        if (decayedWindow) emissionSchedule=0.0f;
         if (debugMode == 0U && !clearAssetGlass && !assetWindowGraphic &&
             !analyticPane && !organicBark && emission < .01f && input.color.a >= .999f) {
             const float cover = snowOnSurface(input.worldPosition, normal);
@@ -3644,7 +3661,23 @@ float4 shadeSurface(PixelInput input) {
             [branch] if(cinemaEnabled())localLight=minamoRetailIrradiance(input.foliageNormal,input.retailCircuits,nightFactor);
             reflectedLight+=assetAlbedo*localLight*disasterTuning.w;
         }
-        lit = reflectedLight + emittedLight + farEmission;
+        lit = reflectedLight + emittedLight + (decayedWindow ? 0.0f.xxx : farEmission);
+        if (decayedWindow) lit*=.32f;
+#if !METROPLEX_AUTHORED_LIGHT
+        // Only individually authored glass planes carry these semantics.
+        // Derivative footprint and distance gate the box trace before its work.
+        [branch] if ((buildingClass==7U || buildingClass==8U) && input.traffic==254U &&
+            cameraWorldHeight<300.0f && max(length(ddx(input.roadCoordinates)),length(ddy(input.roadCoordinates)))<.12f) {
+            float interiorCoverage;
+            const float3 room=buildingInterior(input.roadCoordinates,input.cameraRelativePosition,
+                viewToEye,normal,(input.assetMaterial>>16U)&3U,windowRoomHash(input,normal),
+                conditionBand,daylight,nightFactor,emissionSchedule,emissionTint,interiorCoverage);
+            const float interiorFade=(1-smoothstep(.06f,.12f,max(length(ddx(input.roadCoordinates)),length(ddy(input.roadCoordinates)))))*
+                (1-smoothstep(200.0f,300.0f,cameraWorldHeight));
+            lit=lerp(lit,room,interiorCoverage*interiorFade);
+            if (interiorCoverage*interiorFade>.99f && !clearAssetGlass) input.color.a=1.0f;
+        }
+#endif
         if(clearAssetGlass) {
             const uint responseFlags=uint(materialResponse.w+.5f);
             const bool physicalGlass=METROPLEX_COLOURED_GLAZING && cinemaEnabled() && (responseFlags&4U)!=0U;
@@ -4020,7 +4053,7 @@ float4 shadeSurface(PixelInput input) {
                 (input.roadFlags & (1U << 8U)) != 0U)) {
             const bool mtpx = physicalTrain && (input.assetMaterial & 0x80000000U) != 0U;
             float3 paint = input.color.rgb;
-            if (mtpx && input.authoredTextureId != 0U) {
+            if (mtpx && (input.authoredTextureId & 0x000fffffU) != 0U) {
                 const float4 texel = sampleAuthoredTextureBindingBias(input.authoredTextureBinding,
                     input.roadCoordinates, .0f);
                 clip(texel.a - float((input.assetMaterial >> 8U) & 255U) / 255.0f);
@@ -4516,7 +4549,37 @@ float4 shadeSurface(PixelInput input) {
         (reflectionGuide > 0.0f ? 1.0f+reflectionGuide : input.color.a));
 }
 
+// Wrap only building aerial entry points; the shared aerial shader and its
+// depth/actor paths keep their existing coverage behaviour.
+#define aerialAuthoredOpaquePS aerialAuthoredOpaqueBasePS
+#define aerialAuthoredOpaqueLightPS aerialAuthoredOpaqueLightBasePS
+#define aerialBuildingDetailPS aerialBuildingDetailBasePS
 #include "aerial_authored.hlsli"
+#undef aerialAuthoredOpaquePS
+#undef aerialAuthoredOpaqueLightPS
+#undef aerialBuildingDetailPS
+float4 applyBuildingAerialWeather(PixelInput input,float4 color) {
+    uint cls=(input.authoredTextureId>>22U)&15U;
+    uint band=(input.authoredTextureId>>20U)&3U;
+    uint tex=decode_authored_texture_id(input.roadFlags,input.assetMaterial,input.authoredTextureId);
+    bool legacyExcluded=cls==0U && ((tex>=40U && tex<=43U) ||
+        (tex>=46U && tex<=73U) || (tex>=78U && tex<=87U) ||
+        (tex>=96U && tex<=121U));
+    if (input.traffic==254U && input.roadProfile==0U && (input.roadFlags&0x80000000U)!=0U &&
+        cls!=12U && cls!=13U && cls!=14U && !legacyExcluded && band>0U)
+        color.rgb=buildingWeatherAerial(color.rgb,band);
+    if (input.traffic==254U && band>=2U && (cls==7U || cls==8U)) color.rgb*=.32f;
+    return color;
+}
+float4 aerialAuthoredOpaquePS(PixelInput input) : SV_TARGET {
+    return applyBuildingAerialWeather(input,aerialAuthoredOpaqueBasePS(input));
+}
+float4 aerialAuthoredOpaqueLightPS(PixelInput input) : SV_TARGET {
+    return applyBuildingAerialWeather(input,aerialAuthoredOpaqueLightBasePS(input));
+}
+float4 aerialBuildingDetailPS(PixelInput input) : SV_TARGET {
+    return applyBuildingAerialWeather(input,aerialBuildingDetailBasePS(input));
+}
 
 // The generic mesh/rail path is opaque too: quality specimens and public
 // parked cars use it instead of the compact road-actor pipeline.

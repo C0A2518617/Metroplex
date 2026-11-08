@@ -69,8 +69,8 @@ namespace {
 
 std::vector<std::uint32_t> requested_texture_ids(const RoadRenderMesh& mesh) {
     std::vector<std::uint32_t> result;
-    for (const auto& vertex : mesh.vertices) if (vertex.authored_texture_id)
-        result.push_back(vertex.authored_texture_id);
+    for (const auto& vertex : mesh.vertices) if (vertex.authored_texture_id & authored_texture_id_mask)
+        result.push_back(vertex.authored_texture_id & authored_texture_id_mask);
     std::sort(result.begin(), result.end());
     result.erase(std::unique(result.begin(), result.end()), result.end());
     return result;

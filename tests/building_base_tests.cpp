@@ -618,6 +618,22 @@ int main(int argc,char** argv) {
         for(auto& entity:young.buildings)entity.age_ticks=0;
         restore(young);
         const auto young_body=graphics::growable_building_body_revision(system,&terrain,721);
+        // Continuous condition changes within a band must not invalidate the
+        // body, while crossing a presentation band must publish new geometry.
+        auto condition_state=young;
+        condition_state.buildings[0].lifecycle=building::BuildingLifecycleState::Active;
+        condition_state.buildings[0].condition=.9;
+        restore(condition_state);
+        const auto healthy_revision=graphics::growable_building_body_revision(system,&terrain,721);
+        condition_state.buildings[0].condition=.6;
+        restore(condition_state);
+        require(graphics::growable_building_body_revision(system,&terrain,721)==healthy_revision,
+            "continuous condition invalidated an unchanged band");
+        condition_state.buildings[0].condition=.4;
+        restore(condition_state);
+        require(graphics::growable_building_body_revision(system,&terrain,721)!=healthy_revision,
+            "condition band transition did not invalidate body");
+        restore(young);
         graphics::ParcelDressingGroundSupport geographic_support;
         const auto young_layout=graphics::construction_layout_identity(system,geographic_support,terrain.render_content_hash());
         require(young_layout!=0,"stable layout did not support independent publication");

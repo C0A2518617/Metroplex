@@ -427,6 +427,46 @@ int main(int argc,char** argv) {
     CHECK(metroplex::graphics::build_asset_preview_mesh(root,box,box_mesh,&error));
     CHECK(box_mesh.vertices.size()==24U && box_mesh.indices.size()==36U);
     CHECK((box_mesh.vertices[0].road_flags&0xffU)==26U && ((box_mesh.vertices[16].road_flags>>8U)&0xffU)==204U);
+    // Exercise the generator's condition and LOD contract with synthetic objects.
+    {
+        auto tagged=box;
+        tagged.objects[0].name="[lod:body] shell";
+        const auto add=[&](const char* name,float x) {
+            auto object=tagged.objects[0]; object.id=static_cast<std::uint32_t>(tagged.objects.size()+1);
+            object.name=name; object.position[0]=x; tagged.objects.push_back(object);
+        };
+        add("[lod:body] [cond>=2] damaged",10.F);
+        add("[lod:body] [cond<2] intact",20.F);
+        add("[lod:mid] detail",30.F);
+        add("[lod:near] detail",40.F);
+        const auto has=[&](const RoadRenderMesh& result,float x) {
+            return std::any_of(result.vertices.begin(),result.vertices.end(),[&](const auto& v){return std::abs(v.position[0]-x)<3.F;});
+        };
+        AssetPreviewLimits limits; limits.compact_facade_panels=true; limits.condition_band=0;
+        RoadRenderMesh result;
+        CHECK(metroplex::graphics::build_asset_preview_mesh(root,tagged,result,&error,limits));
+        CHECK(has(result,0.F) && !has(result,10.F) && has(result,20.F) && !has(result,30.F));
+        limits.condition_band=2;
+        CHECK(metroplex::graphics::build_asset_preview_mesh(root,tagged,result,&error,limits));
+        CHECK(has(result,10.F) && !has(result,20.F));
+        limits.compact_facade_panels=false; limits.facade_detail_only=true; limits.mid_detail_only=true;
+        CHECK(metroplex::graphics::build_asset_preview_mesh(root,tagged,result,&error,limits));
+        CHECK(!has(result,0.F) && has(result,30.F) && !has(result,40.F));
+        limits.mid_detail_only=false;
+        CHECK(metroplex::graphics::build_asset_preview_mesh(root,tagged,result,&error,limits));
+        CHECK(has(result,30.F) && has(result,40.F));
+    }
+    {
+        auto pane=procedural_document(metroplex::assets::AssetObjectKind::Plane);
+        pane.materials[0].name="[pg:window-glass] pane";
+        RoadRenderMesh result;
+        CHECK(metroplex::graphics::build_asset_preview_mesh(root,pane,result,&error));
+        for (unsigned axis=0;axis<2;++axis) {
+            auto [lo,hi]=std::minmax_element(result.vertices.begin(),result.vertices.end(),
+                [axis](const auto& a,const auto& b){return a.road_coordinates[axis]<b.road_coordinates[axis];});
+            CHECK(lo->road_coordinates[axis]==0.F && hi->road_coordinates[axis]==1.F);
+        }
+    }
     auto array_box=box; array_box.objects[0].array_count={2U,1U,2U}; array_box.objects[0].array_spacing={5.0F,0.0F,9.0F};
     CHECK(metroplex::graphics::build_asset_preview_mesh(root,array_box,box_mesh,&error));
     CHECK(box_mesh.vertices.size()==96U && box_mesh.indices.size()==144U);

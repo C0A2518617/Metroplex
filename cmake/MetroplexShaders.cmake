@@ -47,6 +47,7 @@ function(metroplex_add_shader_targets)
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E foliageDepthPS
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/foliage_depth_ps.cso"
             DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/building_interior.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/building_weathering.hlsli"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/station_material.h" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/station_lighting.h" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/reference_house_lighting.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/reference_cafe_lighting.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/reference_workshop_lighting.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/industrial_interior_lighting.hlsli"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/combustion_effects.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/road_actor_layout.h"
@@ -109,6 +110,7 @@ function(metroplex_add_shader_targets)
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl"
                 -Fo "${SHADER_OUTPUT_DIR}/road_actor_instanced_vs.cso"
             DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/building_interior.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/building_weathering.hlsli"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/station_material.h" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/station_lighting.h" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/reference_house_lighting.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/reference_cafe_lighting.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/reference_workshop_lighting.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/industrial_interior_lighting.hlsli"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/combustion_effects.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/road_actor_layout.h"

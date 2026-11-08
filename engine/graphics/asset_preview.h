@@ -18,6 +18,9 @@ struct AssetPreviewLimits {
     bool compact_facade_panels = false;
     // Exact complement of compact geometry; never repeats its outward faces.
     bool facade_detail_only = false;
+    // Preview normal condition by default; negative includes every variant.
+    int condition_band = 0;
+    bool mid_detail_only = false;
 };
 
 // Builds the complete editable document (procedural objects, arrays, and an
