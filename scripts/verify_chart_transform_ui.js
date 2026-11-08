@@ -77,6 +77,7 @@ context.drawChart('pop');
 assert(!/NaN|Infinity/.test(context.statsChart.innerHTML));
 assert(context.chartSummary.innerHTML.includes('—'));
 assert(!context.chartSummary.innerHTML.includes('NaN'));
+context.innerWidth = 1920; context.innerHeight = 1080; // Tooltips clamp into the viewport.
 const hoverElements = {};
 context.document.getElementById = id => hoverElements[id] ||= element();
 context.statsChart.querySelector = () => ({

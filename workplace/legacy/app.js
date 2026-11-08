@@ -2387,7 +2387,10 @@ function updateRailLineBuilder(line) {
       'Select the first coloured station stop point.':'最初の駅をクリックしてください',
       'Select a coloured station stop point.':'駅の色付き停車ポイントをクリックしてください',
       'Choose the next coloured stop point.':'次の駅をクリックしてください',
-      'Add more stops or confirm the line.':'駅を追加するか、路線を確定してください'
+      'Add more stops or confirm the line.':'駅を追加するか、路線を確定してください',
+      'Select a station (or click a coloured point for a specific track).':'駅を選択してください。色付きポイントで番線を指定できます。',
+      'Choose the next station; click a coloured point to override the track.':'次の駅を選択してください。色付きポイントで番線を指定できます。',
+      'Add the next stop, or finish just before the origin: the line closes back to it.':'次の停車駅を追加するか、始発駅の手前で確定してください。始発駅まで自動でつながります。'
     };
     const text = translations[line.message] || line.message ||
       (count < 2 ? '停車ポイントを2つ以上選択してください' : '路線を確定できます');

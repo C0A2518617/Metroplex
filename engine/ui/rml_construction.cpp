@@ -622,11 +622,8 @@ struct RmlConstruction::Impl final : Rml::EventListener {
             const auto& g=groups[static_cast<std::size_t>(group)];
             const auto& opened=g.categories[static_cast<std::size_t>(category)].items;
             if(g.categories.size()==1 && g.categories[0].items.size()==1){const auto item=g.categories[0].items[0];pick(item);set_open(false);}
-            // A single-item category shows no tiles, so arm its tool directly
-            // (e.g. 自治体 → paint). Web items would close this menu, so they
-            // still wait for an explicit category click; a lone direct-build
-            // result is a search result, not a tool to arm.
-            else if(opened.size()==1 && !opened[0].command.starts_with("web:") && !opened[0].id.starts_with("direct:") &&
+            // Opening the municipality category starts its paint brush.
+            else if(opened.size()==1 && opened[0].id=="municipality.paint" &&
                 selected!=opened[0].id){const auto item=opened[0];pick(item);}
         } else if(id.starts_with("category-")) {category=std::stoi(id.substr(9));remembered_category[static_cast<std::size_t>(group)]=category;render_items();refresh_dynamic();const auto& items=groups[static_cast<std::size_t>(group)].categories[static_cast<std::size_t>(category)].items;if(items.size()==1){const auto item=items[0];pick(item);}}
         else if(id.starts_with("item-")) {

@@ -155,7 +155,7 @@
                                 std::clamp(camera.world_height * 0.012, 14.0, 22.0),
                                 previous_stop);
                             if (!picked_stop.stop) {
-                                notification_feed.push("Select a station; click a coloured stop point to choose its track",
+                                notification_feed.push("駅を選択してください。色付き停車ポイントで番線を指定できます",
                                     ui::NotificationSeverity::Info, utility_tick);
                                 rail_line_message = "Select a station (or click a coloured point for a specific track).";
                                 rail_line_error = rail_line_builder.active();
@@ -179,8 +179,8 @@
                                         "Add the next stop, or finish just before the origin: the line closes back to it.";
                                     rail_line_error = false;
                                     notification_feed.push(std::string(picked_stop.explicit_platform ?
-                                            "Rail stop selected explicitly: track " :
-                                            "Rail stop selected automatically: track ") +
+                                            "停車番線を指定しました: " :
+                                            "停車番線を自動選択しました: ") +
                                         std::to_string(picked_stop.stop->track_index + 1U),
                                         ui::NotificationSeverity::Info, utility_tick);
 #if defined(METROPLEX_WEB_UI_AVAILABLE)

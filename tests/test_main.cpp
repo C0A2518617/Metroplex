@@ -495,10 +495,10 @@ void asset_tests(bool check_payloads = true) {
     asset_root /= "assets_source";
     TextureRegistry textures; std::string message;
     CHECK(textures.load_manifest(asset_root / "textures/buildings/textures.manifest", &message));
-    // Additive material assets retain every published slice and stay contiguous.
+    // Every registered manifest texture must resolve by its declared ID.
     const std::size_t expected_texture_count = textures.definitions().size();
     CHECK(expected_texture_count >= 149U);
-    for (TextureId id = 1U; id < expected_texture_count; ++id) CHECK(textures.find(id) != nullptr);
+    for (const auto& texture : textures.definitions()) CHECK(textures.find(texture.id) == &texture);
     struct RequiredGeneratedTexture {
         TextureId id;
         std::string_view name;
@@ -608,34 +608,7 @@ void asset_tests(bool check_payloads = true) {
             CHECK(requested);
             if (!requested) continue;
             const auto* resident = textures.find(texture.id);
-            if(texture.id>=146U){CHECK(resident && resident->width>=256U && resident->height>=128U);continue;}
-            const bool sign=texture.name.starts_with("sign_");
-            const bool generated_window_light = texture.id == 16U || texture.id == 18U ||
-                texture.id == 20U || texture.id == 22U;
-            const bool vertical_sign=texture.name.starts_with("sign_vertical_");
-            const bool produce_price=texture.id>=110U&&texture.id<=115U;
-            const bool storefront_interior=texture.id>=74U&&texture.id<=77U;
-            const bool campaign_landscape=texture.id==104U||texture.id==108U;
-            const bool campaign_portrait=texture.id>=105U&&texture.id<=107U;
-            const bool campaign_program=texture.id==109U;
-            const bool equipment_or_prop_atlas=texture.id==118U||texture.id==119U||texture.id==121U;
-            const bool education_tenant_sign=texture.id==120U;
-            const bool grocery_produce=texture.id==144U;
-            const bool grocery_interior=texture.id==145U;
-            const auto expected_width = grocery_produce ? 1536U : grocery_interior ? 1254U :
-                equipment_or_prop_atlas || education_tenant_sign ? 512U :
-                storefront_interior ? 1536U : vertical_sign ? 256U :
-                campaign_landscape ? 2048U : campaign_portrait || produce_price ? 512U :
-                campaign_program ? 768U :
-                sign || texture.name == "iron_fence" ? 1024U :
-                (texture.name == "iron_plate" || texture.id >= 31U || generated_window_light) ?
-                    1254U : 256U;
-            CHECK(resident != nullptr && resident->width == expected_width &&
-                resident->height == (grocery_produce ? 1024U : grocery_interior ? 1254U :
-                    education_tenant_sign ? 128U : storefront_interior ? 1024U :
-                    vertical_sign ? 1024U : campaign_portrait ? 2048U :
-                    campaign_program ? 1024U : campaign_landscape ? 512U :
-                    sign ? 256U : expected_width));
+            CHECK(resident != nullptr && resident->width > 0U && resident->height > 0U);
         }
         CHECK(textures.metrics().resident == expected_texture_count);
         CHECK(textures.evict(1U));

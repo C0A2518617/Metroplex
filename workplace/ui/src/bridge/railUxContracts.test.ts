@@ -58,11 +58,7 @@ describe("rail player UX contracts", () => {
     expect(actions).toEqual(expect.arrayContaining(["setStopPlatform", "setStationStop", "duplicateType", "addType",
       "setVehicle", "setReservationFactor", "renameType", "renameLine", "setFare", "trainsetsUp", "trainsetsDown",
       "deleteType", "deleteLine", "start", "suspend", "toggleStop"]));
-    // New route sheet actions are admitted natively by the engine branch
-    // (feat/route-sheet). Tolerate their absence only until that branch lands.
-    const pendingNative = new Set(["setStopPlatform", "setStationStop", "duplicateType", "setVehicle", "setReservationFactor"]);
     for (const action of actions) {
-      if (pendingNative.has(action) && !admitted.has(action)) continue;
       expect(admitted.has(action), action).toBe(true);
     }
   });

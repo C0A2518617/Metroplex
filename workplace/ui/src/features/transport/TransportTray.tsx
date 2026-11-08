@@ -5,7 +5,7 @@ import { sendCommand, sendControl, authoritativeSnapshotStore } from "../../brid
 import { useExternalStore } from "../../state/externalStore";
 import { openRouteSheet, patchUiSession, uiSessionStore } from "../../state/uiSessionStore";
 import { railReadinessCopy as readinessCopy } from "./railReadiness";
-import { lineIdOf, railTypeLabel, vehicleLabel } from "./routeSheetModel";
+import { fareToYen, lineIdOf, railTypeLabel, vehicleLabel } from "./routeSheetModel";
 import type { RailServiceState } from "../../bridge/protocol";
 import { resolveTransportCatalog, transportCatalog, TransportCategory } from "./catalog";
 import { useEnglishUi } from "../shared/useLocale";
@@ -329,7 +329,7 @@ export function TransportTray({ close }: FeatureProps) {
           const id = finite(service.id) ?? 0;
           const riders = finite(service.riders) ?? 0;
           const fare = finite(service.fare) ?? 0;
-          const revenue = finite(service.fareRevenue) ?? riders * fare;
+          const revenue = finite(service.fareRevenue) ?? riders * fare / 3000;
           const cost = finite(service.operatingCost);
           const balance = finite(service.operatingBalance) ??
             (cost === null ? null : revenue - cost);
@@ -348,10 +348,10 @@ export function TransportTray({ close }: FeatureProps) {
             </div>
             <dl>
               <div><dt>{english ? "Riders / h" : "乗客 / 時"}</dt><dd>{Math.round(riders).toLocaleString()}</dd></div>
-              <div><dt>{english ? "Fare" : "運賃"}</dt><dd>{formatYen(fare)}</dd></div>
-              <div><dt>{english ? "Revenue / h" : "運賃収入 / 時"}</dt><dd>{formatYen(Math.round(revenue))}</dd></div>
+              <div><dt>{english ? "Fare" : "運賃"}</dt><dd>{`${fareToYen(fare).toLocaleString()}${english ? " yen" : "円"}`}</dd></div>
+              <div><dt>{english ? "Revenue / h" : "運賃収入 / 時"}</dt><dd>{formatYen(revenue)}</dd></div>
               <div><dt>{english ? "Train cost / h" : "列車運行費 / 時"}</dt><dd>{cost === null ? "—" : `${formatYen(Math.round(cost))}`}</dd></div>
-              <div><dt>{english ? "Service margin / h" : "路線収支 / 時"}</dt><dd className={balance !== null && balance < 0 ? "negative" : ""}>{balance === null ? "—" : `${balance < 0 ? "−" : "+"}${formatYen(Math.abs(Math.round(balance)))}`}</dd></div>
+              <div><dt>{english ? "Service margin / h" : "路線収支 / 時"}</dt><dd className={balance !== null && balance < 0 ? "negative" : ""}>{balance === null ? "—" : `${balance < 0 ? "−" : "+"}${formatYen(Math.abs(balance))}`}</dd></div>
               <div><dt>{english ? "Frequency" : "運行本数"}</dt><dd>{(finite(service.frequency) ?? 0).toFixed(1)} / h</dd></div>
             </dl>
             {service.issue && <p className="mp-service-warning">{english ? service.issue.en || service.issue.ja : service.issue.ja || service.issue.en}</p>}

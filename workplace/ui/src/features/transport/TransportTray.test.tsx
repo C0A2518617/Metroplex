@@ -148,6 +148,7 @@ describe("rail line editor commands", () => {
     expect(markup).toContain("最混雑道路の交通量 / 容量");
     expect(markup).toContain("条件を固定した整備前後比較ではありません");
     expect(markup).toContain("路線収支 / 時");
+    expect(markup).toContain("200円");
   });
 
   it("lays rail out on the icon tray with aids and a line in progress in the option bar", () => {

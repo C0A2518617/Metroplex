@@ -1223,7 +1223,7 @@
                         << ",\"principal\":" << web_expenditure.principal_repayment
                         << ",\"debtService\":" << web_expenditure.debt_service
                         << ",\"collectionEfficiency\":" << visual_finance.config().collection_efficiency
-                        << ",\"railFareEstimate\":" << economy::monthly_from_hourly(rail_network.demand().fare_per_hour)
+                        << ",\"railFareEstimate\":" << economy::monthly_from_hourly(rail_network.demand().fare_per_hour) * rail::ledger_units_per_fare_unit
                         << ",\"railCostEstimate\":" << economy::monthly_from_hourly(rail_network.demand().operating_per_hour)
                         << ",\"healthcareOperatingCost\":" << web_expenditure.operating[static_cast<std::size_t>(finance::OperatingCategory::Healthcare)]
                         << ",\"healthcareFeeElasticity\":[" << visual_finance.config().healthcare_fee_elasticity[0] << ','
@@ -2475,7 +2475,8 @@
                     for (std::size_t service_index = 0U; service_index < rail_network.services().size(); ++service_index) {
                         const auto& service = rail_network.services()[service_index];
                         const auto opening = rail_network.service_opening_status(service.id);
-                        const auto fare_revenue = service.ridership_per_hour * service.fare;
+                        const auto fare_revenue = service.ridership_per_hour * service.fare *
+                            rail::ledger_units_per_fare_unit;
                         if (service_index != 0U) snapshot << ',';
                         double length = 0.0;
                         for (const auto edge_id : service.route_edges) {
