@@ -1,7 +1,7 @@
 {
   "id": "res-low-siding-01",
-  "revision": 1,
-  "name": "Komorebi Siding House",
+  "revision": 2,
+  "name": "苔色サイディングと格子バルコニーの家",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -16,14 +16,28 @@
       "storeys": [
         {
           "count": 2,
+          "height": 2.9,
           "finish": "fibre-siding",
-          "window": "sliding",
+          "color": "#9ba17c",
+          "window": "tall",
+          "window_width": 1.6,
+          "window_height": 2,
+          "sill": 0.2,
           "balcony": "railing",
-          "color": "#e6e2d5"
+          "balcony_depth": 0.75,
+          "guard_material": "lattice",
+          "side_tall_windows": true
         }
       ],
       "roof": "gable",
-      "roof_material": "slate"
+      "roof_material": "slate",
+      "z": -0.6,
+      "eave": 0.35,
+      "roof_pitch_deg": 32,
+      "span": 3.5,
+      "podium_storeys": 1,
+      "podium_finish": "board",
+      "podium_color": "#665b46"
     }
   ],
   "ground": "residential",
@@ -31,6 +45,9 @@
   "attachments": {
     "ac_units": 1,
     "water_heaters": 1,
-    "laundry_poles": true
-  }
+    "laundry_poles": true,
+    "garden_trees": 1,
+    "bicycle": true
+  },
+  "site": "landscaped"
 }

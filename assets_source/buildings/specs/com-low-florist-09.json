@@ -1,7 +1,7 @@
 {
   "id": "com-low-florist-09",
-  "revision": 1,
-  "name": "砂色サイディングの花店住宅",
+  "revision": 2,
+  "name": "若草色と蝶形屋根の花店住宅",
   "use": "commercial",
   "density": "low",
   "level": 1,
@@ -14,41 +14,39 @@
       "width": 4.4,
       "depth": 5.2,
       "x": 0,
-      "z": -0.3,
+      "z": -0.5,
       "base": 0,
       "storeys": [
         {
           "count": 1,
           "height": 3.1,
-          "finish": "mortar",
-          "color": "#c5c0b1",
+          "finish": "board",
+          "color": "#657563",
           "window": "small",
           "window_width": 0.7,
           "window_height": 0.65,
           "sill": 1.5,
-          "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "balcony": "none"
         },
         {
           "count": 1,
           "height": 2.9,
           "finish": "fibre-siding",
-          "color": "#c4b8a2",
-          "window": "sliding",
-          "window_width": 1.6,
-          "window_height": 1.1,
-          "sill": 0.9,
+          "color": "#9cab85",
+          "window": "tall",
+          "window_width": 1.4,
+          "window_height": 2,
+          "sill": 0.15,
           "balcony": "railing",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "balcony_depth": 0.65,
+          "guard_material": "glass"
         }
       ],
-      "roof": "shed",
+      "roof": "butterfly",
       "roof_material": "folded-metal",
-      "roof_pitch_deg": 10,
-      "eave": 0.22,
-      "span": 3.8
+      "roof_pitch_deg": 12,
+      "eave": 0.2,
+      "span": 3
     }
   ],
   "ground": "shop-house",
@@ -69,7 +67,8 @@
     "meters": 2,
     "downpipes": 2,
     "planters": true,
-    "laundry_poles": true
+    "laundry_poles": false
   },
-  "variants": 3
+  "variants": 3,
+  "site": "landscaped"
 }

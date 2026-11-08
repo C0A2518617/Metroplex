@@ -1,7 +1,7 @@
 {
   "id": "res-medium-terrace-03",
-  "revision": 1,
-  "name": "切妻二棟が並ぶ砂色と白のテラス風住宅",
+  "revision": 2,
+  "name": "赤レンガ切妻棟と緑壁片流れ棟の連棟住宅",
   "use": "residential",
   "density": "medium",
   "level": 2,
@@ -11,36 +11,37 @@
   "seed": 8012415,
   "masses": [
     {
-      "width": 10.8,
+      "width": 10.6,
       "depth": 8.8,
-      "x": -5.7,
+      "x": -5.8,
       "z": -0.6,
       "base": 0,
       "storeys": [
         {
           "count": 2,
           "height": 2.9,
-          "finish": "fibre-siding",
-          "color": "#cec3af",
-          "window": "sliding",
+          "finish": "brick",
+          "color": "#9b6654",
+          "window": "tall",
           "window_width": 1.6,
-          "window_height": 1.1,
-          "sill": 0.9,
+          "window_height": 2,
+          "sill": 0.2,
           "balcony": "railing",
           "balcony_depth": 0.8,
-          "cornice": false
+          "guard_material": "lattice",
+          "side_tall_windows": true
         }
       ],
       "roof": "gable",
       "roof_material": "slate",
-      "roof_pitch_deg": 22,
-      "eave": 0.3,
-      "span": 5.5
+      "roof_pitch_deg": 31,
+      "eave": 0.25,
+      "span": 4.2
     },
     {
-      "width": 10.8,
+      "width": 10.6,
       "depth": 8.8,
-      "x": 5.7,
+      "x": 5.8,
       "z": -0.6,
       "base": 0,
       "storeys": [
@@ -48,21 +49,22 @@
           "count": 2,
           "height": 2.9,
           "finish": "fibre-siding",
-          "color": "#e1dfd5",
-          "window": "sliding",
+          "color": "#8b997e",
+          "window": "tall",
           "window_width": 1.6,
-          "window_height": 1.1,
-          "sill": 0.9,
-          "balcony": "solid-parapet",
+          "window_height": 2,
+          "sill": 0.2,
+          "balcony": "railing",
           "balcony_depth": 0.8,
-          "cornice": false
+          "guard_material": "glass",
+          "side_tall_windows": true
         }
       ],
-      "roof": "gable",
-      "roof_material": "slate",
-      "roof_pitch_deg": 22,
-      "eave": 0.3,
-      "span": 5.5
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 12,
+      "eave": 0.25,
+      "span": 4.2
     }
   ],
   "ground": "residential",
@@ -74,6 +76,9 @@
     "downpipes": 2,
     "laundry_poles": true,
     "bicycle": true,
-    "planters": true
-  }
+    "planters": true,
+    "garden_trees": 2,
+    "entrance_canopy": true
+  },
+  "site": "landscaped"
 }

@@ -1,7 +1,7 @@
 {
   "id": "res-medium-gallery-01",
-  "revision": 1,
-  "name": "Asahi Gallery Apartments",
+  "revision": 2,
+  "name": "薄赤土壁と手すり壁片廊下の三階住宅",
   "use": "residential",
   "density": "medium",
   "level": 1,
@@ -16,15 +16,28 @@
       "storeys": [
         {
           "count": 3,
+          "height": 2.9,
           "finish": "sprayed-plaster",
+          "color": "#be957e",
           "window": "tall",
+          "window_width": 1.6,
+          "window_height": 2,
+          "sill": 0.2,
           "balcony": "continuous",
-          "color": "#dfd5c3"
+          "balcony_depth": 1.1,
+          "gallery_solid": true,
+          "side_tall_windows": true
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
-      "eave": 0.2
+      "eave": 0.2,
+      "z": -0.4,
+      "crown": "parapet",
+      "span": 3.8,
+      "podium_storeys": 1,
+      "podium_finish": "brick",
+      "podium_color": "#785746"
     }
   ],
   "ground": "residential",
@@ -32,6 +45,9 @@
   "attachments": {
     "ac_units": 3,
     "meters": 3,
-    "laundry_poles": true
-  }
+    "laundry_poles": true,
+    "bicycle_shelter": true,
+    "entrance_canopy": true
+  },
+  "site": "landscaped"
 }

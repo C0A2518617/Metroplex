@@ -1,7 +1,7 @@
 {
   "id": "res-high-lwing-05",
-  "revision": 1,
-  "name": "ベージュ前棟と灰色奥棟のL字八階住宅",
+  "revision": 2,
+  "name": "赤レンガ八階棟と灰緑六階棟のL字住宅",
   "use": "residential",
   "density": "high",
   "level": 3,
@@ -20,22 +20,27 @@
         {
           "count": 8,
           "height": 3,
-          "finish": "ceramic-tile",
-          "color": "#c1af98",
+          "finish": "brick",
+          "color": "#986b57",
           "window": "tall",
           "window_width": 1.6,
           "window_height": 2,
           "sill": 0.2,
-          "balcony": "solid-parapet",
+          "balcony": "railing",
           "balcony_depth": 1.3,
-          "cornice": false
+          "guard_material": "glass",
+          "side_tall_windows": true
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.15,
-      "span": 5.5
+      "span": 5.5,
+      "crown": "parapet",
+      "podium_storeys": 1,
+      "podium_finish": "exposed-concrete",
+      "podium_color": "#898578"
     },
     {
       "width": 7,
@@ -45,24 +50,24 @@
       "base": 0,
       "storeys": [
         {
-          "count": 8,
+          "count": 6,
           "height": 3,
           "finish": "precast",
-          "color": "#b9bdb7",
+          "color": "#879283",
           "window": "fixed",
-          "window_width": 1.4,
-          "window_height": 1.2,
-          "sill": 0.8,
+          "window_width": 1.1,
+          "window_height": 1.8,
+          "sill": 0.5,
           "balcony": "none",
-          "balcony_depth": 0.9,
-          "cornice": false
+          "emphasized_mullions": true
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 5.5
+      "eave": 0.1,
+      "span": 5.5,
+      "crown": "louvres"
     }
   ],
   "ground": "lobby",
@@ -73,7 +78,11 @@
     "meters": 5,
     "downpipes": 2,
     "laundry_poles": true,
-    "rooftop_tank": true,
-    "planters": true
-  }
+    "rooftop_tank": false,
+    "planters": true,
+    "entrance_canopy": true,
+    "garden_trees": 2,
+    "bicycle_shelter": true
+  },
+  "site": "landscaped"
 }

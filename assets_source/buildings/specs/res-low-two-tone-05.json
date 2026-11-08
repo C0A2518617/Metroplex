@@ -1,7 +1,7 @@
 {
   "id": "res-low-two-tone-05",
-  "revision": 1,
-  "name": "茶色の一階と白い二階の家",
+  "revision": 2,
+  "name": "レンガ基壇と砂色外壁のマンサード住宅",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -20,35 +20,36 @@
         {
           "count": 1,
           "height": 2.9,
-          "finish": "fibre-siding",
-          "color": "#938474",
-          "window": "sliding",
-          "window_width": 1.6,
-          "window_height": 1.1,
-          "sill": 0.9,
-          "balcony": "none",
-          "balcony_depth": 0.9,
-          "cornice": false
+          "finish": "brick",
+          "color": "#875446",
+          "window": "fixed",
+          "window_width": 1.3,
+          "window_height": 1.4,
+          "sill": 0.7,
+          "balcony": "none"
         },
         {
           "count": 1,
           "height": 2.9,
           "finish": "fibre-siding",
-          "color": "#e5e0d4",
-          "window": "sliding",
+          "color": "#c7b697",
+          "window": "tall",
           "window_width": 1.6,
-          "window_height": 1.1,
-          "sill": 0.9,
+          "window_height": 2,
+          "sill": 0.2,
           "balcony": "perforated-panel",
           "balcony_depth": 0.85,
-          "cornice": false
+          "guard_material": "perforated"
         }
       ],
-      "roof": "hip",
+      "roof": "mansard",
       "roof_material": "slate",
-      "roof_pitch_deg": 21,
-      "eave": 0.4,
-      "span": 3
+      "roof_pitch_deg": 32,
+      "eave": 0.35,
+      "span": 3.6,
+      "podium_storeys": 1,
+      "podium_finish": "brick",
+      "podium_color": "#875446"
     }
   ],
   "ground": "residential",
@@ -59,6 +60,9 @@
     "meters": 1,
     "downpipes": 2,
     "laundry_poles": true,
-    "bicycle": true
-  }
+    "bicycle": true,
+    "garden_trees": 1,
+    "entrance_canopy": true
+  },
+  "site": "landscaped"
 }

@@ -1,7 +1,7 @@
 {
   "id": "res-low-dual-family-08",
-  "revision": 1,
-  "name": "上階を後退させた瓦屋根の二世帯風住宅",
+  "revision": 2,
+  "name": "焦茶タイルと淡砂壁のテラス付き二世帯住宅",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -20,49 +20,52 @@
         {
           "count": 1,
           "height": 2.9,
-          "finish": "sprayed-plaster",
-          "color": "#bbae99",
+          "finish": "ceramic-tile",
+          "color": "#665046",
           "window": "sliding",
-          "window_width": 1.6,
+          "window_width": 1.8,
           "window_height": 1.1,
           "sill": 0.9,
-          "balcony": "none",
-          "balcony_depth": 0.9,
-          "cornice": false
+          "balcony": "none"
         }
       ],
       "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.18,
-      "span": 4.5
+      "span": 4.2,
+      "terrace_rail": true,
+      "podium_storeys": 1,
+      "podium_finish": "ceramic-tile",
+      "podium_color": "#665046"
     },
     {
       "width": 8.4,
       "depth": 7.2,
       "x": -0.8,
       "z": -0.9,
-      "base": 3.3,
+      "base": 2.9,
       "storeys": [
         {
           "count": 1,
           "height": 2.9,
           "finish": "mortar",
-          "color": "#dfd9cb",
-          "window": "sliding",
+          "color": "#cfc5a7",
+          "window": "tall",
           "window_width": 1.6,
-          "window_height": 1.1,
-          "sill": 0.9,
+          "window_height": 2,
+          "sill": 0.2,
           "balcony": "railing",
           "balcony_depth": 0.7,
-          "cornice": false
+          "guard_material": "lattice",
+          "side_tall_windows": true
         }
       ],
-      "roof": "gable",
-      "roof_material": "kawara",
-      "roof_pitch_deg": 25,
+      "roof": "hip",
+      "roof_material": "slate",
+      "roof_pitch_deg": 20,
       "eave": 0.4,
-      "span": 4.5
+      "span": 4.2
     }
   ],
   "ground": "residential",
@@ -73,6 +76,9 @@
     "meters": 2,
     "downpipes": 2,
     "laundry_poles": true,
-    "planters": true
-  }
+    "planters": true,
+    "garden_trees": 2,
+    "entrance_canopy": true
+  },
+  "site": "landscaped"
 }

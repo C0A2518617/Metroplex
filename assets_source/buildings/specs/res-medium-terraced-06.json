@@ -1,7 +1,7 @@
 {
   "id": "res-medium-terraced-06",
-  "revision": 1,
-  "name": "上二階を後退させた灰色の五階集合住宅",
+  "revision": 2,
+  "name": "砂色タイルと緑の上階の段状テラス住宅",
   "use": "residential",
   "density": "medium",
   "level": 2,
@@ -20,49 +20,55 @@
         {
           "count": 3,
           "height": 2.95,
-          "finish": "precast",
-          "color": "#bfc1b9",
+          "finish": "ceramic-tile",
+          "color": "#b69e7d",
           "window": "tall",
           "window_width": 1.6,
           "window_height": 2,
           "sill": 0.2,
           "balcony": "solid-parapet",
           "balcony_depth": 1.25,
-          "cornice": false
+          "guard_material": "solid"
         }
       ],
       "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.15,
-      "span": 5
+      "span": 5,
+      "terrace_rail": true,
+      "podium_storeys": 1,
+      "podium_finish": "exposed-concrete",
+      "podium_color": "#817e73"
     },
     {
-      "width": 15,
-      "depth": 11,
-      "x": 0,
-      "z": -1.2,
-      "base": 9,
+      "width": 13,
+      "depth": 9,
+      "x": -1,
+      "z": -2,
+      "base": 8.85,
       "storeys": [
         {
           "count": 2,
           "height": 3,
-          "finish": "ceramic-tile",
-          "color": "#d2c7b5",
-          "window": "fixed",
-          "window_width": 1.8,
-          "window_height": 1.9,
+          "finish": "metal-siding",
+          "color": "#71877c",
+          "window": "tall",
+          "window_width": 1.6,
+          "window_height": 2,
           "sill": 0.2,
           "balcony": "railing",
           "balcony_depth": 1.1,
-          "cornice": false
+          "guard_material": "glass",
+          "side_tall_windows": true
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.2,
-      "span": 5
+      "span": 4.5,
+      "crown": "penthouse"
     }
   ],
   "ground": "lobby",
@@ -73,6 +79,10 @@
     "meters": 4,
     "downpipes": 2,
     "laundry_poles": true,
-    "rooftop_tank": true
-  }
+    "rooftop_tank": false,
+    "entrance_canopy": true,
+    "garden_trees": 2,
+    "bicycle_shelter": true
+  },
+  "site": "landscaped"
 }

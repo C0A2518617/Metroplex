@@ -1,7 +1,7 @@
 {
   "id": "res-low-micro-10",
-  "revision": 1,
-  "name": "最小敷地の白い陸屋根三階家",
+  "revision": 2,
+  "name": "赤銅色外壁と隅切り窓の極小三階家",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -21,21 +21,25 @@
           "count": 3,
           "height": 2.8,
           "finish": "fibre-siding",
-          "color": "#dcdcd5",
-          "window": "sliding",
-          "window_width": 1.2,
-          "window_height": 1.1,
-          "sill": 0.9,
-          "balcony": "solid-parapet",
-          "balcony_depth": 0.45,
-          "cornice": false
+          "color": "#ad795e",
+          "window": "small",
+          "window_width": 0.8,
+          "window_height": 1.2,
+          "sill": 0.8,
+          "balcony": "none"
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.12,
-      "span": 2.7
+      "span": 2.7,
+      "corner_cut": 0.4,
+      "corner_windows": true,
+      "crown": "parapet",
+      "podium_storeys": 1,
+      "podium_finish": "exposed-concrete",
+      "podium_color": "#6b6c68"
     }
   ],
   "ground": "residential",
@@ -45,5 +49,6 @@
     "water_heaters": 1,
     "meters": 1,
     "downpipes": 1
-  }
+  },
+  "site": "default"
 }

@@ -1,7 +1,7 @@
 {
   "id": "ind-medium-clerestory-01",
-  "revision": 1,
-  "name": "高窓とのこぎり屋根の組立工場",
+  "revision": 2,
+  "name": "青緑の高窓組立工場",
   "use": "industrial",
   "density": "medium",
   "level": 2,
@@ -11,30 +11,31 @@
   "seed": 4102001,
   "masses": [
     {
-      "width": 19.5,
-      "depth": 18,
-      "x": 0,
-      "z": -1.5,
+      "width": 18.5,
+      "depth": 17.5,
+      "x": -0.7,
+      "z": -2,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": 6,
+          "height": 6.4,
           "finish": "metal-siding",
-          "color": "#b6c2c0",
+          "color": "#54847e",
           "window": "fixed",
-          "window_width": 2.4,
+          "window_width": 2.3,
           "window_height": 1.1,
-          "sill": 4.35,
+          "sill": 4.7,
           "balcony": "none",
-          "cornice": false
+          "highside_ribbon": true,
+          "emphasized_mullions": true
         }
       ],
       "roof": "sawtooth",
       "roof_material": "folded-metal",
-      "roof_pitch_deg": 18,
-      "eave": 0.3,
-      "span": 6.5
+      "roof_pitch_deg": 22,
+      "eave": 0.35,
+      "span": 6.1
     }
   ],
   "ground": "loading",
@@ -44,11 +45,13 @@
     "signs": []
   },
   "attachments": {
+    "loading_shutters": 3,
     "ac_units": 1,
     "meters": 3,
     "downpipes": 4,
     "ducts": true,
-    "ladder": true
+    "truck_yard": true
   },
-  "variants": 5
+  "variants": 5,
+  "site": "default"
 }

@@ -1,7 +1,7 @@
 {
   "id": "off-medium-concrete-grid-04",
-  "revision": 1,
-  "name": "打放しと縦長窓の五階事務所",
+  "revision": 2,
+  "name": "打放し縦窓棟と低い緑灰翼のL字事務所",
   "use": "office",
   "density": "medium",
   "level": 2,
@@ -13,40 +13,66 @@
   "variants": 3,
   "masses": [
     {
-      "width": 13.8,
-      "depth": 13.4,
-      "x": 0.6,
-      "z": 0.9,
+      "width": 8.2,
+      "depth": 12.6,
+      "x": -2.7,
+      "z": 0.1,
       "base": 0,
       "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.1,
-      "span": 3.9,
+      "eave": 0,
+      "span": 4.2,
       "storeys": [
         {
           "count": 1,
           "height": 3.6,
           "finish": "exposed-concrete",
-          "color": "#bdbeb6",
+          "color": "#9a9d94",
           "window": "fixed",
-          "window_width": 2.1,
+          "window_width": 1.8,
           "window_height": 2,
           "sill": 0.6,
-          "balcony": "none",
-          "cornice": true
+          "balcony": "none"
         },
         {
           "count": 4,
           "height": 3.1,
           "finish": "exposed-concrete",
-          "color": "#b0b1a9",
-          "window": "fixed",
-          "window_width": 1.35,
-          "window_height": 2,
-          "sill": 0.5,
+          "color": "#9a9d94",
+          "window": "tall",
+          "window_width": 1.25,
+          "window_height": 2.2,
+          "sill": 0.4,
           "balcony": "none",
-          "cornice": true
+          "pilasters": true,
+          "side_tall_windows": true
+        }
+      ],
+      "crown": "parapet"
+    },
+    {
+      "width": 5.4,
+      "depth": 7.2,
+      "x": 4.1,
+      "z": 2.8,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 3.5,
+      "storeys": [
+        {
+          "count": 3,
+          "height": 3.2,
+          "finish": "metal-siding",
+          "color": "#677a6d",
+          "window": "ribbon",
+          "window_width": 1.5,
+          "window_height": 1.7,
+          "sill": 0.8,
+          "balcony": "none"
         }
       ]
     }
@@ -57,10 +83,12 @@
     "signs": []
   },
   "attachments": {
-    "ac_units": 3,
+    "ac_units": 2,
     "meters": 2,
-    "downpipes": 3,
+    "downpipes": 2,
     "planters": true,
-    "bicycle": true
-  }
+    "bicycle": true,
+    "entrance_canopy": true
+  },
+  "site": "landscaped"
 }

@@ -1,7 +1,7 @@
 {
   "id": "com-low-ramen-08",
-  "revision": 1,
-  "name": "木格子と暖簾の小さな麺店住宅",
+  "revision": 2,
+  "name": "飴色塗壁と縦長格子窓の麺店住宅",
   "use": "commercial",
   "density": "low",
   "level": 1,
@@ -14,41 +14,38 @@
       "width": 4.8,
       "depth": 5.5,
       "x": 0,
-      "z": -0.3,
+      "z": -0.5,
       "base": 0,
       "storeys": [
         {
           "count": 1,
           "height": 3.1,
-          "finish": "mortar",
-          "color": "#c5c0b1",
+          "finish": "board",
+          "color": "#654c37",
           "window": "small",
           "window_width": 0.7,
           "window_height": 0.65,
           "sill": 1.5,
-          "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "balcony": "none"
         },
         {
           "count": 1,
           "height": 2.9,
           "finish": "mortar",
-          "color": "#d7d1c0",
+          "color": "#b79662",
           "window": "sliding-grille",
-          "window_width": 1.6,
-          "window_height": 1.1,
-          "sill": 0.9,
+          "window_width": 1.2,
+          "window_height": 1.35,
+          "sill": 0.8,
           "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "side_tall_windows": true
         }
       ],
       "roof": "gable",
       "roof_material": "kawara",
-      "roof_pitch_deg": 28,
-      "eave": 0.22,
-      "span": 3.8
+      "roof_pitch_deg": 34,
+      "eave": 0.38,
+      "span": 2.5
     }
   ],
   "ground": "shop-house",
@@ -75,5 +72,6 @@
     "downpipes": 2,
     "ducts": true
   },
-  "variants": 5
+  "variants": 5,
+  "site": "default"
 }

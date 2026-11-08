@@ -1,7 +1,7 @@
 {
   "id": "ind-medium-distribution-02",
-  "revision": 1,
-  "name": "白い二層の配送センター",
+  "revision": 2,
+  "name": "紺の腰壁帯を持つ配送センター",
   "use": "industrial",
   "density": "medium",
   "level": 2,
@@ -12,55 +12,59 @@
   "masses": [
     {
       "width": 24,
-      "depth": 19.5,
+      "depth": 17,
       "x": 0,
-      "z": -1.5,
+      "z": -3,
       "base": 0,
       "storeys": [
         {
           "count": 1,
           "height": 4.8,
           "finish": "precast",
-          "color": "#c9c9bf",
+          "color": "#a7aaab",
           "window": "fixed",
           "window_width": 1.8,
-          "window_height": 1,
-          "sill": 3.2,
+          "window_height": 0.75,
+          "sill": 3.5,
           "balcony": "none",
-          "cornice": false
+          "highside_ribbon": true
         },
         {
           "count": 1,
           "height": 4.2,
           "finish": "metal-siding",
-          "color": "#d9dcd4",
-          "window": "fixed",
+          "color": "#768999",
+          "window": "ribbon",
           "window_width": 2.4,
-          "window_height": 1.1,
-          "sill": 2.5,
+          "window_height": 1.05,
+          "sill": 2.45,
           "balcony": "none",
-          "cornice": false
+          "emphasized_mullions": true,
+          "spandrel_color": "#354b65"
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.2,
-      "span": 7
+      "span": 7,
+      "crown": "parapet"
     }
   ],
   "ground": "loading",
   "storefront": {
     "type": "shutter",
-    "bays": 4,
+    "bays": 5,
     "signs": []
   },
   "attachments": {
-    "ac_units": 2,
+    "loading_shutters": 5,
+    "ac_units": 1,
     "meters": 3,
     "downpipes": 4,
     "rooftop_cooling": true,
-    "ladder": true
+    "truck_yard": true
   },
-  "variants": 4
+  "variants": 4,
+  "site": "default"
 }

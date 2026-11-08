@@ -1,7 +1,7 @@
 {
   "id": "res-low-slim-slate-02",
-  "revision": 1,
-  "name": "白い細間口のスレート二階家",
+  "revision": 2,
+  "name": "淡灰外壁と青灰ガラス手すりの細間口住宅",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -21,21 +21,25 @@
           "count": 2,
           "height": 2.9,
           "finish": "fibre-siding",
-          "color": "#e5e1d7",
-          "window": "sliding",
-          "window_width": 1.6,
-          "window_height": 1.1,
-          "sill": 0.9,
+          "color": "#d8d5c9",
+          "window": "tall",
+          "window_width": 1.35,
+          "window_height": 2,
+          "sill": 0.2,
           "balcony": "railing",
           "balcony_depth": 0.65,
-          "cornice": false
+          "guard_material": "glass",
+          "side_tall_windows": true
         }
       ],
       "roof": "gable",
       "roof_material": "slate",
-      "roof_pitch_deg": 23,
-      "eave": 0.25,
-      "span": 2.8
+      "roof_pitch_deg": 38,
+      "eave": 0.22,
+      "span": 3.2,
+      "podium_storeys": 1,
+      "podium_finish": "ceramic-tile",
+      "podium_color": "#5b6264"
     }
   ],
   "ground": "residential",
@@ -46,6 +50,8 @@
     "meters": 1,
     "downpipes": 2,
     "laundry_poles": true,
-    "bicycle": true
-  }
+    "bicycle": true,
+    "entrance_canopy": true
+  },
+  "site": "default"
 }

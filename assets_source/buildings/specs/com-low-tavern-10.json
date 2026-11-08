@@ -1,7 +1,7 @@
 {
   "id": "com-low-tavern-10",
-  "revision": 1,
-  "name": "濃茶板壁と提灯の居酒屋住宅",
+  "revision": 2,
+  "name": "焦茶板壁と低い寄棟の居酒屋住宅",
   "use": "commercial",
   "density": "low",
   "level": 1,
@@ -14,41 +14,38 @@
       "width": 4,
       "depth": 4.8,
       "x": 0,
-      "z": -0.3,
+      "z": -0.5,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": 3.1,
-          "finish": "mortar",
-          "color": "#c5c0b1",
+          "height": 3,
+          "finish": "board",
+          "color": "#49382d",
           "window": "small",
-          "window_width": 0.7,
+          "window_width": 0.6,
           "window_height": 0.65,
           "sill": 1.5,
-          "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "balcony": "none"
         },
         {
           "count": 1,
-          "height": 2.9,
+          "height": 2.7,
           "finish": "board",
-          "color": "#625247",
-          "window": "sliding",
-          "window_width": 1.6,
-          "window_height": 1.1,
-          "sill": 0.9,
+          "color": "#594437",
+          "window": "sliding-grille",
+          "window_width": 1.3,
+          "window_height": 1.05,
+          "sill": 0.95,
           "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "spandrel_color": "#343d3b"
         }
       ],
-      "roof": "gable",
+      "roof": "hip",
       "roof_material": "kawara",
-      "roof_pitch_deg": 25,
-      "eave": 0.22,
-      "span": 3.8
+      "roof_pitch_deg": 19,
+      "eave": 0.35,
+      "span": 3
     }
   ],
   "ground": "shop-house",
@@ -80,5 +77,6 @@
     "downpipes": 2,
     "ducts": true
   },
-  "variants": 4
+  "variants": 4,
+  "site": "default"
 }

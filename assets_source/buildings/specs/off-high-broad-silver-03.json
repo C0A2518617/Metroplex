@@ -1,7 +1,7 @@
 {
   "id": "off-high-broad-silver-03",
-  "revision": 1,
-  "name": "銀灰の大きな連窓を持つ十五階ビル",
+  "revision": 2,
+  "name": "銀灰スラブと太い横帯・隅切りの十五階ビル",
   "use": "office",
   "density": "high",
   "level": 3,
@@ -14,41 +14,45 @@
   "masses": [
     {
       "width": 26.4,
-      "depth": 27,
+      "depth": 19,
       "x": 0,
       "z": 1,
       "base": 0,
-      "roof": "flat",
+      "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.1,
-      "span": 8.2,
+      "span": 5.2,
       "storeys": [
         {
           "count": 1,
           "height": 4.8,
           "finish": "precast",
-          "color": "#b7bbb7",
+          "color": "#a7afa9",
           "window": "fixed",
           "window_width": 3,
           "window_height": 3.2,
           "sill": 0.8,
-          "balcony": "none",
-          "cornice": true
+          "balcony": "none"
         },
         {
           "count": 14,
           "height": 3.4,
-          "finish": "curtain",
-          "color": "#aab7b8",
+          "finish": "precast",
+          "color": "#a7afa9",
           "window": "ribbon",
           "window_width": 2.6,
-          "window_height": 2.55,
-          "sill": 0.45,
+          "window_height": 1.8,
+          "sill": 1,
           "balcony": "none",
-          "cornice": true
+          "spandrel_color": "#566367"
         }
-      ]
+      ],
+      "podium_storeys": 1,
+      "podium_finish": "metal-siding",
+      "podium_color": "#434c4b",
+      "crown": "penthouse",
+      "corner_cut": 1.2
     }
   ],
   "storefront": {
@@ -65,8 +69,10 @@
   "attachments": {
     "ac_units": 1,
     "meters": 3,
-    "downpipes": 3,
+    "downpipes": 2,
     "rooftop_cooling": true,
-    "rooftop_tank": true
-  }
+    "entrance_canopy": true,
+    "planters": true
+  },
+  "site": "landscaped"
 }

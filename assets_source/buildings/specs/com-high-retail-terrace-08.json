@@ -1,7 +1,7 @@
 {
   "id": "com-high-retail-terrace-08",
-  "revision": 1,
-  "name": "白い基壇と灰色塔屋の十一階商業",
+  "revision": 2,
+  "name": "打放しと緑腰帯の三段テラス商館",
   "use": "commercial",
   "density": "high",
   "level": 3,
@@ -20,62 +20,87 @@
         {
           "count": 1,
           "height": 4,
-          "finish": "precast",
-          "color": "#c9c5b9",
+          "finish": "exposed-concrete",
+          "color": "#92998d",
           "window": "fixed",
           "window_width": 2,
-          "window_height": 1.8,
-          "sill": 1,
-          "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "window_height": 1.5,
+          "sill": 0.8,
+          "balcony": "none"
         },
         {
           "count": 2,
           "height": 3.5,
           "finish": "exposed-concrete",
-          "color": "#b1b7b5",
-          "window": "fixed",
-          "window_width": 2.4,
-          "window_height": 1.75,
-          "sill": 1,
+          "color": "#abb2a4",
+          "window": "ribbon",
+          "window_width": 2,
+          "window_height": 1.7,
+          "sill": 0.85,
           "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "spandrel_color": "#667e6e"
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.15,
-      "span": 20
+      "span": 8,
+      "terrace_rail": true
     },
     {
-      "width": 23,
-      "depth": 19,
-      "x": 1.5,
+      "width": 25,
+      "depth": 21,
+      "x": 1,
       "z": -2,
-      "base": 11.0,
+      "base": 11,
       "storeys": [
         {
-          "count": 8,
+          "count": 5,
           "height": 3.3,
           "finish": "exposed-concrete",
-          "color": "#b1b7b5",
-          "window": "fixed",
-          "window_width": 2.4,
+          "color": "#9fa99e",
+          "window": "ribbon",
+          "window_width": 2,
           "window_height": 1.8,
-          "sill": 0.9,
+          "sill": 0.7,
           "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "emphasized_mullions": true,
+          "spandrel_color": "#5d796d"
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.15,
-      "span": 9
+      "span": 6,
+      "terrace_rail": true
+    },
+    {
+      "width": 15,
+      "depth": 13,
+      "x": 2,
+      "z": -3,
+      "base": 27.5,
+      "storeys": [
+        {
+          "count": 3,
+          "height": 3.3,
+          "finish": "metal-siding",
+          "color": "#526d62",
+          "window": "ribbon",
+          "window_width": 2,
+          "window_height": 1.8,
+          "sill": 0.7,
+          "balcony": "none"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 5,
+      "crown": "penthouse"
     }
   ],
   "ground": "shop",
@@ -89,7 +114,7 @@
         "style": "ink-white"
       },
       {
-        "kind": "rooftop",
+        "kind": "wall-lettering",
         "text": "まちの店",
         "style": "ink-white"
       },
@@ -101,15 +126,17 @@
     ]
   },
   "attachments": {
-    "ac_units": 3,
+    "ac_units": 1,
     "meters": 4,
     "downpipes": 2,
     "rooftop_tank": false,
     "rooftop_cooling": true,
     "ducts": false,
-    "ladder": true,
-    "planters": false,
-    "vending_machine": false
+    "ladder": false,
+    "planters": true,
+    "vending_machine": false,
+    "garden_trees": 2
   },
-  "variants": 6
+  "variants": 6,
+  "site": "landscaped"
 }

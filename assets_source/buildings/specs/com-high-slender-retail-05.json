@@ -1,7 +1,7 @@
 {
   "id": "com-high-slender-retail-05",
-  "revision": 1,
-  "name": "狭小敷地の九階飲食テナントビル",
+  "revision": 2,
+  "name": "紺の縦長窓と角窓の九階飲食タワー",
   "use": "commercial",
   "density": "high",
   "level": 3,
@@ -20,35 +20,39 @@
         {
           "count": 1,
           "height": 4,
-          "finish": "precast",
-          "color": "#c9c5b9",
+          "finish": "ceramic-tile",
+          "color": "#726456",
           "window": "fixed",
-          "window_width": 2,
-          "window_height": 1.8,
-          "sill": 1,
-          "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "window_width": 1.8,
+          "window_height": 1.5,
+          "sill": 0.8,
+          "balcony": "none"
         },
         {
           "count": 8,
           "height": 3.2,
-          "finish": "ceramic-tile",
-          "color": "#989d99",
-          "window": "fixed",
-          "window_width": 2,
-          "window_height": 1.65,
-          "sill": 0.95,
+          "finish": "metal-siding",
+          "color": "#3d5269",
+          "window": "tall",
+          "window_width": 1.25,
+          "window_height": 2.15,
+          "sill": 0.4,
           "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "side_tall_windows": true,
+          "spandrel_color": "#6a7f87"
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.15,
-      "span": 5
+      "span": 4,
+      "corner_cut": 0.7,
+      "corner_windows": true,
+      "podium_storeys": 1,
+      "podium_finish": "ceramic-tile",
+      "podium_color": "#726456",
+      "crown": "penthouse"
     }
   ],
   "ground": "shop",
@@ -74,15 +78,16 @@
     ]
   },
   "attachments": {
-    "ac_units": 3,
+    "ac_units": 2,
     "meters": 4,
     "downpipes": 2,
-    "rooftop_tank": true,
-    "rooftop_cooling": true,
+    "rooftop_tank": false,
+    "rooftop_cooling": false,
     "ducts": true,
     "ladder": false,
     "planters": false,
     "vending_machine": true
   },
-  "variants": 6
+  "variants": 6,
+  "site": "default"
 }

@@ -1,7 +1,7 @@
 {
   "id": "off-high-narrow-glass-05",
-  "revision": 1,
-  "name": "狭小敷地の青灰ガラス十階ビル",
+  "revision": 2,
+  "name": "緑灰の細身ガラスと角窓・ルーバー冠の十階塔",
   "use": "office",
   "density": "high",
   "level": 3,
@@ -16,39 +16,45 @@
       "width": 14.4,
       "depth": 19.2,
       "x": -0.3,
-      "z": 1,
+      "z": 0.6,
       "base": 0,
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 6.1,
+      "eave": 0.1,
+      "span": 3.2,
       "storeys": [
         {
           "count": 1,
           "height": 4.1,
-          "finish": "precast",
-          "color": "#c9cac3",
+          "finish": "curtain",
+          "color": "#566f69",
           "window": "fixed",
           "window_width": 2.3,
           "window_height": 2.45,
           "sill": 0.65,
-          "balcony": "none",
-          "cornice": true
+          "balcony": "none"
         },
         {
           "count": 9,
           "height": 3.2,
           "finish": "curtain",
-          "color": "#8b9da2",
-          "window": "ribbon",
+          "color": "#566f69",
+          "window": "tall",
           "window_width": 2.2,
-          "window_height": 2.3,
-          "sill": 0.45,
+          "window_height": 2.5,
+          "sill": 0.25,
           "balcony": "none",
-          "cornice": true
+          "emphasized_mullions": true,
+          "spandrel_color": "#3f5953"
         }
-      ]
+      ],
+      "corner_cut": 0.6,
+      "corner_windows": true,
+      "podium_storeys": 1,
+      "podium_finish": "precast",
+      "podium_color": "#9d9e8e",
+      "crown": "louvres"
     }
   ],
   "storefront": {
@@ -60,6 +66,8 @@
     "ac_units": 1,
     "meters": 2,
     "downpipes": 2,
-    "rooftop_cooling": true
-  }
+    "rooftop_cooling": true,
+    "entrance_canopy": true
+  },
+  "site": "landscaped"
 }

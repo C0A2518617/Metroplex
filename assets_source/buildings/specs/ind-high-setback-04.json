@@ -1,7 +1,7 @@
 {
   "id": "ind-high-setback-04",
-  "revision": 1,
-  "name": "上部管理棟を載せた大型倉庫",
+  "revision": 2,
+  "name": "砂岩色倉庫と紺鼠の屋上管理棟",
   "use": "industrial",
   "density": "high",
   "level": 3,
@@ -12,55 +12,62 @@
   "masses": [
     {
       "width": 23,
-      "depth": 19,
+      "depth": 18,
       "x": 0,
-      "z": -1,
+      "z": -2.5,
       "base": 0,
       "storeys": [
         {
           "count": 3,
           "height": 4.2,
           "finish": "precast",
-          "color": "#b8bdb9",
+          "color": "#b4a388",
           "window": "small",
-          "window_width": 0.85,
+          "window_width": 0.9,
           "window_height": 0.7,
-          "sill": 2.9,
+          "sill": 2.95,
           "balcony": "none",
-          "cornice": false
+          "highside_ribbon": true
         }
       ],
       "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 8
+      "eave": 0.2,
+      "span": 8,
+      "podium_storeys": 1,
+      "podium_finish": "exposed-concrete",
+      "podium_color": "#6a6962",
+      "terrace_rail": true
     },
     {
-      "width": 10,
-      "depth": 8,
-      "x": -2,
-      "z": -3,
-      "base": 12.75,
+      "width": 12,
+      "depth": 9,
+      "x": 2.5,
+      "z": -3.5,
+      "base": 12.6,
       "storeys": [
         {
           "count": 1,
           "height": 3.4,
           "finish": "metal-siding",
-          "color": "#7c898c",
+          "color": "#3e5961",
           "window": "ribbon",
           "window_width": 2,
-          "window_height": 1,
-          "sill": 1.6,
+          "window_height": 1.5,
+          "sill": 1.05,
           "balcony": "none",
-          "cornice": false
+          "emphasized_mullions": true
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 6
+      "eave": 0.2,
+      "span": 6,
+      "crown": "louvres",
+      "corner_cut": 0.7,
+      "corner_windows": true
     }
   ],
   "ground": "loading",
@@ -70,12 +77,13 @@
     "signs": []
   },
   "attachments": {
-    "ac_units": 2,
+    "loading_shutters": 4,
+    "ac_units": 1,
     "meters": 4,
     "downpipes": 4,
     "rooftop_cooling": true,
-    "ducts": true,
-    "ladder": true
+    "truck_yard": true
   },
-  "variants": 4
+  "variants": 4,
+  "site": "landscaped"
 }

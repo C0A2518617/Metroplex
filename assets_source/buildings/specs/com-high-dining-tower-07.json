@@ -1,7 +1,7 @@
 {
   "id": "com-high-dining-tower-07",
-  "revision": 1,
-  "name": "暖色タイルの八階飲食商業ビル",
+  "revision": 2,
+  "name": "赤褐タイルとガラス縁の八階飲食商館",
   "use": "commercial",
   "density": "high",
   "level": 3,
@@ -20,35 +20,32 @@
         {
           "count": 1,
           "height": 4,
-          "finish": "precast",
-          "color": "#c9c5b9",
+          "finish": "board",
+          "color": "#544338",
           "window": "fixed",
-          "window_width": 2,
-          "window_height": 1.8,
-          "sill": 1,
-          "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "window_width": 1.8,
+          "window_height": 1.5,
+          "sill": 0.8,
+          "balcony": "none"
         },
         {
           "count": 1,
           "height": 3.5,
           "finish": "ceramic-tile",
-          "color": "#b2a08e",
-          "window": "fixed",
-          "window_width": 2.4,
-          "window_height": 1.75,
-          "sill": 1,
-          "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "color": "#ac805c",
+          "window": "ribbon",
+          "window_width": 2,
+          "window_height": 1.8,
+          "sill": 0.7,
+          "balcony": "none"
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.15,
-      "span": 20
+      "span": 7,
+      "terrace_rail": true
     },
     {
       "width": 18,
@@ -61,21 +58,22 @@
           "count": 6,
           "height": 3.3,
           "finish": "ceramic-tile",
-          "color": "#b2a08e",
-          "window": "fixed",
-          "window_width": 2.6,
-          "window_height": 1.8,
-          "sill": 0.9,
-          "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "color": "#7d5142",
+          "window": "tall",
+          "window_width": 1.65,
+          "window_height": 2.2,
+          "sill": 0.25,
+          "balcony": "railing",
+          "balcony_depth": 0.85,
+          "guard_material": "glass"
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.15,
-      "span": 9
+      "span": 5.5,
+      "crown": "louvres"
     }
   ],
   "ground": "shop",
@@ -101,15 +99,16 @@
     ]
   },
   "attachments": {
-    "ac_units": 3,
+    "ac_units": 2,
     "meters": 4,
     "downpipes": 2,
-    "rooftop_tank": true,
-    "rooftop_cooling": true,
+    "rooftop_tank": false,
+    "rooftop_cooling": false,
     "ducts": true,
     "ladder": false,
-    "planters": false,
+    "planters": true,
     "vending_machine": true
   },
-  "variants": 5
+  "variants": 5,
+  "site": "default"
 }

@@ -1,7 +1,7 @@
 {
   "id": "off-medium-narrow-blue-05",
-  "revision": 1,
-  "name": "淡い水色タイルの細身六階ビル",
+  "revision": 2,
+  "name": "青緑タイルと低い切妻冠の細身六階ビル",
   "use": "office",
   "density": "medium",
   "level": 2,
@@ -16,39 +16,42 @@
       "width": 8,
       "depth": 11.2,
       "x": -0.2,
-      "z": 0.9,
+      "z": 0.5,
       "base": 0,
-      "roof": "flat-parapet",
-      "roof_material": "membrane",
-      "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 4.2,
+      "roof": "gable",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 12,
+      "eave": 0.2,
+      "span": 3.4,
       "storeys": [
         {
           "count": 1,
           "height": 3.5,
           "finish": "ceramic-tile",
-          "color": "#c9d2cd",
+          "color": "#617d82",
           "window": "fixed",
           "window_width": 1.8,
           "window_height": 2,
           "sill": 0.5,
-          "balcony": "none",
-          "cornice": true
+          "balcony": "none"
         },
         {
           "count": 5,
           "height": 3,
           "finish": "ceramic-tile",
-          "color": "#aebfc0",
+          "color": "#617d82",
           "window": "ribbon",
-          "window_width": 2,
+          "window_width": 1.2,
           "window_height": 1.6,
           "sill": 0.8,
           "balcony": "none",
-          "cornice": true
+          "side_tall_windows": true,
+          "spandrel_color": "#47636d"
         }
-      ]
+      ],
+      "podium_storeys": 1,
+      "podium_finish": "exposed-concrete",
+      "podium_color": "#b0aa98"
     }
   ],
   "storefront": {
@@ -63,9 +66,10 @@
     ]
   },
   "attachments": {
-    "ac_units": 2,
+    "ac_units": 1,
     "meters": 3,
     "downpipes": 1,
-    "rooftop_cooling": true
-  }
+    "entrance_canopy": true
+  },
+  "site": "default"
 }

@@ -1,7 +1,7 @@
 {
   "id": "res-low-bungalow-04",
-  "revision": 1,
-  "name": "深い軒と板張りの瓦平屋",
+  "revision": 2,
+  "name": "濃茶板張りと深い瓦軒の平屋",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -21,21 +21,19 @@
           "count": 1,
           "height": 3,
           "finish": "board",
-          "color": "#766659",
+          "color": "#594638",
           "window": "sliding-grille",
-          "window_width": 1.6,
-          "window_height": 1.1,
-          "sill": 0.9,
-          "balcony": "none",
-          "balcony_depth": 0.9,
-          "cornice": false
+          "window_width": 2.2,
+          "window_height": 1.35,
+          "sill": 0.6,
+          "balcony": "none"
         }
       ],
       "roof": "hip",
       "roof_material": "kawara",
-      "roof_pitch_deg": 22,
-      "eave": 0.65,
-      "span": 3.4
+      "roof_pitch_deg": 18,
+      "eave": 0.8,
+      "span": 3.6
     }
   ],
   "ground": "residential",
@@ -46,6 +44,9 @@
     "meters": 1,
     "downpipes": 2,
     "antenna": true,
-    "planters": true
-  }
+    "planters": true,
+    "garden_trees": 2,
+    "garden_shed": true
+  },
+  "site": "landscaped"
 }

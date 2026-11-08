@@ -1,7 +1,7 @@
 {
   "id": "res-high-compact-03",
-  "revision": 1,
-  "name": "小敷地の灰タイル七階マンション",
+  "revision": 2,
+  "name": "焦茶タイルと隅切りガラス窓の七階住宅",
   "use": "residential",
   "density": "high",
   "level": 3,
@@ -20,35 +20,39 @@
         {
           "count": 1,
           "height": 3.2,
-          "finish": "ceramic-tile",
-          "color": "#9a9488",
+          "finish": "exposed-concrete",
+          "color": "#969083",
           "window": "sliding",
           "window_width": 1.6,
           "window_height": 1.1,
           "sill": 0.9,
-          "balcony": "none",
-          "balcony_depth": 0.9,
-          "cornice": false
+          "balcony": "none"
         },
         {
           "count": 6,
           "height": 2.9,
           "finish": "ceramic-tile",
-          "color": "#b7b6ae",
+          "color": "#65483e",
           "window": "tall",
           "window_width": 1.6,
           "window_height": 2,
           "sill": 0.2,
           "balcony": "railing",
           "balcony_depth": 0.95,
-          "cornice": false
+          "guard_material": "glass"
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.18,
-      "span": 3.4
+      "span": 4.2,
+      "corner_cut": 0.65,
+      "corner_windows": true,
+      "crown": "penthouse",
+      "podium_storeys": 1,
+      "podium_finish": "exposed-concrete",
+      "podium_color": "#969083"
     }
   ],
   "ground": "lobby",
@@ -59,6 +63,9 @@
     "meters": 4,
     "downpipes": 2,
     "laundry_poles": true,
-    "antenna": true
-  }
+    "antenna": true,
+    "entrance_canopy": true,
+    "bicycle_shelter": true
+  },
+  "site": "landscaped"
 }

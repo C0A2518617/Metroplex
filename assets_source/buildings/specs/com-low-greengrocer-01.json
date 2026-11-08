@@ -1,7 +1,7 @@
 {
   "id": "com-low-greengrocer-01",
-  "revision": 1,
-  "name": "瓦屋根と青果台の店舗住宅",
+  "revision": 2,
+  "name": "黄土塗壁と深い瓦軒の青果店住宅",
   "use": "commercial",
   "density": "low",
   "level": 1,
@@ -14,41 +14,38 @@
       "width": 7.6,
       "depth": 6.8,
       "x": 0,
-      "z": -0.3,
+      "z": -0.5,
       "base": 0,
       "storeys": [
         {
           "count": 1,
           "height": 3.1,
-          "finish": "mortar",
-          "color": "#c5c0b1",
+          "finish": "ceramic-tile",
+          "color": "#777f62",
           "window": "small",
           "window_width": 0.7,
           "window_height": 0.65,
           "sill": 1.5,
-          "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "balcony": "none"
         },
         {
           "count": 1,
           "height": 2.9,
           "finish": "mortar",
-          "color": "#d7cfb9",
+          "color": "#c3ad78",
           "window": "sliding-grille",
-          "window_width": 1.6,
-          "window_height": 1.1,
-          "sill": 0.9,
+          "window_width": 1.8,
+          "window_height": 1.2,
+          "sill": 0.85,
           "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "side_tall_windows": true
         }
       ],
       "roof": "gable",
       "roof_material": "kawara",
-      "roof_pitch_deg": 25,
-      "eave": 0.22,
-      "span": 3.8
+      "roof_pitch_deg": 28,
+      "eave": 0.48,
+      "span": 3.1
     }
   ],
   "ground": "shop-house",
@@ -71,5 +68,6 @@
     "planters": true,
     "antenna": true
   },
-  "variants": 4
+  "variants": 4,
+  "site": "landscaped"
 }

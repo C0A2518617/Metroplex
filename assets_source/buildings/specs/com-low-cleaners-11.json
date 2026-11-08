@@ -1,7 +1,7 @@
 {
   "id": "com-low-cleaners-11",
-  "revision": 1,
-  "name": "白壁と陸屋根の洗濯取次店住宅",
+  "revision": 2,
+  "name": "青灰金属壁と手すり壁の洗濯取次店住宅",
   "use": "commercial",
   "density": "low",
   "level": 1,
@@ -14,41 +14,41 @@
       "width": 5,
       "depth": 5.6,
       "x": 0,
-      "z": -0.3,
+      "z": -0.5,
       "base": 0,
       "storeys": [
         {
           "count": 1,
           "height": 3.1,
-          "finish": "mortar",
-          "color": "#c5c0b1",
+          "finish": "ceramic-tile",
+          "color": "#d0c9b7",
           "window": "small",
           "window_width": 0.7,
           "window_height": 0.65,
           "sill": 1.5,
-          "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "balcony": "none"
         },
         {
           "count": 1,
           "height": 2.9,
-          "finish": "sprayed-plaster",
-          "color": "#deded3",
+          "finish": "metal-siding",
+          "color": "#7f969e",
           "window": "sliding",
           "window_width": 1.6,
-          "window_height": 1.1,
-          "sill": 0.9,
+          "window_height": 1.2,
+          "sill": 0.85,
           "balcony": "solid-parapet",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "spandrel_color": "#526e79",
+          "balcony_depth": 0.65,
+          "guard_material": "solid"
         }
       ],
-      "roof": "flat-parapet",
+      "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.22,
-      "span": 3.8
+      "eave": 0.15,
+      "span": 3,
+      "crown": "parapet"
     }
   ],
   "ground": "shop-house",
@@ -69,7 +69,8 @@
     "meters": 2,
     "downpipes": 2,
     "bicycle": true,
-    "laundry_poles": true
+    "laundry_poles": false
   },
-  "variants": 5
+  "variants": 5,
+  "site": "default"
 }

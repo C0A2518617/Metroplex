@@ -1,7 +1,7 @@
 {
   "id": "res-low-hip-03",
-  "revision": 1,
-  "name": "寄棟と腰壁バルコニーの二階家",
+  "revision": 2,
+  "name": "グレージュ壁と縦長窓の寄棟住宅",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -21,21 +21,23 @@
           "count": 2,
           "height": 2.9,
           "finish": "sprayed-plaster",
-          "color": "#d4c7b4",
-          "window": "sliding",
+          "color": "#aaa08e",
+          "window": "tall",
           "window_width": 1.6,
-          "window_height": 1.1,
-          "sill": 0.9,
+          "window_height": 2,
+          "sill": 0.2,
           "balcony": "solid-parapet",
-          "balcony_depth": 0.8,
-          "cornice": false
+          "balcony_depth": 0.9,
+          "guard_material": "solid",
+          "side_tall_windows": true,
+          "spandrel_color": "#786a59"
         }
       ],
       "roof": "hip",
       "roof_material": "kawara",
-      "roof_pitch_deg": 23,
-      "eave": 0.5,
-      "span": 3.4
+      "roof_pitch_deg": 18,
+      "eave": 0.6,
+      "span": 3.8
     }
   ],
   "ground": "residential",
@@ -46,6 +48,9 @@
     "meters": 1,
     "downpipes": 2,
     "satellite_dish": true,
-    "planters": true
-  }
+    "planters": true,
+    "garden_trees": 1,
+    "entrance_canopy": true
+  },
+  "site": "landscaped"
 }

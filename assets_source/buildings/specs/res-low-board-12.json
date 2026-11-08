@@ -1,7 +1,7 @@
 {
   "id": "res-low-board-12",
-  "revision": 1,
-  "name": "横長敷地のこげ茶板張り二階家",
+  "revision": 2,
+  "name": "飴色板張りとバタフライ屋根の横長住宅",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -21,21 +21,22 @@
           "count": 2,
           "height": 2.9,
           "finish": "board",
-          "color": "#756052",
-          "window": "sliding",
-          "window_width": 1.5,
-          "window_height": 1.1,
-          "sill": 0.9,
+          "color": "#947048",
+          "window": "tall",
+          "window_width": 1.6,
+          "window_height": 2,
+          "sill": 0.2,
           "balcony": "railing",
           "balcony_depth": 0.6,
-          "cornice": false
+          "guard_material": "lattice",
+          "side_tall_windows": true
         }
       ],
-      "roof": "gable",
-      "roof_material": "slate",
-      "roof_pitch_deg": 24,
-      "eave": 0.35,
-      "span": 3.2
+      "roof": "butterfly",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 12,
+      "eave": 0.3,
+      "span": 3.6
     }
   ],
   "ground": "residential",
@@ -46,6 +47,8 @@
     "meters": 1,
     "downpipes": 2,
     "laundry_poles": true,
-    "planters": true
-  }
+    "planters": true,
+    "garden_trees": 1
+  },
+  "site": "landscaped"
 }

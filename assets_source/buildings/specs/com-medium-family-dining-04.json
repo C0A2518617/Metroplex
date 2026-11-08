@@ -1,7 +1,7 @@
 {
   "id": "com-medium-family-dining-04",
-  "revision": 1,
-  "name": "寄棟屋根の三階食堂ビル",
+  "revision": 2,
+  "name": "麦色塗壁と木腰壁の寄棟食堂ビル",
   "use": "commercial",
   "density": "medium",
   "level": 2,
@@ -20,35 +20,33 @@
         {
           "count": 1,
           "height": 3.6,
-          "finish": "precast",
-          "color": "#c3bfb4",
+          "finish": "board",
+          "color": "#72533a",
           "window": "fixed",
-          "window_width": 1.7,
+          "window_width": 1.5,
           "window_height": 1.5,
-          "sill": 1,
-          "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "sill": 0.8,
+          "balcony": "none"
         },
         {
           "count": 2,
           "height": 3.1,
           "finish": "sprayed-plaster",
-          "color": "#d8cbb4",
-          "window": "fixed",
-          "window_width": 2.1,
-          "window_height": 1.55,
-          "sill": 0.85,
+          "color": "#c7ab76",
+          "window": "tall",
+          "window_width": 1.4,
+          "window_height": 2,
+          "sill": 0.45,
           "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": true
+          "spandrel_color": "#876b49",
+          "pilasters": true
         }
       ],
       "roof": "hip",
       "roof_material": "slate",
-      "roof_pitch_deg": 18,
-      "eave": 0.15,
-      "span": 7
+      "roof_pitch_deg": 25,
+      "eave": 0.55,
+      "span": 3.5
     }
   ],
   "ground": "shop",
@@ -77,7 +75,9 @@
     "planters": true,
     "bicycle": false,
     "vending_machine": false,
-    "rooftop_tank": false
+    "rooftop_tank": false,
+    "garden_trees": 2
   },
-  "variants": 5
+  "variants": 5,
+  "site": "landscaped"
 }

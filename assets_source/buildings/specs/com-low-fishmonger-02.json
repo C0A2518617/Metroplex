@@ -1,7 +1,7 @@
 {
   "id": "com-low-fishmonger-02",
-  "revision": 1,
-  "name": "紺鼠の板張り鮮魚店住宅",
+  "revision": 2,
+  "name": "紺鼠金属壁と片流れ屋根の鮮魚店住宅",
   "use": "commercial",
   "density": "low",
   "level": 1,
@@ -14,40 +14,38 @@
       "width": 5.4,
       "depth": 5.8,
       "x": 0,
-      "z": -0.3,
+      "z": -0.5,
       "base": 0,
       "storeys": [
         {
           "count": 1,
           "height": 3.1,
-          "finish": "mortar",
-          "color": "#c5c0b1",
+          "finish": "ceramic-tile",
+          "color": "#83948d",
           "window": "small",
           "window_width": 0.7,
           "window_height": 0.65,
           "sill": 1.5,
-          "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "balcony": "none"
         },
         {
           "count": 1,
           "height": 2.9,
-          "finish": "board",
-          "color": "#655c52",
-          "window": "sliding",
+          "finish": "metal-siding",
+          "color": "#465e70",
+          "window": "ribbon",
           "window_width": 1.6,
-          "window_height": 1.1,
-          "sill": 0.9,
+          "window_height": 0.95,
+          "sill": 1.15,
           "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "emphasized_mullions": true,
+          "spandrel_color": "#344653"
         }
       ],
       "roof": "shed",
-      "roof_material": "folded-metal",
-      "roof_pitch_deg": 12,
-      "eave": 0.22,
+      "roof_material": "corrugated",
+      "roof_pitch_deg": 14,
+      "eave": 0.28,
       "span": 3.8
     }
   ],
@@ -70,5 +68,6 @@
     "downpipes": 2,
     "ducts": true
   },
-  "variants": 5
+  "variants": 5,
+  "site": "default"
 }

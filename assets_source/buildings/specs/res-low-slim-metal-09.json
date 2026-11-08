@@ -1,7 +1,7 @@
 {
   "id": "res-low-slim-metal-09",
-  "revision": 1,
-  "name": "紺鼠の片流れ狭小三階家",
+  "revision": 2,
+  "name": "紺鼠金属外壁と縦長FIX窓の三階家",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -21,21 +21,23 @@
           "count": 3,
           "height": 2.8,
           "finish": "metal-siding",
-          "color": "#58646b",
-          "window": "sliding",
-          "window_width": 1.25,
-          "window_height": 1.1,
-          "sill": 0.9,
+          "color": "#3f5362",
+          "window": "fixed",
+          "window_width": 0.8,
+          "window_height": 1.65,
+          "sill": 0.55,
           "balcony": "none",
-          "balcony_depth": 0.9,
-          "cornice": false
+          "emphasized_mullions": true
         }
       ],
       "roof": "shed",
       "roof_material": "folded-metal",
-      "roof_pitch_deg": 10,
+      "roof_pitch_deg": 18,
       "eave": 0.18,
-      "span": 2.7
+      "span": 2.7,
+      "podium_storeys": 1,
+      "podium_finish": "exposed-concrete",
+      "podium_color": "#858982"
     }
   ],
   "ground": "residential",
@@ -45,6 +47,8 @@
     "water_heaters": 1,
     "meters": 1,
     "downpipes": 2,
-    "satellite_dish": true
-  }
+    "satellite_dish": true,
+    "entrance_canopy": true
+  },
+  "site": "default"
 }

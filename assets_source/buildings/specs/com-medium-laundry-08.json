@@ -1,7 +1,7 @@
 {
   "id": "com-medium-laundry-08",
-  "revision": 1,
-  "name": "片流れ屋根の三階ランドリー",
+  "revision": 2,
+  "name": "青灰サイディングと蝶形屋根のランドリー",
   "use": "commercial",
   "density": "medium",
   "level": 2,
@@ -14,41 +14,38 @@
       "width": 17,
       "depth": 15,
       "x": 0,
-      "z": -0.5,
+      "z": -1,
       "base": 0,
       "storeys": [
         {
           "count": 1,
           "height": 3.6,
-          "finish": "precast",
-          "color": "#c3bfb4",
+          "finish": "ceramic-tile",
+          "color": "#677c83",
           "window": "fixed",
-          "window_width": 1.7,
+          "window_width": 1.8,
           "window_height": 1.5,
-          "sill": 1,
-          "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "sill": 0.8,
+          "balcony": "none"
         },
         {
           "count": 2,
           "height": 3.1,
-          "finish": "fibre-siding",
-          "color": "#b1c0bd",
-          "window": "fixed",
-          "window_width": 2.1,
-          "window_height": 1.55,
-          "sill": 0.85,
+          "finish": "metal-siding",
+          "color": "#90a8ac",
+          "window": "ribbon",
+          "window_width": 2,
+          "window_height": 1.1,
+          "sill": 1.2,
           "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": true
+          "spandrel_color": "#4d7180"
         }
       ],
-      "roof": "shed",
+      "roof": "butterfly",
       "roof_material": "folded-metal",
-      "roof_pitch_deg": 8,
-      "eave": 0.15,
-      "span": 7
+      "roof_pitch_deg": 10,
+      "eave": 0.3,
+      "span": 4.5
     }
   ],
   "ground": "shop",
@@ -62,22 +59,24 @@
         "style": "backlit"
       },
       {
-        "kind": "rooftop",
+        "kind": "wall-lettering",
         "text": "あわ庭ランドリー",
         "style": "backlit"
       }
     ]
   },
   "attachments": {
-    "ac_units": 4,
+    "ac_units": 2,
     "meters": 3,
     "downpipes": 2,
     "rooftop_cooling": false,
-    "ducts": false,
+    "ducts": true,
     "planters": true,
     "bicycle": true,
     "vending_machine": true,
-    "rooftop_tank": false
+    "rooftop_tank": false,
+    "bicycle_shelter": true
   },
-  "variants": 6
+  "variants": 6,
+  "site": "default"
 }

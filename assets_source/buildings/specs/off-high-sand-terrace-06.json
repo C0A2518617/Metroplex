@@ -1,7 +1,7 @@
 {
   "id": "off-high-sand-terrace-06",
-  "revision": 1,
-  "name": "砂色の広い基壇と後退上層の十三階",
+  "revision": 2,
+  "name": "砂岩色の三段テラスと緑灰冠の十三階ビル",
   "use": "office",
   "density": "high",
   "level": 3,
@@ -16,51 +16,78 @@
       "width": 25.4,
       "depth": 19,
       "x": 0,
-      "z": 1.1,
+      "z": 0.1,
       "base": 0,
       "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.1,
-      "span": 8,
+      "span": 6.2,
       "storeys": [
         {
           "count": 2,
           "height": 3.8,
           "finish": "ceramic-tile",
-          "color": "#c1b39b",
+          "color": "#967758",
           "window": "ribbon",
           "window_width": 2.5,
           "window_height": 2.05,
           "sill": 0.7,
-          "balcony": "none",
-          "cornice": true
+          "balcony": "none"
         }
-      ]
+      ],
+      "terrace_rail": true
     },
     {
-      "width": 18.2,
-      "depth": 14.6,
-      "x": 1.6,
-      "z": -0.7,
-      "base": 7.75,
+      "width": 20,
+      "depth": 15.2,
+      "x": 1,
+      "z": -0.6,
+      "base": 7.6,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "span": 5.5,
+      "storeys": [
+        {
+          "count": 6,
+          "height": 3.3,
+          "finish": "precast",
+          "color": "#bda681",
+          "window": "fixed",
+          "window_width": 2,
+          "window_height": 1.9,
+          "sill": 0.7,
+          "balcony": "none",
+          "pilasters": true
+        }
+      ],
+      "terrace_rail": true
+    },
+    {
+      "width": 13.8,
+      "depth": 11.4,
+      "x": 2,
+      "z": -1.6,
+      "base": 27.4,
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 6.2,
+      "eave": 0.1,
+      "span": 4.8,
       "storeys": [
         {
-          "count": 11,
+          "count": 5,
           "height": 3.3,
-          "finish": "curtain",
-          "color": "#9ba9a8",
+          "finish": "metal-siding",
+          "color": "#707e71",
           "window": "ribbon",
           "window_width": 2.2,
           "window_height": 2.3,
-          "sill": 0.5,
+          "sill": 0.4,
           "balcony": "none",
-          "cornice": true
+          "spandrel_color": "#536757"
         }
       ]
     }
@@ -71,11 +98,12 @@
     "signs": []
   },
   "attachments": {
-    "ac_units": 2,
+    "ac_units": 1,
     "meters": 3,
     "downpipes": 2,
     "rooftop_cooling": true,
-    "rooftop_tank": true,
-    "planters": true
-  }
+    "planters": true,
+    "entrance_canopy": true
+  },
+  "site": "landscaped"
 }

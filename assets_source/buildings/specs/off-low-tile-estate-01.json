@@ -1,7 +1,7 @@
 {
   "id": "off-low-tile-estate-01",
-  "revision": 1,
-  "name": "薄茶タイルの三階不動産事務所",
+  "revision": 2,
+  "name": "こげ茶タイルと砂色基壇の三階不動産事務所",
   "use": "office",
   "density": "low",
   "level": 1,
@@ -16,39 +16,42 @@
       "width": 9,
       "depth": 10.2,
       "x": 0,
-      "z": 0.5,
+      "z": 0.2,
       "base": 0,
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 3.8,
+      "eave": 0.1,
+      "span": 3.2,
       "storeys": [
         {
           "count": 1,
           "height": 3.3,
           "finish": "ceramic-tile",
-          "color": "#b7aa96",
+          "color": "#73523e",
           "window": "fixed",
           "window_width": 1.9,
-          "window_height": 1.7,
-          "sill": 0.75,
-          "balcony": "none",
-          "cornice": true
+          "window_height": 1.9,
+          "sill": 0.65,
+          "balcony": "none"
         },
         {
           "count": 2,
           "height": 2.95,
           "finish": "ceramic-tile",
-          "color": "#c5b8a4",
-          "window": "sliding",
-          "window_width": 1.8,
-          "window_height": 1.35,
-          "sill": 0.9,
+          "color": "#73523e",
+          "window": "tall",
+          "window_width": 1.35,
+          "window_height": 1.95,
+          "sill": 0.5,
           "balcony": "none",
-          "cornice": true
+          "pilasters": true
         }
-      ]
+      ],
+      "crown": "parapet",
+      "podium_storeys": 1,
+      "podium_finish": "precast",
+      "podium_color": "#b7a387"
     }
   ],
   "storefront": {
@@ -63,9 +66,11 @@
     ]
   },
   "attachments": {
-    "ac_units": 3,
+    "ac_units": 2,
     "meters": 3,
     "downpipes": 2,
-    "bicycle": true
-  }
+    "bicycle": true,
+    "garden_trees": 1
+  },
+  "site": "landscaped"
 }

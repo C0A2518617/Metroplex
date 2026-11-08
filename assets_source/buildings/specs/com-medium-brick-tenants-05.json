@@ -1,7 +1,7 @@
 {
   "id": "com-medium-brick-tenants-05",
-  "revision": 1,
-  "name": "煉瓦タイルと横長窓の五階店舗",
+  "revision": 2,
+  "name": "赤煉瓦と太い方立の五階書店テナント",
   "use": "commercial",
   "density": "medium",
   "level": 2,
@@ -20,35 +20,34 @@
         {
           "count": 1,
           "height": 3.6,
-          "finish": "precast",
-          "color": "#c3bfb4",
+          "finish": "ceramic-tile",
+          "color": "#514a42",
           "window": "fixed",
-          "window_width": 1.7,
+          "window_width": 1.6,
           "window_height": 1.5,
-          "sill": 1,
-          "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "sill": 0.8,
+          "balcony": "none"
         },
         {
           "count": 4,
           "height": 3.1,
           "finish": "brick",
-          "color": "#a18b7c",
-          "window": "fixed",
-          "window_width": 2.4,
-          "window_height": 1.55,
-          "sill": 0.85,
+          "color": "#9d604b",
+          "window": "ribbon",
+          "window_width": 2,
+          "window_height": 1.4,
+          "sill": 0.95,
           "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "emphasized_mullions": true,
+          "spandrel_color": "#745344"
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.15,
-      "span": 5
+      "span": 3.8,
+      "crown": "parapet"
     }
   ],
   "ground": "shop",
@@ -74,15 +73,16 @@
     ]
   },
   "attachments": {
-    "ac_units": 4,
+    "ac_units": 2,
     "meters": 3,
     "downpipes": 2,
-    "rooftop_cooling": true,
+    "rooftop_cooling": false,
     "ducts": false,
     "planters": false,
     "bicycle": false,
     "vending_machine": false,
     "rooftop_tank": false
   },
-  "variants": 6
+  "variants": 6,
+  "site": "default"
 }

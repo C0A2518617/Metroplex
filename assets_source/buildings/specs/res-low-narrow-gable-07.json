@@ -1,7 +1,7 @@
 {
   "id": "res-low-narrow-gable-07",
-  "revision": 1,
-  "name": "格子窓と小瓦屋根の狭小二階家",
+  "revision": 2,
+  "name": "赤茶レンガと急勾配切妻の狭小住宅",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -20,22 +20,21 @@
         {
           "count": 2,
           "height": 2.9,
-          "finish": "mortar",
-          "color": "#c9c3b6",
+          "finish": "brick",
+          "color": "#95634f",
           "window": "sliding-grille",
-          "window_width": 1.3,
-          "window_height": 1.1,
-          "sill": 0.9,
+          "window_width": 1.15,
+          "window_height": 1.35,
+          "sill": 0.7,
           "balcony": "none",
-          "balcony_depth": 0.9,
-          "cornice": false
+          "cornice": true
         }
       ],
       "roof": "gable",
-      "roof_material": "kawara",
-      "roof_pitch_deg": 27,
-      "eave": 0.3,
-      "span": 2.7
+      "roof_material": "slate",
+      "roof_pitch_deg": 36,
+      "eave": 0.25,
+      "span": 2.8
     }
   ],
   "ground": "residential",
@@ -45,6 +44,8 @@
     "water_heaters": 1,
     "meters": 1,
     "downpipes": 2,
-    "antenna": true
-  }
+    "antenna": true,
+    "entrance_canopy": true
+  },
+  "site": "default"
 }

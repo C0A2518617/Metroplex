@@ -1,7 +1,7 @@
 {
   "id": "ind-medium-localdepot-05",
-  "revision": 1,
-  "name": "狭小敷地の二層集配倉庫",
+  "revision": 2,
+  "name": "黄土色の谷屋根集配倉庫",
   "use": "industrial",
   "density": "medium",
   "level": 2,
@@ -11,30 +11,32 @@
   "seed": 4102005,
   "masses": [
     {
-      "width": 13.5,
-      "depth": 14,
+      "width": 12.8,
+      "depth": 13,
       "x": 0,
-      "z": -1.8,
+      "z": -2,
       "base": 0,
       "storeys": [
         {
           "count": 2,
-          "height": 4.2,
-          "finish": "precast",
-          "color": "#b7b6ab",
+          "height": 4.1,
+          "finish": "metal-siding",
+          "color": "#b09a69",
           "window": "small",
-          "window_width": 0.85,
+          "window_width": 0.8,
           "window_height": 0.65,
-          "sill": 2.9,
-          "balcony": "none",
-          "cornice": false
+          "sill": 2.85,
+          "balcony": "none"
         }
       ],
-      "roof": "flat",
-      "roof_material": "membrane",
-      "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 5.5
+      "roof": "butterfly",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 10,
+      "eave": 0.25,
+      "span": 6.2,
+      "podium_storeys": 1,
+      "podium_finish": "brick",
+      "podium_color": "#615343"
     }
   ],
   "ground": "loading",
@@ -44,11 +46,12 @@
     "signs": []
   },
   "attachments": {
+    "loading_shutters": 2,
     "ac_units": 1,
     "meters": 2,
     "downpipes": 3,
-    "rooftop_tank": true,
-    "ladder": true
+    "truck_yard": true
   },
-  "variants": 4
+  "variants": 4,
+  "site": "default"
 }

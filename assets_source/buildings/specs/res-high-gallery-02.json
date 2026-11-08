@@ -1,7 +1,7 @@
 {
   "id": "res-high-gallery-02",
-  "revision": 1,
-  "name": "ピロティと背面片廊下の十階共同住宅",
+  "revision": 2,
+  "name": "セージ色プレキャストと手すり壁片廊下の十階住宅",
   "use": "residential",
   "density": "high",
   "level": 3,
@@ -21,34 +21,37 @@
           "count": 1,
           "height": 3.3,
           "finish": "exposed-concrete",
-          "color": "#acaea5",
+          "color": "#757d75",
           "window": "sliding",
           "window_width": 1.6,
           "window_height": 1.1,
           "sill": 0.9,
-          "balcony": "none",
-          "balcony_depth": 0.9,
-          "cornice": false
+          "balcony": "none"
         },
         {
           "count": 9,
           "height": 2.95,
           "finish": "precast",
-          "color": "#d4d6ce",
+          "color": "#7f9584",
           "window": "tall",
           "window_width": 1.6,
           "window_height": 2,
           "sill": 0.2,
           "balcony": "continuous",
           "balcony_depth": 1.1,
-          "cornice": false
+          "gallery_solid": true,
+          "side_tall_windows": true
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.2,
-      "span": 4.4
+      "span": 4.8,
+      "crown": "louvres",
+      "podium_storeys": 1,
+      "podium_finish": "exposed-concrete",
+      "podium_color": "#757d75"
     }
   ],
   "ground": "pilotis",
@@ -59,8 +62,10 @@
     "meters": 6,
     "downpipes": 2,
     "laundry_poles": true,
-    "rooftop_tank": true,
+    "rooftop_tank": false,
     "satellite_dish": true,
-    "bicycle": true
-  }
+    "bicycle": true,
+    "bicycle_shelter": true
+  },
+  "site": "landscaped"
 }

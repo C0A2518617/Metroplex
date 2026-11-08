@@ -1,7 +1,7 @@
 {
   "id": "off-medium-wide-brick-08",
-  "revision": 1,
-  "name": "横長レンガ壁の六階事務所",
+  "revision": 2,
+  "name": "赤褐色レンガと寄棟金属屋根の横長六階事務所",
   "use": "office",
   "density": "medium",
   "level": 2,
@@ -16,39 +16,41 @@
       "width": 18.2,
       "depth": 10.2,
       "x": -0.3,
-      "z": 0.5,
+      "z": 0.2,
       "base": 0,
-      "roof": "flat-parapet",
-      "roof_material": "membrane",
-      "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 5.8,
+      "roof": "hip",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 12,
+      "eave": 0.25,
+      "span": 3.6,
       "storeys": [
         {
           "count": 1,
           "height": 3.8,
-          "finish": "exposed-concrete",
-          "color": "#bdb5a8",
+          "finish": "brick",
+          "color": "#8c5846",
           "window": "fixed",
           "window_width": 2.6,
           "window_height": 2.2,
           "sill": 0.5,
-          "balcony": "none",
-          "cornice": true
+          "balcony": "none"
         },
         {
           "count": 5,
           "height": 3.05,
           "finish": "brick",
-          "color": "#927b6a",
-          "window": "ribbon",
-          "window_width": 2.3,
-          "window_height": 1.65,
-          "sill": 0.8,
+          "color": "#8c5846",
+          "window": "tall",
+          "window_width": 1.45,
+          "window_height": 2.1,
+          "sill": 0.45,
           "balcony": "none",
-          "cornice": true
+          "pilasters": true
         }
-      ]
+      ],
+      "podium_storeys": 1,
+      "podium_finish": "exposed-concrete",
+      "podium_color": "#6e6d63"
     }
   ],
   "storefront": {
@@ -66,6 +68,7 @@
     "ac_units": 2,
     "meters": 4,
     "downpipes": 3,
-    "rooftop_cooling": true
-  }
+    "entrance_canopy": true
+  },
+  "site": "landscaped"
 }

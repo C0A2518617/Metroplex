@@ -1,7 +1,7 @@
 {
   "id": "com-low-cafe-04",
-  "revision": 1,
-  "name": "淡い水色外壁とテントの喫茶住宅",
+  "revision": 2,
+  "name": "青緑の片流れ棟とガラス縁の喫茶住宅",
   "use": "commercial",
   "density": "low",
   "level": 1,
@@ -14,41 +14,55 @@
       "width": 7.2,
       "depth": 7.2,
       "x": 0,
-      "z": -0.3,
+      "z": -0.5,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": 3.1,
-          "finish": "mortar",
-          "color": "#c5c0b1",
+          "height": 3.2,
+          "finish": "brick",
+          "color": "#816655",
           "window": "small",
           "window_width": 0.7,
           "window_height": 0.65,
           "sill": 1.5,
-          "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
-        },
+          "balcony": "none"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 3.5,
+      "terrace_rail": true
+    },
+    {
+      "width": 5.5,
+      "depth": 4.8,
+      "x": -0.35,
+      "z": -1.2,
+      "base": 3.2,
+      "storeys": [
         {
           "count": 1,
           "height": 2.9,
           "finish": "fibre-siding",
-          "color": "#acb9b7",
-          "window": "sliding",
-          "window_width": 1.6,
-          "window_height": 1.1,
-          "sill": 0.9,
-          "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "color": "#71958e",
+          "window": "tall",
+          "window_width": 1.5,
+          "window_height": 2.1,
+          "sill": 0.2,
+          "balcony": "railing",
+          "side_tall_windows": true,
+          "balcony_depth": 0.65,
+          "guard_material": "glass"
         }
       ],
-      "roof": "gable",
-      "roof_material": "slate",
-      "roof_pitch_deg": 23,
-      "eave": 0.22,
-      "span": 3.8
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 14,
+      "eave": 0.25,
+      "span": 3
     }
   ],
   "ground": "shop-house",
@@ -68,7 +82,9 @@
     "water_heaters": 1,
     "meters": 2,
     "downpipes": 2,
-    "planters": true
+    "planters": true,
+    "garden_trees": 1
   },
-  "variants": 4
+  "variants": 4,
+  "site": "landscaped"
 }

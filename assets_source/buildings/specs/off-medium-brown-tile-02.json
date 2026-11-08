@@ -1,7 +1,7 @@
 {
   "id": "off-medium-brown-tile-02",
-  "revision": 1,
-  "name": "茶タイルとガラス玄関の七階ビル",
+  "revision": 2,
+  "name": "こげ茶タイルの縦窓とマンサード屋根の七階ビル",
   "use": "office",
   "density": "medium",
   "level": 2,
@@ -16,39 +16,41 @@
       "width": 14.2,
       "depth": 15.2,
       "x": -0.4,
-      "z": 0.9,
+      "z": 0.4,
       "base": 0,
-      "roof": "flat-parapet",
-      "roof_material": "membrane",
-      "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 4.8,
+      "roof": "mansard",
+      "roof_material": "slate",
+      "roof_pitch_deg": 18,
+      "eave": 0.25,
+      "span": 3.4,
       "storeys": [
         {
           "count": 1,
           "height": 3.7,
-          "finish": "exposed-concrete",
-          "color": "#c3beb1",
+          "finish": "ceramic-tile",
+          "color": "#674937",
           "window": "fixed",
           "window_width": 2.4,
           "window_height": 2.15,
           "sill": 0.55,
-          "balcony": "none",
-          "cornice": true
+          "balcony": "none"
         },
         {
           "count": 6,
           "height": 3.05,
           "finish": "ceramic-tile",
-          "color": "#a18d7b",
-          "window": "fixed",
-          "window_width": 2.3,
-          "window_height": 1.65,
-          "sill": 0.85,
+          "color": "#674937",
+          "window": "tall",
+          "window_width": 1.5,
+          "window_height": 2.15,
+          "sill": 0.45,
           "balcony": "none",
-          "cornice": true
+          "pilasters": true
         }
-      ]
+      ],
+      "podium_storeys": 1,
+      "podium_finish": "precast",
+      "podium_color": "#bda98b"
     }
   ],
   "storefront": {
@@ -63,9 +65,10 @@
     ]
   },
   "attachments": {
-    "ac_units": 3,
+    "ac_units": 2,
     "meters": 4,
     "downpipes": 2,
-    "rooftop_tank": true
-  }
+    "entrance_canopy": true
+  },
+  "site": "landscaped"
 }

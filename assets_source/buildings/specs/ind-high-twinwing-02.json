@@ -1,7 +1,7 @@
 {
   "id": "ind-high-twinwing-02",
-  "revision": 1,
-  "name": "大小二棟の設備付き製造工場",
+  "revision": 2,
+  "name": "緑の製造棟と赤茶の管理棟",
   "use": "industrial",
   "density": "high",
   "level": 3,
@@ -11,56 +11,57 @@
   "seed": 4103002,
   "masses": [
     {
-      "width": 18,
-      "depth": 20,
-      "x": -4.6,
-      "z": -1,
+      "width": 16.5,
+      "depth": 18.5,
+      "x": -5,
+      "z": -2.5,
       "base": 0,
       "storeys": [
         {
           "count": 2,
-          "height": 5.5,
+          "height": 5.4,
           "finish": "metal-siding",
-          "color": "#abb5b1",
+          "color": "#587365",
           "window": "louvre",
-          "window_width": 2,
-          "window_height": 1.1,
+          "window_width": 1.8,
+          "window_height": 1,
           "sill": 3.8,
           "balcony": "none",
-          "cornice": false
-        }
-      ],
-      "roof": "flat-parapet",
-      "roof_material": "membrane",
-      "roof_pitch_deg": 0,
-      "eave": 0.2,
-      "span": 7
-    },
-    {
-      "width": 5.2,
-      "depth": 9,
-      "x": 8.5,
-      "z": 3.8,
-      "base": 0,
-      "storeys": [
-        {
-          "count": 2,
-          "height": 3.7,
-          "finish": "precast",
-          "color": "#cec8bb",
-          "window": "fixed",
-          "window_width": 1.5,
-          "window_height": 1.1,
-          "sill": 1.6,
-          "balcony": "none",
-          "cornice": false
+          "highside_ribbon": true
         }
       ],
       "roof": "shed",
       "roof_material": "folded-metal",
-      "roof_pitch_deg": 8,
-      "eave": 0.25,
-      "span": 6
+      "roof_pitch_deg": 10,
+      "eave": 0.3,
+      "span": 7
+    },
+    {
+      "width": 6,
+      "depth": 10,
+      "x": 7,
+      "z": -1,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 3,
+          "height": 3.6,
+          "finish": "precast",
+          "color": "#9a6e5c",
+          "window": "fixed",
+          "window_width": 1.5,
+          "window_height": 1.2,
+          "sill": 1.2,
+          "balcony": "none",
+          "side_tall_windows": true
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": 5,
+      "crown": "parapet"
     }
   ],
   "ground": "loading",
@@ -70,13 +71,14 @@
     "signs": []
   },
   "attachments": {
-    "ac_units": 2,
+    "loading_shutters": 3,
     "meters": 4,
     "downpipes": 4,
-    "rooftop_cooling": true,
-    "rooftop_tank": true,
     "ducts": true,
-    "ladder": true
+    "cooling_tower": true,
+    "pipe_rack": true,
+    "truck_yard": true
   },
-  "variants": 5
+  "variants": 5,
+  "site": "default"
 }

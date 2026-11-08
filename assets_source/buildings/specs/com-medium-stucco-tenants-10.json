@@ -1,7 +1,7 @@
 {
   "id": "com-medium-stucco-tenants-10",
-  "revision": 1,
-  "name": "クリーム壁と袖看板の三階雑居",
+  "revision": 2,
+  "name": "麦色塗壁と手すり壁の裏廊下付き雑居",
   "use": "commercial",
   "density": "medium",
   "level": 2,
@@ -20,35 +20,35 @@
         {
           "count": 1,
           "height": 3.6,
-          "finish": "precast",
-          "color": "#c3bfb4",
+          "finish": "board",
+          "color": "#6f5040",
           "window": "fixed",
-          "window_width": 1.7,
+          "window_width": 1.5,
           "window_height": 1.5,
-          "sill": 1,
-          "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "sill": 0.8,
+          "balcony": "none"
         },
         {
           "count": 2,
           "height": 3.1,
           "finish": "mortar",
-          "color": "#d6ceb8",
+          "color": "#c9b78d",
           "window": "sliding",
-          "window_width": 2.1,
-          "window_height": 1.55,
-          "sill": 0.85,
-          "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": true
+          "window_width": 1.65,
+          "window_height": 1.4,
+          "sill": 0.8,
+          "balcony": "continuous",
+          "spandrel_color": "#9c8665",
+          "balcony_depth": 0.8,
+          "gallery_solid": true,
+          "guard_material": "solid"
         }
       ],
-      "roof": "flat-parapet",
-      "roof_material": "membrane",
-      "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 5
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 9,
+      "eave": 0.3,
+      "span": 3
     }
   ],
   "ground": "shop",
@@ -74,15 +74,16 @@
     ]
   },
   "attachments": {
-    "ac_units": 3,
+    "ac_units": 2,
     "meters": 3,
     "downpipes": 2,
-    "rooftop_cooling": true,
+    "rooftop_cooling": false,
     "ducts": true,
     "planters": false,
     "bicycle": false,
     "vending_machine": false,
     "rooftop_tank": false
   },
-  "variants": 5
+  "variants": 5,
+  "site": "default"
 }

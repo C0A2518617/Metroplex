@@ -1,7 +1,7 @@
 {
   "id": "off-high-slim-setback-08",
-  "revision": 1,
-  "name": "白い基壇と細い上層の十一階ビル",
+  "revision": 2,
+  "name": "青鼠金属の細塔と二段後退の十一階オフィス",
   "use": "office",
   "density": "high",
   "level": 3,
@@ -16,25 +16,24 @@
       "width": 14.2,
       "depth": 19.4,
       "x": 0,
-      "z": 0.9,
+      "z": 0.6,
       "base": 0,
       "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.1,
-      "span": 6.2,
+      "span": 4.4,
       "storeys": [
         {
           "count": 1,
           "height": 4.2,
           "finish": "ceramic-tile",
-          "color": "#d8d7cc",
+          "color": "#75645e",
           "window": "fixed",
           "window_width": 2.2,
           "window_height": 2.6,
           "sill": 0.65,
-          "balcony": "none",
-          "cornice": true
+          "balcony": "none"
         }
       ]
     },
@@ -43,26 +42,53 @@
       "depth": 15.6,
       "x": -0.6,
       "z": -0.6,
-      "base": 4.35,
+      "base": 4.2,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "span": 3.6,
+      "storeys": [
+        {
+          "count": 7,
+          "height": 3.2,
+          "finish": "metal-siding",
+          "color": "#697f86",
+          "window": "tall",
+          "window_width": 1.65,
+          "window_height": 2.2,
+          "sill": 0.35,
+          "balcony": "none",
+          "emphasized_mullions": true
+        }
+      ],
+      "terrace_rail": true
+    },
+    {
+      "width": 9,
+      "depth": 12.6,
+      "x": -0.9,
+      "z": -1.3,
+      "base": 26.6,
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 5.6,
+      "eave": 0.1,
+      "span": 4.2,
       "storeys": [
         {
-          "count": 10,
+          "count": 3,
           "height": 3.2,
-          "finish": "curtain",
-          "color": "#758a91",
+          "finish": "precast",
+          "color": "#acb1a7",
           "window": "ribbon",
           "window_width": 2,
-          "window_height": 2.25,
+          "window_height": 2.1,
           "sill": 0.45,
-          "balcony": "none",
-          "cornice": true
+          "balcony": "none"
         }
-      ]
+      ],
+      "crown": "penthouse"
     }
   ],
   "storefront": {
@@ -74,6 +100,7 @@
     "ac_units": 1,
     "meters": 2,
     "downpipes": 2,
-    "rooftop_cooling": true
-  }
+    "entrance_canopy": true
+  },
+  "site": "landscaped"
 }

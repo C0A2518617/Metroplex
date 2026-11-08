@@ -1,7 +1,7 @@
 {
   "id": "res-medium-timber-01",
-  "revision": 1,
-  "name": "白いサイディングと背面廊下の二階アパート",
+  "revision": 2,
+  "name": "焦茶板張りと格子片廊下の二階アパート",
   "use": "residential",
   "density": "medium",
   "level": 2,
@@ -14,28 +14,29 @@
       "width": 6.4,
       "depth": 8.5,
       "x": 0,
-      "z": 1,
+      "z": 0.3,
       "base": 0,
       "storeys": [
         {
           "count": 2,
           "height": 2.8,
-          "finish": "fibre-siding",
-          "color": "#dedbcf",
+          "finish": "board",
+          "color": "#655345",
           "window": "tall",
           "window_width": 1.6,
           "window_height": 1.95,
           "sill": 0.2,
           "balcony": "continuous",
           "balcony_depth": 0.95,
-          "cornice": false
+          "guard_material": "lattice",
+          "side_tall_windows": true
         }
       ],
       "roof": "gable",
       "roof_material": "slate",
-      "roof_pitch_deg": 20,
+      "roof_pitch_deg": 28,
       "eave": 0.3,
-      "span": 2.7
+      "span": 3
     }
   ],
   "ground": "residential",
@@ -46,7 +47,9 @@
     "meters": 3,
     "downpipes": 2,
     "laundry_poles": true,
-    "ladder": true,
-    "bicycle": true
-  }
+    "ladder": false,
+    "bicycle": true,
+    "bicycle_shelter": true
+  },
+  "site": "default"
 }

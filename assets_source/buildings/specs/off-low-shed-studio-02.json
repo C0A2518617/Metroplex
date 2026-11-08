@@ -1,7 +1,7 @@
 {
   "id": "off-low-shed-studio-02",
-  "revision": 1,
-  "name": "紺鼠の片流れ二階設計事務所",
+  "revision": 2,
+  "name": "緑灰の金属壁と片流れ屋根の二階設計事務所",
   "use": "office",
   "density": "low",
   "level": 1,
@@ -16,37 +16,36 @@
       "width": 10,
       "depth": 11.4,
       "x": -0.6,
-      "z": 0.5,
+      "z": 0.2,
       "base": 0,
       "roof": "shed",
       "roof_material": "folded-metal",
-      "roof_pitch_deg": 12,
+      "roof_pitch_deg": 22,
       "eave": 0.4,
-      "span": 4.8,
+      "span": 4.2,
       "storeys": [
         {
           "count": 1,
           "height": 3.2,
           "finish": "exposed-concrete",
-          "color": "#c9c6be",
+          "color": "#98978b",
           "window": "fixed",
-          "window_width": 2,
-          "window_height": 1.8,
-          "sill": 0.6,
-          "balcony": "none",
-          "cornice": true
+          "window_width": 2.6,
+          "window_height": 1.9,
+          "sill": 0.5,
+          "balcony": "none"
         },
         {
           "count": 1,
           "height": 3.1,
           "finish": "metal-siding",
-          "color": "#666f74",
+          "color": "#607164",
           "window": "fixed",
-          "window_width": 2.1,
-          "window_height": 1.65,
-          "sill": 0.85,
+          "window_width": 2.6,
+          "window_height": 1.9,
+          "sill": 0.55,
           "balcony": "none",
-          "cornice": true
+          "emphasized_mullions": true
         }
       ]
     }
@@ -63,10 +62,11 @@
     ]
   },
   "attachments": {
-    "ac_units": 2,
+    "ac_units": 1,
     "meters": 1,
     "downpipes": 2,
     "planters": true,
     "bicycle": true
-  }
+  },
+  "site": "landscaped"
 }

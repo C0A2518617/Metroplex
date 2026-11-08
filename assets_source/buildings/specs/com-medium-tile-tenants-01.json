@@ -1,7 +1,7 @@
 {
   "id": "com-medium-tile-tenants-01",
-  "revision": 1,
-  "name": "薄茶タイルの四階雑居ビル",
+  "revision": 2,
+  "name": "焦茶タイルと縦長窓の四階雑居ビル",
   "use": "commercial",
   "density": "medium",
   "level": 2,
@@ -20,35 +20,37 @@
         {
           "count": 1,
           "height": 3.6,
-          "finish": "precast",
-          "color": "#c3bfb4",
+          "finish": "exposed-concrete",
+          "color": "#99978b",
           "window": "fixed",
-          "window_width": 1.7,
+          "window_width": 1.5,
           "window_height": 1.5,
-          "sill": 1,
-          "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "sill": 0.8,
+          "balcony": "none"
         },
         {
           "count": 3,
           "height": 3.1,
           "finish": "ceramic-tile",
-          "color": "#b6a18a",
-          "window": "fixed",
-          "window_width": 2.1,
-          "window_height": 1.55,
-          "sill": 0.85,
+          "color": "#685246",
+          "window": "tall",
+          "window_width": 1.15,
+          "window_height": 2,
+          "sill": 0.4,
           "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "pilasters": true,
+          "side_tall_windows": true
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.15,
-      "span": 5
+      "span": 2.9,
+      "podium_storeys": 1,
+      "podium_finish": "exposed-concrete",
+      "podium_color": "#99978b",
+      "crown": "penthouse"
     }
   ],
   "ground": "shop",
@@ -84,5 +86,6 @@
     "vending_machine": false,
     "rooftop_tank": false
   },
-  "variants": 5
+  "variants": 5,
+  "site": "default"
 }

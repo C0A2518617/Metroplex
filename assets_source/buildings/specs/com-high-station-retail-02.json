@@ -1,7 +1,7 @@
 {
   "id": "com-high-station-retail-02",
-  "revision": 1,
-  "name": "横長窓と白い低層部の九階駅前商業",
+  "revision": 2,
+  "name": "青灰連窓と切欠き角の駅前商館",
   "use": "commercial",
   "density": "high",
   "level": 3,
@@ -20,62 +20,63 @@
         {
           "count": 1,
           "height": 4,
-          "finish": "precast",
-          "color": "#c9c5b9",
+          "finish": "ceramic-tile",
+          "color": "#435e67",
           "window": "fixed",
           "window_width": 2,
-          "window_height": 1.8,
-          "sill": 1,
-          "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "window_height": 1.5,
+          "sill": 0.8,
+          "balcony": "none"
         },
         {
           "count": 2,
           "height": 3.5,
           "finish": "precast",
-          "color": "#d5d5c9",
-          "window": "fixed",
-          "window_width": 2.4,
-          "window_height": 1.75,
-          "sill": 1,
+          "color": "#9caaa6",
+          "window": "ribbon",
+          "window_width": 2,
+          "window_height": 1.6,
+          "sill": 0.9,
           "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "emphasized_mullions": true
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.15,
-      "span": 20
+      "span": 6,
+      "terrace_rail": true
     },
     {
-      "width": 25,
+      "width": 29,
       "depth": 18,
-      "x": 1.5,
-      "z": -2,
-      "base": 11.0,
+      "x": 1,
+      "z": -3,
+      "base": 11,
       "storeys": [
         {
           "count": 6,
           "height": 3.3,
-          "finish": "precast",
-          "color": "#d5d5c9",
-          "window": "fixed",
-          "window_width": 2.4,
-          "window_height": 1.8,
-          "sill": 0.9,
+          "finish": "metal-siding",
+          "color": "#718e99",
+          "window": "ribbon",
+          "window_width": 2,
+          "window_height": 1.9,
+          "sill": 0.65,
           "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "spandrel_color": "#455e70",
+          "emphasized_mullions": true
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.15,
-      "span": 9
+      "span": 5,
+      "corner_cut": 1.1,
+      "corner_windows": true,
+      "crown": "louvres"
     }
   ],
   "ground": "shop",
@@ -89,7 +90,7 @@
         "style": "ink-white"
       },
       {
-        "kind": "rooftop",
+        "kind": "wall-lettering",
         "text": "まちの店",
         "style": "ink-white"
       },
@@ -101,7 +102,7 @@
     ]
   },
   "attachments": {
-    "ac_units": 3,
+    "ac_units": 2,
     "meters": 4,
     "downpipes": 2,
     "rooftop_tank": false,
@@ -109,7 +110,9 @@
     "ducts": false,
     "ladder": false,
     "planters": true,
-    "vending_machine": false
+    "vending_machine": false,
+    "garden_trees": 1
   },
-  "variants": 6
+  "variants": 6,
+  "site": "landscaped"
 }

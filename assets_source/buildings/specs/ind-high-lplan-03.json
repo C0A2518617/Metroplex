@@ -1,7 +1,7 @@
 {
   "id": "ind-high-lplan-03",
-  "revision": 1,
-  "name": "低い前棟を持つＬ字型工場",
+  "revision": 2,
+  "name": "灰色鋸屋根と赤茶前棟のＬ字工場",
   "use": "industrial",
   "density": "high",
   "level": 3,
@@ -11,56 +11,57 @@
   "seed": 4103003,
   "masses": [
     {
-      "width": 22.8,
-      "depth": 13,
+      "width": 22,
+      "depth": 11,
       "x": 0,
-      "z": -6.5,
+      "z": -7.3,
       "base": 0,
       "storeys": [
         {
           "count": 2,
           "height": 5.2,
           "finish": "exposed-concrete",
-          "color": "#a9aaa2",
+          "color": "#858b87",
           "window": "louvre",
           "window_width": 2,
-          "window_height": 1,
-          "sill": 3.5,
+          "window_height": 0.9,
+          "sill": 3.7,
           "balcony": "none",
-          "cornice": false
+          "highside_ribbon": true
         }
       ],
       "roof": "sawtooth",
       "roof_material": "corrugated",
-      "roof_pitch_deg": 16,
+      "roof_pitch_deg": 18,
       "eave": 0.25,
       "span": 8
     },
     {
-      "width": 9,
-      "depth": 8,
-      "x": -6,
-      "z": 5,
+      "width": 8,
+      "depth": 9.3,
+      "x": -7,
+      "z": 2.85,
       "base": 0,
       "storeys": [
         {
-          "count": 2,
-          "height": 4,
-          "finish": "metal-siding",
-          "color": "#c1b9a9",
+          "count": 1,
+          "height": 4.2,
+          "finish": "brick",
+          "color": "#865444",
           "window": "fixed",
-          "window_width": 1.8,
-          "window_height": 1,
-          "sill": 2.3,
+          "window_width": 1.35,
+          "window_height": 1.2,
+          "sill": 2,
           "balcony": "none",
-          "cornice": false
+          "pilasters": true
         }
       ],
-      "roof": "flat-parapet",
+      "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 6
+      "eave": 0.2,
+      "span": 5,
+      "crown": "parapet"
     }
   ],
   "ground": "loading",
@@ -70,13 +71,14 @@
     "signs": []
   },
   "attachments": {
-    "ac_units": 2,
-    "meters": 4,
+    "loading_shutters": 2,
+    "meters": 3,
     "downpipes": 4,
-    "rooftop_cooling": true,
-    "rooftop_tank": true,
-    "ducts": true,
-    "ladder": true
+    "external_stair": true,
+    "tank": true,
+    "pipe_rack": true,
+    "truck_yard": true
   },
-  "variants": 5
+  "variants": 5,
+  "site": "default"
 }

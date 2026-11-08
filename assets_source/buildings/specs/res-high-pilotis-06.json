@@ -1,7 +1,7 @@
 {
   "id": "res-high-pilotis-06",
-  "revision": 1,
-  "name": "ピロティ駐車と薄茶タイルの十四階住宅",
+  "revision": 2,
+  "name": "薄灰外壁とガラス手すりの十四階ピロティ住宅",
   "use": "residential",
   "density": "high",
   "level": 3,
@@ -21,34 +21,34 @@
           "count": 1,
           "height": 3.3,
           "finish": "exposed-concrete",
-          "color": "#a8aba3",
+          "color": "#727b7d",
           "window": "sliding",
           "window_width": 1.6,
           "window_height": 1.1,
           "sill": 0.9,
-          "balcony": "none",
-          "balcony_depth": 0.9,
-          "cornice": false
+          "balcony": "none"
         },
         {
           "count": 13,
           "height": 2.9,
-          "finish": "ceramic-tile",
-          "color": "#bbae9c",
+          "finish": "precast",
+          "color": "#c0c6c5",
           "window": "tall",
           "window_width": 1.6,
           "window_height": 2,
           "sill": 0.2,
-          "balcony": "solid-parapet",
+          "balcony": "railing",
           "balcony_depth": 1.1,
-          "cornice": false
+          "guard_material": "glass",
+          "side_tall_windows": true
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.2,
-      "span": 4.6
+      "span": 4.6,
+      "crown": "penthouse"
     }
   ],
   "ground": "pilotis",
@@ -59,8 +59,10 @@
     "meters": 6,
     "downpipes": 2,
     "laundry_poles": true,
-    "rooftop_tank": true,
+    "rooftop_tank": false,
     "satellite_dish": true,
-    "bicycle": true
-  }
+    "bicycle": true,
+    "bicycle_shelter": true
+  },
+  "site": "default"
 }

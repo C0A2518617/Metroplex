@@ -1,7 +1,7 @@
 {
   "id": "off-medium-cream-crown-09",
-  "revision": 1,
-  "name": "乳白の基壇と後退上層の七階ビル",
+  "revision": 2,
+  "name": "オリーブ基壇とクリーム色の冠・上階バルコニーの七階",
   "use": "office",
   "density": "medium",
   "level": 2,
@@ -16,7 +16,7 @@
       "width": 18,
       "depth": 15.4,
       "x": 0,
-      "z": 0.9,
+      "z": 0.5,
       "base": 0,
       "roof": "flat",
       "roof_material": "membrane",
@@ -28,41 +28,56 @@
           "count": 2,
           "height": 3.6,
           "finish": "ceramic-tile",
-          "color": "#d0c7b4",
+          "color": "#69705a",
           "window": "ribbon",
           "window_width": 2.4,
           "window_height": 1.9,
           "sill": 0.65,
           "balcony": "none",
-          "cornice": true
+          "emphasized_mullions": true
         }
-      ]
+      ],
+      "terrace_rail": true
     },
     {
       "width": 14.6,
       "depth": 12.2,
       "x": 0.7,
-      "z": -0.5,
-      "base": 7.35,
+      "z": -0.7,
+      "base": 7.2,
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.15,
+      "eave": 0.1,
       "span": 5.2,
       "storeys": [
         {
-          "count": 5,
+          "count": 4,
           "height": 3.15,
           "finish": "precast",
-          "color": "#d9d8cf",
+          "color": "#c7b68f",
           "window": "ribbon",
           "window_width": 2.2,
           "window_height": 1.8,
           "sill": 0.75,
           "balcony": "none",
-          "cornice": true
+          "spandrel_color": "#9b8967"
+        },
+        {
+          "count": 1,
+          "height": 3.15,
+          "finish": "precast",
+          "color": "#b7a482",
+          "window": "tall",
+          "window_width": 1.8,
+          "window_height": 2.1,
+          "sill": 0.3,
+          "balcony": "railing",
+          "guard_material": "lattice",
+          "balcony_depth": 0.7
         }
-      ]
+      ],
+      "crown": "penthouse"
     }
   ],
   "storefront": {
@@ -71,10 +86,12 @@
     "signs": []
   },
   "attachments": {
-    "ac_units": 2,
+    "ac_units": 1,
     "meters": 3,
     "downpipes": 2,
     "rooftop_cooling": true,
-    "planters": true
-  }
+    "planters": true,
+    "entrance_canopy": true
+  },
+  "site": "landscaped"
 }

@@ -1,7 +1,7 @@
 {
   "id": "res-low-shed-06",
-  "revision": 1,
-  "name": "くすみ水色の金属片流れ二階家",
+  "revision": 2,
+  "name": "くすみ緑の金属外壁と片流れ屋根の家",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -21,21 +21,23 @@
           "count": 2,
           "height": 2.9,
           "finish": "metal-siding",
-          "color": "#a4b4b7",
-          "window": "sliding",
+          "color": "#71877e",
+          "window": "tall",
           "window_width": 1.6,
-          "window_height": 1.1,
-          "sill": 0.9,
+          "window_height": 2,
+          "sill": 0.2,
           "balcony": "perforated-panel",
           "balcony_depth": 0.8,
-          "cornice": false
+          "guard_material": "perforated",
+          "emphasized_mullions": true,
+          "side_tall_windows": true
         }
       ],
       "roof": "shed",
       "roof_material": "folded-metal",
-      "roof_pitch_deg": 12,
+      "roof_pitch_deg": 16,
       "eave": 0.25,
-      "span": 3
+      "span": 3.4
     }
   ],
   "ground": "residential",
@@ -45,6 +47,9 @@
     "water_heaters": 1,
     "meters": 1,
     "downpipes": 2,
-    "laundry_poles": true
-  }
+    "laundry_poles": true,
+    "garden_trees": 1,
+    "bicycle": true
+  },
+  "site": "landscaped"
 }

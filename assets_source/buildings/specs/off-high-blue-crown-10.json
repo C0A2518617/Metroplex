@@ -1,7 +1,7 @@
 {
   "id": "off-high-blue-crown-10",
-  "revision": 1,
-  "name": "青灰の塔と低いタイル基壇の十三階",
+  "revision": 2,
+  "name": "濃紺金属の縦窓塔と赤錆基壇の十三階ビル",
   "use": "office",
   "density": "high",
   "level": 3,
@@ -16,25 +16,25 @@
       "width": 23.4,
       "depth": 22.8,
       "x": 0,
-      "z": 1.2,
+      "z": 0.8,
       "base": 0,
       "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.1,
-      "span": 7.8,
+      "span": 6.5,
       "storeys": [
         {
           "count": 2,
           "height": 3.9,
           "finish": "ceramic-tile",
-          "color": "#c8c1b3",
-          "window": "ribbon",
-          "window_width": 2.6,
+          "color": "#775543",
+          "window": "fixed",
+          "window_width": 2.4,
           "window_height": 2.1,
           "sill": 0.7,
           "balcony": "none",
-          "cornice": true
+          "pilasters": true
         }
       ]
     },
@@ -43,26 +43,28 @@
       "depth": 17.2,
       "x": 0.9,
       "z": -1,
-      "base": 7.95,
+      "base": 7.8,
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 6.2,
+      "eave": 0.1,
+      "span": 4.7,
       "storeys": [
         {
           "count": 11,
           "height": 3.3,
-          "finish": "curtain",
-          "color": "#7f939a",
-          "window": "ribbon",
-          "window_width": 2.2,
-          "window_height": 2.35,
-          "sill": 0.45,
+          "finish": "metal-siding",
+          "color": "#46596a",
+          "window": "tall",
+          "window_width": 1.35,
+          "window_height": 2.3,
+          "sill": 0.35,
           "balcony": "none",
-          "cornice": true
+          "emphasized_mullions": true,
+          "spandrel_color": "#637467"
         }
-      ]
+      ],
+      "crown": "louvres"
     }
   ],
   "storefront": {
@@ -73,8 +75,9 @@
   "attachments": {
     "ac_units": 1,
     "meters": 4,
-    "downpipes": 3,
+    "downpipes": 2,
     "rooftop_cooling": true,
-    "rooftop_tank": true
-  }
+    "entrance_canopy": true
+  },
+  "site": "landscaped"
 }

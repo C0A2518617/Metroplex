@@ -1,7 +1,7 @@
 {
   "id": "com-medium-market-02",
-  "revision": 1,
-  "name": "駐車余地をもつ三階食品スーパー",
+  "revision": 2,
+  "name": "くすみ緑の横長パネル食品スーパー",
   "use": "commercial",
   "density": "medium",
   "level": 2,
@@ -14,41 +14,43 @@
       "width": 22,
       "depth": 15,
       "x": 0,
-      "z": -0.5,
+      "z": -1.8,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": 3.6,
-          "finish": "precast",
-          "color": "#c3bfb4",
-          "window": "fixed",
-          "window_width": 1.7,
-          "window_height": 1.5,
-          "sill": 1,
-          "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "height": 3.8,
+          "finish": "brick",
+          "color": "#896951",
+          "window": "small",
+          "window_width": 1,
+          "window_height": 0.8,
+          "sill": 1.8,
+          "balcony": "none"
         },
         {
           "count": 2,
-          "height": 3.1,
-          "finish": "precast",
-          "color": "#d4d0c2",
-          "window": "fixed",
+          "height": 3.2,
+          "finish": "metal-siding",
+          "color": "#8a9871",
+          "window": "ribbon",
           "window_width": 2.4,
-          "window_height": 1.55,
-          "sill": 0.85,
+          "window_height": 1.25,
+          "sill": 1.1,
           "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": true
+          "spandrel_color": "#56654d",
+          "emphasized_mullions": true
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.15,
-      "span": 7
+      "span": 5.5,
+      "podium_storeys": 1,
+      "podium_finish": "brick",
+      "podium_color": "#896951",
+      "crown": "louvres"
     }
   ],
   "ground": "shop",
@@ -69,7 +71,7 @@
     ]
   },
   "attachments": {
-    "ac_units": 4,
+    "ac_units": 2,
     "meters": 3,
     "downpipes": 2,
     "rooftop_cooling": true,
@@ -79,5 +81,6 @@
     "vending_machine": false,
     "rooftop_tank": false
   },
-  "variants": 6
+  "variants": 6,
+  "site": "default"
 }

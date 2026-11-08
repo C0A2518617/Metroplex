@@ -1,7 +1,7 @@
 {
   "id": "res-medium-steel-02",
-  "revision": 1,
-  "name": "淡灰色の片流れ三階片廊下アパート",
+  "revision": 2,
+  "name": "青緑金属外壁とパンチング片廊下の三階住宅",
   "use": "residential",
   "density": "medium",
   "level": 2,
@@ -21,21 +21,22 @@
           "count": 3,
           "height": 2.85,
           "finish": "metal-siding",
-          "color": "#bbc2bf",
+          "color": "#547c7b",
           "window": "tall",
           "window_width": 1.6,
           "window_height": 1.95,
           "sill": 0.2,
           "balcony": "continuous",
           "balcony_depth": 1.2,
-          "cornice": false
+          "guard_material": "perforated",
+          "side_tall_windows": true
         }
       ],
       "roof": "shed",
       "roof_material": "folded-metal",
-      "roof_pitch_deg": 8,
+      "roof_pitch_deg": 13,
       "eave": 0.3,
-      "span": 3.4
+      "span": 3.6
     }
   ],
   "ground": "residential",
@@ -46,7 +47,9 @@
     "meters": 4,
     "downpipes": 2,
     "laundry_poles": true,
-    "ladder": true,
-    "bicycle": true
-  }
+    "ladder": false,
+    "bicycle": true,
+    "bicycle_shelter": true
+  },
+  "site": "default"
 }

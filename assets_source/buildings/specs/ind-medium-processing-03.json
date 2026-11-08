@@ -1,7 +1,7 @@
 {
   "id": "ind-medium-processing-03",
-  "revision": 1,
-  "name": "青灰の二階建て加工工場",
+  "revision": 2,
+  "name": "オリーブ色のサイロ付き加工工場",
   "use": "industrial",
   "density": "medium",
   "level": 2,
@@ -11,44 +11,49 @@
   "seed": 4102003,
   "masses": [
     {
-      "width": 18.5,
-      "depth": 16.5,
-      "x": 0,
-      "z": -1,
+      "width": 14.5,
+      "depth": 15.5,
+      "x": -3,
+      "z": -1.8,
       "base": 0,
       "storeys": [
         {
           "count": 2,
-          "height": 4.8,
+          "height": 4.6,
           "finish": "metal-siding",
-          "color": "#929fa3",
+          "color": "#7c8055",
           "window": "louvre",
-          "window_width": 2,
-          "window_height": 1,
+          "window_width": 1.8,
+          "window_height": 0.85,
           "sill": 3.2,
           "balcony": "none",
-          "cornice": false
+          "highside_ribbon": true
         }
       ],
-      "roof": "gable",
-      "roof_material": "folded-metal",
-      "roof_pitch_deg": 9,
-      "eave": 0.4,
-      "span": 6
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": 6.8,
+      "crown": "louvres"
     }
   ],
   "ground": "loading",
   "storefront": {
     "type": "shutter",
-    "bays": 3,
+    "bays": 2,
     "signs": []
   },
   "attachments": {
-    "ac_units": 2,
+    "loading_shutters": 2,
     "meters": 3,
-    "downpipes": 4,
+    "downpipes": 3,
     "ducts": true,
-    "ladder": true
+    "silo": true,
+    "tank": true,
+    "pipe_rack": true,
+    "truck_yard": true
   },
-  "variants": 5
+  "variants": 5,
+  "site": "default"
 }

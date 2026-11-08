@@ -1,7 +1,7 @@
 {
   "id": "off-medium-stepped-slate-03",
-  "revision": 1,
-  "name": "灰青の後退最上階を持つ八階ビル",
+  "revision": 2,
+  "name": "青灰の六階棟と緑灰の二階ペントハウス",
   "use": "office",
   "density": "medium",
   "level": 2,
@@ -16,65 +16,68 @@
       "width": 16,
       "depth": 15.2,
       "x": 0,
-      "z": 0.9,
+      "z": 0.6,
       "base": 0,
       "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.1,
-      "span": 5.8,
+      "span": 5,
       "storeys": [
         {
           "count": 1,
           "height": 3.8,
           "finish": "exposed-concrete",
-          "color": "#bbbdb7",
+          "color": "#9e9f92",
           "window": "fixed",
           "window_width": 2.3,
           "window_height": 2.1,
           "sill": 0.6,
-          "balcony": "none",
-          "cornice": true
+          "balcony": "none"
         },
         {
           "count": 5,
           "height": 3.1,
           "finish": "precast",
-          "color": "#aab5b7",
+          "color": "#758a92",
           "window": "ribbon",
           "window_width": 2.2,
-          "window_height": 1.65,
-          "sill": 0.85,
+          "window_height": 1.8,
+          "sill": 0.7,
           "balcony": "none",
-          "cornice": true
+          "emphasized_mullions": true,
+          "spandrel_color": "#586e76"
         }
-      ]
+      ],
+      "terrace_rail": true
     },
     {
       "width": 12.8,
       "depth": 11.2,
       "x": -0.7,
       "z": -0.7,
-      "base": 19.45,
+      "base": 19.3,
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 5.8,
+      "eave": 0.1,
+      "span": 4.3,
       "storeys": [
         {
           "count": 2,
           "height": 3.2,
-          "finish": "curtain",
-          "color": "#74878c",
-          "window": "ribbon",
-          "window_width": 2.2,
+          "finish": "metal-siding",
+          "color": "#6b796c",
+          "window": "tall",
+          "window_width": 1.8,
           "window_height": 2.2,
-          "sill": 0.45,
-          "balcony": "none",
-          "cornice": true
+          "sill": 0.35,
+          "balcony": "railing",
+          "guard_material": "glass",
+          "balcony_depth": 0.7
         }
-      ]
+      ],
+      "crown": "louvres"
     }
   ],
   "storefront": {
@@ -88,5 +91,6 @@
     "downpipes": 2,
     "rooftop_cooling": true,
     "planters": true
-  }
+  },
+  "site": "landscaped"
 }

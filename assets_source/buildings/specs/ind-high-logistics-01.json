@@ -1,7 +1,7 @@
 {
   "id": "ind-high-logistics-01",
-  "revision": 1,
-  "name": "アイボリーの三層物流倉庫",
+  "revision": 2,
+  "name": "濃紺の三層物流倉庫",
   "use": "industrial",
   "density": "high",
   "level": 3,
@@ -12,29 +12,33 @@
   "masses": [
     {
       "width": 22,
-      "depth": 19,
+      "depth": 18.5,
       "x": 0,
-      "z": -1,
+      "z": -2.5,
       "base": 0,
       "storeys": [
         {
           "count": 3,
           "height": 4.8,
           "finish": "precast",
-          "color": "#d2d2c6",
+          "color": "#3f536c",
           "window": "small",
-          "window_width": 0.9,
+          "window_width": 1.05,
           "window_height": 0.7,
-          "sill": 3.3,
+          "sill": 3.5,
           "balcony": "none",
-          "cornice": false
+          "highside_ribbon": true
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.2,
-      "span": 7
+      "span": 7.2,
+      "podium_storeys": 1,
+      "podium_finish": "exposed-concrete",
+      "podium_color": "#96968c",
+      "crown": "penthouse"
     }
   ],
   "ground": "loading",
@@ -44,13 +48,13 @@
     "signs": []
   },
   "attachments": {
-    "ac_units": 2,
+    "loading_shutters": 4,
+    "ac_units": 1,
     "meters": 4,
     "downpipes": 4,
     "rooftop_cooling": true,
-    "rooftop_tank": true,
-    "ducts": true,
-    "ladder": true
+    "truck_yard": true
   },
-  "variants": 5
+  "variants": 5,
+  "site": "default"
 }

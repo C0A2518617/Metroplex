@@ -1,7 +1,7 @@
 {
   "id": "ind-low-printing-04",
-  "revision": 1,
-  "name": "茶タイル二階建て印刷所",
+  "revision": 2,
+  "name": "焦茶タイルと連窓の印刷所",
   "use": "industrial",
   "density": "low",
   "level": 1,
@@ -11,42 +11,47 @@
   "seed": 4101004,
   "masses": [
     {
-      "width": 16,
-      "depth": 14,
-      "x": 0,
-      "z": -1,
+      "width": 15.5,
+      "depth": 13.5,
+      "x": -0.7,
+      "z": -1.5,
       "base": 0,
       "storeys": [
         {
           "count": 1,
           "height": 3.8,
           "finish": "exposed-concrete",
-          "color": "#b4b4aa",
+          "color": "#a59c8b",
           "window": "fixed",
-          "window_width": 1.8,
-          "window_height": 1,
-          "sill": 1.9,
-          "balcony": "none",
-          "cornice": false
+          "window_width": 1.5,
+          "window_height": 0.85,
+          "sill": 2.5,
+          "balcony": "none"
         },
         {
           "count": 1,
           "height": 3.2,
           "finish": "ceramic-tile",
-          "color": "#968472",
-          "window": "sliding",
+          "color": "#604536",
+          "window": "ribbon",
           "window_width": 1.8,
-          "window_height": 1.2,
+          "window_height": 1.3,
           "sill": 1.05,
           "balcony": "none",
-          "cornice": true
+          "emphasized_mullions": true,
+          "side_tall_windows": true,
+          "spandrel_color": "#897861"
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 5.5
+      "eave": 0.2,
+      "span": 5.5,
+      "podium_storeys": 1,
+      "podium_finish": "precast",
+      "podium_color": "#a59c8b",
+      "crown": "parapet"
     }
   ],
   "ground": "loading",
@@ -56,11 +61,13 @@
     "signs": []
   },
   "attachments": {
-    "ac_units": 2,
+    "loading_shutters": 2,
+    "ac_units": 1,
     "meters": 2,
     "downpipes": 3,
     "ducts": true,
     "bicycle": true
   },
-  "variants": 4
+  "variants": 4,
+  "site": "landscaped"
 }

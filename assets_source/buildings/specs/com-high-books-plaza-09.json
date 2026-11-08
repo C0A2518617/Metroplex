@@ -1,7 +1,7 @@
 {
   "id": "com-high-books-plaza-09",
-  "revision": 1,
-  "name": "クリーム色パネルの九階商業館",
+  "revision": 2,
+  "name": "麦色壁と濃茶付け柱の九階書房館",
   "use": "commercial",
   "density": "high",
   "level": 3,
@@ -12,7 +12,7 @@
   "masses": [
     {
       "width": 25,
-      "depth": 23,
+      "depth": 22,
       "x": 0,
       "z": -1,
       "base": 0,
@@ -20,62 +20,61 @@
         {
           "count": 1,
           "height": 4,
-          "finish": "precast",
-          "color": "#c9c5b9",
+          "finish": "brick",
+          "color": "#74523c",
           "window": "fixed",
-          "window_width": 2,
-          "window_height": 1.8,
-          "sill": 1,
-          "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "window_width": 1.7,
+          "window_height": 1.5,
+          "sill": 0.8,
+          "balcony": "none"
         },
         {
           "count": 2,
           "height": 3.5,
           "finish": "precast",
-          "color": "#d5cebd",
-          "window": "fixed",
-          "window_width": 2.4,
-          "window_height": 1.75,
+          "color": "#b49b70",
+          "window": "ribbon",
+          "window_width": 2,
+          "window_height": 1.5,
           "sill": 1,
           "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "spandrel_color": "#7f6c4c"
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.15,
-      "span": 20
+      "span": 7,
+      "terrace_rail": true
     },
     {
-      "width": 18,
-      "depth": 16,
-      "x": -1.5,
-      "z": -2,
-      "base": 11.0,
+      "width": 16,
+      "depth": 14,
+      "x": -3,
+      "z": -3,
+      "base": 11,
       "storeys": [
         {
           "count": 6,
           "height": 3.3,
           "finish": "precast",
-          "color": "#d5cebd",
-          "window": "fixed",
-          "window_width": 2.4,
-          "window_height": 1.8,
-          "sill": 0.9,
+          "color": "#c4af85",
+          "window": "tall",
+          "window_width": 1.15,
+          "window_height": 2.1,
+          "sill": 0.5,
           "balcony": "none",
-          "balcony_depth": 0.55,
-          "cornice": false
+          "pilasters": true,
+          "side_tall_windows": true
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.15,
-      "span": 9
+      "span": 5.5,
+      "crown": "penthouse"
     }
   ],
   "ground": "shop",
@@ -89,22 +88,24 @@
         "style": "ink-white"
       },
       {
-        "kind": "rooftop",
+        "kind": "wall-lettering",
         "text": "書房 なぎの木",
         "style": "ink-white"
       }
     ]
   },
   "attachments": {
-    "ac_units": 3,
+    "ac_units": 1,
     "meters": 4,
     "downpipes": 2,
-    "rooftop_tank": true,
-    "rooftop_cooling": true,
+    "rooftop_tank": false,
+    "rooftop_cooling": false,
     "ducts": false,
     "ladder": false,
     "planters": true,
-    "vending_machine": false
+    "vending_machine": false,
+    "garden_trees": 1
   },
-  "variants": 4
+  "variants": 4,
+  "site": "landscaped"
 }
