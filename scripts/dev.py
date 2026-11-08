@@ -24,6 +24,8 @@ def parser():
     sheet.add_argument('options', nargs=argparse.REMAINDER, help='Images and options for contact_sheet.py')
     props = commands.add_parser('props', help='Render catalog specimens and join them into one image')
     props.add_argument('options', nargs=argparse.REMAINDER, help='Kind, indices and options for prop_sheet.py')
+    spec = commands.add_parser('spec-shot', help='Capture building specification JSON with the game renderer')
+    spec.add_argument('options', nargs=argparse.REMAINDER)
     scene = commands.add_parser('scene', help='Capture a JSON scene')
     scene.add_argument('options', nargs=argparse.REMAINDER)
     commands.add_parser('certify-lod', help='Build and certify LOD with the complete GPU matrix')
@@ -49,8 +51,8 @@ def delegated_command(args):
         options = options[1:]
     if args.command == 'test-related':
         return [cmd, '/d', '/c', 'build.bat', 'test-related', args.pattern], ROOT
-    if args.command in ('sheet', 'props', 'scene'):
-        script = {'sheet': 'contact_sheet.py', 'props': 'prop_sheet.py', 'scene': 'capture_scene.py'}[args.command]
+    if args.command in ('sheet', 'props', 'scene', 'spec-shot'):
+        script = {'sheet': 'contact_sheet.py', 'props': 'prop_sheet.py', 'scene': 'capture_scene.py', 'spec-shot': 'spec_shot.py'}[args.command]
         return ['python3', '-X', 'utf8', '-B', str(ROOT / 'scripts' / script), *options], Path.cwd()
     if args.command in ('build', 'test', 'test-fast', 'certify-lod', 'verify-release'):
         return [cmd, '/d', '/c', 'build.bat', args.command], ROOT

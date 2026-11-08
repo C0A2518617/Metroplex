@@ -130,3 +130,7 @@
 ## 開発時の差し替え
 
 通常は CMake がこのフォルダーの JSON をビルドに埋め込みます。`METROPLEX_BUILDING_SPECS_DIR` に別のフォルダーを指定すると、次回カタログ作成時にそのフォルダーの `.json` を優先して読みます。重複 ID はエラーです。`METROPLEX_GENERATED_BUILDINGS=off|mix|only` でカタログを切り替えます（既定 `only`）。`only` は生成建物がある用途・密度・レベルのセルで旧建物を新規選択から外しますが、保存済み revision は解決できるよう残します。 `only` ではカタログの一覧インデックスが変わります。固定インデックスの既存テストや撮影は `off` を指定するか UUID で参照してください。
+
+## 仕様の撮影
+
+`dev.bat spec-shot path/to/spec.json [path/to/another.json ...] --band 0 --hour 12` で再ビルドせず実レンダラーで撮影します。`out/spec_shots/<id>/` に4方向の PNG と `sheet.png` を出力します。`--view front|rear|top|street` で方向を絞り、`--variants` で色変種も確認できます。
