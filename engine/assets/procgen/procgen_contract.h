@@ -1,0 +1,267 @@
+#pragma once
+// Procedural building generator: shared contract.
+//
+// Pipeline:  spec JSON (AI-authored, assets_source/buildings/specs/*.json)
+//            -> BuildingSpec (parse + validate, procgen/spec_json.*)
+//            -> generate_building() (procgen/generate.*) calls the kits below
+//            -> AssetDocument (same format as the hand-authored builders)
+//            -> existing catalog / mesh / LOD / render path.
+//
+// Ownership (parallel work; do not edit another owner's files):
+//   A  spec_json.*, generate.*, facade.*, procgen_document.*, catalog hook in
+//      growable_buildings.cpp, CMake embedding of specs, spec README.
+//   B  storefront.*, signs.*, scripts/generate_procgen_signs.py, sign textures.
+//   C  roof.*, attachments.*.
+//   D  condition/weathering plumbing (growable_building_mesh.cpp,
+//      asset_preview.cpp) and shaders (basic.hlsl building path, new .hlsli).
+//   E  crevice grass + road weathering (near_grass*, road shader include).
+// This header is owned by the integrator. If a kit needs a contract change,
+// stop and report it instead of editing this file.
+//
+// Units: metres. Local frame: +X right along the street frontage, +Y up,
+// +Z towards the street (the front facade is the +Z face, at z = depth/2).
+// The lot footprint is centred on the origin: x in [-w/2, w/2], z in [-d/2, d/2].
+
+#include "engine/assets/asset_builder.h"
+
+#include <array>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace metroplex::assets::procgen {
+
+// ---------------------------------------------------------------------------
+// Condition bands (SC4-style decay). Presentation only.
+//   0 Normal     lifecycle Active and condition >= 0.55
+//   1 Worn       Declining, or condition < 0.55
+//   2 Abandoned  lifecycle Abandoned
+//   3 Ruined     Abandoned and condition < 0.08 (the existing full-collapse
+//                path at condition <= 0 still wins)
+// Kits express condition variants with object-name tags, which the mesh path
+// (owner D) filters per building:
+//   "[cond>=N]"  object exists only when band >= N  (e.g. boards, broken glass)
+//   "[cond<N]"   object exists only when band <  N  (e.g. intact glass, signs)
+// Untagged objects always exist. Tags may be combined with existing tags such
+// as "[retail:closed]". Continuous weathering (grime, moss, cracks, streaks)
+// is shader work (D) driven by band + a per-building age seed; kits do not
+// model it as geometry, except moss/ivy clumps and crevice grass meshes.
+enum class ConditionBand : std::uint8_t { Normal = 0, Worn = 1, Abandoned = 2, Ruined = 3 };
+inline constexpr std::string_view kCondAtLeast[4] = {"[cond>=0]", "[cond>=1]", "[cond>=2]", "[cond>=3]"};
+inline constexpr std::string_view kCondBelow[4] = {"[cond<0]", "[cond<1]", "[cond<2]", "[cond<3]"};
+
+// ---------------------------------------------------------------------------
+// LOD ownership tags (object-name prefixes, filtered by the mesh path):
+//   "[lod:body]"    permanent shell, always in CompactBase (default if untagged)
+//   "[lod:near]"    small detail, NearDetails only (< ~120 m)
+//   "[lod:mid]"     medium detail, Near + Mid
+// Keep every building readable with [lod:body] alone.
+inline constexpr std::string_view kLodBody = "[lod:body]";
+inline constexpr std::string_view kLodNear = "[lod:near]";
+inline constexpr std::string_view kLodMid = "[lod:mid]";
+
+// ---------------------------------------------------------------------------
+// Material semantics. Every material slot created by the generator has a name
+// beginning with one of these tags; D maps them to weathering behaviour and
+// interior mapping. Never rely on the remainder of the name.
+enum class Semantic : std::uint8_t {
+    WallPlaster,    // mortar / sprayed plaster / stucco
+    WallSiding,     // fibre-cement, metal siding, board
+    WallTile,       // ceramic tile, brick
+    WallConcrete,   // exposed concrete, precast
+    WallWood,       // timber cladding, shitami-ita
+    Trim,           // frames, sills, fascia, railings
+    WindowGlass,    // glazing that receives interior mapping (one pane = one Plane, UV 0..1)
+    ShopGlass,      // storefront glazing (interior mapping with shop room type)
+    Door,
+    RoofTile,       // kawara
+    RoofMetal,      // folded metal, corrugated
+    RoofSlate,      // colonial / slate
+    RoofFlat,       // waterproof membrane, concrete
+    Metal,          // equipment, pipes, ducts
+    Sign,           // sign faces (B)
+    Fabric,         // noren, awnings
+    Emissive,       // lamps, lit sign boxes
+    Ground,         // apron, paving, foundation
+    Vegetation,     // moss/ivy/crevice grass clumps
+    Boards,         // plywood boarding for abandoned buildings
+    Count
+};
+inline constexpr std::string_view kSemanticTag[static_cast<int>(Semantic::Count)] = {
+    "[pg:wall-plaster]", "[pg:wall-siding]", "[pg:wall-tile]", "[pg:wall-concrete]",
+    "[pg:wall-wood]", "[pg:trim]", "[pg:window-glass]", "[pg:shop-glass]", "[pg:door]",
+    "[pg:roof-tile]", "[pg:roof-metal]", "[pg:roof-slate]", "[pg:roof-flat]", "[pg:metal]",
+    "[pg:sign]", "[pg:fabric]", "[pg:emissive]", "[pg:ground]", "[pg:vegetation]", "[pg:boards]"};
+
+// Reserved texture manifest id ranges for new textures (assets_source/textures/buildings).
+inline constexpr std::uint32_t kSignTextureIdFirst = 1100, kSignTextureIdLast = 1199;       // B
+inline constexpr std::uint32_t kWeatherTextureIdFirst = 1200, kWeatherTextureIdLast = 1249; // D
+inline constexpr std::uint32_t kGroundTextureIdFirst = 1250, kGroundTextureIdLast = 1299;   // E
+
+// ---------------------------------------------------------------------------
+// Spec. Mirrors the JSON 1:1 (see assets_source/buildings/specs/README.md).
+
+enum class Use : std::uint8_t { Residential, Commercial, Office, Industrial };
+enum class Density : std::uint8_t { Low, Medium, High };
+
+enum class WallFinish : std::uint8_t { Mortar, SprayedPlaster, FibreSiding, MetalSiding, Board,
+    CeramicTile, Brick, ExposedConcrete, Precast, Curtain /* office curtain wall */ };
+
+enum class WindowKind : std::uint8_t {
+    Sliding,        // 引き違い (aluminium two-leaf)
+    SlidingGrille,  // 引き違い + 面格子
+    Fixed,          // FIX
+    Ribbon,         // 連窓 (office / factory)
+    Tall,           // 掃き出し (to balcony)
+    Small,          // 小窓 (bath/toilet), frosted
+    Louvre          // ジャロジー / 工場ガラリ
+};
+
+enum class BalconyKind : std::uint8_t { None, Railing, SolidParapet, PerforatedPanel, Continuous /* 片廊下 */ };
+enum class RoofKind : std::uint8_t { Gable, Hip, Shed, Flat, FlatParapet, Sawtooth, Mansard, Butterfly };
+enum class RoofMaterial : std::uint8_t { Kawara, Slate, FoldedMetal, Corrugated, Membrane };
+
+enum class GroundFloorKind : std::uint8_t {
+    Residential,    // entrance + windows, maybe parking bay
+    Shop,           // storefront (B)
+    ShopHouse,      // 店舗併用住宅: shop front + residential above
+    Lobby,          // office / mansion entrance hall
+    Pilotis,        // open parking under building
+    Loading,        // industrial shutters / loading dock
+};
+
+enum class SignKind : std::uint8_t {
+    None,
+    Fascia,         // 正面の横長看板 (帯看板)
+    Projecting,     // 袖看板 (縦)
+    Rooftop,        // 屋上看板
+    Noren,          // 暖簾
+    Awning,         // テント (with text)
+    Standing,       // A型 / 置き看板
+    Enamel,         // ホーロー看板 (small, on wall)
+    WallLettering,  // 切り文字 (office/factory name)
+    LitBox          // 内照式ボックス
+};
+
+struct SignSpec {
+    SignKind kind = SignKind::None;
+    std::string text;          // must exist in the sign atlas (B); otherwise generic fallback
+    std::string style;         // B-defined style id, e.g. "ink-white", "red-gothic", "navy-mincho"
+};
+
+struct StorefrontSpec {
+    std::string type;          // B-defined: "glass-sash", "shutter", "open-stall", "cafe", "izakaya", ...
+    std::uint8_t bays = 1;     // number of storefront bays across the frontage
+    std::vector<SignSpec> signs;
+};
+
+struct StoreySpec {             // one entry applies to `count` storeys
+    std::uint8_t count = 1;
+    float height = 2.9F;
+    WallFinish finish = WallFinish::Mortar;
+    std::string color;          // palette id (A) or "#rrggbb"
+    WindowKind window = WindowKind::Sliding;
+    float window_width = 1.6F, window_height = 1.1F, sill = 0.9F;
+    BalconyKind balcony = BalconyKind::None;
+    float balcony_depth = 0.9F;
+    bool cornice = false;        // horizontal band above these storeys
+};
+
+struct MassSpec {               // one box volume; multiple masses allowed (setbacks, wings)
+    float width = 8, depth = 10;  // metres; must fit the lot
+    float x = 0, z = 0;           // centre offset inside the lot
+    float base = 0;               // start height (setback masses sit on lower ones)
+    std::vector<StoreySpec> storeys;
+    RoofKind roof = RoofKind::Gable;
+    RoofMaterial roof_material = RoofMaterial::Kawara;
+    float roof_pitch_deg = 25, eave = 0.45F;
+    float span = 0;               // window bay width; 0 = generator picks (~3.0 m)
+};
+
+struct AttachmentSpec {         // C; counts are "up to", placement is generator-chosen
+    std::uint8_t ac_units = 0, water_heaters = 0, meters = 1, downpipes = 2;
+    bool laundry_poles = false, rooftop_tank = false, rooftop_cooling = false,
+         ducts = false, ladder = false, antenna = false, satellite_dish = false,
+         planters = false, bicycle = false, vending_machine = false;
+};
+
+struct BuildingSpec {
+    std::string id;              // stable slug, e.g. "res-low-mokuzo-01"
+    std::uint32_t revision = 1;  // bump when the generated result changes for saves
+    std::string name;
+    Use use = Use::Residential;
+    Density density = Density::Low;
+    std::uint8_t level = 1;       // 1..3 wealth level as in GrowableBuildingMetadata
+    float lot_width = 10, lot_depth = 15, frontage = 10;
+    std::uint64_t seed = 1;      // all small random choices derive from this
+    std::vector<MassSpec> masses;
+    GroundFloorKind ground = GroundFloorKind::Residential;
+    StorefrontSpec storefront;   // used for Shop/ShopHouse/Lobby/Loading
+    AttachmentSpec attachments;
+    std::uint8_t variants = 3;   // palette/appearance variants emitted
+};
+
+struct ValidationIssue { std::string path, message; };
+
+// ---------------------------------------------------------------------------
+// Builder shared by all kits (A implements procgen_document.cpp).
+class DocumentBuilder {
+public:
+    explicit DocumentBuilder(AssetDocument& document);
+    // Returns a material slot index, deduplicated by (semantic, name, texture, color).
+    std::uint16_t material(Semantic semantic, std::string_view name, std::string_view texture,
+        std::array<float, 4> color, float roughness = .8F, float reflectivity = .02F,
+        float emission = 0, float texture_scale_m = 2.F);
+    // Axis-aligned box; `name` should include LOD/condition tags where relevant.
+    AssetObject& box(std::string name, std::array<float, 3> centre, std::array<float, 3> size,
+        std::uint16_t material);
+    // Vertical plane facing +Z when rotation_y_deg = 0 (UV 0..1 across the plane).
+    AssetObject& pane(std::string name, std::array<float, 3> centre, float width, float height,
+        float rotation_y_deg, std::uint16_t material);
+    AssetObject& cylinder(std::string name, std::array<float, 3> centre, float radius,
+        float height, std::uint16_t material, std::uint32_t segments = 10);
+    // Rotated box (yaw/pitch/roll degrees) for roof planes, signs, poles.
+    AssetObject& oriented_box(std::string name, std::array<float, 3> centre,
+        std::array<float, 3> size, std::array<float, 3> rotation_deg, std::uint16_t material);
+    [[nodiscard]] AssetDocument& document() noexcept { return document_; }
+    [[nodiscard]] std::uint64_t random(std::uint64_t salt) const noexcept; // deterministic
+private:
+    AssetDocument& document_;
+};
+
+// Facade facts produced by A and consumed by B/C, so kits never re-derive geometry.
+struct FacadeSide { int side = 0; /* 0 front +Z, 1 back -Z, 2 left -X, 3 right +X */
+    float u0 = 0, u1 = 0;       // horizontal extent along the side (local x or z)
+    float plane = 0;            // the side's outer coordinate (z for 0/1, x for 2/3)
+};
+struct BuildingFrame {
+    const BuildingSpec* spec = nullptr;
+    const MassSpec* mass = nullptr;  // the street-facing mass
+    float ground_floor_height = 3.2F;
+    float eave_height = 6.F;         // top of the wall of the street-facing mass
+    float roof_top = 8.F;
+    std::array<FacadeSide, 4> sides{};
+    std::vector<std::array<float, 2>> bays;    // front ground-floor bay x-ranges
+    std::vector<std::array<float, 3>> free_wall_spots; // wall points free of openings (for meters, AC, downpipes)
+    ConditionBand max_band = ConditionBand::Ruined;
+};
+
+// Kits. Each appends objects only; none edits objects created by another kit.
+void append_massing_and_facade(DocumentBuilder&, const BuildingSpec&, BuildingFrame& out); // A
+void append_storefront(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&);       // B
+void append_roof(DocumentBuilder&, const BuildingSpec&, const MassSpec&, const BuildingFrame&); // C
+void append_attachments(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&);      // C
+void append_decay_overlays(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&);   // C: ivy, debris, fallen gutters ([cond>=N])
+
+// Spec I/O and generation (A).
+[[nodiscard]] bool parse_building_spec(std::string_view json, BuildingSpec& out,
+    std::vector<ValidationIssue>& issues);
+[[nodiscard]] bool validate_building_spec(const BuildingSpec&, std::vector<ValidationIssue>& issues);
+[[nodiscard]] AssetDocument generate_building(const BuildingSpec&);
+// All specs embedded at build time (plus METROPLEX_BUILDING_SPECS_DIR override in dev).
+[[nodiscard]] std::vector<BuildingSpec> load_builtin_specs(std::vector<ValidationIssue>* issues = nullptr);
+
+} // namespace metroplex::assets::procgen

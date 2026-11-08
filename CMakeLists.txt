@@ -126,6 +126,14 @@ set(METROPLEX_ENGINE_SOURCES
     engine/assets/asset_builder.cpp
     engine/assets/asset_command.cpp
     engine/assets/growable_buildings.cpp
+    engine/assets/procgen/procgen_document.cpp
+    engine/assets/procgen/spec_json.cpp
+    engine/assets/procgen/generate.cpp
+    engine/assets/procgen/facade.cpp
+    engine/assets/procgen/storefront.cpp
+    engine/assets/procgen/signs.cpp
+    engine/assets/procgen/roof.cpp
+    engine/assets/procgen/attachments.cpp
     engine/assets/published_asset_catalog.cpp
     engine/graphics/asset_preview.cpp
     engine/graphics/baked_lod_runtime.cpp
