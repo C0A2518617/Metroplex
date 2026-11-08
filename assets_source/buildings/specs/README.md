@@ -173,10 +173,10 @@
 `site` は従来の文字列 `"default"` / `"landscaped"` または次のオブジェクトです。
 
 ```json
-"site": {"kind":"landscaped", "boundary":"block", "gate":"right", "carport":true, "street_wall":false}
+"site": {"kind":"landscaped", "boundary":"cb-decorative", "gate":"right", "carport":true, "street_wall":false}
 ```
 
-`boundary` は `auto`, `none`, `block`, `hedge`, `mesh`、`gate` は `auto`, `left`, `centre`, `right`。`carport` は真偽値で、省略時は敷地に余裕のある戸建てから決定的に選びます。商業・オフィスに `street_wall: true` を指定すると、mass 群を道路際と隣地境界に合わせ、側面の窓を省きます。敷地外にはみ出す正面バルコニーは省きます。
+`boundary` は `auto`, `none`, `cb-decorative`, `slat-aluminium`, `hedge`, `welded-mesh`、`gate` は `auto`, `left`, `centre`, `right`。`carport` は真偽値で、省略時は敷地に余裕のある戸建てから決定的に選びます。商業・オフィスに `street_wall: true` を指定すると、mass 群を道路際と隣地境界に合わせ、側面の窓を省きます。敷地外にはみ出す正面バルコニーは省きます。
 
 `kind`, `boundary`, `gate` は `{"any":[...]}`、`carport`, `street_wall` は `{"chance":0.6}` の形式でも指定できます。
 

@@ -115,7 +115,7 @@
     "boundary": {
       "any": [
         "none",
-        "mesh"
+        "welded-mesh"
       ]
     },
     "gate": "centre",

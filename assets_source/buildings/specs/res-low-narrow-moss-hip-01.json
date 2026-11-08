@@ -74,7 +74,7 @@
     "kind": "landscaped",
     "boundary": {
       "any": [
-        "block",
+        "cb-decorative",
         "hedge"
       ]
     },

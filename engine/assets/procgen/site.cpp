@@ -14,8 +14,11 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
     const bool industry=spec.use==Use::Industrial;
     if ((!home && !apartment && !industry) || gap<.45F || spec.lot_width<3.F) return;
     SiteBoundary boundary=spec.site_boundary;
-    if (boundary==SiteBoundary::Auto) boundary=industry?SiteBoundary::Mesh:apartment?SiteBoundary::Hedge:
-        static_cast<SiteBoundary>(static_cast<unsigned>(SiteBoundary::Block)+static_cast<unsigned>(b.random(0x5191)%3U));
+    if (boundary==SiteBoundary::Auto) {
+        if (industry) boundary=SiteBoundary::WeldedMesh;
+        else if (apartment) boundary=b.random(0x5191)%2U?SiteBoundary::Hedge:SiteBoundary::SlatAluminium;
+        else boundary=static_cast<SiteBoundary>(static_cast<unsigned>(SiteBoundary::CbDecorative)+static_cast<unsigned>(b.random(0x5191)%3U));
+    }
     const float gate_width=std::min(industry?3.5F:1.25F,spec.lot_width-.8F);
     float gx=mass.x+mass.width*.5F-1.15F;
     if (spec.site_gate==SiteGate::Left) gx=-half+gate_width*.5F+.35F;
@@ -28,61 +31,79 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
     const bool parking=home && gap>=2.8F && spec.lot_width>=5.5F;
     const bool carport=parking && spec.site_carport.value_or(b.random(0x5192)%2U==0U);
     const float px=std::clamp(-half+1.45F,-half+1.35F,half-1.35F);
-    float open_lo=gx-gate_width*.5F, open_hi=gx+gate_width*.5F;
-    if (parking) { open_lo=std::min(open_lo,px-1.3F); open_hi=std::max(open_hi,px+1.3F); }
-    const auto wall=b.material(Semantic::WallConcrete,"site concrete block","",{.57F,.58F,.55F,1});
+    const float gate_lo=gx-gate_width*.5F, gate_hi=gx+gate_width*.5F;
+    const auto wall=b.material(Semantic::WallConcrete,"site concrete block","pg_fence_cb",{1,1,1,1},.9F,.02F,0,.8F);
+    const auto retaining=b.material(Semantic::WallConcrete,"boundary retaining concrete","",{.75F,.75F,.72F,1});
+    const auto gravel=b.material(Semantic::Ground,"boundary gravel","ground_gravel_mixed_01",{.68F,.66F,.59F,1});
     const auto cap=b.material(Semantic::Trim,"boundary coping","",{.39F,.41F,.40F,1});
-    auto run=[&](float lo,float hi) {
-        const float width=hi-lo; if (width<.25F || boundary==SiteBoundary::None || !k.room(5)) return;
-        const float x=(lo+hi)*.5F;
+    const auto openwork=b.material(Semantic::WallConcrete,"decorative boundary openwork","pg_fence_openwork",{1,1,1,1},.9F,.02F,0,.2F);
+    const auto slat=b.material(Semantic::Metal,"wood finish aluminium fence","pg_fence_slat",{1,1,1,1},.8F,.03F,0,.8F);
+    const auto mesh=b.material(Semantic::Metal,"welded wire fence","pg_fence_mesh",{1,1,1,1},.8F,.03F,0,.8F);
+    for (auto id : {openwork,slat,mesh}) {
+        b.document().materials[id].alpha_mode=AssetAlphaMode::Mask;
+        b.document().materials[id].alpha_cutoff=.5F;
+    }
+    const float retaining_height=.3F+.3F*unit(b,0x51b2);
+    // A common run preserves the same construction on street and side boundaries.
+    auto boundary_run=[&](float lo,float hi,float fixed,bool side) {
+        const float width=hi-lo; if (width<.25F || boundary==SiteBoundary::None || !k.room(8)) return;
+        const float centre=(lo+hi)*.5F;
+        const auto pos=[&](float u,float y,float offset=0.F)->P { return side?P{fixed+offset,y,u}:P{u,y,fixed+offset}; };
+        const auto size=[&](float length,float height,float thickness)->P { return side?P{thickness,height,length}:P{length,height,thickness}; };
+        const unsigned axis=side?2U:0U;
         if (boundary==SiteBoundary::Hedge) {
-            k.box("site hedge",{x,.48F,gz},{width,.84F,.22F},m.leaf,"[lod:mid][cond<2]");
-            k.box("site hedge dry growth",{x,.48F,gz},{width,.84F,.22F},m.dry,"[lod:near][cond>=2]");
-        } else if (boundary==SiteBoundary::Mesh) {
-            k.box("site fence plinth",{x,.12F,gz},{width,.20F,.16F},wall,kLodMid);
-            k.box("site mesh fence top rail",{x,1.22F,gz},{width,.05F,.05F},m.metal,kLodMid);
-            auto* posts=k.box("site mesh fence posts",{lo+.04F,.73F,gz},{.055F,1.F,.055F},m.metal,kLodMid);
-            const unsigned n=std::clamp(static_cast<unsigned>(width/1.5F)+1U,2U,32U);
-            array(posts,0,n,(width-.08F)/static_cast<float>(n-1U));
-            auto* mesh=k.box("site fence mesh",{lo+.08F,.73F,gz},{.025F,.92F,.025F},m.metal,kLodNear);
-            const unsigned bars=std::clamp(static_cast<unsigned>(width/.2F),1U,64U);
-            array(mesh,0,bars,(width-.16F)/static_cast<float>(std::max(1U,bars-1U)));
-        } else {
-            const bool openwork=width>1.1F && b.random(0x51b0+static_cast<unsigned>((x+half)*10.F))%2U==0U && k.room(7);
-            k.box("site block wall",{x,openwork?.32F:.43F,gz},{width,openwork?.58F:.80F,.20F},wall,kLodMid);
-            if(openwork) {
-                k.box("openwork block top rail",{x,.81F,gz},{width,.08F,.20F},wall,kLodMid);
-                auto* web=k.box("openwork block webs",{lo+.08F,.68F,gz},{.12F,.22F,.20F},wall,kLodMid);
-                const unsigned n=std::clamp(static_cast<unsigned>(width/.4F)+1U,2U,64U);
-                array(web,0,n,(width-.16F)/static_cast<float>(n-1U));
-            }
-            k.box("site block wall coping",{x,.85F,gz},{width,.06F,.24F},cap,kLodMid);
-            auto* joints=k.box("site block horizontal joints",{x,.25F,gz+.102F},{width,.012F,.012F},cap,kLodNear);
-            array(joints,1,3,.20F);
-            k.box("weathered wall crack",{x,.52F,gz+.11F},{.035F,.48F,.012F},m.dark,"[lod:near][cond>=2]",{0,0,8});
-            k.box("boundary ivy",{x,.29F,gz+.13F},{std::min(.65F,width),.42F,.04F},m.leaf,"[lod:near][cond>=2]");
+            k.box("site hedge",pos(centre,.48F),size(width,.84F,.22F),m.leaf,"[lod:mid][cond<2]");
+            k.box("site hedge dry growth",pos(centre,.48F),size(width,.84F,.22F),m.dry,"[lod:mid][cond>=2]");
+            return;
         }
+        if (boundary==SiteBoundary::CbDecorative) {
+            k.box(side?"side block wall":"site block wall",pos(centre,.34F),size(width,.64F,.20F),wall,kLodMid);
+            k.box("decorative block band",pos(centre,.76F),size(width,.20F,.04F),openwork,kLodMid);
+            k.box("site block wall coping",pos(centre,.89F),size(width,.06F,.24F),cap,kLodMid);
+            auto* pillars=k.box("boundary buttress pillars",pos(lo+.10F,.46F),size(.20F,.92F,.26F),wall,kLodMid);
+            const unsigned n=std::clamp(static_cast<unsigned>(std::ceil(width/2.5F))+1U,2U,32U);
+            array(pillars,axis,n,(width-.20F)/static_cast<float>(n-1U));
+            k.box("weathered wall crack",pos(centre,.45F,.11F),size(.035F,.48F,.012F),m.dark,"[lod:near][cond>=2]");
+        } else if (boundary==SiteBoundary::SlatAluminium) {
+            k.box("fence retaining wall",pos(centre,retaining_height*.5F),size(width,retaining_height,.20F),retaining,kLodMid);
+            k.box("retaining wall coping",pos(centre,retaining_height),size(width,.05F,.24F),retaining,kLodMid);
+            k.box("aluminium slat panel",pos(centre,retaining_height+.43F),size(width,.80F,.025F),slat,kLodMid);
+            k.box("slat top rail",pos(centre,retaining_height+.85F),size(width,.035F,.045F),m.metal,kLodMid);
+            auto* posts=k.box("slat posts",pos(lo+.04F,retaining_height+.43F),size(.05F,.85F,.05F),m.metal,kLodMid);
+            const unsigned n=std::clamp(static_cast<unsigned>(std::ceil(width/2.F))+1U,2U,32U);
+            array(posts,axis,n,(width-.08F)/static_cast<float>(n-1U));
+        } else {
+            k.box("mesh fence gravel strip",pos(centre,.045F),size(width,.04F,.28F),gravel,kLodMid);
+            k.box("mesh fence plinth",pos(centre,.12F),size(width,.20F,.16F),retaining,kLodMid);
+            k.box("welded mesh panel",pos(centre,.72F),size(width,1.F,.015F),mesh,kLodMid);
+            k.box("mesh fence top rail",pos(centre,1.23F),size(width,.035F,.05F),m.dark,kLodMid);
+            auto* posts=k.box("mesh panel posts",pos(lo+.04F,.72F),size(.055F,1.2F,.055F),m.dark,kLodMid);
+            const unsigned n=std::clamp(static_cast<unsigned>(std::ceil(width/2.5F))+1U,2U,32U);
+            array(posts,axis,n,(width-.08F)/static_cast<float>(n-1U));
+            k.box("mesh fence rust",pos(centre,.27F,.02F),size(std::min(width,.5F),.12F,.015F),m.rust,"[lod:near][cond>=2]");
+        }
+        k.box("boundary ivy",pos(centre,.22F,.11F),size(std::min(.65F,width),.30F,.04F),m.leaf,"[lod:near][cond>=2]");
     };
-    run(-half+.04F,open_lo); run(open_hi,half-.04F);
-    // Side boundaries are only built where the entire strip clears every mass
-    // and existing equipment; tight lots therefore never cut through a house.
+    auto run=[&](float lo,float hi) { boundary_run(std::max(lo,-half+.04F),std::min(hi,half-.04F),gz,false); };
+    if (parking) {
+        // Subtract each opening separately; merging their outer bounds removes
+        // the wall between a driveway and a distant pedestrian gate.
+        const float car_lo=px-1.3F, car_hi=px+1.3F;
+        const float first_lo=std::min(gate_lo,car_lo), first_hi=gate_lo<car_lo?gate_hi:car_hi;
+        const float second_lo=std::max(gate_lo,car_lo), second_hi=gate_lo<car_lo?car_hi:gate_hi;
+        run(-half+.04F,first_lo);
+        run(first_hi,second_lo);
+        run(std::max(first_hi,second_hi),half-.04F);
+    } else {
+        run(-half+.04F,gate_lo); run(gate_hi,half-.04F);
+    }
+    // Keep the existing clearance policy for the entire side strip.
     if (boundary!=SiteBoundary::None) for(float sign:{-1.F,1.F}) {
-        const float x=sign*(half-.16F), depth=spec.lot_depth-.40F;
-        const P centre{x,.48F,0}, size{.20F,.84F,depth};
+        const float x=sign*(half-.19F), depth=spec.lot_depth-.40F;
+        const P centre{x,.48F,0}, size{.28F,.84F,depth};
         if (depth<.5F || !inside_lot(spec,centre,size) || !outside_masses(spec,centre,size) ||
-            occupied(b.document(),centre,size) || !k.room(2)) continue;
-        if (boundary==SiteBoundary::Block) {
-            k.box("side block wall",centre,size,wall,kLodMid);
-            k.box("side wall coping",{x,.93F,0},{.24F,.06F,depth},cap,kLodMid);
-        } else if (boundary==SiteBoundary::Hedge) {
-            k.box("side hedge",centre,size,m.leaf,"[lod:mid][cond<2]");
-            k.box("side dry hedge",centre,size,m.dry,"[lod:mid][cond>=2]");
-        } else {
-            k.box("side fence top rail",{x,1.20F,0},{.05F,.05F,depth},m.metal,kLodMid);
-            auto* posts=k.box("side fence posts",{x,.66F,-depth*.5F+.05F},{.06F,1.12F,.06F},m.metal,kLodMid);
-            const unsigned n=std::clamp(static_cast<unsigned>(depth/1.5F)+1U,2U,32U);
-            array(posts,2,n,(depth-.10F)/static_cast<float>(n-1U));
-        }
+            occupied(b.document(),centre,size)) continue;
+        boundary_run(-depth*.5F,depth*.5F,x,true);
     }
     if (home && boundary!=SiteBoundary::None && k.room(6)) {
         const float postx=std::clamp(gx+gate_width*.5F+.12F,-half+.15F,half-.15F);

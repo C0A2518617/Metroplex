@@ -56,7 +56,8 @@
     "kind": "landscaped",
     "boundary": {
       "any": [
-        "block",
+        "cb-decorative",
+        "slat-aluminium",
         "hedge",
         "none"
       ]

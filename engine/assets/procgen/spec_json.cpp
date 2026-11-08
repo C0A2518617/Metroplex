@@ -244,7 +244,7 @@ void read_site(Reader& r, const JsonValue::Object& root, BuildingSpec& spec) {
     const auto* o=r.object(*value,"$.site"); if (!o) return;
     r.keys(*o,"$.site",{"kind","boundary","gate","carport","street_wall"});
     r.enumeration(*o,"kind","$.site",spec.site,{{"default",SiteKind::Default},{"landscaped",SiteKind::Landscaped}});
-    r.enumeration(*o,"boundary","$.site",spec.site_boundary,{{"auto",SiteBoundary::Auto},{"none",SiteBoundary::None},{"block",SiteBoundary::Block},{"hedge",SiteBoundary::Hedge},{"mesh",SiteBoundary::Mesh}});
+    r.enumeration(*o,"boundary","$.site",spec.site_boundary,{{"auto",SiteBoundary::Auto},{"none",SiteBoundary::None},{"cb-decorative",SiteBoundary::CbDecorative},{"slat-aluminium",SiteBoundary::SlatAluminium},{"hedge",SiteBoundary::Hedge},{"welded-mesh",SiteBoundary::WeldedMesh}});
     r.enumeration(*o,"gate","$.site",spec.site_gate,{{"auto",SiteGate::Auto},{"left",SiteGate::Left},{"centre",SiteGate::Centre},{"right",SiteGate::Right}});
     if (field(*o,"carport")) { bool carport=false; r.boolean(*o,"carport","$.site",carport); spec.site_carport=carport; }
     r.boolean(*o,"street_wall","$.site",spec.street_wall);
@@ -322,7 +322,7 @@ void resolve_widths(JsonValue& node, const std::string& path, std::uint64_t seed
             for(const auto& item:*choices) {
                 const std::string* name=item.string(); double weight=1;
                 if(const auto* pair=item.array()) { if(pair->size()==2) { name=(*pair)[0].string(); if(const auto* n=(*pair)[1].number()) weight=*n; else weight=0; } else name=nullptr; }
-                const bool site_valid=name && (key=="kind"?one_of(*name,{"default","landscaped"}):key=="boundary"?one_of(*name,{"auto","none","block","hedge","mesh"}):one_of(*name,{"auto","left","centre","right"}));
+                const bool site_valid=name && (key=="kind"?one_of(*name,{"default","landscaped"}):key=="boundary"?one_of(*name,{"auto","none","cb-decorative","slat-aluminium","hedge","welded-mesh"}):one_of(*name,{"auto","left","centre","right"}));
                 if(!name || !(site?site_valid:valid_choice(key,*name)) || !std::isfinite(weight) || weight<=0 || weight>1000000) { fail("choices must be strings or [string, positive weight]"); options.clear(); break; }
                 total+=weight; options.emplace_back(*name,weight);
             }

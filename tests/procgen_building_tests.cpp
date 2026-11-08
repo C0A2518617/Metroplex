@@ -87,7 +87,7 @@ void archetype_checks() {
     std::filesystem::create_directories(root/"specs");
     std::filesystem::create_directories(root/"archetypes");
     const auto write=[&](const char* id,const char* text) { std::ofstream(root/"archetypes"/(std::string(id)+".json")) << text; };
-    write("base",R"({"site":{"boundary":"block","gate":"left"},"masses":[{"width":6,"depth":7,"storeys":[{}]}]})");
+    write("base",R"({"site":{"boundary":"cb-decorative","gate":"left"},"masses":[{"width":6,"depth":7,"storeys":[{}]}]})");
     write("child",R"({"extends":"base","site":{"gate":"right"}})");
     write("later",R"({"site":{"boundary":"hedge"}})");
     write("cycle-a",R"({"extends":"cycle-b"})"); write("cycle-b",R"({"extends":"cycle-a"})");
@@ -224,17 +224,17 @@ void extended_spec_checks() {
     require(!validate_building_spec(spec,issues),"invalid roof mass accepted");
 }
 void site_checks() {
-    constexpr auto json=R"({"id":"site-test","name":"Site","lot_width":12,"lot_depth":16,"frontage":12,"site":{"kind":"landscaped","boundary":"block","gate":"right","carport":true},"masses":[{"width":7,"depth":8,"z":-2,"storeys":[{"count":2}]}]})";
+    constexpr auto json=R"({"id":"site-test","name":"Site","lot_width":12,"lot_depth":16,"frontage":12,"site":{"kind":"landscaped","boundary":"cb-decorative","gate":"right","carport":true},"masses":[{"width":7,"depth":8,"z":-2,"storeys":[{"count":2}]}]})";
     BuildingSpec spec; std::vector<ValidationIssue> issues;
     require(parse_building_spec(json,spec,issues),"site object rejected");
-    require(spec.site_boundary==SiteBoundary::Block && spec.site_gate==SiteGate::Right && spec.site_carport.value_or(false),"site options lost");
-    for (auto boundary:{SiteBoundary::None,SiteBoundary::Block,SiteBoundary::Hedge,SiteBoundary::Mesh}) {
+    require(spec.site_boundary==SiteBoundary::CbDecorative && spec.site_gate==SiteGate::Right && spec.site_carport.value_or(false),"site options lost");
+    for (auto boundary:{SiteBoundary::None,SiteBoundary::CbDecorative,SiteBoundary::SlatAluminium,SiteBoundary::Hedge,SiteBoundary::WeldedMesh}) {
         for (auto gate:{SiteGate::Left,SiteGate::Centre,SiteGate::Right}) {
             spec.site_boundary=boundary; spec.site_gate=gate;
             check_bounds(generate_building(spec));
         }
     }
-    spec.site_boundary=SiteBoundary::Block; spec.site_gate=SiteGate::Right;
+    spec.site_boundary=SiteBoundary::CbDecorative; spec.site_gate=SiteGate::Right;
     const auto gate_doc=generate_building(spec);
     const float gate_centre=spec.lot_width*.5F-1.25F*.5F-.35F;
     for (const auto& object:gate_doc.objects) if (object.name.find("site block wall")!=std::string::npos) {
@@ -262,10 +262,10 @@ void site_checks() {
     check_bounds(generate_building(compound));
     spec.street_wall=false; spec.ground=GroundFloorKind::Residential;
     issues.clear(); BuildingSpec choices;
-    require(parse_building_spec(R"({"id":"site-choice","name":"Choice","variants_count":3,"site":{"boundary":{"any":["block","mesh"]},"gate":{"any":["left","right"]},"carport":{"chance":1},"street_wall":{"chance":0}},"masses":[{"storeys":[{}]}]})",choices,issues),"site choices rejected");
+    require(parse_building_spec(R"({"id":"site-choice","name":"Choice","variants_count":3,"site":{"boundary":{"any":["cb-decorative","slat-aluminium","welded-mesh"]},"gate":{"any":["left","right"]},"carport":{"chance":1},"street_wall":{"chance":0}},"masses":[{"storeys":[{}]}]})",choices,issues),"site choices rejected");
     require(choices.site_carport.value_or(false) && !choices.street_wall && choices.attachments.auto_ac_units,"site chance or automatic equipment incorrect");
     issues.clear();
-    require(!parse_building_spec(R"({"id":"bad-site","name":"Bad","site":{"boundary":{"any":["block","invalid"]}},"masses":[{"storeys":[{}]}]})",choices,issues),"invalid unselected site option accepted");
+    require(!parse_building_spec(R"({"id":"bad-site","name":"Bad","site":{"boundary":{"any":["cb-decorative","invalid"]}},"masses":[{"storeys":[{}]}]})",choices,issues),"invalid unselected site option accepted");
     issues.clear();
     require(parse_building_spec(R"({"id":"explicit-equipment","name":"Explicit","attachments":{"ac_units":0,"water_heaters":0,"meters":0},"masses":[{"storeys":[{}]}]})",choices,issues) && !choices.attachments.auto_ac_units && !choices.attachments.auto_water_heaters && !choices.attachments.auto_meters,"explicit zero equipment count lost");
     issues.clear();
@@ -280,7 +280,7 @@ void site_checks() {
     choices.use=Use::Commercial; choices.ground=GroundFloorKind::Shop;
     const auto commercial=generate_building(choices);
     require(std::any_of(commercial.objects.begin(),commercial.objects.end(),[](const auto& object){return object.name.find("automatic rooftop lettering")!=std::string::npos;}),"automatic rooftop sign missing");
-    spec.use=Use::Industrial; spec.site_boundary=SiteBoundary::Mesh;
+    spec.use=Use::Industrial; spec.site_boundary=SiteBoundary::WeldedMesh;
     check_bounds(generate_building(spec));
     spec.use=Use::Residential; spec.density=Density::Medium;
     check_bounds(generate_building(spec));

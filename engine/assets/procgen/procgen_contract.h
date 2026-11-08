@@ -217,7 +217,7 @@ struct AttachmentSpec {         // C; counts are "up to", placement is generator
     bool auto_ac_units = false, auto_water_heaters = false, auto_meters = false;
 };
 
-enum class SiteBoundary : std::uint8_t { Auto, None, Block, Hedge, Mesh };
+enum class SiteBoundary : std::uint8_t { Auto, None, CbDecorative, SlatAluminium, Hedge, WeldedMesh };
 enum class SiteGate : std::uint8_t { Auto, Left, Centre, Right };
 
 struct BuildingSpec {

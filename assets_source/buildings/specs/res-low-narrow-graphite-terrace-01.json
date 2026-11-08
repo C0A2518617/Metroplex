@@ -119,7 +119,7 @@
     "boundary": {
       "any": [
         [
-          "block",
+          "cb-decorative",
           3
         ],
         [

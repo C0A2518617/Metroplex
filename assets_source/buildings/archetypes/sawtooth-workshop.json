@@ -64,7 +64,7 @@
   },
   "site": {
     "kind": "default",
-    "boundary": "mesh",
+    "boundary": "welded-mesh",
     "gate": {
       "any": [
         "left",

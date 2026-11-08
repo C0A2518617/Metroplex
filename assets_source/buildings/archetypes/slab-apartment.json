@@ -86,7 +86,7 @@
     "kind": "landscaped",
     "boundary": {
       "any": [
-        "block",
+        "slat-aluminium",
         "hedge",
         "none"
       ]

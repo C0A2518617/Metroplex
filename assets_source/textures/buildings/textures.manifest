@@ -280,3 +280,8 @@ texture|1192|pg_sign_46_clean|pg_sign_46_clean.png|BaseColor|Metroplex|scripts/g
 texture|1193|pg_sign_46_worn|pg_sign_46_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
 texture|1194|pg_sign_47_clean|pg_sign_47_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
 texture|1195|pg_sign_47_worn|pg_sign_47_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+
+texture|1300|pg_fence_cb|pg_fence_cb.png|BaseColor|Metroplex|scripts/generate_procgen_fences.py|project-generated
+texture|1301|pg_fence_openwork|pg_fence_openwork.png|BaseColor|Metroplex|scripts/generate_procgen_fences.py|project-generated
+texture|1302|pg_fence_slat|pg_fence_slat.png|BaseColor|Metroplex|scripts/generate_procgen_fences.py|project-generated
+texture|1303|pg_fence_mesh|pg_fence_mesh.png|BaseColor|Metroplex|scripts/generate_procgen_fences.py|project-generated
