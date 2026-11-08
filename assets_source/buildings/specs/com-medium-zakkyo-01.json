@@ -25,6 +25,8 @@
           "count": 4,
           "finish": "ceramic-tile",
           "window": "fixed",
+          "window_width": 2.25,
+          "window_height": 1.55,
           "balcony": "none",
           "color": "#bcb3a5"
         }

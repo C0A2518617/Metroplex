@@ -432,38 +432,26 @@ void append_decay_overlays(DocumentBuilder& b,const BuildingSpec& spec,const Bui
         if (width<1.F || f.eave_height-base<1.F) continue;
         const float seed=unit(b,0xC31000+static_cast<std::uint64_t>(fact.side));
         const float root=fact.u0+.30F+(width-.60F)*seed;
-        // Band 2 is a narrow climbing shoot. Band 3 spreads over three columns
-        // and two rows, partially covering upper windows but preserving every
-        // ground-floor opening (the contract does not distinguish doors).
-        for (unsigned branch=0;branch<2;++branch) {
-            const unsigned steps=branch?6U:3U;
-            const std::string_view tags=branch?"[lod:near][cond>=3]":"[lod:near][cond>=2]";
-            if (branch && !band(f,3)) continue;
-            for (unsigned j=0;j<steps && k.room(band(f,3)?7U:1U);++j) {
-                const float height=f.eave_height-base-.35F;
-                const float cw=branch?(width-.3F)/3.F*.92F:.42F;
-                const float ch=branch?height*.45F:.58F;
-                const float h=branch?.2F+(static_cast<float>(j/3U)+.5F)*height*.5F:
-                    .30F+static_cast<float>(j)*.47F;
-                const float u=branch?fact.u0+.15F+(static_cast<float>(j%3U)+.5F)*(width-.3F)/3.F:
-                    std::clamp(root-static_cast<float>(j)*.17F,fact.u0+.30F,fact.u1-.30F);
-                if (!branch && !clear(f,s,u,base+h,cw,ch,.025F)) continue;
-                bool blocked=false;
-                if (branch) for (const auto& opening:f.openings)
-                    if (opening.side==fact.side && opening.ground && u+cw*.55F>opening.u0 && u-cw*.55F<opening.u1 &&
-                        base+h+ch*.55F>opening.y0 && base+h-ch*.55F<opening.y1) blocked=true;
-                if (blocked) continue;
-                // Bounded small arrays give the mass a broken outline and
-                // depth, instead of introducing a single wall-sized card.
-                const unsigned columns=branch?3U:2U;
-                const float sx=branch?cw*.30F:cw*.53F,sy=ch*.43F;
-                auto* clump=k.box("climbing ivy leaf clusters",s.point(u-sx*static_cast<float>(columns-1U)*.5F,base+h-sy*.5F,.065F),
-                    {cw*(branch?.38F:.47F),ch*.55F,.075F},m.leaf,tags,{0,s.yaw(),fact.side<2?(j%2U?3.F:-4.F):0.F});
-                array(clump,fact.side<2?0U:2U,columns,sx);
-                array(clump,1,2,sy);
-            }
-        }
-        ++wall_count;
+        // Small irregular clumps, denser near the ground. Separate spheres
+        // leave a broken outline and avoid a continuous wall-sized sheet.
+        for (unsigned j=0;j<12 && k.room();++j) {
+            const bool ruined=j>=3;
+            if (ruined && !band(f,3)) continue;
+            const float t=ruined?static_cast<float>(j-3U)/9.F:static_cast<float>(j)/5.F;
+            const float h=.32F+t*std::min(3.2F,f.eave_height-base-.65F);
+            const float jitter=unit(b,0xC31100+fact.side*32U+j)-.5F;
+            const float u=std::clamp(root+jitter*(ruined?1.8F:.55F),fact.u0+.24F,fact.u1-.24F);
+            const float cw=.25F+unit(b,0xC31200+fact.side*32U+j)*.38F;
+            const float ch=.25F+unit(b,0xC31300+fact.side*32U+j)*.42F;
+            bool blocks_ground=false;
+            for (const auto& opening:f.openings)
+                if (opening.side==fact.side && opening.ground && u+cw*.5F>opening.u0 && u-cw*.5F<opening.u1 &&
+                    base+h+ch*.5F>opening.y0 && base+h-ch*.5F<opening.y1) blocks_ground=true;
+            if (blocks_ground || (!ruined && !clear(f,s,u,base+h,cw,ch,.025F))) continue;
+            auto* clump=k.box("climbing ivy leaf cluster",s.point(u,base+h,.065F),
+                world_size(s,{cw,ch,.12F}),m.leaf,ruined?"[lod:near][cond>=3]":"[lod:near][cond>=2]");
+            if (clump) { clump->kind=AssetObjectKind::Sphere; clump->segments=8; }
+        }        ++wall_count;
     }
     if (!band(f,3) || !k.room(6)) return;
     Placements places(b,spec,f);

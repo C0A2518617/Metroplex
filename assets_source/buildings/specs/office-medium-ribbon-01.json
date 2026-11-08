@@ -27,6 +27,7 @@
           "window": "ribbon",
           "balcony": "none",
           "window_width": 2.2,
+          "window_height": 1.55,
           "color": "#c3c7c5"
         }
       ],

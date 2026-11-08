@@ -174,6 +174,9 @@ void append_storefront(DocumentBuilder& b, const BuildingSpec& spec, const Build
         {width,.13F,recess+.18F},m.floor);
     b.box("[lod:body] Recessed shop soffit",{x,top-.025F,(front+back)*.5F},
         {width,.05F,recess+.03F},m.wall);
+    const auto lamp=b.material(Semantic::Emissive,"shop entrance light","",{1.F,.82F,.58F,1.F},.6F,.02F,.65F);
+    b.box("[lod:mid][cond<2] shop soffit light",{x,top-.061F,(front+back)*.5F},
+        {std::min(width*.5F,1.2F),.025F,.14F},lamp);
     const int bays=std::clamp(int(spec.storefront.bays),1,std::min(16,std::max(1,int(width/.9F))));
     const float span=width/float(bays);
     for (int i=0;i<=bays;++i) {

@@ -54,6 +54,8 @@
 | `balcony_depth` | 0.9 | 出幅 0.2〜3 |
 | `cornice` | false | 水切り帯を付ける |
 
+`ribbon` は上階の各面に連続した開口と縦枠を生成します。バルコニー付き上階の道路側は、寸法を省略した場合も掃き出し窓に近い寸法にします。`continuous` は背面の片廊下で、道路側に掃き出し窓、背面に住戸扉と小窓を配置します。敷地には砂利、壁際の犬走りと入口アプローチを生成し、道路側に十分な余地のある住宅以外では駐車面を設けます。
+
 ## storefront と attachments
 
 `storefront` のキーは `type`（キットで解釈する文字列、例 `glass-sash`, `shutter`）、`bays`（1〜32、既定 1）、`signs`（配列、最大 32）。看板は `{ "kind": "fascia", "text": "Aoba", "style": "navy-mincho" }` の形で、`kind` は `none`, `fascia`, `projecting`, `rooftop`, `noren`, `awning`, `standing`, `enamel`, `wall-lettering`, `lit-box`。看板文字とスタイルは B のアトラスに無ければ汎用表示になります。

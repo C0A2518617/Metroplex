@@ -60,14 +60,21 @@ std::vector<Hole> holes_for(const Surface& side,const StoreySpec& storey,float s
         const float center=ground_kind==GroundFloorKind::Residential ? side.hi-.7F-door_width*.5F : (side.lo+side.hi)*.5F;
         holes.push_back({center-door_width*.5F,center+door_width*.5F,.04F,std::min(storey.height-.15F,ground_kind==GroundFloorKind::Loading?2.8F:2.3F),true,WindowKind::Fixed});
     }
+    if (!ground && storey.window==WindowKind::Ribbon) {
+        const float h=std::min(storey.window_height,storey.height-storey.sill-.1F);
+        if (width>.8F && h>.15F)
+            holes.push_back({side.lo+.35F,side.hi-.35F,storey.sill,storey.sill+h,false,WindowKind::Ribbon});
+        return holes;
+    }
     const int count=std::clamp(static_cast<int>(std::floor((width-.7F)/span)),1,side.side==0?5:side.side==1?3:2);
     const float step=(width-.7F)/static_cast<float>(count);
     for(int i=0;i<count;++i) {
         const float center=side.lo+.35F+step*(static_cast<float>(i)+.5F);
         const bool small=storey.window==WindowKind::Small || (side.side==1 && i%2==0);
-        const float w=std::min({storey.window_width,step-.2F,small?.72F:side.side>=2?1.25F:storey.window_width});
-        const float h=std::min(storey.window_height,small?.65F:storey.window_height);
-        const float y=small?std::max(storey.sill,storey.height-h-.35F):storey.sill;
+        const bool balcony_window=!ground && side.side==0 && storey.balcony!=BalconyKind::None;
+        const float w=std::min({balcony_window?std::max(storey.window_width,1.8F):storey.window_width,step-.2F,small?.72F:side.side>=2?1.25F:std::max(storey.window_width,balcony_window?1.8F:storey.window_width)});
+        const float h=std::min(balcony_window?std::max(storey.window_height,2.F):storey.window_height,small?.65F:storey.height-.3F);
+        const float y=small?std::max(storey.sill,storey.height-h-.35F):balcony_window?.12F:storey.sill;
         if (w<=.15F || y+h>storey.height-.05F) continue;
         const bool corridor_door=!ground && side.side==1 && storey.balcony==BalconyKind::Continuous && i%2==0;
         Hole hole{center-w*.5F,center+w*.5F,corridor_door?.04F:y,corridor_door?std::min(2.15F,storey.height-.15F):y+h,corridor_door,small?WindowKind::Small:storey.window};
@@ -130,6 +137,13 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
         if(!h.door && (h.kind==WindowKind::Sliding || h.kind==WindowKind::SlidingGrille || h.kind==WindowKind::Tall)) {
             auto& o=b.box("[lod:near] sliding sash meeting stile",side.point(u,y,-.035F),side.size(.035F,hh-.08F,.05F),trim); repeat(o,count,storey.height);
         }
+        if (!h.door && h.kind==WindowKind::Ribbon && width>2.F) {
+            auto& mullion=b.box("[lod:mid] ribbon window mullions",side.point(h.u0+1.F,y,-.04F),side.size(.045F,hh,.08F),trim);
+            const unsigned n=std::max(1U,static_cast<unsigned>(width/1.5F));
+            mullion.array_count[side.side<2?0:2]=n;
+            mullion.array_spacing[side.side<2?0:2]=(width-2.F)/static_cast<float>(std::max(1U,n-1U));
+            repeat(mullion,count,storey.height);
+        }
         if(!h.door && h.kind==WindowKind::Louvre) {
             for(float f:{.25F,.5F,.75F}) { auto& slat=b.box("[lod:near] louvre horizontal slat",side.point(u,base+h.y0+hh*f,-.035F),side.size(width-.08F,.035F,.07F),trim); repeat(slat,count,storey.height); }
         }
@@ -149,7 +163,7 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
         const auto patch=b.material(Semantic::WallConcrete,"exposed plaster patch","",{.55F,.53F,.49F,1});
         auto& o=b.box("[lod:near] [cond>=3] exposed wall patch",side.point(side.lo+.18F,base+storey.height*.75F,-.008F),side.size(.16F,.22F,.016F),patch); repeat(o,count,storey.height);
     }
-    if(side.side!=0) {
+    if(record && side.side!=0) {
         const float u=side.lo+.16F;
         frame.free_wall_spots.push_back(side.point(u,base+.8F,0.F));
     }
@@ -204,6 +218,36 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
     const bool wood=spec.use==Use::Residential && spec.density==Density::Low;
     const auto concrete=b.material(Semantic::Ground,"foundation","concrete001",{.62F,.63F,.60F,1});
     const auto trim=b.material(Semantic::Trim,"entrance fittings","",{.36F,.37F,.35F,1});
+    const auto soil=b.material(Semantic::Ground,"gravel and earth","ground_weedy_soil_01",{.58F,.55F,.46F,1});
+    const auto asphalt=b.material(Semantic::Ground,"parking asphalt","",{.31F,.32F,.31F,1});
+    const auto leaf=b.material(Semantic::Vegetation,"garden shrubs","",{.27F,.38F,.21F,1});
+    b.box("[lod:body] lot gravel",{0,.025F,0},{spec.lot_width-.04F,.05F,spec.lot_depth-.04F},soil);
+    for (const auto& mass:spec.masses) if (mass.base==0.F) {
+        const float left=std::min(.6F,mass.x-mass.width*.5F+spec.lot_width*.5F);
+        const float right=std::min(.6F,spec.lot_width*.5F-mass.x-mass.width*.5F);
+        const float back=std::min(.6F,mass.z-mass.depth*.5F+spec.lot_depth*.5F);
+        const float front_gap=spec.lot_depth*.5F-mass.z-mass.depth*.5F;
+        const float front_apron=std::min(.6F,front_gap);
+        if(left>.02F) b.box("[lod:body] side drainage apron",{mass.x-mass.width*.5F-left*.5F,.055F,mass.z},{left,.06F,mass.depth},concrete);
+        if(right>.02F) b.box("[lod:body] side drainage apron",{mass.x+mass.width*.5F+right*.5F,.055F,mass.z},{right,.06F,mass.depth},concrete);
+        if(back>.02F) b.box("[lod:body] rear drainage apron",{mass.x,.055F,mass.z-mass.depth*.5F-back*.5F},{mass.width,.06F,back},concrete);
+        if(front_apron>.02F) b.box("[lod:body] front drainage apron",{mass.x,.055F,mass.z+mass.depth*.5F+front_apron*.5F},{mass.width,.06F,front_apron},concrete);
+        if (&mass!=frame.mass || front_gap<.2F) continue;
+        const float z=mass.z+mass.depth*.5F+front_gap*.5F;
+        if (!wood && front_gap>1.5F) {
+            b.box("[lod:body] street parking surface",{mass.x,.055F,z},{mass.width,.06F,front_gap},asphalt);
+            const auto stripe=b.material(Semantic::Ground,"parking white paint","",{.83F,.83F,.78F,1});
+            const unsigned n=static_cast<unsigned>(std::clamp(std::floor(mass.width/2.7F),1.F,8.F));
+            for(unsigned i=0;i<=n;++i) b.box("[lod:mid] parking bay line",{mass.x-mass.width*.5F+.04F+(mass.width-.08F)*static_cast<float>(i)/static_cast<float>(n),.09F,z},{.05F,.012F,front_gap-.1F},stripe);
+        } else {
+            const float x=spec.ground==GroundFloorKind::Residential?mass.x+mass.width*.5F-1.15F:mass.x;
+            b.box("[lod:body] entrance approach",{x,.055F,z},{std::min(1.1F,mass.width-.1F),.06F,front_gap},concrete);
+            if (wood && front_gap>1.F && mass.width>3.F) {
+                auto& shrub=b.box("[lod:mid] low garden shrub",{mass.x-mass.width*.35F,.27F,mass.z+mass.depth*.5F+front_gap*.6F},{.8F,.42F,std::min(.6F,front_gap*.5F)},leaf);
+                shrub.kind=AssetObjectKind::Sphere; shrub.segments=8;
+            }
+        }
+    }
     for(std::size_t mi=0;mi<spec.masses.size();++mi) {
         const auto& m=spec.masses[mi]; const bool record=&m==frame.mass;
         const float foundation=m.base==0.F?(wood?.4F:.15F):0.F;
@@ -233,7 +277,7 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
                 const bool ground=first; const unsigned count=ground?1U:remaining;
                 for(const auto& side:sides) facade_side(b,side,storey,y,count,m.span>0?m.span:3.F,ground,spec.ground,record,frame,
                     static_cast<std::uint64_t>(mi*10000U+gi*1000U+static_cast<unsigned>(side.side)*100U+(ground?1U:0U)));
-                if(!ground) balcony(b,m,storey,y,count,true,frame);
+                if(!ground) balcony(b,m,storey,y,count,record,frame);
                 if(storey.cornice || !ground) {
                     const auto band=b.material(Semantic::Trim,"horizontal water table","",{.64F,.64F,.60F,1});
                     for(const auto& side:sides) wall_box(b,side,"[lod:mid] floor flashing",side.lo,side.hi,y+storey.height-.09F,y+storey.height-.03F,-.035F,.07F,band,count,storey.height);
@@ -260,6 +304,8 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
                 const float w=std::min(spec.ground==GroundFloorKind::Loading?3.F:1.4F,m.width-.4F);
                 b.box("[lod:mid] entrance canopy",{x,foundation+std::min(2.45F,m.storeys.front().height-.12F),m.z+m.depth*.5F+projection*.5F},{w,.09F,projection},trim);
                 b.box("[lod:mid] entrance landing",{x,foundation*.5F,m.z+m.depth*.5F+projection*.5F},{w,std::max(.05F,foundation),projection},concrete);
+                const auto lamp=b.material(Semantic::Emissive,"entrance lamp","",{1.F,.80F,.53F,1.F},.6F,.02F,.65F);
+                b.box("[lod:mid][cond<2] entrance lamp",{x,foundation+std::min(2.37F,m.storeys.front().height-.20F),m.z+m.depth*.5F+projection*.35F},{.32F,.035F,.18F},lamp);
                 if(spec.ground==GroundFloorKind::Residential) {
                     b.box("[lod:near] entrance nameplate",{x+.65F,foundation+1.5F,m.z+m.depth*.5F+.018F},{.20F,.10F,.035F},trim);
                     b.box("[lod:near] entrance post box",{x+.65F,foundation+1.1F,m.z+m.depth*.5F+.05F},{.25F,.30F,.10F},trim);

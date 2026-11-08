@@ -96,6 +96,21 @@ void check_bounds(const AssetDocument& doc) {
         }
     }
 }
+void check_wall_attachments(const BuildingSpec& spec,const AssetDocument& doc) {
+    for (const auto& object:doc.objects) {
+        const auto& name=object.name;
+        if (name.find("rain downpipe")==std::string::npos && name.find("service riser")==std::string::npos &&
+            name.find("service cable weather hood")==std::string::npos && name.find("water heater")==std::string::npos &&
+            name.find("meter cabinet")==std::string::npos) continue;
+        float closest=1.e6F;
+        for (const auto& mass:spec.masses) {
+            const float x=std::abs(object.position[0]-mass.x)-mass.width*.5F;
+            const float z=std::abs(object.position[2]-mass.z)-mass.depth*.5F;
+            closest=std::min(closest,std::hypot(std::max(0.F,x),std::max(0.F,z)));
+        }
+        if (closest>1.2F) throw std::runtime_error(doc.name+": wall attachment is detached: "+name);
+    }
+}
 void facade_checks() {
     BuildingSpec spec; spec.id="fixture"; spec.name="Fixture";
     MassSpec mass; StoreySpec storey; storey.count=2; storey.balcony=BalconyKind::Railing;
@@ -127,6 +142,7 @@ void generated_checks() {
         auto changed=spec; ++changed.revision; ++changed.seed;
         require(generate_building(changed).id==a.id,"stable spec ID must not depend on seed or revision");
         check_bounds(a);
+        check_wall_attachments(spec,a);
         std::vector<std::byte> aa,bb;
         require(encode_runtime(a,{a.id,spec.revision},aa,&error) && encode_runtime(b,{b.id,spec.revision},bb,&error),"document encoding failed");
         require(aa==bb,"same specification produced different documents");

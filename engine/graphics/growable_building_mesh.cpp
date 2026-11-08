@@ -811,6 +811,10 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
         std::max(1.0F, document.growable.footprint_depth * scale));
     const auto completed = building.lifecycle !=
         building::BuildingLifecycleState::UnderConstruction;
+    // Generated documents own their complete lot and all service equipment.
+    // Legacy dressing uses the lot dimensions as building dimensions and would
+    // place a second entrance and facade fittings at the parcel boundary.
+    if (completed && document.provenance.starts_with("Metroplex procedural building: ")) return;
     const auto append_box = [&](float x, float y, float z, float width, float height,
         float depth, const std::array<float, 4>& color, std::uint32_t material,
         std::uint32_t metadata = 0U) {
