@@ -8159,6 +8159,7 @@ void construction_ux_regression_tests() {
         {0.0, 0.0, 1.0, 1.0}, {1.0, 0.0, 2.0, 1.0}, {2.0, 0.0, 3.0, 1.0},
         {6.0, 0.0, 7.0, 1.0}, {7.0, 0.0, 8.0, 1.0}};
     land_use::ZoningPlacementTool fill_tool;
+    CHECK(fill_tool.mode() == land_use::ZoningToolMode::Fill); // bucket is the default paint mode
     fill_tool.set_mode(land_use::ZoningToolMode::Fill);
     fill_tool.begin(0.5, 0.5);
     fill_tool.set_grid_cells(disconnected_cells);

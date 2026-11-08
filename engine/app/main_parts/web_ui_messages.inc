@@ -628,6 +628,9 @@
                     auto_zoning_mask = preset == "RC" ? 0x03U : preset == "RCO" ? 0x1bU : 0x1fU;
                     auto_zone_new_roads = message.boolean("roadside").value_or(false);
                     if (!message.boolean("activate").value_or(true)) continue;
+                    // Entering zoning through a smart zone starts with the bucket,
+                    // like the Zoning control; switching presets keeps the mode.
+                    if (!zoning_mode) zoning_tool.set_mode(land_use::ZoningToolMode::Fill);
                     clear_player_views();
                     player_ui.screen = ui::UiScreen::City;
                     player_ui.category = ui::BuildCategory::Zoning;

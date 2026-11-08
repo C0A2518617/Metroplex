@@ -198,7 +198,8 @@ private:
     [[nodiscard]] ZoningRect normalized_area() const noexcept;
 
     ZoningAlignmentMode alignment_mode_ = ZoningAlignmentMode::Grid;
-    ZoningToolMode mode_ = ZoningToolMode::Brush;
+    // Zone painting starts as a bucket fill on every path (tray, native menu, smart zones).
+    ZoningToolMode mode_ = ZoningToolMode::Fill;
     double cell_size_ = 1.0;
     double frontage_depth_ = 4.0;
     bool road_frontage_ = true;
