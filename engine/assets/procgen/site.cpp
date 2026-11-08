@@ -36,13 +36,17 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
     const auto retaining=b.material(Semantic::WallConcrete,"boundary retaining concrete","",{.75F,.75F,.72F,1});
     const auto gravel=b.material(Semantic::Ground,"boundary gravel","ground_gravel_mixed_01",{.68F,.66F,.59F,1});
     const auto cap=b.material(Semantic::Trim,"boundary coping","",{.39F,.41F,.40F,1});
-    const auto openwork=b.material(Semantic::WallConcrete,"decorative boundary openwork","pg_fence_openwork",{1,1,1,1},.9F,.02F,0,.2F);
-    const auto slat=b.material(Semantic::Metal,"wood finish aluminium fence","pg_fence_slat",{1,1,1,1},.8F,.03F,0,.8F);
-    const auto mesh=b.material(Semantic::Metal,"welded wire fence","pg_fence_mesh",{1,1,1,1},.8F,.03F,0,.8F);
+    const auto openwork=b.material(Semantic::Trim,"decorative boundary openwork","pg_fence_openwork",{1,1,1,1},.9F,.02F,0,.4F);
+    const auto slat=b.material(Semantic::Metal,"wood finish aluminium fence","pg_fence_slat",{1,1,1,1},.9F,.02F,0,.84F);
+    const auto mesh=b.material(Semantic::Metal,"welded wire fence","pg_fence_mesh",{1,1,1,1},.98F,.005F,0,.8F);
+    const auto bronze=b.material(Semantic::Metal,"slat champagne bronze","",{.51F,.44F,.345F,1},.9F,.02F);
+    const auto charcoal=b.material(Semantic::Metal,"mesh charcoal","",{.137F,.149F,.157F,1},.98F,.005F);
     for (auto id : {openwork,slat,mesh}) {
         b.document().materials[id].alpha_mode=AssetAlphaMode::Mask;
         b.document().materials[id].alpha_cutoff=.5F;
     }
+    // Above the wire area fraction (~11.5%), so distant mips do not form a solid panel.
+    b.document().materials[mesh].alpha_cutoff=.16F;
     const float retaining_height=.3F+.3F*unit(b,0x51b2);
     // A common run preserves the same construction on street and side boundaries.
     auto boundary_run=[&](float lo,float hi,float fixed,bool side) {
@@ -68,16 +72,16 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
             k.box("fence retaining wall",pos(centre,retaining_height*.5F),size(width,retaining_height,.20F),retaining,kLodMid);
             k.box("retaining wall coping",pos(centre,retaining_height),size(width,.05F,.24F),retaining,kLodMid);
             k.box("aluminium slat panel",pos(centre,retaining_height+.43F),size(width,.80F,.025F),slat,kLodMid);
-            k.box("slat top rail",pos(centre,retaining_height+.85F),size(width,.035F,.045F),m.metal,kLodMid);
-            auto* posts=k.box("slat posts",pos(lo+.04F,retaining_height+.43F),size(.05F,.85F,.05F),m.metal,kLodMid);
+            k.box("slat top rail",pos(centre,retaining_height+.85F),size(width,.035F,.045F),bronze,kLodMid);
+            auto* posts=k.box("slat posts",pos(lo+.04F,retaining_height+.43F),size(.05F,.85F,.05F),bronze,kLodMid);
             const unsigned n=std::clamp(static_cast<unsigned>(std::ceil(width/2.F))+1U,2U,32U);
             array(posts,axis,n,(width-.08F)/static_cast<float>(n-1U));
         } else {
             k.box("mesh fence gravel strip",pos(centre,.045F),size(width,.04F,.28F),gravel,kLodMid);
             k.box("mesh fence plinth",pos(centre,.12F),size(width,.20F,.16F),retaining,kLodMid);
             k.box("welded mesh panel",pos(centre,.72F),size(width,1.F,.015F),mesh,kLodMid);
-            k.box("mesh fence top rail",pos(centre,1.23F),size(width,.035F,.05F),m.dark,kLodMid);
-            auto* posts=k.box("mesh panel posts",pos(lo+.04F,.72F),size(.055F,1.2F,.055F),m.dark,kLodMid);
+            k.box("mesh fence top rail",pos(centre,1.23F),size(width,.035F,.05F),charcoal,kLodMid);
+            auto* posts=k.box("mesh panel posts",pos(lo+.04F,.72F),size(.055F,1.2F,.055F),charcoal,kLodMid);
             const unsigned n=std::clamp(static_cast<unsigned>(std::ceil(width/2.5F))+1U,2U,32U);
             array(posts,axis,n,(width-.08F)/static_cast<float>(n-1U));
             k.box("mesh fence rust",pos(centre,.27F,.02F),size(std::min(width,.5F),.12F,.015F),m.rust,"[lod:near][cond>=2]");

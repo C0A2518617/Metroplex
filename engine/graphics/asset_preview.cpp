@@ -621,6 +621,16 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
         if (!append_quad(mesh,document,texture_slots,material_index,transformed,
             sign||storefront ? 1.0F : dimensions[face][0]/scale,
             sign||storefront ? 1.0F : dimensions[face][1]/scale,limits,error)) return false;
+        // Opposing sides of a masked box must describe the same openings.
+        // Their vertex winding runs in opposite directions, so align the back
+        // face with the front in object space rather than mirroring the mask.
+        if (face_material.alpha_mode==assets::AssetAlphaMode::Mask && !sign && !storefront &&
+            (face==1U || face==3U)) {
+            const auto first=mesh.vertices.size()-4U;
+            for (std::size_t corner=0;corner<4U;++corner)
+                mesh.vertices[first+corner].road_coordinates[0]=dimensions[face][0]/scale-
+                    mesh.vertices[first+corner].road_coordinates[0];
+        }
     }
     const auto rigid_count=mesh.vertices.size()-rigid_first;
     if (rigid_sign_housing && rigid_count>0U) {
