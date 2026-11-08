@@ -646,10 +646,24 @@ bool RmlConstruction::initialize(const std::filesystem::path& directory,Command 
     if(!UiIconSystem::instance().atlas() || !UiIconSystem::instance().atlas()->valid()) {
         std::string error; (void)UiIconSystem::instance().load_default(&error);
     }
-    std::array<wchar_t,MAX_PATH> windows{};GetWindowsDirectoryW(windows.data(),static_cast<UINT>(windows.size()));
-    const auto fonts=std::filesystem::path(windows.data())/L"Fonts";
-    if(!Rml::LoadFontFace((fonts/L"YuGothM.ttc").generic_string(),"Metroplex JP",Rml::Style::FontStyle::Normal,Rml::Style::FontWeight::Normal))return false;
-    Rml::LoadFontFace((fonts/L"YuGothB.ttc").generic_string(),"Metroplex JP",Rml::Style::FontStyle::Normal,Rml::Style::FontWeight::Bold);
+    // The HUD's Japanese UI font (staged with the web UI). RmlUi loads the
+    // variable TTF's named 400/700 instances; it has no font-family stacks
+    // and its fallback faces ignore weight, so Noto Sans JP (which includes
+    // Latin glyphs) is the whole family rather than Inter + a JP fallback.
+    // Yu Gothic remains the fallback when the project font is missing.
+    const auto noto=directory.parent_path()/L"web_ui"/L"fonts"/L"NotoSansJP-Variable.ttf";
+    std::error_code font_error;
+    const bool project_font=std::filesystem::is_regular_file(noto,font_error) &&
+        Rml::LoadFontFace(noto.generic_string(),"Metroplex JP",Rml::Style::FontStyle::Normal,Rml::Style::FontWeight::Normal);
+    if(project_font) {
+        Rml::LoadFontFace(noto.generic_string(),"Metroplex JP",Rml::Style::FontStyle::Normal,Rml::Style::FontWeight::Bold);
+    } else {
+        core::log(core::LogLevel::Warning,"RmlUi construction: Noto Sans JP not found next to the web UI; using Yu Gothic");
+        std::array<wchar_t,MAX_PATH> windows{};GetWindowsDirectoryW(windows.data(),static_cast<UINT>(windows.size()));
+        const auto fonts=std::filesystem::path(windows.data())/L"Fonts";
+        if(!Rml::LoadFontFace((fonts/L"YuGothM.ttc").generic_string(),"Metroplex JP",Rml::Style::FontStyle::Normal,Rml::Style::FontWeight::Normal))return false;
+        Rml::LoadFontFace((fonts/L"YuGothB.ttc").generic_string(),"Metroplex JP",Rml::Style::FontStyle::Normal,Rml::Style::FontWeight::Bold);
+    }
     s.context=Rml::CreateContext("metroplex-construction",{1920,1080});
     s.document=s.context?s.context->LoadDocument((directory/"construction.rml").generic_string()):nullptr;
     if(!s.document)return false;
