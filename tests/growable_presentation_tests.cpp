@@ -105,7 +105,7 @@ int main() try {
     bool shop_checked = false;
     for (const auto& old : old_catalog.assets()) {
         if (old.document.growable.use != assets::GrowableBuildingUse::Commercial ||
-            !current.resolve(old.revision) || !graphics::storefront_route(old.revision, old.document)) continue;
+            !current.resolve(old.revision) || !graphics::storefront_route(current, old.revision, old.document)) continue;
         building::BuildingEntity shop; shop.id=1U; shop.variation_seed=91U;
         shop.land_use=building::BuildingUse::Commercial;
         if (old.document.growable.level < 1U || old.document.growable.level > 3U) continue;

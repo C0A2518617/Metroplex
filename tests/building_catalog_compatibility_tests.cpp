@@ -73,8 +73,8 @@ void print_item(std::ostream& output,const char* mode,const char* path,std::size
 void check_mode(BuiltinBuildingRevisions mode,std::ostream* inventory) {
     const bool current=mode==BuiltinBuildingRevisions::Current;
     const char* name=current?"current":"before";
-    GrowableBuildingCatalog catalog;catalog.reset_to_builtins(mode);
-    const auto generated=make_builtin_growable_buildings(mode);
+    GrowableBuildingCatalog catalog;catalog.reset_to_builtins(mode, GeneratedBuildingMode::Off);
+    const auto generated=make_builtin_growable_buildings(mode, GeneratedBuildingMode::Off);
     require(catalog.size()==94 && generated.size()==94,"baseline palette size changed");
     const auto history=history_digest(catalog);
     require(history.resolved==(current?401U:241U),std::string(name)+" historical resolution count changed");
@@ -102,7 +102,7 @@ void check_mode(BuiltinBuildingRevisions mode,std::ostream* inventory) {
 
 void check_reference_ancestry() {
     GrowableBuildingCatalog current,before;
-    current.reset_to_builtins();before.reset_to_builtins(BuiltinBuildingRevisions::BeforeReferenceBatch);
+    current.reset_to_builtins(BuiltinBuildingRevisions::Current, GeneratedBuildingMode::Off);before.reset_to_builtins(BuiltinBuildingRevisions::BeforeReferenceBatch);
     for(std::size_t slot=0;slot<before.size();++slot) {
         const auto& old=before.assets()[slot];
         const auto& latest=current.assets()[slot];
@@ -173,7 +173,7 @@ struct TemporaryDirectory {
 };
 
 void check_immutable_snapshots() {
-    GrowableBuildingCatalog catalog;catalog.reset_to_builtins();
+    GrowableBuildingCatalog catalog;catalog.reset_to_builtins(BuiltinBuildingRevisions::Current, GeneratedBuildingMode::Off);
     const auto snapshot=catalog;
     const auto original_palette=palette_digest(snapshot.assets());
     const auto original_history=history_digest(snapshot).value;

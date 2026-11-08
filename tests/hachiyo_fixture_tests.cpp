@@ -1,3 +1,4 @@
+#include "engine/graphics/growable_building_presentation.h"
 #include "engine/app/population_city_fixture.h"
 #include "engine/assets/growable_buildings.h"
 #include "engine/building/parcel_building.h"
@@ -364,7 +365,7 @@ int main() {
         assets::AssetRevision revision;
     };
     std::map<transport::RoadSegmentId,std::vector<VisualNeighbor>> road_buildings;
-    std::size_t new_urban_blocks=0U, authored_bindings=0U;
+    std::size_t generated_bindings=0U, authored_bindings=0U;
     std::array<std::size_t,3U> eligible_by_use{}, selected_by_use{};
     std::array<std::size_t,3U> urban_eligible_by_use{}, urban_selected_by_use{};
     for (const auto& body:visual_runtime.buildings()) {
@@ -389,10 +390,10 @@ int main() {
                     assets::GrowableBuildingDensity::Low :
                     body.development_level==building::DevelopmentDensity::Medium ?
                     assets::GrowableBuildingDensity::Medium : assets::GrowableBuildingDensity::High;
-                const bool can_fit_new=std::any_of(visual_catalog.assets().begin()+61U,
-                    visual_catalog.assets().begin()+73U,[&](const auto& asset) {
+                const bool can_fit_new=std::any_of(visual_catalog.assets().begin(),
+                    visual_catalog.assets().end(),[&](const auto& asset) {
                         const auto& g=asset.document.growable;
-                        return g.use==expected_use && g.density==expected_density &&
+                        return graphics::is_procedural_building(asset.document) && g.use==expected_use && g.density==expected_density &&
                             g.road_frontage*g.minimum_scale<=parcel->footprint.width &&
                             std::min(parcel->footprint.width/g.footprint_width,
                                 parcel->footprint.depth/g.footprint_depth)>=g.minimum_scale;
@@ -402,20 +403,17 @@ int main() {
                     urban_eligible_by_use[use_index]+=can_fit_new;
             }
         }
-        for (std::size_t index=61U;index<=72U;++index)
-            if (binding->revision.id==assets::make_test_asset_uuid(
-                    0x47524F5741424C45ULL+index)) {
-                ++new_urban_blocks;
-                const auto use_index=body.land_use==building::BuildingUse::Residential ? 0U :
-                    body.land_use==building::BuildingUse::Commercial ? 1U :
-                    body.land_use==building::BuildingUse::Office ? 2U : 3U;
-                if (use_index<3U) {
-                    ++selected_by_use[use_index];
-                    if (body.development_level!=building::DevelopmentDensity::Low)
-                        ++urban_selected_by_use[use_index];
-                }
-                break;
+        if (graphics::is_procedural_building(*selected)) {
+            ++generated_bindings;
+            const auto use_index=body.land_use==building::BuildingUse::Residential ? 0U :
+                body.land_use==building::BuildingUse::Commercial ? 1U :
+                body.land_use==building::BuildingUse::Office ? 2U : 3U;
+            if (use_index<3U) {
+                ++selected_by_use[use_index];
+                if (body.development_level!=building::DevelopmentDensity::Low)
+                    ++urban_selected_by_use[use_index];
             }
+        }
     }
     std::size_t neighbor_pairs=0U, repeated_neighbors=0U;
     std::size_t urban_neighbor_pairs=0U, repeated_urban_neighbors=0U;
@@ -437,7 +435,7 @@ int main() {
             }
     }
     std::cout<<"Hachiyo runtime growables: authored="<<authored_bindings
-        <<" new_urban_blocks="<<new_urban_blocks
+        <<" generated_bindings="<<generated_bindings
         <<" families="<<visual_families.size()
         <<" eligible_rco="<<eligible_by_use[0]<<','<<eligible_by_use[1]<<','<<eligible_by_use[2]
         <<" selected_rco="<<selected_by_use[0]<<','<<selected_by_use[1]<<','<<selected_by_use[2]
@@ -447,7 +445,7 @@ int main() {
         <<" repeated_models="<<repeated_neighbors
         <<" urban_neighbor_pairs="<<urban_neighbor_pairs
         <<" repeated_urban_models="<<repeated_urban_neighbors<<'\n';
-    if (new_urban_blocks<20U || visual_families.size()<20U) return 33;
+    if (generated_bindings<20U || visual_families.size()<20U) return 33;
     // Real road connectivity between each city's nearest access node.
     std::unordered_map<std::uint64_t, std::vector<std::uint64_t>> adjacency;
     for (const auto& road : city.roads.segments()) {

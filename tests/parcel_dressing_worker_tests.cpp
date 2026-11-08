@@ -183,7 +183,7 @@ void coastal_private_ground_stays_near_its_lot() {
     graphics::parcel_ground::Plan plan;
     plan.corridors.push_back({{0,30},{120,30},3.25});
     plan.prepare(city.parcels());
-    assets::GrowableBuildingCatalog catalog; catalog.reset_to_builtins();
+    assets::GrowableBuildingCatalog catalog; catalog.reset_to_builtins(assets::BuiltinBuildingRevisions::Current, assets::GeneratedBuildingMode::Off);
     const graphics::ParcelDressingOptions options{{true,10000,10000,1},true};
     const auto tile=graphics::build_parcel_dressing_tile(city,catalog,terrain,plan,{}, visible_buildings, options,{0,0});
     require(!tile.mesh.vertices.empty(),"coastal lot ground was not rendered");
@@ -199,7 +199,7 @@ int main(){
     try{
         selectable_individuals();
         coastal_private_ground_stays_near_its_lot();
-        assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();
+        assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins(assets::BuiltinBuildingRevisions::Current, assets::GeneratedBuildingMode::Off);
         building::ParcelBuildingConfig config;
         config.chunk_world_size=16;config.minimum_area=20;config.minimum_frontage=4;config.maximum_frontage=16;
         config.usable_depth=10;config.update_period=1;config.maximum_parcel_evaluations=8;

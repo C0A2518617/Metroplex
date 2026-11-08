@@ -16,7 +16,7 @@ using namespace metroplex;
 void require(bool okay, const char* message) { if (!okay) throw std::runtime_error(message); }
 void compare_body(const building::ParcelBuildingSystem& system,
     const assets::GrowableBuildingCatalog& catalog, const std::filesystem::path& root,
-    const terrain::TerrainHeightfield* field, std::uint64_t tick) {
+    const terrain::TerrainHeightfield* field, std::uint64_t tick, bool complete_bounds = false) {
     std::vector<graphics::GrowableBuildingPhysicalBounds> bounds;
     graphics::GrowablePhysicalBoundsMetrics metrics;
     std::string error;
@@ -46,14 +46,25 @@ void compare_body(const building::ParcelBuildingSystem& system,
         minimum_y = std::min(minimum_y, double(vertex.position[1]));
         maximum_y = std::max(maximum_y, double(vertex.position[1]));
     }
-    require(std::abs(minimum_x + first.width * .5) < .002 &&
-        std::abs(maximum_x - first.width * .5) < .002 &&
-        std::abs(minimum_z + first.depth * .5) < .002 &&
-        std::abs(maximum_z - first.depth * .5) < .002,
-        "oriented physical bounds differ from actual renderer vertices");
-    require(std::abs(minimum_y - first.base_elevation) < .0001 &&
-        std::abs(maximum_y - first.base_elevation - first.height) < .0001,
-        "physical height/grounding differs from actual renderer vertices");
+    if (complete_bounds) {
+        // The overlay intentionally omits near details; complete bounds must
+        // contain it, while the full rendered mesh is checked below.
+        require(minimum_x >= -first.width * .5 - .002 && maximum_x <= first.width * .5 + .002 &&
+            minimum_z >= -first.depth * .5 - .002 && maximum_z <= first.depth * .5 + .002,
+            "generated overlay extends outside physical bounds");
+        require(minimum_y >= first.base_elevation - .0001 &&
+            maximum_y <= first.base_elevation + first.height + .0001,
+            "generated overlay extends outside physical height");
+    } else {
+        require(std::abs(minimum_x + first.width * .5) < .002 &&
+            std::abs(maximum_x - first.width * .5) < .002 &&
+            std::abs(minimum_z + first.depth * .5) < .002 &&
+            std::abs(maximum_z - first.depth * .5) < .002,
+            "oriented physical bounds differ from actual renderer vertices");
+        require(std::abs(minimum_y - first.base_elevation) < .0001 &&
+            std::abs(maximum_y - first.base_elevation - first.height) < .0001,
+            "physical height/grounding differs from actual renderer vertices");
+    }
 }
 }
 
@@ -165,7 +176,7 @@ int main() {
         // stale oversized binding. Exercise all four render/bounds paths.
         std::array<double,4> metropolitan_heights{};
         assets::GrowableBuildingCatalog builtin_catalog;
-        builtin_catalog.reset_to_builtins();
+        builtin_catalog.reset_to_builtins(assets::BuiltinBuildingRevisions::Current, assets::GeneratedBuildingMode::Off);
         const auto* saved_market=builtin_catalog.resolve({
             assets::make_test_asset_uuid(0x47524F5741424C45ULL+33U),1U});
         require(saved_market!=nullptr,"saved civic market revision1 retained");
@@ -222,6 +233,54 @@ int main() {
                 if (mesh!=&detail) require(std::abs(top-expected_top)<.001,
                     "metropolitan rendered body disagrees with overlay/picking height");
             }
+        }
+        // Exercise generated bodies across density tiers without pinning a
+        // particular design or its dimensions.
+        assets::GrowableBuildingCatalog generated_catalog;
+        generated_catalog.reset_to_builtins(assets::BuiltinBuildingRevisions::Current,
+            assets::GeneratedBuildingMode::Only);
+        for (const auto density : {assets::GrowableBuildingDensity::Low,
+                assets::GrowableBuildingDensity::Medium, assets::GrowableBuildingDensity::High}) {
+            const auto found=std::find_if(generated_catalog.assets().begin(), generated_catalog.assets().end(),
+                [density](const auto& asset) {
+                    return asset.document.provenance.starts_with("Metroplex procedural building: ") &&
+                        asset.document.growable.density==density;
+                });
+            require(found!=generated_catalog.assets().end(), "generated density has no fixture");
+            auto generated=found->document;
+            for (auto& material:generated.materials) material.texture.clear();
+            generated.appearances.clear();
+            assets::PublishedAssetCatalog published_generated;
+            assets::AssetRevision generated_revision;
+            require(published_generated.publish(generated,root,generated_revision,&error), "publish generated bounds fixture");
+            assets::GrowableBuildingCatalog fixture_catalog; fixture_catalog.append(published_generated);
+            auto state=saved;
+            state.parcels.front().footprint.width=generated.growable.footprint_width;
+            state.parcels.front().footprint.depth=generated.growable.footprint_depth;
+            state.buildings.front().lifecycle=building::BuildingLifecycleState::Active;
+            state.asset_bindings={{id.id,generated_revision,1.F}};
+            state.metrics.state_hash=0U;
+            building::ParcelBuildingSystem generated_system(0);
+            require(generated_system.restore_persistent_state(state,&error), "restore generated bounds fixture");
+            compare_body(generated_system,fixture_catalog,root,nullptr,0U,true);
+            require(graphics::capture_growable_building_physical_bounds(generated_system,fixture_catalog,
+                root,nullptr,0U,bounds), "capture generated physical bounds");
+            require(bounds.front().width<=state.parcels.front().footprint.width+.01 &&
+                bounds.front().depth<=state.parcels.front().footprint.depth+.01,
+                "generated body exceeds parcel");
+            graphics::RoadRenderMesh mesh;
+            require(graphics::build_growable_building_mesh(generated_system,fixture_catalog,root,
+                nullptr,0U,mesh,nullptr,&error,{true,100,200,10000},graphics::GrowableMeshLayer::Combined),
+                "generated mesh build failed");
+            double rendered_top=-std::numeric_limits<double>::infinity();
+            for (const auto& vertex:mesh.vertices)
+                rendered_top=std::max(rendered_top,double(vertex.position[1]));
+            if (rendered_top>bounds.front().base_elevation+bounds.front().height+.001)
+                std::cerr<<"generated density="<<static_cast<int>(density)
+                    <<" rendered_top="<<rendered_top<<" picking_top="
+                    <<bounds.front().base_elevation+bounds.front().height<<'\n';
+            require(rendered_top<=bounds.front().base_elevation+bounds.front().height+.001,
+                "generated detail exceeded picking height");
         }
         require(metropolitan_heights[1]>metropolitan_heights[0]*1.7,
             "proportion correction flattened distinct authored skyline families");

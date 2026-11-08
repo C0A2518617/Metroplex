@@ -1225,7 +1225,7 @@ void player_growable_bridge_scenario_tests() {
     config.construction_duration_high = 96U;
     building::ParcelBuildingSystem buildings(world.chunks().size(), config);
     assets::GrowableBuildingCatalog catalog;
-    catalog.reset_to_builtins();
+    catalog.reset_to_builtins(assets::BuiltinBuildingRevisions::Current, assets::GeneratedBuildingMode::Off);
     CHECK(catalog.size() == 94U);
 
     // Older saves may contain the same rectangular parcel facing 180 degrees
@@ -2046,7 +2046,7 @@ void building_fire_save_tests() {
 void japan_commercial_growth_tests() {
     using namespace metroplex;
     assets::GrowableBuildingCatalog catalog;
-    catalog.reset_to_builtins();
+    catalog.reset_to_builtins(assets::BuiltinBuildingRevisions::Current, assets::GeneratedBuildingMode::Off);
     CHECK(catalog.size()==94U);
     struct AnchorCase {
         std::size_t catalog_index;
@@ -2182,7 +2182,7 @@ void japan_commercial_growth_tests() {
 void authored_growable_redevelopment_tests() {
     using namespace metroplex;
     assets::GrowableBuildingCatalog catalog;
-    catalog.reset_to_builtins();
+    catalog.reset_to_builtins(assets::BuiltinBuildingRevisions::Current, assets::GeneratedBuildingMode::Off);
     building::ParcelBuildingConfig config{};
     // Keep the redevelopment parcel large enough for a genuine high-density
     // authored asset. Otherwise a failed high-density bind can only exercise

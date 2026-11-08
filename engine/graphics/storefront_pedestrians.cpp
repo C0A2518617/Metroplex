@@ -21,7 +21,8 @@ namespace {
 using Point = rail::StationPedestrianPoint;
 double distance(Point a, Point b) { return std::hypot(std::hypot(a.x-b.x,a.z-b.z),a.y-b.y); }
 Point point(const rail::StationPedestrianPosition& p) { return {p.x,p.y,p.z}; }
-bool supported(const assets::AssetRevision& current, const assets::AssetDocument& document) {
+bool supported(const assets::GrowableBuildingCatalog& catalog, const assets::AssetRevision& current, const assets::AssetDocument& document) {
+    if (!catalog.resolve(current)) return false;
     // Reference updates form a chain of immutable revisions, not a single
     // successor. Resolve its published range instead of subtracting one from
     // an arbitrarily long chain (pass05/07/08 already have multiple revisions).
@@ -29,18 +30,25 @@ bool supported(const assets::AssetRevision& current, const assets::AssetDocument
     if(assets::reference_batch::owns_candidate(document)) {
         // Retain only revision metadata, not two full copies of every model.
         static const auto ranges=[] {
-            const auto published=assets::make_builtin_growable_buildings();
-            const auto base=assets::make_builtin_growable_buildings(assets::BuiltinBuildingRevisions::BeforeReferenceBatch);
+            const auto published=assets::make_builtin_growable_buildings(
+                assets::BuiltinBuildingRevisions::Current, assets::GeneratedBuildingMode::Off);
+            const auto base=assets::make_builtin_growable_buildings(
+                assets::BuiltinBuildingRevisions::BeforeReferenceBatch, assets::GeneratedBuildingMode::Off);
             std::vector<std::pair<assets::AssetRevision,std::uint64_t>> result;
             result.reserve(base.size());
             for(const auto& previous:base) {
-                const auto latest=std::find_if(published.begin(),published.end(),[&](const auto& a){return a.revision.id==previous.revision.id;});
-                if(latest!=published.end())result.emplace_back(previous.revision,latest->revision.revision);
+                const auto latest=std::find_if(published.begin(),published.end(),[&](const auto& item) {
+                    return item.revision.id==previous.revision.id;
+                });
+                if(latest!=published.end()) result.emplace_back(previous.revision,latest->revision.revision);
             }
             return result;
         }();
-        const auto found=std::find_if(ranges.begin(),ranges.end(),[&](const auto& range){return range.first.id==current.id;});
-        if(found==ranges.end() || current.revision<found->first.revision || current.revision>found->second)return false;
+        const auto found=std::find_if(ranges.begin(),ranges.end(),[&](const auto& range) {
+            return range.first.id==current.id;
+        });
+        if(found==ranges.end() || current.revision<found->first.revision ||
+            current.revision>found->second || !catalog.resolve(found->first)) return false;
         revision=found->first;
     }
     for(const auto slot:assets::high_commercial::indices)if(revision.id==assets::high_commercial::id(slot) && revision.revision>=2U && revision.revision<=assets::high_commercial::revision(slot))return true;
@@ -65,8 +73,8 @@ bool intersects(Point a, Point b, Point lo, Point hi) {
     return true;
 }
 }
-std::optional<StorefrontRoute> storefront_route(const assets::AssetRevision& revision,const assets::AssetDocument& doc) {
-    if(!supported(revision,doc) || doc.id!=revision.id || doc.transform.size!=1.F ||
+std::optional<StorefrontRoute> storefront_route(const assets::GrowableBuildingCatalog& catalog, const assets::AssetRevision& revision,const assets::AssetDocument& doc) {
+    if(!supported(catalog,revision,doc) || doc.id!=revision.id || doc.transform.size!=1.F ||
         doc.transform.ground_offset!=0.F || doc.transform.orientation_degrees!=0.F)return std::nullopt;
     StorefrontRoute route;
     const int daily=assets::daily_shops::index(doc);
@@ -185,7 +193,7 @@ void StorefrontPedestrians::synchronize(const building::ParcelBuildingSystem& sy
         if(!binding)continue;
         const auto presentation=resolve_presentation_revision(catalog,entity,*parcel,*binding,generated_buildings_only());
         const auto* candidate_document=catalog.resolve(presentation.revision);
-        if(!candidate_document || !supported(presentation.revision,*candidate_document) || presentation.scale!=1.F || entity.lifecycle!=building::BuildingLifecycleState::Active)continue;
+        if(!candidate_document || !supported(catalog,presentation.revision,*candidate_document) || presentation.scale!=1.F || entity.lifecycle!=building::BuildingLifecycleState::Active)continue;
         const double d=std::hypot(parcel->footprint.center_x-x,parcel->footprint.center_z-z);
         if(d<=camera_radius)candidates.push_back({&entity,presentation,parcel,d});
     }
@@ -216,7 +224,7 @@ void StorefrontPedestrians::synchronize(const building::ParcelBuildingSystem& sy
         if(!changed && old!=visits_.end()){next.push_back(std::move(*old));if(next.back().sidewalk.connected())++stats_.connected;continue;}
         const auto* doc=catalog.resolve(c.binding.revision);if(!doc)continue;
         if(c.parcel->footprint.width+.00001<doc->growable.footprint_width || c.parcel->footprint.depth+.00001<doc->growable.footprint_depth)continue;
-        auto local=storefront_route(c.binding.revision,*doc);if(!local)continue;
+        auto local=storefront_route(catalog,c.binding.revision,*doc);if(!local)continue;
         auto footprint=building::fitted_building_occupancy_footprint(c.parcel->footprint,doc->growable.footprint_width,
             doc->growable.footprint_depth,1.,c.binding.offset_x,c.binding.offset_z);
         const auto ground=sample_building_grounding(&terrain,footprint.center_x,footprint.center_z,footprint.rotation,footprint.width,footprint.depth);

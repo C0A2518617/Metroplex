@@ -1982,6 +1982,7 @@ bool capture_growable_building_physical_bounds(
         const auto* document = catalog.resolve(binding->revision);
         if (!document) continue;
         const bool constructing = entity.lifecycle == building::BuildingLifecycleState::UnderConstruction;
+        const bool full_generated = !constructing && is_procedural_building(*document);
         const auto seed=entity.variation_seed==0U ? entity.id : entity.variation_seed;
         const auto* appearance=constructing ? nullptr :
             assets::select_asset_appearance(*document,seed);
@@ -2006,24 +2007,25 @@ bool capture_growable_building_physical_bounds(
                 }
             } else if (appearance!=nullptr) {
                 const AppearanceMeshKey template_key{binding->revision,appearance->id,key.band};
-                const auto existing=templates.appearance_compact.find(template_key);
-                if (existing!=templates.appearance_compact.end()) { generated=existing->second; source=&generated; }
+                auto& bounds_templates=full_generated ? templates.appearance_authored : templates.appearance_compact;
+                const auto existing=bounds_templates.find(template_key);
+                if (existing!=bounds_templates.end()) { generated=existing->second; source=&generated; }
                 else {
                     ++metrics.template_builds;
                     const auto resolved=assets::resolve_asset_appearance(*document,seed);
-                    AssetPreviewLimits limits; limits.compact_facade_panels=true; limits.condition_band=key.band;
+                    AssetPreviewLimits limits; limits.compact_facade_panels=!full_generated; limits.condition_band=key.band;
                     if (!build_asset_preview_mesh(asset_root,resolved.document,generated,
                         error,limits)) return false;
                     source=&generated;
-                    templates.retain_appearance(templates.appearance_compact,
-                        template_key,generated);
+                    templates.retain_appearance(bounds_templates, template_key,generated);
                 }
             } else {
-                const auto existing = templates.compact.find(AppearanceMeshKey{binding->revision,{},key.band});
-                if (existing != templates.compact.end()) { generated = existing->second; source = &generated; }
+                auto& bounds_templates = full_generated ? templates.authored : templates.compact;
+                const auto existing = bounds_templates.find(AppearanceMeshKey{binding->revision,{},key.band});
+                if (existing != bounds_templates.end()) { generated = existing->second; source = &generated; }
                 else {
                     ++metrics.template_builds;
-                    AssetPreviewLimits limits; limits.compact_facade_panels = true; limits.condition_band=key.band;
+                    AssetPreviewLimits limits; limits.compact_facade_panels = !full_generated; limits.condition_band=key.band;
                     if (!build_asset_preview_mesh(asset_root, *document, generated, error, limits)) return false;
                     source = &generated;
                 }

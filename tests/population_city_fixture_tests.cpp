@@ -1,3 +1,4 @@
+#include "engine/graphics/growable_building_presentation.h"
 #include "engine/app/population_city_fixture.h"
 #include "engine/assets/growable_buildings.h"
 #include "engine/graphics/growable_building_mesh.h"
@@ -1046,7 +1047,7 @@ int main() {
         runtime.set_growable_asset_catalog(&catalog);
         std::unordered_map<std::string, std::size_t> selected_designs;
         std::unordered_map<std::string,std::size_t> selected_finishes;
-        std::size_t new_urban_blocks=0U, authored_bindings=0U;
+        std::size_t generated_bindings=0U, authored_bindings=0U;
         for (const auto& body:runtime.buildings()) {
             const auto* binding=runtime.asset_binding(body.id);
             if (!binding) continue;
@@ -1056,30 +1057,17 @@ int main() {
             ++selected_designs[document->name];
             const auto* appearance=metroplex::assets::select_asset_appearance(*document,body.variation_seed);
             ++selected_finishes[document->name+" / "+(appearance?appearance->id:std::string{})];
-            // Family identity survives later model renaming and revisions.
-            const auto* original=catalog.resolve({binding->revision.id,1U});
-            const auto& family=original?original->name:document->name;
-            new_urban_blocks += family=="Canal Balcony Slab" ||
-                family=="Garden L Apartments" ||
-                family=="Open Court Apartments" ||
-                family=="Parkside Long Residence" ||
-                family=="Station Courtyard Residence" ||
-                family=="Covered Shopping Row" ||
-                family=="Market Street Terrace" ||
-                family=="Corner Retail Court" ||
-                family=="Department Court Block" ||
-                family=="Horizontal Office House" ||
-                family=="Civic L Offices" ||
-                family=="Business Garden Court";
+            generated_bindings += metroplex::graphics::is_procedural_building(*document) &&
+                body.development_level!=metroplex::building::DevelopmentDensity::Low;
         }
         const auto largest_family=std::max_element(selected_finishes.begin(),selected_finishes.end(),
             [](const auto& a,const auto& b){return a.second<b.second;});
         std::cout<<"Regional runtime growables: authored="<<authored_bindings
-            <<" urban_blocks="<<new_urban_blocks
+            <<" urban_generated_bindings="<<generated_bindings
             <<" designs="<<selected_designs.size()
             <<" largest_name="<<(largest_family==selected_finishes.end()?"":largest_family->first)
             <<" largest_rendered_finish="<<(largest_family==selected_finishes.end()?0U:largest_family->second)<<'\n';
-        if(check(authored_bindings>0U && new_urban_blocks>0U &&
+        if(check(authored_bindings>0U && generated_bindings>0U &&
                 selected_designs.size()>=12U && largest_family!=selected_finishes.end() &&
                 largest_family->second*2U<authored_bindings)!=0) return 125;
         metroplex::graphics::RoadRenderMesh bodies;

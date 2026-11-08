@@ -218,16 +218,17 @@ bool resolve_texture_slots(const std::filesystem::path& root,
                 const bool interior_atlas=texture.id==assets::grocery_hybrid::interior_encoded_texture ||
                     texture.name==assets::grocery_hybrid::interior_texture ||
                     requested==assets::grocery_hybrid::interior_texture;
-                if((produce_atlas && (texture.id!=assets::grocery_hybrid::produce_encoded_texture ||
+                const bool procedural_material = grocery_material.name.starts_with("[pg:");
+                if(!procedural_material && ((produce_atlas && (texture.id!=assets::grocery_hybrid::produce_encoded_texture ||
                     !assets::grocery_hybrid::produce_cell(grocery_material))) ||
                    (interior_atlas && (texture.id!=assets::grocery_hybrid::interior_encoded_texture ||
-                    !assets::grocery_hybrid::interior_column(grocery_material)))) {
+                    !assets::grocery_hybrid::interior_column(grocery_material))))) {
                     fail(error,"grocery photographic material contract mismatch");return false;
                 }
                 // IDs 128..176 retain the pre-extension authoring contract.
                 // New generic materials use their stable IDs beyond that
                 // reserved range, independently of manifest row ordering.
-                if(texture.id>=128U && texture.id<=authored_texture_legacy_count &&
+                if(!procedural_material && texture.id>=128U && texture.id<=authored_texture_legacy_count &&
                     !photographic_interior_family(grocery_material) &&
                     !assets::grocery_hybrid::photographic(grocery_material) &&
                     !commercial_photograph(grocery_material) &&

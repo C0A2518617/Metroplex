@@ -1677,7 +1677,8 @@ static void archive_previous_commercial_revisions(
 
 static std::vector<PublishedBuildingAsset> register_builtin_buildings(
     BuiltinBuildingRevisions revisions,
-    std::vector<PublishedBuildingAsset>* legacy_revisions = nullptr) {
+    std::vector<PublishedBuildingAsset>* legacy_revisions = nullptr,
+    GeneratedBuildingMode requested_mode = GeneratedBuildingMode::Environment) {
     auto result=make_legacy_builtin_buildings();
     const auto archive_slot=[&](std::size_t slot) {
         if(legacy_revisions)legacy_revisions->push_back(result[slot]);
@@ -1735,6 +1736,10 @@ static std::vector<PublishedBuildingAsset> register_builtin_buildings(
 #else
         if(const char* raw=std::getenv("METROPLEX_GENERATED_BUILDINGS")) mode=raw;
 #endif
+        if(requested_mode != GeneratedBuildingMode::Environment) {
+            mode = requested_mode == GeneratedBuildingMode::Off ? "off" :
+                requested_mode == GeneratedBuildingMode::Mix ? "mix" : "only";
+        }
         if(!mode.empty() && mode!="off" && mode!="mix" && mode!="only")
             core::log(core::LogLevel::Warning,"Unknown METROPLEX_GENERATED_BUILDINGS value; using only");
         if(mode!="off") {
@@ -1773,9 +1778,18 @@ std::vector<PublishedBuildingAsset> make_builtin_growable_buildings(BuiltinBuild
     return register_builtin_buildings(revisions);
 }
 
+std::vector<PublishedBuildingAsset> make_builtin_growable_buildings(
+    BuiltinBuildingRevisions revisions, GeneratedBuildingMode mode) {
+    return register_builtin_buildings(revisions, nullptr, mode);
+}
+
 void GrowableBuildingCatalog::reset_to_builtins(BuiltinBuildingRevisions revisions) {
+    reset_to_builtins(revisions, GeneratedBuildingMode::Environment);
+}
+
+void GrowableBuildingCatalog::reset_to_builtins(BuiltinBuildingRevisions revisions, GeneratedBuildingMode mode) {
     auto next=std::make_shared<Data>();
-    next->assets=register_builtin_buildings(revisions,&next->legacy_revisions);
+    next->assets=register_builtin_buildings(revisions,&next->legacy_revisions,mode);
     rebuild_revision_index(*next);
     data_=std::move(next);
 }
