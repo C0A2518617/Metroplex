@@ -10,7 +10,7 @@ import json
 import math
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageEnhance, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 FONT = ROOT / "workplace/fonts/NotoSansJP-Variable.ttf"
@@ -72,7 +72,7 @@ PALETTES = {
     "enamel": ("#ece8d6", "#183d50", 800),
     "tent": ("#39574b", "#f7eedb", 680),
     "backlit": ("#f8efd7", "#284653", 700),
-    "outlined": ("#ece6d8", "#633e42", 100),
+    "outlined": ("#eee4cf", "#fff6d9", 760),
     "shadow": ("#e6dfca", "#3b3f44", 800),
 }
 
@@ -89,26 +89,28 @@ def tracked_size(text, face, tracking):
 
 
 def lettering(draw, text, rect, weight=700, tracking=1.0, color="#fff", align="left",
-              outline=False, shadow=False, max_size=80):
+              outline=False, shadow=False, max_size=80, alternate=None):
     x, y, w, h = [v*SCALE for v in rect]
+    stroke = 3*SCALE if outline else 0
     for size in range(max_size, 3, -1):
         face = font(size, weight)
         bounds = face.getbbox(text)
         tw = tracked_size(text, face, tracking)
         th = bounds[3]-bounds[1]
-        if tw <= w-4*SCALE and th <= h-4*SCALE:
+        if tw+2*stroke <= w-4*SCALE and th+2*stroke <= h-4*SCALE:
             break
     if align == "center":
         x += (w-tw)/2
     elif align == "right":
         x += w-tw
     y += (h-th)/2-bounds[1]
-    for char in text:
+    selected = text.find(alternate[0]) if alternate else -1
+    for i, char in enumerate(text):
         if shadow:
             draw.text((x+2*SCALE, y+2*SCALE), char, font=face, fill="#a19680")
-        draw.text((x, y), char, font=face, fill=color,
-                  stroke_width=2*SCALE if outline else 0,
-                  stroke_fill="#fff8eb")
+        ink = alternate[1] if selected>=0 and selected<=i<selected+len(alternate[0]) else color
+        draw.text((x, y), char, font=face, fill=ink,
+                  stroke_width=stroke, stroke_fill="#54223b")
         x += face.getlength(char)+tracking*SCALE
 
 
@@ -118,15 +120,36 @@ def vertical(draw, text, rect, color, weight):
     step = min(size*1.12, h/(len(text)+.15))
     start = y+(h-step*len(text))/2
     for n, char in enumerate(text):
-        # Japanese prolonged sound marks are vertical rules; middle dots are
-        # centred. The vertical designs deliberately contain no parentheses.
-        if char in "ー－―":
-            draw.line(((x+w/2)*SCALE, (start+n*step+size*.14)*SCALE,
-                       (x+w/2)*SCALE, (start+n*step+size*.86)*SCALE),
-                      fill=color, width=max(2, int(size*.06*SCALE)))
+        # Rotate the actual font glyph clockwise, including corner/round
+        # brackets and wave/prolonged sound marks. Do not rotate kana/kanji.
+        if char in "ー－―〜～（）()［］[]｛｝{}「」『』〈〉《》【】":
+            cell = max(4, int(size*SCALE))
+            glyph = Image.new("L", (cell, cell))
+            face = font(size*.84, weight)
+            left, top, right, bottom = face.getbbox(char)
+            ImageDraw.Draw(glyph).text(((cell-right+left)/2-left, (cell-bottom+top)/2-top),
+                                      char, font=face, fill=255)
+            glyph = glyph.rotate(-90, resample=Image.Resampling.BICUBIC)
+            draw.bitmap(((x+(w-size)/2)*SCALE, (start+n*step)*SCALE), glyph, fill=color)
         else:
             lettering(draw, char, (x, start+n*step, w, size), weight, 0,
                       color, "center", max_size=int(size))
+
+
+BADGES = {"たばこ": "煙", "くすり": "薬", "クリーニング": "洗", "コインランドリー": "洗",
+          "居酒屋": "酒", "鮮魚": "魚", "精肉": "肉", "青果": "青", "不動産": "住",
+          "学習塾": "学", "時計・眼鏡": "時", "自転車": "輪", "テナント募集": "貸", "汎用": "店"}
+TEMPLATES = ("crest", "name-only", "two-colour", "trade-right", "dotted",
+             "stacked", "fine-rule", "corner-tab")
+
+
+def template_for(layout, index):
+    if layout == "horizontal":
+        # Explicit 酒 / 薬 shop emblems, without adjacent identical templates.
+        return {0: "fine-rule", 1: "crest", 3: "crest"}.get(index,TEMPLATES[index % len(TEMPLATES)])
+    if layout == "square":
+        return ("roundel-shop","enamel-stack","letting-roundel","single-name")[index%4]
+    return "roundel-top" if layout == "vertical" and index % 2 == 0 else layout
 
 
 def render(shop, layout, index):
@@ -135,48 +158,109 @@ def render(shop, layout, index):
     bg, ink, weight = PALETTES[style]
     image = Image.new("RGB", (w*SCALE, h*SCALE), bg)
     draw = ImageDraw.Draw(image)
+    text_layer = Image.new("RGBA", image.size)
+    text_draw = ImageDraw.Draw(text_layer)
+    dark_ground = style in ("navy-white", "red-white", "green-white", "tent")
+    accent = "#f5ce83" if dark_ground else "#a24735"
+    badge = BADGES.get(industry, industry[0])
+    template = template_for(layout, index)
     def box(bounds, **kw):
         draw.rectangle(tuple(int(v*SCALE) for v in bounds), **kw)
+    def line(points, fill=ink, width=1):
+        draw.line(tuple((int(x*SCALE),int(y*SCALE)) for x,y in points), fill=fill, width=width*SCALE)
+    def label(text, rect, weight=weight, tracking=1, color=ink, align="left", max_size=66, alternate=None):
+        if style=="outlined" and max_size<=30:
+            color="#54223b"
+        lettering(text_draw, text, rect, weight, tracking, color, align,
+                  style=="outlined" and max_size>30, style=="shadow", max_size, alternate)
+    def roundel(x, y, diameter, glyph):
+        draw.ellipse((x*SCALE,y*SCALE,(x+diameter)*SCALE,(y+diameter)*SCALE), fill=ink)
+        draw.ellipse(((x+3)*SCALE,(y+3)*SCALE,(x+diameter-3)*SCALE,(y+diameter-3)*SCALE),
+                     outline=bg, width=SCALE)
+        lettering(text_draw,glyph,(x+7,y+5,diameter-14,diameter-10),850,0,bg,"center",max_size=int(diameter*.7))
     # Narrow edge bands, inset live area, small screws: manufactured graphics.
     edge = 6 if style == "enamel" else 3
     if style == "enamel":
         draw.rounded_rectangle((3*SCALE, 3*SCALE, (w-3)*SCALE, (h-3)*SCALE),
                                radius=12*SCALE, outline=ink, width=4*SCALE)
+        draw.rounded_rectangle((9*SCALE,9*SCALE,(w-9)*SCALE,(h-9)*SCALE),
+                               radius=8*SCALE, outline=ink, width=SCALE)
+    elif style == "backlit":
+        box((0,0,w,10),fill="#32675f")
+        box((0,h-11,w,h),fill="#d79a3a")
     else:
         box((0, 0, w, edge), fill=ink)
         box((0, h-edge, w, h), fill=ink)
     if layout == "horizontal":
-        left = 28 if index % 3 else 39
-        # Offset trade line and name to establish a typographic hierarchy.
-        lettering(draw, trade, (left, 12, 450-left, 23), 400, 2, ink, max_size=19)
-        lettering(draw, text, (left, 39, 466-left, 65), weight,
-                  .4 if len(text)>8 else 2.3, ink,
-                  "left" if index % 3 else "right",
-                  style == "outlined", style == "shadow", 66)
-        box((left, 113, w-31, 114), fill=ink)
-        if style == "enamel":
-            lettering(draw, "TEL 000-000-00"+f"{index:02d}", (w-190, 5, 158, 16),
-                      450, .2, ink, max_size=10)
-    elif layout == "vertical":
-        vertical(draw, text.replace(" ", ""), (13, 42, 102, 416), ink, weight)
-        lettering(draw, "商い", (16, 12, 96, 23), 350, 3, ink, "center", max_size=18)
-        lettering(draw, "営業案内", (14, 475, 100, 22), 400, 1, ink, "center", max_size=15)
-    else:
-        lettering(draw, trade, (23, 22, 210, 29), 400, 1, ink, max_size=21)
-        if industry == "テナント募集":
-            lines = ["テナント", "募 集"]
-        elif industry == "汎用":
-            lines = ["まちの店"]
+        if template == "crest":
+            roundel(25,27,70,badge)
+            label(text,(113,26,371,63),tracking=.8)
+            label(trade,(114,93,364,19),400,1.5,max_size=16)
+        elif template == "name-only":
+            label(text,(27,27,458,74),tracking=3.1,align="center",max_size=72)
+        elif template == "two-colour":
+            token = industry if industry in text else badge if badge in text else text.split(" ")[0]
+            label(text,(25,23,463,65),tracking=1.3,align="center",alternate=(token,accent))
+            label(trade,(167,94,317,20),350,1.8,align="right",max_size=17)
+        elif template == "trade-right":
+            label(text,(31,21,452,66),tracking=2.5)
+            line(((292,94),(481,94)),accent)
+            label(trade,(207,98,274,19),450,1.2,align="right",max_size=16)
+        elif template == "dotted":
+            label(text,(27,28,458,65),tracking=1.4,align="center")
+            for dot in range(35,482,9):
+                draw.ellipse((dot*SCALE,106*SCALE,(dot+2)*SCALE,108*SCALE),fill=accent)
+            label(trade,(28,10,450,18),350,2,align="center",max_size=15)
+        elif template == "stacked":
+            label(trade,(28,15,452,22),400,3,max_size=19)
+            label(text,(28,42,452,64),tracking=2.0,align="right")
+        elif template == "fine-rule":
+            label(text,(30,23,452,68),tracking=2.1,align="center")
+            line(((33,100),(165,100)),accent)
+            line(((348,100),(479,100)),accent)
+            label(trade,(173,93,167,22),450,1,align="center",max_size=15)
         else:
+            box((25,18,91,43),fill=ink)
+            lettering(text_draw,badge,(29,19,58,23),700,2,bg,"center",max_size=20)
+            label(text,(28,47,456,62),tracking=1.4,align="right")
+            label(trade,(106,18,378,23),350,1.7,max_size=18)
+        if style == "enamel":
+            label("TEL 000-000-00"+f"{index:02d}",(w-176,11,148,13),400,.2,align="right",max_size=9)
+    elif layout == "vertical":
+        if template == "roundel-top":
+            roundel(35,20,58,badge)
+            vertical(text_draw,text.replace(" ",""),(13,92,102,361),ink,weight)
+        else:
+            label(industry,(13,17,102,29),400,2,align="center",max_size=18)
+            line(((25,54),(103,54)),accent)
+            vertical(text_draw,text.replace(" ",""),(13,68,102,386),ink,weight)
+        label("営業案内",(14,476,100,22),400,1,align="center",max_size=15)
+    else:
+        if template == "roundel-shop":
+            label(trade,(23,22,210,28),400,1,align="center",max_size=20)
+            roundel(97,65,62,badge)
+            label(text,(23,145,210,46),tracking=1.0,align="center",max_size=35)
+        elif template == "letting-roundel":
+            label(trade,(23,19,210,25),400,1,align="center",max_size=20)
+            roundel(102,52,52,badge)
+            label("テナント",(23,115,210,43),tracking=3,align="center",max_size=38)
+            label("募 集",(23,165,210,42),tracking=3,align="center",max_size=38)
+        elif template == "single-name":
+            line(((38,69),(218,69)),accent)
+            label(text,(23,90,210,59),tracking=2,align="center",max_size=43)
+            label(trade,(23,171,210,25),400,1,align="center",max_size=18)
+        else:
+            label(trade,(23,22,210,29),400,1,max_size=21)
             lines = [industry, text.split(" ")[-1].replace(industry, "")]
-        for row, line in enumerate(lines):
-            lettering(draw, line, (23, 67+row*65, 210, 60), weight, 2, ink,
-                      "left", max_size=47)
-        lettering(draw, "TEL 000-000-00"+f"{index:02d}", (23, 218, 210, 21),
-                  400, .5, ink, max_size=14)
+            for row, text_line in enumerate(lines):
+                label(text_line,(23,67+row*65,210,60),tracking=2,align="center",max_size=47)
+        label("TEL 000-000-00"+f"{index:02d}",(23,218,210,21),400,.5,max_size=14)
     for x in (11, w-11):
         for y in (11, h-11):
             draw.ellipse(((x-1)*SCALE, (y-1)*SCALE, (x+1)*SCALE, (y+1)*SCALE), fill=ink)
+    substrate = image.resize((w,h),Image.Resampling.LANCZOS)
+    image.paste(text_layer,(0,0),text_layer)
+    text_mask = text_layer.getchannel("A").resize((w,h),Image.Resampling.LANCZOS)
     image = image.resize((w, h), Image.Resampling.LANCZOS)
     # Subtle printed surface / fabric weave; letter positions are unchanged.
     rng = np.random.default_rng(82173+index)
@@ -185,32 +269,104 @@ def render(shop, layout, index):
     if style == "tent":
         noise += (np.arange(h)[:, None, None] % 3 == 0)*.65
     image = Image.fromarray(np.clip(pixels+noise, 0, 255).astype(np.uint8))
-    return image
+    return image, substrate, text_mask
 
 
-def weather(image, index):
+def smooth_noise(rng, width, height, cells=9):
+    noise = Image.fromarray(rng.integers(0,256,(cells,cells),dtype=np.uint8))
+    return np.asarray(noise.resize((width,height),Image.Resampling.BICUBIC),dtype=np.float32)/255
+
+
+def weather(image, substrate, text_mask, style, index):
     rng = np.random.default_rng(291003+index)
-    faded = ImageEnhance.Color(image).enhance(.68)
-    faded = ImageEnhance.Contrast(faded).enhance(.85)
-    p = np.asarray(faded).astype(np.float32)
+    targets = {"red-white": (215,156,157), "navy-white": (181,193,196),
+               "green-white": (169,184,157), "tent": (177,184,142),
+               "enamel": (202,184,143), "backlit": (205,190,142),
+               "ink-white": (204,191,155), "outlined": (206,190,164),
+               "shadow": (195,178,147)}
+    target=np.array(targets[style],dtype=np.float32)
+    def bleach(source):
+        pixels=np.asarray(source,dtype=np.float32)
+        grey=pixels@np.array([.2126,.7152,.0722],dtype=np.float32)
+        return pixels*.30+grey[...,None]*.15+target*.55
+    p, under = bleach(image), bleach(substrate)
     h, w = p.shape[:2]
     yy, xx = np.mgrid[:h, :w]
     edge = np.minimum.reduce([xx, w-1-xx, yy, h-1-yy])
-    # Dirt is concentrated at seams; most of the sign remains readable.
-    dirt = np.exp(-edge/4.0)*.14 + (yy/h)**5*.025
-    p *= 1-dirt[..., None]
+    coarse=smooth_noise(rng,w,h,7)
+    # Broad sun-bleached patches remain visible after thumbnail downsampling.
+    sunlight=np.zeros((h,w),np.float32)
+    for _ in range(4):
+        cx,cy=rng.uniform(0,w),rng.uniform(0,h)
+        rx,ry=rng.uniform(w*.12,w*.42),rng.uniform(h*.20,h*.75)
+        sunlight+=np.exp(-((xx-cx)/rx)**2-((yy-cy)/ry)**2)*rng.uniform(.10,.22)
+    sunlight=np.clip(sunlight+coarse*.12,0,.48)
+    def blend(alpha, colour):
+        nonlocal p,under
+        alpha=np.asarray(alpha,dtype=np.float32)[...,None]
+        colour=np.asarray(colour,dtype=np.float32)
+        p=p*(1-alpha)+colour*alpha
+        under=under*(1-alpha)+colour*alpha
+    blend(sunlight,(237,222,193))
+    # A continuous dusty top seam plus irregular clumps and a weaker lower lip.
+    grime=np.exp(-yy/(h*.042+2))*(.30+coarse*.37)
+    grime+=np.exp(-edge/2.7)*.14+(yy/h)**7*(.04+coarse*.07)
+    blend(np.clip(grime,0,.72),(66,57,40))
     rust = np.zeros((h, w), np.float32)
-    for _ in range(7):
-        x = rng.uniform(5, w-5)
-        start = rng.choice([4, h*.84])
-        length = rng.uniform(h*.07, h*.32)
-        trail = np.exp(-((xx-x)/(rng.uniform(.7, 1.7)))**2)
-        trail *= np.clip(1-(yy-start)/length, 0, 1)*(yy>=start)
-        rust = np.maximum(rust, trail*rng.uniform(.16, .38))
-    p = p*(1-rust[..., None])+np.array([121, 71, 39])*rust[..., None]
-    chips = ((xx<9)|(xx>w-10)) & ((yy<10)|(yy>h-11)) & (rng.random((h,w))>.80)
-    p[chips] = [117, 111, 96]
-    return Image.fromarray(np.clip(p, 0, 255).astype(np.uint8))
+    if style not in ("tent","backlit"):
+        for i in range(6+index%4):
+            x = (11 if i==0 else w-11 if i==1 else rng.uniform(10,w-10))
+            start = rng.uniform(2,h*.055)
+            length = rng.uniform(h*.28,h*.85)
+            sigma = rng.uniform(1.1,3.0)*min(1.5,w/128)
+            t=yy-start
+            drift=x+np.sin(yy/max(11,h*.12)+i)*sigma*.35
+            fall=np.clip(1-t/length,0,1)*(t>=0)
+            trail=np.exp(-((xx-drift)/sigma)**2)*fall
+            rust=np.maximum(rust,trail*rng.uniform(.65,.9))
+            halo=np.exp(-((xx-drift)/(sigma*3))**2)*fall*.17
+            rust=np.maximum(rust,halo)
+        blend(rust,(132,73,37))
+    # Actual loss of printed strokes, masked to lettering rather than random
+    # dirt painted over the entire sign. Restore the faded coating underneath.
+    flakes=smooth_noise(rng,w,h,19)
+    fine=smooth_noise(rng,w,h,max(16,min(w,h)//3))
+    peel=((flakes>.65)&(fine>.42)) | ((flakes>.48)&(fine>.71))
+    loss=peel.astype(np.float32)*np.asarray(text_mask,dtype=np.float32)/255*.94
+    p=p*(1-loss[...,None])+under*loss[...,None]
+    if style=="enamel":
+        chips=Image.new("L",(w,h))
+        chip_draw=ImageDraw.Draw(chips)
+        # Round clustered chips expose dark iron, with a rusty boundary.
+        centres=[(2,3),(w-3,h-3)]
+        centres += [(rng.uniform(w*.16,w*.84),rng.choice([1,h-1])) for _ in range(2)]
+        centres += [(rng.choice([1,w-1]),rng.uniform(h*.15,h*.85))]
+        for cx,cy in centres:
+            radius=rng.uniform(3.3,7)*min(1.4,h/128)
+            for _ in range(4):
+                ox,oy=rng.uniform(-radius*.75,radius*.75,2)
+                r=radius*rng.uniform(.40,.85)
+                chip_draw.ellipse((cx+ox-r,cy+oy-r,cx+ox+r,cy+oy+r),fill=255)
+        halo=np.asarray(chips.filter(ImageFilter.GaussianBlur(3)),dtype=np.float32)/255*.85
+        blend(halo,(137,76,37))
+        chip_alpha=np.asarray(chips,dtype=np.float32)/255
+        p=p*(1-chip_alpha[...,None])+np.array([28,31,29])*chip_alpha[...,None]
+    if style=="tent":
+        # Cloth has bleached panels, dark fibre pockets and loose pale threads;
+        # no metal rust and no deformation of the printed glyph positions.
+        weave=np.sin(xx*math.pi)*.7+np.cos(yy*math.pi*.5)*.8
+        p+=weave[...,None]
+        blend(np.clip(coarse-.30,0,.45)*.42,(105,106,71))
+    result=Image.fromarray(np.clip(p,0,255).astype(np.uint8))
+    if style=="tent":
+        draw=ImageDraw.Draw(result)
+        for _ in range(95):
+            x=int(rng.integers(1,w-1)); length=int(rng.integers(2,10))
+            draw.line((x,h-1,x+int(rng.integers(-2,3)),h-length),fill=(194,183,139),width=1)
+        for _ in range(16):
+            x=int(rng.integers(4,w-4)); depth=int(rng.integers(3,10))
+            draw.polygon(((x-2,h-1),(x,h-depth),(x+3,h-1)),fill=(72,72,47))
+    return result
 
 
 def main():
@@ -224,13 +380,13 @@ def main():
     rows, manifest, tiles = [], [], []
     table = []
     for i, (shop, layout) in enumerate(designs):
-        clean = render(shop, layout, i)
-        aged = weather(clean, i)
+        clean, substrate, text_mask = render(shop, layout, i)
+        aged = weather(clean, substrate, text_mask, shop[3], i)
         names = [f"pg_sign_{i:02d}_{suffix}" for suffix in ("clean", "worn")]
         for variant, (name, picture) in enumerate(zip(names, (clean, aged))):
             picture.save(TEXTURES / (name+".png"), optimize=False, compress_level=9)
             manifest.append(f"texture|{1100+2*i+variant}|{name}|{name}.png|BaseColor|Metroplex|"
-                            "scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated")
+                            "scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated")
         kinds = {"horizontal": ["Fascia", "Rooftop", "Noren", "Awning", "WallLettering", "LitBox"],
                  "vertical": ["Projecting"], "square": ["Standing", "Enamel"]}[layout]
         def quote(value):
@@ -240,16 +396,19 @@ def main():
                       quote(names[0]), quote(names[1]), f"{clean.width/clean.height:.2f}F"]
             rows.append("    {"+", ".join(fields)+"},")
         table.append(dict(text=shop[0], industry=shop[2], style=shop[3], layout=layout,
-                          kinds=kinds, clean=names[0], worn=names[1]))
-        tile = Image.new("RGB", (540, 180), "#d8d6d0")
+                          template=template_for(layout,i), kinds=kinds, clean=names[0], worn=names[1]))
+        tile = Image.new("RGB", (540, 200), "#d8d6d0")
         label = ImageDraw.Draw(tile)
-        label.text((8, 2), f"{i:02d}  {shop[0]}  / {shop[3]}", font=font(7, 500), fill="#222")
+        label.text((8, 2), f"{i:02d}  {shop[0]} / {template_for(layout,i)}", font=font(7, 500), fill="#222")
+        label.text((8,23),"正常 / CLEAN",font=font(6,650),fill="#24523e")
+        label.text((276,23),"劣化 / WORN",font=font(6,650),fill="#923b2e")
         for n, picture in enumerate((clean, aged)):
             copy = picture.copy()
             copy.thumbnail((255, 138), Image.Resampling.LANCZOS)
-            tile.paste(copy, (8+n*268+(255-copy.width)//2, 33+(138-copy.height)//2))
+            tile.paste(copy, (8+n*268+(255-copy.width)//2, 52+(138-copy.height)//2))
         tiles.append(tile)
-    catalog = "// Generated by scripts/generate_procgen_signs.py; UTF-8. Do not edit.\n"+"\n".join(rows)+"\n"
+    catalog = "// Generated by scripts/generate_procgen_signs.py; UTF-8. Do not edit.\n"
+    catalog += "// finish-v2: varied layouts and material-specific aging; stable names and IDs.\n"+"\n".join(rows)+"\n"
     (ROOT / "engine/assets/procgen/sign_catalog.inc").write_text(catalog, encoding="utf-8", newline="\n")
     # Preserve all other owners' manifest bytes/lines, including newline style.
     path = TEXTURES / "textures.manifest"
@@ -265,9 +424,20 @@ def main():
     if content and not content.endswith((b"\n", b"\r")):
         content += newline
     path.write_bytes(content+newline.join(line.encode("utf-8") for line in manifest)+newline)
-    sheet = Image.new("RGB", (4*540, math.ceil(len(tiles)/4)*180), "#d8d6d0")
+    grid_height=math.ceil(len(tiles)/4)*200
+    sheet = Image.new("RGB", (4*540, 48+grid_height+264), "#d8d6d0")
+    heading=ImageDraw.Draw(sheet)
+    heading.text((16,7),"看板48組  |  各組 左: 正常 / 右: 劣化  |  縦書きの記号確認は最下段",font=font(10,650),fill="#222")
     for i, tile in enumerate(tiles):
-        sheet.paste(tile, ((i%4)*540, (i//4)*180))
+        sheet.paste(tile, ((i%4)*540, 48+(i//4)*200))
+    # Proof actual kana long vowels and several bracket families even though
+    # the four shipped sleeve designs currently do not contain punctuation.
+    proof=Image.new("RGB",(2160*SCALE,248*SCALE),"#eee9df")
+    proof_draw=ImageDraw.Draw(proof)
+    lettering(proof_draw,"縦書き確認：長音・波線・括弧は時計回り90度",(18,10,1500,24),600,1,"#243d49",max_size=20)
+    for i, sample in enumerate(("クリーニング", "（受付）", "「ご案内」", "【営業中】", "〈相談〉", "『お店』", "〜案内〜")):
+        vertical(proof_draw,sample,(32+i*210,47,104,184),"#243d49",700)
+    sheet.paste(proof.resize((2160,248),Image.Resampling.LANCZOS),(0,48+grid_height+8))
     sheet.save(OUT / "sheet.png")
     (OUT / "catalog.json").write_text(json.dumps(table, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
     print(f"Generated {len(designs)} pairs ({len(designs)*2} PNGs), IDs 1100..{1099+len(designs)*2}")
