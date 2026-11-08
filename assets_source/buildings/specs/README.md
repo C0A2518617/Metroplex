@@ -130,3 +130,45 @@
 ## 開発時の差し替え
 
 通常は CMake がこのフォルダーの JSON をビルドに埋め込みます。`METROPLEX_BUILDING_SPECS_DIR` に別のフォルダーを指定すると、次回カタログ作成時にそのフォルダーの `.json` を優先して読みます。重複 ID はエラーです。`METROPLEX_GENERATED_BUILDINGS=off|mix|only` でカタログを切り替えます（既定 `only`）。`only` は生成建物がある用途・密度・レベルのセルで旧建物を新規選択から外しますが、保存済み revision は解決できるよう残します。 `only` ではカタログの一覧インデックスが変わります。固定インデックスの既存テストや撮影は `off` を指定するか UUID で参照してください。
+
+## 形の変種と値の幅
+
+`variants_count` は形の変種数（1〜64、既定 1）です。各変種は `seed` と 0 始まりの変種番号から決定され、独立した AssetDocument と UUID を持ちます。0 番の UUID は既存の仕様 ID と同じです。`variants` は各 AssetDocument 内の色の見え方の数であり、形の変種数とは別です。省略した既存仕様の結果は変わりません。検証では各変種を実際に生成します。指定可能な範囲のすべての組み合わせを検査するものではありません。
+
+| 対象 | 幅を指定できるキー | 書式 |
+|---|---|---|
+| mass | `width`, `depth`, `x`, `z`, `base`, `roof_pitch_deg`, `eave`, `span`, `corner_cut` | 数値範囲 |
+| mass | `podium_storeys`, `gallery_units` | 整数範囲 |
+| mass | `roof`, `roof_material`, `podium_finish`, `crown` | 選択肢 |
+| mass | `podium_color` | 色の選択肢 |
+| storey | `count` | 整数範囲 |
+| storey | `height`, `window_width`, `window_height`, `sill`, `balcony_depth` | 数値範囲 |
+| storey | `finish`, `window`, `balcony`, `guard_material`, `tenant_style` | 選択肢。`balcony` は確率も可 |
+| storey | `color`, `spandrel_color` | 色の選択肢 |
+| storefront | `bays` | 整数範囲 |
+| storefront | `type`, 各 `signs` の `kind`, `style` | 選択肢 |
+| attachments | `ac_units`, `water_heaters`, `meters`, `downpipes`, `loading_shutters`, `garden_trees` | 整数範囲 |
+
+範囲は `{"min":2,"max":3}` のように両端を指定します。整数は両端を含み、実数は範囲内から選びます。選択肢は `{"any":["gable","hip"]}`、重み付きは `{"any":[["gable",3],["hip",1]]}` です。重みは正の数です。色は `{"any":["ivory","sand"]}` または ` ["ivory","sand"]` と書けます。バルコニーは `{"chance":0.6,"value":"railing"}` と書け、外れた場合は `none` になります。各候補は通常の単一値と同じ値を指定します。固定値も引き続き使えます。`id`, `use`, `density`, `level`, `lot_width`, `lot_depth` など上表にないキーは固定値です。
+
+戸建ての例:
+```json
+{"id":"width-house","name":"House","variants_count":8,"seed":21,
+ "masses":[{"width":{"min":7,"max":8},"depth":9,"roof":{"any":[["gable",3],["hip",1]]},
+ "storeys":[{"count":2,"height":{"min":2.8,"max":3.1},"color":["ivory","sand"],"window":{"any":["sliding","sliding-grille"]}}]}]}
+```
+
+マンションの例:
+```json
+{"id":"width-apartment","name":"Apartment","variants_count":8,"seed":31,
+ "lot_width":16,"lot_depth":20,"frontage":16,
+ "masses":[{"width":12,"depth":12,"roof":"flat","storeys":[{"count":{"min":3,"max":4},"finish":{"any":["mortar","ceramic-tile"]},"balcony":{"chance":0.6,"value":"railing"}}]}],
+ "attachments":{"ac_units":{"min":1,"max":3}}}
+```
+
+商店の例:
+```json
+{"id":"width-shop","name":"Shop","use":"commercial","ground":"shop","variants_count":6,"seed":41,
+ "masses":[{"width":8,"depth":10,"roof":{"any":["gable","hip"]},"storeys":[{"count":2,"window":{"any":["sliding","tall"]}}]}],
+ "storefront":{"type":{"any":["glass-sash","shutter"]},"signs":[{"kind":"fascia","text":"Aoba","style":{"any":["navy-mincho","red-gothic"]}}]}}
+```

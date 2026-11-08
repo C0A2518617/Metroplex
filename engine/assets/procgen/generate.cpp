@@ -67,9 +67,10 @@ void appearance_variants(AssetDocument& doc,unsigned count) {
 AssetDocument generate_building(const BuildingSpec& spec) {
     std::vector<ValidationIssue> issues;
     if(!validate_building_spec(spec,issues)) throw std::invalid_argument(issues.front().path+": "+issues.front().message);
-    AssetDocument doc; doc.id=identity(spec.id); doc.name=spec.name; doc.provenance="Metroplex procedural building: "+spec.id;
+    AssetDocument doc; doc.id=identity(spec.variant_index==0 ? spec.id : spec.id+"/variant/"+std::to_string(spec.variant_index)); doc.name=spec.name; doc.provenance="Metroplex procedural building: "+spec.id;
     doc.growable={true,use(spec.use),density(spec.density),spec.level,spec.lot_width,spec.lot_depth,spec.frontage,.85F,1.15F,"japan"};
-    DocumentBuilder builder(doc,spec.seed); BuildingFrame frame; append_massing_and_facade(builder,spec,frame);
+    const auto generation_seed=spec.variant_index==0 ? spec.seed : hash_id(std::to_string(spec.variant_index),spec.seed);
+    DocumentBuilder builder(doc,generation_seed); BuildingFrame frame; append_massing_and_facade(builder,spec,frame);
     if(spec.ground==GroundFloorKind::Shop || spec.ground==GroundFloorKind::ShopHouse || spec.ground==GroundFloorKind::Lobby || spec.ground==GroundFloorKind::Loading) append_storefront(builder,spec,frame);
     for(const auto& mass:spec.masses) {
         BuildingFrame roof_frame=frame; roof_frame.mass=&mass;

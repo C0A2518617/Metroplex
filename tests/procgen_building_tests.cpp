@@ -201,6 +201,36 @@ void extended_spec_checks() {
     spec.masses[0].loading_entrances[0].position=0.F; spec.storefront.signs[0].roof_mass=std::uint8_t{7}; issues.clear();
     require(!validate_building_spec(spec,issues),"invalid roof mass accepted");
 }
+void shape_variant_checks() {
+    constexpr auto text=R"({"id":"varied","name":"Varied","seed":42,"variants_count":12,"lot_width":12,"lot_depth":16,"frontage":10,"masses":[{"width":{"min":7,"max":8},"depth":9,"roof":{"any":[["gable",3],["hip",1]]},"roof_material":{"any":["kawara","slate"]},"storeys":[{"count":{"min":2,"max":3},"height":{"min":2.8,"max":3.1},"window":{"any":["sliding","sliding-grille","tall"]},"color":["ivory","sand"],"balcony":{"chance":0.6,"value":"railing"}}]}],"attachments":{"ac_units":{"min":1,"max":2}}})";
+    BuildingSpec a,b; std::vector<ValidationIssue> issues;
+    require(parse_building_spec(text,a,issues),"variant specification rejected");
+    issues.clear(); require(parse_building_spec(text,b,issues),"repeated variant parse failed");
+    require(a.variants_count==12 && a.resolved_variants.size()==11,"shape variant count incorrect");
+    std::vector<AssetUuid> ids;
+    for(unsigned i=0;i<a.variants_count;++i) {
+        const auto& x=i==0?a:a.resolved_variants[i-1]; const auto& y=i==0?b:b.resolved_variants[i-1];
+        issues.clear(); require(validate_building_spec(x,issues),"resolved variant invalid");
+        const auto& floor=x.masses[0].storeys[0];
+        require(floor.count>=2 && floor.count<=3 && floor.height>=2.8F && floor.height<=3.1F,"range outside endpoints");
+        require(floor.color=="ivory" || floor.color=="sand","palette choice invalid");
+        const auto doc=generate_building(x), same=generate_building(y);
+        require(doc.id==same.id && x.masses[0].width==y.masses[0].width && floor.window==y.masses[0].storeys[0].window,"variant resolution is not deterministic");
+        require(std::find(ids.begin(),ids.end(),doc.id)==ids.end(),"variant UUID collision"); ids.push_back(doc.id);
+        std::string error; require(validate(doc,&error),"variant document invalid");
+    }
+    issues.clear(); require(parse_building_spec(R"({"id":"chance","name":"Chance","variants_count":2,"masses":[{"storeys":[{"balcony":{"chance":0,"value":"railing"}},{"balcony":{"chance":1,"value":"railing"}}]}]})",b,issues),"chance endpoints rejected");
+    for(unsigned i=0;i<b.variants_count;++i) {
+        const auto& variant=i==0?b:b.resolved_variants[i-1];
+        require(variant.masses[0].storeys[0].balcony==BalconyKind::None && variant.masses[0].storeys[1].balcony==BalconyKind::Railing,"chance endpoints resolved incorrectly");
+    }
+    issues.clear(); require(!parse_building_spec(R"({"id":"bad","name":"Bad","variants_count":64,"masses":[{"width":{"min":7,"max":12},"storeys":[{}]}]})",b,issues),"out-of-lot generated variant accepted");
+    auto invalid=a; invalid.resolved_variants[3].masses[0].width=100;
+    issues.clear(); require(!validate_building_spec(invalid,issues),"invalid resolved variant accepted");
+    issues.clear(); require(!parse_building_spec(R"({"id":"bad","name":"Bad","masses":[{"storeys":[{"balcony":{"chance":0,"value":"invalid"}}]}]})",b,issues),"unselected invalid chance value accepted");
+    issues.clear(); require(!parse_building_spec(R"({"id":"bad","name":"Bad","masses":[{"roof":{"any":["gable","invalid"]},"storeys":[{}]}]})",b,issues),"unselected invalid option accepted");
+    issues.clear(); require(!parse_building_spec(R"({"id":"bad","name":"Bad","masses":[{"storeys":[{"count":{"min":3,"max":2}}]}]})",b,issues),"reversed range accepted");
+}
 void generated_checks() {
     EnvironmentGuard guard; set_environment("METROPLEX_BUILDING_SPECS_DIR","");
     std::vector<ValidationIssue> issues; const auto specs=load_builtin_specs(&issues);
@@ -277,7 +307,7 @@ void generated_checks() {
 }
 }
 int main() {
-    try { parser_checks(); builder_checks(); facade_checks(); vocabulary_checks(); extended_spec_checks(); generated_checks(); }
+    try { parser_checks(); builder_checks(); facade_checks(); vocabulary_checks(); extended_spec_checks(); shape_variant_checks(); generated_checks(); }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
     return 0;
 }
