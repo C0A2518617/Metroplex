@@ -47,6 +47,26 @@ describe("player UI protocol", () => {
     ]) expect(isPlayerSnapshot({type:"snapshot",protocolVersion:1,...body}),JSON.stringify(body)).toBe(false);
   });
 
+  it("accepts route-sheet service fields and the rail vehicle catalog", () => {
+    const service = { id:3, lineId:3, name:"中央線", type:"Local", circular:true, vehicleType:"mtpx_1326", cars:10,
+      reservationFactor:2, issue:null, stops:["東京","高尾"], stoppingPattern:[true,false],
+      stopPoints:[{ stationId:1, stationName:"東京", trackIndex:0, trackCount:4, stop:true }] };
+    expect(isPlayerSnapshot({ type:"snapshot", rail:{ services:[service] },
+      railVehicleCatalog:[{ vehicleType:"mtpx_1326", cars:10, label:"MTPX1326-10", labelEn:"MTPX1326-10", capacity:800, lengthMetres:202 }],
+    })).toBe(true);
+    expect(isPlayerSnapshot({ type:"snapshot", rail:{ services:[{ ...service,
+      issue:{ code:"DepotMissing", ja:"車庫がありません", en:"No depot" } }] } })).toBe(true);
+    // Older frames without the new fields stay valid.
+    expect(isPlayerSnapshot({ type:"snapshot", rail:{ services:[{ id:3, stops:["東京"], stoppingPattern:[true] }] } })).toBe(true);
+    for (const body of [
+      { rail:{ services:[{ ...service, stopPoints:{} }] } },
+      { rail:{ services:[{ ...service, stopPoints:[{ stationId:"1" }] }] } },
+      { rail:{ services:[{ ...service, circular:"yes" }] } },
+      { rail:{ services:[{ ...service, issue:"DepotMissing" }] } },
+      { railVehicleCatalog:{} }, { railVehicleCatalog:[{ vehicleType:"mtpx_1326", cars:"10" }] },
+    ]) expect(isPlayerSnapshot({ type:"snapshot", ...body }), JSON.stringify(body)).toBe(false);
+  });
+
   it("requires complete numeric direct-building rows before rendering prices", () => {
     const item={id:"house",name:"House",use:0,price:100,width:8,depth:10};
     for (const field of ["use","price","width","depth"] as const) {

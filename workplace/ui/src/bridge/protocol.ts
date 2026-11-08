@@ -29,13 +29,41 @@ export interface RailLineState {
   invalid?: boolean;
 }
 
+// One visit of a service to a station track, in cycle order. A circular line
+// lists its origin first and does not repeat it at the end; a station visited
+// on the way out and on the way back appears twice.
+export interface RailStopPointState {
+  stationId: number;
+  stationName: string;
+  trackIndex: number; // 0-based; the player sees trackIndex + 1 (番線)
+  trackCount: number;
+  stop: boolean;
+}
+
+export interface RailServiceIssue {
+  code: string;
+  ja: string;
+  en: string;
+}
+
+// Rolling stock the engine can bind. Data-driven: new vehicles appear here
+// without UI changes.
+export interface RailVehicleCatalogItem {
+  vehicleType: string;
+  cars: number;
+  label: string;
+  labelEn: string;
+  capacity: number;
+  lengthMetres: number;
+}
+
 export interface RailServiceState {
   id?: number;
   lineId?: number;
   name?: string;
   displayName?: string;
   color?: string;
-  type?: "Local" | "Rapid" | "Express" | "Freight" | string;
+  type?: "Local" | "Rapid" | "Express" | "Freight" | "Custom" | string;
   state?: "Active" | "Suspended" | "Disconnected" | "DepotUnavailable" | string;
   riders?: number;
   fare?: number;
@@ -49,6 +77,16 @@ export interface RailServiceState {
   operatingBalance?: number;
   readiness?: string;
   readinessMessage?: string;
+  /** Station names in stop order (pre route-sheet snapshots). */
+  stops?: string[];
+  stoppingPattern?: Array<boolean | number>;
+  circular?: boolean;
+  stopPoints?: RailStopPointState[];
+  vehicleType?: string;
+  cars?: number;
+  reservationFactor?: number;
+  /** null when the service can operate; absent on older snapshots. */
+  issue?: RailServiceIssue | null;
 }
 
 export interface RailState {
@@ -313,6 +351,8 @@ export interface PlayerSnapshot {
   };
   waste?: { generated?: number; capacity?: number; serviceRatio?: number };
   rail?: RailState;
+  /** May be omitted when unchanged; the bridge keeps the last received list. */
+  railVehicleCatalog?: RailVehicleCatalogItem[];
   selectedTrain?: SelectedTrainState | null;
   construction?: ConstructionState;
   unlocks?: UnlockState;

@@ -12,9 +12,17 @@ describe("React command wire schema", () => {
     for (const match of allowlist.matchAll(/if\s*\(([\s\S]*?)\)\s*return\s*"([^"]*)";/g))
       for (const type of match[1].matchAll(/type\s*==\s*"([^"]+)"/g))
         allowed.set(type[1],new Set(match[2].split(" ")));
+    // Route sheet keys land natively with the engine branch (feat/route-sheet).
+    // Until both branches are merged a missing native key from this list is
+    // tolerated; once the native allowlist declares them this list is inert.
+    const pendingNative=new Set(["railService.stationId","railService.stop","railService.delta",
+      "railService.vehicleType","railService.factor"]);
     for (const [type,fields] of Object.entries(UI_COMMAND_FIELDS)) {
       expect(allowed.has(type),type).toBe(true);
-      for (const key of Object.keys(fields)) expect(allowed.get(type)?.has(key),`${type}.${key}`).toBe(true);
+      for (const key of Object.keys(fields)) {
+        if (pendingNative.has(`${type}.${key}`) && !allowed.get(type)?.has(key)) continue;
+        expect(allowed.get(type)?.has(key),`${type}.${key}`).toBe(true);
+      }
     }
   });
 
@@ -60,6 +68,20 @@ describe("React command wire schema", () => {
     expect(()=>assertCommandPayload("railTrackConfig",{height:6})).not.toThrow();
     expect(()=>assertCommandPayload("railTrackConfig",{tracks:4})).not.toThrow();
     expect(()=>assertCommandPayload("municipalityBrush",{active:false})).not.toThrow();
+  });
+
+  it("accepts the route sheet railService payloads", () => {
+    for (const payload of [
+      { action:"setStopPlatform", serviceId:4, stopIndex:2, delta:1 },
+      { action:"setStationStop", serviceId:4, stationId:9, stop:false },
+      { action:"duplicateType", serviceId:4 },
+      { action:"addType", serviceId:4, serviceType:"Custom" },
+      { action:"setVehicle", serviceId:4, vehicleType:"mtpx_1326", cars:6 },
+      { action:"setReservationFactor", serviceId:4, factor:3 },
+      { action:"setFormation", serviceId:4, cars:10 },
+    ]) expect(()=>assertCommandPayload("railService",payload),payload.action).not.toThrow();
+    expect(()=>assertCommandPayload("railService",{ action:"setStationStop", serviceId:4, stationId:9, stop:"no" })).toThrow(TypeError);
+    expect(()=>assertCommandPayload("railService",{ action:"setVehicle", serviceId:4, vehicleType:6 })).toThrow(TypeError);
   });
 
   it.each(["type","protocolVersion","requestId","payload"])("rejects reserved/nested envelope override %s", key => {

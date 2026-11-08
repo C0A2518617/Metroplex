@@ -22,9 +22,19 @@ const line = shape({
     ...fields("name label stationName",text),...fields("stationId trackIndex stopNodeId",number),
   })(value)),
 });
+// Route-sheet fields are optional and lenient per entry: the sheet skips a
+// malformed stop point instead of rejecting the whole authoritative frame.
+const stopPoint = shape({
+  ...fields("stationId trackIndex trackCount",number),stationName:text,stop:boolean,
+});
 const service = shape({
-  ...fields("id lineId riders fare frequency headwayMinutes trainsets load operatingCost fareRevenue operatingBalance",number),
-  ...fields("name displayName color type state readiness readinessMessage",text),
+  ...fields("id lineId riders fare frequency headwayMinutes trainsets mtpxCars load operatingCost fareRevenue operatingBalance cars reservationFactor",number),
+  ...fields("name displayName color type state readiness readinessMessage vehicleType",text),
+  circular:boolean,stops:list(text),stoppingPattern:list(value => boolean(value) || number(value)),
+  stopPoints:list(stopPoint),issue:nullable(shape({...fields("code ja en",text)})),
+});
+const railVehicle = shape({
+  ...fields("vehicleType label labelEn",text),...fields("cars capacity lengthMetres",number),
 });
 const construction = shape({
   ...fields("anarchy active valid roadSnapEnabled roadSnapNode roadSnapSegment roadSnapGuideline roadSnapOrthogonal roadSnapLength roadSnapGrid roadParallel positionSnapEnabled angleSnapEnabled snapped",boolean),
@@ -64,7 +74,7 @@ const snapshotFields = shape({
   cityFeed:list(feedItem),
   history:shape({dates:list(text),...fields("population populationBirths populationDeaths populationInflow populationOutflow populationNetChange",numericList)}),
   demand:shape({values:numericList}),demoClock:shape({active:boolean,remainingSeconds:number}),
-  selectedTrain:nullable(selectedTrain),construction,
+  selectedTrain:nullable(selectedTrain),construction,railVehicleCatalog:list(railVehicle),
   rail:shape({
     ...fields("snapEnabled manualCurve smoothGrade",boolean),...fields("trackCount heightOffset platformCars",number),
     elevationMode:text,line,services:list(service),construction,

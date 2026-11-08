@@ -13,8 +13,11 @@ export const UI_COMMAND_FIELDS = {
   railTrackConfig: { tracks:"number?", elevation:"string?", height:"number?" },
   railLine: { action:"string" },
   regionalTransport: { action:"string", id:"number?", name:"string?", buses:"number?", enabled:"boolean?" },
+  // Route sheet: setStopPlatform {stopIndex, delta}, setStationStop {stationId, stop},
+  // setVehicle {vehicleType, cars}, setReservationFactor {factor}, duplicateType.
   railService: { action:"string", serviceId:"number", name:"string?", fare:"number?", stopIndex:"number?",
-    serviceType:"string?", red:"number?", green:"number?", blue:"number?", trainsets:"number?", cars:"number?" },
+    serviceType:"string?", red:"number?", green:"number?", blue:"number?", trainsets:"number?", cars:"number?",
+    stationId:"number?", stop:"boolean?", delta:"number?", vehicleType:"string?", factor:"number?" },
   trainSelection: { action:"string", selectionToken:"string" },
   terrainTool: { mode:"string" }, terrainSettings: { radius:"number", strength:"number", falloff:"string" },
   terrainHistory: { action:"string" }, infrastructureHistory: { action:"string" },

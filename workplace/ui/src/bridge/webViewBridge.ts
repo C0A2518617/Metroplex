@@ -34,6 +34,7 @@ export function retainSnapshotCatalogs(previous: PlayerSnapshot | null, next: Pl
     result.cityFeed = next.cityFeed === undefined ? previous.cityFeed : next.cityFeed;
     result.constructionCatalog = next.constructionCatalog ?? previous.constructionCatalog;
     result.directConstruction = next.directConstruction ?? previous.directConstruction;
+    result.railVehicleCatalog = next.railVehicleCatalog ?? previous.railVehicleCatalog;
     return result;
   }
   if (next.snapshotDelta === true && previous) {
@@ -41,12 +42,14 @@ export function retainSnapshotCatalogs(previous: PlayerSnapshot | null, next: Pl
       Object.assign(result, { [domain]: (previous as unknown as Record<string, unknown>)[domain] });
     result.constructionCatalog = next.constructionCatalog ?? result.constructionCatalog ?? previous.constructionCatalog;
     result.directConstruction = next.directConstruction ?? result.directConstruction ?? previous.directConstruction;
+    result.railVehicleCatalog = next.railVehicleCatalog ?? result.railVehicleCatalog ?? previous.railVehicleCatalog;
     return result;
   }
   // Full legacy snapshots have historically omitted unchanged catalogs and
   // feed/history. Preserve that compatibility only on full messages.
   result.constructionCatalog = next.constructionCatalog ?? previous?.constructionCatalog;
   result.directConstruction = next.directConstruction ?? previous?.directConstruction;
+  result.railVehicleCatalog = next.railVehicleCatalog ?? previous?.railVehicleCatalog;
   if (previous && previous.cityFeedSession === next.cityFeedSession) {
     for (const domain of ["history", "cityFeed"] as const) {
       if (next[domain] === undefined || sameJsonValue(previous[domain], next[domain]))
