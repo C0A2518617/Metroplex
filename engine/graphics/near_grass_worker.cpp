@@ -1,5 +1,6 @@
 #include "engine/graphics/near_grass_worker.h"
 #include "engine/jobs/job_system.h"
+#include "engine/transport/road_corridor.h"
 #include <chrono>
 #include <future>
 #include <stdexcept>
@@ -25,6 +26,15 @@ void NearGrassWorker::submit(NearGrassJob job) {
             };
             job.request.additional_exclusion = [&job](double x,double z) {
                 return job.surfaces.contains(x,z);
+            };
+            job.request.crevice_exclusion = [&job](double x,double z) {
+                return job.crevice_surfaces.contains(x,z);
+            };
+            job.request.road_seams = [&job](transport::RoadSegmentId id) {
+                if (const auto found=job.road_seams.find(id);found!=job.road_seams.end()) return found->second;
+                const auto* segment=job.roads->find_segment(id);
+                return segment ? near_grass_road_seams(transport::road_corridor_type(segment->profile)) :
+                    std::vector<NearGrassSeam>{};
             };
             NearGrassCompleted result{};
             result.x=job.x; result.z=job.z; result.key=job.key;

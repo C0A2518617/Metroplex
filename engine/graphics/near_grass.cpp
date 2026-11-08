@@ -29,6 +29,10 @@ struct RoadPiece {
     double min_x, max_x, min_z, max_z;
     bool first, last;
 };
+struct SeamPiece {
+    double ax, az, dx, dz, offset, elevation;
+    std::uint64_t id;
+};
 struct Parcel {
     double x, z, half_width, half_depth, cosine, sine;
 };
@@ -72,19 +76,20 @@ void blade(RoadRenderMesh& mesh, terrain::TerrainHeightfield::RenderSampler& sam
     const double angle = tuft.yaw + static_cast<double>(index) * 1.11 + unit(random) * 0.7;
     const double cosine = std::cos(angle), sine = std::sin(angle);
     const double root_angle = unit(random + 11U) * tau;
-    const double root_distance = unit(random + 12U) * 0.11;
+    const double root_distance = unit(random + 12U) * (tuft.crevice ? .025 : .11);
     const double root_x = tuft.x + std::cos(root_angle) * root_distance;
     const double root_z = tuft.z + std::sin(root_angle) * root_distance;
     const double half_width = tuft.width * (0.70 + unit(random + 13U) * .35) * .5;
     const double height = tuft.height * (.64 + unit(random + 14U) * .36) * tuft.fade;
     const double lean = height * (.18 + unit(random + 15U) * .22);
-    const double root_y = sampler.sample(root_x, root_z);
+    const double lift = tuft.y - sampler.sample(tuft.x, tuft.z);
+    const double root_y = sampler.sample(root_x, root_z) + lift;
     const std::array<std::array<double,3U>,3U> points{{
         {{root_x - cosine * half_width,
-            sampler.sample(root_x - cosine * half_width, root_z - sine * half_width) - .012,
+            sampler.sample(root_x - cosine * half_width, root_z - sine * half_width) + lift - .012,
             root_z - sine * half_width}},
         {{root_x + cosine * half_width,
-            sampler.sample(root_x + cosine * half_width, root_z + sine * half_width) - .012,
+            sampler.sample(root_x + cosine * half_width, root_z + sine * half_width) + lift - .012,
             root_z + sine * half_width}},
         {{root_x + sine * lean - slope_x * height * .25,
             root_y + height, root_z - cosine * lean - slope_z * height * .25}}}};
@@ -102,6 +107,12 @@ void blade(RoadRenderMesh& mesh, terrain::TerrainHeightfield::RenderSampler& sam
         vertex.color[0] = (.19F + shade * .055F) * light;
         vertex.color[1] = (.29F + shade * .085F) * light;
         vertex.color[2] = (.075F + shade * .030F) * light;
+        if (tuft.crevice) {
+            const float dry = static_cast<float>(tuft.dryness);
+            vertex.color[0] = (.23F + shade * .07F + dry * .16F) * light;
+            vertex.color[1] = (.34F + shade * .08F - dry * .04F) * light;
+            vertex.color[2] = (.075F + shade * .025F + dry * .075F) * light;
+        }
         vertex.color[3] = 1.0F;
         vertex.road_coordinates[0] = static_cast<float>(nx / denominator);
         vertex.road_coordinates[1] = static_cast<float>(nz / denominator);
@@ -118,6 +129,49 @@ void blade(RoadRenderMesh& mesh, terrain::TerrainHeightfield::RenderSampler& sam
 
 } // namespace
 
+std::vector<NearGrassSeam> near_grass_road_seams(const corridor::RuntimeCorridorType& runtime) {
+    std::vector<NearGrassSeam> result;
+    for (const auto& band : runtime.bands) {
+        if (band.type != corridor::CorridorElementType::Sidewalk) continue;
+        const bool left=std::abs(band.minimum_offset+runtime.left_extent)<.001;
+        const bool right=std::abs(band.maximum_offset-runtime.right_extent)<.001;
+        if (!left && !right) continue;
+        const double curb=left ? band.maximum_offset : band.minimum_offset;
+        const double sign=left ? -1. : 1.;
+        // Short tufts at the foot of the raised curb and the covered drain's
+        // inner joint, leaving the sidewalk and vehicle lanes clear.
+        result.push_back({curb-sign*.07,road_surface_render_offset+.006});
+        result.push_back({curb-sign*.30,road_surface_render_offset+road_covered_gutter_render_offset});
+    }
+    return result;
+}
+
+void append_near_grass_pole_roots(NearGrassRequest& request, const RoadRenderMesh& mesh) {
+    const auto shaft=[](const RoadRenderVertex& v) {
+        return (v.road_flags & RoadRenderRoadsideProp)!=0U &&
+            ((v.road_flags>>8U)&255U)==static_cast<std::uint32_t>(corridor::CorridorElementType::Separator);
+    };
+    for (std::size_t i=0;i<mesh.vertices.size();) {
+        if (!shaft(mesh.vertices[i])) { ++i; continue; }
+        auto minimum=std::array{double(mesh.vertices[i].position[0]),double(mesh.vertices[i].position[1]),double(mesh.vertices[i].position[2])};
+        auto maximum=minimum;
+        do {
+            for (unsigned a=0;a<3;++a) {
+                minimum[a]=std::min(minimum[a],double(mesh.vertices[i].position[a]));
+                maximum[a]=std::max(maximum[a],double(mesh.vertices[i].position[a]));
+            }
+            ++i;
+        } while (i<mesh.vertices.size() && shaft(mesh.vertices[i]));
+        if (maximum[1]-minimum[1]<5. || maximum[0]-minimum[0]>.6 || maximum[2]-minimum[2]>.6) continue;
+        const double x=(minimum[0]+maximum[0])*.5,z=(minimum[2]+maximum[2])*.5;
+        if (std::hypot(x-request.focus.x,z-request.focus.y)>request.crevice_radius+.5) continue;
+        if (std::any_of(request.pole_roots.begin(),request.pole_roots.end(),[&](const auto& p) {
+            return std::hypot(p.x-x,p.z-z)<.05;
+        })) continue;
+        request.pole_roots.push_back({x,z,minimum[1],std::max(maximum[0]-minimum[0],maximum[2]-minimum[2])*.5});
+    }
+}
+
 NearGrassResult build_near_grass(const terrain::TerrainHeightfield& terrain,
     const transport::RoadNetworkSource& roads,
     std::span<const building::ParcelFootprint> occupied_parcels,
@@ -132,11 +186,13 @@ NearGrassResult build_near_grass(const terrain::TerrainHeightfield& terrain,
         std::min(request.maximum_vertices, near_grass_hard_vertex_budget) /
             near_grass_vertices_per_tuft});
     const auto candidate_budget = std::min(request.maximum_candidates, near_grass_hard_candidate_budget);
+    const auto grid_budget = request.crevice_weeds ? candidate_budget-candidate_budget/4U : candidate_budget;
     if (!valid(request) || tuft_budget == 0U || candidate_budget == 0U) {
         finish(); return result;
     }
     constexpr double tuft_radius = .20;
     std::vector<RoadPiece> road_pieces;
+    std::vector<SeamPiece> seam_pieces;
     const double road_query = request.radius + 128.0 + request.road_clearance;
     for (const auto id : roads.segments_in_bounds(
             {request.focus.x-road_query,request.focus.y-road_query},
@@ -153,6 +209,14 @@ NearGrassResult build_near_grass(const terrain::TerrainHeightfield& terrain,
         }
         const double clearance = half_width + request.road_clearance + tuft_radius;
         const auto line = transport::segment_centerline(*road, from->position, to->position);
+        // Fixed/grade-separated alignments can be bridges or tunnels. Keep
+        // their normal exclusion but never invent terrain-rooted curb weeds.
+        const bool ground_road=road->grade==transport::RoadGrade::AtGrade &&
+            road->elevation_mode==transport::RoadElevationMode::FollowTerrain;
+        const auto seams = request.crevice_weeds && ground_road ?
+            (request.road_seams ? request.road_seams(id) :
+                near_grass_road_seams(transport::road_corridor_type(road->profile))) :
+            std::vector<NearGrassSeam>{};
         for (std::size_t i = 1U; i < line.size(); ++i) {
             const auto& a = line[i-1U]; const auto& b = line[i];
             road_pieces.push_back({a.x,a.y,b.x-a.x,b.y-a.y,
@@ -160,6 +224,12 @@ NearGrassResult build_near_grass(const terrain::TerrainHeightfield& terrain,
                 std::min(a.x,b.x)-clearance,std::max(a.x,b.x)+clearance,
                 std::min(a.y,b.y)-clearance,std::max(a.y,b.y)+clearance,
                 i==1U,i+1U==line.size()});
+            for (std::size_t s = 0; s < seams.size(); ++s) {
+                if (!std::isfinite(seams[s].offset) || std::abs(seams[s].offset) > half_width + .25 ||
+                    !std::isfinite(seams[s].elevation_offset)) continue;
+                seam_pieces.push_back({a.x,a.y,b.x-a.x,b.y-a.y,seams[s].offset,
+                    seams[s].elevation_offset,mix(id ^ (i*131U+s)*0x9e3779b97f4a7c15ULL)});
+            }
         }
     }
     std::vector<Parcel> parcels;
@@ -180,7 +250,7 @@ NearGrassResult build_near_grass(const terrain::TerrainHeightfield& terrain,
     candidates.reserve(candidate_budget);
     std::size_t scanned = 0U;
     const auto candidate = [&](std::int64_t ix,std::int64_t iz) {
-        if (scanned >= candidate_budget) { local.budget_limited = true; return; }
+        if (scanned >= grid_budget) { local.budget_limited = true; return; }
         ++scanned;
         const double x = (static_cast<double>(ix)+.5)*request.cell_size-request.focus.x;
         const double z = (static_cast<double>(iz)+.5)*request.cell_size-request.focus.y;
@@ -190,16 +260,16 @@ NearGrassResult build_near_grass(const terrain::TerrainHeightfield& terrain,
     // Traverse nearby square rings first, so an excessive caller radius/density
     // still spends its fixed work budget near the camera rather than one edge.
     candidate(center_x,center_z);
-    for (std::int64_t ring = 1; ring <= ring_count && scanned < candidate_budget; ++ring) {
-        for (std::int64_t d = -ring; d <= ring && scanned < candidate_budget; ++d) {
+    for (std::int64_t ring = 1; ring <= ring_count && scanned < grid_budget; ++ring) {
+        for (std::int64_t d = -ring; d <= ring && scanned < grid_budget; ++d) {
             candidate(center_x+d,center_z-ring); candidate(center_x+d,center_z+ring);
         }
-        for (std::int64_t d = -ring+1; d < ring && scanned < candidate_budget; ++d) {
+        for (std::int64_t d = -ring+1; d < ring && scanned < grid_budget; ++d) {
             candidate(center_x-ring,center_z+d); candidate(center_x+ring,center_z+d);
         }
     }
-    if (scanned >= candidate_budget &&
-        (2*ring_count+1)*(2*ring_count+1) > static_cast<std::int64_t>(candidate_budget))
+    if (scanned >= grid_budget &&
+        (2*ring_count+1)*(2*ring_count+1) > static_cast<std::int64_t>(grid_budget))
         local.budget_limited = true;
     std::sort(candidates.begin(),candidates.end(),[](const auto& a,const auto& b) {
         if (a.distance2 != b.distance2) return a.distance2 < b.distance2;
@@ -210,7 +280,178 @@ NearGrassResult build_near_grass(const terrain::TerrainHeightfield& terrain,
     result.mesh.structural_values.reserve(tuft_budget*near_grass_vertices_per_tuft);
     result.mesh.indices.reserve(tuft_budget*24U);
     terrain::TerrainHeightfield::RenderSampler sampler(terrain);
+    // Generate narrow structural seams separately from the metre field grid.
+    // A 25 cm band would otherwise be undersampled and move with density.
+    const std::size_t crevice_budget = request.crevice_weeds ? tuft_budget / 4U : 0U;
+    const std::size_t crevice_work = request.crevice_weeds ? candidate_budget / 4U : 0U;
+    const auto crevice_available=[&] {
+        return local.candidates<crevice_work && result.tufts.size()<crevice_budget;
+    };
+    const double crevice_radius = std::isfinite(request.crevice_radius) ?
+        std::clamp(request.crevice_radius, 0.0, 60.0) : 0.0;
+    const auto in_footprint = [](const building::ParcelFootprint& p, double x, double z, double margin) {
+        const double dx=x-p.center_x, dz=z-p.center_z;
+        return std::abs(dx*std::cos(p.rotation)+dz*std::sin(p.rotation)) <= p.width*.5+margin &&
+            std::abs(-dx*std::sin(p.rotation)+dz*std::cos(p.rotation)) <= p.depth*.5+margin;
+    };
+    const auto propose = [&](double x, double z, double elevation, std::uint64_t id,
+        double density, std::uint8_t band, const NearGrassSite* owner, bool lot, bool curb) {
+        if (!crevice_available()) return;
+        if (!std::isfinite(x) || !std::isfinite(z) || !std::isfinite(elevation) ||
+            std::abs(x)>1.0e9 || std::abs(z)>1.0e9) return;
+        const double distance=std::hypot(x-request.focus.x,z-request.focus.y);
+        if (distance >= crevice_radius || distance >= request.radius) return;
+        ++local.candidates;
+        const auto stable=mix(seed ^ id ^ 0x43524556494345ULL);
+        if (unit(stable) > density) return;
+        if (request.crevice_exclusion && request.crevice_exclusion(x,z)) {
+            ++local.additional_rejected; return;
+        }
+        // Public reservations always win; private paving is bypassed only by
+        // a named wall/curb seam or the abandoned lot's explicit open ground.
+        if (!owner && !curb && request.additional_exclusion && request.additional_exclusion(x,z)) return;
+        for (const auto& p : occupied_parcels) {
+            if (!in_footprint(p,x,z,request.parcel_clearance+.07)) continue;
+            const bool own_lot=owner && std::abs(p.center_x-owner->lot.center_x)<.001 &&
+                std::abs(p.center_z-owner->lot.center_z)<.001 &&
+                std::abs(p.width-owner->lot.width)<.001 && std::abs(p.depth-owner->lot.depth)<.001 &&
+                std::abs(p.rotation-owner->lot.rotation)<.001;
+            if (!own_lot && !curb) { ++local.parcel_rejected; return; }
+            // A curb seam may touch a lot, but never its actual building body.
+            if (curb && !in_footprint(p,x,z,-.12)) continue;
+            if (curb) { ++local.parcel_rejected; return; }
+        }
+        for (const auto& site : request.sites)
+            if (in_footprint(site.body,x,z,.065)) { ++local.parcel_rejected; return; }
+        for (const auto& r : road_pieces) {
+            const double t=r.length2>1e-12 ? std::clamp(((x-r.ax)*r.dx+(z-r.az)*r.dz)/r.length2,0.,1.) : 0.;
+            const double d=std::hypot(x-r.ax-r.dx*t,z-r.az-r.dz*t);
+            if (d < r.half_width+.07 && !curb) { ++local.road_rejected; return; }
+            if (curb && d < r.half_width+.07 &&
+                ((r.first && t*std::sqrt(r.length2)<r.half_width+2.) ||
+                 (r.last && (1-t)*std::sqrt(r.length2)<r.half_width+2.))) return;
+        }
+        const double y=sampler.sample(x,z);
+        if (!std::isfinite(y) || !std::isfinite(elevation)) { ++local.terrain_rejected; return; }
+        if (!owner && elevation>y+.5) { ++local.terrain_rejected; return; }
+        if (wet(terrain,x,z,y,request.water_clearance)) { ++local.water_rejected; return; }
+        for (const auto& offset : std::array<std::array<double,2>,4>{{
+                {{.07,0}},{{-.07,0}},{{0,.07}},{{0,-.07}}}}) {
+            const double px=x+offset[0],pz=z+offset[1];
+            if (wet(terrain,px,pz,sampler.sample(px,pz),request.water_clearance)) {
+                ++local.water_rejected; return;
+            }
+        }
+        constexpr double step=.20;
+        const double dx=(sampler.sample(x+step,z)-sampler.sample(x-step,z))/(2*step);
+        const double dz=(sampler.sample(x,z+step)-sampler.sample(x,z-step))/(2*step);
+        if (!std::isfinite(dx+dz) || std::hypot(dx,dz)>request.maximum_slope) {
+            ++local.slope_rejected; return;
+        }
+        const double fade=1-smooth((distance-std::min(40.,crevice_radius*.65))/
+            std::max(1.,crevice_radius-std::min(40.,crevice_radius*.65)));
+        if (fade<.008) return;
+        const bool tall=band>=3U && unit(stable+41U)<.27;
+        // A foundation's bottom is not the exterior ground plane. Private
+        // paving sits just above render terrain; do not lift wall weeds onto
+        // a hillside building's elevated foundation with its physical bounds.
+        const double root=owner ? y+(request.additional_exclusion &&
+            request.additional_exclusion(x,z) ? .10 : 0.) : std::max(y,elevation);
+        NearGrassTuft tuft{x,root,z,tall ? .35+unit(stable+3U)*.25 :
+            .05+unit(stable+3U)*.20,.025+unit(stable+4U)*.030,
+            unit(stable+5U)*6.28318530717958647692,fade,stable,unit(stable+6U),true};
+        result.tufts.push_back(tuft);
+        ++local.crevice_tufts;
+        if (lot) ++local.lot_tufts;
+        for (unsigned b=0;b<4U;++b) blade(result.mesh,sampler,tuft,b,dx,dz);
+    };
+    if (request.crevice_weeds) {
+        std::vector<const NearGrassSite*> nearest_sites;
+        for (const auto& site : request.sites) {
+            const auto& p=site.body;
+            if (!std::isfinite(p.center_x+p.center_z+p.width+p.depth+p.rotation) ||
+                p.width<=0 || p.depth<=0 || !std::isfinite(site.elevation)) continue;
+            nearest_sites.push_back(&site);
+        }
+        std::sort(nearest_sites.begin(),nearest_sites.end(),[&](const auto* a,const auto* b) {
+            const double da=std::hypot(a->body.center_x-request.focus.x,a->body.center_z-request.focus.y);
+            const double db=std::hypot(b->body.center_x-request.focus.x,b->body.center_z-request.focus.y);
+            return da==db ? a->stable_id<b->stable_id : da<db;
+        });
+        for (const auto* pointer : nearest_sites) {
+            if (!crevice_available()) break;
+            const auto& site=*pointer;
+            const auto& body=site.body;
+            if (!std::isfinite(body.width+body.depth+body.rotation+body.center_x+body.center_z) ||
+                body.width<=0 || body.depth<=0) continue;
+            const auto band=std::min<std::uint8_t>(site.condition_band,3U);
+            const double density=std::array{.16,.29,.58,.76}[band];
+            const auto point = [&](const building::ParcelFootprint& p,double u,double v,std::uint64_t id,
+                double chance,bool lot) {
+                propose(p.center_x+std::cos(p.rotation)*u-std::sin(p.rotation)*v,
+                    p.center_z+std::sin(p.rotation)*u+std::cos(p.rotation)*v,
+                    site.elevation,id,chance,band,&site,lot,false);
+            };
+            for (unsigned perimeter=0;perimeter<2;++perimeter) {
+                const auto& p=perimeter==0 ? body : site.lot;
+                if (!std::isfinite(p.width+p.depth+p.rotation+p.center_x+p.center_z) || p.width<=0 || p.depth<=0) continue;
+                for (unsigned side=0;side<4;++side) {
+                    const double length=side<2 ? p.width : p.depth;
+                    const auto count=static_cast<unsigned>(std::clamp(std::ceil(length/.42),1.,512.));
+                    for (unsigned i=0;i<count && crevice_available();++i) {
+                        const auto id=mix(site.stable_id ^ (perimeter*4099U+side*521U+i));
+                        const double along=((i+.2+unit(id)*.6)/count-.5)*length;
+                        // Exterior wall band .10..20 m; boundary just inside
+                        // the private lot. Keep the central front doorway clear.
+                        const double offset=perimeter==0 ? .11+unit(id+1)*.08 : -.14;
+                        if (side==0 && std::abs(along)<1.4) continue;
+                        const double chance=density*(side==0 ? .25 : 1.)*(perimeter==1 ? .70 : 1.);
+                        const double u=side<2 ? along : (side==2 ? -1. : 1.)*(p.width*.5+offset);
+                        const double v=side>=2 ? along : (side==0 ? 1. : -1.)*(p.depth*.5+offset);
+                        point(p,u,v,id,chance,false);
+                    }
+                }
+            }
+            if (band>=2U && std::isfinite(site.lot.width+site.lot.depth) &&
+                site.lot.width>0 && site.lot.depth>0) {
+                const auto nx=static_cast<unsigned>(std::clamp(std::ceil(site.lot.width/.85),1.,256.));
+                const auto nz=static_cast<unsigned>(std::clamp(std::ceil(site.lot.depth/.85),1.,256.));
+                for (unsigned iz=0;iz<nz && crevice_available();++iz)
+                    for (unsigned ix=0;ix<nx && crevice_available();++ix) {
+                        const auto id=mix(site.stable_id ^ (0x4C4F54ULL+iz*257U+ix));
+                        const double u=((ix+.15+unit(id)*.7)/nx-.5)*site.lot.width;
+                        const double v=((iz+.15+unit(id+1)*.7)/nz-.5)*site.lot.depth;
+                        if (v>site.lot.depth*.5-1.8 && std::abs(u)<1.4) continue;
+                        point(site.lot,u,v,id,band==2U ? .22 : .43,true);
+                    }
+            }
+        }
+        for (const auto& seam : seam_pieces) {
+            if (!crevice_available()) break;
+            const double length=std::hypot(seam.dx,seam.dz);
+            if (length<.1) continue;
+            const auto count=static_cast<unsigned>(std::clamp(std::ceil(length/.55),1.,4096.));
+            for (unsigned i=0;i<count && crevice_available();++i) {
+                const auto id=mix(seam.id ^ i);
+                const double t=(i+.15+unit(id)*.7)/count;
+                const double offset=seam.offset+(unit(id+1)-.5)*.06;
+                const double x=seam.ax+seam.dx*t-seam.dz/length*offset;
+                const double z=seam.az+seam.dz*t+seam.dx/length*offset;
+                propose(x,z,sampler.sample(x,z)+seam.elevation,id,.19,0U,nullptr,false,true);
+            }
+        }
+        for (const auto& pole : request.pole_roots) for (unsigned i=0;i<7U;++i) {
+            if (!crevice_available()) break;
+            const auto id=mix(std::bit_cast<std::uint64_t>(pole.x) ^ mix(std::bit_cast<std::uint64_t>(pole.z)) ^ i);
+            const double angle=(i+unit(id))*(6.28318530717958647692/7.);
+            propose(pole.x+std::cos(angle)*(pole.radius+.08),pole.z+std::sin(angle)*(pole.radius+.08),
+                pole.elevation,id,.37,0U,nullptr,false,true);
+        }
+    }
+    const auto field_work=candidate_budget-local.candidates;
+    std::size_t field_candidates=0U;
     for (const auto& c : candidates) {
+        if (field_candidates++ >= field_work) { local.budget_limited=true; break; }
         ++local.candidates;
         if (result.tufts.size() >= tuft_budget) { local.budget_limited = true; break; }
         const auto stable = mix(seed ^ mix(static_cast<std::uint64_t>(c.x)) ^

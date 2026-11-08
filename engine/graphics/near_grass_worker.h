@@ -13,7 +13,9 @@ struct NearGrassJob {
     std::vector<building::ParcelFootprint> occupied;
     NearGrassRequest request;
     NearGrassSurfaceMask surfaces;
+    NearGrassSurfaceMask crevice_surfaces;
     std::unordered_map<transport::RoadSegmentId,double> road_widths;
+    std::unordered_map<transport::RoadSegmentId,std::vector<NearGrassSeam>> road_seams;
     std::uint64_t seed{};
     std::int64_t x{}, z{};
     std::array<std::uint64_t,13U> key{};
