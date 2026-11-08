@@ -251,6 +251,9 @@
         const auto spec_shot_view = launch_arguments.value(L"--spec-shot-view=");
         const bool spec_shot_variants = arguments.find(L"--spec-shot-variants") != std::wstring::npos;
         const bool spec_shot = !spec_shot_ids.empty();
+        const auto spec_shot_band_text = launch_arguments.value(L"--spec-shot-band=");
+        const int spec_shot_band = spec_shot_band_text.empty() ? 0 : std::stoi(spec_shot_band_text);
+        if (spec_shot_band < 0 || spec_shot_band > 3) throw std::runtime_error("invalid spec shot band");
         if (spec_shot && !asset_utility_capture) throw std::runtime_error("spec shot requires asset utility capture");
         const auto scene_option = launch_arguments.value(L"--quality-scene=");
         const auto quality_kind_arg = launch_arguments.value(L"--quality-kind=");
