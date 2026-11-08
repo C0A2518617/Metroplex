@@ -121,6 +121,9 @@ enum class WindowKind : std::uint8_t {
 };
 
 enum class BalconyKind : std::uint8_t { None, Railing, SolidParapet, PerforatedPanel, Continuous /* 片廊下 */ };
+enum class GuardMaterial : std::uint8_t { Default, Glass, Perforated, Lattice, Solid };
+enum class CrownKind : std::uint8_t { Default, Parapet, Louvres, Penthouse };
+enum class SiteKind : std::uint8_t { Default, Landscaped };
 enum class RoofKind : std::uint8_t { Gable, Hip, Shed, Flat, FlatParapet, Sawtooth, Mansard, Butterfly };
 enum class RoofMaterial : std::uint8_t { Kawara, Slate, FoldedMetal, Corrugated, Membrane };
 
@@ -168,6 +171,10 @@ struct StoreySpec {             // one entry applies to `count` storeys
     BalconyKind balcony = BalconyKind::None;
     float balcony_depth = 0.9F;
     bool cornice = false;        // horizontal band above these storeys
+    bool pilasters = false, emphasized_mullions = false, side_tall_windows = false;
+    bool gallery_solid = false, highside_ribbon = false;
+    GuardMaterial guard_material = GuardMaterial::Default;
+    std::string spandrel_color;
 };
 
 struct MassSpec {               // one box volume; multiple masses allowed (setbacks, wings)
@@ -179,6 +186,12 @@ struct MassSpec {               // one box volume; multiple masses allowed (setb
     RoofMaterial roof_material = RoofMaterial::Kawara;
     float roof_pitch_deg = 25, eave = 0.45F;
     float span = 0;               // window bay width; 0 = generator picks (~3.0 m)
+    std::optional<WallFinish> podium_finish;
+    std::string podium_color;
+    std::uint8_t podium_storeys = 0;
+    CrownKind crown = CrownKind::Default;
+    float corner_cut = 0;
+    bool corner_windows = false, terrace_rail = false;
 };
 
 struct AttachmentSpec {         // C; counts are "up to", placement is generator-chosen
@@ -186,6 +199,10 @@ struct AttachmentSpec {         // C; counts are "up to", placement is generator
     bool laundry_poles = false, rooftop_tank = false, rooftop_cooling = false,
          ducts = false, ladder = false, antenna = false, satellite_dish = false,
          planters = false, bicycle = false, vending_machine = false;
+    std::uint8_t loading_shutters = 0, garden_trees = 0;
+    bool truck_yard = false, external_stair = false, tank = false, silo = false,
+         cooling_tower = false, pipe_rack = false, garden_shed = false,
+         bicycle_shelter = false, entrance_canopy = false;
 };
 
 struct BuildingSpec {
@@ -202,6 +219,7 @@ struct BuildingSpec {
     StorefrontSpec storefront;   // used for Shop/ShopHouse/Lobby/Loading
     AttachmentSpec attachments;
     std::uint8_t variants = 3;   // palette/appearance variants emitted
+    SiteKind site = SiteKind::Default;
 };
 
 struct ValidationIssue { std::string path, message; };

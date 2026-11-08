@@ -83,7 +83,7 @@ struct Reader {
 
 void read_storey(Reader& r, const JsonValue& value, const std::string& path, StoreySpec& s) {
     const auto* o = r.object(value, path); if (!o) return;
-    r.keys(*o,path,{"count","height","finish","color","window","window_width","window_height","sill","balcony","balcony_depth","cornice"});
+    r.keys(*o,path,{"count","height","finish","color","window","window_width","window_height","sill","balcony","balcony_depth","cornice","pilasters","emphasized_mullions","side_tall_windows","gallery_solid","highside_ribbon","guard_material","spandrel_color"});
     r.integer(*o,"count",path,s.count); r.number(*o,"height",path,s.height);
     r.enumeration(*o,"finish",path,s.finish,{{"mortar",WallFinish::Mortar},{"sprayed-plaster",WallFinish::SprayedPlaster},{"fibre-siding",WallFinish::FibreSiding},{"metal-siding",WallFinish::MetalSiding},{"board",WallFinish::Board},{"ceramic-tile",WallFinish::CeramicTile},{"brick",WallFinish::Brick},{"exposed-concrete",WallFinish::ExposedConcrete},{"precast",WallFinish::Precast},{"curtain",WallFinish::Curtain}});
     r.string(*o,"color",path,s.color);
@@ -91,14 +91,26 @@ void read_storey(Reader& r, const JsonValue& value, const std::string& path, Sto
     r.number(*o,"window_width",path,s.window_width); r.number(*o,"window_height",path,s.window_height); r.number(*o,"sill",path,s.sill);
     r.enumeration(*o,"balcony",path,s.balcony,{{"none",BalconyKind::None},{"railing",BalconyKind::Railing},{"solid-parapet",BalconyKind::SolidParapet},{"perforated-panel",BalconyKind::PerforatedPanel},{"continuous",BalconyKind::Continuous}});
     r.number(*o,"balcony_depth",path,s.balcony_depth); r.boolean(*o,"cornice",path,s.cornice);
+    r.boolean(*o,"pilasters",path,s.pilasters); r.boolean(*o,"emphasized_mullions",path,s.emphasized_mullions);
+    r.boolean(*o,"side_tall_windows",path,s.side_tall_windows); r.boolean(*o,"gallery_solid",path,s.gallery_solid);
+    r.boolean(*o,"highside_ribbon",path,s.highside_ribbon); r.string(*o,"spandrel_color",path,s.spandrel_color);
+    r.enumeration(*o,"guard_material",path,s.guard_material,{{"default",GuardMaterial::Default},{"glass",GuardMaterial::Glass},{"perforated",GuardMaterial::Perforated},{"lattice",GuardMaterial::Lattice},{"solid",GuardMaterial::Solid}});
 }
 void read_mass(Reader& r, const JsonValue& value, const std::string& path, MassSpec& m) {
     const auto* o = r.object(value,path); if (!o) return;
-    r.keys(*o,path,{"width","depth","x","z","base","storeys","roof","roof_material","roof_pitch_deg","eave","span"});
+    r.keys(*o,path,{"width","depth","x","z","base","storeys","roof","roof_material","roof_pitch_deg","eave","span","podium_finish","podium_color","podium_storeys","crown","corner_cut","corner_windows","terrace_rail"});
     r.number(*o,"width",path,m.width); r.number(*o,"depth",path,m.depth); r.number(*o,"x",path,m.x); r.number(*o,"z",path,m.z); r.number(*o,"base",path,m.base);
     r.enumeration(*o,"roof",path,m.roof,{{"gable",RoofKind::Gable},{"hip",RoofKind::Hip},{"shed",RoofKind::Shed},{"flat",RoofKind::Flat},{"flat-parapet",RoofKind::FlatParapet},{"sawtooth",RoofKind::Sawtooth},{"mansard",RoofKind::Mansard},{"butterfly",RoofKind::Butterfly}});
     r.enumeration(*o,"roof_material",path,m.roof_material,{{"kawara",RoofMaterial::Kawara},{"slate",RoofMaterial::Slate},{"folded-metal",RoofMaterial::FoldedMetal},{"corrugated",RoofMaterial::Corrugated},{"membrane",RoofMaterial::Membrane}});
     r.number(*o,"roof_pitch_deg",path,m.roof_pitch_deg); r.number(*o,"eave",path,m.eave); r.number(*o,"span",path,m.span);
+    if (field(*o,"podium_finish")) {
+        WallFinish finish=WallFinish::Mortar;
+        r.enumeration(*o,"podium_finish",path,finish,{{"mortar",WallFinish::Mortar},{"sprayed-plaster",WallFinish::SprayedPlaster},{"fibre-siding",WallFinish::FibreSiding},{"metal-siding",WallFinish::MetalSiding},{"board",WallFinish::Board},{"ceramic-tile",WallFinish::CeramicTile},{"brick",WallFinish::Brick},{"exposed-concrete",WallFinish::ExposedConcrete},{"precast",WallFinish::Precast},{"curtain",WallFinish::Curtain}});
+        m.podium_finish=finish;
+    }
+    r.string(*o,"podium_color",path,m.podium_color); r.integer(*o,"podium_storeys",path,m.podium_storeys);
+    r.enumeration(*o,"crown",path,m.crown,{{"default",CrownKind::Default},{"parapet",CrownKind::Parapet},{"louvres",CrownKind::Louvres},{"penthouse",CrownKind::Penthouse}});
+    r.number(*o,"corner_cut",path,m.corner_cut); r.boolean(*o,"corner_windows",path,m.corner_windows); r.boolean(*o,"terrace_rail",path,m.terrace_rail);
     const auto* v=field(*o,"storeys");
     if (!v) { r.error(path+".storeys","required array is missing"); return; }
     const auto* a=v->array(); if (!a) { r.error(path+".storeys","expected an array"); return; }
@@ -119,9 +131,11 @@ void read_storefront(Reader& r, const JsonValue& value, const std::string& path,
 }
 void read_attachments(Reader& r,const JsonValue& value,const std::string& path,AttachmentSpec& a) {
     const auto* o=r.object(value,path); if (!o) return;
-    r.keys(*o,path,{"ac_units","water_heaters","meters","downpipes","laundry_poles","rooftop_tank","rooftop_cooling","ducts","ladder","antenna","satellite_dish","planters","bicycle","vending_machine"});
+    r.keys(*o,path,{"ac_units","water_heaters","meters","downpipes","laundry_poles","rooftop_tank","rooftop_cooling","ducts","ladder","antenna","satellite_dish","planters","bicycle","vending_machine","loading_shutters","garden_trees","truck_yard","external_stair","tank","silo","cooling_tower","pipe_rack","garden_shed","bicycle_shelter","entrance_canopy"});
     r.integer(*o,"ac_units",path,a.ac_units); r.integer(*o,"water_heaters",path,a.water_heaters); r.integer(*o,"meters",path,a.meters); r.integer(*o,"downpipes",path,a.downpipes);
     r.boolean(*o,"laundry_poles",path,a.laundry_poles); r.boolean(*o,"rooftop_tank",path,a.rooftop_tank); r.boolean(*o,"rooftop_cooling",path,a.rooftop_cooling); r.boolean(*o,"ducts",path,a.ducts); r.boolean(*o,"ladder",path,a.ladder); r.boolean(*o,"antenna",path,a.antenna); r.boolean(*o,"satellite_dish",path,a.satellite_dish); r.boolean(*o,"planters",path,a.planters); r.boolean(*o,"bicycle",path,a.bicycle); r.boolean(*o,"vending_machine",path,a.vending_machine);
+    r.integer(*o,"loading_shutters",path,a.loading_shutters); r.integer(*o,"garden_trees",path,a.garden_trees);
+    r.boolean(*o,"truck_yard",path,a.truck_yard); r.boolean(*o,"external_stair",path,a.external_stair); r.boolean(*o,"tank",path,a.tank); r.boolean(*o,"silo",path,a.silo); r.boolean(*o,"cooling_tower",path,a.cooling_tower); r.boolean(*o,"pipe_rack",path,a.pipe_rack); r.boolean(*o,"garden_shed",path,a.garden_shed); r.boolean(*o,"bicycle_shelter",path,a.bicycle_shelter); r.boolean(*o,"entrance_canopy",path,a.entrance_canopy);
 }
 } // namespace
 
@@ -130,13 +144,14 @@ bool parse_building_spec(std::string_view json, BuildingSpec& out, std::vector<V
     if (!parser.parse(root,&error)) { issues.push_back({"$",error}); return false; }
     Reader r{issues}; const auto* o=r.object(root,"$"); if (!o) return false;
     BuildingSpec spec;
-    r.keys(*o,"$",{"id","revision","name","use","density","level","lot_width","lot_depth","frontage","seed","masses","ground","storefront","attachments","variants"});
+    r.keys(*o,"$",{"id","revision","name","use","density","level","lot_width","lot_depth","frontage","seed","masses","ground","storefront","attachments","variants","site"});
     r.string(*o,"id","$",spec.id,true); r.integer(*o,"revision","$",spec.revision); r.string(*o,"name","$",spec.name,true);
     r.enumeration(*o,"use","$",spec.use,{{"residential",Use::Residential},{"commercial",Use::Commercial},{"office",Use::Office},{"industrial",Use::Industrial}});
     r.enumeration(*o,"density","$",spec.density,{{"low",Density::Low},{"medium",Density::Medium},{"high",Density::High}});
     r.integer(*o,"level","$",spec.level); r.number(*o,"lot_width","$",spec.lot_width); r.number(*o,"lot_depth","$",spec.lot_depth); r.number(*o,"frontage","$",spec.frontage); r.integer(*o,"seed","$",spec.seed);
     r.enumeration(*o,"ground","$",spec.ground,{{"residential",GroundFloorKind::Residential},{"shop",GroundFloorKind::Shop},{"shop-house",GroundFloorKind::ShopHouse},{"lobby",GroundFloorKind::Lobby},{"pilotis",GroundFloorKind::Pilotis},{"loading",GroundFloorKind::Loading}});
     r.integer(*o,"variants","$",spec.variants);
+    r.enumeration(*o,"site","$",spec.site,{{"default",SiteKind::Default},{"landscaped",SiteKind::Landscaped}});
     if (const auto* v=field(*o,"storefront")) read_storefront(r,*v,"$.storefront",spec.storefront);
     if (const auto* v=field(*o,"attachments")) read_attachments(r,*v,"$.attachments",spec.attachments);
     if (const auto* v=field(*o,"masses")) {
@@ -172,6 +187,10 @@ bool validate_building_spec(const BuildingSpec& spec, std::vector<ValidationIssu
     const auto safe_text=[](const std::string& text) {
         return text.size() <= 256U && std::none_of(text.begin(),text.end(),[](unsigned char c){return c < 32U || c == 127U;});
     };
+    const auto valid_color=[](const std::string& c) {
+        if (c.empty() || c=="ivory" || c=="cream" || c=="warm-gray" || c=="blue-gray" || c=="charcoal" || c=="brick" || c=="white" || c=="sand") return true;
+        return c.size()==7U && c[0]=='#' && std::all_of(c.begin()+1,c.end(),[](unsigned char v){return (v>='0'&&v<='9')||(v>='a'&&v<='f')||(v>='A'&&v<='F');});
+    };
     if (!safe_text(spec.storefront.type)) issue("$.storefront.type","use at most 256 bytes without control characters");
     for (std::size_t i=0;i<spec.storefront.signs.size();++i) {
         const auto& sign=spec.storefront.signs[i]; const auto p="$.storefront.signs["+std::to_string(i)+"]";
@@ -183,6 +202,9 @@ bool validate_building_spec(const BuildingSpec& spec, std::vector<ValidationIssu
     if (spec.attachments.water_heaters>32) issue("$.attachments.water_heaters","use at most 32 heaters");
     if (spec.attachments.meters>32) issue("$.attachments.meters","use at most 32 meters");
     if (spec.attachments.downpipes>32) issue("$.attachments.downpipes","use at most 32 downpipes");
+    if (spec.attachments.loading_shutters>8) issue("$.attachments.loading_shutters","use at most 8 shutters");
+    if (spec.attachments.garden_trees>2) issue("$.attachments.garden_trees","use at most 2 trees");
+    if (static_cast<unsigned>(spec.site)>static_cast<unsigned>(SiteKind::Landscaped)) issue("$.site","invalid site kind");
     if (spec.masses.empty() || spec.masses.size()>8) issue("$.masses","provide 1 to 8 masses");
 
     for (std::size_t i=0;i<spec.masses.size();++i) {
@@ -190,6 +212,15 @@ bool validate_building_spec(const BuildingSpec& spec, std::vector<ValidationIssu
         range(p+".width",m.width,2.F,256.F); range(p+".depth",m.depth,2.F,256.F);
         range(p+".x",m.x,-256.F,256.F); range(p+".z",m.z,-256.F,256.F); range(p+".base",m.base,0.F,256.F);
         range(p+".eave",m.eave,0.F,2.F); range(p+".roof_pitch_deg",m.roof_pitch_deg,0.F,60.F); range(p+".span",m.span,0.F,20.F);
+        range(p+".corner_cut",m.corner_cut,0.F,std::min(m.width,m.depth)*.24F);
+        if (m.corner_cut>0.F && m.corner_cut<.2F) issue(p+".corner_cut","use 0 or at least 0.2 metres");
+        if (m.corner_windows && m.corner_cut<.4F) issue(p+".corner_windows","corner windows require corner_cut of at least 0.4 metres");
+        if (m.podium_storeys>2U) issue(p+".podium_storeys","use 0, 1 or 2 storeys");
+        if (m.podium_finish && static_cast<unsigned>(*m.podium_finish)>static_cast<unsigned>(WallFinish::Curtain)) issue(p+".podium_finish","invalid finish");
+        if (!valid_color(m.podium_color)) issue(p+".podium_color","use #rrggbb or a documented palette id");
+        if (static_cast<unsigned>(m.crown)>static_cast<unsigned>(CrownKind::Penthouse)) issue(p+".crown","invalid crown kind");
+        if (m.crown!=CrownKind::Default && m.roof!=RoofKind::Flat && m.roof!=RoofKind::FlatParapet) issue(p+".crown","crown requires a flat roof");
+        if (m.crown==CrownKind::Penthouse && (m.width<3.F || m.depth<3.F)) issue(p+".crown","penthouse needs at least 3 metres width and depth");
         if (m.span>0.F && m.span<1.F) issue(p+".span","use 0 for automatic spacing or at least 1 metre");
         if (static_cast<unsigned>(m.roof)>static_cast<unsigned>(RoofKind::Butterfly)) issue(p+".roof","invalid roof kind");
         if (static_cast<unsigned>(m.roof_material)>static_cast<unsigned>(RoofMaterial::Membrane)) issue(p+".roof_material","invalid roof material");
@@ -214,6 +245,8 @@ bool validate_building_spec(const BuildingSpec& spec, std::vector<ValidationIssu
             if (static_cast<unsigned>(s.finish)>static_cast<unsigned>(WallFinish::Curtain)) issue(q+".finish","invalid wall finish");
             if (static_cast<unsigned>(s.window)>static_cast<unsigned>(WindowKind::Louvre)) issue(q+".window","invalid window kind");
             if (static_cast<unsigned>(s.balcony)>static_cast<unsigned>(BalconyKind::Continuous)) issue(q+".balcony","invalid balcony kind");
+            if (static_cast<unsigned>(s.guard_material)>static_cast<unsigned>(GuardMaterial::Solid)) issue(q+".guard_material","invalid guard material");
+            if (!valid_color(s.spandrel_color)) issue(q+".spandrel_color","use #rrggbb or a documented palette id");
             if (!safe_text(s.color)) issue(q+".color","use at most 256 bytes without control characters");
             if (!s.color.empty() && s.color[0]!='#' && s.color!="ivory" && s.color!="cream" && s.color!="warm-gray" && s.color!="blue-gray" && s.color!="charcoal" && s.color!="brick" && s.color!="white" && s.color!="sand")
                 issue(q+".color","use #rrggbb or a documented palette id");

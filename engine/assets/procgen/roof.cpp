@@ -335,8 +335,59 @@ void rooftop_equipment(DocumentBuilder& b,const BuildingSpec& spec,const MassSpe
 
 void append_roof(DocumentBuilder& b,const BuildingSpec& spec,const MassSpec& mass,const BuildingFrame& frame) {
     if (!(mass.width>0 && mass.depth>0)) return;
+    const auto first=b.document().objects.size();
     Roof roof(b,spec,mass,frame);
     roof.make();
+    if (flat(mass) && mass.crown!=CrownKind::Default) {
+        const float y=eave(mass,frame)+.16F;
+        const auto metal=b.material(Semantic::Trim,"crown painted metal","",{.43F,.46F,.45F,1});
+        const auto solid=b.material(Semantic::WallConcrete,"crown concrete","",{.68F,.69F,.65F,1});
+        if (mass.crown==CrownKind::Parapet || mass.crown==CrownKind::Louvres) {
+            for(float s:{-1.F,1.F}) {
+                const float h=mass.crown==CrownKind::Parapet?.55F:1.0F;
+                for(int axis=0;axis<2;++axis) {
+                    const P pos=axis==0?P{mass.x+s*(mass.width*.5F-.11F),y+h*.5F,mass.z}:P{mass.x,y+h*.5F,mass.z+s*(mass.depth*.5F-.11F)};
+                    const P size=axis==0?P{.12F,h,mass.depth-.22F}:P{mass.width-.22F,h,.12F};
+                    if(mass.crown==CrownKind::Parapet) b.box("[lod:mid] raised crown parapet",pos,size,solid);
+                    else {
+                        const P postsize=axis==0?P{.09F,h,.09F}:P{.09F,h,.09F};
+                        auto a=pos, c=pos; if(axis==0) {a[2]-=size[2]*.5F;c[2]+=size[2]*.5F;} else {a[0]-=size[0]*.5F;c[0]+=size[0]*.5F;}
+                        b.box("[lod:mid] crown louvre post",a,postsize,metal); b.box("[lod:mid] crown louvre post",c,postsize,metal);
+                        auto slat=pos; slat[1]=y+.15F; auto dims=size; dims[1]=.055F;
+                        auto& o=b.box("[lod:mid] crown horizontal louvres",slat,dims,metal); o.array_count[1]=4; o.array_spacing[1]=.24F;
+                    }
+                }
+            }
+        } else if(mass.width>=3.F && mass.depth>=3.F) {
+            const float w=std::min(3.2F,mass.width-.6F),d=std::min(3.2F,mass.depth-.6F);
+            b.box("[lod:mid] C detail crown penthouse",{mass.x,y+.75F,mass.z},{w,1.5F,d},solid);
+            b.box("[lod:mid] C detail crown penthouse cap",{mass.x,y+1.53F,mass.z},{w+.12F,.08F,d+.12F},metal);
+        }
+    }
     rooftop_equipment(b,spec,mass,frame);
+    // Fit actual rotated geometry, including arrays and the thickness of
+    // fascia, gutters and pitched panels. Only objects that overhang move or
+    // shrink; generous lots retain their original authored dimensions.
+    for(std::size_t i=first;i<b.document().objects.size();++i) {
+        auto& o=b.document().objects[i];
+        for(unsigned axis:{0U,2U}) {
+            const float limit=(axis==0U?spec.lot_width:spec.lot_depth)*.5F-.001F;
+            const float available=2.F*limit;
+            float spread=static_cast<float>(o.array_count[axis]-1U)*o.array_spacing[axis];
+            if(std::abs(spread)>available-.002F && o.array_count[axis]>1U) {
+                o.array_spacing[axis]=std::copysign((available-.002F)/static_cast<float>(o.array_count[axis]-1U),spread);
+                spread=static_cast<float>(o.array_count[axis]-1U)*o.array_spacing[axis];
+            }
+            float half=0.F;
+            for(unsigned j=0;j<3;++j) { P v{}; v[j]=o.dimensions[j]*.5F; half+=std::abs(rotate(v,o.rotation_degrees)[axis]); }
+            if(2.F*half+std::abs(spread)>available && half>0.F) {
+                const float factor=std::max(.001F,(available-std::abs(spread))/(2.F*half));
+                for(auto& d:o.dimensions) d*=factor;
+                half*=factor;
+            }
+            const float lo=-limit+half-std::min(0.F,spread),hi=limit-half-std::max(0.F,spread);
+            o.position[axis]=std::clamp(o.position[axis],lo,hi);
+        }
+    }
 }
 } // namespace metroplex::assets::procgen

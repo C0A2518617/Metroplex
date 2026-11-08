@@ -129,6 +129,45 @@ void facade_checks() {
     require(std::any_of(document.objects.begin(),document.objects.end(),[](const auto& o){return o.name.find("[cond>=2]")!=std::string::npos;}),"abandoned boarding is missing");
     require(std::any_of(document.objects.begin(),document.objects.end(),[](const auto& o){return o.kind==AssetObjectKind::Plane && o.name.find("[lod:body]")!=std::string::npos;}),"body LOD must retain glazing");
 }
+void vocabulary_checks() {
+    const auto has=[](const AssetDocument& doc,std::string_view name) {
+        return std::any_of(doc.objects.begin(),doc.objects.end(),[&](const auto& o){return o.name.find(name)!=std::string::npos;});
+    };
+    BuildingSpec spec; std::vector<ValidationIssue> issues;
+    constexpr auto residential=R"({"id":"vocabulary-res","name":"Residential fixture","use":"residential","density":"high","lot_width":40,"lot_depth":40,"frontage":40,"site":"landscaped","ground":"lobby","attachments":{"garden_trees":2,"garden_shed":true,"bicycle_shelter":true,"entrance_canopy":true},"masses":[{"width":14,"depth":12,"span":7,"roof":"flat","eave":0,"corner_cut":0.8,"corner_windows":true,"terrace_rail":true,"podium_storeys":1,"podium_finish":"brick","podium_color":"brick","storeys":[{"count":2,"pilasters":true,"emphasized_mullions":true,"spandrel_color":"blue-gray","side_tall_windows":true,"balcony":"railing","guard_material":"glass"}]},{"width":8,"depth":6,"span":6,"base":5.8,"roof":"flat","eave":0,"crown":"louvres","storeys":[{"count":2,"window":"ribbon","emphasized_mullions":true,"balcony":"continuous","gallery_solid":true}]}]})";
+    if(!parse_building_spec(residential,spec,issues)) {
+        for(const auto& issue:issues) std::cerr<<issue.path<<": "<<issue.message<<'\n';
+        throw std::runtime_error("residential vocabulary specification rejected");
+    }
+    auto doc=generate_building(spec); check_bounds(doc);
+    for(const auto name:{"facade pilaster","colored spandrel","corner window","balcony glass guard","balcony parapet","setback terrace handrail","crown horizontal louvres","garden tree trunk","garden storage shed","bicycle shelter roof"})
+        require(has(doc,name),"requested residential vocabulary is missing");
+    for(const auto& [guard,label]:std::array{
+        std::pair{GuardMaterial::Perforated,"perforated panel"},
+        std::pair{GuardMaterial::Lattice,"balcony handrail"},
+        std::pair{GuardMaterial::Solid,"balcony parapet"}}) {
+        auto variant=spec; variant.masses[0].storeys[0].guard_material=guard;
+        auto candidate=generate_building(variant); check_bounds(candidate);
+        require(has(candidate,label),"requested balcony guard was not generated");
+    }
+    auto penthouse=spec; penthouse.masses[1].crown=CrownKind::Penthouse;
+    auto roof_doc=generate_building(penthouse); check_bounds(roof_doc);
+    require(has(roof_doc,"crown penthouse"),"requested roof penthouse was not generated");
+    constexpr auto industrial=R"({"id":"vocabulary-ind","name":"Industrial fixture","use":"industrial","density":"medium","lot_width":50,"lot_depth":50,"frontage":50,"ground":"loading","site":"landscaped","attachments":{"loading_shutters":3,"truck_yard":true,"tank":true,"silo":true,"cooling_tower":true,"pipe_rack":true,"external_stair":true},"masses":[{"width":14,"depth":14,"z":-2,"roof":"flat","eave":0,"storeys":[{"count":1,"height":3.6,"finish":"metal-siding","color":"#859a94","highside_ribbon":true}]}]})";
+    issues.clear(); if(!parse_building_spec(industrial,spec,issues)) {
+        for(const auto& issue:issues) std::cerr<<issue.path<<": "<<issue.message<<'\n';
+        throw std::runtime_error("industrial vocabulary specification rejected");
+    }
+    doc=generate_building(spec); check_bounds(doc);
+    for(const auto name:{"loading shutter slats","process tank","industrial silo","industrial cooling tower","industrial pipe rack","requested external steel stair tread"})
+        require(has(doc,name),"requested industrial vocabulary is missing");
+    AssetDocument facade; DocumentBuilder builder(facade,spec.seed); BuildingFrame frame;
+    append_massing_and_facade(builder,spec,frame);
+    const auto loading=std::count_if(frame.openings.begin(),frame.openings.end(),[](const auto& o){return o.ground && o.side==0 && o.y0<.25F;});
+    require(loading==3,"loading openings must match the requested count when space permits");
+    require(std::any_of(frame.openings.begin(),frame.openings.end(),[](const auto& o){return o.side>=2 && o.y0>2.F;}),"factory highside opening is missing");
+    issues.clear(); require(!parse_building_spec(R"({"id":"bad","name":"Bad","attachments":{"garden_trees":3},"masses":[{"storeys":[{}]}]})",spec,issues) && has_issue(issues,"$.attachments.garden_trees"),"tree limit must be validated");
+}
 void generated_checks() {
     EnvironmentGuard guard; set_environment("METROPLEX_BUILDING_SPECS_DIR","");
     std::vector<ValidationIssue> issues; const auto specs=load_builtin_specs(&issues);
@@ -151,6 +190,10 @@ void generated_checks() {
     MassSpec full; full.eave=0; StoreySpec edge_storey; edge_storey.window=WindowKind::SlidingGrille;
     full.storeys.push_back(edge_storey); edge.masses.push_back(full);
     const auto edge_doc=generate_building(edge); check_bounds(edge_doc);
+    for(const auto roof:{RoofKind::Gable,RoofKind::Hip,RoofKind::Shed,RoofKind::Sawtooth,RoofKind::Mansard,RoofKind::Butterfly}) {
+        auto snug=edge; snug.masses[0].roof=roof; snug.masses[0].roof_material=RoofMaterial::FoldedMetal;
+        check_bounds(generate_building(snug));
+    }
     edge.lot_width=2; edge.frontage=2; edge.masses[0].width=2; edge.masses[0].depth=5;
     edge.masses[0].storeys[0].window_width=1.5F;
     for(const auto ground:{GroundFloorKind::Residential,GroundFloorKind::Shop,GroundFloorKind::ShopHouse,GroundFloorKind::Lobby,GroundFloorKind::Pilotis,GroundFloorKind::Loading}) {
@@ -186,7 +229,7 @@ void generated_checks() {
 }
 }
 int main() {
-    try { parser_checks(); builder_checks(); facade_checks(); generated_checks(); }
+    try { parser_checks(); builder_checks(); facade_checks(); vocabulary_checks(); generated_checks(); }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
     return 0;
 }

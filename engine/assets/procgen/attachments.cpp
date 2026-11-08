@@ -278,6 +278,93 @@ void service_wire(Kit& k,const BuildingSpec& spec,const BuildingFrame& f,const D
         return;
     }
 }
+
+// Find a genuinely open area away from the street-facing arrival/yard.  The
+// equipment allocator also checks prior C-detail objects, so requested props
+// never pile up when several options are enabled together.
+std::optional<P> open_site(Kit& k,const BuildingSpec& spec,const BuildingFrame& f,P size) {
+    const float minx=-spec.lot_width*.5F+size[0]*.5F+.10F, maxx=spec.lot_width*.5F-size[0]*.5F-.10F;
+    const float minz=-spec.lot_depth*.5F+size[2]*.5F+.10F, maxz=spec.lot_depth*.5F-size[2]*.5F-.10F;
+    for(float z=minz;z<=maxz+.001F;z+=.55F) for(float x=minx;x<=maxx+.001F;x+=.55F) {
+        const P p{x,size[1]*.5F+.05F,z};
+        if(f.mass && z+size[2]*.5F>f.mass->z+f.mass->depth*.5F &&
+            x+size[0]*.5F>f.mass->x-f.mass->width*.5F && x-size[0]*.5F<f.mass->x+f.mass->width*.5F) continue;
+        if(inside_lot(spec,p,size) && outside_masses(spec,p,size) && !occupied(k.b.document(),p,size)) return p;
+    }
+    return {};
+}
+
+void requested_site_and_industry(Kit& k,const BuildingSpec& spec,const BuildingFrame& f,const DetailMaterials& m) {
+    const auto& a=spec.attachments;
+    if(spec.site==SiteKind::Default && !a.garden_trees && !a.garden_shed && !a.bicycle_shelter &&
+        !a.tank && !a.silo && !a.cooling_tower && !a.pipe_rack && !a.external_stair) return;
+    if(spec.site==SiteKind::Landscaped && k.room(2)) {
+        if(const auto p=open_site(k,spec,f,{1.25F,.65F,.70F})) {
+            k.box("landscape planted bed",{(*p)[0],.10F,(*p)[2]},{1.25F,.16F,.70F},m.pot,kLodMid);
+            auto* shrub=k.box("landscape low hedge",{(*p)[0],.36F,(*p)[2]},{1.15F,.48F,.60F},m.leaf,kLodMid);
+            if(shrub) { shrub->kind=AssetObjectKind::Sphere; shrub->segments=8; }
+        }
+    }
+    const bool home_garden=spec.site==SiteKind::Landscaped && spec.use==Use::Residential && spec.density==Density::Low;
+    const unsigned tree_count=a.garden_trees?a.garden_trees:home_garden?1U:0U;
+    const auto bark=tree_count?k.b.material(Semantic::WallWood,"garden tree bark","",{.30F,.25F,.18F,1}):m.metal;
+    for(unsigned i=0;i<tree_count && k.room(2);++i) {
+        if(const auto p=open_site(k,spec,f,{1.35F,3.F,1.35F})) {
+            k.cylinder("garden tree trunk",{(*p)[0],.85F,(*p)[2]},.09F,1.6F,bark,kLodMid,{});
+            auto* crown=k.box("garden tree crown",{(*p)[0],2.18F,(*p)[2]},{1.3F,1.65F,1.3F},m.leaf,kLodMid);
+            if(crown) { crown->kind=AssetObjectKind::Sphere; crown->segments=8; }
+        }
+    }
+    if((a.garden_shed || home_garden) && k.room(2)) if(const auto p=open_site(k,spec,f,{1.5F,2.F,1.2F})) {
+        k.box("garden storage shed",{(*p)[0],.92F,(*p)[2]},{1.35F,1.7F,1.05F},m.enamel,kLodMid);
+        k.box("garden shed metal roof",{(*p)[0],1.80F,(*p)[2]},{1.5F,.08F,1.2F},m.metal,kLodMid);
+    }
+    if((a.bicycle_shelter || (spec.site==SiteKind::Landscaped && spec.use==Use::Residential && spec.density!=Density::Low)) && k.room(5)) if(const auto p=open_site(k,spec,f,{2.4F,2.35F,1.5F})) {
+        for(float x:{-1.05F,1.05F}) for(float z:{-.6F,.6F}) k.box("bicycle shelter post",{(*p)[0]+x,1.05F,(*p)[2]+z},{.07F,2.0F,.07F},m.metal,kLodMid);
+        k.box("bicycle shelter roof",{(*p)[0],2.12F,(*p)[2]},{2.4F,.10F,1.5F},m.enamel,kLodMid);
+    }
+    if(spec.use!=Use::Industrial) return;
+    if(a.tank && k.room(3)) if(const auto p=open_site(k,spec,f,{1.8F,2.8F,1.8F})) {
+        k.box("process tank plinth",{(*p)[0],.14F,(*p)[2]},{1.7F,.20F,1.7F},m.concrete,kLodMid);
+        k.cylinder("process tank",{(*p)[0],1.38F,(*p)[2]},.72F,2.3F,m.enamel,kLodMid,{});
+        k.cylinder("process tank cap",{(*p)[0],2.56F,(*p)[2]},.74F,.08F,m.metal,kLodMid,{});
+    }
+    if(a.silo && k.room(3)) if(const auto p=open_site(k,spec,f,{2.1F,4.5F,2.1F})) {
+        k.box("silo base",{(*p)[0],.17F,(*p)[2]},{1.8F,.26F,1.8F},m.concrete,kLodMid);
+        k.cylinder("industrial silo",{(*p)[0],2.14F,(*p)[2]},.85F,3.8F,m.enamel,kLodMid,{});
+        k.cylinder("silo cap",{(*p)[0],4.08F,(*p)[2]},.88F,.10F,m.metal,kLodMid,{});
+    }
+    if(a.cooling_tower && k.room(3)) if(const auto p=open_site(k,spec,f,{1.7F,2.4F,1.7F})) {
+        k.box("cooling tower footing",{(*p)[0],.15F,(*p)[2]},{1.6F,.22F,1.6F},m.concrete,kLodMid);
+        k.cylinder("industrial cooling tower",{(*p)[0],1.20F,(*p)[2]},.7F,1.9F,m.enamel,kLodMid,{});
+        k.cylinder("cooling tower fan",{(*p)[0],2.18F,(*p)[2]},.52F,.06F,m.dark,kLodMid,{});
+    }
+    if(a.pipe_rack && k.room(6)) if(const auto p=open_site(k,spec,f,{2.5F,2.4F,1.1F})) {
+        for(float x:{-1.05F,1.05F}) k.box("industrial pipe rack post",{(*p)[0]+x,1.15F,(*p)[2]},{.10F,2.2F,.10F},m.metal,kLodMid);
+        for(float z:{-.32F,0.F,.32F}) k.box("industrial pipe rack pipe",{(*p)[0],2.16F,(*p)[2]+z},{2.35F,.09F,.09F},m.metal,kLodMid);
+    }
+    if(a.external_stair && f.mass && flat(*f.mass)) {
+        const float base=c_detail::floor(f), rise=f.eave_height-base+.16F, run=rise*1.5F;
+        if(rise>=1.F && rise<=4.5F) for(int id:{2,3}) {
+            const auto* fact=side(f,id); if(!fact || fact->u1-fact->u0<run+.7F) continue;
+            const Surface s{*fact}; const float u0=fact->u0+.35F, u1=u0+run, out=.72F;
+            const P centre=s.point((u0+u1)*.5F,base+(rise+1.F)*.5F,out), size=world_size(s,{run+.25F,rise+1.1F,1.25F});
+            const unsigned steps=static_cast<unsigned>(std::ceil(rise/.20F));
+            if(!k.room(steps+7U) || !inside_lot(spec,centre,size) || !outside_masses(spec,centre,size) || occupied(k.b.document(),centre,size)) continue;
+            for(unsigned i=0;i<steps;++i) {
+                const float t=(static_cast<float>(i)+.5F)/static_cast<float>(steps);
+                k.wall_box("requested external steel stair tread",s,u0+run*t,base+rise*(static_cast<float>(i)+1.F)/static_cast<float>(steps),out,{run/static_cast<float>(steps)+.025F,.05F,1.F},m.metal,kLodMid);
+            }
+            for(float offset:{-.48F,.48F}) {
+                const P lo=s.point(u0,base+.08F,out+offset), hi=s.point(u1,base+rise,out+offset);
+                k.rod("requested external stair stringer",lo,hi,.07F,m.metal,kLodMid);
+                k.rod("requested external stair handrail",plus(lo,{0,1.F,0}),plus(hi,{0,1.F,0}),.045F,m.metal,kLodMid);
+            }
+            k.wall_box("external stair roof landing",s,u1,base+rise-.04F,.36F,{.75F,.08F,.72F},m.metal,kLodMid);
+            break;
+        }
+    }
+}
 } // namespace
 
 void append_attachments(DocumentBuilder& b,const BuildingSpec& spec,const BuildingFrame& f) {
@@ -391,6 +478,7 @@ void append_attachments(DocumentBuilder& b,const BuildingSpec& spec,const Buildi
     }
     antennas(k,spec,f,m);
     service_wire(k,spec,f,m);
+    requested_site_and_industry(k,spec,f,m);
 }
 
 void append_decay_overlays(DocumentBuilder& b,const BuildingSpec& spec,const BuildingFrame& f) {
@@ -448,6 +536,7 @@ void append_decay_overlays(DocumentBuilder& b,const BuildingSpec& spec,const Bui
                 if (opening.side==fact.side && opening.ground && u+cw*.5F>opening.u0 && u-cw*.5F<opening.u1 &&
                     base+h+ch*.5F>opening.y0 && base+h-ch*.5F<opening.y1) blocks_ground=true;
             if (blocks_ground || (!ruined && !clear(f,s,u,base+h,cw,ch,.025F))) continue;
+            if (!inside_lot(spec,s.point(u,base+h,.065F),world_size(s,{cw,ch,.12F}))) continue;
             auto* clump=k.box("climbing ivy leaf cluster",s.point(u,base+h,.065F),
                 world_size(s,{cw,ch,.12F}),m.leaf,ruined?"[lod:near][cond>=3]":"[lod:near][cond>=2]");
             if (clump) { clump->kind=AssetObjectKind::Sphere; clump->segments=8; }

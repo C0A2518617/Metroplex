@@ -24,6 +24,7 @@
 | `storefront` | オブジェクト | 店舗・入口の仕様。省略可 |
 | `attachments` | オブジェクト | 設備の上限・有無。省略可 |
 | `variants` | 3 | 外壁・見切り・屋根の色変種数、0〜16 |
+| `site` | `default` | `default` は従来の敷地、`landscaped` は用途に応じた舗装・砂利・植栽。戸建てには飛び石・庭木・物置、集合住宅には駐輪屋根も空きに応じて配置する |
 
 ## mass
 
@@ -38,6 +39,12 @@
 | `roof_pitch_deg` | 25 | 勾配角 0〜60 |
 | `eave` | 0.45 | 軒の出 0〜2。敷地境界内に必要 |
 | `span` | 0 | 開口の配置ピッチ。0 は自動（約 3 m）、指定時 1〜20 |
+| `podium_storeys` | 0 | mass の下から 0〜2 階を基壇とする |
+| `podium_finish`, `podium_color` | 省略 | 基壇の仕上げ・色。storey の `finish`, `color` と同じ値を使い、省略した項目は元の階の指定を使う |
+| `crown` | `default` | `default`, `parapet`, `louvres`, `penthouse`。後ろの3つは陸屋根専用、塔屋は幅・奥行き3m以上 |
+| `corner_cut` | 0 | 四隅の切り欠き幅。0 または 0.2m 以上、短辺の24%以下 |
+| `corner_windows` | false | 切り欠き面を腰壁付き窓にする。`corner_cut` は 0.4m 以上 |
+| `terrace_rail` | false | 同じ高さに載る、平面内に収まった上部 mass がある陸屋根の露出端に手すりを付ける |
 
 ## storey
 
@@ -53,6 +60,13 @@
 | `balcony` | `none` | `none`, `railing`, `solid-parapet`, `perforated-panel`, `continuous`（背面の片廊下） |
 | `balcony_depth` | 0.9 | 出幅 0.2〜3 |
 | `cornice` | false | 水切り帯を付ける |
+| `pilasters` | false | 開口の間の壁に付け柱を付ける |
+| `emphasized_mullions` | false | 窓・連窓の方立を太くする |
+| `spandrel_color` | 空文字 | 窓下の腰壁帯の色。`color` と同じ書式 |
+| `side_tall_windows` | false | 上階の妻側窓を縦長にする |
+| `gallery_solid` | false | `continuous` の片廊下を手すり壁にする |
+| `highside_ribbon` | false | 側面・背面の高所に連窓を設ける |
+| `guard_material` | `default` | `default`, `glass`, `perforated`, `lattice`, `solid`。バルコニーまたは片廊下の手すり材を指定 |
 
 `ribbon` は上階の各面に連続した開口と縦枠を生成します。バルコニー付き上階の道路側は、寸法を省略した場合も掃き出し窓に近い寸法にします。`continuous` は背面の片廊下で、道路側に掃き出し窓、背面に住戸扉と小窓を配置します。敷地には砂利、壁際の犬走りと入口アプローチを生成し、道路側に十分な余地のある住宅以外では駐車面を設けます。
 
@@ -63,6 +77,8 @@
 `storefront` のキーは `type`（キットで解釈する文字列、例 `glass-sash`, `shutter`）、`bays`（1〜32、既定 1）、`signs`（配列、最大 32）。看板は `{ "kind": "fascia", "text": "Aoba", "style": "navy-mincho" }` の形で、`kind` は `none`, `fascia`, `projecting`, `rooftop`, `noren`, `awning`, `standing`, `enamel`, `wall-lettering`, `lit-box`。看板文字とスタイルは B のアトラスに無ければ汎用表示になります。
 
 `attachments` は個数 `ac_units`（既定 0）、`water_heaters`（0）、`meters`（1）、`downpipes`（2）。各 0〜32 は「最大個数」です。真偽値 `laundry_poles`, `rooftop_tank`, `rooftop_cooling`, `ducts`, `ladder`, `antenna`, `satellite_dish`, `planters`, `bicycle`, `vending_machine` はすべて既定 false です。実際の配置は C のキットが決めます。
+
+追加項目は `loading_shutters`（0〜8、0 は従来の搬入口）、`garden_trees`（0〜2、`landscaped` の戸建てでは 0 も自動で1本）、真偽値 `truck_yard`, `external_stair`, `tank`, `silo`, `cooling_tower`, `pipe_rack`, `garden_shed`, `bicycle_shelter`, `entrance_canopy` です。真偽値の既定はすべて false。搬入口は `ground: "loading"` の正面に、指定数を幅に応じて収めます。工業設備と外階段は industrial 用で、外階段は陸屋根まで届く高さ・余地がある場合に作ります。設備・樹木・物置・駐輪屋根は空き地とオブジェクト予算が足りなければ省略します。`truck_yard` または工業の `landscaped` は正面の駐車面を区画線なしのアスファルトにします。敷地内に正面の余地が必要です。`entrance_canopy` は住宅・ロビーの庇を広げます。
 
 ## 良い例
 
