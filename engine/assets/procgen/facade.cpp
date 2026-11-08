@@ -192,7 +192,7 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
             repeat(mullion,count,storey.height);
         }
         if(!h.door && storey.emphasized_mullions && h.kind!=WindowKind::Ribbon && width>.7F) {
-            auto& mullion=b.box("[lod:mid] emphasized window mullion",side.point(u,y,-.035F),side.size(.09F,hh,.08F),trim);
+            auto& mullion=b.box("[lod:mid] emphasized window mullion",side.point(u,y,-.04F),side.size(.09F,hh,.08F),trim);
             repeat(mullion,count,storey.height);
         }
         if(!h.door && !storey.spandrel_color.empty() && h.y0>.16F) {
@@ -297,7 +297,9 @@ void corner_facades(DocumentBuilder& b,const MassSpec& mass,const StoreySpec& st
         const float x=mass.x+sx*(mass.width*.5F-cut*.5F), z=mass.z+sz*(mass.depth*.5F-cut*.5F);
         const float yaw=sx*sz*45.F;
         const auto part=[&](const char* name,float cy,float h,std::uint16_t material) {
-            auto& o=b.oriented_box(name,{x,cy,z},{length,h,.14F},{0,yaw,0},material); repeat(o,count,storey.height);
+            // The thickness projects onto both lot axes at 45 degrees. Shorten
+            // the diagonal so its outer corners stay within the mass footprint.
+            auto& o=b.oriented_box(name,{x,cy,z},{length-.14F,h,.14F},{0,yaw,0},material); repeat(o,count,storey.height);
         };
         if(!mass.corner_windows) part("[lod:body] chamfered corner wall",y+storey.height*.5F,storey.height,wall);
         else {

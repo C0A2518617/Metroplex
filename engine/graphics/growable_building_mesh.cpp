@@ -1,4 +1,4 @@
-#include "engine/graphics/shared_mesh_cache.h"
+﻿#include "engine/graphics/shared_mesh_cache.h"
 #include "engine/graphics/townhouse_lot.h"
 #include "engine/assets/piloti_house.h"
 #include "engine/graphics/photo_detached_lot.h"
@@ -23,6 +23,8 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <deque>
 #include <limits>
@@ -1931,6 +1933,7 @@ bool capture_growable_building_physical_bounds(
     const terrain::TerrainHeightfield* terrain, std::uint64_t tick,
     std::vector<GrowableBuildingPhysicalBounds>& output,
     GrowablePhysicalBoundsMetrics* output_metrics, std::string* error) {
+    AssetPreviewTextureScope texture_scope;
     struct HeightRange { float center, minimum, maximum; };
     struct LocalBounds {
         float min_x = std::numeric_limits<float>::infinity(), min_z = min_x;
@@ -2132,6 +2135,7 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
     GrowableMeshLayer layer, const RoadRenderBounds* region, building::BuildingId only_building,
     bool include_destroyed_body, std::span<const building::BuildingEntity* const> tile_members,
     std::vector<GrowableBuildingBodySpan>* output_body_spans) {
+    AssetPreviewTextureScope texture_scope;
     // Construction changes geometry, not terrain. Retain fitted footprint
     // samples across batches; each worker owns its own cache.
     auto& fitted_grounding=fitted_grounding_cache(terrain);
@@ -2145,6 +2149,18 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
     constexpr std::size_t cache_limit=64U*1024U*1024U;
     if(body_cache.root!=asset_root) {body_cache.entries.clear();body_cache.bytes=0;body_cache.root=asset_root;}
     GrowableBuildingMeshMetrics metrics;
+    const bool profile_mesh = [] {
+#ifdef _MSC_VER
+        std::size_t length = 0;
+        return getenv_s(&length, nullptr, 0, "METROPLEX_PROFILE_BUILDING_MESH") == 0 && length > 0;
+#else
+        return std::getenv("METROPLEX_PROFILE_BUILDING_MESH") != nullptr;
+#endif
+    }();
+    using ProfileClock = std::chrono::steady_clock;
+    const auto profile_start = profile_mesh ? ProfileClock::now() : ProfileClock::time_point{};
+    double selection_ms = 0, template_ms = 0, preview_ms = 0;
+    std::size_t template_hits = 0, template_misses = 0;
     RoadRenderMesh generated;
     // Appending one authored template per building used to reserve exactly the
     // next size on every iteration. A synchronized construction wave therefore
@@ -2199,7 +2215,9 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
             parcel->footprint.center_z >= region->maximum_y)) continue;
         const auto* binding = system.asset_binding(building.id);
         if (parcel == nullptr) { ++metrics.missing_revisions; continue; }
+        const auto selection_start = profile_mesh ? ProfileClock::now() : ProfileClock::time_point{};
         const auto presentation = resolve_presentation_binding(catalog, building, *parcel, binding, generated_buildings_only());
+        if (profile_mesh) selection_ms += std::chrono::duration<double, std::milli>(ProfileClock::now()-selection_start).count();
         if (!presentation) { if (!binding) ++metrics.unbound; ++metrics.no_candidate; continue; }
         binding = &*presentation;
         const auto* document = catalog.resolve(binding->revision);
@@ -2219,6 +2237,7 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
             parcel->footprint.center_x - detail_focus.x,
             parcel->footprint.center_z - detail_focus.z) > detail_focus.radius);
         RoadRenderMesh owned_mesh;
+        const auto template_start = profile_mesh ? ProfileClock::now() : ProfileClock::time_point{};
         // Aliasing ownership pins immutable cache geometry across eviction by
         // other workers, without copying every template for every building.
         std::shared_ptr<const RoadRenderMesh> pinned_mesh;
@@ -2246,6 +2265,8 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
             if (explicit_appearance) {
                 const auto found=appearance_cache.find(appearance_key);
                 if (found==appearance_cache.end()) {
+                    ++template_misses;
+                    const auto preview_start=profile_mesh ? ProfileClock::now() : ProfileClock::time_point{};
                     const auto resolved=assets::resolve_asset_appearance(*document,visual_seed);
                     AssetPreviewLimits limits;
                     limits.compact_facade_panels=compact;
@@ -2253,21 +2274,26 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
                     limits.mid_detail_only=layer==GrowableMeshLayer::MidDetails;
                     limits.facade_detail_only=(layer==GrowableMeshLayer::NearDetails || layer==GrowableMeshLayer::MidDetails);
                     if (!build_asset_preview_mesh(asset_root,resolved.document,owned_mesh,error,limits)) return false;
+                    if (profile_mesh) preview_ms += std::chrono::duration<double, std::milli>(ProfileClock::now()-preview_start).count();
                     templates.retain_appearance(appearance_cache,appearance_key,owned_mesh);
-                } else pinned_mesh = {found.entry, &found->second};
+                } else { ++template_hits; pinned_mesh = {found.entry, &found->second}; }
             } else {
                 const auto found = cache.find(appearance_key);
                 if (found == cache.end()) {
+                    ++template_misses;
+                    const auto preview_start=profile_mesh ? ProfileClock::now() : ProfileClock::time_point{};
                     AssetPreviewLimits limits;
                     limits.compact_facade_panels = compact;
                     limits.condition_band=condition_band;
                     limits.mid_detail_only=layer==GrowableMeshLayer::MidDetails;
                     limits.facade_detail_only = (layer == GrowableMeshLayer::NearDetails || layer == GrowableMeshLayer::MidDetails);
                     if (!build_asset_preview_mesh(asset_root, *document, owned_mesh, error, limits)) return false;
+                    if (profile_mesh) preview_ms += std::chrono::duration<double, std::milli>(ProfileClock::now()-preview_start).count();
                     cache.emplace(appearance_key, owned_mesh);
-                } else pinned_mesh = {found.entry, &found->second};
+                } else { ++template_hits; pinned_mesh = {found.entry, &found->second}; }
             }
         }
+        if (profile_mesh) template_ms += std::chrono::duration<double, std::milli>(ProfileClock::now()-template_start).count();
         // Current catalogue revisions have purpose-authored distant documents.
         // Unlike a height field these preserve their separate walls, roof
         // planes and ridges. Keep imported/custom and unknown historical assets
@@ -2485,6 +2511,7 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
     if (output_metrics != nullptr) *output_metrics = metrics;
     if (output_body_spans != nullptr) *output_body_spans = std::move(body_spans);
     if (error != nullptr) error->clear();
+    if (profile_mesh) std::fprintf(stderr, "building mesh layer=%u count=%zu total=%.3f selection=%.3f template=%.3f preview=%.3f hits=%zu misses=%zu\n", static_cast<unsigned>(layer), count, std::chrono::duration<double, std::milli>(ProfileClock::now()-profile_start).count(), selection_ms, template_ms, preview_ms, template_hits, template_misses);
     return true;
 }
 
@@ -2520,6 +2547,7 @@ bool build_growable_building_data_overlay_mesh(
     std::string* error,
     const std::unordered_map<std::uint64_t, BuildingDataOverlayColor>* road_colors,
     const RoadRenderBounds* region) {
+    AssetPreviewTextureScope texture_scope;
     auto& overlay_grounding=fitted_grounding_cache(terrain);
     RoadRenderMesh generated;
     // Region-limited info views must not reserve memory for the whole metropolis.
@@ -2641,6 +2669,7 @@ bool build_growable_building_gallery_range_mesh(
     bool repeated_street = false, bool operating_industrial = false,
     std::span<const std::size_t> mixed_indices = {},
     std::string_view appearance_id = {}, std::uint64_t reference_revision = 0U) {
+    AssetPreviewTextureScope texture_scope;
     double spacing_x = 18.0;
     double spacing_z = 18.0;
     const auto assets = catalog.assets();
@@ -2852,3 +2881,4 @@ bool build_growable_building_mixed_street_mesh(
 }
 
 } // namespace metroplex::graphics
+

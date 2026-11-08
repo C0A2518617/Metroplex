@@ -26,9 +26,24 @@
 #include <sstream>
 #include <string_view>
 #include <tuple>
+#include <unordered_map>
 #include <vector>
 
 namespace metroplex::graphics {
+struct PreviewTextureContext {
+    std::filesystem::path root;
+    assets::TextureRegistry registry;
+    std::unordered_map<std::string, std::size_t> aliases;
+    bool ready = false;
+};
+namespace { thread_local PreviewTextureContext* active_preview_textures = nullptr; }
+
+AssetPreviewTextureScope::AssetPreviewTextureScope()
+    : context_(std::make_unique<PreviewTextureContext>()), previous_(active_preview_textures) {
+    active_preview_textures = context_.get();
+}
+AssetPreviewTextureScope::~AssetPreviewTextureScope() { active_preview_textures = previous_; }
+
 namespace {
 bool reference_lettering(std::string_view path){
     return path=="models/high_commercial/45_letters_v3.obj" ||
@@ -181,9 +196,33 @@ bool resolve_texture_slots(const std::filesystem::path& root,
     slots.assign(document.materials.size(),0U);
     if (std::none_of(document.materials.begin(),document.materials.end(),
         [](const auto& material){return !material.texture.empty();})) return true;
-    assets::TextureRegistry registry;
+    assets::TextureRegistry local_registry;
+    auto* registry = &local_registry;
     std::string manifest_error;
-    if (!registry.load_manifest(root/"textures/buildings/textures.manifest",&manifest_error)) {
+    auto* context = active_preview_textures;
+    bool loaded = false;
+    if (context != nullptr) {
+        if (!context->ready || context->root != root) {
+            context->ready = false;
+            context->aliases.clear();
+            if (context->registry.load_manifest(root/"textures/buildings/textures.manifest",&manifest_error)) {
+                context->root = root;
+                const auto& definitions = context->registry.definitions();
+                for (std::size_t i=0; i<definitions.size(); ++i) {
+                    const auto& texture = definitions[i];
+                    if (texture.id == assets::fallback_texture_id) continue;
+                    // try_emplace preserves the original lowest-ID match when aliases collide.
+                    context->aliases.try_emplace(texture.name, i);
+                    context->aliases.try_emplace(texture.source_path.filename().string(), i);
+                    context->aliases.try_emplace(texture.source_path.stem().string(), i);
+                }
+                context->ready = true;
+            }
+        }
+        loaded = context->ready;
+        registry = &context->registry;
+    } else loaded = local_registry.load_manifest(root/"textures/buildings/textures.manifest",&manifest_error);
+    if (!loaded) {
         // Version-2 OBJ assets stored texture metadata without requiring a
         // texture registry. Keep those published revisions renderable.
         if (document.objects.empty()) return true;
@@ -194,7 +233,14 @@ bool resolve_texture_slots(const std::filesystem::path& root,
         const auto& requested=document.materials[material_index].texture;
         if (requested.empty()) continue;
         bool found=false;
-        for (const auto& texture:registry.definitions()) {
+        const auto& definitions = registry->definitions();
+        const auto alias = context != nullptr ? context->aliases.find(requested) :
+            std::unordered_map<std::string, std::size_t>::const_iterator{};
+        const std::size_t first = context != nullptr && alias != context->aliases.end() ? alias->second : 0U;
+        const std::size_t last = context != nullptr ?
+            (alias != context->aliases.end() ? first+1U : 0U) : definitions.size();
+        for (std::size_t texture_index=first; texture_index<last; ++texture_index) {
+            const auto& texture=definitions[texture_index];
             if (texture.id==assets::fallback_texture_id) continue;
             const bool match=texture.name==requested || texture.source_path.filename().string()==requested ||
                 texture.source_path.stem().string()==requested;

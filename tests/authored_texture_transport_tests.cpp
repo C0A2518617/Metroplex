@@ -93,6 +93,32 @@ int main(int argc,char** argv) try {
             failed=true;
         }
     };
+    run("preview-batch",[&] {
+        const auto doc=document(2000);
+        {
+            graphics::AssetPreviewTextureScope batch;
+            check_mesh(build(temporary.path,doc),2000);
+            // An already validated batch still checks that the selected file exists.
+            std::filesystem::remove(temporary.path/"textures/buildings/wall.png");
+            graphics::RoadRenderMesh missing; std::string error;
+            require(!graphics::build_asset_preview_mesh(temporary.path,doc,missing,&error) &&
+                error.find("missing texture")!=std::string::npos,"batch accepted a removed texture");
+            std::ofstream(temporary.path/"textures/buildings/wall.png")<<"fixture source";
+            {
+                std::ofstream manifest(temporary.path/"textures/buildings/textures.manifest");
+                manifest<<"texture|256|t2000|wall.png|BaseColor|test|generated|project\n";
+            }
+            {
+                graphics::AssetPreviewTextureScope nested;
+                check_mesh(build(temporary.path,doc),256);
+            }
+            check_mesh(build(temporary.path,doc),2000);
+        }
+        // Each new batch and ordinary editor previews observe the current manifest.
+        check_mesh(build(temporary.path,doc),256);
+        graphics::AssetPreviewTextureScope next_batch;
+        check_mesh(build(temporary.path,doc),256);
+    });
     run("building-metadata",[&] {
         using M=graphics::AuthoredBuildingMaterial;
         constexpr std::array<std::pair<std::string_view,M>,20> mapping{{
