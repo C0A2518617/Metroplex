@@ -259,7 +259,16 @@ struct RmlConstruction::Impl final : Rml::EventListener {
     RetainedConstructionFrame state;
     graphics::dx12::NativeGlassSnapshot glass;
     int group=0,category=0; std::string selected;
-    std::array<int,8> remembered_category{};
+    // A group reopens its last category. The area group starts on 自治体 so
+    // that opening it arms the territory brush instead of an inert web item.
+    std::array<int,8> remembered_category=[this] {
+        std::array<int,8> result{};
+        for(std::size_t g=0;g<groups.size() && g<result.size();++g)
+            for(std::size_t c=0;c<groups[g].categories.size();++c)
+                for(const auto& item:groups[g].categories[c].items)
+                    if(item.command.starts_with("municipality:"))result[g]=static_cast<int>(c);
+        return result;
+    }();
     int selection_group=0,selection_category=0,direct_use=-1;
     double municipality_radius=48;
     std::uint64_t municipality_target=0;
@@ -604,9 +613,21 @@ struct RmlConstruction::Impl final : Rml::EventListener {
         if(id.starts_with("group-")) {
             const int next=std::stoi(id.substr(6));
             if(open && next==group){set_open(false);return;}
-            web_action("closeFeature");web_action("closeNews");group=next;category=remembered_category[static_cast<std::size_t>(group)];render_items();refresh_dynamic();set_open(true);
+            web_action("closeFeature");web_action("closeNews");
+            // Another group starts from a clean tool. Otherwise the previous
+            // road tool and its option bar stay armed behind the new menu, and
+            // a ground click builds a road or opens road controls.
+            if((options || !selected.empty()) && next!=selection_group){emit(control("CloseContext"));selected.clear();set_options(false);}
+            group=next;category=remembered_category[static_cast<std::size_t>(group)];render_items();refresh_dynamic();set_open(true);
             const auto& g=groups[static_cast<std::size_t>(group)];
+            const auto& opened=g.categories[static_cast<std::size_t>(category)].items;
             if(g.categories.size()==1 && g.categories[0].items.size()==1){const auto item=g.categories[0].items[0];pick(item);set_open(false);}
+            // A single-item category shows no tiles, so arm its tool directly
+            // (e.g. 自治体 → paint). Web items would close this menu, so they
+            // still wait for an explicit category click; a lone direct-build
+            // result is a search result, not a tool to arm.
+            else if(opened.size()==1 && !opened[0].command.starts_with("web:") && !opened[0].id.starts_with("direct:") &&
+                selected!=opened[0].id){const auto item=opened[0];pick(item);}
         } else if(id.starts_with("category-")) {category=std::stoi(id.substr(9));remembered_category[static_cast<std::size_t>(group)]=category;render_items();refresh_dynamic();const auto& items=groups[static_cast<std::size_t>(group)].categories[static_cast<std::size_t>(category)].items;if(items.size()==1){const auto item=items[0];pick(item);}}
         else if(id.starts_with("item-")) {
             const auto item=groups[static_cast<std::size_t>(group)].categories[static_cast<std::size_t>(category)].items[static_cast<std::size_t>(std::stoi(id.substr(5)))];pick(item);
