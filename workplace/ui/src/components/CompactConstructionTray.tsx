@@ -58,8 +58,6 @@ interface CompactConstructionTrayProps {
   detailsLabel?: string;
   lessLabel?: string;
   detailLabels?: [string, string, string, string];
-  detailsExpanded?: boolean;
-  onToggleDetails?: () => void;
 }
 
 const english = () => typeof window !== "undefined" &&

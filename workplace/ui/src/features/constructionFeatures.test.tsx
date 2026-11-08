@@ -25,7 +25,6 @@ describe("modular construction features", () => {
       ariaLabel="Road construction" title="Roads" items={[]}
       onSelect={() => {}} close={() => {}} detailsLabel="Details" lessLabel="Less"
       detailLabels={["Cost", "Upkeep", "Capacity", "Footprint"]}
-      detailsExpanded={false} onToggleDetails={() => {}}
       emptyText="No available item."
     />);
     expect(markup).toContain("No available item.");

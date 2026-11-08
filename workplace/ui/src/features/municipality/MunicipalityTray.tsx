@@ -26,7 +26,6 @@ export function MunicipalityTray({ close }: FeatureProps) {
   const [radius, setRadius] = useState(48);
   const target = useExternalStore(uiSessionStore).municipalityTarget;
   const setTarget = (value: number) => patchUiSession({ municipalityTarget:value });
-  const [detailsExpanded, setDetailsExpanded] = useState(false);
   const towns = (regional?.municipalities ?? []).filter(town => !town.isDefault);
 
   useEffect(() => {
@@ -80,7 +79,6 @@ export function MunicipalityTray({ close }: FeatureProps) {
   return <CompactConstructionTray ariaLabel={english ? "Municipal territory" : "自治体の区域"}
     title={english ? "Municipal territory" : "自治体の区域"}
     items={items} selectedId={erase ? "municipality.erase" : "municipality.paint"}
-    onSelect={item => { setErase(item.id === "municipality.erase"); setDetailsExpanded(false); }}
-    close={close} assist={assist} status={status} {...text} detailsExpanded={detailsExpanded}
-    onToggleDetails={() => setDetailsExpanded(!detailsExpanded)} />;
+    onSelect={item => { setErase(item.id === "municipality.erase"); }}
+    close={close} assist={assist} status={status} {...text} />;
 }

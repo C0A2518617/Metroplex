@@ -182,7 +182,6 @@ export function BuildTray({ close }: FeatureProps) {
     return requested && groupCategoryIds.includes(requested) ? requested : previewCategory(groupCategoryIds, groupCategoryIds[0]);
   });
   const [selectedId, setSelectedId] = useState("");
-  const [detailsExpanded, setDetailsExpanded] = useState(false);
   const civicUnlocked = snapshot?.unlocks?.civic === true;
   const constructionMultiplier = Number(snapshot?.constructionCostMultiplier) || 1;
   const maintenanceMultiplier = Number(snapshot?.maintenanceCostMultiplier) || 1;
@@ -203,7 +202,7 @@ export function BuildTray({ close }: FeatureProps) {
   const thumbnailKinds = ["Power", "Water", "Sewage", "Landfill", "WasteIncinerator", "PocketPark", "StationPlaza", "MegaSolar", "WindTurbine", "LargeWindTurbine", "NuclearPowerPlant", "CivicFire", "CivicPolice", "CivicHealthcare", "CivicEducation", "RadioMast", "TelecomTower", "ServerFarm"];
   const items = buildItems(category, english, constructionMultiplier, maintenanceMultiplier, nativeCatalog).map(item => ({ ...item, thumbnail:item.kind && thumbnailKinds.includes(item.kind) ? `icons/build-thumbnails/${item.kind}.png` : undefined }));
   const select = (item: CompactItem) => {
-    const build = item as BuildItem; setSelectedId(item.id); setDetailsExpanded(false);
+    const build = item as BuildItem; setSelectedId(item.id);
     if (build.feature) { window.MetroplexUI?.openFeature(build.feature); return; }
     if (!build.kind) return;
     if (build.utilityLine) { sendControl("Utilities"); sendControl(build.kind); }
@@ -222,7 +221,7 @@ export function BuildTray({ close }: FeatureProps) {
       setCategory(next);
       const first = buildItems(next, english, constructionMultiplier, maintenanceMultiplier, nativeCatalog)[0];
       if (first) select(first);
-      else { setSelectedId(""); setDetailsExpanded(false); }
+      else { setSelectedId(""); }
     };
     const onCategory = (event: Event) => {
       const next = String((event as CustomEvent<{ category?: string }>).detail?.category || "");
@@ -250,8 +249,7 @@ export function BuildTray({ close }: FeatureProps) {
       setCategory(next);
       const first = buildItems(next, english, constructionMultiplier, maintenanceMultiplier, nativeCatalog)[0];
       if (first) select(first);
-      else { setSelectedId(""); setDetailsExpanded(false); }
+      else { setSelectedId(""); }
     }}
-    items={items} selectedId={selectedId} onSelect={select} close={close} assist={assist} {...text}
-    detailsExpanded={detailsExpanded} onToggleDetails={() => setDetailsExpanded(!detailsExpanded)} />;
+    items={items} selectedId={selectedId} onSelect={select} close={close} assist={assist} {...text} />;
 }

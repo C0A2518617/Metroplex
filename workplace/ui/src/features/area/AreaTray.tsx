@@ -31,7 +31,6 @@ export function AreaTray({ close }: FeatureProps) {
   const state = snapshot?.areaTool;
   const english = useEnglishUi();
   const [mode, setMode] = useState<AreaMode>("Parking");
-  const [detailsExpanded, setDetailsExpanded] = useState(false);
   useEffect(() => { sendCommand("areaTool", { action:"select", mode }); }, [mode]);
   useEffect(() => () => sendCommand("areaTool", { action:"close" }), []);
   const points = Number(state?.points) || 0;
@@ -66,8 +65,7 @@ export function AreaTray({ close }: FeatureProps) {
     (english ? ` · ${points} points · Right-click to undo${state?.snapped ? " · Road edge" : ""}` :
       ` · ${points}点 · 右クリックで戻す${state?.snapped ? " · 道路端に吸着" : ""}`)}</span></>;
   return <CompactConstructionTray ariaLabel={english ? "Area tools" : "エリア作成"} title={english ? "Areas" : "エリア"}
-    items={items} selectedId={`area.${selected}`} onSelect={item => { setMode(item.id.slice(5) as AreaMode); setDetailsExpanded(false); }}
+    items={items} selectedId={`area.${selected}`} onSelect={item => { setMode(item.id.slice(5) as AreaMode); }}
     selectedPrice={selected !== "Remove" && points >= 3 ? formatYen(state?.cost ?? 0) : undefined}
-    close={close} assist={assist} status={status} statusVisible {...trayText(english)} detailsExpanded={detailsExpanded}
-    onToggleDetails={() => setDetailsExpanded(!detailsExpanded)} />;
+    close={close} assist={assist} status={status} statusVisible {...trayText(english)} />;
 }

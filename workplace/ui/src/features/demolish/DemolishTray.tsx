@@ -20,7 +20,6 @@ export function DemolishTray({ close }: FeatureProps) {
   const snapshot = useExternalStore(authoritativeSnapshotStore);
   const english = useEnglishUi(); const text = trayText(english);
   const [selectedId, setSelectedId] = useState("demolish.any");
-  const [detailsExpanded, setDetailsExpanded] = useState(false);
   const categories = [{ id:"all", label:english ? "All" : "すべて" }];
   const items: CompactItem[] = [{ id:"demolish.any", label:english ? "Universal demolish" : "汎用撤去", price:"¥0", summary:english ? "Click a building, facility, road, rail track, station, depot, or zoning to remove it" : "建物・施設・道路・線路・駅・車庫・ゾーンをクリックして撤去", upkeep:english ? "Not applicable" : "対象外", capacity:english ? "One object" : "1対象", footprint:english ? "Object under cursor" : "カーソル位置の対象", condition:english ? "Protected structural parts are ignored" : "保護された内部構造は対象外" }];
   const assist = <div className="mp-assist-bar"><span className="mp-assist-label">{english ? "MODE" : "撤去モード"}</span><span className="mp-mode-chip active">▰ {english ? "Anything" : "汎用"}</span></div>;
@@ -34,6 +33,5 @@ export function DemolishTray({ close }: FeatureProps) {
   </>;
   return <CompactConstructionTray ariaLabel={english ? "Demolition" : "撤去"} title={english ? "Demolish" : "撤去"}
     categories={categories} category="all" onCategory={() => {}}
-    items={items} selectedId={selectedId} onSelect={(item) => { setSelectedId(item.id); activateDemolition(); }} close={close} assist={assist} status={status} {...text}
-    detailsExpanded={detailsExpanded} onToggleDetails={() => setDetailsExpanded(!detailsExpanded)} />;
+    items={items} selectedId={selectedId} onSelect={(item) => { setSelectedId(item.id); activateDemolition(); }} close={close} assist={assist} status={status} {...text} />;
 }
