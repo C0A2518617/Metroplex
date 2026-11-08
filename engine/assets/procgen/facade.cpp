@@ -114,7 +114,9 @@ void wall_box(DocumentBuilder& b,const Surface& side,std::string name,float u0,f
 void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey,float base,unsigned count,
     float span,bool ground,GroundFloorKind ground_kind,bool record,BuildingFrame& frame,std::uint64_t salt,bool tall_commercial,unsigned shutters,const MassSpec& mass) {
     const auto wall_style=style(storey.finish);
-    const auto wall=b.material(wall_style.semantic,wall_style.name,wall_style.texture,color(storey.color,wall_style.color));
+    const float texture_scale=storey.finish==WallFinish::FibreSiding?.91F:
+        storey.finish==WallFinish::MetalSiding?1.82F:storey.finish==WallFinish::CeramicTile?1.F:2.F;
+    const auto wall=b.material(wall_style.semantic,wall_style.name,wall_style.texture,color(storey.color,wall_style.color),.8F,.02F,0.F,texture_scale);
     const auto trim=b.material(Semantic::Trim,"sash and trim","",{.35F,.38F,.38F,1});
     const auto glass=b.material(Semantic::WindowGlass,"residential glazing","",{.19F,.27F,.30F,1},.24F);
     const auto dark=b.material(Semantic::Door,"dark opening","",{.08F,.09F,.09F,1});
@@ -122,7 +124,8 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
     const auto boards=b.material(Semantic::Boards,"plywood boards","",{.52F,.41F,.29F,1});
     if(ground && ground_kind==GroundFloorKind::Pilotis) return;
     if(ground && side.side==0 && (ground_kind==GroundFloorKind::Shop || ground_kind==GroundFloorKind::ShopHouse)) return;
-    const auto holes=holes_for(side,storey,span,ground,ground_kind,tall_commercial,shutters,mass);
+    const bool firewall=frame.spec && frame.spec->street_wall && side.side>=2;
+    const auto holes=firewall?std::vector<Hole>{}:holes_for(side,storey,span,ground,ground_kind,tall_commercial,shutters,mass);
     // Horizontal strips and vertical piers are the wall itself; there is no box behind an opening.
     std::vector<float> cuts{0.F,storey.height};
     for(const auto& hole:holes) { cuts.push_back(hole.y0); cuts.push_back(hole.y1); }
@@ -151,6 +154,15 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
         }
         if(!h.door && side.side==0 && storey.finish==WallFinish::Mortar && b.random(salt+300U+i)%3U==0U) {
             auto& shutter=b.box("[lod:near] rain shutter pocket",side.point(h.u1+.06F,y,-.035F),side.size(.10F,hh,.07F),trim); repeat(shutter,count,storey.height);
+        }
+        // Shallow rain hoods on the street facade remain within the available
+        // setback; repeat them with the corresponding storey group.
+        const float setback=frame.spec ? frame.spec->lot_depth*.5F-side.plane : 0.F;
+        if (!h.door && frame.spec && frame.spec->use==Use::Residential && frame.spec->density==Density::Low && frame.spec->masses.size()==1U && side.side==0 && setback>.20F && b.document().objects.size()<160U &&
+            h.y1+.08F<storey.height && h.kind!=WindowKind::Ribbon) {
+            const float projection=std::min(.34F,setback-.02F);
+            auto& hood=b.box("[lod:mid] window rain hood",side.point(u,base+h.y1+.055F,projection*.5F),
+                side.size(width,.07F,projection),trim); repeat(hood,count,storey.height);
         }
         for(float edge:{h.u0+.025F,h.u1-.025F}) { auto& o=b.box("[lod:near] window jamb",side.point(edge,y,-.055F),side.size(.05F,hh,.11F),trim); repeat(o,count,storey.height); }
         for(float edge:{h.y0+.025F,h.y1-.025F}) { auto& o=b.box("[lod:near] window head or sill",side.point(u,base+edge,-.065F),side.size(width,.05F,.13F),trim); repeat(o,count,storey.height); }
@@ -406,9 +418,9 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
                 y+=storey.height*static_cast<float>(count); remaining-=count; floor_index+=count; first=false;
             }
         }
-        if(m.corner_cut==0.F) for(float x:{m.x-m.width*.5F+.015F,m.x+m.width*.5F-.015F})
-            for(float z:{m.z-m.depth*.5F+.015F,m.z+m.depth*.5F-.015F})
-                b.box("[lod:near] corner trim",{x,(m.base+foundation+y)*.5F,z},{.025F,y-m.base-foundation,.025F},trim);
+        if(m.corner_cut==0.F) for(float x:{m.x-m.width*.5F+.035F,m.x+m.width*.5F-.035F})
+            for(float z:{m.z-m.depth*.5F+.035F,m.z+m.depth*.5F-.035F})
+                b.box("[lod:near] corner trim",{x,(m.base+foundation+y)*.5F,z},{.065F,y-m.base-foundation,.065F},trim);
         if(record && m.base==0.F && spec.ground==GroundFloorKind::Pilotis) {
             for(float x:{m.x-m.width*.5F+.25F,m.x+m.width*.5F-.25F}) for(float z:{m.z-m.depth*.5F+.25F,m.z+m.depth*.5F-.25F})
                 b.box("[lod:body] pilotis support",{x,foundation+m.storeys.front().height*.5F,z},{.4F,m.storeys.front().height,.4F},concrete);

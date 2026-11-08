@@ -322,6 +322,17 @@ void rooftop_equipment(DocumentBuilder& b,const BuildingSpec& spec,const MassSpe
         array(k.box("cooler fan grille",p(x-.32F,y+1.24F,z),{.018F,.02F,.65F},mat.metal),0,7,.105F);
         k.rod("cooling pipe",p(x+.70F,y+.5F,z),p(x+.70F,y+.1F,z),.06F,mat.metal);
     }
+    // A row of compact condensers gives ordinary flat roofs visible service
+    // equipment even when the spec does not request a large cooling plant.
+    if (tall && m.width>=5.F && m.depth>=5.F && k.room(3)) {
+        const float x=-m.width*.23F,z=m.depth*.26F;
+        const P centre=p(x,y+.42F,z), size{1.F,.84F,.8F};
+        if (free(centre,size)) {
+            k.box("rooftop condenser footing",p(x,y+.08F,z),{1.F,.16F,.8F},mat.concrete,kLodMid);
+            k.box("rooftop condenser",p(x,y+.45F,z),{.86F,.58F,.68F},mat.enamel,kLodMid);
+            k.cylinder("rooftop condenser fan",p(x,y+.76F,z),.24F,.025F,mat.dark,kLodNear);
+        }
+    }
     if (tall && k.room(8)) for (float sign:{-1.F,1.F}) {
         k.box("rooftop safety top rail",p(sign*(m.width*.5F-.26F),y+1.05F,0),{.045F,.045F,m.depth-.5F},mat.metal);
         array(k.box("rooftop safety post",p(sign*(m.width*.5F-.26F),y+.53F,-m.depth*.5F+.26F),{.04F,1.05F,.04F},mat.metal),
@@ -365,6 +376,18 @@ void append_roof(DocumentBuilder& b,const BuildingSpec& spec,const MassSpec& mas
         }
     }
     rooftop_equipment(b,spec,mass,frame);
+    if (spec.use==Use::Residential && spec.density==Density::Low && mass.roof==RoofKind::Gable &&
+        mass.width>=5.F && mass.depth>=5.F && b.random(0x7021)%3U==0U) {
+        Kit k(b); DetailMaterials mat(b);
+        const float x=-mass.width*.25F, z=0.F;
+        const float pitch=std::clamp(mass.roof_pitch_deg,1.F,60.F);
+        const float y=roof_surface(mass,frame,x,z)+.10F;
+        const float width=std::min(1.4F,mass.width*.27F), depth=std::min(3.F,mass.depth-.8F);
+        if (k.room(2)) {
+            k.box("residential solar panel",{mass.x+x,y,mass.z+z},{width,.06F,depth},mat.glass,kLodMid,{0,0,pitch});
+            k.box("solar panel division",{mass.x+x,y+.04F,mass.z+z},{width,.025F,.025F},mat.metal,kLodNear,{0,0,pitch});
+        }
+    }
     // Fit actual rotated geometry, including arrays and the thickness of
     // fascia, gutters and pitched panels. Only objects that overhang move or
     // shrink; generous lots retain their original authored dimensions.

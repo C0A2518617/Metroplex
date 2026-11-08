@@ -414,7 +414,7 @@ void append_attachments(DocumentBuilder& b,const BuildingSpec& spec,const Buildi
         k.rod("meter service pipe",a->s.point(a->u+.09F,a->y-.18F,.08F),a->s.point(a->u+.09F,a->y-.35F,.08F),.025F,m.metal);
     }
     for (unsigned i=0;i<std::min(4U,static_cast<unsigned>(req.downpipes)) && k.room(3);++i) {
-        const float bottom=base+.19F, pipe_top=f.eave_height-.20F;
+        const float bottom=.12F, pipe_top=f.eave_height-.20F;
         if (pipe_top-bottom<.6F) break;
         unsigned mask=15U;
         if (f.mass && (f.mass->roof==RoofKind::Gable || f.mass->roof==RoofKind::Shed ||
@@ -429,10 +429,10 @@ void append_attachments(DocumentBuilder& b,const BuildingSpec& spec,const Buildi
         k.rod("rain downpipe 70mm",a->s.point(a->u,bottom,.09F),a->s.point(a->u,gutter_y-.10F,.09F),.07F,m.metal,kLodMid);
         const float e=f.mass?std::max(0.F,f.mass->eave):0.F;
         k.rod("downpipe eaves offset",a->s.point(a->u,gutter_y-.10F,.09F),a->s.point(a->u,gutter_y,e+.055F),.07F,m.metal,kLodMid);
-        k.rod("downpipe discharge shoe",a->s.point(a->u,bottom,.09F),a->s.point(a->u,base+.13F,.25F),.07F,m.metal,kLodMid);
+        k.rod("downpipe discharge shoe",a->s.point(a->u,bottom,.09F),a->s.point(a->u,.08F,.25F),.07F,m.metal,kLodMid);
     }
     // Vent hoods use the same free-wall allocator, separate from requested meters.
-    if (req.water_heaters || spec.use==Use::Industrial) {
+    if (spec.use==Use::Residential || req.water_heaters || spec.use==Use::Industrial) {
         const auto a=places.wall(.38F,.30F,.30F,0xC27001);
         if (a && k.room(2)) {
             k.wall_box("vent dark throat",a->s,a->u,a->y,.035F,{.20F,.18F,.03F},m.dark);
@@ -486,6 +486,7 @@ void append_attachments(DocumentBuilder& b,const BuildingSpec& spec,const Buildi
     antennas(k,spec,f,m);
     service_wire(k,spec,f,m);
     requested_site_and_industry(k,spec,f,m);
+    append_site(b,spec,f);
 }
 
 void append_decay_overlays(DocumentBuilder& b,const BuildingSpec& spec,const BuildingFrame& f) {

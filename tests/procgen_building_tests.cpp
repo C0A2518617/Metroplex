@@ -201,10 +201,41 @@ void extended_spec_checks() {
     spec.masses[0].loading_entrances[0].position=0.F; spec.storefront.signs[0].roof_mass=std::uint8_t{7}; issues.clear();
     require(!validate_building_spec(spec,issues),"invalid roof mass accepted");
 }
+void site_checks() {
+    constexpr auto json=R"({"id":"site-test","name":"Site","lot_width":12,"lot_depth":16,"frontage":12,"site":{"kind":"landscaped","boundary":"block","gate":"right","carport":true},"masses":[{"width":7,"depth":8,"z":-2,"storeys":[{"count":2}]}]})";
+    BuildingSpec spec; std::vector<ValidationIssue> issues;
+    require(parse_building_spec(json,spec,issues),"site object rejected");
+    require(spec.site_boundary==SiteBoundary::Block && spec.site_gate==SiteGate::Right && spec.site_carport.value_or(false),"site options lost");
+    for (auto boundary:{SiteBoundary::None,SiteBoundary::Block,SiteBoundary::Hedge,SiteBoundary::Mesh}) {
+        for (auto gate:{SiteGate::Left,SiteGate::Centre,SiteGate::Right}) {
+            spec.site_boundary=boundary; spec.site_gate=gate;
+            check_bounds(generate_building(spec));
+        }
+    }
+    spec.site_boundary=SiteBoundary::Block; spec.site_gate=SiteGate::Right;
+    const auto gate_doc=generate_building(spec);
+    const float gate_centre=spec.lot_width*.5F-1.25F*.5F-.35F;
+    for (const auto& object:gate_doc.objects) if (object.name.find("site block wall")!=std::string::npos) {
+        require(object.position[0]+object.dimensions[0]*.5F<=gate_centre-1.25F*.5F+.001F ||
+            object.position[0]-object.dimensions[0]*.5F>=gate_centre+1.25F*.5F-.001F,
+            "site boundary blocks gate opening");
+    }
+    spec.street_wall=true;
+    AssetDocument facade_doc; DocumentBuilder builder(facade_doc,spec.seed); BuildingFrame frame;
+    append_massing_and_facade(builder,spec,frame);
+    require(std::none_of(frame.openings.begin(),frame.openings.end(),[](const auto& opening){return opening.side>=2;}),"street wall has side openings");
+    spec.street_wall=false;
+    spec.use=Use::Industrial; spec.site_boundary=SiteBoundary::Mesh;
+    check_bounds(generate_building(spec));
+    spec.use=Use::Residential; spec.density=Density::Medium;
+    check_bounds(generate_building(spec));
+    issues.clear();
+    require(!parse_building_spec(R"({"id":"site-test","name":"Site","site":{"boundary":"brick"},"masses":[{"storeys":[{}]}]})",spec,issues) && has_issue(issues,"$.site.boundary"),"invalid site boundary accepted");
+}
 void generated_checks() {
     EnvironmentGuard guard; set_environment("METROPLEX_BUILDING_SPECS_DIR","");
     std::vector<ValidationIssue> issues; const auto specs=load_builtin_specs(&issues);
-    require(issues.empty(),"embedded specifications must all validate");
+    if (!issues.empty()) throw std::runtime_error(issues.front().path+": "+issues.front().message);
     require(specs.size()>=7U,"expected embedded specifications");
     auto root=std::filesystem::current_path();
     while (!root.empty() && !std::filesystem::exists(root/"assets_source/textures/buildings/textures.manifest")) {
@@ -277,7 +308,7 @@ void generated_checks() {
 }
 }
 int main() {
-    try { parser_checks(); builder_checks(); facade_checks(); vocabulary_checks(); extended_spec_checks(); generated_checks(); }
+    try { parser_checks(); builder_checks(); facade_checks(); vocabulary_checks(); extended_spec_checks(); site_checks(); generated_checks(); }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
     return 0;
 }

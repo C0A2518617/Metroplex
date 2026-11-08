@@ -147,6 +147,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/assets/procgen/signs.cpp
     engine/assets/procgen/roof.cpp
     engine/assets/procgen/attachments.cpp
+    engine/assets/procgen/site.cpp
     engine/assets/published_asset_catalog.cpp
     engine/graphics/asset_preview.cpp
     engine/graphics/baked_lod_runtime.cpp

@@ -216,6 +216,9 @@ struct AttachmentSpec {         // C; counts are "up to", placement is generator
          bicycle_shelter = false, entrance_canopy = false;
 };
 
+enum class SiteBoundary : std::uint8_t { Auto, None, Block, Hedge, Mesh };
+enum class SiteGate : std::uint8_t { Auto, Left, Centre, Right };
+
 struct BuildingSpec {
     std::string id;              // stable slug, e.g. "res-low-mokuzo-01"
     std::uint32_t revision = 1;  // bump when the generated result changes for saves
@@ -231,6 +234,11 @@ struct BuildingSpec {
     AttachmentSpec attachments;
     std::uint8_t variants = 3;   // palette/appearance variants emitted
     SiteKind site = SiteKind::Default;
+    // Optional site-object overrides; absent values retain automatic selection.
+    SiteBoundary site_boundary = SiteBoundary::Auto;
+    SiteGate site_gate = SiteGate::Auto;
+    std::optional<bool> site_carport;
+    bool street_wall = false;
 };
 
 struct ValidationIssue { std::string path, message; };
@@ -289,6 +297,7 @@ void append_massing_and_facade(DocumentBuilder&, const BuildingSpec&, BuildingFr
 void append_storefront(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&);       // B
 void append_roof(DocumentBuilder&, const BuildingSpec&, const MassSpec&, const BuildingFrame&); // C
 void append_attachments(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&);      // C
+void append_site(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&);
 void append_decay_overlays(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&);   // C: ivy, debris, fallen gutters ([cond>=N])
 
 // Spec I/O and generation (A).

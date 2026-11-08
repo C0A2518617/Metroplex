@@ -151,6 +151,20 @@ void read_attachments(Reader& r,const JsonValue& value,const std::string& path,A
     r.integer(*o,"loading_shutters",path,a.loading_shutters); r.integer(*o,"garden_trees",path,a.garden_trees);
     r.boolean(*o,"truck_yard",path,a.truck_yard); r.boolean(*o,"external_stair",path,a.external_stair); r.boolean(*o,"tank",path,a.tank); r.boolean(*o,"silo",path,a.silo); r.boolean(*o,"cooling_tower",path,a.cooling_tower); r.boolean(*o,"pipe_rack",path,a.pipe_rack); r.boolean(*o,"garden_shed",path,a.garden_shed); r.boolean(*o,"bicycle_shelter",path,a.bicycle_shelter); r.boolean(*o,"entrance_canopy",path,a.entrance_canopy);
 }
+void read_site(Reader& r, const JsonValue::Object& root, BuildingSpec& spec) {
+    const auto* value=field(root,"site"); if (!value) return;
+    if (value->string()) {
+        r.enumeration(root,"site","$",spec.site,{{"default",SiteKind::Default},{"landscaped",SiteKind::Landscaped}});
+        return;
+    }
+    const auto* o=r.object(*value,"$.site"); if (!o) return;
+    r.keys(*o,"$.site",{"kind","boundary","gate","carport","street_wall"});
+    r.enumeration(*o,"kind","$.site",spec.site,{{"default",SiteKind::Default},{"landscaped",SiteKind::Landscaped}});
+    r.enumeration(*o,"boundary","$.site",spec.site_boundary,{{"auto",SiteBoundary::Auto},{"none",SiteBoundary::None},{"block",SiteBoundary::Block},{"hedge",SiteBoundary::Hedge},{"mesh",SiteBoundary::Mesh}});
+    r.enumeration(*o,"gate","$.site",spec.site_gate,{{"auto",SiteGate::Auto},{"left",SiteGate::Left},{"centre",SiteGate::Centre},{"right",SiteGate::Right}});
+    if (field(*o,"carport")) { bool carport=false; r.boolean(*o,"carport","$.site",carport); spec.site_carport=carport; }
+    r.boolean(*o,"street_wall","$.site",spec.street_wall);
+}
 } // namespace
 
 bool parse_building_spec(std::string_view json, BuildingSpec& out, std::vector<ValidationIssue>& issues) {
@@ -165,7 +179,7 @@ bool parse_building_spec(std::string_view json, BuildingSpec& out, std::vector<V
     r.integer(*o,"level","$",spec.level); r.number(*o,"lot_width","$",spec.lot_width); r.number(*o,"lot_depth","$",spec.lot_depth); r.number(*o,"frontage","$",spec.frontage); r.integer(*o,"seed","$",spec.seed);
     r.enumeration(*o,"ground","$",spec.ground,{{"residential",GroundFloorKind::Residential},{"shop",GroundFloorKind::Shop},{"shop-house",GroundFloorKind::ShopHouse},{"lobby",GroundFloorKind::Lobby},{"pilotis",GroundFloorKind::Pilotis},{"loading",GroundFloorKind::Loading}});
     r.integer(*o,"variants","$",spec.variants);
-    r.enumeration(*o,"site","$",spec.site,{{"default",SiteKind::Default},{"landscaped",SiteKind::Landscaped}});
+    read_site(r,*o,spec);
     if (const auto* v=field(*o,"storefront")) read_storefront(r,*v,"$.storefront",spec.storefront);
     if (const auto* v=field(*o,"attachments")) read_attachments(r,*v,"$.attachments",spec.attachments);
     if (const auto* v=field(*o,"masses")) {
