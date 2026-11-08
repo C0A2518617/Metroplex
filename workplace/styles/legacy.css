@@ -4417,6 +4417,11 @@ body.cab-mode #cityStatusHud { display:none; }
   color:var(--text); background:rgba(18,29,39,.98); border:1px solid var(--line);
   border-radius:7px; box-shadow:var(--shadow); font-size:var(--mp-type-caption);
 }
+/* Fallback while the native build menu or its option bars are up (they close
+   the panel, see rml-construction.js): stay above the two option rows. */
+body.retained-construction-open .pro-camera-panel {
+  max-height:calc(var(--ui-viewport-height, 100vh) - var(--dock-top, 72px) - max(var(--dock-bottom, 142px), 200px));
+}
 .pro-camera-panel[hidden], .pro-camera-panel [hidden] { display:none !important; }
 .pro-head { display:flex; justify-content:space-between; align-items:center; padding:10px 12px; }
 .pro-head strong { font-size:16px; color:var(--accent); }
