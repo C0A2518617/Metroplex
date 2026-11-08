@@ -11,6 +11,8 @@ import "./styles/train-selection.css";
 import "./styles/hud.css";
 import { BottomHud } from "./hud/BottomHud";
 import { InfoViewPanel } from "./hud/InfoViewPanel";
+import { RouteSheetHost } from "./features/transport/RouteSheet";
+import "./styles/route-sheet.css";
 import { installNewsWorkspace } from "./hud/newsWorkspace";
 import { installHudLayout } from "./hud/hudLayout";
 import { installCityReportPanels } from "./hud/cityReportPanels";
@@ -29,7 +31,7 @@ const hudHost = document.getElementById("metroplexHudRoot");
 if (!hudHost) throw new Error("Metroplex HUD host is missing");
 flushSync(() => {
   createRoot(host).render(<App />);
-  createRoot(hudHost).render(<><BottomHud /><InfoViewPanel /></>);
+  createRoot(hudHost).render(<><BottomHud /><InfoViewPanel /><RouteSheetHost /></>);
 });
 sendCommand("ready");
 

@@ -1,0 +1,196 @@
+/* 路線シート: a floating panel in the HUD root. It sits between the top status
+   strip and the bottom bars (--dock-top / --dock-bottom from dock-layout.js),
+   scrolls both ways and keeps the station column and type header sticky. */
+.mp-route-sheet {
+  --route-left:calc(var(--mp-hud-gap,12px) + var(--mp-hud-tools-w,52px) + 10px);
+  --route-top:var(--dock-top,72px);
+  position:absolute;
+  top:var(--route-top);
+  left:var(--route-left);
+  z-index:30;
+  width:min(980px, calc(100% - var(--route-left) - var(--mp-hud-gap,12px)));
+  max-height:max(220px, calc(100% - var(--route-top) - var(--dock-bottom,160px)));
+  display:flex;
+  flex-direction:column;
+  box-sizing:border-box;
+  pointer-events:auto;
+  color:var(--mp-ui-text);
+  background:var(--material-panel, rgba(18,26,36,.95));
+  border:1px solid var(--material-rim, rgba(255,255,255,.14));
+  border-top:3px solid var(--mp-ui-accent);
+  border-radius:6px;
+  box-shadow:var(--material-shadow, 0 12px 30px rgba(0,0,0,.34));
+  font:var(--mp-type-caption)/1.35 var(--mp-font-ui);
+}
+.mp-route-sheet button,
+.mp-route-sheet select,
+.mp-route-sheet input {
+  color:inherit;
+  font:inherit;
+}
+.mp-route-sheet button {
+  background:var(--mp-ui-face);
+  border:1px solid var(--mp-ui-light);
+  border-radius:3px;
+  cursor:pointer;
+}
+.mp-route-sheet button:hover:not(:disabled) { background:var(--mp-ui-raised); }
+.mp-route-sheet button:disabled { opacity:.38; cursor:default; }
+.mp-route-sheet button:focus-visible,
+.mp-route-sheet select:focus-visible { outline:2px solid var(--mp-theme-accent-color); outline-offset:1px; }
+.mp-route-sheet-head {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-height:40px;
+  padding:4px 6px 4px 12px;
+  cursor:move;
+  user-select:none;
+  border-bottom:1px solid var(--mp-ui-dark);
+}
+.mp-route-sheet-kicker { color:var(--mp-ui-accent); letter-spacing:.08em; white-space:nowrap; }
+.mp-route-sheet-head h2 {
+  min-width:0;
+  margin:0;
+  overflow:hidden;
+  font-size:var(--mp-type-title);
+  font-weight:var(--mp-weight-bold);
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  cursor:text;
+}
+.mp-route-sheet-summary { color:var(--mp-ui-muted); white-space:nowrap; }
+.mp-route-sheet .mp-route-sheet-close {
+  margin-left:auto;
+  flex:none;
+  width:30px;
+  height:30px;
+  padding:0;
+  border:0;
+  border-radius:50%;
+  background:none;
+  color:var(--mp-ui-muted);
+  font-size:var(--mp-type-title);
+}
+.mp-route-sheet-note { margin:0; padding:6px 12px; color:#ffd095; background:rgba(255,208,149,.07); }
+.mp-route-sheet-body {
+  min-height:0;
+  flex:1 1 auto;
+  overflow:auto;
+  scrollbar-width:thin;
+  overscroll-behavior:contain;
+}
+.mp-route-table {
+  border-collapse:separate;
+  border-spacing:0;
+  min-width:100%;
+  font-variant-numeric:tabular-nums;
+}
+.mp-route-table th,
+.mp-route-table td {
+  padding:4px 6px;
+  border-right:1px solid rgba(255,255,255,.06);
+  border-bottom:1px solid rgba(255,255,255,.06);
+  text-align:center;
+  vertical-align:middle;
+  white-space:nowrap;
+}
+.mp-route-table thead th {
+  position:sticky;
+  top:0;
+  z-index:2;
+  background:var(--mp-ui-title);
+  border-bottom:2px solid var(--mp-ui-dark);
+}
+.mp-route-table tbody th {
+  position:sticky;
+  left:0;
+  z-index:1;
+  min-width:128px;
+  max-width:200px;
+  overflow:hidden;
+  text-align:left;
+  text-overflow:ellipsis;
+  background:#17242f;
+  font-weight:var(--mp-weight-medium);
+}
+.mp-route-table thead .mp-route-corner { left:0; z-index:3; color:var(--mp-ui-muted); text-align:left; font-weight:var(--mp-weight-regular); }
+.mp-route-type { position:relative; min-width:150px; cursor:default; }
+.mp-route-type-head { display:inline-flex; align-items:center; gap:6px; max-width:200px; }
+.mp-route-type-name { overflow:hidden; text-overflow:ellipsis; font-weight:var(--mp-weight-bold); }
+.mp-route-type.has-issue { box-shadow:inset 0 -3px #e1a23c; }
+.mp-route-issue { color:#ffc768; cursor:help; }
+.mp-route-menu {
+  position:absolute;
+  top:100%;
+  left:50%;
+  z-index:4;
+  display:flex;
+  flex-direction:column;
+  min-width:110px;
+  padding:3px;
+  transform:translateX(-50%);
+  background:var(--mp-ui-title);
+  border:1px solid var(--mp-ui-light);
+  border-radius:4px;
+  box-shadow:0 8px 18px rgba(0,0,0,.4);
+}
+.mp-route-menu button { padding:6px 10px; border:0; text-align:left; background:none; }
+.mp-route-menu button.danger { color:#ffb19f; }
+.mp-route-add { min-width:44px; }
+.mp-route-add button { width:32px; height:28px; padding:0; font-weight:var(--mp-weight-bold); }
+.mp-route-meta th { color:var(--mp-ui-muted); font-weight:var(--mp-weight-regular); }
+.mp-route-meta td { background:rgba(255,255,255,.025); }
+.mp-route-meta:last-of-type td,
+.mp-route-meta:last-of-type th { border-bottom:2px solid var(--mp-ui-dark); }
+.mp-route-stepper output { display:inline-block; min-width:2.4em; font-weight:var(--mp-weight-bold); }
+.mp-route-stepper button { width:26px; height:24px; padding:0; }
+.mp-route-vehicle select {
+  max-width:170px;
+  padding:3px 5px;
+  background:var(--mp-ui-face);
+  border:1px solid var(--mp-ui-light);
+  border-radius:3px;
+}
+.mp-route-fare { cursor:text; }
+.mp-route-input {
+  width:9em;
+  padding:2px 5px;
+  background:rgba(0,0,0,.35);
+  border:1px solid var(--mp-ui-accent);
+  border-radius:3px;
+}
+.mp-route-fare .mp-route-input { width:6em; text-align:right; }
+.mp-route-state { display:table-cell; }
+.mp-route-state span { margin-right:6px; }
+.mp-route-state .is-running { color:#78d8a0; }
+.mp-route-state .is-stopped { color:var(--mp-ui-muted); }
+.mp-route-state button { padding:2px 8px; }
+.mp-route-station-name { overflow:hidden; text-overflow:ellipsis; }
+.mp-route-origin {
+  margin-left:6px;
+  padding:0 5px;
+  color:#0f2430;
+  background:var(--mp-ui-accent);
+  border-radius:3px;
+  font-style:normal;
+}
+.mp-route-cell .mp-route-platform {
+  display:block;
+  min-height:1.35em;
+  color:#d9edf7;
+  font-weight:var(--mp-weight-bold);
+}
+.mp-route-cell-controls { display:inline-flex; gap:2px; }
+.mp-route-cell-controls button { padding:1px 5px; }
+.mp-route-cell-controls [aria-pressed="true"] { color:#9fe8c0; }
+.mp-route-cell.is-pass { background:repeating-linear-gradient(135deg, transparent 0 6px, rgba(255,255,255,.035) 6px 12px); }
+.mp-route-cell.is-pass .mp-route-platform { color:var(--mp-ui-muted); font-weight:var(--mp-weight-regular); }
+.mp-route-cell.is-absent,
+.mp-route-muted { color:var(--mp-ui-muted); }
+.mp-route-station.is-origin th { box-shadow:inset 3px 0 var(--mp-ui-accent); }
+body.cab-mode .mp-route-sheet { display:none; }
+@media (max-width:700px) {
+  .mp-route-sheet { --route-left:var(--mp-hud-gap,12px); }
+  .mp-route-sheet-kicker,.mp-route-sheet-summary { display:none; }
+}

@@ -3,7 +3,10 @@ import { useEffect, useMemo } from "react";
 import type { FeatureProps } from "../../app/featureRegistry";
 import { sendCommand, sendControl, authoritativeSnapshotStore } from "../../bridge/webViewBridge";
 import { useExternalStore } from "../../state/externalStore";
-import { patchUiSession, uiSessionStore } from "../../state/uiSessionStore";
+import { openRouteSheet, patchUiSession, uiSessionStore } from "../../state/uiSessionStore";
+import { railReadinessCopy as readinessCopy } from "./railReadiness";
+import { lineIdOf, railTypeLabel, vehicleLabel } from "./routeSheetModel";
+import type { RailServiceState } from "../../bridge/protocol";
 import { resolveTransportCatalog, transportCatalog, TransportCategory } from "./catalog";
 import { useEnglishUi } from "../shared/useLocale";
 import { CompactConstructionTray, type CompactItem } from "../../components/CompactConstructionTray";
@@ -55,6 +58,26 @@ export function activateTransportCategory(category: TransportCategory,
   return first;
 }
 
+export function cancelRailLine(): void {
+  sendCommand("railLine", { action:"cancel" });
+}
+
+export function finishRailLine(): void {
+  // The engine closes the route from the last picked stop back to the origin.
+  sendCommand("railLine", { action:"finish" });
+}
+
+/** Services grouped into lines (shared lineId), in snapshot order. */
+export function groupRailLines(services: readonly RailServiceState[]): Array<{ lineId: number; services: RailServiceState[] }> {
+  const lines = new Map<number, RailServiceState[]>();
+  for (const service of services) {
+    const id = lineIdOf(service);
+    if (!(id > 0)) continue;
+    lines.set(id, [...(lines.get(id) ?? []), service]);
+  }
+  return Array.from(lines, ([lineId, members]) => ({ lineId, services:members }));
+}
+
 export function setRailServiceRunning(serviceId: number, running: boolean): void {
   sendCommand("railService", { action:running ? "start" : "suspend", serviceId });
 }
@@ -62,24 +85,6 @@ export function setRailServiceRunning(serviceId: number, running: boolean): void
 const finite = (value: unknown): number | null => {
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
-};
-
-const readinessCopy: Record<string, [string, string]> = {
-  ServiceMissing: ["路線情報を更新してください。", "Refresh the service list."],
-  StopsInvalid: ["有効な停車駅を2駅以上設定してください。", "Select at least two valid station stops."],
-  RouteMissing: ["停車駅間を線路で接続してください。", "Connect the selected stops with track."],
-  RouteEdgeMissing: ["撤去された区間を再建し、停車駅を接続してください。", "Rebuild the removed segment and reconnect the stops."],
-  RouteEdgeDisabled: ["使用停止中の線路を修復または交換してください。", "Repair or replace the disabled track segment."],
-  RouteDisconnected: ["線路を選択した駅ホームまで接続してください。", "Connect the route to each selected station platform."],
-  RouteTooComplex: ["線形を簡略化して線路区間数を減らしてください。", "Simplify the alignment to reduce its track segments."],
-  DepotMissing: ["この路線に車庫を割り当ててください。", "Assign a depot to this service."],
-  DepotDisabled: ["割り当てた車庫を使用可能にしてください。", "Enable the assigned depot."],
-  DepotDisconnected: ["車庫の出入口を地上線へ接続してください。", "Connect the depot throat to surface track."],
-  NoTrainsets: ["編成を1本以上割り当ててください。", "Assign at least one trainset."],
-  TooManyTrainsets: ["編成数を運行上限以内に減らしてください。", "Reduce trainsets to the supported limit."],
-  PlatformTooShortForFormation: ["編成を短くするか、対応するホームを使用してください。", "Shorten the formation or use platforms that fit it."],
-  RouteTooShortForFormation: ["編成数を減らすか、路線を延長してください。", "Reduce trainsets or lengthen the route."],
-  InvalidFormation: ["編成の車両構成を見直してください。", "Review the train formation."],
 };
 
 export function TransportTray({ close }: FeatureProps) {
@@ -256,23 +261,30 @@ export function TransportTray({ close }: FeatureProps) {
     status={line?.active ? <div className="mp-line-builder" data-mp-rail-line-builder>
       <strong>{line.type === "Rapid" ? (english ? "New line (Rapid)" : "新しい路線（快速）") : (english ? "New rail line" : "新しい路線")}</strong>
       <span>{Math.max(0, Number(line.stopCount) || 0)} {english ? "stops" : "停車駅"}</span>
-      <span className="mp-line-guide">{Number(line.stopCount) === 0 ? (english ?
-        "Click the cyan stop point on the first station in the 3D view" :
-        "3D画面で最初の駅の水色の停車ポイントをクリック") :
+      <span className="mp-line-guide" title={english ?
+        "Pick the origin, then each stop in order. Press Finish at the stop just before returning to the origin; the route closes back to the origin automatically." :
+        "始発駅を選び、停車する駅を順に選びます。始発駅に戻る手前の駅まで選んだら「完成」。最後の駅から始発駅へ自動でつながります。"}>
+        {Number(line.stopCount) === 0 ? (english ?
+        "Click the stop point (track) of the origin station in the 3D view" :
+        "3D画面で始発駅の停車ポイント（番線）をクリック") :
         Number(line.stopCount) === 1 ? (english ?
-          "Click the cyan stop point on the next connected station" :
-          "線路でつながる次の駅の水色の停車ポイントをクリック") :
-        (english ? "Add another station or open the service" :
-          "駅を追加するか、開業して運行を開始")}</span>
-      <button onClick={undoLastRailLineStop}>{english ? "Undo stop" : "1駅戻す"}</button>
-      <button className="primary" data-mp-rail-line-finish disabled={line.canFinish === false} onClick={() => sendCommand("railLine", { action:"finish" })}>{english ? "Open service" : "開業して運行開始"}</button>
+          "Click the stop points of the next stations in order" :
+          "停車する駅の停車ポイントを順にクリック") :
+        (english ? "Keep adding stops. At the stop before the origin press Finish; the route returns to the origin automatically" :
+          "停車駅を追加。始発駅の手前まで選んだら「完成」（始発駅へ自動で戻ります）")}</span>
+      <button onClick={undoLastRailLineStop}>{english ? "Back" : "戻る"}</button>
+      <button data-mp-rail-line-cancel onClick={cancelRailLine}>{english ? "Cancel" : "取消"}</button>
+      <button className="primary" data-mp-rail-line-finish disabled={line.canFinish === false} onClick={finishRailLine}
+        title={english ? "Close the route back to the origin and open it" : "最後の駅から始発駅へつないで路線を完成"}>
+        {english ? "Finish" : "完成"}</button>
       {Boolean(line.stops?.length) && <div className="mp-line-stops" aria-label={english ? "Selected station tracks" : "選択済みの駅と番線"}>
         {line.stops?.map((stop, index) => {
           const name = typeof stop === "string" ? stop :
             stop.stationName || stop.name || stop.label || (english ? "Station" : "駅");
           const track = typeof stop === "string" ? null : Number(stop.trackIndex);
-          return <span key={`${name}-${index}`}>{index + 1}. {name}{track !== null && Number.isFinite(track) ?
-            ` · ${track + 1}${english ? " track" : "番線"}` : ""}</span>;
+          const hasTrack = track !== null && Number.isFinite(track);
+          return <span key={`${name}-${index}`}>{index + 1}. {name}{hasTrack ?
+            (english ? ` track ${track + 1}` : ` ${track + 1}番線`) : ""}{index === 0 ? (english ? " (origin)" : "（始発）") : ""}</span>;
         })}
       </div>}
     </div> : undefined}
@@ -282,8 +294,8 @@ export function TransportTray({ close }: FeatureProps) {
       <div>
         <strong>{english ? "Create a rail line" : "路線を作成"}</strong>
         <span>{english ?
-          "Start route editing, then select the cyan stop points on two connected stations in order." :
-          "路線編集を開始し、線路で接続済みの2駅に表示される水色の停車ポイントを順番に選びます。"}</span>
+          "Pick the origin's stop point, then each stop in order. Press Finish just before returning to the origin; the train then runs the loop." :
+          "始発駅の停車ポイントを選び、停車する駅を順に選びます。始発駅に戻る手前で「完成」を押すと、始発駅へ自動でつながり循環運転します。"}</span>
       </div>
       <button className="primary" data-mp-rail-route-start="local" onClick={startRailService}>
         {english ? "Create a rail line" : "列車を引く"}
@@ -304,7 +316,16 @@ export function TransportTray({ close }: FeatureProps) {
             "Hourly service cost covers train operation. Finance also includes track and station upkeep, then converts the network total to a monthly equivalent (30 days × 24 hours = 720 hours per city-month)." :
             "路線別の時間当たり費用は列車運行分です。財政では線路・駅の維持費も加え、city-monthごとに30日×24時間（720時間）で鉄道全体を月額換算して計上します。"}</span>
         </header>
-        {services.map((service, index) => {
+        {groupRailLines(services).map((group, lineIndex) => <section key={group.lineId} className="mp-service-line"
+          data-mp-rail-line={group.lineId}>
+          <button type="button" className="mp-service-line-head" data-mp-route-sheet-open={group.lineId}
+            title={english ? "Open the route sheet" : "路線シートを開く"} onClick={() => openRouteSheet(group.lineId)}>
+            <i style={{ background:group.services[0]?.color || "var(--mp-ui-accent)" }} aria-hidden="true" />
+            <strong>{group.services[0]?.name || (english ? `Line ${lineIndex + 1}` : `路線 ${lineIndex + 1}`)}</strong>
+            <span>{group.services.length} {english ? "types" : "種別"}</span>
+            <span className="mp-service-line-open">{english ? "Route sheet" : "路線シート"} ›</span>
+          </button>
+        {group.services.map((service, index) => {
           const id = finite(service.id) ?? 0;
           const riders = finite(service.riders) ?? 0;
           const fare = finite(service.fare) ?? 0;
@@ -319,8 +340,11 @@ export function TransportTray({ close }: FeatureProps) {
             (english ? "Suspended" : "運休中");
           return <article key={`${id}-${index}`} className={active ? "active" : "inactive"}>
             <div className="mp-service-title">
-              <strong>{service.name || (english ? `Line ${index + 1}` : `路線 ${index + 1}`)}</strong>
-              <span>{service.type || "Local"} · {state}</span>
+              <strong>{railTypeLabel(String(service.type ?? "Local"), String(service.displayName ?? ""), index, english)}</strong>
+              <span>{vehicleLabel(snapshot?.railVehicleCatalog, {
+                vehicleType:typeof service.vehicleType === "string" ? service.vehicleType : null,
+                cars:finite(service.cars), mtpxCars:finite(service.mtpxCars) ?? 0,
+              }, english)} · {state}</span>
             </div>
             <dl>
               <div><dt>{english ? "Riders / h" : "乗客 / 時"}</dt><dd>{Math.round(riders).toLocaleString()}</dd></div>
@@ -330,19 +354,8 @@ export function TransportTray({ close }: FeatureProps) {
               <div><dt>{english ? "Service margin / h" : "路線収支 / 時"}</dt><dd className={balance !== null && balance < 0 ? "negative" : ""}>{balance === null ? "—" : `${balance < 0 ? "−" : "+"}${formatYen(Math.abs(Math.round(balance)))}`}</dd></div>
               <div><dt>{english ? "Frequency" : "運行本数"}</dt><dd>{(finite(service.frequency) ?? 0).toFixed(1)} / h</dd></div>
             </dl>
-            {(service.mtpxCars ?? 0) > 0 && <label>
-              MTPX 1326 {english ? "formation" : "編成"}
-              <select value={service.mtpxCars} disabled={active || id === 0}
-                title={english ? "Suspend service to change formation" : "運休中に編成を変更できます"}
-                onChange={(event) => sendCommand("railService", {
-                  action:"setFormation", serviceId:id, cars:Number(event.currentTarget.value),
-                })}>
-                {[3, 6, 8, 10].map((cars) => <option key={cars} value={cars}>
-                  {cars}{english ? " cars" : "両"}
-                </option>)}
-              </select>
-            </label>}
-            {service.readiness && service.readiness !== "Ready" && <p className="mp-service-warning">
+            {service.issue && <p className="mp-service-warning">{english ? service.issue.en || service.issue.ja : service.issue.ja || service.issue.en}</p>}
+            {service.issue === undefined && service.readiness && service.readiness !== "Ready" && <p className="mp-service-warning">
               {readinessCopy[service.readiness]?.[english ? 1 : 0] ||
                 (english ? service.readinessMessage : null) ||
                 (english ? "Review the route before starting." : "運行開始前に路線条件を確認してください。")}
@@ -353,6 +366,7 @@ export function TransportTray({ close }: FeatureProps) {
             </button>
           </article>;
         })}
+        </section>)}
         {rail.impact && <div className="mp-transport-impact">
           <strong>{english ? "Current rail demand estimate" : "現在の鉄道需要推計"}</strong>
           <span>{english ? "Trips served by rail" : "鉄道が処理した移動"}: {Math.round(finite(rail.impact.servedTripsPerHour) ?? 0).toLocaleString()} / h</span>

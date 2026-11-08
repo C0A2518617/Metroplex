@@ -8,6 +8,8 @@ export interface UiSessionState {
   transportSelection: string;
   municipalityTarget: number;
   detailsExpanded: boolean;
+  /** Line whose route sheet (路線シート) is open; null/absent when closed. */
+  routeSheetLineId?: number | null;
 }
 
 export const uiSessionStore = createExternalStore<UiSessionState>({
@@ -20,4 +22,12 @@ export const uiSessionStore = createExternalStore<UiSessionState>({
 
 export function patchUiSession(patch: Partial<UiSessionState>): void {
   uiSessionStore.set((current) => ({ ...current, ...patch }));
+}
+
+export function openRouteSheet(lineId: number): void {
+  if (Number.isSafeInteger(lineId) && lineId > 0) patchUiSession({ routeSheetLineId: lineId });
+}
+
+export function closeRouteSheet(): void {
+  patchUiSession({ routeSheetLineId: null });
 }

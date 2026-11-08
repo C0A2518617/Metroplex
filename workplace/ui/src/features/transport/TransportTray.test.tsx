@@ -1,8 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { authoritativeSnapshotStore } from "../../bridge/webViewBridge";
-import { patchUiSession } from "../../state/uiSessionStore";
-import { activateTransportCategory, setRailServiceRunning, startRailService, TransportTray, undoLastRailLineStop } from "./TransportTray";
+import { openRouteSheet, patchUiSession, uiSessionStore } from "../../state/uiSessionStore";
+import { activateTransportCategory, cancelRailLine, finishRailLine, groupRailLines, setRailServiceRunning, startRailService,
+  TransportTray, undoLastRailLineStop } from "./TransportTray";
 
 describe("rail line editor commands", () => {
   afterEach(() => {
@@ -162,8 +163,43 @@ describe("rail line editor commands", () => {
     expect(markup).toMatch(/data-mp-category-id="track"[^>]*aria-selected="true"/);
     expect(markup).toMatch(/data-mp-item-id="rail.track.double"[^>]*aria-pressed="true"/);
     expect(markup).toContain("mp-build-thumb");
-    expect(markup).toMatch(/mp-build-optbar[\s\S]*スナップ[\s\S]*data-mp-rail-line-builder[\s\S]*1\. 中央 · 1番線/);
+    expect(markup).toMatch(/mp-build-optbar[\s\S]*スナップ[\s\S]*data-mp-rail-line-builder[\s\S]*1\. 中央 1番線（始発）/);
+    expect(markup).toContain("始発駅に戻る手前");
+    expect(markup).toMatch(/<button>戻る<\/button><button data-mp-rail-line-cancel="true">取消<\/button><button class="primary" data-mp-rail-line-finish="true"[^>]*>完成<\/button>/);
     patchUiSession({ activeFeature:null });
+  });
+
+  it("finishes and cancels a drawn line through the native railLine actions", () => {
+    const postMessage = vi.fn();
+    vi.stubGlobal("window", { chrome: { webview: { postMessage } } });
+    finishRailLine();
+    cancelRailLine();
+    expect(postMessage).toHaveBeenNthCalledWith(1, expect.objectContaining({ type:"railLine", action:"finish" }));
+    expect(postMessage).toHaveBeenNthCalledWith(2, expect.objectContaining({ type:"railLine", action:"cancel" }));
+  });
+
+  it("lists services grouped by line and opens that line's route sheet", () => {
+    vi.stubGlobal("window", { MetroplexI18n: { locale:"ja" } });
+    patchUiSession({ transportCategory:"service", routeSheetLineId:null });
+    const services = [
+      { id:11, lineId:4, name:"中央線", type:"Local", state:"Active", vehicleType:"mtpx_1326", cars:10 },
+      { id:12, lineId:4, name:"中央線", type:"Custom", displayName:"快速", state:"Suspended", issue:{ code:"DepotMissing", ja:"車庫がありません", en:"No depot" } },
+      { id:13, lineId:5, name:"山手線", type:"Local", state:"Active", mtpxCars:6 },
+    ];
+    expect(groupRailLines(services).map((line) => [line.lineId, line.services.map((service) => service.id)]))
+      .toEqual([[4, [11, 12]], [5, [13]]]);
+    authoritativeSnapshotStore.set({ type:"snapshot", unlocks:{ rail:true }, rail:{ line:{ active:false }, services },
+      railVehicleCatalog:[{ vehicleType:"mtpx_1326", cars:10, label:"MTPX1326-10", labelEn:"MTPX1326-10", capacity:800, lengthMetres:202 }] });
+    const markup = renderToStaticMarkup(<TransportTray close={() => {}} />);
+    expect(markup.match(/data-mp-route-sheet-open=/g)).toHaveLength(2);
+    expect(markup).toContain("路線シート");
+    expect(markup).toContain("MTPX1326-10");
+    expect(markup).toContain("MTPX1326-6");
+    expect(markup).toContain("車庫がありません");
+    expect(markup).not.toContain("<select");
+    openRouteSheet(4);
+    expect(uiSessionStore.getSnapshot().routeSheetLineId).toBe(4);
+    patchUiSession({ routeSheetLineId:null });
   });
 
   it("shows unlock guidance in the tray before rail is available", () => {
