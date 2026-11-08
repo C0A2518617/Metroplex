@@ -1,6 +1,255 @@
-// Procedural building generator - owner A. See procgen_contract.h.
 #include "engine/assets/procgen/procgen_contract.h"
+#include "engine/assets/json_value.h"
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <cstdint>
+#include <initializer_list>
+#include <exception>
+#include <limits>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
 
 namespace metroplex::assets::procgen {
+namespace {
+using json::JsonValue;
+using json::JsonParser;
 
+const JsonValue* field(const JsonValue::Object& object, std::string_view key) {
+    const auto it = std::find_if(object.begin(), object.end(), [&](const auto& p) { return p.first == key; });
+    return it == object.end() ? nullptr : &it->second;
+}
+struct Reader {
+    std::vector<ValidationIssue>& issues;
+    void error(const std::string& path, const std::string& message) { issues.push_back({path, message}); }
+    const JsonValue::Object* object(const JsonValue& value, const std::string& path) {
+        const auto* p = value.object();
+        if (!p) error(path, "expected an object");
+        return p;
+    }
+    void keys(const JsonValue::Object& obj, const std::string& path,
+        std::initializer_list<std::string_view> allowed) {
+        for (const auto& [key, value] : obj) {
+            (void)value;
+            if (std::find(allowed.begin(), allowed.end(), key) == allowed.end())
+                error(path + "." + key, "unknown key; remove it or check its spelling");
+        }
+    }
+    void string(const JsonValue::Object& obj, const char* key, const std::string& path,
+        std::string& out, bool required = false) {
+        const auto* v = field(obj, key);
+        if (!v) { if (required) error(path + "." + key, "required string is missing"); return; }
+        if (const auto* s = v->string()) out = *s;
+        else error(path + "." + key, "expected a string");
+    }
+    void number(const JsonValue::Object& obj, const char* key, const std::string& path, float& out) {
+        const auto* v = field(obj, key); if (!v) return;
+        const auto* n = v->number();
+        if (!n || std::abs(*n) > std::numeric_limits<float>::max())
+            error(path + "." + key, "expected a finite number");
+        else out = static_cast<float>(*n);
+    }
+    template<class T> void integer(const JsonValue::Object& obj, const char* key, const std::string& path, T& out) {
+        const auto* v = field(obj, key); if (!v) return;
+        const auto* n = v->number();
+        std::uint64_t exact = 0;
+        const auto& token = v->number_token;
+        const auto result = std::from_chars(token.data(), token.data() + token.size(), exact);
+        if (n && !token.empty() && result.ec == std::errc{} && result.ptr == token.data() + token.size() &&
+            exact <= static_cast<std::uint64_t>(std::numeric_limits<T>::max())) {
+            out = static_cast<T>(exact);
+        } else if (n && *n >= 0 && *n <= 9007199254740991.0 && std::floor(*n) == *n &&
+            *n <= static_cast<double>(std::numeric_limits<T>::max())) {
+            out = static_cast<T>(*n);
+        } else error(path + "." + key, "expected a non-negative integer in range");
+    }
+    void boolean(const JsonValue::Object& obj, const char* key, const std::string& path, bool& out) {
+        const auto* v = field(obj, key); if (!v) return;
+        const auto* b = std::get_if<bool>(&v->value);
+        if (!b) error(path + "." + key, "expected true or false"); else out = *b;
+    }
+    template<class E> void enumeration(const JsonValue::Object& obj, const char* key,
+        const std::string& path, E& out, std::initializer_list<std::pair<std::string_view,E>> options) {
+        const auto* v = field(obj, key); if (!v) return;
+        const auto* s = v->string();
+        if (s) for (const auto& [name, value] : options) if (*s == name) { out = value; return; }
+        std::string message = "expected one of: ";
+        for (const auto& [name, value] : options) { (void)value; if (message.back() != ' ') message += ", "; message += name; }
+        error(path + "." + key, message);
+    }
+};
+
+void read_storey(Reader& r, const JsonValue& value, const std::string& path, StoreySpec& s) {
+    const auto* o = r.object(value, path); if (!o) return;
+    r.keys(*o,path,{"count","height","finish","color","window","window_width","window_height","sill","balcony","balcony_depth","cornice"});
+    r.integer(*o,"count",path,s.count); r.number(*o,"height",path,s.height);
+    r.enumeration(*o,"finish",path,s.finish,{{"mortar",WallFinish::Mortar},{"sprayed-plaster",WallFinish::SprayedPlaster},{"fibre-siding",WallFinish::FibreSiding},{"metal-siding",WallFinish::MetalSiding},{"board",WallFinish::Board},{"ceramic-tile",WallFinish::CeramicTile},{"brick",WallFinish::Brick},{"exposed-concrete",WallFinish::ExposedConcrete},{"precast",WallFinish::Precast},{"curtain",WallFinish::Curtain}});
+    r.string(*o,"color",path,s.color);
+    r.enumeration(*o,"window",path,s.window,{{"sliding",WindowKind::Sliding},{"sliding-grille",WindowKind::SlidingGrille},{"fixed",WindowKind::Fixed},{"ribbon",WindowKind::Ribbon},{"tall",WindowKind::Tall},{"small",WindowKind::Small},{"louvre",WindowKind::Louvre}});
+    r.number(*o,"window_width",path,s.window_width); r.number(*o,"window_height",path,s.window_height); r.number(*o,"sill",path,s.sill);
+    r.enumeration(*o,"balcony",path,s.balcony,{{"none",BalconyKind::None},{"railing",BalconyKind::Railing},{"solid-parapet",BalconyKind::SolidParapet},{"perforated-panel",BalconyKind::PerforatedPanel},{"continuous",BalconyKind::Continuous}});
+    r.number(*o,"balcony_depth",path,s.balcony_depth); r.boolean(*o,"cornice",path,s.cornice);
+}
+void read_mass(Reader& r, const JsonValue& value, const std::string& path, MassSpec& m) {
+    const auto* o = r.object(value,path); if (!o) return;
+    r.keys(*o,path,{"width","depth","x","z","base","storeys","roof","roof_material","roof_pitch_deg","eave","span"});
+    r.number(*o,"width",path,m.width); r.number(*o,"depth",path,m.depth); r.number(*o,"x",path,m.x); r.number(*o,"z",path,m.z); r.number(*o,"base",path,m.base);
+    r.enumeration(*o,"roof",path,m.roof,{{"gable",RoofKind::Gable},{"hip",RoofKind::Hip},{"shed",RoofKind::Shed},{"flat",RoofKind::Flat},{"flat-parapet",RoofKind::FlatParapet},{"sawtooth",RoofKind::Sawtooth},{"mansard",RoofKind::Mansard},{"butterfly",RoofKind::Butterfly}});
+    r.enumeration(*o,"roof_material",path,m.roof_material,{{"kawara",RoofMaterial::Kawara},{"slate",RoofMaterial::Slate},{"folded-metal",RoofMaterial::FoldedMetal},{"corrugated",RoofMaterial::Corrugated},{"membrane",RoofMaterial::Membrane}});
+    r.number(*o,"roof_pitch_deg",path,m.roof_pitch_deg); r.number(*o,"eave",path,m.eave); r.number(*o,"span",path,m.span);
+    const auto* v=field(*o,"storeys");
+    if (!v) { r.error(path+".storeys","required array is missing"); return; }
+    const auto* a=v->array(); if (!a) { r.error(path+".storeys","expected an array"); return; }
+    for (std::size_t i=0;i<a->size();++i) { m.storeys.emplace_back(); read_storey(r,(*a)[i],path+".storeys["+std::to_string(i)+"]",m.storeys.back()); }
+}
+void read_storefront(Reader& r, const JsonValue& value, const std::string& path, StorefrontSpec& s) {
+    const auto* o=r.object(value,path); if (!o) return;
+    r.keys(*o,path,{"type","bays","signs"}); r.string(*o,"type",path,s.type); r.integer(*o,"bays",path,s.bays);
+    if (const auto* v=field(*o,"signs")) {
+        const auto* a=v->array(); if (!a) { r.error(path+".signs","expected an array"); return; }
+        for (std::size_t i=0;i<a->size();++i) {
+            const auto p=path+".signs["+std::to_string(i)+"]"; const auto* item=r.object((*a)[i],p); if (!item) continue;
+            s.signs.emplace_back(); auto& sign=s.signs.back(); r.keys(*item,p,{"kind","text","style"});
+            r.enumeration(*item,"kind",p,sign.kind,{{"none",SignKind::None},{"fascia",SignKind::Fascia},{"projecting",SignKind::Projecting},{"rooftop",SignKind::Rooftop},{"noren",SignKind::Noren},{"awning",SignKind::Awning},{"standing",SignKind::Standing},{"enamel",SignKind::Enamel},{"wall-lettering",SignKind::WallLettering},{"lit-box",SignKind::LitBox}});
+            r.string(*item,"text",p,sign.text); r.string(*item,"style",p,sign.style);
+        }
+    }
+}
+void read_attachments(Reader& r,const JsonValue& value,const std::string& path,AttachmentSpec& a) {
+    const auto* o=r.object(value,path); if (!o) return;
+    r.keys(*o,path,{"ac_units","water_heaters","meters","downpipes","laundry_poles","rooftop_tank","rooftop_cooling","ducts","ladder","antenna","satellite_dish","planters","bicycle","vending_machine"});
+    r.integer(*o,"ac_units",path,a.ac_units); r.integer(*o,"water_heaters",path,a.water_heaters); r.integer(*o,"meters",path,a.meters); r.integer(*o,"downpipes",path,a.downpipes);
+    r.boolean(*o,"laundry_poles",path,a.laundry_poles); r.boolean(*o,"rooftop_tank",path,a.rooftop_tank); r.boolean(*o,"rooftop_cooling",path,a.rooftop_cooling); r.boolean(*o,"ducts",path,a.ducts); r.boolean(*o,"ladder",path,a.ladder); r.boolean(*o,"antenna",path,a.antenna); r.boolean(*o,"satellite_dish",path,a.satellite_dish); r.boolean(*o,"planters",path,a.planters); r.boolean(*o,"bicycle",path,a.bicycle); r.boolean(*o,"vending_machine",path,a.vending_machine);
+}
+} // namespace
+
+bool parse_building_spec(std::string_view json, BuildingSpec& out, std::vector<ValidationIssue>& issues) {
+    const auto initial=issues.size(); JsonValue root; std::string error; JsonParser parser(json);
+    if (!parser.parse(root,&error)) { issues.push_back({"$",error}); return false; }
+    Reader r{issues}; const auto* o=r.object(root,"$"); if (!o) return false;
+    BuildingSpec spec;
+    r.keys(*o,"$",{"id","revision","name","use","density","level","lot_width","lot_depth","frontage","seed","masses","ground","storefront","attachments","variants"});
+    r.string(*o,"id","$",spec.id,true); r.integer(*o,"revision","$",spec.revision); r.string(*o,"name","$",spec.name,true);
+    r.enumeration(*o,"use","$",spec.use,{{"residential",Use::Residential},{"commercial",Use::Commercial},{"office",Use::Office},{"industrial",Use::Industrial}});
+    r.enumeration(*o,"density","$",spec.density,{{"low",Density::Low},{"medium",Density::Medium},{"high",Density::High}});
+    r.integer(*o,"level","$",spec.level); r.number(*o,"lot_width","$",spec.lot_width); r.number(*o,"lot_depth","$",spec.lot_depth); r.number(*o,"frontage","$",spec.frontage); r.integer(*o,"seed","$",spec.seed);
+    r.enumeration(*o,"ground","$",spec.ground,{{"residential",GroundFloorKind::Residential},{"shop",GroundFloorKind::Shop},{"shop-house",GroundFloorKind::ShopHouse},{"lobby",GroundFloorKind::Lobby},{"pilotis",GroundFloorKind::Pilotis},{"loading",GroundFloorKind::Loading}});
+    r.integer(*o,"variants","$",spec.variants);
+    if (const auto* v=field(*o,"storefront")) read_storefront(r,*v,"$.storefront",spec.storefront);
+    if (const auto* v=field(*o,"attachments")) read_attachments(r,*v,"$.attachments",spec.attachments);
+    if (const auto* v=field(*o,"masses")) {
+        if (const auto* a=v->array()) for (std::size_t i=0;i<a->size();++i) { spec.masses.emplace_back(); read_mass(r,(*a)[i],"$.masses["+std::to_string(i)+"]",spec.masses.back()); }
+        else r.error("$.masses","expected an array");
+    } else r.error("$.masses","required array is missing");
+    if (issues.size()!=initial) return false;
+    if (!validate_building_spec(spec,issues)) return false;
+    out=std::move(spec); return true;
+}
+bool validate_building_spec(const BuildingSpec& spec, std::vector<ValidationIssue>& issues) {
+    const auto initial=issues.size();
+    const auto issue=[&](std::string path,std::string message) { issues.push_back({std::move(path),std::move(message)}); };
+    const auto range=[&](const std::string& path,float value,float low,float high) {
+        if (!std::isfinite(value) || value<low || value>high)
+            issue(path,"must be between "+std::to_string(low)+" and "+std::to_string(high));
+    };
+    if (spec.id.empty() || spec.id.size()>64U || !std::all_of(spec.id.begin(),spec.id.end(),[](unsigned char c) {
+        return (c>='a' && c<='z') || (c>='0' && c<='9') || c=='-'; }))
+        issue("$.id","use 1 to 64 lowercase ASCII letters, digits or hyphens");
+    if (spec.name.empty() || spec.name.size()>96U || std::any_of(spec.name.begin(),spec.name.end(),[](unsigned char c){return c<32U || c==127U;}))
+        issue("$.name","provide a nonempty name of at most 96 bytes without control characters");
+    if (spec.revision==0) issue("$.revision","revision must be at least 1");
+    if (static_cast<unsigned>(spec.use)>static_cast<unsigned>(Use::Industrial)) issue("$.use","invalid use");
+    if (static_cast<unsigned>(spec.density)>static_cast<unsigned>(Density::High)) issue("$.density","invalid density");
+    if (spec.level<1 || spec.level>3) issue("$.level","level must be 1, 2 or 3");
+    range("$.lot_width",spec.lot_width,2.F,256.F); range("$.lot_depth",spec.lot_depth,2.F,256.F);
+    range("$.frontage",spec.frontage,.1F,spec.lot_width);
+    if (spec.variants>16) issue("$.variants","use at most 16 appearance variants");
+    if (static_cast<unsigned>(spec.ground)>static_cast<unsigned>(GroundFloorKind::Loading)) issue("$.ground","invalid ground floor kind");
+    if (spec.storefront.bays<1 || spec.storefront.bays>32) issue("$.storefront.bays","use 1 to 32 bays");
+    if (spec.storefront.signs.size()>32) issue("$.storefront.signs","use at most 32 signs");
+    const auto safe_text=[](const std::string& text) {
+        return text.size() <= 256U && std::none_of(text.begin(),text.end(),[](unsigned char c){return c < 32U || c == 127U;});
+    };
+    if (!safe_text(spec.storefront.type)) issue("$.storefront.type","use at most 256 bytes without control characters");
+    for (std::size_t i=0;i<spec.storefront.signs.size();++i) {
+        const auto& sign=spec.storefront.signs[i]; const auto p="$.storefront.signs["+std::to_string(i)+"]";
+        if (static_cast<unsigned>(sign.kind)>static_cast<unsigned>(SignKind::LitBox)) issue(p+".kind","invalid sign kind");
+        if (!safe_text(sign.text)) issue(p+".text","use at most 256 bytes without control characters");
+        if (!safe_text(sign.style)) issue(p+".style","use at most 256 bytes without control characters");
+    }
+    if (spec.attachments.ac_units>32) issue("$.attachments.ac_units","use at most 32 units");
+    if (spec.attachments.water_heaters>32) issue("$.attachments.water_heaters","use at most 32 heaters");
+    if (spec.attachments.meters>32) issue("$.attachments.meters","use at most 32 meters");
+    if (spec.attachments.downpipes>32) issue("$.attachments.downpipes","use at most 32 downpipes");
+    if (spec.masses.empty() || spec.masses.size()>8) issue("$.masses","provide 1 to 8 masses");
+
+    for (std::size_t i=0;i<spec.masses.size();++i) {
+        const auto& m=spec.masses[i]; const auto p="$.masses["+std::to_string(i)+"]";
+        range(p+".width",m.width,2.F,256.F); range(p+".depth",m.depth,2.F,256.F);
+        range(p+".x",m.x,-256.F,256.F); range(p+".z",m.z,-256.F,256.F); range(p+".base",m.base,0.F,256.F);
+        range(p+".eave",m.eave,0.F,2.F); range(p+".roof_pitch_deg",m.roof_pitch_deg,0.F,60.F); range(p+".span",m.span,0.F,20.F);
+        if (m.span>0.F && m.span<1.F) issue(p+".span","use 0 for automatic spacing or at least 1 metre");
+        if (static_cast<unsigned>(m.roof)>static_cast<unsigned>(RoofKind::Butterfly)) issue(p+".roof","invalid roof kind");
+        if (static_cast<unsigned>(m.roof_material)>static_cast<unsigned>(RoofMaterial::Membrane)) issue(p+".roof_material","invalid roof material");
+        if (std::isfinite(m.width) && std::isfinite(m.x) && std::isfinite(spec.lot_width) && std::abs(m.x)+m.width*.5F>spec.lot_width*.5F+.0001F)
+            issue(p+".width","mass extends beyond the lot in X; reduce width or move x toward zero");
+        if (std::isfinite(m.depth) && std::isfinite(m.z) && std::isfinite(spec.lot_depth) && std::abs(m.z)+m.depth*.5F>spec.lot_depth*.5F+.0001F)
+            issue(p+".depth","mass extends beyond the lot in Z; reduce depth or move z toward zero");
+        if (std::isfinite(m.eave) && m.eave>=0.F && std::isfinite(m.width) && std::isfinite(m.x) && std::isfinite(spec.lot_width) &&
+            std::abs(m.x)+m.width*.5F+m.eave>spec.lot_width*.5F+.0001F)
+            issue(p+".eave","roof overhang extends beyond the lot in X; reduce eave or mass width");
+        if (std::isfinite(m.eave) && m.eave>=0.F && std::isfinite(m.depth) && std::isfinite(m.z) && std::isfinite(spec.lot_depth) &&
+            std::abs(m.z)+m.depth*.5F+m.eave>spec.lot_depth*.5F+.0001F)
+            issue(p+".eave","roof overhang extends beyond the lot in Z; reduce eave or move the mass");
+        if (m.storeys.empty() || m.storeys.size()>16) issue(p+".storeys","provide 1 to 16 storey groups");
+        float top=m.base;
+        for (std::size_t j=0;j<m.storeys.size();++j) {
+            const auto& s=m.storeys[j]; const auto q=p+".storeys["+std::to_string(j)+"]";
+            if (s.count<1 || s.count>32) issue(q+".count","use 1 to 32 storeys");
+            range(q+".height",s.height,2.F,8.F); range(q+".window_width",s.window_width,.2F,20.F); range(q+".window_height",s.window_height,.2F,7.F); range(q+".sill",s.sill,0.F,7.F); range(q+".balcony_depth",s.balcony_depth,.2F,3.F);
+            if (s.sill+s.window_height>s.height-.1F) issue(q+".window_height","window and sill exceed the storey; reduce height or sill");
+            if (s.window_width>m.width-.4F || s.window_width>m.depth-.4F) issue(q+".window_width","window is too wide for the mass; leave room at both corners");
+            if (static_cast<unsigned>(s.finish)>static_cast<unsigned>(WallFinish::Curtain)) issue(q+".finish","invalid wall finish");
+            if (static_cast<unsigned>(s.window)>static_cast<unsigned>(WindowKind::Louvre)) issue(q+".window","invalid window kind");
+            if (static_cast<unsigned>(s.balcony)>static_cast<unsigned>(BalconyKind::Continuous)) issue(q+".balcony","invalid balcony kind");
+            if (!safe_text(s.color)) issue(q+".color","use at most 256 bytes without control characters");
+            if (!s.color.empty() && s.color[0]!='#' && s.color!="ivory" && s.color!="cream" && s.color!="warm-gray" && s.color!="blue-gray" && s.color!="charcoal" && s.color!="brick" && s.color!="white" && s.color!="sand")
+                issue(q+".color","use #rrggbb or a documented palette id");
+            if (!s.color.empty() && s.color[0]=='#' && (s.color.size()!=7U ||
+                !std::all_of(s.color.begin()+1,s.color.end(),[](unsigned char c){return (c>='0'&&c<='9')||(c>='a'&&c<='f')||(c>='A'&&c<='F');})))
+                issue(q+".color","hex colors must use #rrggbb");
+            if (s.balcony!=BalconyKind::None && std::isfinite(m.z) && std::isfinite(m.depth) && std::isfinite(s.balcony_depth)) {
+                const bool corridor=s.balcony==BalconyKind::Continuous;
+                const float outer=corridor?m.z-m.depth*.5F-s.balcony_depth:m.z+m.depth*.5F+s.balcony_depth;
+                if(outer < -spec.lot_depth*.5F-.0001F || outer > spec.lot_depth*.5F+.0001F)
+                    issue(q+".balcony_depth","balcony or rear gallery extends beyond the lot; move the mass or reduce its depth");
+            }
+            top+=s.height*static_cast<float>(s.count);
+
+        }
+        const float foundation=m.base==0.F?(spec.use==Use::Residential && spec.density==Density::Low?.4F:.15F):0.F;
+        const float rise=(m.roof==RoofKind::Flat || m.roof==RoofKind::FlatParapet)?(m.roof==RoofKind::FlatParapet?.6F:.15F):std::tan(m.roof_pitch_deg*.01745329252F)*m.width*.5F;
+        if (!std::isfinite(top) || !std::isfinite(rise) || top+foundation+rise>256.F)
+            issue(p+".storeys","total height including foundation and roof exceeds 256 metres");
+    }
+    // Count the actual facade rather than guessing from floor count: repeated
+    // floors and rails use arrays, while distinct openings need separate parts.
+    // Reserve capacity for the independently integrated storefront/roof kits.
+    if (issues.size()==initial) {
+        try {
+            AssetDocument trial; DocumentBuilder builder(trial,spec.seed); BuildingFrame frame;
+            append_massing_and_facade(builder,spec,frame);
+            std::uint64_t instances=0;
+            for(const auto& object:trial.objects)
+                instances+=static_cast<std::uint64_t>(object.array_count[0])*object.array_count[1]*object.array_count[2];
+            if(trial.objects.size()>384U || instances>3584U)
+                issue("$.masses","facade exceeds the object or instance budget after reserving 128 objects and 512 instances for kits; reduce masses, openings or storey groups");
+        } catch(const std::exception&) {
+            issue("$.masses","facade exceeds the object or material limit; reduce masses, openings or storey groups");
+        }
+    }
+    return issues.size()==initial;
+}
 } // namespace metroplex::assets::procgen

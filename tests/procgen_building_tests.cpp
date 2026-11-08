@@ -1,0 +1,177 @@
+#include "engine/assets/procgen/procgen_contract.h"
+#include "engine/assets/growable_buildings.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <string>
+#include <vector>
+#include <iostream>
+#include <stdexcept>
+#include <string_view>
+
+using namespace metroplex::assets;
+using namespace metroplex::assets::procgen;
+namespace {
+void require(bool ok, const char* message) { if (!ok) throw std::runtime_error(message); }
+bool has_issue(const std::vector<ValidationIssue>& issues, std::string_view path) {
+    return std::any_of(issues.begin(), issues.end(), [path](const auto& i) { return i.path == path && !i.message.empty(); });
+}
+void parser_checks() {
+    constexpr auto valid=R"({"id":"test-home","name":"Home","lot_width":10,"lot_depth":15,"frontage":10,"masses":[{"width":8,"depth":10,"storeys":[{"count":2,"window":"sliding-grille"}]}]})";
+    BuildingSpec spec; std::vector<ValidationIssue> issues;
+    require(parse_building_spec(valid,spec,issues),"valid specification rejected");
+    require(spec.masses[0].storeys[0].window==WindowKind::SlidingGrille,"enum parsing failed");
+    issues.clear();
+    require(parse_building_spec(R"({"id":"a","name":"A","seed":18446744073709551615,"masses":[{"storeys":[{}]}]})",spec,issues) && spec.seed==UINT64_MAX,"64-bit seed lost precision");
+    const auto before=spec.id;
+    issues.clear();
+    require(!parse_building_spec("{\"id\":",spec,issues) && has_issue(issues,"$"),"malformed JSON must explain error");
+    require(spec.id==before,"failed parse changed output");
+    issues.clear();
+    require(!parse_building_spec(R"({"id":"a","name":"A","typo":1,"masses":[]})",spec,issues) && has_issue(issues,"$.typo"),"unknown field must be reported");
+    issues.clear();
+    require(!parse_building_spec(R"({"id":"a","name":"A","masses":[{"width":12,"storeys":[{}]}]})",spec,issues) && has_issue(issues,"$.masses[0].width"),"out-of-lot mass must be reported");
+    issues.clear();
+    require(!parse_building_spec(R"({"id":"a","name":"A","masses":[{"storeys":[{"window":"sliding_grille"}]}]})",spec,issues) && has_issue(issues,"$.masses[0].storeys[0].window"),"invalid enum must be reported");
+    BuildingSpec too_large; too_large.id="budget"; too_large.name="Budget";
+    MassSpec mass; mass.storeys.push_back(StoreySpec{}); too_large.masses.assign(8,mass);
+    issues.clear();
+    require(!validate_building_spec(too_large,issues) && has_issue(issues,"$.masses"),"object budget must reject oversized specifications");
+}
+void builder_checks() {
+    AssetDocument doc; DocumentBuilder b(doc,42);
+    auto color=std::array<float,4>{.7F,.6F,.5F,1.F};
+    const auto wall=b.material(Semantic::WallPlaster,"wall","",color);
+    require(b.material(Semantic::WallPlaster,"wall","",color)==wall,"identical materials were not deduplicated");
+    const auto another=b.material(Semantic::WallPlaster,"wall","",color,.5F);
+    require(wall!=another && doc.materials[wall].name!=doc.materials[another].name,"different materials must have unique names");
+    require(doc.materials[wall].name.starts_with("[pg:wall-plaster]"),"semantic prefix missing");
+    b.box("wall",{0,1,0},{2,2,.2F},wall);
+    const auto& pane=b.pane("glass",{0,1,0},1,1,90,another);
+    require(pane.kind==AssetObjectKind::Plane && pane.rotation_degrees[1]==90 && pane.id!=doc.objects[0].id,"pane construction failed");
+    require(b.random(3)==b.random(3) && b.random(3)!=b.random(4),"salted random is not deterministic");
+    AssetDocument other; DocumentBuilder b2(other,43);
+    require(b.random(3)!=b2.random(3),"seed does not affect random stream");
+}
+void set_environment(const char* name,const std::string& value) {
+#ifdef _MSC_VER
+    if(_putenv_s(name,value.c_str())!=0) throw std::runtime_error("cannot set test environment");
+#else
+    if(value.empty()) unsetenv(name); else setenv(name,value.c_str(),1);
+#endif
+}
+std::string get_environment(const char* name) {
+#ifdef _MSC_VER
+    char* raw=nullptr; std::size_t size=0;
+    if(_dupenv_s(&raw,&size,name)!=0 || !raw) return {};
+    std::string value(raw); std::free(raw); return value;
+#else
+    const auto* raw=std::getenv(name); return raw?raw:"";
+#endif
+}
+struct EnvironmentGuard {
+    std::string mode=get_environment("METROPLEX_GENERATED_BUILDINGS");
+    std::string dir=get_environment("METROPLEX_BUILDING_SPECS_DIR");
+    ~EnvironmentGuard() {
+        try { set_environment("METROPLEX_GENERATED_BUILDINGS",mode); set_environment("METROPLEX_BUILDING_SPECS_DIR",dir); }
+        catch (...) {}
+    }
+};
+void check_bounds(const AssetDocument& doc) {
+    constexpr float rad=.0174532925199433F;
+    for(const auto& o:doc.objects) {
+        const float cx=std::cos(o.rotation_degrees[0]*rad),sx=std::sin(o.rotation_degrees[0]*rad);
+        const float cy=std::cos(o.rotation_degrees[1]*rad),sy=std::sin(o.rotation_degrees[1]*rad);
+        const float cz=std::cos(o.rotation_degrees[2]*rad),sz=std::sin(o.rotation_degrees[2]*rad);
+        for(int ix:{-1,1}) for(int iy:{-1,1}) for(int iz:{-1,1}) {
+            const float x=ix*o.dimensions[0]*.5F, y=iy*o.dimensions[1]*.5F, z=iz*o.dimensions[2]*.5F;
+            const float y1=y*cx-z*sx, z1=y*sx+z*cx, x2=x*cy+z1*sy;
+            const float rx=x2*cz-y1*sz, rz=-x*sy+z1*cy;
+            for(int a:{0,1}) for(int c:{0,1}) {
+                const float px=o.position[0]+rx+(a?static_cast<float>(o.array_count[0]-1U)*o.array_spacing[0]:0.F);
+                const float pz=o.position[2]+rz+(c?static_cast<float>(o.array_count[2]-1U)*o.array_spacing[2]:0.F);
+                if(std::abs(px)>doc.growable.footprint_width*.5F+.001F || std::abs(pz)>doc.growable.footprint_depth*.5F+.001F)
+                    throw std::runtime_error(doc.name+": object outside lot: "+o.name);
+            }
+        }
+    }
+}
+void facade_checks() {
+    BuildingSpec spec; spec.id="fixture"; spec.name="Fixture";
+    MassSpec mass; StoreySpec storey; storey.count=2; storey.balcony=BalconyKind::Railing;
+    mass.storeys.push_back(storey); spec.masses.push_back(mass);
+    AssetDocument document; DocumentBuilder builder(document,spec.seed); BuildingFrame frame;
+    append_massing_and_facade(builder,spec,frame);
+    require(frame.spec==&spec && frame.mass!=nullptr && frame.eave_height>0 && frame.roof_top>=frame.eave_height,"frame identity or heights are missing");
+    require(!frame.bays.empty() && !frame.openings.empty() && !frame.balconies.empty() && !frame.free_wall_spots.empty(),"frame placement information is incomplete");
+    const auto opening=std::find_if(frame.openings.begin(),frame.openings.end(),[](const auto& o){return o.side==0 && o.ground && o.y0>1.F;});
+    require(opening!=frame.openings.end(),"front window opening missing");
+    const float u=(opening->u0+opening->u1)*.5F, y=(opening->y0+opening->y1)*.5F, plane=frame.sides[0].plane;
+    for(const auto& object:document.objects) if(object.name=="[lod:body] aperture wall") {
+        const float dx=std::abs(u-object.position[0]),dy=std::abs(y-object.position[1]),dz=std::abs(plane-object.position[2]);
+        require(!(dx<object.dimensions[0]*.5F-.001F && dy<object.dimensions[1]*.5F-.001F && dz<=object.dimensions[2]*.5F+.001F),"solid wall covers a window opening");
+    }
+    require(std::any_of(document.objects.begin(),document.objects.end(),[](const auto& o){return o.name.find("[cond>=2]")!=std::string::npos;}),"abandoned boarding is missing");
+    require(std::any_of(document.objects.begin(),document.objects.end(),[](const auto& o){return o.kind==AssetObjectKind::Plane && o.name.find("[lod:body]")!=std::string::npos;}),"body LOD must retain glazing");
+}
+void generated_checks() {
+    EnvironmentGuard guard; set_environment("METROPLEX_BUILDING_SPECS_DIR","");
+    std::vector<ValidationIssue> issues; const auto specs=load_builtin_specs(&issues);
+    require(issues.empty(),"embedded specifications must all validate");
+    require(specs.size()>=7U,"expected embedded specifications");
+    for(const auto& spec:specs) {
+        auto a=generate_building(spec), b=generate_building(spec); std::string error;
+        require(validate(a,&error),"generated document is invalid");
+        require(a.revision==0,"editable document revision must remain zero");
+        require(a.appearances.size()==spec.variants,"requested appearance variants are missing");
+        auto changed=spec; ++changed.revision; ++changed.seed;
+        require(generate_building(changed).id==a.id,"stable spec ID must not depend on seed or revision");
+        check_bounds(a);
+        std::vector<std::byte> aa,bb;
+        require(encode_runtime(a,{a.id,spec.revision},aa,&error) && encode_runtime(b,{b.id,spec.revision},bb,&error),"document encoding failed");
+        require(aa==bb,"same specification produced different documents");
+    }
+    BuildingSpec edge; edge.id="edge"; edge.name="Edge"; edge.lot_width=8; edge.lot_depth=10; edge.frontage=8;
+    MassSpec full; full.eave=0; StoreySpec edge_storey; edge_storey.window=WindowKind::SlidingGrille;
+    full.storeys.push_back(edge_storey); edge.masses.push_back(full);
+    const auto edge_doc=generate_building(edge); check_bounds(edge_doc);
+    edge.lot_width=2; edge.frontage=2; edge.masses[0].width=2; edge.masses[0].depth=5;
+    edge.masses[0].storeys[0].window_width=1.5F;
+    for(const auto ground:{GroundFloorKind::Residential,GroundFloorKind::Shop,GroundFloorKind::ShopHouse,GroundFloorKind::Lobby,GroundFloorKind::Pilotis,GroundFloorKind::Loading}) {
+        edge.ground=ground; check_bounds(generate_building(edge));
+    }
+    set_environment("METROPLEX_BUILDING_SPECS_DIR",__FILE__);
+    std::vector<ValidationIssue> bad_dir_issues;
+    require(load_builtin_specs(&bad_dir_issues).empty() && !bad_dir_issues.empty(),"invalid override directory must report an issue and must not fall back");
+    set_environment("METROPLEX_BUILDING_SPECS_DIR","");
+    set_environment("METROPLEX_GENERATED_BUILDINGS","off"); GrowableBuildingCatalog old; old.reset_to_builtins();
+    set_environment("METROPLEX_GENERATED_BUILDINGS","mix"); GrowableBuildingCatalog mixed; mixed.reset_to_builtins();
+    set_environment("METROPLEX_GENERATED_BUILDINGS","only"); GrowableBuildingCatalog current; current.reset_to_builtins();
+    for(const auto& item:old.assets()) {
+        for(std::uint64_t revision=1;revision<=item.revision.revision;++revision) {
+            const AssetRevision reference{item.revision.id,revision};
+            if(old.resolve(reference)) require(current.resolve(reference)!=nullptr,"only mode lost an existing historical revision");
+        }
+    }
+    bool checked=false;
+    for(const auto& spec:specs) {
+        const auto generated=generate_building(spec); const auto& g=generated.growable;
+        const auto previous=std::find_if(old.assets().begin(),old.assets().end(),[&](const auto& item){
+            const auto& v=item.document.growable; return v.enabled && v.use==g.use && v.density==g.density && v.level==g.level;
+        });
+        if(previous==old.assets().end()) continue;
+        require(mixed.resolve(previous->revision)!=nullptr && std::any_of(mixed.assets().begin(),mixed.assets().end(),[&](const auto& item){return item.revision==previous->revision;}),"mix mode must keep old revisions selectable");
+        require(std::any_of(mixed.assets().begin(),mixed.assets().end(),[&](const auto& item){return item.revision.id==generated.id && item.revision.revision==spec.revision;}),"mix mode must contain generated revision");
+        require(current.resolve(previous->revision)!=nullptr,"only mode must resolve previous built-in revision");
+        require(std::none_of(current.assets().begin(),current.assets().end(),[&](const auto& item){return item.revision==previous->revision;}),"only mode must not select old revision");
+        checked=true;
+    }
+    require(checked,"no shared catalog cell available for compatibility test");
+}
+}
+int main() {
+    try { parser_checks(); builder_checks(); facade_checks(); generated_checks(); }
+    catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
+    return 0;
+}
+

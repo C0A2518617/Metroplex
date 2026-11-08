@@ -211,6 +211,7 @@ struct ValidationIssue { std::string path, message; };
 class DocumentBuilder {
 public:
     explicit DocumentBuilder(AssetDocument& document);
+    DocumentBuilder(AssetDocument& document, std::uint64_t seed);
     // Returns a material slot index, deduplicated by (semantic, name, texture, color).
     std::uint16_t material(Semantic semantic, std::string_view name, std::string_view texture,
         std::array<float, 4> color, float roughness = .8F, float reflectivity = .02F,
@@ -230,6 +231,7 @@ public:
     [[nodiscard]] std::uint64_t random(std::uint64_t salt) const noexcept; // deterministic
 private:
     AssetDocument& document_;
+    std::uint64_t seed_ = 0;
 };
 
 // Facade facts produced by A and consumed by B/C, so kits never re-derive geometry.

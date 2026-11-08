@@ -1,0 +1,36 @@
+{
+  "id": "res-low-mortar-01",
+  "revision": 1,
+  "name": "Midorigaoka Mortar House",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 10,
+  "lot_depth": 15,
+  "frontage": 10,
+  "seed": 101,
+  "masses": [
+    {
+      "width": 7.4,
+      "depth": 9.0,
+      "storeys": [
+        {
+          "count": 2,
+          "finish": "mortar",
+          "window": "sliding-grille",
+          "balcony": "none",
+          "color": "#d8cfbb"
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "kawara"
+    }
+  ],
+  "ground": "residential",
+  "variants": 3,
+  "attachments": {
+    "ac_units": 1,
+    "water_heaters": 1,
+    "antenna": true
+  }
+}

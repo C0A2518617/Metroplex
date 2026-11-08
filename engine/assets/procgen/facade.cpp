@@ -1,6 +1,281 @@
-// Procedural building generator - owner A. See procgen_contract.h.
 #include "engine/assets/procgen/procgen_contract.h"
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <string>
+#include <vector>
 
 namespace metroplex::assets::procgen {
-void append_massing_and_facade(DocumentBuilder&, const BuildingSpec&, BuildingFrame&) {}
+namespace {
+struct Hole { float u0, u1, y0, y1; bool door; WindowKind kind; };
+struct Surface {
+    int side; float lo, hi, plane, sign;
+    std::array<float,3> point(float u,float y,float offset) const {
+        return side<2 ? std::array<float,3>{u,y,plane+sign*offset} : std::array<float,3>{plane+sign*offset,y,u};
+    }
+    std::array<float,3> size(float width,float height,float depth) const {
+        return side<2 ? std::array<float,3>{width,height,depth} : std::array<float,3>{depth,height,width};
+    }
+    float yaw() const { return side<2 ? (side==0?0.F:180.F) : (side==2?-90.F:90.F); }
+};
+void repeat(AssetObject& obj,unsigned count,float height) {
+    obj.array_count[1]=count; obj.array_spacing[1]=count>1?height:0.F;
+}
+std::array<float,4> color(const std::string& value, std::array<float,4> fallback) {
+    if(value=="ivory") return {.91F,.89F,.82F,1};
+    if(value=="cream") return {.87F,.82F,.71F,1};
+    if(value=="warm-gray") return {.69F,.68F,.64F,1};
+    if(value=="blue-gray") return {.61F,.68F,.70F,1};
+    if(value=="charcoal") return {.32F,.34F,.33F,1};
+    if(value=="brick") return {.59F,.42F,.33F,1};
+    if(value=="white") return {.92F,.92F,.89F,1};
+    if(value=="sand") return {.76F,.70F,.59F,1};
+    if (value.size()!=7 || value[0]!='#') return fallback;
+    auto digit=[](char c) { return c>='0'&&c<='9'?c-'0':c>='a'&&c<='f'?c-'a'+10:c>='A'&&c<='F'?c-'A'+10:0; };
+    for (unsigned i=0;i<3;++i) fallback[i]=static_cast<float>(digit(value[1+2*i])*16+digit(value[2+2*i]))/255.F;
+    return fallback;
+}
+struct WallStyle { Semantic semantic; const char* name; const char* texture; std::array<float,4> color; };
+WallStyle style(WallFinish finish) {
+    switch(finish) {
+    case WallFinish::Mortar: return {Semantic::WallPlaster,"mortar","wall_mortar_light_01",{.83F,.80F,.73F,1}};
+    case WallFinish::SprayedPlaster: return {Semantic::WallPlaster,"sprayed plaster","wall_sprayed_mortar_japan_02",{.84F,.82F,.76F,1}};
+    case WallFinish::FibreSiding: return {Semantic::WallSiding,"fibre siding","japan_house_refine_siding_warmwhite_v01",{.88F,.86F,.79F,1}};
+    case WallFinish::MetalSiding: return {Semantic::WallSiding,"metal siding","",{.68F,.70F,.69F,1}};
+    case WallFinish::Board: return {Semantic::WallWood,"timber boards","",{.50F,.38F,.28F,1}};
+    case WallFinish::CeramicTile: return {Semantic::WallTile,"ceramic tile","wall_small_tile_japan_02",{.68F,.58F,.48F,1}};
+    case WallFinish::Brick: return {Semantic::WallTile,"brick","",{.58F,.40F,.31F,1}};
+    case WallFinish::ExposedConcrete: return {Semantic::WallConcrete,"concrete","concrete001",{.68F,.69F,.67F,1}};
+    case WallFinish::Precast: return {Semantic::WallConcrete,"precast","concrete001",{.77F,.78F,.75F,1}};
+    case WallFinish::Curtain: return {Semantic::WallConcrete,"curtain wall","",{.53F,.58F,.60F,1}};
+    }
+    return {Semantic::WallPlaster,"mortar","",{.8F,.8F,.8F,1}};
+}
+std::vector<Hole> holes_for(const Surface& side,const StoreySpec& storey,float span,bool ground,GroundFloorKind ground_kind) {
+    std::vector<Hole> holes;
+    const float width=side.hi-side.lo;
+    if (ground && side.side==0 && (ground_kind==GroundFloorKind::Shop || ground_kind==GroundFloorKind::ShopHouse || ground_kind==GroundFloorKind::Pilotis)) return holes;
+    if (ground && side.side==0 && (ground_kind==GroundFloorKind::Residential || ground_kind==GroundFloorKind::Lobby || ground_kind==GroundFloorKind::Loading)) {
+        const float door_width=ground_kind==GroundFloorKind::Loading?std::min(3.F,width*.48F):ground_kind==GroundFloorKind::Lobby?std::min(2.4F,width*.40F):.95F;
+        const float center=ground_kind==GroundFloorKind::Residential ? side.hi-.7F-door_width*.5F : (side.lo+side.hi)*.5F;
+        holes.push_back({center-door_width*.5F,center+door_width*.5F,.04F,std::min(storey.height-.15F,ground_kind==GroundFloorKind::Loading?2.8F:2.3F),true,WindowKind::Fixed});
+    }
+    const int count=std::clamp(static_cast<int>(std::floor((width-.7F)/span)),1,side.side==0?5:side.side==1?3:2);
+    const float step=(width-.7F)/static_cast<float>(count);
+    for(int i=0;i<count;++i) {
+        const float center=side.lo+.35F+step*(static_cast<float>(i)+.5F);
+        const bool small=storey.window==WindowKind::Small || (side.side==1 && i%2==0);
+        const float w=std::min({storey.window_width,step-.2F,small?.72F:side.side>=2?1.25F:storey.window_width});
+        const float h=std::min(storey.window_height,small?.65F:storey.window_height);
+        const float y=small?std::max(storey.sill,storey.height-h-.35F):storey.sill;
+        if (w<=.15F || y+h>storey.height-.05F) continue;
+        const bool corridor_door=!ground && side.side==1 && storey.balcony==BalconyKind::Continuous && i%2==0;
+        Hole hole{center-w*.5F,center+w*.5F,corridor_door?.04F:y,corridor_door?std::min(2.15F,storey.height-.15F):y+h,corridor_door,small?WindowKind::Small:storey.window};
+        bool overlap=false;
+        for(const auto& existing:holes) if(hole.u0<existing.u1+.2F && hole.u1>existing.u0-.2F) overlap=true;
+        if(!overlap) holes.push_back(hole);
+    }
+    std::sort(holes.begin(),holes.end(),[](const auto& a,const auto& b){return a.u0<b.u0;});
+    return holes;
+}
+void wall_box(DocumentBuilder& b,const Surface& side,std::string name,float u0,float u1,float y0,float y1,
+    float inset,float depth,std::uint16_t mat,unsigned count,float height) {
+    if(u1-u0<.001F || y1-y0<.001F) return;
+    auto& o=b.box(std::move(name),side.point((u0+u1)*.5F,(y0+y1)*.5F,inset),side.size(u1-u0,y1-y0,depth),mat);
+    repeat(o,count,height);
+}
+void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey,float base,unsigned count,
+    float span,bool ground,GroundFloorKind ground_kind,bool record,BuildingFrame& frame,std::uint64_t salt) {
+    const auto wall_style=style(storey.finish);
+    const auto wall=b.material(wall_style.semantic,wall_style.name,wall_style.texture,color(storey.color,wall_style.color));
+    const auto trim=b.material(Semantic::Trim,"sash and trim","",{.35F,.38F,.38F,1});
+    const auto glass=b.material(Semantic::WindowGlass,"residential glazing","",{.19F,.27F,.30F,1},.24F);
+    const auto dark=b.material(Semantic::Door,"dark opening","",{.08F,.09F,.09F,1});
+    const auto door=b.material(Semantic::Door,"door and shutter","",{.36F,.34F,.31F,1});
+    const auto boards=b.material(Semantic::Boards,"plywood boards","",{.52F,.41F,.29F,1});
+    if(ground && ground_kind==GroundFloorKind::Pilotis) return;
+    if(ground && side.side==0 && (ground_kind==GroundFloorKind::Shop || ground_kind==GroundFloorKind::ShopHouse)) return;
+    const auto holes=holes_for(side,storey,span,ground,ground_kind);
+    // Horizontal strips and vertical piers are the wall itself; there is no box behind an opening.
+    std::vector<float> cuts{0.F,storey.height};
+    for(const auto& hole:holes) { cuts.push_back(hole.y0); cuts.push_back(hole.y1); }
+    std::sort(cuts.begin(),cuts.end()); cuts.erase(std::unique(cuts.begin(),cuts.end()),cuts.end());
+    for(std::size_t j=1;j<cuts.size();++j) {
+        const float y0=cuts[j-1],y1=cuts[j],mid=(y0+y1)*.5F; float cursor=side.lo;
+        for(const auto& hole:holes) if(mid>hole.y0 && mid<hole.y1) {
+            wall_box(b,side,"[lod:body] aperture wall",cursor,hole.u0,base+y0,base+y1,-.1F,.20F,wall,count,storey.height);
+            cursor=hole.u1;
+        }
+        wall_box(b,side,"[lod:body] aperture wall",cursor,side.hi,base+y0,base+y1,-.1F,.20F,wall,count,storey.height);
+    }
+    for(std::size_t i=0;i<holes.size();++i) {
+        const auto& h=holes[i]; const float width=h.u1-h.u0, hh=h.y1-h.y0, u=(h.u0+h.u1)*.5F, y=base+(h.y0+h.y1)*.5F;
+        const bool board=!h.door && (ground || (b.random(salt+i)%5U==0U));
+        const bool broken=!h.door && !board && (b.random(salt+101U+i)%4U==0U);
+        const auto mat=h.door && ground && ground_kind==GroundFloorKind::Lobby
+            ?b.material(Semantic::ShopGlass,"lobby entrance glazing","",{.24F,.33F,.35F,1},.24F)
+            :h.door?door:glass;
+        const std::string condition=board?" [cond<2]":broken?" [cond<3]":"";
+        auto& pane=b.pane(std::string("[lod:body] ")+(h.door?"entrance door":"recessed window")+condition,side.point(u,y,-.11F),width-.05F,hh-.05F,side.yaw(),mat); repeat(pane,count,storey.height);
+        if(board) { auto& o=b.box("[lod:body] [cond>=2] boarded opening",side.point(u,y,-.08F),side.size(width-.03F,hh-.03F,.035F),boards); repeat(o,count,storey.height); }
+        if(broken) {
+            auto& o=b.pane("[lod:body] [cond>=3] dark broken opening",side.point(u,y,-.13F),width-.05F,hh-.05F,side.yaw(),dark); repeat(o,count,storey.height);
+            auto& shard=b.pane("[lod:near] [cond>=3] remaining glass fragment",side.point(h.u0+width*.12F,base+h.y1-hh*.15F,-.105F),width*.20F,hh*.23F,side.yaw(),glass); repeat(shard,count,storey.height);
+        }
+        if(!h.door && side.side==0 && storey.finish==WallFinish::Mortar && b.random(salt+300U+i)%3U==0U) {
+            auto& shutter=b.box("[lod:near] rain shutter pocket",side.point(h.u1+.06F,y,-.035F),side.size(.10F,hh,.07F),trim); repeat(shutter,count,storey.height);
+        }
+        for(float edge:{h.u0+.025F,h.u1-.025F}) { auto& o=b.box("[lod:near] window jamb",side.point(edge,y,-.055F),side.size(.05F,hh,.11F),trim); repeat(o,count,storey.height); }
+        for(float edge:{h.y0+.025F,h.y1-.025F}) { auto& o=b.box("[lod:near] window head or sill",side.point(u,base+edge,-.065F),side.size(width,.05F,.13F),trim); repeat(o,count,storey.height); }
+        if(!h.door && (h.kind==WindowKind::Sliding || h.kind==WindowKind::SlidingGrille || h.kind==WindowKind::Tall)) {
+            auto& o=b.box("[lod:near] sliding sash meeting stile",side.point(u,y,-.035F),side.size(.035F,hh-.08F,.05F),trim); repeat(o,count,storey.height);
+        }
+        if(!h.door && h.kind==WindowKind::Louvre) {
+            for(float f:{.25F,.5F,.75F}) { auto& slat=b.box("[lod:near] louvre horizontal slat",side.point(u,base+h.y0+hh*f,-.035F),side.size(width-.08F,.035F,.07F),trim); repeat(slat,count,storey.height); }
+        }
+        if(ground && h.door && ground_kind==GroundFloorKind::Loading) {
+            auto& slats=b.box("[lod:near] loading shutter slats",side.point(u,base+h.y0+.18F,-.035F),side.size(width-.08F,.025F,.04F),trim);
+            slats.array_count[1]=static_cast<unsigned>(std::clamp(static_cast<int>(hh/.22F),2,32)); slats.array_spacing[1]=(hh-.3F)/static_cast<float>(slats.array_count[1]-1U);
+        }
+        if(!h.door && h.kind==WindowKind::SlidingGrille) {
+            auto& o=b.box("[lod:near] window grille bars",side.point(h.u0+.1F,y,-.02F),side.size(.025F,hh-.1F,.035F),trim);
+            o.array_count[side.side<2?0:2]=4; o.array_spacing[side.side<2?0:2]=(width-.2F)/3.F; repeat(o,count,storey.height);
+        }
+        // Opening has no mass/plane field; using another mass's side number
+        // with the street-facing frame would place kit overlays on the wrong wall.
+        if(record) for(unsigned floor=0;floor<count;++floor) frame.openings.push_back({side.side,h.u0,h.u1,base+h.y0+floor*storey.height,base+h.y1+floor*storey.height,ground});
+    }
+    if(b.random(salt+909U)%3U==0U) {
+        const auto patch=b.material(Semantic::WallConcrete,"exposed plaster patch","",{.55F,.53F,.49F,1});
+        auto& o=b.box("[lod:near] [cond>=3] exposed wall patch",side.point(side.lo+.18F,base+storey.height*.75F,-.008F),side.size(.16F,.22F,.016F),patch); repeat(o,count,storey.height);
+    }
+    if(side.side!=0) {
+        const float u=side.lo+.16F;
+        frame.free_wall_spots.push_back(side.point(u,base+.8F,0.F));
+    }
+}
+void balcony(DocumentBuilder& b,const MassSpec& mass,const StoreySpec& storey,float floor,unsigned count,
+    bool record,BuildingFrame& frame) {
+    if(storey.balcony==BalconyKind::None) return;
+    const int side=storey.balcony==BalconyKind::Continuous?1:0;
+    const float sign=side==0?1.F:-1.F;
+    const float face=mass.z+sign*mass.depth*.5F, depth=storey.balcony_depth;
+    const float width=mass.width-.3F, outer=face+sign*depth;
+    const auto concrete=b.material(Semantic::Ground,"balcony concrete","concrete001",{.67F,.68F,.65F,1});
+    const auto trim=b.material(Semantic::Trim,"balcony metal","",{.42F,.44F,.43F,1});
+    auto& slab=b.box("[lod:mid] balcony slab",{mass.x,floor-.08F,face+sign*depth*.5F},{width,.16F,depth},concrete); repeat(slab,count,storey.height);
+    auto& edge=b.box("[lod:mid] balcony slab edge",{mass.x,floor-.05F,outer-sign*.045F},{width,.2F,.09F},concrete); repeat(edge,count,storey.height);
+    auto& drain=b.box("[lod:near] balcony drainage channel",{mass.x,floor+.012F,face+sign*.13F},{width-.1F,.024F,.06F},trim); repeat(drain,count,storey.height);
+    if(storey.balcony==BalconyKind::SolidParapet || storey.balcony==BalconyKind::PerforatedPanel) {
+        if(storey.balcony==BalconyKind::SolidParapet) {
+            auto& guard=b.box("[lod:mid] balcony parapet",{mass.x,floor+.52F,outer-sign*.06F},{width,1.04F,.12F},concrete); repeat(guard,count,storey.height);
+        } else {
+            auto& panel=b.box("[lod:mid] perforated panel vertical plates",{mass.x-width*.5F+.10F,floor+.52F,outer-sign*.06F},{.12F,.92F,.08F},trim);
+            panel.array_count[0]=static_cast<unsigned>(std::clamp(static_cast<int>(width/.19F),2,64));
+            panel.array_spacing[0]=(width-.2F)/static_cast<float>(panel.array_count[0]-1U); repeat(panel,count,storey.height);
+            for(float y:{.05F,1.F}) { auto& rail=b.box("[lod:mid] perforated panel edge",{mass.x,floor+y,outer-sign*.06F},{width,.06F,.10F},trim); repeat(rail,count,storey.height); }
+        }
+    } else {
+        const float gap=std::min(.42F,width*.15F), half=(width-gap)*.5F;
+        for(float direction:{-1.F,1.F}) {
+            auto& top=b.box("[lod:mid] balcony handrail",{mass.x+direction*(gap+half)*.5F,floor+1.08F,outer-sign*.05F},{half,.06F,.06F},trim); repeat(top,count,storey.height);
+            auto& bars=b.box("[lod:near] balcony rail uprights",{mass.x+direction*(gap*.5F+.04F),floor+.59F,outer-sign*.05F},{.035F,.94F,.04F},trim);
+            bars.array_count[0]=static_cast<unsigned>(std::max(2.F,std::min(32.F,std::floor(half/.18F)))); bars.array_spacing[0]=direction*(half-.08F)/static_cast<float>(bars.array_count[0]-1U); repeat(bars,count,storey.height);
+            auto& return_rail=b.box("[lod:mid] balcony return rail",{mass.x+direction*(width*.5F-.03F),floor+1.08F,face+sign*depth*.5F},{.06F,.06F,depth},trim); repeat(return_rail,count,storey.height);
+        }
+        auto& intact=b.box("[lod:mid] [cond<3] balcony handrail center",{mass.x,floor+1.08F,outer-sign*.05F},{gap,.06F,.06F},trim); repeat(intact,count,storey.height);
+        auto& center=b.box("[lod:near] [cond<3] balcony center upright",{mass.x,floor+.59F,outer-sign*.05F},{.035F,.94F,.04F},trim); repeat(center,count,storey.height);
+        auto& bottom=b.box("[lod:mid] balcony lower rail",{mass.x,floor+.12F,outer-sign*.05F},{width,.05F,.05F},trim); repeat(bottom,count,storey.height);
+    }
+    if(record) for(unsigned i=0;i<count;++i) frame.balconies.push_back({side,mass.x-width*.5F,mass.x+width*.5F,floor+i*storey.height,outer});
+}
+float height_of(const MassSpec& m) { float y=m.base; for(const auto& s:m.storeys)y+=s.height*static_cast<float>(s.count); return y; }
+float roof_rise(const MassSpec& m) {
+    if(m.roof==RoofKind::Flat || m.roof==RoofKind::FlatParapet) return m.roof==RoofKind::FlatParapet?.6F:.15F;
+    return std::tan(m.roof_pitch_deg*.01745329252F)*m.width*.5F;
+}
+} // namespace
+
+void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,BuildingFrame& frame) {
+    frame=BuildingFrame{}; frame.spec=&spec;
+    if(spec.masses.empty()) return;
+    const auto front=std::max_element(spec.masses.begin(),spec.masses.end(),[](const auto& a,const auto& c){return a.z+a.depth*.5F<c.z+c.depth*.5F;});
+    frame.mass=&*front;
+    const bool wood=spec.use==Use::Residential && spec.density==Density::Low;
+    const auto concrete=b.material(Semantic::Ground,"foundation","concrete001",{.62F,.63F,.60F,1});
+    const auto trim=b.material(Semantic::Trim,"entrance fittings","",{.36F,.37F,.35F,1});
+    for(std::size_t mi=0;mi<spec.masses.size();++mi) {
+        const auto& m=spec.masses[mi]; const bool record=&m==frame.mass;
+        const float foundation=m.base==0.F?(wood?.4F:.15F):0.F;
+        if(foundation>0.F) {
+            b.box("[lod:body] foundation",{m.x,foundation*.5F,m.z},{m.width,foundation,m.depth},concrete);
+            if(wood) {
+                auto& vents=b.box("[lod:near] underfloor vents",{m.x-m.width*.5F+.65F,.22F,m.z+m.depth*.5F-.013F},{.34F,.12F,.025F},trim);
+                vents.array_count[0]=static_cast<unsigned>(std::clamp(static_cast<int>(m.width/2.5F),2,12)); vents.array_spacing[0]=(m.width-1.3F)/static_cast<float>(vents.array_count[0]-1U);
+            }
+        }
+        const std::array<Surface,4> sides{{
+            {0,m.x-m.width*.5F,m.x+m.width*.5F,m.z+m.depth*.5F,1.F},
+            {1,m.x-m.width*.5F,m.x+m.width*.5F,m.z-m.depth*.5F,-1.F},
+            {2,m.z-m.depth*.5F,m.z+m.depth*.5F,m.x-m.width*.5F,-1.F},
+            {3,m.z-m.depth*.5F,m.z+m.depth*.5F,m.x+m.width*.5F,1.F}}};
+        if(record) {
+            for(std::size_t i=0;i<sides.size();++i) frame.sides[i]={sides[i].side,sides[i].lo,sides[i].hi,sides[i].plane};
+            frame.ground_floor_height=m.storeys.front().height+foundation;
+            frame.eave_height=height_of(m)+foundation; frame.roof_top=frame.eave_height+roof_rise(m);
+            const unsigned n=std::max(1U,static_cast<unsigned>(spec.storefront.bays));
+            for(unsigned i=0;i<n;++i) frame.bays.push_back({sides[0].lo+m.width*static_cast<float>(i)/n,sides[0].lo+m.width*static_cast<float>(i+1U)/n});
+        }
+        float y=m.base+foundation; bool first=m.base==0.F;
+        for(std::size_t gi=0;gi<m.storeys.size();++gi) {
+            const auto& storey=m.storeys[gi]; unsigned remaining=storey.count;
+            while(remaining) {
+                const bool ground=first; const unsigned count=ground?1U:remaining;
+                for(const auto& side:sides) facade_side(b,side,storey,y,count,m.span>0?m.span:3.F,ground,spec.ground,record,frame,
+                    static_cast<std::uint64_t>(mi*10000U+gi*1000U+static_cast<unsigned>(side.side)*100U+(ground?1U:0U)));
+                if(!ground) balcony(b,m,storey,y,count,true,frame);
+                if(storey.cornice || !ground) {
+                    const auto band=b.material(Semantic::Trim,"horizontal water table","",{.64F,.64F,.60F,1});
+                    for(const auto& side:sides) wall_box(b,side,"[lod:mid] floor flashing",side.lo,side.hi,y+storey.height-.09F,y+storey.height-.03F,-.035F,.07F,band,count,storey.height);
+                }
+                y+=storey.height*static_cast<float>(count); remaining-=count; first=false;
+            }
+        }
+        for(float x:{m.x-m.width*.5F+.015F,m.x+m.width*.5F-.015F})
+            for(float z:{m.z-m.depth*.5F+.015F,m.z+m.depth*.5F-.015F})
+                b.box("[lod:near] corner trim",{x,(m.base+foundation+y)*.5F,z},{.025F,y-m.base-foundation,.025F},trim);
+        if(record && m.base==0.F && spec.ground==GroundFloorKind::Pilotis) {
+            for(float x:{m.x-m.width*.5F+.25F,m.x+m.width*.5F-.25F}) for(float z:{m.z-m.depth*.5F+.25F,m.z+m.depth*.5F-.25F})
+                b.box("[lod:body] pilotis support",{x,foundation+m.storeys.front().height*.5F,z},{.4F,m.storeys.front().height,.4F},concrete);
+        }
+        if(record && m.base==0.F && spec.ground==GroundFloorKind::Pilotis) {
+            auto& stripes=b.box("[lod:mid] pilotis parking bay stripes",{m.x-m.width*.5F+1.F,foundation+.008F,m.z},{.06F,.016F,m.depth-.5F},trim);
+            stripes.array_count[0]=static_cast<unsigned>(std::clamp(static_cast<int>(m.width/2.6F),2,8)); stripes.array_spacing[0]=(m.width-2.F)/static_cast<float>(stripes.array_count[0]-1U);
+        }
+        if(record && m.base==0.F && (spec.ground==GroundFloorKind::Residential || spec.ground==GroundFloorKind::Lobby || spec.ground==GroundFloorKind::Loading)) {
+            const float available=spec.lot_depth*.5F-(m.z+m.depth*.5F);
+            const float projection=std::min(available,.75F);
+            if(projection>.12F) {
+                const float x=spec.ground==GroundFloorKind::Residential?m.x+m.width*.5F-1.15F:m.x;
+                const float w=std::min(spec.ground==GroundFloorKind::Loading?3.F:1.4F,m.width-.4F);
+                b.box("[lod:mid] entrance canopy",{x,foundation+std::min(2.45F,m.storeys.front().height-.12F),m.z+m.depth*.5F+projection*.5F},{w,.09F,projection},trim);
+                b.box("[lod:mid] entrance landing",{x,foundation*.5F,m.z+m.depth*.5F+projection*.5F},{w,std::max(.05F,foundation),projection},concrete);
+                if(spec.ground==GroundFloorKind::Residential) {
+                    b.box("[lod:near] entrance nameplate",{x+.65F,foundation+1.5F,m.z+m.depth*.5F+.018F},{.20F,.10F,.035F},trim);
+                    b.box("[lod:near] entrance post box",{x+.65F,foundation+1.1F,m.z+m.depth*.5F+.05F},{.25F,.30F,.10F},trim);
+                } else if(spec.ground==GroundFloorKind::Lobby) {
+                    const auto lobby_glass=b.material(Semantic::ShopGlass,"vestibule glazing","",{.26F,.36F,.38F,1},.24F);
+                    for(float direction:{-1.F,1.F})
+                        b.pane("[lod:mid] lobby vestibule side",{x+direction*w*.5F,foundation+1.12F,m.z+m.depth*.5F+projection*.5F},projection,2.1F,90.F,lobby_glass);
+                    const float intercom_x=std::clamp(x+w*.5F+.1F,-spec.lot_width*.5F+.06F,spec.lot_width*.5F-.06F);
+                    const float mailbox_x=std::clamp(x-w*.5F-.24F,-spec.lot_width*.5F+.2F,spec.lot_width*.5F-.2F);
+                    b.box("[lod:near] lobby intercom",{intercom_x,foundation+1.25F,m.z+m.depth*.5F+.03F},{.12F,.23F,.06F},trim);
+                    b.box("[lod:near] lobby mailboxes",{mailbox_x,foundation+1.05F,m.z+m.depth*.5F+.06F},{.4F,.55F,.12F},trim);
+                } else {
+                    b.box("[lod:mid] loading platform",{x,.30F,m.z+m.depth*.5F+projection*.5F},{w,.6F,projection},concrete);
+                }
+            }
+        }
+    }
+}
 } // namespace metroplex::assets::procgen

@@ -1,0 +1,55 @@
+{
+  "id": "com-medium-zakkyo-01",
+  "revision": 1,
+  "name": "Aoba Mixed Use Building",
+  "use": "commercial",
+  "density": "medium",
+  "level": 1,
+  "lot_width": 16,
+  "lot_depth": 16,
+  "frontage": 16,
+  "seed": 105,
+  "masses": [
+    {
+      "width": 11,
+      "depth": 10,
+      "storeys": [
+        {
+          "count": 1,
+          "finish": "exposed-concrete",
+          "window": "sliding",
+          "balcony": "none",
+          "height": 3.5
+        },
+        {
+          "count": 4,
+          "finish": "ceramic-tile",
+          "window": "fixed",
+          "balcony": "none",
+          "color": "#bcb3a5"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "eave": 0.2
+    }
+  ],
+  "ground": "shop-house",
+  "variants": 3,
+  "attachments": {
+    "ac_units": 3,
+    "meters": 4,
+    "rooftop_cooling": true
+  },
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 2,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "Aoba",
+        "style": "navy-mincho"
+      }
+    ]
+  }
+}

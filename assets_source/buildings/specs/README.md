@@ -1,0 +1,86 @@
+# 成長建物の仕様 JSON
+
+このフォルダーの UTF-8 JSON は、C++ が `BuildingSpec` に読み込み、決定的な `AssetDocument` を生成するための入力です。1 ファイル 1 棟です。小文字ケバブの enum と下記のキーだけを使ってください。未知キーはエラーです。実在の企業・店舗・商標は使わず、架空名にしてください。年代表現は不要です。
+
+## 座標と基本ルール
+
+単位はメートル、角度は度です。敷地中心が原点、+X が道路に沿った右、+Y が上、+Z が道路側です。敷地は X が `-lot_width/2`〜`lot_width/2`、Z が `-lot_depth/2`〜`lot_depth/2`。各 mass の矩形、屋根の軒、バルコニーは敷地内に収めます。上部のセットバックは `base` を下部の壁高に合わせます。生成物は 512 オブジェクト、4096 配列インスタンス、256 材質、16 外観変種までです。外壁を試生成して数え、B/C のキット用に 128 オブジェクトと 512 インスタンスを予約します。
+
+## トップレベル
+
+| キー | 型・既定値 | 意味 |
+|---|---|---|
+| `id` | 必須文字列 | 安定した識別子。小文字英数字と `-`、1〜64 バイト。変更すると別建物として扱われる |
+| `revision` | 整数、1 | 公開 revision。生成結果を変更してセーブに影響するとき増やす。編集用 document 自体の revision は 0 |
+| `name` | 必須文字列 | 表示名、最大 96 UTF-8 バイト |
+| `use` | `residential` | `residential`, `commercial`, `office`, `industrial` |
+| `density` | `low` | `low`, `medium`, `high` |
+| `level` | 1 | 富裕度 1〜3 |
+| `lot_width`, `lot_depth` | 10, 15 | 敷地寸法、それぞれ 2〜256 |
+| `frontage` | 10 | 接道幅。正で `lot_width` 以下 |
+| `seed` | 1 | 符号なし 64 bit 整数。見た目の選択だけに使う |
+| `masses` | 必須配列 | 1〜8 個の mass |
+| `ground` | `residential` | `residential`, `shop`, `shop-house`, `lobby`, `pilotis`, `loading` |
+| `storefront` | オブジェクト | 店舗・入口の仕様。省略可 |
+| `attachments` | オブジェクト | 設備の上限・有無。省略可 |
+| `variants` | 3 | 外壁・見切り・屋根の色変種数、0〜16 |
+
+## mass
+
+| キー | 型・既定値 | 意味 |
+|---|---|---|
+| `width`, `depth` | 8, 10 | 外壁の平面寸法、各 2〜256 |
+| `x`, `z` | 0, 0 | 敷地中心から mass 中心へのオフセット |
+| `base` | 0 | mass の始まる高さ |
+| `storeys` | 必須配列 | 下から順番の階グループ、1〜16 個 |
+| `roof` | `gable` | `gable`, `hip`, `shed`, `flat`, `flat-parapet`, `sawtooth`, `mansard`, `butterfly` |
+| `roof_material` | `kawara` | `kawara`, `slate`, `folded-metal`, `corrugated`, `membrane` |
+| `roof_pitch_deg` | 25 | 勾配角 0〜60 |
+| `eave` | 0.45 | 軒の出 0〜2。敷地境界内に必要 |
+| `span` | 0 | 開口の配置ピッチ。0 は自動（約 3 m）、指定時 1〜20 |
+
+## storey
+
+| キー | 型・既定値 | 意味 |
+|---|---|---|
+| `count` | 1 | 同じ仕様を繰り返す階数、1〜32 |
+| `height` | 2.9 | 階高、2〜8 |
+| `finish` | `mortar` | `mortar`, `sprayed-plaster`, `fibre-siding`, `metal-siding`, `board`, `ceramic-tile`, `brick`, `exposed-concrete`, `precast`, `curtain` |
+| `color` | 空文字 | `ivory`, `cream`, `warm-gray`, `blue-gray`, `charcoal`, `brick`, `white`, `sand` または `#rrggbb`。空文字なら仕上げの既定色 |
+| `window` | `sliding` | `sliding`, `sliding-grille`, `fixed`, `ribbon`, `tall`, `small`, `louvre` |
+| `window_width`, `window_height` | 1.6, 1.1 | 開口寸法 |
+| `sill` | 0.9 | 床から開口下端まで。`sill + window_height` は階高より 0.1 以上小さくする |
+| `balcony` | `none` | `none`, `railing`, `solid-parapet`, `perforated-panel`, `continuous`（背面の片廊下） |
+| `balcony_depth` | 0.9 | 出幅 0.2〜3 |
+| `cornice` | false | 水切り帯を付ける |
+
+## storefront と attachments
+
+`storefront` のキーは `type`（キットで解釈する文字列、例 `glass-sash`, `shutter`）、`bays`（1〜32、既定 1）、`signs`（配列、最大 32）。看板は `{ "kind": "fascia", "text": "Aoba", "style": "navy-mincho" }` の形で、`kind` は `none`, `fascia`, `projecting`, `rooftop`, `noren`, `awning`, `standing`, `enamel`, `wall-lettering`, `lit-box`。看板文字とスタイルは B のアトラスに無ければ汎用表示になります。
+
+`attachments` は個数 `ac_units`（既定 0）、`water_heaters`（0）、`meters`（1）、`downpipes`（2）。各 0〜32 は「最大個数」です。真偽値 `laundry_poles`, `rooftop_tank`, `rooftop_cooling`, `ducts`, `ladder`, `antenna`, `satellite_dish`, `planters`, `bicycle`, `vending_machine` はすべて既定 false です。実際の配置は C のキットが決めます。
+
+## 良い例
+
+```json
+{
+  "id": "res-low-example-01", "revision": 1, "name": "Example House",
+  "use": "residential", "density": "low", "level": 1,
+  "lot_width": 10, "lot_depth": 15, "frontage": 10, "seed": 42,
+  "ground": "residential", "variants": 3,
+  "masses": [{"width": 7.4, "depth": 9, "roof": "gable", "roof_material": "kawara",
+    "storeys": [{"count": 2, "height": 2.9, "finish": "mortar",
+      "color": "#d8cfbb", "window": "sliding-grille", "balcony": "none"}]}],
+  "attachments": {"ac_units": 1, "water_heaters": 1}
+}
+```
+
+同じ仕様と seed は同じ生成結果になります。`shop` と `shop-house` は正面 1 階を B のキットに渡し、他の面と上階を外壁ジェネレータが作ります。屋根・店舗・設備の実装がまだ統合されていない worktree では、それらが見えない状態が正常です。
+
+## エラーと対処
+
+エラーには `$.masses[0].storeys[0].window` のような JSON パスを表示します。`unknown key` は綴りか不要なキーを直します。enum はアンダースコアではなく `sliding-grille` のように小文字ケバブを使います。敷地外なら `width`／`depth`／`eave`／`balcony_depth` を小さくするか `x`／`z` を移します。窓が階からはみ出す場合は `sill` または `window_height` を減らします。オブジェクト見積もり超過なら階数や mass 数を減らすか `span` を広げます。JSON にコメント、末尾カンマ、重複キーは使えません。
+
+## 開発時の差し替え
+
+通常は CMake がこのフォルダーの JSON をビルドに埋め込みます。`METROPLEX_BUILDING_SPECS_DIR` に別のフォルダーを指定すると、次回カタログ作成時にそのフォルダーの `.json` を優先して読みます。重複 ID はエラーです。`METROPLEX_GENERATED_BUILDINGS=off|mix|only` でカタログを切り替えます（既定 `only`）。`only` は生成建物がある用途・密度・レベルのセルで旧建物を新規選択から外しますが、保存済み revision は解決できるよう残します。 `only` ではカタログの一覧インデックスが変わります。固定インデックスの既存テストや撮影は `off` を指定するか UUID で参照してください。

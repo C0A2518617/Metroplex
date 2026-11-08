@@ -1,0 +1,36 @@
+{
+  "id": "res-low-siding-01",
+  "revision": 1,
+  "name": "Komorebi Siding House",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 10,
+  "lot_depth": 15,
+  "frontage": 10,
+  "seed": 102,
+  "masses": [
+    {
+      "width": 7.6,
+      "depth": 9.2,
+      "storeys": [
+        {
+          "count": 2,
+          "finish": "fibre-siding",
+          "window": "sliding",
+          "balcony": "railing",
+          "color": "#e6e2d5"
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "slate"
+    }
+  ],
+  "ground": "residential",
+  "variants": 3,
+  "attachments": {
+    "ac_units": 1,
+    "water_heaters": 1,
+    "laundry_poles": true
+  }
+}
