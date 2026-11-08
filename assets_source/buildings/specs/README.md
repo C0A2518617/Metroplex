@@ -228,4 +228,4 @@
 
 ## 仕様の撮影
 
-`dev.bat spec-shot path/to/spec.json [path/to/another.json ...] --band 0 --hour 12` で再ビルドせず実レンダラーで撮影します。`out/spec_shots/<id>/` に4方向の PNG と `sheet.png` を出力します。`--view front|rear|top|street` で方向を絞り、`--variants` で色変種も確認できます。
+`dev.bat spec-shot path/to/spec.json [path/to/another.json ...] --band 0 --hour 12` で再ビルドせず実レンダラーで撮影します。`out/spec_shots/<id>/` に4方向の PNG と `sheet.png` を出力します。`--view fence,entrance` のように方向を1つまたはカンマ区切りで指定できます（`front`, `rear`, `top`, `street`, `fence`, `entrance`）。省略時は従来の4方向です。`fence` は道路側の塀、`entrance` は玄関・門柱付近を撮ります。塀がない場合は道路側の敷地境界を基準にします。`--shape N` は0始まりで `variants_count` 未満の形の変種を指定し、`--variants` は別途色変種も撮影します。基本画像の出力名は `<view>.png` です。

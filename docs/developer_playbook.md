@@ -42,7 +42,7 @@ dev.bat sheet "out\shots\*.png" --columns 4 --output out\sheets\shots.jpg
 `dev.bat scene curve_train --sweep tracks.0.arc.radius=25,40,80,150` で半径を比較する。
 結果は `out/sheets/scenes/` に保存し、内容が同じ撮影は再利用する（撮り直しは `--fresh`）。
 
-編集した仕様 JSON は `dev.bat spec-shot assets_source/buildings/specs/res-low-kawara-01.json --band 2 --hour 21 --variants` で再ビルドせず撮影できる。複数 JSON を渡すとゲームは1回だけ起動する。`--view front|rear|top|street` で方向を絞り、`--variants` で色変種も撮る。出力は `out/spec_shots/<id>/` の PNG と `sheet.png`。毎回撮り直す。
+編集した仕様 JSON は `dev.bat spec-shot assets_source/buildings/specs/res-low-kawara-01.json --band 2 --hour 21 --variants` で再ビルドせず撮影できる。複数 JSON を渡すとゲームは1回だけ起動する。`--view fence,entrance` のように方向を1つまたはカンマ区切りで指定する（`front`, `rear`, `top`, `street`, `fence`, `entrance`）。省略時は従来の4方向。`--shape N` で0始まりの形の変種、`--variants` で色変種も撮る。出力は `out/spec_shots/<id>/` の PNG と `sheet.png`。毎回撮り直す。
 
 ## 高画質の積算撮影
 

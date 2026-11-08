@@ -249,6 +249,9 @@
         const bool asset_utility_capture = !asset_utility_capture_dir.empty();
         const auto spec_shot_ids = launch_arguments.value(L"--spec-shot-ids=");
         const auto spec_shot_view = launch_arguments.value(L"--spec-shot-view=");
+        const auto spec_shot_shape_text = launch_arguments.value(L"--spec-shot-shape=");
+        const int spec_shot_shape = spec_shot_shape_text.empty() ? 0 : std::stoi(spec_shot_shape_text);
+        if (spec_shot_shape < 0 || spec_shot_shape >= 64) throw std::runtime_error("invalid spec shot shape");
         const bool spec_shot_variants = arguments.find(L"--spec-shot-variants") != std::wstring::npos;
         const bool spec_shot = !spec_shot_ids.empty();
         const auto spec_shot_band_text = launch_arguments.value(L"--spec-shot-band=");

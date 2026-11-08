@@ -17,17 +17,30 @@ from contact_sheet import ROOT, build_sheet
 EXE = ROOT / "build/web-ui-release/bin/metroplex.exe"
 
 
+VIEWS = ("front", "rear", "top", "street", "fence", "entrance")
+
+
+def parse_views(value: str) -> list[str]:
+    views = value.split(",")
+    if not all(view in VIEWS for view in views) or len(set(views)) != len(views):
+        raise argparse.ArgumentTypeError("use distinct views from: " + ", ".join(VIEWS))
+    return views
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("specs", nargs="+", type=Path, help="one or more spec JSON files")
     parser.add_argument("--band", type=int, choices=range(4), default=0)
     parser.add_argument("--hour", type=float, default=12)
-    parser.add_argument("--view", choices=("front", "rear", "top", "street"), help="capture only this view")
+    parser.add_argument("--view", type=parse_views, help="comma-separated views: " + ", ".join(VIEWS))
+    parser.add_argument("--shape", type=int, help="zero-based shape variant index")
     parser.add_argument("--variants", action="store_true", help="also capture each generated appearance")
     parser.add_argument("--timeout", type=int, default=300, help="maximum seconds for the renderer session")
     args = parser.parse_args()
     if not math.isfinite(args.hour) or not 0 <= args.hour < 24:
         parser.error("--hour must be in [0, 24)")
+    if args.shape is not None and not 0 <= args.shape < 64:
+        parser.error("--shape must be in [0, 64)")
     if args.timeout <= 0:
         parser.error("--timeout must be positive")
     specs = []
@@ -39,6 +52,9 @@ def main() -> int:
                 raise ValueError(f"{path}: invalid id")
             if ident in [item[0] for item in specs]:
                 raise ValueError(f"duplicate id: {ident}")
+            count = data.get("variants_count", None if "extends" in data else 1)
+            if args.shape is not None and count is not None and (type(count) is not int or not 1 <= count <= 64 or not 0 <= args.shape < count):
+                raise ValueError(f"{path}: --shape must be in [0, variants_count) (variants_count={count})")
             specs.append((ident, path))
     except (OSError, ValueError, KeyError, TypeError) as exc:
         print(f"spec-shot: {exc}", file=sys.stderr)
@@ -48,7 +64,7 @@ def main() -> int:
         return 2
     output = ROOT / "out/spec_shots"
     output.mkdir(parents=True, exist_ok=True)
-    views = [args.view] if args.view else ["front", "rear", "top", "street"]
+    views = args.view if args.view else ["front", "rear", "top", "street"]
     try:
         with tempfile.TemporaryDirectory(prefix="spec-shot-", dir=output) as temp:
             temporary = Path(temp)
@@ -72,7 +88,9 @@ def main() -> int:
                        "--quality-index=0", "--flat-terrain", f"--spec-shot-band={args.band}", f"--spec-shot-ids={','.join(ident for ident, _ in specs)}",
                        f"--time-of-day={args.hour:g}"]
             if args.view:
-                command.append(f"--spec-shot-view={args.view}")
+                command.append(f"--spec-shot-view={','.join(args.view)}")
+            if args.shape is not None:
+                command.append(f"--spec-shot-shape={args.shape}")
             if args.variants:
                 command.append("--spec-shot-variants")
             result = subprocess.run(command, cwd=ROOT, env=env, timeout=args.timeout, capture_output=True)
@@ -93,7 +111,7 @@ def main() -> int:
                 destination = output / ident
                 destination.mkdir(exist_ok=True)
                 # Remove only files owned by this command, including stale variants/views.
-                for name in ("front", "rear", "top", "street"):
+                for name in VIEWS:
                     for old in destination.glob(name + "*.png"):
                         old.unlink()
                 for image in folder.glob("*.png"):

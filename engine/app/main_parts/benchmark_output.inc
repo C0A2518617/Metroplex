@@ -798,27 +798,41 @@
             }
             std::string requested_view;
             for (const auto c : spec_shot_view) requested_view.push_back(static_cast<char>(c));
-            if (!requested_view.empty() && requested_view != "front" && requested_view != "rear" &&
-                requested_view != "top" && requested_view != "street")
-                throw std::runtime_error("invalid spec shot view");
+            std::vector<std::string> requested_views;
+            if (requested_view.empty()) requested_views = {"front", "rear", "top", "street"};
+            else {
+                std::size_t start = 0;
+                while (start <= requested_view.size()) {
+                    const auto end = requested_view.find(',', start);
+                    const auto view = requested_view.substr(start, end == std::string::npos ? end : end - start);
+                    if (view != "front" && view != "rear" && view != "top" && view != "street" &&
+                        view != "fence" && view != "entrance") throw std::runtime_error("invalid spec shot view");
+                    if (std::find(requested_views.begin(), requested_views.end(), view) != requested_views.end())
+                        throw std::runtime_error("duplicate spec shot view");
+                    requested_views.push_back(view);
+                    if (end == std::string::npos) break;
+                    start = end + 1U;
+                }
+            }
             const auto catalog = growable_building_catalog.assets();
             std::size_t start = 0;
             while (start < ids.size()) {
                 const auto end = ids.find(',', start);
                 const auto id = ids.substr(start, end == std::string::npos ? end : end - start);
                 const auto provenance = "Metroplex procedural building: " + id;
-                const auto found = std::find_if(catalog.begin(), catalog.end(), [&](const auto& asset) {
-                    return asset.document.provenance == provenance;
-                });
-                if (found == catalog.end()) throw std::runtime_error("unknown spec shot ID: " + id);
+                auto found = catalog.end();
+                int shape = 0;
+                for (auto it = catalog.begin(); it != catalog.end(); ++it) {
+                    if (it->document.provenance == provenance && shape++ == spec_shot_shape) { found = it; break; }
+                }
+                if (found == catalog.end()) throw std::runtime_error("unknown spec shot ID or shape: " + id);
                 const auto index = static_cast<std::size_t>(found - catalog.begin());
                 std::vector<std::string> appearances{std::string{}};
                 if (spec_shot_variants) for (const auto& appearance : found->document.appearances)
                     appearances.push_back(appearance.id);
                 for (const auto& appearance : appearances)
-                    for (const auto* view : {"front", "rear", "top", "street"})
-                        if (requested_view.empty() || requested_view == view)
-                            spec_shot_jobs.push_back({index, id, view, appearance});
+                    for (const auto& view : requested_views)
+                        spec_shot_jobs.push_back({index, id, view, appearance});
                 if (end == std::string::npos) break;
                 start = end + 1U;
             }
@@ -861,7 +875,46 @@
             camera.projection = graphics::CameraProjection::Orthographic;
             if (job.view == "rear") camera.yaw += std::numbers::pi;
             if (job.view == "top") camera.pitch = 0.0;
-            if (job.view == "street") {
+            if (job.view == "fence" || job.view == "entrance") {
+                // Site objects are authored in local coordinates; the gallery turns them by pi.
+                const double front = document.growable.footprint_depth * .5;
+                const assets::AssetObject* fence = nullptr;
+                const assets::AssetObject* gate = nullptr;
+                const assets::AssetObject* door = nullptr;
+                for (const auto& object : document.objects) {
+                    const auto& name = object.name;
+                    const bool panel = name.find("site block wall") != std::string::npos ||
+                        name.find("aluminium slat panel") != std::string::npos ||
+                        name.find("welded mesh panel") != std::string::npos ||
+                        name.find("site hedge") != std::string::npos;
+                    if (panel && std::abs(object.position[2] - front) < .5 &&
+                        (!fence || object.dimensions[0] > fence->dimensions[0])) fence = &object;
+                    if (name.find("gate pillar") != std::string::npos) gate = &object;
+                    if (!door && name.find("entrance door") != std::string::npos) door = &object;
+                }
+                camera.allow_horizon = true;
+                camera.projection = graphics::CameraProjection::Perspective;
+                if (job.view == "fence") {
+                    camera.center_x = fence ? -fence->position[0] : 0.0;
+                    camera.center_y = fence ? -fence->position[2] : -front;
+                    camera.target_height = fence ? std::clamp(static_cast<double>(fence->position[1]), .85, 1.1) : .85;
+                    camera.yaw = 35.0 * std::numbers::pi / 180.0;
+                    camera.pitch = 82.0 * std::numbers::pi / 180.0;
+                    camera.distance = (1.6 - camera.target_height) / std::cos(camera.pitch);
+                    // A narrow lens keeps a roughly 1 m fence legible at eye height.
+                    camera.vertical_fov = 30.0 * std::numbers::pi / 180.0;
+                } else {
+                    camera.center_x = gate && door ? -(gate->position[0] + door->position[0]) * .5 :
+                        gate ? -gate->position[0] : door ? -door->position[0] : 0.0;
+                    camera.center_y = gate && door ? -(gate->position[2] + door->position[2]) * .5 : -front;
+                    camera.target_height = 1.2;
+                    camera.yaw = 15.0 * std::numbers::pi / 180.0;
+                    camera.pitch = 82.0 * std::numbers::pi / 180.0;
+                    camera.distance = std::max(2.0, static_cast<double>(document.growable.footprint_width) * .5);
+                    camera.vertical_fov = 50.0 * std::numbers::pi / 180.0;
+                }
+                camera.world_height = 2.0 * camera.distance * std::tan(camera.vertical_fov * .5);
+            } else if (job.view == "street") {
                 // Level sightline from 1.6 m: an upward orbit is not supported
                 // by RoadCamera, so move back until the roof fits at 80 deg.
                 camera.allow_horizon = true;
