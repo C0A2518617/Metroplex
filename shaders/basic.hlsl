@@ -1081,6 +1081,8 @@ bool junctionSignalActive(PixelInput input) {
     return kind == junction_signal_vehicle_stage(phase, priority);
 }
 
+#include "road_weathering.hlsli"
+
 float3 roadMaterial(PixelInput input) {
     if (junctionSignalLamp(input)) {
         if (!junctionSignalActive(input)) return float3(.018f,.025f,.025f);
@@ -1172,6 +1174,7 @@ float3 roadMaterial(PixelInput input) {
         asphalt*=1-(trench*.22f+crack*.28f)*detailFade;
     }
     }
+    asphalt = roadWeatheringAlbedo(input, asphalt, detailFade);
     if (corridorBand) {
         const uint elementType = (input.roadFlags >> 8U) & 0xffU;
         const uint surfaceType = (input.roadFlags >> 16U) & 0xffU;
@@ -4390,12 +4393,14 @@ float4 shadeSurface(PixelInput input) {
         roughness = lerp(roughness, .83f, roadSnow);
         roughness = clamp(lerp(roughness, max(0.24f, roughness * 0.44f), roadWetness) *
             materialTuning.x, .12f, .96f);
+        float roadF0;
+        roughness = roadWeatheringRoughness(input, roughness, roadWetness, roadSnow, roadF0);
         // Exact fragment-to-eye ray; the former fixed +Y view ignored the camera.
         const float3 roadView = normalize(cameraEyeRelative - input.cameraRelativePosition);
         const float roadSpec = cinemaSpecularLobe(normal, roadView,
-            normalize(sunDirection), roughness, .04f);
+            normalize(sunDirection), roughness, roadF0);
         const float roadMoonSpec = cinemaSpecularLobe(normal, roadView,
-            moonDirection, roughness, .04f);
+            moonDirection, roughness, roadF0);
         lit *= 1.0f - roadWetness * (elementType <= 2U ? 0.18f : 0.08f);
         lit = saturate(lit + roadSpec * lerp(1.0f, 1.8f, roadWetness) * sunColor * daylight +
             roadMoonSpec * 0.36f * moonColor);
@@ -4413,13 +4418,13 @@ float4 shadeSurface(PixelInput input) {
             const float3 materialNormal=normal;
             const float3 roadEnv = cinemaSurfaceEnvironment(materialNormal, viewToEye,
                 normalize(sunDirection), sunColor, daylight, roadWetness,
-                lerp(roughness, 0.58f, 0.35f), 0.038f);
+                lerp(roughness, 0.58f, 0.35f * roadWetness), min(.038f, roadF0));
             const float3 roadDirect=maintenance_cover_element(elementType) ?
                 cinemaBareMetal(roadAlbedo,materialNormal,viewToEye,
                     normalize(sunDirection),.65f,sunColor,daylight,nightFactor,roadWetness,shadow) :
                 roadAlbedo * cinemaAmbient(materialNormal, daylight, nightFactor * nightAmbientScale(), roadWetness)+
                 cinemaDirect(roadAlbedo,materialNormal,viewToEye,normalize(sunDirection),
-                    roughness,.038f)*sunColor*3.5f*(1-roadWetness*.68f)*daylight * shadow +
+                    roughness,min(.038f,roadF0))*sunColor*3.5f*(1-roadWetness*.68f)*daylight * shadow +
                 roadEnv * (0.42f + 0.58f * shadow);
             const float3 cinematicRoad =
                 roadDirect;
