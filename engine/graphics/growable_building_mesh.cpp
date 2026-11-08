@@ -6,6 +6,7 @@
 #include "engine/graphics/rooftop_equipment.h"
 #include "engine/graphics/tenant_storefront.h"
 #include "engine/graphics/growable_building_mesh.h"
+#include "engine/graphics/growable_building_presentation.h"
 #include "shaders/retail_operations.h"
 #include "engine/graphics/building_visual_event.h"
 #include "engine/graphics/building_condition_band.h"
@@ -1798,7 +1799,8 @@ static std::uint64_t building_mesh_revision(
     const building::ParcelBuildingSystem& system,
     const terrain::TerrainHeightfield* terrain,
     std::uint64_t tick, GrowableRevisionCache* cache,
-    std::vector<GrowableBuildingTileRevision>* tile_revisions = nullptr) {
+    std::vector<GrowableBuildingTileRevision>* tile_revisions = nullptr,
+    const assets::GrowableBuildingCatalog* snapshot_catalog = nullptr) {
     if (cache != nullptr) cache->prepare(terrain);
     auto global_hash = mix_revision(revision_offset, 0x4255494C44564155ULL); // visual variation v5
     global_hash = mix_revision(global_hash,city_detail_tuning_revision());
@@ -1815,6 +1817,12 @@ static std::uint64_t building_mesh_revision(
             ++binding_index;
         if (binding_index == bindings.size() || bindings[binding_index].building_id != building.id) continue;
         const auto* binding = &bindings[binding_index];
+        auto presentation = *binding;
+        const auto* catalog = snapshot_catalog ? snapshot_catalog : system.growable_asset_catalog();
+        if (catalog) {
+            presentation = resolve_presentation_revision(*catalog, building, *parcel, *binding, generated_buildings_only());
+            binding = &presentation;
+        }
         auto* destination = &global_hash;
         if (tile_revisions != nullptr) {
             const auto x = static_cast<std::int32_t>(std::floor(parcel->footprint.center_x / 128.0));
@@ -1878,9 +1886,9 @@ static std::uint64_t building_mesh_revision(
 
 std::vector<GrowableBuildingTileRevision> growable_building_tile_revisions(
     const building::ParcelBuildingSystem& system, const terrain::TerrainHeightfield* terrain,
-    std::uint64_t tick, GrowableRevisionCache* cache) {
+    std::uint64_t tick, GrowableRevisionCache* cache, const assets::GrowableBuildingCatalog* catalog) {
     std::vector<GrowableBuildingTileRevision> result;
-    (void)building_mesh_revision(system, terrain, tick, cache, &result);
+    (void)building_mesh_revision(system, terrain, tick, cache, &result, catalog);
     return result;
 }
 
@@ -1890,14 +1898,16 @@ std::uint64_t growable_building_mesh_revision(const building::ParcelBuildingSyst
 }
 
 std::uint64_t growable_building_body_revision(const building::ParcelBuildingSystem& system,
-    const terrain::TerrainHeightfield* terrain, std::uint64_t tick, GrowableRevisionCache* cache) {
-    return building_mesh_revision(system, terrain, tick, cache);
+    const terrain::TerrainHeightfield* terrain, std::uint64_t tick, GrowableRevisionCache* cache,
+    const assets::GrowableBuildingCatalog* catalog) {
+    return building_mesh_revision(system, terrain, tick, cache, nullptr, catalog);
 }
 
 GrowableBuildingRevisions growable_building_revisions(const building::ParcelBuildingSystem& system,
-    const terrain::TerrainHeightfield* terrain, std::uint64_t tick, GrowableRevisionCache* cache) {
+    const terrain::TerrainHeightfield* terrain, std::uint64_t tick, GrowableRevisionCache* cache,
+    const assets::GrowableBuildingCatalog* catalog) {
     GrowableBuildingRevisions result;
-    result.body = building_mesh_revision(system, terrain, tick, cache);
+    result.body = building_mesh_revision(system, terrain, tick, cache, nullptr, catalog);
     result.scene = result.body;
     for (const auto& building : system.buildings()) {
         if (building.lifecycle == building::BuildingLifecycleState::Demolished) continue;
@@ -1967,6 +1977,8 @@ bool capture_growable_building_physical_bounds(
         const auto* parcel = system.find(entity.parcel);
         const auto* binding = system.asset_binding(entity.id);
         if (!parcel || !binding) continue;
+        const auto presentation = resolve_presentation_revision(catalog, entity, *parcel, *binding, generated_buildings_only());
+        binding = &presentation;
         const auto* document = catalog.resolve(binding->revision);
         if (!document) continue;
         const bool constructing = entity.lifecycle == building::BuildingLifecycleState::UnderConstruction;
@@ -2183,8 +2195,11 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
             parcel->footprint.center_z >= region->maximum_y)) continue;
         const auto* binding = system.asset_binding(building.id);
         if (binding == nullptr) continue;
+        if (parcel == nullptr) { ++metrics.missing_revisions; continue; }
+        const auto presentation = resolve_presentation_revision(catalog, building, *parcel, *binding, generated_buildings_only());
+        binding = &presentation;
         const auto* document = catalog.resolve(binding->revision);
-        if (document == nullptr || parcel == nullptr) { ++metrics.missing_revisions; continue; }
+        if (document == nullptr) { ++metrics.missing_revisions; continue; }
         const auto visual_seed = building.variation_seed == 0U ?
             building.id : building.variation_seed;
         const auto damage_band = fire_damage_band(fire_state);
@@ -2521,6 +2536,8 @@ bool build_growable_building_data_overlay_mesh(
             parcel->chunk_index >= chunk_colors.size()) continue;
         if (region && (parcel->footprint.center_x < region->minimum_x || parcel->footprint.center_x > region->maximum_x ||
             parcel->footprint.center_z < region->minimum_y || parcel->footprint.center_z > region->maximum_y)) continue;
+        const auto presentation = resolve_presentation_revision(catalog, building, *parcel, *binding, generated_buildings_only());
+        binding = &presentation;
         const auto* document = catalog.resolve(binding->revision);
         if (document == nullptr) continue;
         const auto visual_seed=building.variation_seed==0U ?

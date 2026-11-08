@@ -944,13 +944,19 @@
                         if (building.lifecycle == building::BuildingLifecycleState::Demolished) continue;
                         const auto* parcel = std::as_const(parcel_buildings).find(building.parcel);
                         const auto* binding = parcel_buildings.asset_binding(building.id);
-                        const auto* doc = binding ? growable_building_catalog.resolve(binding->revision) : nullptr;
-                        if (!parcel || !doc) continue;
+                        if (!parcel || !binding) continue;
+                        const auto presentation = graphics::resolve_presentation_revision(growable_building_catalog, building, *parcel, *binding, graphics::generated_buildings_only());
+                        binding = &presentation;
+                        const auto* doc = growable_building_catalog.resolve(binding->revision);
+                        if (!doc) continue;
                         const auto scale = std::max(.05, std::min({static_cast<double>(binding->scale),
                             parcel->footprint.width/std::max(.01F,doc->growable.footprint_width),
                             parcel->footprint.depth/std::max(.01F,doc->growable.footprint_depth)}));
-                        const auto dx=candidate.x-parcel->footprint.center_x, dz=candidate.z-parcel->footprint.center_z;
-                        const auto c=std::cos(parcel->footprint.rotation), s=std::sin(parcel->footprint.rotation);
+                        const auto fitted=building::fitted_building_occupancy_footprint(parcel->footprint,
+                            doc->growable.footprint_width,doc->growable.footprint_depth,
+                            static_cast<float>(scale),binding->offset_x,binding->offset_z);
+                        const auto dx=candidate.x-fitted.center_x, dz=candidate.z-fitted.center_z;
+                        const auto c=std::cos(fitted.rotation), s=std::sin(fitted.rotation);
                         const double prop_clearance=candidate.kind>=world::PropKind::Driftwood ?
                             std::hypot(prop_size[0],prop_size[1])*.5 : .3;
                         if (std::abs(dx*c+dz*s) < doc->growable.footprint_width*scale*.5+prop_clearance &&

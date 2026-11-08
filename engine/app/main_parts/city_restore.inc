@@ -578,6 +578,11 @@
             const auto* parcel = std::as_const(parcel_buildings).find(building.parcel);
             if (parcel == nullptr) return building::ParcelFootprint{};
             const auto* binding = parcel_buildings.asset_binding(building.id);
+            building::BuildingAssetBinding presentation;
+            if (binding) {
+                presentation = graphics::resolve_presentation_revision(growable_building_catalog, building, *parcel, *binding, graphics::generated_buildings_only());
+                binding = &presentation;
+            }
             const auto* document = binding != nullptr ?
                 growable_building_catalog.resolve(binding->revision) : nullptr;
             if (binding == nullptr || document == nullptr) return parcel->footprint;

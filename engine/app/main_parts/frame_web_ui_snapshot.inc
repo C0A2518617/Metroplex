@@ -265,6 +265,11 @@
                                         parcel->footprint.center_z, parcel->municipality) :
                                     std::string{"中央"};
                                 const auto* identity_binding = parcel_buildings.asset_binding(entity->id);
+                                building::BuildingAssetBinding identity_presentation;
+                                if (identity_binding && parcel) {
+                                    identity_presentation = graphics::resolve_presentation_revision(growable_building_catalog, *entity, *parcel, *identity_binding, graphics::generated_buildings_only());
+                                    identity_binding = &identity_presentation;
+                                }
                                 const auto* identity_document = identity_binding ?
                                     growable_building_catalog.resolve(identity_binding->revision) : nullptr;
                                 std::optional<assets::ResolvedAssetAppearance> identity_appearance;

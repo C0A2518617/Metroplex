@@ -3,6 +3,7 @@
 #include "engine/graphics/cpu_phase_timer.h"
 #include "engine/graphics/geometry_checksum.h"
 #include "engine/graphics/async_building_base.h"
+#include "engine/graphics/growable_building_presentation.h"
 #include "engine/graphics/authored_surface_tags.h"
 #include "engine/graphics/industrial_smoke.h"
 #include "engine/graphics/residential_buildings.h"
@@ -109,7 +110,9 @@ BuildingBaseLod tile_lod(const BuildingBaseView& view, BuildingDetailTile coordi
         if (!parcel) continue;
         largest = std::max({largest, parcel->footprint.width, parcel->footprint.depth,
             static_cast<double>(entity->floor_count) * 4.0});
-        if (const auto* binding = buildings.asset_binding(entity->id)) {
+        if (const auto* saved = buildings.asset_binding(entity->id)) {
+            const auto presentation = resolve_presentation_revision(catalog, *entity, *parcel, *saved, generated_buildings_only());
+            const auto* binding = &presentation;
             if (const auto* asset = catalog.resolve(binding->revision)) {
                 auto [entry,inserted]=asset_heights.try_emplace(asset,0.0);
                 if (inserted) {
@@ -249,8 +252,14 @@ bool build_district_page(const building::ParcelBuildingSystem& buildings,
         const auto* entity=member->second;
         const auto* parcel = buildings.find(entity->parcel);
         const auto* binding = buildings.asset_binding(entity->id);
-        const auto* asset = binding ? catalog.resolve(binding->revision) : nullptr;
-        if (!parcel || !binding || !asset || entity->lifecycle==building::BuildingLifecycleState::UnderConstruction ||
+        if (!parcel || !binding) {
+            if (!append_fallback(entity->id)) return false;
+            continue;
+        }
+        const auto presentation = resolve_presentation_revision(catalog, *entity, *parcel, *binding, generated_buildings_only());
+        binding = &presentation;
+        const auto* asset = catalog.resolve(binding->revision);
+        if (!asset || entity->lifecycle==building::BuildingLifecycleState::UnderConstruction ||
             span.vertex_count==0) {
             if (!append_fallback(entity->id)) return false;
             continue;
@@ -487,7 +496,7 @@ struct AsyncBuildingBase::State {
                     cache_reset_generation = input->reset_generation;
                 }
                 const auto revisions = growable_building_tile_revisions(*input->buildings,
-                    input->terrain.get(), input->tick, &grounding);
+                    input->terrain.get(), input->tick, &grounding, &input->catalog);
                 std::unordered_set<std::uint64_t> active;
                 active.reserve(revisions.size());
                 for (const auto& item : revisions) active.insert(BuildingDetailTile{item.x,item.z}.key());
@@ -502,7 +511,7 @@ struct AsyncBuildingBase::State {
                     combine(input->terrain->render_content_hash(),static_cast<unsigned>(input->layer)));
                 scene->revision = combine(1469598103934665603ULL, identity);
                 scene->static_revision = combine(growable_building_body_revision(*input->buildings,
-                    input->terrain.get(), 0U, &grounding), identity);
+                    input->terrain.get(), 0U, &grounding, &input->catalog), identity);
                 scene->tiles.resize(revisions.size());
                 std::unordered_map<std::uint64_t,std::vector<const building::BuildingEntity*>> members;
                 for(const auto& entity:input->buildings->buildings()) {

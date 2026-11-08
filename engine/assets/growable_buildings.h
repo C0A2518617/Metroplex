@@ -39,6 +39,7 @@ public:
     [[nodiscard]] const AssetDocument* resolve(const AssetRevision& revision) const noexcept;
     [[nodiscard]] std::span<const PublishedBuildingAsset> assets() const noexcept { return data().assets; }
     [[nodiscard]] std::size_t size() const noexcept { return data().assets.size(); }
+    [[nodiscard]] bool shares_snapshot_with(const GrowableBuildingCatalog& other) const noexcept { return data_ == other.data_; }
 
 private:
     struct Data {

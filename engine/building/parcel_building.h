@@ -498,6 +498,7 @@ public:
     BuildingReference force_develop(ParcelReference parcel, const ParcelDevelopmentInput& input,
         std::uint64_t tick);
     void set_growable_asset_catalog(const assets::GrowableBuildingCatalog* catalog) noexcept;
+    [[nodiscard]] const assets::GrowableBuildingCatalog* growable_asset_catalog() const noexcept { return growable_assets_; }
     // Bounded prepaid contractor commitments, accrued from each month's new
     // labor/material flow. Repeated calls for one epoch do not replenish them.
     void set_private_construction_budget(std::uint64_t period_tick,

@@ -71,6 +71,7 @@ public:
     [[nodiscard]] const StorefrontPedestrianStats& statistics() const { return stats_; }
     [[nodiscard]] std::uint64_t visual_revision() const { return visual_revision_; }
 private:
+    assets::GrowableBuildingCatalog catalog_snapshot_;
     std::vector<StorefrontVisit> visits_;
     StorefrontPedestrianStats stats_;
     std::optional<std::uint64_t> building_revision_;

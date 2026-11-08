@@ -531,9 +531,15 @@
                         world_x, world_z)) + parcel_surface_lift;
                 };
                 const auto* binding = parcel_buildings.asset_binding(building.id);
+                building::BuildingAssetBinding presentation;
+                if (binding) {
+                    presentation = graphics::resolve_presentation_revision(growable_building_catalog, building, *parcel, *binding, graphics::generated_buildings_only());
+                    binding = &presentation;
+                }
                 const auto* document = binding != nullptr ?
                     growable_building_catalog.resolve(binding->revision) : nullptr;
                 if (document != nullptr) {
+                    context.authored_complete_site = graphics::is_procedural_building(*document);
                     context.townhouse_frontage=graphics::owns_townhouse_lot(*document);
                     context.piloti_frontage=assets::piloti_house::owns_lot(*document);
                     context.photo_detached_index=binding->revision.revision>=1 ?

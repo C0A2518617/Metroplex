@@ -1,5 +1,6 @@
 #include "engine/graphics/road_render.h"
 #include "engine/graphics/storefront_pedestrians.h"
+#include "engine/graphics/growable_building_presentation.h"
 #include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/async_rail_mesh.h"
 #include "shaders/retail_operations.h"
@@ -163,7 +164,7 @@ void StorefrontPedestrians::synchronize(const building::ParcelBuildingSystem& sy
     if(!visible || !std::isfinite(x) || !std::isfinite(z)) {if(valid_ || !visits_.empty())reset();return;}
     if(rails)content^=rail_static_visual_signature(*rails);
     const auto revision=system.spatial_revision();
-    const bool changed=!valid_ || !revision || revision!=building_revision_ || road_revision_!=roads.change_stamp() ||
+    const bool changed=!valid_ || !catalog.shares_snapshot_with(catalog_snapshot_) || !revision || revision!=building_revision_ || road_revision_!=roads.change_stamp() ||
         terrain_revision_!=terrain.render_content_hash() || content_revision_!=content;
     // Cull immediately when panning, even between 16m discovery cells.
     const auto removed=std::erase_if(visits_,[&](const auto& v){return std::hypot(v.transform.x-x,v.transform.z-z)>camera_radius;});
@@ -171,8 +172,8 @@ void StorefrontPedestrians::synchronize(const building::ParcelBuildingSystem& sy
     if(!changed && std::hypot(x-focus_x_,z-focus_z_)<16.)return;
     ++stats_.synchronizations;
     building_revision_=revision;road_revision_=roads.change_stamp();terrain_revision_=terrain.render_content_hash();content_revision_=content;
-    focus_x_=x;focus_z_=z;valid_=true;
-    struct Candidate {const building::BuildingEntity* entity;const building::BuildingAssetBinding* binding;const building::ParcelRecord* parcel;double distance;};
+    focus_x_=x;focus_z_=z;valid_=true;catalog_snapshot_=catalog;
+    struct Candidate {const building::BuildingEntity* entity;building::BuildingAssetBinding binding;const building::ParcelRecord* parcel;double distance;};
     std::vector<Candidate> candidates;
     std::vector<building::ParcelFootprint> obstacles(external.begin(),external.end());
     for(const auto& entity:system.buildings()) {
@@ -182,10 +183,11 @@ void StorefrontPedestrians::synchronize(const building::ParcelBuildingSystem& sy
             std::hypot(parcel->footprint.center_x-x,parcel->footprint.center_z-z)<camera_radius+50.)obstacles.push_back(parcel->footprint);
         const auto* binding=system.asset_binding(entity.id);
         if(!binding)continue;
-        const auto* candidate_document=catalog.resolve(binding->revision);
-        if(!candidate_document || !supported(binding->revision,*candidate_document) || binding->scale!=1.F || entity.lifecycle!=building::BuildingLifecycleState::Active)continue;
+        const auto presentation=resolve_presentation_revision(catalog,entity,*parcel,*binding,generated_buildings_only());
+        const auto* candidate_document=catalog.resolve(presentation.revision);
+        if(!candidate_document || !supported(presentation.revision,*candidate_document) || presentation.scale!=1.F || entity.lifecycle!=building::BuildingLifecycleState::Active)continue;
         const double d=std::hypot(parcel->footprint.center_x-x,parcel->footprint.center_z-z);
-        if(d<=camera_radius)candidates.push_back({&entity,binding,parcel,d});
+        if(d<=camera_radius)candidates.push_back({&entity,presentation,parcel,d});
     }
     std::sort(candidates.begin(),candidates.end(),[](const auto& a,const auto& b){return a.distance==b.distance?a.entity->id<b.entity->id:a.distance<b.distance;});
     // Mutable building access deliberately loses the revision fast path. Scan
@@ -195,8 +197,8 @@ void StorefrontPedestrians::synchronize(const building::ParcelBuildingSystem& sy
     const auto number=[&](double n){mix(std::bit_cast<std::uint64_t>(n));};
     mix(road_revision_);mix(terrain_revision_);mix(content);
     for(const auto& p:obstacles){number(p.center_x);number(p.center_z);number(p.width);number(p.depth);number(p.rotation);}
-    for(const auto& c:candidates){mix(c.entity->id);mix(c.entity->generation);mix(c.binding->revision.revision);
-        number(c.binding->scale);number(c.binding->offset_x);number(c.binding->offset_z);}
+    for(const auto& c:candidates){mix(c.entity->id);mix(c.entity->generation);for(const auto word:c.binding.revision.id.words)mix(word);mix(c.binding.revision.revision);
+        number(c.binding.scale);number(c.binding.offset_x);number(c.binding.offset_z);}
     for(const unsigned slot:{8U,9U}) {
         const assets::AssetRevision asset{assets::make_test_asset_uuid(0x47524F5741424C45ULL+slot),slot==8?6U:2U};
         if(const auto* doc=catalog.resolve(asset))mix(assets::deterministic_hash(*doc));
@@ -212,11 +214,11 @@ void StorefrontPedestrians::synchronize(const building::ParcelBuildingSystem& sy
     for(const auto& c:candidates) {
         const auto old=std::find_if(visits_.begin(),visits_.end(),[&](const auto& v){return v.building_id==c.entity->id;});
         if(!changed && old!=visits_.end()){next.push_back(std::move(*old));if(next.back().sidewalk.connected())++stats_.connected;continue;}
-        const auto* doc=catalog.resolve(c.binding->revision);if(!doc)continue;
+        const auto* doc=catalog.resolve(c.binding.revision);if(!doc)continue;
         if(c.parcel->footprint.width+.00001<doc->growable.footprint_width || c.parcel->footprint.depth+.00001<doc->growable.footprint_depth)continue;
-        auto local=storefront_route(c.binding->revision,*doc);if(!local)continue;
+        auto local=storefront_route(c.binding.revision,*doc);if(!local)continue;
         auto footprint=building::fitted_building_occupancy_footprint(c.parcel->footprint,doc->growable.footprint_width,
-            doc->growable.footprint_depth,1.,c.binding->offset_x,c.binding->offset_z);
+            doc->growable.footprint_depth,1.,c.binding.offset_x,c.binding.offset_z);
         const auto ground=sample_building_grounding(&terrain,footprint.center_x,footprint.center_z,footprint.rotation,footprint.width,footprint.depth);
         if(!ground.valid || ground.footprint_slope>.30 || ground.foundation_depth>.8)continue;
         StorefrontVisit v;v.building_id=c.entity->id;v.local=std::move(*local);

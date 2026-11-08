@@ -173,6 +173,7 @@
 #include "engine/graphics/wind_hdr_v1.h"
 #include "engine/assets/growable_buildings.h"
 #include "engine/graphics/growable_building_mesh.h"
+#include "engine/graphics/growable_building_presentation.h"
 #include "engine/graphics/civic_facility_render.h"
 #include "engine/graphics/first4_baseline_civic.h"
 #include "engine/graphics/first4_pass1_civic.h"
