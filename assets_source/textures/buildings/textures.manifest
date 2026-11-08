@@ -184,99 +184,99 @@ texture|1005|mtpx_1326_a55944390d53|mtpx_1326_a55944390d53.png|BaseColor|Metropl
 texture|1006|mtpx_1326_c20f737c20c4|mtpx_1326_c20f737c20c4.png|BaseColor|Metroplex|MTPX 1326 authored GLB|project-generated
 texture|1007|mtpx_1326_34736a27a48a|mtpx_1326_34736a27a48a.png|BaseColor|Metroplex|MTPX 1326 authored GLB|project-generated
 texture|1008|mtpx_1326_4fc2e7bcd381|mtpx_1326_4fc2e7bcd381.png|BaseColor|Metroplex|MTPX 1326 authored GLB|project-generated
-texture|1100|pg_sign_00_clean|pg_sign_00_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1101|pg_sign_00_worn|pg_sign_00_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1102|pg_sign_01_clean|pg_sign_01_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1103|pg_sign_01_worn|pg_sign_01_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1104|pg_sign_02_clean|pg_sign_02_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1105|pg_sign_02_worn|pg_sign_02_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1106|pg_sign_03_clean|pg_sign_03_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1107|pg_sign_03_worn|pg_sign_03_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1108|pg_sign_04_clean|pg_sign_04_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1109|pg_sign_04_worn|pg_sign_04_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1110|pg_sign_05_clean|pg_sign_05_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1111|pg_sign_05_worn|pg_sign_05_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1112|pg_sign_06_clean|pg_sign_06_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1113|pg_sign_06_worn|pg_sign_06_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1114|pg_sign_07_clean|pg_sign_07_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1115|pg_sign_07_worn|pg_sign_07_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1116|pg_sign_08_clean|pg_sign_08_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1117|pg_sign_08_worn|pg_sign_08_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1118|pg_sign_09_clean|pg_sign_09_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1119|pg_sign_09_worn|pg_sign_09_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1120|pg_sign_10_clean|pg_sign_10_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1121|pg_sign_10_worn|pg_sign_10_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1122|pg_sign_11_clean|pg_sign_11_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1123|pg_sign_11_worn|pg_sign_11_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1124|pg_sign_12_clean|pg_sign_12_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1125|pg_sign_12_worn|pg_sign_12_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1126|pg_sign_13_clean|pg_sign_13_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1127|pg_sign_13_worn|pg_sign_13_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1128|pg_sign_14_clean|pg_sign_14_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1129|pg_sign_14_worn|pg_sign_14_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1130|pg_sign_15_clean|pg_sign_15_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1131|pg_sign_15_worn|pg_sign_15_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1132|pg_sign_16_clean|pg_sign_16_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1133|pg_sign_16_worn|pg_sign_16_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1134|pg_sign_17_clean|pg_sign_17_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1135|pg_sign_17_worn|pg_sign_17_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1136|pg_sign_18_clean|pg_sign_18_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1137|pg_sign_18_worn|pg_sign_18_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1138|pg_sign_19_clean|pg_sign_19_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1139|pg_sign_19_worn|pg_sign_19_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1140|pg_sign_20_clean|pg_sign_20_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1141|pg_sign_20_worn|pg_sign_20_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1142|pg_sign_21_clean|pg_sign_21_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1143|pg_sign_21_worn|pg_sign_21_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1144|pg_sign_22_clean|pg_sign_22_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1145|pg_sign_22_worn|pg_sign_22_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1146|pg_sign_23_clean|pg_sign_23_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1147|pg_sign_23_worn|pg_sign_23_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1148|pg_sign_24_clean|pg_sign_24_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1149|pg_sign_24_worn|pg_sign_24_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1150|pg_sign_25_clean|pg_sign_25_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1151|pg_sign_25_worn|pg_sign_25_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1152|pg_sign_26_clean|pg_sign_26_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1153|pg_sign_26_worn|pg_sign_26_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1154|pg_sign_27_clean|pg_sign_27_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1155|pg_sign_27_worn|pg_sign_27_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1156|pg_sign_28_clean|pg_sign_28_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1157|pg_sign_28_worn|pg_sign_28_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1158|pg_sign_29_clean|pg_sign_29_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1159|pg_sign_29_worn|pg_sign_29_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1160|pg_sign_30_clean|pg_sign_30_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1161|pg_sign_30_worn|pg_sign_30_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1162|pg_sign_31_clean|pg_sign_31_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1163|pg_sign_31_worn|pg_sign_31_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1164|pg_sign_32_clean|pg_sign_32_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1165|pg_sign_32_worn|pg_sign_32_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1166|pg_sign_33_clean|pg_sign_33_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1167|pg_sign_33_worn|pg_sign_33_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1168|pg_sign_34_clean|pg_sign_34_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1169|pg_sign_34_worn|pg_sign_34_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1170|pg_sign_35_clean|pg_sign_35_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1171|pg_sign_35_worn|pg_sign_35_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1172|pg_sign_36_clean|pg_sign_36_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1173|pg_sign_36_worn|pg_sign_36_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1174|pg_sign_37_clean|pg_sign_37_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1175|pg_sign_37_worn|pg_sign_37_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1176|pg_sign_38_clean|pg_sign_38_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1177|pg_sign_38_worn|pg_sign_38_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1178|pg_sign_39_clean|pg_sign_39_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1179|pg_sign_39_worn|pg_sign_39_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1180|pg_sign_40_clean|pg_sign_40_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1181|pg_sign_40_worn|pg_sign_40_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1182|pg_sign_41_clean|pg_sign_41_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1183|pg_sign_41_worn|pg_sign_41_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1184|pg_sign_42_clean|pg_sign_42_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1185|pg_sign_42_worn|pg_sign_42_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1186|pg_sign_43_clean|pg_sign_43_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1187|pg_sign_43_worn|pg_sign_43_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1188|pg_sign_44_clean|pg_sign_44_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1189|pg_sign_44_worn|pg_sign_44_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1190|pg_sign_45_clean|pg_sign_45_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1191|pg_sign_45_worn|pg_sign_45_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1192|pg_sign_46_clean|pg_sign_46_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1193|pg_sign_46_worn|pg_sign_46_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1194|pg_sign_47_clean|pg_sign_47_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
-texture|1195|pg_sign_47_worn|pg_sign_47_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; Noto Sans JP (SIL OFL)|project-generated
+texture|1100|pg_sign_00_clean|pg_sign_00_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1101|pg_sign_00_worn|pg_sign_00_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1102|pg_sign_01_clean|pg_sign_01_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1103|pg_sign_01_worn|pg_sign_01_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1104|pg_sign_02_clean|pg_sign_02_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1105|pg_sign_02_worn|pg_sign_02_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1106|pg_sign_03_clean|pg_sign_03_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1107|pg_sign_03_worn|pg_sign_03_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1108|pg_sign_04_clean|pg_sign_04_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1109|pg_sign_04_worn|pg_sign_04_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1110|pg_sign_05_clean|pg_sign_05_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1111|pg_sign_05_worn|pg_sign_05_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1112|pg_sign_06_clean|pg_sign_06_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1113|pg_sign_06_worn|pg_sign_06_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1114|pg_sign_07_clean|pg_sign_07_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1115|pg_sign_07_worn|pg_sign_07_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1116|pg_sign_08_clean|pg_sign_08_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1117|pg_sign_08_worn|pg_sign_08_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1118|pg_sign_09_clean|pg_sign_09_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1119|pg_sign_09_worn|pg_sign_09_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1120|pg_sign_10_clean|pg_sign_10_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1121|pg_sign_10_worn|pg_sign_10_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1122|pg_sign_11_clean|pg_sign_11_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1123|pg_sign_11_worn|pg_sign_11_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1124|pg_sign_12_clean|pg_sign_12_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1125|pg_sign_12_worn|pg_sign_12_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1126|pg_sign_13_clean|pg_sign_13_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1127|pg_sign_13_worn|pg_sign_13_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1128|pg_sign_14_clean|pg_sign_14_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1129|pg_sign_14_worn|pg_sign_14_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1130|pg_sign_15_clean|pg_sign_15_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1131|pg_sign_15_worn|pg_sign_15_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1132|pg_sign_16_clean|pg_sign_16_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1133|pg_sign_16_worn|pg_sign_16_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1134|pg_sign_17_clean|pg_sign_17_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1135|pg_sign_17_worn|pg_sign_17_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1136|pg_sign_18_clean|pg_sign_18_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1137|pg_sign_18_worn|pg_sign_18_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1138|pg_sign_19_clean|pg_sign_19_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1139|pg_sign_19_worn|pg_sign_19_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1140|pg_sign_20_clean|pg_sign_20_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1141|pg_sign_20_worn|pg_sign_20_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1142|pg_sign_21_clean|pg_sign_21_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1143|pg_sign_21_worn|pg_sign_21_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1144|pg_sign_22_clean|pg_sign_22_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1145|pg_sign_22_worn|pg_sign_22_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1146|pg_sign_23_clean|pg_sign_23_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1147|pg_sign_23_worn|pg_sign_23_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1148|pg_sign_24_clean|pg_sign_24_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1149|pg_sign_24_worn|pg_sign_24_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1150|pg_sign_25_clean|pg_sign_25_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1151|pg_sign_25_worn|pg_sign_25_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1152|pg_sign_26_clean|pg_sign_26_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1153|pg_sign_26_worn|pg_sign_26_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1154|pg_sign_27_clean|pg_sign_27_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1155|pg_sign_27_worn|pg_sign_27_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1156|pg_sign_28_clean|pg_sign_28_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1157|pg_sign_28_worn|pg_sign_28_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1158|pg_sign_29_clean|pg_sign_29_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1159|pg_sign_29_worn|pg_sign_29_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1160|pg_sign_30_clean|pg_sign_30_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1161|pg_sign_30_worn|pg_sign_30_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1162|pg_sign_31_clean|pg_sign_31_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1163|pg_sign_31_worn|pg_sign_31_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1164|pg_sign_32_clean|pg_sign_32_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1165|pg_sign_32_worn|pg_sign_32_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1166|pg_sign_33_clean|pg_sign_33_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1167|pg_sign_33_worn|pg_sign_33_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1168|pg_sign_34_clean|pg_sign_34_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1169|pg_sign_34_worn|pg_sign_34_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1170|pg_sign_35_clean|pg_sign_35_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1171|pg_sign_35_worn|pg_sign_35_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1172|pg_sign_36_clean|pg_sign_36_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1173|pg_sign_36_worn|pg_sign_36_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1174|pg_sign_37_clean|pg_sign_37_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1175|pg_sign_37_worn|pg_sign_37_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1176|pg_sign_38_clean|pg_sign_38_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1177|pg_sign_38_worn|pg_sign_38_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1178|pg_sign_39_clean|pg_sign_39_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1179|pg_sign_39_worn|pg_sign_39_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1180|pg_sign_40_clean|pg_sign_40_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1181|pg_sign_40_worn|pg_sign_40_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1182|pg_sign_41_clean|pg_sign_41_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1183|pg_sign_41_worn|pg_sign_41_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1184|pg_sign_42_clean|pg_sign_42_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1185|pg_sign_42_worn|pg_sign_42_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1186|pg_sign_43_clean|pg_sign_43_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1187|pg_sign_43_worn|pg_sign_43_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1188|pg_sign_44_clean|pg_sign_44_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1189|pg_sign_44_worn|pg_sign_44_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1190|pg_sign_45_clean|pg_sign_45_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1191|pg_sign_45_worn|pg_sign_45_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1192|pg_sign_46_clean|pg_sign_46_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1193|pg_sign_46_worn|pg_sign_46_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1194|pg_sign_47_clean|pg_sign_47_clean.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
+texture|1195|pg_sign_47_worn|pg_sign_47_worn.png|BaseColor|Metroplex|scripts/generate_procgen_signs.py; finish-v2; Noto Sans JP (SIL OFL)|project-generated
