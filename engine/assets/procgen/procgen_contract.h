@@ -231,6 +231,9 @@ struct BuildingSpec {
     AttachmentSpec attachments;
     std::uint8_t variants = 3;   // palette/appearance variants emitted
     SiteKind site = SiteKind::Default;
+    // Resolved shape variants after the first; each has variant_index set.
+    std::uint16_t variants_count = 1, variant_index = 0;
+    std::vector<BuildingSpec> resolved_variants;
 };
 
 struct ValidationIssue { std::string path, message; };

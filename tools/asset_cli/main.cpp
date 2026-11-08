@@ -395,9 +395,12 @@ int check_specs(int argc, char** argv) {
         float min_x = 0, max_x = 0, min_z = 0, max_z = 0, max_y = 0;
         std::string error;
         if (good) {
-            const auto document = pg::generate_building(spec);
-            objects = document.objects.size(); materials = document.materials.size();
             bool first = true;
+            try {
+            for (unsigned variant = 0; variant < spec.variants_count; ++variant) {
+            const auto& resolved = variant == 0 ? spec : spec.resolved_variants.at(variant - 1U);
+            const auto document = pg::generate_building(resolved);
+            objects += document.objects.size(); materials += document.materials.size();
             for (const auto& object : document.objects) {
                 instances += std::size_t(object.array_count[0]) * object.array_count[1] * object.array_count[2];
                 const float hx = object.dimensions[0] * .5F, hz = object.dimensions[2] * .5F;
@@ -412,11 +415,13 @@ int check_specs(int argc, char** argv) {
                 min_z = std::min(min_z, z0); max_z = std::max(max_z, z1); max_y = std::max(max_y, y1);
             }
             if (!metroplex::assets::validate(document, &error)) { good = false; issues.push_back({"document", error}); }
+            }
+            } catch (const std::exception& e) { good = false; issues.push_back({"document", e.what()}); }
         }
         if (!good) ++failures;
         if (index > 2) body << ",";
         body << "{\"file\":\"" << json_escape(path.generic_string()) << "\",\"ok\":" << (good ? "true" : "false");
-        if (good) body << ",\"id\":\"" << json_escape(spec.id) << "\",\"objects\":" << objects
+        if (good) body << ",\"id\":\"" << json_escape(spec.id) << "\",\"variants_count\":" << spec.variants_count << ",\"objects\":" << objects
             << ",\"instances\":" << instances << ",\"materials\":" << materials
             << ",\"bounds\":[" << min_x << "," << max_x << "," << min_z << "," << max_z << "," << max_y << "]";
         body << ",\"issues\":[";
