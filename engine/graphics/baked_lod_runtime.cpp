@@ -39,7 +39,7 @@ bool read_mesh(const std::filesystem::path& file,RoadRenderMesh& mesh,bool exact
         for(float x:v.position)if(!std::isfinite(x)||std::abs(x)>4)return false;
         for(float x:v.road_coordinates)if(!std::isfinite(x)||x<0||x>1)return false;
         for(float x:v.color)if(!std::isfinite(x))return false;
-        if(v.road_profile!=0 || v.authored_texture_id!=0U || v.road_flags!=(exact?0x8000df05U:0x8000df05U|(52U<<24U)) || v.asset_material!=(exact?0U:0x00800080U|1U|(89U<<8U)))return false;
+        if(v.road_profile!=0 || (v.authored_texture_id & authored_texture_id_mask)!=0U || v.road_flags!=(exact?0x8000df05U:0x8000df05U|(52U<<24U)) || v.asset_material!=(exact?0U:0x00800080U|1U|(89U<<8U)))return false;
     }
     return true;
 }
@@ -87,7 +87,7 @@ void append_certified_bicycle_lod(RoadRenderMesh& mesh,std::size_t first_vertex,
     // opaque, untextured bicycle. Material edits can expose previously hidden
     // faces and must retain the complete source geometry.
     for(std::size_t i=first_vertex;i<mesh.vertices.size();++i){const auto& v=mesh.vertices[i];
-        if(v.road_profile||v.asset_material||v.authored_texture_id||
+        if(v.road_profile||v.asset_material||(v.authored_texture_id & authored_texture_id_mask)||
             v.road_flags!=0x8000df05U||v.color[3]!=1.F)return;
     }
     if(!data->exterior.empty()) {

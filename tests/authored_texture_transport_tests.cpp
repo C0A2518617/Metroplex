@@ -46,13 +46,13 @@ void write_manifest(const std::filesystem::path& root,bool reversed,bool dense=f
     };
     if(dense) {
         for(unsigned n=1;n<=2000;++n)write(reversed?2001-n:n);
-        write(UINT32_MAX);write(std::uint64_t{UINT32_MAX}+1U);
+        write(graphics::authored_texture_id_mask);write(std::uint64_t{graphics::authored_texture_id_mask}+1U);
         return;
     }
     // Exercise every boundary/family below without parsing 2002 entries for
     // every individual mesh. The dense registry is still checked separately.
     constexpr std::array<std::uint64_t,16> ids{1,126,127,128,143,144,145,146,
-        176,177,183,255,256,2000,UINT32_MAX,std::uint64_t{UINT32_MAX}+1U};
+        176,177,183,255,256,2000,graphics::authored_texture_id_mask,std::uint64_t{graphics::authored_texture_id_mask}+1U};
     for(std::size_t n=0;n<ids.size();++n)write(ids[reversed?ids.size()-1U-n:n]);
 }
 graphics::RoadRenderMesh build(const std::filesystem::path& root,const assets::AssetDocument& doc) {
@@ -93,9 +93,39 @@ int main(int argc,char** argv) try {
             failed=true;
         }
     };
+    run("building-metadata",[&] {
+        using M=graphics::AuthoredBuildingMaterial;
+        constexpr std::array<std::pair<std::string_view,M>,20> mapping{{
+            {"[pg:wall-plaster]",M::Plaster},{"[pg:wall-siding]",M::Siding},
+            {"[pg:wall-tile]",M::Tile},{"[pg:wall-concrete]",M::Concrete},
+            {"[pg:wall-wood]",M::Wood},{"[pg:trim]",M::Trim},
+            {"[pg:window-glass]",M::WindowGlass},{"[pg:shop-glass]",M::ShopGlass},
+            {"[pg:door]",M::Trim},{"[pg:roof-tile]",M::RoofTile},
+            {"[pg:roof-metal]",M::Metal},{"[pg:roof-slate]",M::Roof},
+            {"[pg:roof-flat]",M::Roof},{"[pg:metal]",M::Metal},
+            {"[pg:sign]",M::Sign},{"[pg:fabric]",M::Trim},
+            {"[pg:emissive]",M::Sign},{"[pg:ground]",M::Ground},
+            {"[pg:vegetation]",M::Vegetation},{"[pg:boards]",M::Boards}}};
+        for (const auto& [tag,expected]:mapping) {
+            auto tagged=document(2000);tagged.materials[0].name=std::string(tag)+" fixture";
+            const auto mesh=build(temporary.path,tagged);
+            for(const auto& vertex:mesh.vertices) {
+                const auto word=graphics::pack_authored_building_metadata(vertex.authored_texture_id,3U,
+                    graphics::authored_building_material(vertex.authored_texture_id),61U);
+                require(graphics::authored_building_material(word)==expected &&
+                    graphics::authored_building_band(word)==3U && graphics::authored_building_seed(word)==61U &&
+                    (word&graphics::authored_texture_id_mask)==2000U,
+                    "material class, band, seed or texture ID changed");
+            }
+        }
+        graphics::RoadRenderVertex legacy{};
+        legacy.road_flags=16U<<24U;
+        legacy.authored_texture_id=graphics::pack_authored_building_metadata(0U,2U,M::Concrete,63U);
+        require(graphics::authored_texture_index(legacy)==16U,"metadata disabled legacy texture decoding");
+    });
     run("transport",[&] {
     std::vector<graphics::RoadRenderMesh> originals;
-    constexpr std::array<std::uint32_t,9> ids{1,126,127,177,183,255,256,2000,UINT32_MAX};
+    constexpr std::array<std::uint32_t,9> ids{1,126,127,177,183,255,256,2000,graphics::authored_texture_id_mask};
     for(const auto id:ids) {
         auto mesh=build(temporary.path,document(id));check_mesh(mesh,id);originals.push_back(mesh);
         graphics::transform_asset_preview_mesh(mesh,50,4,-20,.7);
@@ -210,9 +240,9 @@ int main(int argc,char** argv) try {
     auto imported=document(2000);imported.objects.clear();imported.mesh_path="models/fixture.obj";
     check_mesh(build(temporary.path,imported),2000);
     graphics::RoadRenderMesh rejected;
-    require(!graphics::build_asset_preview_mesh(temporary.path,document(std::uint64_t{UINT32_MAX}+1U),
-        rejected,&error) && error.find("32-bit")!=std::string::npos,
-        "64-bit manifest ID silently truncated to GPU uint32");
+    require(!graphics::build_asset_preview_mesh(temporary.path,document(std::uint64_t{graphics::authored_texture_id_mask}+1U),
+        rejected,&error) && error.find("20-bit")!=std::string::npos,
+        "out-of-range manifest ID silently truncated into metadata");
     });
     if(!matched) {std::cerr<<"unknown authored texture transport case\n";return 1;}
     return failed?1:0;

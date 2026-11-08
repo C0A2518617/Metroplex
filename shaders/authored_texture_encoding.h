@@ -23,6 +23,7 @@ static const AuthoredTextureWord authored_texture_resident_state = 1U;
 AUTHORED_TEXTURE_FUNCTION AuthoredTextureWord decode_authored_texture_id(
     AuthoredTextureWord roadFlags, AuthoredTextureWord assetMaterial,
     AuthoredTextureWord explicitId) {
+    explicitId &= 0x000fffffU;
     if (explicitId != 0U) return explicitId;
     const bool extended = (assetMaterial & 0x40800080U) == 0x00800080U;
     return ((roadFlags >> 24U) & 127U) | (extended ? 128U : 0U);
