@@ -246,6 +246,10 @@ struct BuildingFrame {
     std::array<FacadeSide, 4> sides{};
     std::vector<std::array<float, 2>> bays;    // front ground-floor bay x-ranges
     std::vector<std::array<float, 3>> free_wall_spots; // wall points free of openings (for meters, AC, downpipes)
+    struct Opening { int side = 0; float u0 = 0, u1 = 0, y0 = 0, y1 = 0; bool ground = false; };
+    std::vector<Opening> openings;   // every window/door opening A created (for ivy, stains, boards)
+    struct Balcony { int side = 0; float u0 = 0, u1 = 0, floor_y = 0, outer = 0; };
+    std::vector<Balcony> balconies;  // balcony slabs (top surface y, outer edge coordinate)
     ConditionBand max_band = ConditionBand::Ruined;
 };
 
