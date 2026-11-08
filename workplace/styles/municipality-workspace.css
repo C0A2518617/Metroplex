@@ -1,0 +1,81 @@
+/* Municipalities reuse the city news workspace: hud-workspace.css shares the
+   news list (#feedPanel / #feedList rows) and article window (#articleLayer)
+   rules with #regionalNetworkPanel / #regionalList and #regionalDetailPanel.
+   Only what is specific to municipalities lives here. */
+:root body #frame :is(#regionalNetworkPanel,#regionalDetailPanel) { font-family: var(--mp-font-ui); }
+:root body #frame #regionalNetworkPanel { display: flex; flex-direction: column; overflow: hidden; border-radius: 14px; }
+:root body #frame #regionalNetworkPanel > .panel-head > span { flex: 1; min-width: 0; }
+:root body #frame #regionalNetworkPanel > .panel-head > .close-x { flex: none; padding: 0; }
+:root body #frame #regionalDetailPanel { display: flex; align-items: stretch; padding: 0; background: transparent; }
+:root body #frame :is(#regionalNetworkPanel,#regionalDetailPanel)[hidden] { display: none; }
+body[data-news-layout="compact"][data-regional-view="detail"] #frame #regionalNetworkPanel { visibility: hidden; pointer-events: none; }
+
+/* List rows: colour chip, name and population, like a news title row. */
+:root body #frame #regionalList > .regional-row { display: flex; align-items: center; gap: 9px; }
+:root body #frame #regionalList > .regional-row .feed-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.regional-chip { flex: none; width: 12px; height: 12px; box-sizing: border-box; border-radius: 4px; background: var(--municipality-color, #9caab4); }
+.regional-chip.is-default { background: transparent; border: 1.5px dashed var(--mp-ui-muted, #a6b5c3); }
+.regional-row-meta { flex: none; font-size: var(--mp-type-caption); color: var(--mp-ui-muted, #a6b5c3); font-variant-numeric: tabular-nums; }
+:root body #frame #regionalList > .regional-add {
+  color: var(--mp-ui-accent, #9bcddd); font-size: var(--mp-type-caption); font-weight: 650;
+  border-style: dashed; border-color: #ffffff2a; background: transparent;
+}
+.regional-empty { margin: 0; padding: 24px 8px; text-align: center; font-size: var(--mp-type-caption); color: var(--mp-ui-muted, #a6b5c3); }
+
+/* Detail window contents. */
+#regionalDetailPanel .regional-body { display: flex; flex-direction: column; gap: 18px; }
+#regionalDetailPanel .regional-body [hidden] { display: none; }
+#regionalDetailPanel .article-title { display: flex; align-items: center; gap: 9px; min-width: 0; }
+#regionalDetailPanel .article-title > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#regionalDetailPanel .regional-status { display: block; font-size: var(--mp-type-caption); line-height: 1.5; color: var(--mp-ui-muted, #a6b5c3); }
+:root body #frame #regionalDetailPanel .article-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; }
+#regionalDetailPanel .article-metric dd { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#regionalDetailPanel .article-metric dd.is-negative { color: #ff898e; }
+#regionalDetailPanel .regional-section { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+#regionalDetailPanel .regional-section > h3 {
+  margin: 0; padding-bottom: 6px; border-bottom: 1px solid #ffffff14;
+  font-size: var(--mp-type-caption); font-weight: 650; line-height: 1.4; letter-spacing: .04em; color: var(--text, #e9eef4);
+}
+#regionalDetailPanel .regional-note { margin: 0; font-size: var(--mp-type-caption); line-height: 1.55; color: var(--mp-ui-muted, #a6b5c3); }
+#regionalDetailPanel .regional-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+#regionalDetailPanel .regional-line > input[type="text"] { flex: 1 1 180px; }
+#regionalDetailPanel .regional-line > .regional-value { flex: 1 1 auto; font-size: var(--mp-type-caption); }
+#regionalDetailPanel .regional-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: var(--mp-type-caption); color: var(--mp-ui-muted, #a6b5c3); }
+#regionalDetailPanel .regional-unit { display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--text, #e9eef4); }
+#regionalDetailPanel .regional-unit > input { flex: 1; width: 100%; min-width: 0; text-align: right; font-variant-numeric: tabular-nums; }
+#regionalDetailPanel .regional-taxes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 8px; align-items: end; }
+
+/* Shared controls: compact, the same face as the article window buttons. */
+#regionalDetailPanel .regional-body :is(input, select, button) {
+  box-sizing: border-box; min-width: 0; max-width: 100%; min-height: 30px; padding: 5px 9px;
+  font-family: var(--mp-font-ui); font-size: var(--mp-type-caption); line-height: 1.4;
+  color: var(--text, #e9eef4); background: #ffffff0d; border: 1px solid #ffffff20; border-radius: 7px;
+}
+#regionalDetailPanel .regional-body :is(input, select) { background: #00000033; }
+#regionalDetailPanel .regional-body select option { color: var(--text, #e9eef4); background: var(--mp-ui-dark, #101b25); }
+#regionalDetailPanel .regional-body button { cursor: pointer; white-space: nowrap; }
+#regionalDetailPanel .regional-body button:hover:not(:disabled) { background: #ffffff1a; }
+#regionalDetailPanel .regional-body button.is-primary { border-color: var(--mp-ui-accent, #9bcddd); background: color-mix(in srgb, var(--mp-ui-accent, #9bcddd) 20%, transparent); }
+#regionalDetailPanel .regional-body button.is-danger { color: #ff898e; border-color: #ff898e55; background: transparent; }
+#regionalDetailPanel .regional-body :is(input, select, button):disabled { opacity: .45; cursor: default; }
+#regionalDetailPanel :is(input, select, button):focus-visible { outline: 2px solid var(--mp-ui-accent, #9bcddd); outline-offset: 1px; }
+
+/* 広域連携: one readable row per agreement, then a compact add row. */
+#regionalDetailPanel .regional-agreements { display: flex; flex-direction: column; gap: 6px; }
+#regionalDetailPanel .regional-agreement {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; align-items: center;
+  padding: 8px 10px; border: 1px solid #ffffff0d; border-radius: 9px; background: #ffffff05;
+}
+#regionalDetailPanel .regional-agreement-title { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--mp-type-caption); font-weight: 650; }
+#regionalDetailPanel .regional-agreement-title > span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#regionalDetailPanel .regional-tag { flex: none; padding: 1px 7px; border-radius: 999px; font-weight: 500; color: var(--mp-ui-muted, #a6b5c3); background: #ffffff10; }
+#regionalDetailPanel .regional-agreement-meta { grid-column: 1; font-size: var(--mp-type-caption); line-height: 1.5; color: var(--mp-ui-muted, #a6b5c3); }
+#regionalDetailPanel .regional-agreement > button { grid-column: 2; grid-row: 1 / span 3; }
+#regionalDetailPanel .regional-agreement[data-active="false"] .regional-agreement-title { color: var(--mp-ui-muted, #a6b5c3); }
+#regionalDetailPanel .regional-agreement-add {
+  display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) minmax(76px, .8fr) auto; gap: 8px; align-items: end;
+  padding-top: 4px;
+}
+body[data-news-layout="compact"] #regionalDetailPanel:not(.is-expanded) .regional-agreement-add { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+body[data-news-layout="compact"] #regionalDetailPanel:not(.is-expanded) .regional-taxes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+body[data-news-layout="compact"] #regionalDetailPanel:not(.is-expanded) .regional-taxes > button { grid-column: 1 / -1; justify-self: start; }

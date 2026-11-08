@@ -37,6 +37,8 @@ class Element {
   addEventListener(type, callback) { (this.listeners[type] ||= []).push(callback); }
   click() { if (!this.disabled) for (const callback of this.listeners.click || []) callback({target:this}); }
   focus() { document.activeElement = this; }
+  reportValidity() { return true; }
+  setCustomValidity() {}
   closest(selector) { return selector === 'label' ? this.parentElement : null; }
   querySelector() { return null; }
   querySelectorAll(selector) {
@@ -90,4 +92,24 @@ window.MetroplexRegional.open(2);
 assert.equal(paint.disabled, false);
 paint.click();
 assert.equal(messages.at(-1).target, 2, 'the native command retains the target without React');
+
+// The list reuses the news title rows and ends with the add row.
+const list = nodes.get('regionalList');
+const rows = list.querySelectorAll('.regional-row');
+assert.deepEqual(rows.map(row => row.dataset.municipalityId), ['1', '2']);
+assert.equal(rows[1].getAttribute('aria-pressed'), 'true', 'the open municipality is marked in the list');
+const addRow = list.children.at(-1);
+assert.equal(addRow.textContent, '＋ 自治体を追加', 'adding a municipality is the last list row');
+
+// An agreement added from a municipality's detail names it as the first party.
+const link = all(frame).find(node => node.tagName === 'button' && node.textContent === '連携する');
+link.click();
+assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))),
+  {type:'regionalNetwork',action:'agreement',first:2,second:1,service:0,costShareFirst:.5});
+
+// Create mode shows only the name form in the detail window.
+const sectionTitled = heading => all(frame).find(node => node.tagName === 'section' && node.children[0]?.textContent === heading);
+addRow.click();
+assert.equal(sectionTitled('新しい自治体').hidden, false);
+for (const heading of ['区域', '名称と税率', '広域連携']) assert.equal(sectionTitled(heading).hidden, true, heading);
 console.log('Municipality detail starts the native brush for the selected municipality, including the fallback.');
