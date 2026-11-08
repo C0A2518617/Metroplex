@@ -71,6 +71,24 @@ const measure = ([s, min]) => {
     try { await page.locator(selector).first().click({ timeout: 3000 }); await shoot(`panel-${name}`); }
     catch (e) { report.screens[`panel-${name}`] = { error: e.message.split('\n')[0] }; }
   }
+  // Municipality list, then the rail route sheet opened from the rail info view's line list.
+  try { await page.locator('#municipalitiesBtn').first().click({ timeout: 3000 }); await shoot('panel-municipality'); }
+  catch (e) { report.screens['panel-municipality'] = { error: e.message.split('\n')[0] }; }
+  try {
+    await page.evaluate(() => {
+      if (!document.querySelector('.mp-info')) document.querySelector('#heatBtn').click();
+    });
+    await page.waitForSelector('.mp-info', { timeout: 3000 });
+    await page.evaluate(() => {
+      const selector = document.querySelector('.mp-info-selector');
+      if (!document.querySelector('[data-info-view]') && selector) selector.click();
+    });
+    await page.locator('[data-info-view]', { hasText: /鉄道|Rail/ }).first().click({ timeout: 3000 });
+    const line = page.locator('.mp-info-operations button:has(i)').first();
+    // Cities without rail lines have no sheet to open; that is not a capture failure.
+    if (await line.count() === 0) console.log('panel-routesheet: skipped (no rail lines in this city)');
+    else { await line.click({ timeout: 3000 }); await shoot('panel-routesheet'); }
+  } catch (e) { report.screens['panel-routesheet'] = { error: e.message.split('\n')[0] }; }
   fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(report, null, 1));
   const small = new Set([...report.idle.small, ...Object.values(report.screens).flatMap(s => s.small || [])]);
   const errors = Object.entries(report.screens).filter(([, screen]) => screen.error);
