@@ -247,6 +247,11 @@
         if (const auto value = launch_arguments.value(L"--asset-utility-capture="); !value.empty())
             asset_utility_capture_dir = value;
         const bool asset_utility_capture = !asset_utility_capture_dir.empty();
+        const auto spec_shot_ids = launch_arguments.value(L"--spec-shot-ids=");
+        const auto spec_shot_view = launch_arguments.value(L"--spec-shot-view=");
+        const bool spec_shot_variants = arguments.find(L"--spec-shot-variants") != std::wstring::npos;
+        const bool spec_shot = !spec_shot_ids.empty();
+        if (spec_shot && !asset_utility_capture) throw std::runtime_error("spec shot requires asset utility capture");
         const auto scene_option = launch_arguments.value(L"--quality-scene=");
         const auto quality_kind_arg = launch_arguments.value(L"--quality-kind=");
         const auto quality_kind = quality_kind_arg.empty() && !scene_option.empty() ? std::wstring{L"track"} : quality_kind_arg;

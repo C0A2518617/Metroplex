@@ -1887,7 +1887,7 @@
                 // Ground-following would move that target to the floor and
                 // raise the eye, changing the requested photographic view.
                 if (!native_glass_benchmark && !cities2_comparison_requested && !japan_night_showcase && !pv_city_showcase && !capture_eye_locked &&
-                    !(asset_utility_capture && (quality_kind==L"vehicle-style" || !quality_track_view.empty() || quality_building_reference || quality_house_eye || quality_estate_eye || !quality_estate_view.empty() || quality_shop_eye))) {
+                    !(asset_utility_capture && (spec_shot || quality_kind==L"vehicle-style" || !quality_track_view.empty() || quality_building_reference || quality_house_eye || quality_estate_eye || !quality_estate_view.empty() || quality_shop_eye))) {
                     if (metro_overview_hash == 0U) overview_ground_surface.clear();
                     if (metro_ground_fallback.terrain.vertices.empty())
                         coarse_ground_surface.clear();

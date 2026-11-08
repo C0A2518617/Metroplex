@@ -172,3 +172,7 @@
  "masses":[{"width":8,"depth":10,"roof":{"any":["gable","hip"]},"storeys":[{"count":2,"window":{"any":["sliding","tall"]}}]}],
  "storefront":{"type":{"any":["glass-sash","shutter"]},"signs":[{"kind":"fascia","text":"Aoba","style":{"any":["navy-mincho","red-gothic"]}}]}}
 ```
+
+## 仕様の撮影
+
+`dev.bat spec-shot path/to/spec.json [path/to/another.json ...] --band 0 --hour 12` で再ビルドせず実レンダラーで撮影します。`out/spec_shots/<id>/` に4方向の PNG と `sheet.png` を出力します。`--view front|rear|top|street` で方向を絞り、`--variants` で色変種も確認できます。
