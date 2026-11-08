@@ -397,4 +397,46 @@ RailLineFinalizeResult RailLineBuilder::finalize(RailNetwork& network) {
     return result;
 }
 
+RailLineFinalizeResult RailLineBuilder::finalize_circular(RailNetwork& network) {
+    RailLineFinalizeResult result;
+    if (!draft_) {
+        append_issue(result.validation, RailLineIssueCode::NoActiveDraft);
+        return result;
+    }
+    // Picking the origin again as the last stop means "close here".
+    if (draft_->stops.size() >= 3U &&
+        draft_->stops.back().station_id == draft_->stops.front().station_id) {
+        draft_->stops.pop_back();
+        if (!draft_->legs.empty()) draft_->legs.pop_back();
+    }
+    result.validation = validate(network);
+    if (!result.validation.can_finalize()) return result;
+    if (draft_->stops.back().station_id == draft_->stops.front().station_id) {
+        append_issue(result.validation, RailLineIssueCode::ConsecutiveStopsUseSameStation,
+            draft_->stops.size() - 1U, draft_->legs.size(), draft_->stops.front().station_id);
+        return result;
+    }
+    const auto closing = resolver_->resolve_leg(network, draft_->stops.back(), draft_->stops.front());
+    if (!closing.success()) {
+        append_issue(result.validation, path_resolution_issue(closing), 0U,
+            draft_->legs.size(), draft_->stops.front().station_id);
+        return result;
+    }
+
+    std::vector<RailEdgeId> route_edges;
+    for (const auto& leg : draft_->legs)
+        route_edges.insert(route_edges.end(), leg.route_edges.begin(), leg.route_edges.end());
+    route_edges.insert(route_edges.end(), closing.route_edges.begin(), closing.route_edges.end());
+
+    const auto service = network.create_circular_service(draft_->name, draft_->type,
+        draft_->stops, route_edges);
+    if (service == 0U) {
+        append_issue(result.validation, RailLineIssueCode::ServiceCreationRejected);
+        return result;
+    }
+    result.service_id = service;
+    clear();
+    return result;
+}
+
 } // namespace metroplex::rail

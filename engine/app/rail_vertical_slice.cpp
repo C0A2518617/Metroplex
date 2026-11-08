@@ -897,7 +897,8 @@ bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& tra
                     car_placements.back().line_name=service->name;
                     car_placements.back().service_type=service->type;
                     if (!service->stops.empty()) {
-                        const auto terminal=states[index].travelling_forward?service->stops.back():service->stops.front();
+                        const auto terminal=service->circular||!states[index].travelling_forward?
+                            service->stops.front():service->stops.back();
                         for (const auto& station:network.stations()) if (station.id==terminal) {
                             car_placements.back().destination_name=station.name; break;
                         }

@@ -10,6 +10,7 @@
 #include "engine/freight/logistics_system.h"
 #include "engine/persistence/core_simulation_save.h"
 #include "engine/persistence/building_save.h"
+#include "engine/persistence/world_save.h"
 #include "engine/regional/regional_system.h"
 #include "engine/rail/rail_network.h"
 #include "engine/terrain/terrain_heightfield.h"
@@ -28,6 +29,7 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <string>
 #include <tuple>
 
@@ -372,6 +374,81 @@ void rail_service_sheet_tests() {
     CHECK(restored.remove_line(original_line) == 1U);
     CHECK(restored.services().size() == 1U);
     CHECK(restored.validate_invariants());
+
+    // Route sheet: unlimited free-named Custom types, each with its own
+    // ordinal label, and 複製 copying the whole column.
+    {
+        auto sheet = make_rail();
+        const auto source = sheet.services().front().id;
+        const auto line = sheet.services().front().line_id;
+        std::vector<rail::RailServiceId> customs;
+        for (int index = 0; index < 5; ++index) {
+            const auto id = sheet.create_service_variant(source, rail::RailServiceType::Custom);
+            CHECK(id != 0U);
+            customs.push_back(id);
+        }
+        std::vector<std::string> labels;
+        for (const auto& service : sheet.services())
+            if (service.line_id == line && service.type == rail::RailServiceType::Custom)
+                labels.push_back(service.display_name);
+        CHECK(labels.size() == 5U);
+        for (std::size_t i = 0U; i < labels.size(); ++i) {
+            CHECK(labels[i].rfind("種別", 0U) == 0U);
+            for (std::size_t j = i + 1U; j < labels.size(); ++j) CHECK(labels[i] != labels[j]);
+        }
+
+        CHECK(sheet.set_service_fare(source, 3.25));
+        CHECK(sheet.set_service_reservation_factor(source, 7U));
+        CHECK(sheet.set_service_vehicle(source, "mtpx_1326", 3U) ==
+            rail::RailServiceVehicleStatus::Applied);
+        const std::uint8_t skip_middle[]{1U, 0U, 1U};
+        CHECK(sheet.set_service_pattern(source, skip_middle));
+        const auto* depot = &sheet.depots().front();
+        const auto depot_capacity = depot->trainset_capacity;
+        const auto copy = sheet.duplicate_service(source);
+        CHECK(copy != 0U);
+        const auto& copied = *std::find_if(sheet.services().begin(), sheet.services().end(),
+            [copy](const auto& service) { return service.id == copy; });
+        const auto& original = *std::find_if(sheet.services().begin(), sheet.services().end(),
+            [source](const auto& service) { return service.id == source; });
+        CHECK(copied.type == rail::RailServiceType::Custom && copied.line_id == line);
+        CHECK(copied.stops == original.stops && copied.stop_points == original.stop_points &&
+            copied.route_edges == original.route_edges && copied.stopping_pattern == original.stopping_pattern);
+        CHECK(copied.fare == 3.25 && copied.reservation_factor == 7U &&
+            copied.vehicle_type == "mtpx_1326" && copied.car_count == 3U &&
+            copied.vehicle_capacity == original.vehicle_capacity);
+        // Trainsets: as many as the source has while the shared depot allows.
+        std::uint32_t used = 0U;
+        for (const auto& service : sheet.services())
+            if (service.depot_id == copied.depot_id) used += service.assigned_trainsets;
+        CHECK(copied.assigned_trainsets <= original.assigned_trainsets && used <= depot_capacity);
+        CHECK(copied.state != rail::RailOperatingState::Active);
+        CHECK(sheet.duplicate_service(9999U) == 0U);
+        CHECK(sheet.validate_invariants());
+
+        // Disk round trip of the new route-sheet fields (rail section v18).
+        CHECK(sheet.set_service_reservation_factor(copy, 2U));
+        auto saved_state = std::make_unique<persistence::WorldSaveState>();
+        saved_state->rail = sheet.capture_persistent_state();
+        auto& saved_service = *std::find_if(saved_state->rail.services.begin(), saved_state->rail.services.end(),
+            [copy](const auto& service) { return service.id == copy; });
+        saved_service.circular = true; // exercised by the vehicle runtime tests
+        const auto path = std::filesystem::temp_directory_path() / "metroplex-route-sheet-save.save";
+        persistence::SaveError save_error;
+        CHECK(persistence::save_world(path, *saved_state, nullptr, &save_error));
+        auto loaded_state = std::make_unique<persistence::WorldSaveState>();
+        CHECK(persistence::load_world(path, *loaded_state, nullptr, &save_error));
+        std::error_code ignored;
+        std::filesystem::remove(path, ignored);
+        const auto& loaded_service = *std::find_if(loaded_state->rail.services.begin(),
+            loaded_state->rail.services.end(), [copy](const auto& service) { return service.id == copy; });
+        CHECK(loaded_service.circular && loaded_service.reservation_factor == 2U &&
+            loaded_service.vehicle_type == "mtpx_1326" && loaded_service.car_count == 3U &&
+            loaded_service.fare == 3.25);
+        const auto& loaded_source = *std::find_if(loaded_state->rail.services.begin(),
+            loaded_state->rail.services.end(), [source](const auto& service) { return service.id == source; });
+        CHECK(!loaded_source.circular && loaded_source.reservation_factor == 7U);
+    }
 
     const std::vector<rail::RailDemandLocation> points{
         {1,1,1000,600,0,0,0},{15,1,0,0,600,200,1}};

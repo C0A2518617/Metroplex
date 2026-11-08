@@ -1331,7 +1331,8 @@
             const auto services = rail_network.services();
             const auto found = std::find_if(services.begin(), services.end(), [id](const auto& service) {
                 return service.id == id && service.type != rail::RailServiceType::Freight &&
-                    service.vehicle_asset == assets::AssetRevision{};
+                    service.vehicle_asset == assets::AssetRevision{} &&
+                    rail::rail_vehicle_uses_mtpx_kit(service.vehicle_type);
             });
             return found == services.end() ? nullptr : &*found;
         };

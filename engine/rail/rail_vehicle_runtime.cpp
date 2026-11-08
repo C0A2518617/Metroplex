@@ -106,12 +106,19 @@ struct RailVehicleRuntime::RouteSegment {
     bool legacy_station_access = false;
     StationAnchor start_station{};
     StationAnchor end_station{};
+    // The next segment (wrapping for a circular plan) runs back over this
+    // same edge: the train must stop and change ends at end_node.
+    bool reverses_after = false;
 };
 
 struct RailVehicleRuntime::RoutePlan {
     RailServiceId service_id = 0U;
     RailVehicleMotionSpec motion{};
     std::uint32_t trainsets = 0U;
+    // Circular plans run forward only and wrap from the last segment (which
+    // ends at the origin stop) to segment 0. source_* lists the origin again
+    // as the final cycle visit.
+    bool circular = false;
     // Scratch result overwritten for every plan at the start of each tick.
     // Never used by binding, persistence, or a later tick without validation.
     bool matches_service_this_tick = false;
@@ -427,8 +434,10 @@ RailVehicleBindResult RailVehicleRuntime::make_plan(const RailNetwork& network,
         return result;
     }
     std::vector<RailServiceStop> resolved_stop_points;
-    resolved_stop_points.reserve(service->stops.size());
-    for (std::size_t index = 0U; index < service->stops.size(); ++index) {
+    const auto cycle_visits = rail_service_cycle_stop_count(*service);
+    resolved_stop_points.reserve(cycle_visits);
+    for (std::size_t visit = 0U; visit < cycle_visits; ++visit) {
+        const auto index = rail_service_cycle_stop_index(*service, visit);
         RailServiceStop requested{};
         if (service->stop_points.empty()) {
             requested.station_id = service->stops[index];
@@ -645,12 +654,18 @@ RailVehicleBindResult RailVehicleRuntime::make_plan(const RailNetwork& network,
     candidate.trainsets = trainsets;
     candidate.segments.reserve(std::min(config_.maximum_route_edges,
         service->route_edges.size() * 3U + 2U));
+    candidate.circular = service->circular;
     candidate.source_route_edges = service->route_edges;
-    candidate.source_stops = service->stops;
     candidate.source_stop_points = resolved_stop_points;
-    candidate.source_stopping_pattern.reserve(service->stopping_pattern.size());
-    for (const bool stopping : service->stopping_pattern)
-        candidate.source_stopping_pattern.push_back(stopping ? 1U : 0U);
+    candidate.source_stops.reserve(cycle_visits);
+    candidate.source_stopping_pattern.reserve(cycle_visits);
+    for (std::size_t visit = 0U; visit < cycle_visits; ++visit) {
+        const auto index = rail_service_cycle_stop_index(*service, visit);
+        candidate.source_stops.push_back(service->stops[index]);
+        // The origin of a circular service is its timetable holding point.
+        candidate.source_stopping_pattern.push_back(
+            service->stopping_pattern[index] || (service->circular && index == 0U) ? 1U : 0U);
+    }
 
     // Track the authored stop order while expanding the public route.  This
     // lets a legacy route whose two public edges merely meet at a station
@@ -753,6 +768,18 @@ RailVehicleBindResult RailVehicleRuntime::make_plan(const RailNetwork& network,
         return result;
     }
 
+    // Only a circular plan turns back mid-route (e.g. at a terminal-like stop
+    // such as 東京→高尾→神田). Legacy shuttles keep their historic behaviour,
+    // where a centre -> platform -> centre migration detour is not a reversal.
+    for (std::size_t index = 0U; candidate.circular && index < candidate.segments.size(); ++index) {
+        const bool last = index + 1U == candidate.segments.size();
+        const auto& current = candidate.segments[index];
+        const auto& next = candidate.segments[last ? 0U : index + 1U];
+        candidate.segments[index].reverses_after = !current.legacy_station_access &&
+            !next.legacy_station_access && next.edge_id == current.edge_id &&
+            next.starts_at_edge_from != current.starts_at_edge_from;
+    }
+
     double route_seconds = 0.0;
     for (const auto& segment : candidate.segments) {
         candidate.segment_start_metres.push_back(candidate.total_length_metres);
@@ -808,7 +835,8 @@ RailVehicleBindResult RailVehicleRuntime::make_plan(const RailNetwork& network,
     // placed on opposite directional tracks, so capacity is governed by the
     // busier direction. Reject an initial layout whose train centres could
     // not even retain one full formation plus the contractual clearance.
-    const std::uint32_t busiest_direction = (trainsets + 1U) / 2U;
+    // A circular plan runs every trainset in the same direction.
+    const std::uint32_t busiest_direction = candidate.circular ? trainsets : (trainsets + 1U) / 2U;
     if (busiest_direction > 1U) {
         const double centre_interval = candidate.total_length_metres /
             static_cast<double>(busiest_direction);
@@ -1198,7 +1226,8 @@ void RailVehicleRuntime::reset_plan_vehicles(const RailNetwork& network,
         state.trainset_index = trainset_index;
         state.fixed_ticks_elapsed = elapsed;
         state.status = RailVehicleStatus::Running;
-        state.travelling_forward = (trainset_index & 1U) == 0U;
+        // A shuttle alternates directions; a circular cycle runs all forward.
+        state.travelling_forward = plan.circular || (trainset_index & 1U) == 0U;
         const double phase = plan.trainsets > 1U ? static_cast<double>(trainset_index) /
             static_cast<double>(plan.trainsets) : 0.0;
         double remaining_distance = phase * total_length;
@@ -1232,10 +1261,11 @@ void RailVehicleRuntime::reset_plan_vehicles(const RailNetwork& network,
 
 bool RailVehicleRuntime::plan_matches_service(const RailNetwork& network,
     const RoutePlan& plan, const RailService& service) const noexcept {
-    if (service.id != plan.service_id || service.route_edges.size() != plan.source_route_edges.size() ||
-        service.stops.size() != plan.source_stops.size() ||
+    if (service.id != plan.service_id || service.circular != plan.circular ||
+        service.route_edges.size() != plan.source_route_edges.size() ||
+        rail_service_cycle_stop_count(service) != plan.source_stops.size() ||
         plan.source_stop_points.size() != plan.source_stops.size() ||
-        service.stopping_pattern.size() != plan.source_stopping_pattern.size() ||
+        service.stopping_pattern.size() != service.stops.size() ||
         (!service.stop_points.empty() && service.stop_points.size() != service.stops.size())) return false;
     for (std::size_t index = 0U; index < plan.source_route_edges.size(); ++index) {
         if (service.route_edges[index] != plan.source_route_edges[index]) return false;
@@ -1252,10 +1282,12 @@ bool RailVehicleRuntime::plan_matches_service(const RailNetwork& network,
             (!segment.starts_at_edge_from && (edge->to != segment.start_node || edge->from != segment.end_node)) ||
             find_node(network, edge->from) == nullptr || find_node(network, edge->to) == nullptr) return false;
     }
-    for (std::size_t index = 0U; index < plan.source_stops.size(); ++index) {
-        if (service.stops[index] != plan.source_stops[index] ||
-            static_cast<std::uint8_t>(service.stopping_pattern[index] ? 1U : 0U) !=
-                plan.source_stopping_pattern[index]) return false;
+    for (std::size_t visit = 0U; visit < plan.source_stops.size(); ++visit) {
+        const auto index = rail_service_cycle_stop_index(service, visit);
+        const bool stopping = service.stopping_pattern[index] || (service.circular && index == 0U);
+        if (service.stops[index] != plan.source_stops[visit] ||
+            static_cast<std::uint8_t>(stopping ? 1U : 0U) !=
+                plan.source_stopping_pattern[visit]) return false;
         RailServiceStop requested{};
         if (service.stop_points.empty()) {
             requested.station_id = service.stops[index];
@@ -1263,9 +1295,9 @@ bool RailVehicleRuntime::plan_matches_service(const RailNetwork& network,
             requested = service.stop_points[index];
         }
         const auto resolved = network.resolve_service_stop(requested);
-        if (!resolved || !(*resolved == plan.source_stop_points[index])) return false;
+        if (!resolved || !(*resolved == plan.source_stop_points[visit])) return false;
         const auto* station = find_station(network, resolved->station_id);
-        if (station == nullptr || (service.stopping_pattern[index] &&
+        if (station == nullptr || (stopping &&
                 !formation_fits_platform(*station, plan.motion.train_length_metres))) return false;
     }
     return true;
@@ -1292,6 +1324,53 @@ RailVehicleRuntime::ServiceTiming RailVehicleRuntime::estimate_service_timing(
     RailVehicleState state{};
     state.service_id = id;
     state.status = RailVehicleStatus::Running;
+    if (plan.circular) {
+        // One loop from the origin back to the origin. forward_arrivals has
+        // one entry per service stop (the origin is not repeated); a passed
+        // stop keeps -1. backward_arrivals stays empty: there is no return
+        // shuttle. The origin dwell is the timetable holding point.
+        const auto stop_count = plan.source_stops.size() - 1U;
+        result.forward_arrivals.assign(stop_count, -1.0);
+        result.forward_arrivals.front() = 0.0;
+        std::size_t next_visit = 1U;
+        double elapsed = 0.0, dwell = 0.0;
+        const auto limit = static_cast<std::uint64_t>(14400.0 / config_.fixed_tick_seconds);
+        for (std::uint64_t tick = 0; tick < limit; ++tick) {
+            const auto before = state;
+            advance_vehicle(network, plan, state, std::numeric_limits<double>::infinity(), true, false);
+            elapsed += config_.fixed_tick_seconds;
+            if (before.status == RailVehicleStatus::Dwelling) dwell += config_.fixed_tick_seconds;
+            // Circular trains only move forward, so the index decreases
+            // exactly when the cycle wraps through the origin.
+            const bool wrapped = state.route_index < before.route_index;
+            if (wrapped) {
+                result.journey_minutes = elapsed / 60.0;
+                result.cycle_minutes = (elapsed + config_.station_dwell_seconds) / 60.0;
+                result.dwell_minutes = dwell / 60.0;
+                result.turnaround_minutes = config_.station_dwell_seconds / 60.0;
+                result.running_minutes = result.cycle_minutes - result.dwell_minutes -
+                    result.turnaround_minutes;
+                result.valid = true;
+                return result;
+            }
+            const bool arrival = state.status == RailVehicleStatus::Dwelling &&
+                (before.status != RailVehicleStatus::Dwelling ||
+                    before.dwelling_station_id != state.dwelling_station_id);
+            if (arrival && state.route_index < plan.segment_start_metres.size()) {
+                const double position = route_position(plan, state);
+                for (std::size_t visit = next_visit; visit < stop_count; ++visit) {
+                    if (plan.source_stopping_pattern[visit] == 0U ||
+                        std::abs(plan.stop_route_metres[visit] - position) > 0.5) continue;
+                    result.forward_arrivals[visit] = elapsed / 60.0;
+                    next_visit = visit + 1U;
+                    break;
+                }
+            }
+            if (state.status == RailVehicleStatus::RouteInvalid ||
+                state.status == RailVehicleStatus::TransitionLimitReached) return result;
+        }
+        return result;
+    }
     const auto count = plan.source_stops.size();
     result.forward_arrivals.assign(count, -1.0);
     result.backward_arrivals.assign(count, -1.0);
@@ -1365,6 +1444,29 @@ void RailVehicleRuntime::compute_movement_authorities() noexcept {
         const double follower_front = follower.travelling_forward ?
             follower_position + plan.motion.train_length_metres :
             follower_position - plan.motion.train_length_metres;
+        if (plan.circular) {
+            // Every train runs forward round the cycle: the leader is the
+            // next train ahead modulo the loop length. No terminal reversal.
+            for (std::size_t other = 0U; other < states_.size(); ++other) {
+                if (other == vehicle || other >= vehicle_plan_indices_.size() ||
+                    vehicle_plan_indices_[other] != plan_index ||
+                    states_[other].status == RailVehicleStatus::RouteInvalid ||
+                    states_[other].status == RailVehicleStatus::ServiceInactive) continue;
+                double ahead = route_position(plan, states_[other]) - follower_position;
+                if (ahead <= position_epsilon) ahead += plan.total_length_metres;
+                if (ahead <= position_epsilon || ahead >= plan.total_length_metres - position_epsilon)
+                    continue;
+                // Moving block on the loop: the follower may close up to the
+                // leader's rear plus the separation. Fixed blocks measured
+                // from route metre 0 do not tile a loop whose length is not a
+                // block multiple and could hold two trains on each other.
+                const double authority = ahead - plan.motion.train_length_metres -
+                    config_.minimum_train_separation_metres;
+                movement_authorities_[vehicle] = std::min(movement_authorities_[vehicle],
+                    std::max(0.0, authority));
+            }
+            continue;
+        }
         for (std::size_t other = 0U; other < states_.size(); ++other) {
             if (other == vehicle || other >= vehicle_plan_indices_.size() ||
                 vehicle_plan_indices_[other] != plan_index ||
@@ -1442,9 +1544,39 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork& network,
         const auto* service = find_service(network, plan.service_id);
         if (service && service->frequency_per_hour > 0.0) {
             const double scheduled_cycle = 60.0 * service->assigned_trainsets / service->frequency_per_hour;
-            terminal_dwell += std::max(0.0, scheduled_cycle - service->cycle_time_minutes) * 30.0;
+            // A shuttle holds the spare time at both terminals; a circular
+            // cycle holds it all at its origin.
+            terminal_dwell += std::max(0.0, scheduled_cycle - service->cycle_time_minutes) *
+                (plan.circular ? 60.0 : 30.0);
         }
     }
+    const bool circular = plan.circular;
+    const std::size_t last_index = plan.segments.size() - 1U;
+    // Next segment index in a travel direction; a shuttle has none at its ends.
+    const auto step_index = [&](std::size_t index, bool forward, std::size_t& next) noexcept {
+        if (forward) {
+            if (index < last_index) { next = index + 1U; return true; }
+            if (!circular) return false;
+            next = 0U;
+            return true;
+        }
+        if (index > 0U) { next = index - 1U; return true; }
+        if (!circular) return false;
+        next = last_index;
+        return true;
+    };
+    // The route turns back at the boundary reached from `index`: the train
+    // must stop there and change ends, even at a passed station.
+    const auto boundary_reverses = [&](std::size_t index, bool forward) noexcept {
+        if (forward) return plan.segments[index].reverses_after;
+        if (index > 0U) return plan.segments[index - 1U].reverses_after;
+        return circular && plan.segments[last_index].reverses_after;
+    };
+    const auto must_stop_at = [&](std::size_t index, bool forward) noexcept {
+        const auto& candidate = plan.segments[index];
+        return station_is_scheduled_stop(plan, forward ? candidate.end_station : candidate.start_station) ||
+            boundary_reverses(index, forward);
+    };
     double seconds_remaining = config_.fixed_tick_seconds;
     double authority_remaining = movement_authority_metres;
     std::uint32_t transitions = 0U;
@@ -1483,12 +1615,12 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork& network,
             segment.length - state.metres_along_route_edge : state.metres_along_route_edge;
         const auto& arrival_anchor = state.travelling_forward ? segment.end_station :
             segment.start_station;
-        const bool stopping_here = station_is_scheduled_stop(plan, arrival_anchor);
+        const bool stopping_here = must_stop_at(state.route_index, state.travelling_forward);
 
         if (distance_to_boundary <= position_epsilon) {
-            const bool at_terminal = (state.travelling_forward &&
+            const bool at_terminal = !circular && ((state.travelling_forward &&
                 state.route_index + 1U >= plan.segments.size()) ||
-                (!state.travelling_forward && state.route_index == 0U);
+                (!state.travelling_forward && state.route_index == 0U));
             if (at_terminal && !reversal_allowed) {
                 state.speed_metres_per_second = 0.0;
                 if (stopping_here && !state.terminal_stop_serviced &&
@@ -1507,10 +1639,15 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork& network,
             }
             const bool dwell_required = stopping_here && !state.terminal_stop_serviced;
             bool direction_reversed = false;
+            bool cycle_end = false;
             if (state.travelling_forward) {
                 if (state.route_index + 1U < plan.segments.size()) {
                     ++state.route_index;
                     state.metres_along_route_edge = 0.0;
+                } else if (circular) {
+                    state.route_index = 0U;
+                    state.metres_along_route_edge = 0.0;
+                    cycle_end = true;
                 } else {
                     state.travelling_forward = false;
                     state.metres_along_route_edge = segment.length;
@@ -1519,6 +1656,9 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork& network,
             } else if (state.route_index > 0U) {
                 --state.route_index;
                 state.metres_along_route_edge = plan.segments[state.route_index].length;
+            } else if (circular) {
+                state.route_index = last_index;
+                state.metres_along_route_edge = plan.segments[last_index].length;
             } else {
                 state.travelling_forward = true;
                 state.metres_along_route_edge = 0.0;
@@ -1530,7 +1670,8 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork& network,
             state.terminal_stop_serviced = false;
             if (dwell_required && config_.station_dwell_seconds > position_epsilon) {
                 state.status = RailVehicleStatus::Dwelling;
-                state.dwell_remaining_seconds = at_terminal ? terminal_dwell : config_.station_dwell_seconds;
+                state.dwell_remaining_seconds = at_terminal || cycle_end ? terminal_dwell :
+                    config_.station_dwell_seconds;
                 state.dwelling_station_id = arrival_anchor.station_id;
                 state.dwelling_x = arrival_anchor.stop_x;
                 state.dwelling_z = arrival_anchor.stop_z;
@@ -1551,14 +1692,9 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork& network,
         const double lookahead_distance = vehicle_max_speed * vehicle_max_speed / (2.0 * curve_brake_rate);
         double distance_to_limit = distance_to_boundary;
         std::size_t limit_index = state.route_index;
-        while (distance_to_limit <= lookahead_distance) {
-            if (state.travelling_forward) {
-                if (limit_index + 1U >= plan.segments.size()) break;
-                ++limit_index;
-            } else {
-                if (limit_index == 0U) break;
-                --limit_index;
-            }
+        for (std::size_t guard = 0U; distance_to_limit <= lookahead_distance &&
+            guard <= plan.segments.size(); ++guard) {
+            if (!step_index(limit_index, state.travelling_forward, limit_index)) break;
             const auto& upcoming = plan.segments[limit_index];
             const double upcoming_limit = std::min(vehicle_max_speed, upcoming.maximum_speed_metres_per_second);
             if (upcoming_limit < std::min(vehicle_max_speed, segment.maximum_speed_metres_per_second)) {
@@ -1574,21 +1710,12 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork& network,
         double distance_to_scheduled_stop = distance_to_boundary;
         bool scheduled_stop_ahead = false;
         std::size_t stop_search_index = state.route_index;
-        while (stop_search_index < plan.segments.size()) {
-            const auto& stop_search_segment = plan.segments[stop_search_index];
-            const auto& stop_search_anchor = state.travelling_forward ?
-                stop_search_segment.end_station : stop_search_segment.start_station;
-            if (station_is_scheduled_stop(plan, stop_search_anchor)) {
+        for (std::size_t guard = 0U; guard <= plan.segments.size(); ++guard) {
+            if (must_stop_at(stop_search_index, state.travelling_forward)) {
                 scheduled_stop_ahead = true;
                 break;
             }
-            if (state.travelling_forward) {
-                if (stop_search_index + 1U >= plan.segments.size()) break;
-                ++stop_search_index;
-            } else {
-                if (stop_search_index == 0U) break;
-                --stop_search_index;
-            }
+            if (!step_index(stop_search_index, state.travelling_forward, stop_search_index)) break;
             distance_to_scheduled_stop += plan.segments[stop_search_index].length;
         }
         if (scheduled_stop_ahead) {
@@ -1653,9 +1780,9 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork& network,
         state.metres_along_route_edge = state.travelling_forward ? segment.length : 0.0;
         state.speed_metres_per_second = stopping_here ? 0.0 : next_speed;
         ++transitions;
-        const bool at_terminal = (state.travelling_forward &&
+        const bool at_terminal = !circular && ((state.travelling_forward &&
             state.route_index + 1U >= plan.segments.size()) ||
-            (!state.travelling_forward && state.route_index == 0U);
+            (!state.travelling_forward && state.route_index == 0U));
         if (at_terminal && !reversal_allowed) {
             state.speed_metres_per_second = 0.0;
             if (stopping_here && !state.terminal_stop_serviced &&
@@ -1674,10 +1801,15 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork& network,
         }
         const bool dwell_required = stopping_here && !state.terminal_stop_serviced;
         bool direction_reversed = false;
+        bool cycle_end = false;
         if (state.travelling_forward) {
             if (state.route_index + 1U < plan.segments.size()) {
                 ++state.route_index;
                 state.metres_along_route_edge = 0.0;
+            } else if (circular) {
+                state.route_index = 0U;
+                state.metres_along_route_edge = 0.0;
+                cycle_end = true;
             } else {
                 state.travelling_forward = false;
                 state.metres_along_route_edge = segment.length;
@@ -1686,6 +1818,9 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork& network,
         } else if (state.route_index > 0U) {
             --state.route_index;
             state.metres_along_route_edge = plan.segments[state.route_index].length;
+        } else if (circular) {
+            state.route_index = last_index;
+            state.metres_along_route_edge = plan.segments[last_index].length;
         } else {
             state.travelling_forward = true;
             state.metres_along_route_edge = 0.0;
@@ -1694,7 +1829,7 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork& network,
         state.terminal_stop_serviced = false;
         if (dwell_required && config_.station_dwell_seconds > position_epsilon) {
             state.status = RailVehicleStatus::Dwelling;
-            state.dwell_remaining_seconds = config_.station_dwell_seconds;
+            state.dwell_remaining_seconds = cycle_end ? terminal_dwell : config_.station_dwell_seconds;
             state.dwelling_station_id = arrival_anchor.station_id;
             state.dwelling_x = arrival_anchor.stop_x;
             state.dwelling_z = arrival_anchor.stop_z;
@@ -1826,7 +1961,8 @@ void RailVehicleRuntime::update_pose(const RailNetwork& network, const RoutePlan
     double distance_to_stop = state.travelling_forward ?
         segment.length - segment_distance : segment_distance;
     std::size_t search_index = state.route_index;
-    while (search_index < plan.segments.size()) {
+    for (std::size_t guard = 0U; search_index < plan.segments.size() &&
+        guard <= plan.segments.size(); ++guard) {
         const auto& search = plan.segments[search_index];
         const auto& arrival = state.travelling_forward ?
             search.end_station : search.start_station;
@@ -1837,7 +1973,8 @@ void RailVehicleRuntime::update_pose(const RailNetwork& network, const RoutePlan
             break;
         }
         if (state.travelling_forward) {
-            if (search_index + 1U >= plan.segments.size()) break;
+            if (plan.circular && search_index + 1U >= plan.segments.size()) search_index = static_cast<std::size_t>(-1);
+            else if (search_index + 1U >= plan.segments.size()) break;
             ++search_index;
         } else {
             if (search_index == 0U) break;
@@ -1870,7 +2007,8 @@ double RailVehicleRuntime::visual_dwell_seconds(const RailNetwork& network,
     const auto* service=find_service(network,plan.service_id);
     if(service && service->frequency_per_hour>0) {
         const double cycle=60.0*service->assigned_trainsets/service->frequency_per_hour;
-        duration+=std::max(0.0,cycle-service->cycle_time_minutes)*30.0;
+        // A circular cycle holds all spare time at its origin.
+        duration+=std::max(0.0,cycle-service->cycle_time_minutes)*(plan.circular?60.0:30.0);
     }
     return duration;
 }
@@ -1903,6 +2041,7 @@ std::optional<RailVehiclePose> RailVehicleRuntime::pose_at_formation_offset(
         reference_direction : !reference_direction;
     double remaining = std::abs(metres_ahead);
     double terminal_excess = 0.0;
+    std::size_t circular_steps = 0U;
     while (remaining > position_epsilon) {
         const auto& segment = plan.segments[sampled_state.route_index];
         // Migration-only links run sideways between the old station centre
@@ -1918,6 +2057,29 @@ std::optional<RailVehiclePose> RailVehicleRuntime::pose_at_formation_offset(
             break;
         }
         remaining -= std::max(0.0, available);
+        // A circular route has no terminal: cars behind the head wrap round
+        // through the origin. Cars never fold back across a change of ends.
+        if (plan.circular) {
+            const auto last = plan.segments.size() - 1U;
+            const auto previous = sampled_state.route_index == 0U ? last : sampled_state.route_index - 1U;
+            const bool crosses_reversal = route_forward ? segment.reverses_after :
+                plan.segments[previous].reverses_after;
+            if (!crosses_reversal && ++circular_steps <= 4U * plan.segments.size()) {
+                if (route_forward) {
+                    sampled_state.route_index = sampled_state.route_index == last ? 0U :
+                        sampled_state.route_index + 1U;
+                    sampled_state.metres_along_route_edge = 0.0;
+                } else {
+                    sampled_state.route_index = previous;
+                    sampled_state.metres_along_route_edge = plan.segments[previous].length;
+                }
+                continue;
+            }
+            sampled_state.metres_along_route_edge = route_forward ? segment.length : 0.0;
+            terminal_excess = remaining;
+            remaining = 0.0;
+            break;
+        }
         if (route_forward) {
             if (sampled_state.route_index + 1U >= plan.segments.size()) {
                 sampled_state.metres_along_route_edge = segment.length;

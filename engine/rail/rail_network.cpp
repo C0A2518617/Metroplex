@@ -2339,18 +2339,8 @@ void RailNetwork::reroute_services_after_split(
     for (const auto service_id : affected_services) {
         auto* service = find_service(service_id);
         if (service == nullptr) continue;
-        std::vector<RailEdgeId> replacement;
-        bool valid = service->stop_points.size() >= 2U;
-        for (std::size_t stop = 1U; valid && stop < service->stop_points.size(); ++stop) {
-            auto leg = route_between_stops(service->stop_points[stop - 1U],
-                service->stop_points[stop]);
-            if (leg.empty()) {
-                valid = false;
-                break;
-            }
-            replacement.insert(replacement.end(), leg.begin(), leg.end());
-        }
-        if (valid && !replacement.empty()) {
+        auto replacement = route_for_stop_points(service->stop_points, service->circular);
+        if (!replacement.empty()) {
             service->route_edges = std::move(replacement);
         } else {
             service->route_edges.clear();
@@ -2663,6 +2653,179 @@ RailServiceId RailNetwork::create_service(std::string name, RailServiceType type
     return id;
 }
 
+RailServiceId RailNetwork::create_circular_service(std::string name, RailServiceType type,
+    std::span<const RailServiceStop> stops, std::span<const RailEdgeId> route_edges) {
+    // The origin is implicit at the end of the cycle; a trailing copy (or a
+    // same-station closing stop) would create a zero-length leg.
+    if (stops.size() < 2U || stops.front().station_id == stops.back().station_id) return 0U;
+    for (std::size_t index = 1U; index < stops.size(); ++index)
+        if (stops[index - 1U].station_id == stops[index].station_id) return 0U;
+    const auto id = create_service(std::move(name), type, stops, route_edges);
+    auto* created = find_service(id);
+    if (created == nullptr) return 0U;
+    created->circular = true;
+    recompute_hash();
+    return id;
+}
+
+std::vector<RailEdgeId> RailNetwork::route_for_stop_points(
+    std::span<const RailServiceStop> stops, bool circular) const {
+    if (stops.size() < 2U) return {};
+    std::vector<RailEdgeId> route;
+    const auto legs = stops.size() - 1U + (circular ? 1U : 0U);
+    for (std::size_t leg = 0U; leg < legs; ++leg) {
+        const auto& from = stops[leg];
+        const auto& to = stops[(leg + 1U) % stops.size()];
+        auto path = route_between_stops(from, to);
+        if (path.empty()) return {};
+        route.insert(route.end(), path.begin(), path.end());
+    }
+    return route;
+}
+
+RailServiceId RailNetwork::duplicate_service(RailServiceId source_id) {
+    const auto* source = find_service(source_id);
+    if (source == nullptr || source->type == RailServiceType::Freight) return 0U;
+    const auto copy = *source;
+    const auto id = create_service(copy.name, RailServiceType::Custom, copy.stop_points,
+        copy.route_edges);
+    auto* created = find_service(id);
+    if (created == nullptr) return 0U;
+    created->line_id = copy.line_id == 0U ? copy.id : copy.line_id;
+    created->circular = copy.circular;
+    created->stopping_pattern = copy.stopping_pattern;
+    created->fare = copy.fare;
+    created->color_r = copy.color_r;
+    created->color_g = copy.color_g;
+    created->color_b = copy.color_b;
+    created->vehicle_type = copy.vehicle_type;
+    created->car_count = copy.car_count;
+    created->motion = copy.motion;
+    created->vehicle_capacity = copy.vehicle_capacity;
+    created->vehicle_asset = copy.vehicle_asset;
+    created->reservation_factor = copy.reservation_factor;
+    {
+        const auto line = created->line_id;
+        const auto unused = [&](const std::string& label) {
+            return std::none_of(services_.begin(), services_.end(), [&](const RailService& service) {
+                return service.line_id == line && service.display_name == label;
+            });
+        };
+        std::string label = copy.display_name.empty() ? std::string{} : copy.display_name + " (2)";
+        if (label.empty() || label.size() > 96U || !unused(label)) {
+            label.clear();
+            for (std::size_t ordinal = 2U; ordinal <= services_.size() + 2U && label.empty(); ++ordinal) {
+                auto candidate = "種別" + std::to_string(ordinal);
+                if (unused(candidate)) label = std::move(candidate);
+            }
+        }
+        created->display_name = std::move(label);
+    }
+    if (const auto* depot = find_depot(copy.depot_id); depot != nullptr && depot->enabled) {
+        created->depot_id = depot->id;
+        std::uint32_t used = 0U;
+        for (const auto& candidate : services_)
+            if (candidate.id != id && candidate.depot_id == depot->id) used += candidate.assigned_trainsets;
+        const auto free = used >= depot->trainset_capacity ? 0U : depot->trainset_capacity - used;
+        created->assigned_trainsets = std::min(copy.assigned_trainsets, free);
+        recount_depot_trainsets();
+    }
+    recompute_hash();
+    return id;
+}
+
+RailStopPlatformStatus RailNetwork::set_stop_platform(RailServiceId id,
+    std::size_t stop_index, int delta) {
+    auto* service = find_service(id);
+    if (service == nullptr) return RailStopPlatformStatus::ServiceMissing;
+    if (stop_index >= service->stop_points.size() ||
+        service->stop_points.size() != service->stops.size()) return RailStopPlatformStatus::StopMissing;
+    auto tracks = station_stops(service->stops[stop_index]);
+    std::sort(tracks.begin(), tracks.end(), [](const RailStationStop& first, const RailStationStop& second) {
+        return first.track_index < second.track_index;
+    });
+    if (tracks.size() < 2U || delta == 0) return RailStopPlatformStatus::NoRoutableTrack;
+    const auto current = std::find_if(tracks.begin(), tracks.end(), [&](const RailStationStop& stop) {
+        return stop.track_index == service->stop_points[stop_index].track_index;
+    });
+    const auto count = static_cast<std::ptrdiff_t>(tracks.size());
+    const auto position = current == tracks.end() ? 0 : current - tracks.begin();
+    const std::ptrdiff_t step = delta > 0 ? 1 : -1;
+    for (std::ptrdiff_t offset = 1; offset < count; ++offset) {
+        const auto candidate_index = ((position + step * offset) % count + count) % count;
+        const auto& track = tracks[static_cast<std::size_t>(candidate_index)];
+        auto candidate = service->stop_points;
+        candidate[stop_index].station_id = track.station_id;
+        candidate[stop_index].stop_node_id = track.node_id;
+        candidate[stop_index].platform_index = 0U;
+        candidate[stop_index].track_index = track.track_index;
+        auto route = route_for_stop_points(candidate, service->circular);
+        if (route.empty()) continue;
+        service->stop_points = std::move(candidate);
+        service->route_edges = std::move(route);
+        service->timing_signature = 0U;
+        recompute_hash();
+        return RailStopPlatformStatus::Applied;
+    }
+    return RailStopPlatformStatus::NoRoutableTrack;
+}
+
+bool RailNetwork::set_station_stop(RailServiceId id, RailStationId station, bool stop) {
+    auto* service = find_service(id);
+    if (service == nullptr || service->stops.empty() ||
+        std::find(service->stops.begin(), service->stops.end(), station) == service->stops.end())
+        return false;
+    if (!stop && service->circular && service->stops.front() == station) return false;
+    auto candidate = service->stopping_pattern;
+    for (std::size_t index = 0U; index < service->stops.size() && index < candidate.size(); ++index)
+        if (service->stops[index] == station) candidate[index] = stop;
+    if (std::count(candidate.begin(), candidate.end(), true) < 2) return false;
+    if (service->circular && !candidate.front()) return false;
+    service->stopping_pattern = std::move(candidate);
+    recompute_hash();
+    return true;
+}
+
+RailServiceVehicleStatus RailNetwork::set_service_vehicle(RailServiceId id,
+    std::string_view vehicle_type, std::uint32_t cars) {
+    auto* service = find_service(id);
+    if (service == nullptr) return RailServiceVehicleStatus::ServiceMissing;
+    const auto* spec = find_rail_vehicle_type(vehicle_type);
+    if (spec == nullptr) return RailServiceVehicleStatus::UnknownVehicleType;
+    if (!rail_vehicle_supports_cars(*spec, cars)) return RailServiceVehicleStatus::UnsupportedCarCount;
+    const auto motion = rail_vehicle_motion(*spec, cars);
+    // The live fleet is rebound on the next synchronisation (positions reset
+    // along the route). That is safe unless the formation no longer fits a
+    // stopping platform, which would drop the running trains.
+    if (service->state == RailOperatingState::Active) {
+        for (std::size_t index = 0U; index < service->stops.size(); ++index) {
+            if (index < service->stopping_pattern.size() && !service->stopping_pattern[index]) continue;
+            const auto* station = find_station(service->stops[index]);
+            if (station == nullptr ||
+                (station->layout == RailStationLayout::LegacyCompact && station->platform_length_metres == 0.0))
+                continue;
+            if (motion.train_length_metres > rail_station_spec(*station).platform_length + 1.0e-6)
+                return RailServiceVehicleStatus::PlatformTooShortWhileRunning;
+        }
+    }
+    service->vehicle_type = std::string{spec->id};
+    service->car_count = cars;
+    service->motion = motion;
+    service->vehicle_capacity = rail_vehicle_capacity(*spec, cars);
+    service->timing_signature = 0U;
+    recompute_hash();
+    return RailServiceVehicleStatus::Applied;
+}
+
+bool RailNetwork::set_service_reservation_factor(RailServiceId id, std::uint32_t factor) {
+    auto* service = find_service(id);
+    if (service == nullptr) return false;
+    service->reservation_factor = std::clamp(factor, minimum_rail_reservation_factor,
+        maximum_rail_reservation_factor);
+    recompute_hash();
+    return true;
+}
+
 RailServiceId RailNetwork::create_service_variant(RailServiceId source_id,
     RailServiceType type) {
     const auto* source = find_service(source_id);
@@ -2677,11 +2840,40 @@ RailServiceId RailNetwork::create_service_variant(RailServiceId source_id,
     const auto route = source->route_edges;
     const auto fare = source->fare;
     const auto source_color = std::array{source->color_r, source->color_g, source->color_b};
+    const bool circular = source->circular;
+    const auto vehicle_type = source->vehicle_type;
+    const auto car_count = source->car_count;
+    const auto motion = source->motion;
+    const auto vehicle_capacity = source->vehicle_capacity;
+    const auto reservation_factor = source->reservation_factor;
     const auto id = create_service(name, type, stops, route);
     auto* created = find_service(id);
     if (created == nullptr) return 0U;
     created->line_id = line_id;
     created->fare = fare;
+    created->circular = circular;
+    created->reservation_factor = reservation_factor;
+    if (type != RailServiceType::Freight) {
+        created->vehicle_type = vehicle_type;
+        created->car_count = car_count;
+        created->motion = motion;
+        created->vehicle_capacity = vehicle_capacity;
+    }
+    // Unlimited free-named types: give each new Custom column its own
+    // ordinal label (種別N) instead of repeating the generic type name.
+    if (type == RailServiceType::Custom) {
+        const auto siblings = static_cast<std::size_t>(std::count_if(services_.begin(), services_.end(),
+            [line_id](const RailService& service) { return service.line_id == line_id; }));
+        for (std::size_t ordinal = siblings; ordinal <= siblings + services_.size(); ++ordinal) {
+            auto label = "種別" + std::to_string(ordinal);
+            if (std::none_of(services_.begin(), services_.end(), [&](const RailService& service) {
+                    return service.line_id == line_id && service.display_name == label;
+                })) {
+                created->display_name = std::move(label);
+                break;
+            }
+        }
+    }
     if (type == RailServiceType::Custom) {
         created->color_r = source_color[0];
         created->color_g = source_color[1];
@@ -2800,6 +2992,8 @@ bool RailNetwork::set_service_pattern(RailServiceId id, std::span<const bool> st
     auto* service = find_service(id);
     if (service == nullptr || stopping_pattern.size() != service->stops.size()) return false;
     if (std::count(stopping_pattern.begin(), stopping_pattern.end(), true) < 2) return false;
+    // The origin of a circular service is its holding point: always a stop.
+    if (service->circular && !stopping_pattern.front()) return false;
     service->stopping_pattern.assign(stopping_pattern.begin(), stopping_pattern.end());
     recompute_hash();
     return true;
@@ -2812,6 +3006,7 @@ bool RailNetwork::set_service_pattern(RailServiceId id, std::span<const std::uin
     for (std::size_t index = 0; index < stopping_pattern.size(); ++index)
         candidate[index] = stopping_pattern[index] != 0U;
     if (std::count(candidate.begin(), candidate.end(), true) < 2) return false;
+    if (service->circular && !candidate.front()) return false;
     service->stopping_pattern = std::move(candidate);
     recompute_hash();
     return true;
@@ -2949,12 +3144,65 @@ std::string_view rail_service_opening_status_message(
     return "The service cannot be opened.";
 }
 
+bool adopt_catalog_vehicle_for_motion(RailService& service) noexcept {
+    for (const auto& spec : rail_vehicle_types()) {
+        for (const auto cars : spec.car_counts) {
+            const auto candidate = rail_vehicle_motion(spec, cars);
+            if (std::abs(candidate.train_length_metres - service.motion.train_length_metres) < 1.0e-6 &&
+                std::abs(candidate.maximum_speed_kmh - service.motion.maximum_speed_kmh) < 1.0e-9) {
+                try {
+                    service.vehicle_type = std::string{spec.id};
+                } catch (...) {
+                    return false;
+                }
+                service.car_count = cars;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+RailServiceIssueText rail_service_issue_text(RailServiceOpeningStatus status) noexcept {
+    const auto en = rail_service_opening_status_message(status);
+    switch (status) {
+    case RailServiceOpeningStatus::Ready:
+        return {"Ready", "運行できます。", en};
+    case RailServiceOpeningStatus::DepotMissing:
+    case RailServiceOpeningStatus::DepotDisabled:
+    case RailServiceOpeningStatus::DepotDisconnected:
+        return {"NoDepot", "線路につながった車両基地がありません。", en};
+    case RailServiceOpeningStatus::RouteMissing:
+    case RailServiceOpeningStatus::RouteEdgeMissing:
+    case RailServiceOpeningStatus::RouteEdgeDisabled:
+    case RailServiceOpeningStatus::RouteDisconnected:
+    case RailServiceOpeningStatus::RouteTooComplex:
+        return {"Unroutable", "停車点の間を線路でつなげません。", en};
+    case RailServiceOpeningStatus::PlatformTooShortForFormation:
+        return {"PlatformTooShortForFormation", "編成より短いホームに停車します。", en};
+    case RailServiceOpeningStatus::RouteTooShortForFormation:
+        return {"RouteTooShortForFormation", "路線が短く、この運用数を安全に走らせられません。", en};
+    case RailServiceOpeningStatus::StopsInvalid:
+        return {"StopsInvalid", "停車駅が2駅以上必要です。", en};
+    case RailServiceOpeningStatus::TooManyTrainsets:
+        return {"TooManyTrainsets", "運用数が上限を超えています。", en};
+    case RailServiceOpeningStatus::InvalidFormation:
+        return {"InvalidFormation", "車両の性能設定が不正です。", en};
+    case RailServiceOpeningStatus::NoTrainsets:
+        return {"NoTrainsets", "運用数が0です。", en};
+    case RailServiceOpeningStatus::ServiceMissing:
+        break;
+    }
+    return {"ServiceMissing", "この種別は存在しません。", en};
+}
+
 RailServiceOpeningResult RailNetwork::service_opening_status(
-    RailServiceId id) const {
+    RailServiceId id, std::uint32_t trainsets_override) const {
     RailServiceOpeningResult result{};
     result.service_id = id;
     const auto* service = find_service(id);
     if (service == nullptr) return result;
+    const auto trainsets = trainsets_override != 0U ? trainsets_override : service->assigned_trainsets;
     if (service->stops.size() < 2U ||
         service->stop_points.size() != service->stops.size() ||
         service->stopping_pattern.size() != service->stops.size() ||
@@ -2968,6 +3216,14 @@ RailServiceOpeningResult RailNetwork::service_opening_status(
         return result;
     }
     const auto* depot = find_depot(service->depot_id);
+    // A route-sheet probe (trainsets_override) of a type that has no depot yet
+    // uses any connected depot: commissioning assigns one automatically.
+    if (depot == nullptr && service->depot_id == 0U && trainsets_override != 0U) {
+        const auto usable = std::find_if(depots_.begin(), depots_.end(), [this](const RailDepot& candidate) {
+            return candidate.enabled && depot_has_physical_connection(candidate.id);
+        });
+        if (usable != depots_.end()) depot = &*usable;
+    }
     if (depot == nullptr) {
         result.status = RailServiceOpeningStatus::DepotMissing;
         return result;
@@ -2980,7 +3236,7 @@ RailServiceOpeningResult RailNetwork::service_opening_status(
         result.status = RailServiceOpeningStatus::DepotDisconnected;
         return result;
     }
-    if (service->assigned_trainsets == 0U) {
+    if (trainsets == 0U) {
         result.status = RailServiceOpeningStatus::NoTrainsets;
         return result;
     }
@@ -3007,7 +3263,7 @@ RailServiceOpeningResult RailNetwork::service_opening_status(
 
     RailVehicleRuntime preflight;
     const auto binding = preflight.bind_service(*this, service->id,
-        service->motion, service->assigned_trainsets);
+        service->motion, trainsets);
     result.edge_id = binding.edge_id;
     switch (binding.status) {
     case RailVehicleBindStatus::Valid:
@@ -3064,18 +3320,8 @@ std::size_t RailNetwork::repair_disconnected_services() {
     for (auto& service : services_) {
         if (service.state != RailOperatingState::Disconnected ||
             service.stop_points.size() < 2U) continue;
-        std::vector<RailEdgeId> replacement;
-        bool connected = true;
-        for (std::size_t stop = 1U; stop < service.stop_points.size(); ++stop) {
-            auto leg = route_between_stops(service.stop_points[stop - 1U],
-                service.stop_points[stop]);
-            if (leg.empty()) {
-                connected = false;
-                break;
-            }
-            replacement.insert(replacement.end(), leg.begin(), leg.end());
-        }
-        if (!connected || replacement.empty()) continue;
+        auto replacement = route_for_stop_points(service.stop_points, service.circular);
+        if (replacement.empty()) continue;
         service.route_edges = std::move(replacement);
         service.timing_signature = 0U;
         service.state = RailOperatingState::Suspended;
@@ -3109,6 +3355,10 @@ bool RailNetwork::set_service_formation(RailServiceId id, RailVehicleMotionSpec 
     service->motion = motion;
     service->vehicle_capacity = capacity;
     service->timing_signature = 0;
+    // A raw formation that is exactly a catalog formation adopts that vehicle
+    // so the route sheet and renderer agree; other (authored) motions keep
+    // the previous catalog identity with their own physical length.
+    (void)adopt_catalog_vehicle_for_motion(*service);
     recompute_hash();
     return true;
 }
@@ -3134,7 +3384,11 @@ void RailNetwork::tick(std::uint64_t tick) {
         geometry = mix(geometry, double_bits(edge.maximum_speed_kmh));
     }
     RailVehicleRuntime planner;
-    for (auto& service : services_) {
+    // Pass 1: connectivity and (cached) free-running timing per service.
+    std::vector<double> route_capacity(services_.size(), 0.0);
+    std::vector<std::uint8_t> timed(services_.size(), 0U);
+    for (std::size_t service_index = 0U; service_index < services_.size(); ++service_index) {
+        auto& service = services_[service_index];
         if (service.state != RailOperatingState::Active) { service.ridership_per_hour = service.load_factor = service.capacity_per_hour = service.frequency_per_hour = service.operating_cost_per_hour = service.headway_minutes = service.waiting_time_minutes = 0.0; continue; }
         const auto* depot = find_depot(service.depot_id);
         const bool connected = depot != nullptr && depot->enabled &&
@@ -3143,14 +3397,13 @@ void RailNetwork::tick(std::uint64_t tick) {
                 const auto* edge = find_edge(id); return edge != nullptr && edge->enabled;
             });
         if (!connected) { service.frequency_per_hour = service.capacity_per_hour = service.ridership_per_hour = service.load_factor = service.operating_cost_per_hour = service.headway_minutes = service.waiting_time_minutes = 0.0; service.state = depot == nullptr || !depot->enabled ? RailOperatingState::DepotUnavailable : RailOperatingState::Disconnected; continue; }
-        double distance = 0.0;
         double capacity = std::numeric_limits<double>::max();
         for (const auto edge_id : service.route_edges) {
             auto* edge = find_edge(edge_id);
-            distance += edge->length;
             capacity = std::min(capacity, edge->capacity_paths_per_hour);
             edge->service_usage += 1.0;
         }
+        route_capacity[service_index] = capacity;
         auto signature = geometry;
         for (auto edge : service.route_edges) signature = mix(signature, edge);
         for (auto stop : service.stops) signature = mix(signature, stop);
@@ -3160,6 +3413,7 @@ void RailNetwork::tick(std::uint64_t tick) {
         signature = mix(signature, double_bits(service.motion.maximum_speed_kmh));
         signature = mix(signature, double_bits(service.motion.acceleration_metres_per_second_squared));
         signature = mix(signature, double_bits(service.motion.deceleration_metres_per_second_squared));
+        if (service.circular) signature = mix(signature, 0x434952434CULL);
         if (service.timing_signature != signature) {
             const auto timing = planner.estimate_service_timing(*this, service.id, service.motion);
             service.timing_signature = signature;
@@ -3176,7 +3430,67 @@ void RailNetwork::tick(std::uint64_t tick) {
             service.headway_minutes = service.waiting_time_minutes = 0.0;
             continue;
         }
-        service.frequency_per_hour = service.assigned_trainsets > 0U ? std::min(60.0 / service.cycle_time_minutes * service.assigned_trainsets, capacity) : 0.0;
+        timed[service_index] = 1U;
+    }
+    // Pass 2, track reservation factor (線路確保係数): when the services
+    // sharing an edge want more paths than it offers, its capacity is divided
+    // by weighted max-min fair share (weight = reservation_factor). Each
+    // service is then capped by its smallest share along its route. An edge
+    // with spare capacity caps nothing beyond the single-service limit.
+    std::vector<double> desired_frequency(services_.size(), 0.0);
+    std::unordered_map<RailEdgeId, std::vector<std::size_t>> edge_users;
+    for (std::size_t index = 0U; index < services_.size(); ++index) {
+        if (timed[index] == 0U || services_[index].assigned_trainsets == 0U) continue;
+        desired_frequency[index] = std::min(route_capacity[index],
+            60.0 / services_[index].cycle_time_minutes * services_[index].assigned_trainsets);
+        auto unique_edges = services_[index].route_edges;
+        std::sort(unique_edges.begin(), unique_edges.end());
+        unique_edges.erase(std::unique(unique_edges.begin(), unique_edges.end()), unique_edges.end());
+        for (const auto edge_id : unique_edges) edge_users[edge_id].push_back(index);
+    }
+    std::vector<double> shared_cap(services_.size(), std::numeric_limits<double>::max());
+    for (const auto& [edge_id, users] : edge_users) {
+        if (users.size() < 2U) continue;
+        const auto* edge = find_edge(edge_id);
+        if (edge == nullptr) continue;
+        double total = 0.0;
+        for (const auto index : users) total += desired_frequency[index];
+        double remaining = edge->capacity_paths_per_hour;
+        if (total <= remaining + 1.0e-9) continue;
+        std::vector<std::uint8_t> settled(users.size(), 0U);
+        const auto weight_of = [this](std::size_t index) {
+            return static_cast<double>(std::clamp(services_[index].reservation_factor,
+                minimum_rail_reservation_factor, maximum_rail_reservation_factor));
+        };
+        for (std::size_t round = 0U; round <= users.size(); ++round) {
+            double weights = 0.0;
+            for (std::size_t i = 0U; i < users.size(); ++i)
+                if (settled[i] == 0U) weights += weight_of(users[i]);
+            if (weights <= 0.0) break;
+            const double unit = std::max(0.0, remaining) / weights;
+            bool saturated_any = false;
+            for (std::size_t i = 0U; i < users.size(); ++i) {
+                if (settled[i] != 0U || desired_frequency[users[i]] > weight_of(users[i]) * unit + 1.0e-12)
+                    continue;
+                settled[i] = 1U;
+                remaining -= desired_frequency[users[i]];
+                saturated_any = true;
+            }
+            if (saturated_any) continue;
+            for (std::size_t i = 0U; i < users.size(); ++i) {
+                if (settled[i] != 0U) continue;
+                auto& cap = shared_cap[users[i]];
+                cap = std::min(cap, weight_of(users[i]) * unit);
+            }
+            break;
+        }
+    }
+    // Pass 3: operating statistics from the granted frequency.
+    for (std::size_t service_index = 0U; service_index < services_.size(); ++service_index) {
+        if (timed[service_index] == 0U) continue;
+        auto& service = services_[service_index];
+        service.frequency_per_hour = service.assigned_trainsets > 0U ?
+            std::min(desired_frequency[service_index], shared_cap[service_index]) : 0.0;
         service.headway_minutes = service.frequency_per_hour > 0.0 ? 60.0 / service.frequency_per_hour : 0.0;
         service.capacity_per_hour = service.frequency_per_hour * service.vehicle_capacity;
         service.waiting_time_minutes = service.frequency_per_hour > 0.0 ? service.headway_minutes * 0.5 : 60.0;
@@ -3257,6 +3571,11 @@ bool RailNetwork::validate_invariants() const noexcept {
             !std::isfinite(motion.maximum_speed_kmh) || motion.maximum_speed_kmh <= 0 || motion.maximum_speed_kmh > 500 ||
             !std::isfinite(motion.acceleration_metres_per_second_squared) || motion.acceleration_metres_per_second_squared <= 0 ||
             !std::isfinite(motion.deceleration_metres_per_second_squared) || motion.deceleration_metres_per_second_squared <= 0) return false;
+        if (service.car_count == 0U || service.car_count > 64U ||
+            service.reservation_factor < minimum_rail_reservation_factor ||
+            service.reservation_factor > maximum_rail_reservation_factor ||
+            find_rail_vehicle_type(service.vehicle_type) == nullptr ||
+            (service.circular && service.stops.front() == service.stops.back())) return false;
     }
     for (const auto& depot : depots_) {
         if (depot.id == 0U || !std::isfinite(depot.x) || !std::isfinite(depot.z) ||
@@ -3305,6 +3624,14 @@ bool RailNetwork::restore_persistent_state(const RailPersistentState& state, std
     bool stop_points_valid = true;
     for (auto& service : services_) {
         if (service.line_id == 0U) service.line_id = service.id;
+        // A vehicle removed from the catalog loads as the generic stock with
+        // its saved physical motion; factors outside the range are clamped.
+        if (find_rail_vehicle_type(service.vehicle_type) == nullptr) {
+            service.vehicle_type = std::string{generic_commuter_vehicle_type_id};
+            if (service.car_count == 0U) service.car_count = default_rail_car_count;
+        }
+        service.reservation_factor = std::clamp(service.reservation_factor,
+            minimum_rail_reservation_factor, maximum_rail_reservation_factor);
         if (service.stop_points.empty()) {
             service.stop_points.reserve(service.stops.size());
             for (const auto station_id : service.stops) {
@@ -3491,6 +3818,17 @@ void RailNetwork::recompute_hash() noexcept {
             for (const auto word : service.vehicle_asset.id.words) hash = mix(hash, word);
             hash = mix(hash, service.vehicle_asset.revision);
         }
+        // Route-sheet fields perturb the hash only when they leave their
+        // defaults, keeping historic worlds hash-stable.
+        if (service.circular) hash = mix(hash, 0x434952434CULL);
+        if (service.reservation_factor != default_rail_reservation_factor)
+            hash = mix(hash, 0x52455356ULL + service.reservation_factor);
+        if (service.vehicle_type != generic_commuter_vehicle_type_id ||
+            service.car_count != default_rail_car_count) {
+            for (const char character : service.vehicle_type)
+                hash = mix(hash, static_cast<unsigned char>(character));
+            hash = mix(hash, service.car_count);
+        }
     }
     if (!bundles_.empty() || std::any_of(edges_.begin(), edges_.end(), [](const RailEdge& e) { return e.bundle_id != 0U; })) {
         hash = mix(hash, 0x42554e444c45ULL);
@@ -3616,6 +3954,29 @@ void RailNetwork::update_passenger_demand(std::span<const RailDemandLocation> lo
             if (!service.stopping_pattern[n]) continue;
             const auto it = std::find_if(stations_.begin(), stations_.end(), [&](const auto& st) { return st.id == service.stops[n]; });
             if (it != stations_.end()) { stops.push_back(static_cast<std::size_t>(it - stations_.begin())); timing_indices.push_back(n); }
+        }
+        if (service.circular) {
+            // Every train runs the cycle forward, so a rider boards at visit a
+            // and rides forward (wrapping through the origin) to visit b.
+            const double dwell = RailVehicleRuntimeConfig{}.station_dwell_seconds / 60.0;
+            const double cycle = service.cycle_time_minutes;
+            if (cycle <= 0.0) continue;
+            for (std::size_t a = 0; a < stops.size(); ++a) for (std::size_t b = 0; b < stops.size(); ++b) {
+                if (a == b || stops[a] == stops[b]) continue;
+                const auto ai = timing_indices[a], bi = timing_indices[b];
+                if (service.forward_arrivals.size() <= std::max(ai, bi) ||
+                    service.forward_arrivals[ai] < 0.0 || service.forward_arrivals[bi] < 0.0) continue;
+                // forward_arrivals[0] is the origin departure; the train
+                // returns to the origin after journey_minutes.
+                double ride = (bi == 0U ? service.journey_minutes : service.forward_arrivals[bi]) -
+                    service.forward_arrivals[ai];
+                if (b < a && bi != 0U) ride += cycle;
+                if (ai != 0U) ride -= dwell;
+                if (ride < 0.0) continue;
+                graph[stops[a]].push_back({stops[b], k,
+                    ride + service.waiting_time_minutes + service.fare});
+            }
+            continue;
         }
         for (std::size_t a = 0; a < stops.size(); ++a) for (std::size_t b = a + 1; b < stops.size(); ++b) {
             if (stops[a] == stops[b]) continue;

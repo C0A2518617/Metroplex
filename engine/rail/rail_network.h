@@ -5,6 +5,7 @@
 #include "engine/building/parcel_footprint.h"
 #include "engine/rail/train_dimensions.h"
 #include "engine/rail/rail_depot_site.h"
+#include "engine/rail/rail_vehicle_catalog.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/terrain/terrain_edit.h"
 #include "engine/terrain/water_geography.h"
@@ -88,6 +89,17 @@ enum class RailServiceOpeningStatus : std::uint8_t {
 
 [[nodiscard]] std::string_view rail_service_opening_status_message(
     RailServiceOpeningStatus) noexcept;
+
+// Operation warning (運航不能警告) shown on a route-sheet type column. Codes
+// group the opening statuses: NoDepot, Unroutable, PlatformTooShortForFormation,
+// RouteTooShortForFormation, StopsInvalid, TooManyTrainsets, InvalidFormation,
+// NoTrainsets, ServiceMissing.
+struct RailServiceIssueText {
+    std::string_view code;
+    std::string_view ja;
+    std::string_view en;
+};
+[[nodiscard]] RailServiceIssueText rail_service_issue_text(RailServiceOpeningStatus) noexcept;
 
 struct RailServiceOpeningResult {
     RailServiceOpeningStatus status = RailServiceOpeningStatus::ServiceMissing;
@@ -774,16 +786,46 @@ inline constexpr double default_rail_service_body_span = 58.89;
 inline constexpr RailVehicleMotionSpec default_rail_service_motion_spec{
     default_rail_service_body_span + 2.0 * train_end_overhang_metres, 100.0, 1.0, 1.3};
 
+// Motion of a catalog formation. The generic three-car stock resolves to the
+// exact historic default (bit-identical), so legacy services stay "default".
+[[nodiscard]] constexpr RailVehicleMotionSpec rail_vehicle_motion(
+    const RailVehicleTypeSpec& spec, std::uint32_t cars) noexcept {
+    RailVehicleMotionSpec motion{rail_vehicle_formation_length(spec, cars),
+        spec.maximum_speed_kmh, spec.acceleration_metres_per_second_squared,
+        spec.deceleration_metres_per_second_squared};
+    const auto same_value = [](double first, double second) {
+        return first - second < 1.0e-9 && second - first < 1.0e-9;
+    };
+    if (same_value(motion.train_length_metres, default_rail_service_motion_spec.train_length_metres) &&
+        same_value(motion.maximum_speed_kmh, default_rail_service_motion_spec.maximum_speed_kmh) &&
+        same_value(motion.acceleration_metres_per_second_squared,
+            default_rail_service_motion_spec.acceleration_metres_per_second_squared) &&
+        same_value(motion.deceleration_metres_per_second_squared,
+            default_rail_service_motion_spec.deceleration_metres_per_second_squared))
+        return default_rail_service_motion_spec;
+    return motion;
+}
+
 inline constexpr double mtpx_car_pitch_metres = 20.20;
 inline constexpr double mtpx_car_body_metres = 19.70;
 [[nodiscard]] constexpr bool mtpx_formation_supported(std::uint32_t cars) noexcept {
-    return cars == 3U || cars == 6U || cars == 8U || cars == 10U;
+    const auto* spec = find_rail_vehicle_type(mtpx_1326_vehicle_type_id);
+    return spec != nullptr && rail_vehicle_supports_cars(*spec, cars);
 }
 [[nodiscard]] constexpr RailVehicleMotionSpec mtpx_formation_motion(std::uint32_t cars) noexcept {
-    auto motion = default_rail_service_motion_spec;
-    motion.train_length_metres = cars * mtpx_car_pitch_metres;
-    return motion;
+    return rail_vehicle_motion(*find_rail_vehicle_type(mtpx_1326_vehicle_type_id), cars);
 }
+
+// Track reservation factor (線路確保係数): an integer priority weight of a
+// service type when several services compete for the same track. RailNetwork
+// uses it when the summed demand for paths on a shared edge exceeds that
+// edge's capacity: the paths are divided by weighted max-min fair share, so a
+// type with factor 3 receives three times the paths of a factor-1 type while
+// both still want more than they get. The runtime has no cross-service block
+// arbitration, so the factor has no other effect.
+inline constexpr std::uint32_t minimum_rail_reservation_factor = 1U;
+inline constexpr std::uint32_t maximum_rail_reservation_factor = 10U;
+inline constexpr std::uint32_t default_rail_reservation_factor = 1U;
 
 struct RailService {
     RailServiceId id = 0;
@@ -834,14 +876,62 @@ struct RailService {
     // Fare paid once for boarding this service.  It participates in both
     // passenger choice and municipal rail revenue.
     double fare = 2.5;
+    // A circular service (made by the route-sheet line tool) runs every
+    // train forward through stop_points and wraps from the last stop back to
+    // the origin (stop_points.front()); the origin is NOT repeated at the end.
+    // A station may appear twice (outbound and return visits). Trains reverse
+    // only where the route itself turns back at a stop. A non-circular
+    // (legacy) service shuttles between its first and last stop.
+    bool circular = false;
+    // Catalog vehicle (rail_vehicle_catalog.h) and car count. motion and
+    // vehicle_capacity are derived from them by set_service_vehicle; an
+    // authored/custom formation keeps its own motion.
+    std::string vehicle_type{generic_commuter_vehicle_type_id};
+    std::uint32_t car_count = default_rail_car_count;
+    std::uint32_t reservation_factor = default_rail_reservation_factor;
 };
 
 [[nodiscard]] inline std::uint32_t mtpx_formation_cars(const RailService& service) noexcept {
-    for (const auto cars : {3U, 6U, 8U, 10U})
-        if (std::abs(service.motion.train_length_metres - mtpx_formation_motion(cars).train_length_metres) < 1e-6)
-            return cars;
-    return default_rail_car_count;
+    return service.car_count == 0U ? default_rail_car_count : service.car_count;
 }
+
+// Adopts the catalog vehicle whose formation motion equals service.motion
+// (length and speed), leaving vehicle_type/car_count untouched otherwise.
+// Returns whether a catalog formation matched.
+bool adopt_catalog_vehicle_for_motion(RailService& service) noexcept;
+
+// Number of stop visits a runtime plan walks: a circular route returns to
+// its origin, so the origin is visited again at the end of the cycle.
+[[nodiscard]] inline std::size_t rail_service_cycle_stop_count(const RailService& service) noexcept {
+    return service.stops.size() + (service.circular && !service.stops.empty() ? 1U : 0U);
+}
+// Maps a cycle visit index (see rail_service_cycle_stop_count) back to the
+// service's stop index.
+[[nodiscard]] inline std::size_t rail_service_cycle_stop_index(const RailService& service,
+    std::size_t visit) noexcept {
+    return visit < service.stops.size() ? visit : 0U;
+}
+
+// Result of RailNetwork::set_service_vehicle.
+enum class RailServiceVehicleStatus : std::uint8_t {
+    Applied,
+    ServiceMissing,
+    UnknownVehicleType,
+    UnsupportedCarCount,
+    // Only for a running service: a stopping platform is shorter than the
+    // requested formation, so the live fleet could not be rebound safely.
+    PlatformTooShortWhileRunning,
+};
+
+// Result of RailNetwork::set_stop_platform.
+enum class RailStopPlatformStatus : std::uint8_t {
+    Applied,
+    ServiceMissing,
+    StopMissing,
+    // The station has a single track, or no other track can be routed from
+    // the adjacent stops.
+    NoRoutableTrack,
+};
 
 struct RailOperationsMetrics {
     std::uint64_t tick = 0;
@@ -974,12 +1064,40 @@ public:
     // each station to its track-zero stop before delegating here.
     RailServiceId create_service(std::string name, RailServiceType type,
         std::span<const RailServiceStop> stops, std::span<const RailEdgeId> route_edges);
+    // Creates a closed-cycle service: `stops` lists the origin first and the
+    // origin is NOT repeated at the end; `route_edges` must include the
+    // closing leg from the last stop back to the origin.
+    RailServiceId create_circular_service(std::string name, RailServiceType type,
+        std::span<const RailServiceStop> stops, std::span<const RailEdgeId> route_edges);
     // Adds another stopping pattern to an existing physical line.  The new
     // service shares the source route and station/platform sequence, starts
     // suspended with no assigned trainsets, and receives a deterministic
     // endpoint-only pattern for rapid/express operation.
     RailServiceId create_service_variant(RailServiceId source,
         RailServiceType type);
+    // Route-sheet 複製: a new Custom type on the same line copying the stop
+    // pattern, platforms, vehicle, fare and reservation factor. It takes as
+    // many trainsets as the source has and the source depot can still hold
+    // (possibly zero) and starts suspended.
+    RailServiceId duplicate_service(RailServiceId source);
+    // Physical route through ordered stop points; a circular route also
+    // includes the closing leg back to the first stop. Empty when any leg is
+    // unroutable.
+    [[nodiscard]] std::vector<RailEdgeId> route_for_stop_points(
+        std::span<const RailServiceStop> stops, bool circular) const;
+    // Cycles the platform track of one stop visit to the next (delta > 0) or
+    // previous (delta < 0) routable track of that station, wrapping around and
+    // skipping tracks whose adjacent legs cannot be routed. The route is
+    // rebuilt; stops/stop_points/stopping_pattern stay in lockstep.
+    RailStopPlatformStatus set_stop_platform(RailServiceId id, std::size_t stop_index, int delta);
+    // Stop (true) or pass (false) every visit of `station`. The origin of a
+    // circular service always stops; at least two visits must stop.
+    bool set_station_stop(RailServiceId id, RailStationId station, bool stop);
+    // Selects a catalog vehicle; motion and capacity derive from the catalog.
+    RailServiceVehicleStatus set_service_vehicle(RailServiceId id,
+        std::string_view vehicle_type, std::uint32_t cars);
+    // Clamped to [minimum, maximum]_rail_reservation_factor.
+    bool set_service_reservation_factor(RailServiceId id, std::uint32_t factor);
     bool remove_service(RailServiceId id);
     [[nodiscard]] std::size_t remove_line(std::uint64_t line_id);
     // Returns the shortest enabled physical rail path between station
@@ -1053,8 +1171,11 @@ public:
     bool assign_trainsets(RailServiceId id, std::uint32_t trainsets);
     bool set_service_vehicle_asset(RailServiceId id,
         assets::AssetRevision vehicle_asset);
+    // A nonzero `trainsets_override` evaluates the service as if it had that
+    // many trainsets (the route sheet warns about a type with zero trainsets
+    // that still could not operate once trains are assigned).
     [[nodiscard]] RailServiceOpeningResult service_opening_status(
-        RailServiceId id) const;
+        RailServiceId id, std::uint32_t trainsets_override = 0U) const;
     // Rebuilds the stop-to-stop route for services invalidated by track
     // editing. Repaired services become Suspended rather than silently
     // launching trains; the player can inspect the preflight result and

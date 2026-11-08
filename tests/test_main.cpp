@@ -12150,7 +12150,7 @@ void persistence_tests() {
     const auto rail_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Rail;
     });
-    CHECK(rail_section != save_report.sections.end() && rail_section->version == 17U);
+    CHECK(rail_section != save_report.sections.end() && rail_section->version == 18U);
     const auto utility_facility_section = std::find_if(save_report.sections.begin(),
         save_report.sections.end(), [](const auto& section) {
             return section.id == persistence::SaveSectionId::UtilityFacilities;
@@ -12587,7 +12587,7 @@ void persistence_tests() {
         CHECK(!inactive_loaded.has_generic_rail_vehicles && inactive_loaded.generic_rail_vehicles.vehicles.empty());
         std::filesystem::remove(inactive_path);
         const auto sparse_entry = rail_entry(sparse_bytes);
-        CHECK(sparse_entry != 0U && read_integer(sparse_bytes,sparse_entry+4U,4U) == 17U);
+        CHECK(sparse_entry != 0U && read_integer(sparse_bytes,sparse_entry+4U,4U) == 18U);
         const auto make_v12 = [&](auto& data, const rail::RailPersistentState& rail_state) {
             const auto entry = rail_entry(data);
             const auto offset = static_cast<std::size_t>(read_integer(data,entry+8U,8U));
@@ -12624,7 +12624,7 @@ void persistence_tests() {
         write_fixture(downgraded);
         CHECK(!persistence::load_world(sparse_path,sparse_loaded,nullptr,&error));
         auto future = sparse_bytes;
-        put(future,sparse_entry+4U,18U,4U);
+        put(future,sparse_entry+4U,19U,4U);
         write_fixture(future);
         CHECK(!persistence::load_world(sparse_path,sparse_loaded,nullptr,&error));
         CHECK(error.code == persistence::SaveErrorCode::UnsupportedVersion);

@@ -178,6 +178,44 @@ int main() {
         migrated_v1.services().front().stop_points[0] == a0 &&
         migrated_v1.services().front().stop_points[1] == b0);
 
+    // Route-sheet line tool: 完成 closes the route from the last stop back to
+    // the origin. 東京(A) → 高尾(C, the train turns back) → 神田(B) circulates
+    // as A→C→B→A, with the closing leg routed automatically.
+    {
+        const auto services_before = network.services().size();
+        RailLineBuilder loop_builder(resolver);
+        CHECK(has_issue(loop_builder.finalize_circular(network).validation, RailLineIssueCode::NoActiveDraft));
+        loop_builder.begin("Chuo", RailServiceType::Local);
+        CHECK(loop_builder.append_stop(network, {station_a}).changed);
+        CHECK(!loop_builder.finalize_circular(network).success());
+        CHECK(loop_builder.append_stop(network, {station_c}).changed);
+        CHECK(loop_builder.append_stop(network, {station_b}).changed);
+        const auto closed = loop_builder.finalize_circular(network);
+        CHECK(closed.success() && !loop_builder.active());
+        CHECK(network.services().size() == services_before + 1U);
+        const auto& loop = network.services().back();
+        CHECK(loop.id == closed.service_id && loop.circular);
+        CHECK(loop.stops.size() == 3U && loop.stops[0] == station_a && loop.stops[1] == station_c &&
+            loop.stops[2] == station_b);
+        CHECK(loop.stop_points.size() == 3U && loop.stopping_pattern.size() == 3U);
+        // A→C (both edges), C→B (reversal at C), and the closing B→A.
+        CHECK(loop.route_edges.size() == 4U && loop.route_edges[0] == first.edge &&
+            loop.route_edges[1] == second.edge && loop.route_edges[2] == second.edge &&
+            loop.route_edges[3] == first.edge);
+
+        // Clicking the origin again as the last stop means "close here": the
+        // origin is not duplicated at the end of the cycle.
+        loop_builder.begin("Shuttle loop", RailServiceType::Local);
+        CHECK(loop_builder.append_stop(network, {station_a}).changed);
+        CHECK(loop_builder.append_stop(network, {station_b}).changed);
+        CHECK(loop_builder.append_stop(network, {station_a}).changed);
+        const auto closed_at_origin = loop_builder.finalize_circular(network);
+        CHECK(closed_at_origin.success());
+        const auto& two_stop = network.services().back();
+        CHECK(two_stop.circular && two_stop.stops.size() == 2U && two_stop.stops.front() == station_a &&
+            two_stop.stops.back() == station_b && two_stop.route_edges.size() == 2U);
+    }
+
     builder.begin("Needs re-route", RailServiceType::Rapid);
     CHECK(builder.append_stop(network, {station_a}).changed);
     CHECK(builder.append_stop(network, {station_b}).changed);

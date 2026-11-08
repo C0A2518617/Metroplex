@@ -5804,7 +5804,8 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
             service->state != rail::RailOperatingState::Active ||
             (authored_service != 0U && service->id == authored_service)) continue;
 
-        const bool use_mtpx = mtpx_meshes_ready && service->type != rail::RailServiceType::Freight;
+        const bool use_mtpx = mtpx_meshes_ready && service->type != rail::RailServiceType::Freight &&
+            rail::rail_vehicle_uses_mtpx_kit(service->vehicle_type);
         const double car_length = use_mtpx ? rail::mtpx_car_body_metres : rail::generic_commuter_car_length_metres;
         const double car_pitch = use_mtpx ? rail::mtpx_car_pitch_metres : car_length + rail::train_coupling_gap_metres;
         const double car_gap = car_pitch - car_length;
@@ -5878,7 +5879,9 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
             display.line_name=service->name;
             display.service_type=service->type;
             if (!service->stops.empty()) {
-                const auto terminal=states[vehicle].travelling_forward?service->stops.back():service->stops.front();
+                // A circular line shows its origin (the cycle terminal).
+                const auto terminal=service->circular||!states[vehicle].travelling_forward?
+                    service->stops.front():service->stops.back();
                 for (const auto& station:network.stations()) if (station.id==terminal) {
                     display.destination_name=station.name; break;
                 }

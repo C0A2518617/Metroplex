@@ -118,7 +118,7 @@ Bytes rebuild_save(const Bytes& original, const std::vector<SaveSection>& sectio
 
 std::vector<std::size_t> station_flag_offsets(const SaveSection& section,
     const rail::RailPersistentState& expected) {
-    require(section.version == 17U, "expected the Rail v17 station schema");
+    require(section.version == 18U, "expected the Rail v18 station schema");
     const auto& payload = section.payload;
     std::size_t cursor = 0U;
     const auto skip = [&](std::size_t size) {
@@ -186,8 +186,8 @@ void save(const std::filesystem::path& path, const persistence::WorldSaveState& 
     const auto found = std::find_if(report.sections.begin(), report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Rail;
     });
-    require(found != report.sections.end() && found->version == 17U,
-        "current saves must publish Rail section v17");
+    require(found != report.sections.end() && found->version == 18U,
+        "current saves must publish Rail section v18");
 }
 
 void load(const std::filesystem::path& path, persistence::WorldSaveState& state) {

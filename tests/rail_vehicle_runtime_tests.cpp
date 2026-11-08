@@ -1017,5 +1017,263 @@ int main() {
     CHECK(timed.network.services().front().cycle_time_minutes < plan.cycle_minutes);
     CHECK(timed.network.services().front().intermediate_dwell_minutes == 0);
 
+    // Route sheet circular line, 東京(A) → 高尾(C, terminal) → 神田(B) and the
+    // automatic closing leg 神田 → 東京. Every train runs the cycle forward,
+    // changes ends only at 高尾 and at the origin, and never shuttles.
+    {
+        auto loop = make_linear_network(terrain);
+        auto& network = loop.network;
+        CHECK(network.set_service_state(loop.service, RailOperatingState::Suspended));
+        CHECK(network.assign_trainsets(loop.service, 0U));
+        std::vector<RailServiceStop> points;
+        for (const auto station : {loop.first_station, loop.last_station, loop.middle_station}) {
+            RailServiceStop requested{};
+            requested.station_id = station;
+            const auto resolved = network.resolve_service_stop(requested);
+            CHECK(resolved.has_value());
+            points.push_back(*resolved);
+        }
+        const auto route = network.route_for_stop_points(points, true);
+        // A→C over both edges, C→B back over the second, B→A over the first.
+        CHECK(route.size() == 4U && route[0] == loop.first_edge && route[1] == loop.second_edge &&
+            route[2] == loop.second_edge && route[3] == loop.first_edge);
+        CHECK(network.route_for_stop_points(points, false).size() == 3U);
+        auto repeated = points;
+        repeated.push_back(points.front());
+        CHECK(network.create_circular_service("Bad loop", RailServiceType::Local, repeated, route) == 0U);
+        const auto circular = network.create_circular_service("Chuo", RailServiceType::Local, points, route);
+        CHECK(circular != 0U);
+        const auto depot = network.depots().front().id;
+        CHECK(network.assign_depot(circular, depot) && network.assign_trainsets(circular, 2U));
+        CHECK(network.service_opening_status(circular).ready());
+        CHECK(network.set_service_state(circular, RailOperatingState::Active));
+        // The origin of a circular service can never become a pass.
+        CHECK(!network.set_station_stop(circular, loop.first_station, false));
+        const std::array<std::uint8_t, 3U> no_origin{0U, 1U, 1U};
+        CHECK(!network.set_service_pattern(circular, no_origin));
+        // Another station may pass (all of its visits) and stop again.
+        CHECK(network.set_station_stop(circular, loop.middle_station, false));
+        CHECK(network.services().back().stopping_pattern[2] == false);
+        CHECK(!network.set_station_stop(circular, loop.last_station, false)); // would leave one stop
+        CHECK(network.set_station_stop(circular, loop.middle_station, true));
+        CHECK(!network.set_station_stop(circular, 9999U, true));
+        network.tick(1U);
+        const auto find_circular = [&]() -> const metroplex::rail::RailService& {
+            return *std::find_if(network.services().begin(), network.services().end(),
+                [circular](const auto& service) { return service.id == circular; });
+        };
+        {
+            const auto& service = find_circular();
+            CHECK(service.circular && service.cycle_time_minutes > 0.0);
+            // One loop: forward arrivals per stop (origin first, not repeated),
+            // no backward shuttle timing, origin dwell as the holding point.
+            CHECK(service.forward_arrivals.size() == 3U && service.backward_arrivals.empty());
+            CHECK(service.forward_arrivals[0] == 0.0 && service.forward_arrivals[1] > 0.0 &&
+                service.forward_arrivals[2] > service.forward_arrivals[1]);
+            CHECK(service.journey_minutes > service.forward_arrivals[2] &&
+                service.cycle_time_minutes > service.journey_minutes);
+            CHECK(service.frequency_per_hour > 0.0);
+        }
+        const RailVehicleMotionSpec loop_motion{40.0, 120.0, 3.0, 5.0};
+        RailVehicleRuntime cycle(runtime_config());
+        CHECK(cycle.bind_service(network, circular, loop_motion).success());
+        CHECK(cycle.states().size() == 2U);
+        for (const auto& state : cycle.states()) CHECK(state.travelling_forward);
+        std::array<unsigned, 2U> wraps{};
+        std::array<std::size_t, 2U> previous_index{cycle.states()[0].route_index, cycle.states()[1].route_index};
+        bool dwelt_at_terminal = false;
+        bool dwelt_at_middle = false;
+        for (unsigned tick = 0U; tick < 20000U && (wraps[0] < 2U || wraps[1] < 2U); ++tick) {
+            CHECK(cycle.tick(network).invalid_vehicles == 0U);
+            for (std::size_t vehicle = 0U; vehicle < 2U; ++vehicle) {
+                const auto& state = cycle.states()[vehicle];
+                const auto& pose = cycle.poses()[vehicle];
+                CHECK(pose.valid && state.travelling_forward);
+                if (state.route_index < previous_index[vehicle]) ++wraps[vehicle];
+                previous_index[vehicle] = state.route_index;
+                if (pose.dwelling && pose.station_id == loop.last_station) dwelt_at_terminal = true;
+                if (pose.dwelling && pose.station_id == loop.middle_station) dwelt_at_middle = true;
+                // Cars behind the head stay on the route (no fold-back at 高尾).
+                const auto tail = cycle.pose_at_formation_offset(network, vehicle,
+                    -loop_motion.train_length_metres);
+                CHECK(tail.has_value() && tail->x >= -loop_motion.train_length_metres - 1.0 &&
+                    tail->x <= 200.0 + loop_motion.train_length_metres + 1.0);
+            }
+        }
+        CHECK(wraps[0] >= 2U && wraps[1] >= 2U);
+        CHECK(dwelt_at_terminal && dwelt_at_middle);
+
+        // Persistence of the route-sheet fields (in-memory capture/restore).
+        CHECK(network.set_service_reservation_factor(circular, 4U));
+        CHECK(network.set_service_vehicle(circular, "mtpx_1326", 3U) ==
+            metroplex::rail::RailServiceVehicleStatus::Applied);
+        RailNetwork restored;
+        CHECK(restored.restore_persistent_state(network.capture_persistent_state()));
+        CHECK(restored.state_hash() == network.state_hash());
+        const auto restored_service = std::find_if(restored.services().begin(), restored.services().end(),
+            [circular](const auto& service) { return service.id == circular; });
+        CHECK(restored_service != restored.services().end() && restored_service->circular &&
+            restored_service->reservation_factor == 4U && restored_service->vehicle_type == "mtpx_1326" &&
+            restored_service->car_count == 3U);
+    }
+
+    // Route sheet 上り/下り buttons: a visit's track cycles to the next track of
+    // that station that can be routed; the route is rebuilt with it.
+    {
+        auto y_terrain = make_flat_terrain();
+        (void)y_terrain.update_residency(250.0, 150.0, 20U);
+        RailNetwork network;
+        const auto a = network.add_station(0.0, 150.0, "Y A", y_terrain);
+        const auto b = network.add_station(400.0, 150.0, "Y B", y_terrain);
+        CHECK(a != 0U && b != 0U);
+        const auto y_ports_a = network.station_ports(a);
+        const auto y_ports_b = network.station_ports(b);
+        CHECK(y_ports_a.size() == 4U && y_ports_b.size() == 4U);
+        // Both tracks of each station meet at a junction between them.
+        const double junction_x = 200.0, junction_z = 150.0;
+        CHECK(network.build_track({y_ports_a[1].x, y_ports_a[1].z, junction_x, junction_z}, y_terrain).success());
+        CHECK(network.build_track({y_ports_a[3].x, y_ports_a[3].z, junction_x, junction_z}, y_terrain).success());
+        CHECK(network.build_track({junction_x, junction_z, y_ports_b[0].x, y_ports_b[0].z}, y_terrain).success());
+        const auto b_track_one = network.build_track({junction_x, junction_z, y_ports_b[2].x, y_ports_b[2].z}, y_terrain);
+        CHECK(b_track_one.success());
+        const auto y_stops_a = network.station_stops(a);
+        const auto y_stops_b = network.station_stops(b);
+        CHECK(y_stops_a.size() == 2U && y_stops_b.size() == 2U);
+        const std::vector<RailServiceStop> points{
+            {a, y_stops_a[0].node_id, 0U, y_stops_a[0].track_index},
+            {b, y_stops_b[0].node_id, 0U, y_stops_b[0].track_index}};
+        const auto route = network.route_for_stop_points(points, true);
+        CHECK(!route.empty());
+        const auto service = network.create_circular_service("Y loop", RailServiceType::Local, points, route);
+        CHECK(service != 0U);
+        const auto stop_track = [&](std::size_t index) {
+            return network.services().front().stop_points[index].track_index;
+        };
+        using metroplex::rail::RailStopPlatformStatus;
+        CHECK(network.set_stop_platform(service, 1U, 1) == RailStopPlatformStatus::Applied);
+        CHECK(stop_track(1U) == 1U && network.services().front().stop_points[1].stop_node_id == y_stops_b[1].node_id);
+        CHECK(network.services().front().stops.size() == 2U &&
+            network.services().front().stopping_pattern.size() == 2U &&
+            network.services().front().route_edges == network.route_for_stop_points(
+                network.services().front().stop_points, true));
+        CHECK(network.set_stop_platform(service, 1U, 1) == RailStopPlatformStatus::Applied);
+        CHECK(stop_track(1U) == 0U); // wraps round
+        CHECK(network.set_stop_platform(service, 1U, -1) == RailStopPlatformStatus::Applied);
+        CHECK(stop_track(1U) == 1U);
+        CHECK(network.set_stop_platform(service, 0U, 1) == RailStopPlatformStatus::Applied);
+        CHECK(stop_track(0U) == 1U);
+        CHECK(network.set_stop_platform(service, 5U, 1) == RailStopPlatformStatus::StopMissing);
+        CHECK(network.set_stop_platform(9999U, 0U, 1) == RailStopPlatformStatus::ServiceMissing);
+        // Disconnect B's track one: the only other track can no longer be
+        // routed, so cycling B is rejected and the service is unchanged.
+        CHECK(network.set_stop_platform(service, 1U, 1) == RailStopPlatformStatus::Applied);
+        CHECK(stop_track(1U) == 0U);
+        CHECK(network.remove_edge(b_track_one.edge));
+        const auto before = network.services().front().stop_points;
+        CHECK(network.set_stop_platform(service, 1U, 1) == RailStopPlatformStatus::NoRoutableTrack);
+        CHECK(network.services().front().stop_points == before);
+    }
+
+    // Vehicle catalog: unique ids, every formation fits a preset platform
+    // length, and a selected vehicle drives motion and capacity.
+    {
+        using namespace metroplex::rail;
+        const auto types = rail_vehicle_types();
+        CHECK(!types.empty() && find_rail_vehicle_type(generic_commuter_vehicle_type_id) != nullptr &&
+            find_rail_vehicle_type(mtpx_1326_vehicle_type_id) != nullptr);
+        CHECK(find_rail_vehicle_type("unknown") == nullptr);
+        constexpr std::array<double, 5U> platform_presets{65.0, 165.0, 205.0, 245.0, 305.0};
+        for (std::size_t index = 0U; index < types.size(); ++index) {
+            const auto& spec = types[index];
+            CHECK(!spec.id.empty() && !spec.name_ja.empty() && !spec.name_en.empty() &&
+                !spec.label_ja.empty() && !spec.label_en.empty() && !spec.car_counts.empty());
+            CHECK(rail_vehicle_supports_cars(spec, spec.default_cars));
+            CHECK(spec.capacity_per_car > 0U && spec.maximum_speed_kmh > 0.0 &&
+                spec.acceleration_metres_per_second_squared > 0.0 &&
+                spec.deceleration_metres_per_second_squared > 0.0 &&
+                spec.car_pitch_metres >= spec.car_body_metres && spec.car_body_metres > 0.0);
+            for (std::size_t other = index + 1U; other < types.size(); ++other)
+                CHECK(types[other].id != spec.id);
+            for (const auto cars : spec.car_counts) {
+                const auto length = rail_vehicle_formation_length(spec, cars);
+                CHECK(std::any_of(platform_presets.begin(), platform_presets.end(),
+                    [length](double platform) { return length <= platform + 1.0e-6; }));
+            }
+        }
+        // The generic stock is the historic default formation exactly.
+        const auto& generic = *find_rail_vehicle_type(generic_commuter_vehicle_type_id);
+        CHECK(rail_vehicle_motion(generic, 3U).train_length_metres ==
+            default_rail_service_motion_spec.train_length_metres);
+        const auto& mtpx = *find_rail_vehicle_type(mtpx_1326_vehicle_type_id);
+        for (const auto cars : {3U, 6U, 8U, 10U}) {
+            CHECK(rail_vehicle_supports_cars(mtpx, cars));
+            CHECK(nearly_equal(rail_vehicle_formation_length(mtpx, cars), cars * 20.20));
+        }
+        CHECK(!rail_vehicle_supports_cars(mtpx, 5U));
+
+        auto vehicle_line = make_linear_network(terrain);
+        auto& network = vehicle_line.network;
+        CHECK(network.set_service_vehicle(vehicle_line.service, "missing", 3U) ==
+            RailServiceVehicleStatus::UnknownVehicleType);
+        CHECK(network.set_service_vehicle(vehicle_line.service, "mtpx_1326", 5U) ==
+            RailServiceVehicleStatus::UnsupportedCarCount);
+        // LegacyCompact platforms do not limit length, so a running service
+        // may switch stock; the runtime rebinds the new formation.
+        CHECK(network.set_service_vehicle(vehicle_line.service, "mtpx_1326", 6U) ==
+            RailServiceVehicleStatus::Applied);
+        const auto& service = network.services().front();
+        CHECK(service.vehicle_type == "mtpx_1326" && service.car_count == 6U &&
+            service.vehicle_capacity == 6U * mtpx.capacity_per_car &&
+            nearly_equal(service.motion.train_length_metres, 6U * 20.20));
+        CHECK(mtpx_formation_cars(service) == 6U);
+        // Legacy setFormation of an exact catalog formation adopts it.
+        CHECK(network.set_service_formation(vehicle_line.service, mtpx_formation_motion(8U), 640U));
+        CHECK(network.services().front().car_count == 8U);
+        // A short stopping platform rejects a longer formation while running.
+        auto short_line = make_linear_network(terrain, false, true);
+        CHECK(short_line.network.set_service_vehicle(short_line.service, "mtpx_1326", 10U) ==
+            RailServiceVehicleStatus::PlatformTooShortWhileRunning);
+        CHECK(short_line.network.set_service_state(short_line.service, RailOperatingState::Suspended));
+        CHECK(short_line.network.set_service_vehicle(short_line.service, "mtpx_1326", 10U) ==
+            RailServiceVehicleStatus::Applied);
+        CHECK(short_line.network.service_opening_status(short_line.service).status ==
+            RailServiceOpeningStatus::PlatformTooShortForFormation);
+        CHECK(rail_service_issue_text(RailServiceOpeningStatus::PlatformTooShortForFormation).code ==
+            "PlatformTooShortForFormation");
+        CHECK(rail_service_issue_text(RailServiceOpeningStatus::DepotMissing).code == "NoDepot");
+        CHECK(rail_service_issue_text(RailServiceOpeningStatus::RouteDisconnected).code == "Unroutable");
+    }
+
+    // Track reservation factor (線路確保係数): clamp, and a weighted share of
+    // an over-subscribed shared edge.
+    {
+        auto shared = make_linear_network(terrain);
+        auto& network = shared.network;
+        CHECK(network.set_service_reservation_factor(shared.service, 0U));
+        CHECK(network.services().front().reservation_factor == 1U);
+        CHECK(network.set_service_reservation_factor(shared.service, 99U));
+        CHECK(network.services().front().reservation_factor == 10U);
+        CHECK(!network.set_service_reservation_factor(9999U, 2U));
+        const auto second = network.duplicate_service(shared.service);
+        CHECK(second != 0U);
+        CHECK(network.set_service_reservation_factor(shared.service, 3U));
+        CHECK(network.set_service_reservation_factor(second, 1U));
+        CHECK(network.assign_trainsets(shared.service, 4U) && network.assign_trainsets(second, 4U));
+        CHECK(network.set_service_state(second, RailOperatingState::Active));
+        network.tick(1U);
+        // Each type alone would fill the shared edges (24 paths/h), so the
+        // edge is divided 3:1 by the factors instead of first come.
+        const double edge_capacity = metroplex::rail::RailEdge{}.capacity_paths_per_hour;
+        const auto first_share = network.services()[0].frequency_per_hour;
+        const auto second_share = network.services()[1].frequency_per_hour;
+        CHECK(nearly_equal(first_share + second_share, edge_capacity, 1.0e-6));
+        CHECK(nearly_equal(first_share, 3.0 * second_share, 1.0e-6));
+        // Equal factors share equally.
+        CHECK(network.set_service_reservation_factor(shared.service, 1U));
+        network.tick(2U);
+        CHECK(nearly_equal(network.services()[0].frequency_per_hour,
+            network.services()[1].frequency_per_hour, 1.0e-6));
+    }
+
     return 0;
 }

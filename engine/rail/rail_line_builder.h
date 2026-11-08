@@ -168,6 +168,12 @@ public:
     [[nodiscard]] RailLineDraftMutationResult refresh_legs(const RailNetwork&);
     [[nodiscard]] RailLineValidation validate(const RailNetwork&) const;
     [[nodiscard]] RailLineFinalizeResult finalize(RailNetwork&);
+    // Route-sheet line tool (完成): closes the drawn route from the last stop
+    // back to the origin and creates a circular service. A trailing pick of
+    // the origin station is dropped (the origin is never duplicated). The
+    // closing leg may leave the last stop in either direction, so a route
+    // that turned back at a terminal (東京→高尾→神田) circulates.
+    [[nodiscard]] RailLineFinalizeResult finalize_circular(RailNetwork&);
 
 private:
     [[nodiscard]] RailLineValidation validate_stop(
