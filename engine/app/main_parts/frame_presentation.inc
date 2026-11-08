@@ -2086,7 +2086,15 @@
                 if (!zoning_view && zoning_overlay_worker.ready()) {
                     if (auto ready = zoning_overlay_worker.poll()) zoning_base_overlay_cache = std::move(*ready);
                 }
+                if (spec_shot) {
+                    if (preview_upload_required) {
+                        renderer.set_preview_mesh({});
+                        renderer.clear_information_regions();
+                        preview_upload_required = false;
+                    }
+                } else {
 #include "engine/app/main_parts/frame_preview_upload.inc"
+                }
                 // Prewarm only after every normal terrain/water/road/building/preview
                 // upload for this frame, so its strict capacity projection sees
                 // all newly allocated DEFAULT destinations and pending copies.

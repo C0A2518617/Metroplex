@@ -63,7 +63,7 @@ def main() -> int:
             env = dict(os.environ, LOCALAPPDATA=str(profile), METROPLEX_BUILDING_SPECS_DIR=str(spec_dir),
                        METROPLEX_GENERATED_BUILDINGS="only", METROPLEX_DEBUG_CONDITION_BAND=str(args.band))
             command = [str(EXE), f"--asset-utility-capture={capture}", "--quality-kind=growable",
-                       "--quality-index=0", "--flat-terrain", f"--spec-shot-ids={','.join(ident for ident, _ in specs)}",
+                       "--quality-index=0", "--flat-terrain", f"--spec-shot-band={args.band}", f"--spec-shot-ids={','.join(ident for ident, _ in specs)}",
                        f"--time-of-day={args.hour:g}"]
             if args.view:
                 command.append(f"--spec-shot-view={args.view}")
