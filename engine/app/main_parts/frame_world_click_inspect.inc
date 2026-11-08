@@ -176,13 +176,23 @@
                                     const auto count = draft != nullptr ? draft->stops.size() : 0U;
                                     rail_line_message = count < 2U ?
                                         "Choose the next station; click a coloured point to override the track." :
-                                        "Add another station or confirm the line.";
+                                        "Add the next stop, or finish just before the origin: the line closes back to it.";
                                     rail_line_error = false;
                                     notification_feed.push(std::string(picked_stop.explicit_platform ?
                                             "Rail stop selected explicitly: track " :
                                             "Rail stop selected automatically: track ") +
                                         std::to_string(picked_stop.stop->track_index + 1U),
                                         ui::NotificationSeverity::Info, utility_tick);
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+                                    // Clicking the origin station again closes the
+                                    // loop: finalize_circular drops the duplicate.
+                                    if (draft != nullptr && draft->stops.size() >= 3U &&
+                                        draft->stops.back().station_id == draft->stops.front().station_id) {
+                                        auto finish = ui::validate_web_message(
+                                            R"({"type":"railLine","action":"finish"})");
+                                        if (finish.command) (void)web_ui_messages.push(std::move(*finish.command));
+                                    }
+#endif
                                 } else if (!result.validation.issues.empty()) {
                                     rail_line_error = true;
                                     rail_line_message = std::string(rail::rail_line_issue_message(

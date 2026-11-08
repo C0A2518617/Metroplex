@@ -1757,6 +1757,30 @@
                         snapshot << ",\"directConstruction\":{\"selectedId\":\"" << json_escape(direct_building_selection)
                             << "\",\"items\":" << cached_web_direct_catalog << "}"
                             << ",\"constructionCatalog\":" << cached_web_construction_catalog;
+                    // Route-sheet 種類 dropdown: one entry per catalog formation.
+                    // The catalog is a compile-time table, so the text is built
+                    // once and sent with every snapshot (a few hundred bytes).
+                    static const std::string web_rail_vehicle_catalog = [] {
+                        std::ostringstream catalog;
+                        catalog << '[';
+                        bool first = true;
+                        for (const auto& spec : rail::rail_vehicle_types()) {
+                            if (spec.freight) continue;
+                            for (const auto cars : spec.car_counts) {
+                                if (!first) catalog << ',';
+                                first = false;
+                                catalog << "{\"vehicleType\":\"" << json_escape(spec.id) << "\""
+                                    << ",\"cars\":" << cars
+                                    << ",\"label\":\"" << json_escape(std::format("{}-{}", spec.label_ja, cars)) << "\""
+                                    << ",\"labelEn\":\"" << json_escape(std::format("{}-{}", spec.label_en, cars)) << "\""
+                                    << ",\"capacity\":" << rail::rail_vehicle_capacity(spec, cars)
+                                    << ",\"lengthMetres\":" << rail::rail_vehicle_formation_length(spec, cars) << '}';
+                            }
+                        }
+                        catalog << ']';
+                        return catalog.str();
+                    }();
+                    snapshot << ",\"railVehicleCatalog\":" << web_rail_vehicle_catalog;
                     snapshot
                         << ui::experience_snapshot_members(game_session)
                         << ",\"waste\":{\"generated\":" << web_waste_generated
@@ -2507,7 +2531,46 @@
                             if (stop_index != 0U) snapshot << ',';
                             snapshot << (service.stopping_pattern[stop_index] ? "true" : "false");
                         }
-                        snapshot << "]}";
+                        // Route sheet (路線シート) contract: stop points in cycle
+                        // order (origin first, not repeated), the catalog vehicle,
+                        // the reservation factor and an operation warning.
+                        snapshot << "],\"circular\":" << (service.circular ? "true" : "false")
+                            << ",\"stopPoints\":[";
+                        for (std::size_t stop_index = 0U; stop_index < service.stops.size(); ++stop_index) {
+                            if (stop_index != 0U) snapshot << ',';
+                            const auto station_id = service.stops[stop_index];
+                            const auto station = std::find_if(rail_network.stations().begin(), rail_network.stations().end(),
+                                [station_id](const auto& value) { return value.id == station_id; });
+                            const auto track_index = stop_index < service.stop_points.size() ?
+                                service.stop_points[stop_index].track_index : 0U;
+                            const auto track_count = station != rail_network.stations().end() ?
+                                rail::rail_station_spec(*station).tracks : 0U;
+                            const bool stopping = stop_index < service.stopping_pattern.size() &&
+                                (service.stopping_pattern[stop_index] || (service.circular && stop_index == 0U));
+                            snapshot << "{\"stationId\":" << station_id
+                                << ",\"stationName\":\"" << json_escape(station != rail_network.stations().end() ?
+                                    std::string_view{station->name} : std::string_view{"Unknown station"}) << "\""
+                                << ",\"trackIndex\":" << track_index
+                                << ",\"trackCount\":" << track_count
+                                << ",\"stop\":" << (stopping ? "true" : "false") << '}';
+                        }
+                        snapshot << "],\"vehicleType\":\"" << json_escape(service.vehicle_type) << "\""
+                            << ",\"cars\":" << rail::mtpx_formation_cars(service)
+                            << ",\"reservationFactor\":" << service.reservation_factor
+                            << ",\"issue\":";
+                        // A type without trainsets is probed as if it had one, so
+                        // the sheet still warns when it could never operate.
+                        const auto issue = service.assigned_trainsets == 0U ?
+                            rail_network.service_opening_status(service.id, 1U) : opening;
+                        if (issue.ready()) {
+                            snapshot << "null";
+                        } else {
+                            const auto issue_text = rail::rail_service_issue_text(issue.status);
+                            snapshot << "{\"code\":\"" << issue_text.code << "\",\"ja\":\""
+                                << json_escape(issue_text.ja) << "\",\"en\":\""
+                                << json_escape(issue_text.en) << "\"}";
+                        }
+                        snapshot << '}';
                     }
                     snapshot << "],\"impact\":{\"candidateTripsPerHour\":"
                         << rail_network.demand().trips

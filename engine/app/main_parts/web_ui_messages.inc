@@ -1960,18 +1960,107 @@
                             ui::apply_rail_service_edit(rail_network, ui::SetRailStateEdit{
                                 service_id, rail::RailOperatingState::Suspended}) :
                             commission_if_ready(service_id);
-                    } else if (action == "setFormation") {
+                    } else if (action == "setFormation" || action == "setVehicle") {
                         const auto cars = static_cast<std::uint32_t>(message.number("cars").value_or(0.));
-                        if (service->state == rail::RailOperatingState::Active) {
-                            edit.message = "Suspend this service before changing its formation";
-                        } else if (!rail::mtpx_formation_supported(cars) || !mtpx_service(service_id)) {
-                            edit.message = "This service cannot use an MTPX 1326 formation";
-                        } else {
-                            edit.success = rail_network.set_service_formation(service_id,
-                                rail::mtpx_formation_motion(cars), cars * rail::default_rail_capacity_per_car);
-                            edit.message = edit.success ? std::format("MTPX 1326 formation set to {} cars", cars) :
-                                "Could not change rail formation";
+                        // setFormation is the legacy alias: keep the current
+                        // vehicle when it offers that car count, otherwise
+                        // fall back to the MTPX 1326 stock it used to imply.
+                        std::string vehicle_type = message.string("vehicleType").value_or(service->vehicle_type);
+                        if (action == "setFormation") {
+                            const auto* current = rail::find_rail_vehicle_type(service->vehicle_type);
+                            if (current == nullptr || !rail::rail_vehicle_supports_cars(*current, cars))
+                                vehicle_type = std::string{rail::mtpx_1326_vehicle_type_id};
                         }
+                        const auto* spec = rail::find_rail_vehicle_type(vehicle_type);
+                        if (service->type == rail::RailServiceType::Freight || service->vehicle_asset != assets::AssetRevision{}) {
+                            edit.message = "This service uses its own authored rolling stock";
+                        } else if (spec == nullptr || spec->freight) {
+                            edit.message = "Unknown rail vehicle type";
+                        } else {
+                            const auto before = rail_network.capture_persistent_state();
+                            const bool running = service->state == rail::RailOperatingState::Active;
+                            const auto status = rail_network.set_service_vehicle(service_id, vehicle_type, cars);
+                            switch (status) {
+                            case rail::RailServiceVehicleStatus::Applied:
+                                edit.success = true;
+                                edit.message = std::format("Rolling stock set to {}-{}", spec->label_en, cars);
+                                break;
+                            case rail::RailServiceVehicleStatus::UnsupportedCarCount:
+                                edit.message = std::format("{} is not available with {} cars", spec->name_en, cars);
+                                break;
+                            case rail::RailServiceVehicleStatus::PlatformTooShortWhileRunning:
+                                edit.message = "A stopping platform is too short for that formation; suspend the service or extend the platform first";
+                                break;
+                            default:
+                                edit.message = "Could not change the rolling stock";
+                                break;
+                            }
+                            // A running fleet is rebound on the next tick; refuse
+                            // a change that would leave it unable to operate.
+                            if (edit.success && running) {
+                                const auto opening = rail_network.service_opening_status(service_id);
+                                if (!opening.ready()) {
+                                    std::string rollback_error;
+                                    edit.success = false;
+                                    edit.message = std::string(
+                                        rail::rail_service_opening_status_message(opening.status));
+                                    if (!rail_network.restore_persistent_state(before, &rollback_error))
+                                        edit.message += "; rail service rollback failed: " + rollback_error;
+                                }
+                            }
+                        }
+                    } else if (action == "setStopPlatform") {
+                        const auto index_value = message.number("stopIndex").value_or(-1.0);
+                        const auto delta = message.number("delta").value_or(0.0);
+                        if (!std::isfinite(index_value) || index_value < 0.0 ||
+                            std::floor(index_value) != index_value ||
+                            index_value >= static_cast<double>(service->stops.size())) {
+                            edit.message = "Rail stop no longer exists";
+                        } else {
+                            const auto before = rail_network.capture_persistent_state();
+                            const bool running = service->state == rail::RailOperatingState::Active;
+                            const auto status = rail_network.set_stop_platform(service_id,
+                                static_cast<std::size_t>(index_value), delta < 0.0 ? -1 : 1);
+                            edit.success = status == rail::RailStopPlatformStatus::Applied;
+                            edit.message = edit.success ? "Stopping track changed" :
+                                status == rail::RailStopPlatformStatus::NoRoutableTrack ?
+                                    "No other track of this station can be routed" : "Rail stop no longer exists";
+                            if (edit.success && running) {
+                                const auto opening = rail_network.service_opening_status(service_id);
+                                if (!opening.ready()) {
+                                    std::string rollback_error;
+                                    edit.success = false;
+                                    edit.message = std::string(
+                                        rail::rail_service_opening_status_message(opening.status));
+                                    if (!rail_network.restore_persistent_state(before, &rollback_error))
+                                        edit.message += "; rail service rollback failed: " + rollback_error;
+                                }
+                            }
+                        }
+                    } else if (action == "setStationStop") {
+                        const auto station_value = message.number("stationId").value_or(0.0);
+                        const auto stop = message.boolean("stop").value_or(true);
+                        const auto station_id = static_cast<rail::RailStationId>(station_value);
+                        if (!stop && service->circular && !service->stops.empty() &&
+                            service->stops.front() == station_id) {
+                            edit.message = "The origin station is always a stop";
+                        } else {
+                            edit.success = rail_network.set_station_stop(service_id, station_id, stop);
+                            edit.message = edit.success ? "Stopping pattern updated" :
+                                "At least two stations must remain stops";
+                        }
+                    } else if (action == "duplicateType") {
+                        const auto created = rail_network.duplicate_service(service_id);
+                        edit.success = created != 0U;
+                        edit.message = edit.success ? "Rail service type duplicated" :
+                            "This service type cannot be duplicated";
+                        if (edit.success) managed_rail_service = created;
+                    } else if (action == "setReservationFactor") {
+                        const auto factor = message.number("factor").value_or(1.0);
+                        edit.success = rail_network.set_service_reservation_factor(service_id,
+                            static_cast<std::uint32_t>(std::clamp(factor, 1.0, 10.0)));
+                        edit.message = edit.success ? "Track reservation factor updated" :
+                            "Could not change the track reservation factor";
                     } else if (action == "setTrainsets") {
                         const auto requested=message.number("trainsets").value_or(-1.0);
                         if (!app::station_extension_withdrawal_allowed(*service,requested)) {
@@ -2053,7 +2142,9 @@
                         player_ui.active_option = ui::UiControlId::RailTrack;
                         notification_feed.push("Rail line draft cancelled", ui::NotificationSeverity::Info, utility_tick);
                     } else if (action == "finish") {
-                        const auto result = rail_line_builder.finalize(rail_network);
+                        // 完成 closes the drawn route back to its origin: the
+                        // line tool always creates a circular service.
+                        const auto result = rail_line_builder.finalize_circular(rail_network);
                         rail_line_validation = result.validation;
                         if (result.success()) {
                             managed_rail_service = result.service_id;

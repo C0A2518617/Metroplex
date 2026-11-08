@@ -274,7 +274,7 @@ std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "trainSelection") return "type action selectionToken";
     if (type == "stationExtension") return "type action stationId cars previewRevision";
     if (type == "stationModule") return "type action stationId kind slotId moduleId previewRevision";
-    if (type == "railService") return "type action serviceId name fare stopIndex serviceType red green blue trainsets cars";
+    if (type == "railService") return "type action serviceId name fare stopIndex serviceType red green blue trainsets cars stationId stop delta vehicleType factor";
     if (type == "loadSave" || type == "deleteSave") return "type id";
     if (type == "focusRoad") return "type segmentId";
     if (type == "control") return "type name";
@@ -646,16 +646,29 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         }
     }
     else if (type == "railService") {
-        valid = string_is("action", {"addType", "deleteLine", "deleteType", "rename", "renameLine", "renameType", "select", "setColor", "setFare", "setFormation", "setTrainsets", "start", "suspend", "toggle", "toggleStop", "trainsetsDown", "trainsetsUp"}) &&
+        valid = string_is("action", {"addType", "deleteLine", "deleteType", "duplicateType", "rename", "renameLine", "renameType", "select", "setColor", "setFare", "setFormation", "setReservationFactor", "setStationStop", "setStopPlatform", "setTrainsets", "setVehicle", "start", "suspend", "toggle", "toggleStop", "trainsetsDown", "trainsetsUp"}) &&
             number_is("serviceId", 1.0, 4'294'967'295.0, true);
+        const auto vehicle_type_valid = [&] {
+            const auto* field = find_field(fields, "vehicleType");
+            return field != nullptr && field->kind == ValueKind::String &&
+                !field->string_value.empty() && field->string_value.size() <= 64U;
+        };
         if (string_is("action", {"rename", "renameLine", "renameType"})) valid = valid && string_field("name");
         else if (string_is("action", {"setColor"})) valid = valid &&
             number_is("red", 0.0, 1.0) && number_is("green", 0.0, 1.0) &&
             number_is("blue", 0.0, 1.0);
         else if (string_is("action", {"setFare"})) valid = valid && number_is("fare", 0.0, 1.0e6);
-        else if (string_is("action", {"setFormation"})) valid = valid &&
-            (number_is("cars", 3., 3.) || number_is("cars", 6., 6.) ||
-             number_is("cars", 8., 8.) || number_is("cars", 10., 10.));
+        // Car counts are validated by the engine against the vehicle catalog.
+        else if (string_is("action", {"setFormation"})) valid = valid && number_is("cars", 1.0, 64.0, true);
+        else if (string_is("action", {"setVehicle"})) valid = valid &&
+            vehicle_type_valid() && number_is("cars", 1.0, 64.0, true);
+        else if (string_is("action", {"setStopPlatform"})) valid = valid &&
+            number_is("stopIndex", 0.0, 1.0e6, true) &&
+            (number_is("delta", 1.0, 1.0, true) || number_is("delta", -1.0, -1.0, true));
+        else if (string_is("action", {"setStationStop"})) valid = valid &&
+            number_is("stationId", 1.0, 4'294'967'295.0, true) && bool_is("stop");
+        else if (string_is("action", {"setReservationFactor"})) valid = valid &&
+            number_is("factor", 1.0, 10.0, true);
         else if (string_is("action", {"setTrainsets"})) valid = valid && number_is("trainsets", 0.0, 0.0, true);
         else if (string_is("action", {"toggleStop"})) valid = valid && number_is("stopIndex", 0.0, 1.0e6, true);
         else if (string_is("action", {"addType"})) valid = valid && string_is("serviceType", {"Local", "Rapid", "Express", "Freight", "Custom"});

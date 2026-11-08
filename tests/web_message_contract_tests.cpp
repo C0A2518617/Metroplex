@@ -318,8 +318,41 @@ int main() {
             std::to_string(cars) + "}";
         CHECK(validate_web_message(command).accepted);
     }
-    CHECK(!validate_web_message(R"({"type":"railService","action":"setFormation","serviceId":1,"cars":5})").accepted);
+    // Car counts are validated by the engine against the vehicle catalog; the
+    // contract only bounds them to a positive integer.
+    CHECK(validate_web_message(R"({"type":"railService","action":"setFormation","serviceId":1,"cars":5})").accepted);
+    CHECK(!validate_web_message(R"({"type":"railService","action":"setFormation","serviceId":1,"cars":0})").accepted);
+    CHECK(!validate_web_message(R"({"type":"railService","action":"setFormation","serviceId":1,"cars":2.5})").accepted);
     CHECK(!validate_web_message(R"({"type":"railService","action":"setFormation","serviceId":1})").accepted);
+
+    // Route sheet (路線シート) commands.
+    for (const auto* message : {
+        R"({"type":"railService","action":"setStopPlatform","serviceId":1,"stopIndex":0,"delta":1})",
+        R"({"type":"railService","action":"setStopPlatform","serviceId":1,"stopIndex":3,"delta":-1})",
+        R"({"type":"railService","action":"setStationStop","serviceId":1,"stationId":7,"stop":false})",
+        R"({"type":"railService","action":"setStationStop","serviceId":1,"stationId":7,"stop":true})",
+        R"({"type":"railService","action":"duplicateType","serviceId":1})",
+        R"({"type":"railService","action":"addType","serviceId":1,"serviceType":"Custom"})",
+        R"({"type":"railService","action":"setVehicle","serviceId":1,"vehicleType":"mtpx_1326","cars":6})",
+        R"({"type":"railService","action":"setReservationFactor","serviceId":1,"factor":1})",
+        R"({"type":"railService","action":"setReservationFactor","serviceId":1,"factor":10})"})
+        CHECK(validate_web_message(message).accepted);
+    for (const auto* message : {
+        R"({"type":"railService","action":"setStopPlatform","serviceId":1,"stopIndex":0})",
+        R"({"type":"railService","action":"setStopPlatform","serviceId":1,"stopIndex":0,"delta":2})",
+        R"({"type":"railService","action":"setStopPlatform","serviceId":1,"stopIndex":-1,"delta":1})",
+        R"({"type":"railService","action":"setStationStop","serviceId":1,"stationId":7})",
+        R"({"type":"railService","action":"setStationStop","serviceId":1,"stationId":7,"stop":"no"})",
+        R"({"type":"railService","action":"setStationStop","serviceId":1,"stop":true})",
+        R"({"type":"railService","action":"setVehicle","serviceId":1,"cars":6})",
+        R"({"type":"railService","action":"setVehicle","serviceId":1,"vehicleType":"","cars":6})",
+        R"({"type":"railService","action":"setVehicle","serviceId":1,"vehicleType":"mtpx_1326"})",
+        R"({"type":"railService","action":"setReservationFactor","serviceId":1,"factor":0})",
+        R"({"type":"railService","action":"setReservationFactor","serviceId":1,"factor":11})",
+        R"({"type":"railService","action":"setReservationFactor","serviceId":1,"factor":1.5})",
+        R"({"type":"railService","action":"setReservationFactor","serviceId":1})",
+        R"({"type":"railService","action":"duplicateType","serviceId":1,"loop":true})"})
+        CHECK(!validate_web_message(message).accepted);
     for (const auto* message : {
         R"({"type":"railService","action":"setTrainsets","serviceId":1})",
         R"({"type":"railService","action":"setTrainsets","serviceId":1,"trainsets":1})",
