@@ -1,0 +1,69 @@
+{
+  "id": "ind-medium-narrow-concrete-store-01",
+  "revision": 1,
+  "name": "青灰色コンクリートの四階部材倉庫",
+  "use": "industrial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 9,
+  "lot_depth": 13,
+  "frontage": 8.4,
+  "seed": 9611083124,
+  "ground": "loading",
+  "variants": 4,
+  "masses": [
+    {
+      "width": 7.8,
+      "depth": 10.2,
+      "x": 0,
+      "z": -0.65,
+      "base": 0,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "span": 3.4,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.6,
+          "finish": "exposed-concrete",
+          "color": "#717b80",
+          "window": "fixed",
+          "window_width": 1.1,
+          "window_height": 0.95,
+          "sill": 1.8,
+          "balcony": "none"
+        },
+        {
+          "count": 3,
+          "height": 3,
+          "finish": "precast",
+          "color": "#647a8a",
+          "window": "small",
+          "window_width": 0.95,
+          "window_height": 0.8,
+          "sill": 1.7,
+          "balcony": "none",
+          "cornice": true
+        }
+      ],
+      "loading_entrances": [
+        {
+          "side": "front",
+          "position": 0,
+          "count": 2,
+          "width": 2.7
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "loading_shutters": 2,
+    "ac_units": 1,
+    "meters": 2,
+    "downpipes": 2,
+    "truck_yard": true
+  },
+  "site": "default"
+}

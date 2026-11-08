@@ -1,0 +1,57 @@
+{
+  "id": "ind-medium-narrow-teal-sawtooth-01",
+  "revision": 1,
+  "name": "青緑鋸屋根の二階町工場",
+  "use": "industrial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 7,
+  "lot_depth": 10,
+  "frontage": 6.4,
+  "seed": 9611083122,
+  "ground": "loading",
+  "variants": 4,
+  "masses": [
+    {
+      "width": 6.1,
+      "depth": 7.8,
+      "x": 0,
+      "z": -0.5,
+      "base": 0,
+      "roof": "sawtooth",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 19,
+      "eave": 0.18,
+      "span": 3,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 3.4,
+          "finish": "metal-siding",
+          "color": "#4f7d7e",
+          "window": "ribbon",
+          "window_width": 1.5,
+          "window_height": 1.1,
+          "sill": 1.65,
+          "balcony": "none",
+          "highside_ribbon": true
+        }
+      ],
+      "loading_entrances": [
+        {
+          "side": "front",
+          "position": 0,
+          "count": 2,
+          "width": 2.2
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "loading_shutters": 2,
+    "meters": 2,
+    "downpipes": 2,
+    "ducts": true
+  },
+  "site": "default"
+}

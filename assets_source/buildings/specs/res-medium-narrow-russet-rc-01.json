@@ -1,0 +1,64 @@
+{
+  "id": "res-medium-narrow-russet-rc-01",
+  "revision": 1,
+  "name": "赤錆タイルの四階小型マンション",
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 4.8,
+  "lot_depth": 7.3,
+  "frontage": 4.8,
+  "seed": 1108202603,
+  "ground": "lobby",
+  "variants": 4,
+  "masses": [
+    {
+      "width": 3.9,
+      "depth": 5.9,
+      "x": 0,
+      "z": -0.2,
+      "base": 0,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.18,
+      "span": 3,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.8,
+          "finish": "exposed-concrete",
+          "color": "#767d7d",
+          "window": "fixed",
+          "window_width": 0.8,
+          "window_height": 1.5,
+          "sill": 0.7,
+          "balcony": "none"
+        },
+        {
+          "count": 3,
+          "height": 2.8,
+          "finish": "ceramic-tile",
+          "color": "#935746",
+          "window": "tall",
+          "window_width": 1.35,
+          "window_height": 1.95,
+          "sill": 0.25,
+          "balcony": "railing",
+          "balcony_depth": 0.45,
+          "guard_material": "perforated",
+          "cornice": true
+        }
+      ],
+      "crown": "parapet"
+    }
+  ],
+  "attachments": {
+    "ac_units": 3,
+    "water_heaters": 3,
+    "meters": 4,
+    "downpipes": 1,
+    "entrance_canopy": true
+  },
+  "site": "default"
+}

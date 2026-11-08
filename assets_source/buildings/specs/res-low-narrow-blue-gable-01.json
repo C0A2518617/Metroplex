@@ -1,0 +1,61 @@
+{
+  "id": "res-low-narrow-blue-gable-01",
+  "revision": 1,
+  "name": "群青外壁と高い切妻の二階家",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 6.8,
+  "lot_depth": 9.8,
+  "frontage": 6.5,
+  "seed": 1108202707,
+  "ground": "residential",
+  "variants": 4,
+  "masses": [
+    {
+      "width": 5.3,
+      "depth": 7.2,
+      "x": 0,
+      "z": -0.4,
+      "base": 0,
+      "roof": "gable",
+      "roof_material": "slate",
+      "roof_pitch_deg": 35,
+      "eave": 0.3,
+      "span": 3,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.8,
+          "finish": "fibre-siding",
+          "color": "#b1b6b5",
+          "window": "sliding",
+          "window_width": 1.2,
+          "window_height": 1.2,
+          "sill": 0.8,
+          "balcony": "none"
+        },
+        {
+          "count": 1,
+          "height": 2.8,
+          "finish": "metal-siding",
+          "color": "#465f7c",
+          "window": "fixed",
+          "window_width": 1,
+          "window_height": 1.6,
+          "sill": 0.6,
+          "balcony": "none"
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": 2,
+    "water_heaters": 1,
+    "meters": 1,
+    "downpipes": 2,
+    "entrance_canopy": true,
+    "garden_trees": 1
+  },
+  "site": "landscaped"
+}

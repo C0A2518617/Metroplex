@@ -1,0 +1,49 @@
+{
+  "id": "res-low-narrow-olive-hip-01",
+  "revision": 1,
+  "name": "オリーブ色横板張りの二階住宅",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 5,
+  "lot_depth": 7.5,
+  "frontage": 4.8,
+  "seed": 1108202704,
+  "ground": "residential",
+  "variants": 4,
+  "masses": [
+    {
+      "width": 4,
+      "depth": 5.8,
+      "x": 0,
+      "z": -0.3,
+      "base": 0,
+      "roof": "hip",
+      "roof_material": "slate",
+      "roof_pitch_deg": 24,
+      "eave": 0.25,
+      "span": 3,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 2.8,
+          "finish": "fibre-siding",
+          "color": "#737963",
+          "window": "sliding",
+          "window_width": 1.35,
+          "window_height": 1.15,
+          "sill": 0.8,
+          "balcony": "none"
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": 1,
+    "water_heaters": 1,
+    "meters": 1,
+    "downpipes": 2,
+    "bicycle": true
+  },
+  "site": "landscaped"
+}

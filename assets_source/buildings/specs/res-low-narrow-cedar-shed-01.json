@@ -1,0 +1,50 @@
+{
+  "id": "res-low-narrow-cedar-shed-01",
+  "revision": 1,
+  "name": "赤杉板張りと片流れ屋根の二階家",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 5.9,
+  "lot_depth": 8.8,
+  "frontage": 5.6,
+  "seed": 1108202705,
+  "ground": "residential",
+  "variants": 4,
+  "masses": [
+    {
+      "width": 4.8,
+      "depth": 6.5,
+      "x": -0.15,
+      "z": -0.5,
+      "base": 0,
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 16,
+      "eave": 0.25,
+      "span": 3,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 2.8,
+          "finish": "board",
+          "color": "#8d6048",
+          "window": "sliding",
+          "window_width": 1.5,
+          "window_height": 1.4,
+          "sill": 0.7,
+          "balcony": "none"
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": 2,
+    "water_heaters": 1,
+    "meters": 1,
+    "downpipes": 2,
+    "garden_trees": 1,
+    "bicycle": true
+  },
+  "site": "landscaped"
+}

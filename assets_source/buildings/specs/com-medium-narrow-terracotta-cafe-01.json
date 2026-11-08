@@ -1,0 +1,70 @@
+{
+  "id": "com-medium-narrow-terracotta-cafe-01",
+  "revision": 1,
+  "name": "赤土色の片流れ三階喫茶店",
+  "use": "commercial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 6,
+  "lot_depth": 9,
+  "frontage": 5.5,
+  "seed": 9611083103,
+  "ground": "shop",
+  "variants": 4,
+  "masses": [
+    {
+      "width": 5,
+      "depth": 7,
+      "x": 0,
+      "z": -0.35,
+      "base": 0,
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 14,
+      "eave": 0.25,
+      "span": 2.8,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.25,
+          "finish": "brick",
+          "color": "#8d5140",
+          "window": "fixed",
+          "window_width": 1.25,
+          "window_height": 1.2,
+          "sill": 0.9,
+          "balcony": "none"
+        },
+        {
+          "count": 2,
+          "height": 2.85,
+          "finish": "sprayed-plaster",
+          "color": "#b67a60",
+          "window": "fixed",
+          "window_width": 1.6,
+          "window_height": 1.4,
+          "sill": 0.75,
+          "balcony": "none"
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": 1,
+    "meters": 2,
+    "downpipes": 2,
+    "planters": true
+  },
+  "site": "default",
+  "storefront": {
+    "type": "cafe",
+    "bays": 1,
+    "signs": [
+      {
+        "kind": "awning",
+        "text": "喫茶 こもれ路",
+        "style": "tent"
+      }
+    ]
+  }
+}

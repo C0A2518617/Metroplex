@@ -1,0 +1,67 @@
+{
+  "id": "res-medium-narrow-slate-corner-01",
+  "revision": 1,
+  "name": "青灰コンクリートの隅切り四階住宅",
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 6.8,
+  "lot_depth": 9.8,
+  "frontage": 6.6,
+  "seed": 1108202607,
+  "ground": "lobby",
+  "variants": 4,
+  "masses": [
+    {
+      "width": 5.7,
+      "depth": 7.7,
+      "x": 0,
+      "z": -0.2,
+      "base": 0,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.18,
+      "span": 2.8,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.8,
+          "finish": "exposed-concrete",
+          "color": "#626e77",
+          "window": "fixed",
+          "window_width": 1,
+          "window_height": 1.6,
+          "sill": 0.6,
+          "balcony": "none"
+        },
+        {
+          "count": 3,
+          "height": 2.8,
+          "finish": "exposed-concrete",
+          "color": "#8b969c",
+          "window": "tall",
+          "window_width": 1.4,
+          "window_height": 1.9,
+          "sill": 0.3,
+          "balcony": "railing",
+          "balcony_depth": 0.7,
+          "guard_material": "glass",
+          "side_tall_windows": true
+        }
+      ],
+      "corner_cut": 0.5,
+      "corner_windows": true,
+      "crown": "parapet"
+    }
+  ],
+  "attachments": {
+    "ac_units": 4,
+    "water_heaters": 3,
+    "meters": 4,
+    "downpipes": 2,
+    "bicycle": true,
+    "entrance_canopy": true
+  },
+  "site": "default"
+}

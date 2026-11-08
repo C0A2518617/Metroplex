@@ -1,0 +1,72 @@
+{
+  "id": "com-medium-narrow-brick-tenants-01",
+  "revision": 1,
+  "name": "赤煉瓦の四階小型テナント",
+  "use": "commercial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 7,
+  "lot_depth": 10,
+  "frontage": 6.4,
+  "seed": 9611083104,
+  "ground": "shop",
+  "variants": 4,
+  "masses": [
+    {
+      "width": 6.1,
+      "depth": 8,
+      "x": 0,
+      "z": -0.25,
+      "base": 0,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.12,
+      "span": 3,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.4,
+          "finish": "exposed-concrete",
+          "color": "#55575a",
+          "window": "fixed",
+          "window_width": 1.25,
+          "window_height": 1.2,
+          "sill": 0.9,
+          "balcony": "none"
+        },
+        {
+          "count": 3,
+          "height": 2.95,
+          "finish": "brick",
+          "color": "#884e40",
+          "window": "ribbon",
+          "window_width": 1.5,
+          "window_height": 1.25,
+          "sill": 0.95,
+          "balcony": "none",
+          "cornice": true,
+          "emphasized_mullions": true,
+          "spandrel_color": "#633d35"
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": 2,
+    "meters": 4,
+    "downpipes": 2
+  },
+  "site": "default",
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 1,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "書房 なぎの木",
+        "style": "ink-white"
+      }
+    ]
+  }
+}

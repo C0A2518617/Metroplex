@@ -1,0 +1,48 @@
+{
+  "id": "off-low-narrow-cedar-studio-01",
+  "revision": 1,
+  "name": "濃茶板張りの二階設計事務所",
+  "use": "office",
+  "density": "low",
+  "level": 1,
+  "lot_width": 5,
+  "lot_depth": 7.5,
+  "frontage": 5,
+  "seed": 9611083108,
+  "ground": "lobby",
+  "variants": 4,
+  "masses": [
+    {
+      "width": 4.1,
+      "depth": 5.9,
+      "x": 0,
+      "z": -0.25,
+      "base": 0,
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 17,
+      "eave": 0.2,
+      "span": 2.4,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 2.85,
+          "finish": "board",
+          "color": "#574337",
+          "window": "tall",
+          "window_width": 0.85,
+          "window_height": 1.7,
+          "sill": 0.5,
+          "balcony": "none",
+          "side_tall_windows": true
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": 1,
+    "meters": 1,
+    "downpipes": 1
+  },
+  "site": "default"
+}

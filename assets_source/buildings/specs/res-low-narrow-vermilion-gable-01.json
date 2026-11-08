@@ -1,0 +1,49 @@
+{
+  "id": "res-low-narrow-vermilion-gable-01",
+  "revision": 1,
+  "name": "弁柄色塗壁の二階狭小住宅",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 4.8,
+  "lot_depth": 7.3,
+  "frontage": 4.6,
+  "seed": 1108202701,
+  "ground": "residential",
+  "variants": 4,
+  "masses": [
+    {
+      "width": 3.7,
+      "depth": 5.9,
+      "x": 0,
+      "z": -0.2,
+      "base": 0,
+      "roof": "gable",
+      "roof_material": "kawara",
+      "roof_pitch_deg": 32,
+      "eave": 0.22,
+      "span": 3,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 2.8,
+          "finish": "sprayed-plaster",
+          "color": "#995747",
+          "window": "sliding-grille",
+          "window_width": 1.25,
+          "window_height": 1.25,
+          "sill": 0.7,
+          "balcony": "none"
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": 1,
+    "water_heaters": 1,
+    "meters": 1,
+    "downpipes": 1,
+    "antenna": true
+  },
+  "site": "default"
+}

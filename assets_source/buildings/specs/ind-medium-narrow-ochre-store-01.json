@@ -1,0 +1,55 @@
+{
+  "id": "ind-medium-narrow-ochre-store-01",
+  "revision": 1,
+  "name": "黄土色切妻の二階小型倉庫",
+  "use": "industrial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 5,
+  "lot_depth": 7.5,
+  "frontage": 5,
+  "seed": 9611083120,
+  "ground": "loading",
+  "variants": 4,
+  "masses": [
+    {
+      "width": 4.1,
+      "depth": 5.7,
+      "x": 0,
+      "z": -0.35,
+      "base": 0,
+      "roof": "gable",
+      "roof_material": "corrugated",
+      "roof_pitch_deg": 23,
+      "eave": 0.2,
+      "span": 2.6,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 3.2,
+          "finish": "fibre-siding",
+          "color": "#a1844f",
+          "window": "small",
+          "window_width": 0.8,
+          "window_height": 0.7,
+          "sill": 1.8,
+          "balcony": "none"
+        }
+      ],
+      "loading_entrances": [
+        {
+          "side": "front",
+          "position": 0,
+          "count": 1,
+          "width": 2.8
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "loading_shutters": 1,
+    "meters": 1,
+    "downpipes": 2
+  },
+  "site": "default"
+}

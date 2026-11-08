@@ -1,0 +1,95 @@
+{
+  "id": "com-medium-narrow-stepped-slate-01",
+  "revision": 1,
+  "name": "青灰色の後退する四階店舗ビル",
+  "use": "commercial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 8,
+  "lot_depth": 12,
+  "frontage": 7.5,
+  "seed": 9611083105,
+  "ground": "shop",
+  "variants": 4,
+  "masses": [
+    {
+      "width": 6.8,
+      "depth": 9.5,
+      "x": 0,
+      "z": -0.5,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.12,
+      "span": 3.2,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.4,
+          "finish": "ceramic-tile",
+          "color": "#3e484d",
+          "window": "fixed",
+          "window_width": 1.25,
+          "window_height": 1.2,
+          "sill": 0.9,
+          "balcony": "none"
+        },
+        {
+          "count": 1,
+          "height": 3,
+          "finish": "mortar",
+          "color": "#a5a6a0",
+          "window": "fixed",
+          "window_width": 1.6,
+          "window_height": 1.4,
+          "sill": 0.9,
+          "balcony": "none"
+        }
+      ],
+      "terrace_rail": true
+    },
+    {
+      "width": 5.2,
+      "depth": 6.2,
+      "x": 0,
+      "z": -1.7,
+      "base": 6.55,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.08,
+      "span": 2.6,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 2.9,
+          "finish": "metal-siding",
+          "color": "#526875",
+          "window": "fixed",
+          "window_width": 1.2,
+          "window_height": 1.6,
+          "sill": 0.6,
+          "balcony": "none"
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": 3,
+    "meters": 4,
+    "downpipes": 2
+  },
+  "site": "default",
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 2,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "電器 こがね坂",
+        "style": "backlit"
+      }
+    ]
+  }
+}

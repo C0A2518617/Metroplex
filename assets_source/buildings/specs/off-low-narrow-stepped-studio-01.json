@@ -1,0 +1,73 @@
+{
+  "id": "off-low-narrow-stepped-studio-01",
+  "revision": 1,
+  "name": "後退した青屋根の三階事務所",
+  "use": "office",
+  "density": "low",
+  "level": 1,
+  "lot_width": 9,
+  "lot_depth": 13,
+  "frontage": 8.4,
+  "seed": 9611083112,
+  "ground": "lobby",
+  "variants": 4,
+  "masses": [
+    {
+      "width": 7.8,
+      "depth": 10.5,
+      "x": 0,
+      "z": -0.6,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.12,
+      "span": 3.4,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 3,
+          "finish": "exposed-concrete",
+          "color": "#8b908c",
+          "window": "sliding",
+          "window_width": 1.5,
+          "window_height": 1.25,
+          "sill": 0.9,
+          "balcony": "none"
+        }
+      ],
+      "terrace_rail": true
+    },
+    {
+      "width": 5.8,
+      "depth": 6.7,
+      "x": 0,
+      "z": -2,
+      "base": 6.15,
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 12,
+      "eave": 0.2,
+      "span": 2.9,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.8,
+          "finish": "metal-siding",
+          "color": "#3e596a",
+          "window": "fixed",
+          "window_width": 1.1,
+          "window_height": 1.5,
+          "sill": 0.65,
+          "balcony": "none"
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": 2,
+    "meters": 2,
+    "downpipes": 2
+  },
+  "site": "default"
+}

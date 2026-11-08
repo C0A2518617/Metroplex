@@ -1,0 +1,73 @@
+{
+  "id": "off-low-narrow-white-dental-01",
+  "revision": 1,
+  "name": "白い隅切りの三階歯科事務所",
+  "use": "office",
+  "density": "low",
+  "level": 1,
+  "lot_width": 8,
+  "lot_depth": 12,
+  "frontage": 7.5,
+  "seed": 9611083111,
+  "ground": "lobby",
+  "variants": 4,
+  "masses": [
+    {
+      "width": 6.8,
+      "depth": 9.5,
+      "x": 0,
+      "z": -0.5,
+      "base": 0,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.12,
+      "span": 3.2,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.2,
+          "finish": "ceramic-tile",
+          "color": "#607b84",
+          "window": "fixed",
+          "window_width": 1.25,
+          "window_height": 1.2,
+          "sill": 0.9,
+          "balcony": "none"
+        },
+        {
+          "count": 2,
+          "height": 2.9,
+          "finish": "mortar",
+          "color": "#e1e5df",
+          "window": "fixed",
+          "window_width": 1.4,
+          "window_height": 1.5,
+          "sill": 0.7,
+          "balcony": "none",
+          "emphasized_mullions": true
+        }
+      ],
+      "corner_cut": 0.5,
+      "corner_windows": true
+    }
+  ],
+  "attachments": {
+    "ac_units": 2,
+    "meters": 2,
+    "downpipes": 2,
+    "entrance_canopy": true
+  },
+  "site": "default",
+  "storefront": {
+    "type": "small-office",
+    "bays": 1,
+    "signs": [
+      {
+        "kind": "lit-box",
+        "text": "しら穂歯科",
+        "style": "backlit"
+      }
+    ]
+  }
+}

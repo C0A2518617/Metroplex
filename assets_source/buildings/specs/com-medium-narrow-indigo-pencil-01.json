@@ -1,0 +1,70 @@
+{
+  "id": "com-medium-narrow-indigo-pencil-01",
+  "revision": 1,
+  "name": "藍色タイルの三階ペンシル店舗",
+  "use": "commercial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 5,
+  "lot_depth": 7.5,
+  "frontage": 5,
+  "seed": 9611083102,
+  "ground": "shop",
+  "variants": 4,
+  "masses": [
+    {
+      "width": 4.1,
+      "depth": 6,
+      "x": 0,
+      "z": -0.25,
+      "base": 0,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.08,
+      "span": 2.5,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.2,
+          "finish": "ceramic-tile",
+          "color": "#354557",
+          "window": "fixed",
+          "window_width": 1.25,
+          "window_height": 1.2,
+          "sill": 0.9,
+          "balcony": "none"
+        },
+        {
+          "count": 2,
+          "height": 2.9,
+          "finish": "ceramic-tile",
+          "color": "#334d65",
+          "window": "tall",
+          "window_width": 1,
+          "window_height": 1.7,
+          "sill": 0.55,
+          "balcony": "none",
+          "side_tall_windows": true
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": 2,
+    "meters": 3,
+    "downpipes": 1
+  },
+  "site": "default",
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 1,
+    "signs": [
+      {
+        "kind": "projecting",
+        "text": "時計眼鏡 かすみ坂",
+        "style": "ink-white"
+      }
+    ]
+  }
+}

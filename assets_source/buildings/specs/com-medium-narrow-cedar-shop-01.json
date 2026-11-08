@@ -1,0 +1,71 @@
+{
+  "id": "com-medium-narrow-cedar-shop-01",
+  "revision": 1,
+  "name": "杉板の二階店舗併用住宅",
+  "use": "commercial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 5,
+  "lot_depth": 7.5,
+  "frontage": 4.6,
+  "seed": 9611083101,
+  "ground": "shop-house",
+  "variants": 4,
+  "masses": [
+    {
+      "width": 4,
+      "depth": 5.8,
+      "x": 0,
+      "z": -0.25,
+      "base": 0,
+      "roof": "gable",
+      "roof_material": "kawara",
+      "roof_pitch_deg": 27,
+      "eave": 0.2,
+      "span": 2.6,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.1,
+          "finish": "mortar",
+          "color": "#655746",
+          "window": "sliding",
+          "window_width": 1.25,
+          "window_height": 1.2,
+          "sill": 0.9,
+          "balcony": "none"
+        },
+        {
+          "count": 1,
+          "height": 2.8,
+          "finish": "board",
+          "color": "#79513a",
+          "window": "sliding-grille",
+          "window_width": 1.25,
+          "window_height": 1.2,
+          "sill": 0.9,
+          "balcony": "none"
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": 1,
+    "water_heaters": 1,
+    "meters": 2,
+    "downpipes": 1,
+    "antenna": true
+  },
+  "site": "default",
+  "storefront": {
+    "type": "izakaya",
+    "bays": 1,
+    "signs": [
+      {
+        "kind": "noren",
+        "text": "居酒屋 つき穂",
+        "style": "navy-white"
+      }
+    ]
+  }
+}

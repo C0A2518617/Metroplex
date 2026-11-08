@@ -1,0 +1,69 @@
+{
+  "id": "ind-medium-narrow-olive-print-01",
+  "revision": 1,
+  "name": "オリーブ色陸屋根の三階印刷作業場",
+  "use": "industrial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 6,
+  "lot_depth": 9,
+  "frontage": 5.5,
+  "seed": 9611083121,
+  "ground": "loading",
+  "variants": 4,
+  "masses": [
+    {
+      "width": 5,
+      "depth": 6.8,
+      "x": 0,
+      "z": -0.5,
+      "base": 0,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "span": 2.6,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.5,
+          "finish": "exposed-concrete",
+          "color": "#676d60",
+          "window": "louvre",
+          "window_width": 1.1,
+          "window_height": 0.9,
+          "sill": 1.7,
+          "balcony": "none"
+        },
+        {
+          "count": 2,
+          "height": 3,
+          "finish": "metal-siding",
+          "color": "#737f56",
+          "window": "ribbon",
+          "window_width": 1.4,
+          "window_height": 1,
+          "sill": 1.45,
+          "balcony": "none",
+          "highside_ribbon": true
+        }
+      ],
+      "loading_entrances": [
+        {
+          "side": "front",
+          "position": 0,
+          "count": 1,
+          "width": 3
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "loading_shutters": 1,
+    "ac_units": 1,
+    "meters": 2,
+    "downpipes": 2,
+    "ducts": true
+  },
+  "site": "default"
+}

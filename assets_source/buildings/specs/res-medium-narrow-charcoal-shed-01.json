@@ -1,0 +1,52 @@
+{
+  "id": "res-medium-narrow-charcoal-shed-01",
+  "revision": 1,
+  "name": "墨色金属張りの二階アパート",
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 4.9,
+  "lot_depth": 7.4,
+  "frontage": 4.7,
+  "seed": 1108202601,
+  "ground": "residential",
+  "variants": 4,
+  "masses": [
+    {
+      "width": 4.0,
+      "depth": 5.8,
+      "x": 0,
+      "z": 0.1,
+      "base": 0,
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 12,
+      "eave": 0.18,
+      "span": 3,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 2.8,
+          "finish": "metal-siding",
+          "color": "#424b50",
+          "window": "sliding",
+          "window_width": 1.2,
+          "window_height": 1.2,
+          "sill": 0.8,
+          "balcony": "continuous",
+          "balcony_depth": 0.55,
+          "guard_material": "perforated"
+        }
+      ],
+      "gallery_units": 1
+    }
+  ],
+  "attachments": {
+    "ac_units": 2,
+    "water_heaters": 2,
+    "meters": 2,
+    "downpipes": 1,
+    "bicycle": true
+  },
+  "site": "default"
+}

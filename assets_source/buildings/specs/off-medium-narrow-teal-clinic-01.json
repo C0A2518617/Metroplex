@@ -1,0 +1,59 @@
+{
+  "id": "off-medium-narrow-teal-clinic-01",
+  "revision": 1,
+  "name": "青緑の片流れ二階医院",
+  "use": "office",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 5,
+  "lot_depth": 7.5,
+  "frontage": 5,
+  "seed": 9611083114,
+  "ground": "lobby",
+  "variants": 4,
+  "masses": [
+    {
+      "width": 4.1,
+      "depth": 5.9,
+      "x": 0,
+      "z": -0.25,
+      "base": 0,
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 12,
+      "eave": 0.18,
+      "span": 2.5,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 3.2,
+          "finish": "metal-siding",
+          "color": "#487e80",
+          "window": "fixed",
+          "window_width": 1.4,
+          "window_height": 1.4,
+          "sill": 0.95,
+          "balcony": "none"
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": 2,
+    "meters": 1,
+    "downpipes": 1,
+    "entrance_canopy": true
+  },
+  "site": "default",
+  "storefront": {
+    "type": "small-office",
+    "bays": 1,
+    "signs": [
+      {
+        "kind": "lit-box",
+        "text": "しら穂歯科",
+        "style": "backlit"
+      }
+    ]
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "id": "res-low-narrow-ochre-shed-01",
+  "revision": 1,
+  "name": "黄土色サイディングの三階家",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 8,
+  "lot_depth": 12,
+  "frontage": 7.7,
+  "seed": 1108202710,
+  "ground": "residential",
+  "variants": 4,
+  "masses": [
+    {
+      "width": 6,
+      "depth": 8.3,
+      "x": 0,
+      "z": -0.65,
+      "base": 0,
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 14,
+      "eave": 0.18,
+      "span": 3,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.8,
+          "finish": "metal-siding",
+          "color": "#515953",
+          "window": "small",
+          "window_width": 0.75,
+          "window_height": 0.9,
+          "sill": 1.15,
+          "balcony": "none"
+        },
+        {
+          "count": 2,
+          "height": 2.8,
+          "finish": "fibre-siding",
+          "color": "#b19358",
+          "window": "tall",
+          "window_width": 1.45,
+          "window_height": 1.95,
+          "sill": 0.25,
+          "balcony": "railing",
+          "balcony_depth": 0.7,
+          "guard_material": "lattice"
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": 2,
+    "water_heaters": 1,
+    "meters": 1,
+    "downpipes": 2,
+    "bicycle": true,
+    "entrance_canopy": true
+  },
+  "site": "default"
+}

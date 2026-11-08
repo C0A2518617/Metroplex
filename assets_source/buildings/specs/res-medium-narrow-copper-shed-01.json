@@ -1,0 +1,68 @@
+{
+  "id": "res-medium-narrow-copper-shed-01",
+  "revision": 1,
+  "name": "赤銅色と濃灰の三階アパート",
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 7.8,
+  "lot_depth": 11.8,
+  "frontage": 7.5,
+  "seed": 1108202609,
+  "ground": "residential",
+  "variants": 4,
+  "masses": [
+    {
+      "width": 6.4,
+      "depth": 9.2,
+      "x": 0,
+      "z": 0.2,
+      "base": 0,
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 9,
+      "eave": 0.18,
+      "span": 3.2,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.8,
+          "finish": "fibre-siding",
+          "color": "#50595d",
+          "window": "sliding",
+          "window_width": 1.2,
+          "window_height": 1.2,
+          "sill": 0.8,
+          "balcony": "continuous",
+          "balcony_depth": 0.8,
+          "guard_material": "perforated"
+        },
+        {
+          "count": 2,
+          "height": 2.8,
+          "finish": "metal-siding",
+          "color": "#a57456",
+          "window": "sliding",
+          "window_width": 1.2,
+          "window_height": 1.2,
+          "sill": 0.8,
+          "balcony": "continuous",
+          "balcony_depth": 0.8,
+          "guard_material": "perforated",
+          "side_tall_windows": true
+        }
+      ],
+      "gallery_units": 2
+    }
+  ],
+  "attachments": {
+    "ac_units": 4,
+    "water_heaters": 4,
+    "meters": 4,
+    "downpipes": 2,
+    "laundry_poles": true,
+    "bicycle": true,
+    "bicycle_shelter": true
+  },
+  "site": "landscaped"
+}
