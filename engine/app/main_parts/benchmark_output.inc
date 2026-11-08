@@ -868,7 +868,9 @@
                 camera.projection = graphics::CameraProjection::Perspective;
                 camera.yaw = 0.0;
                 camera.pitch = std::numbers::pi * .5;
-                camera.vertical_fov = 80.0 * std::numbers::pi / 180.0;
+                // A level eye-height camera always spends the lower half on
+                // ground; a narrower lens keeps the facade large enough to judge.
+                camera.vertical_fov = 50.0 * std::numbers::pi / 180.0;
                 camera.target_height = 1.6;
                 const double tangent = std::tan(camera.vertical_fov * .5);
                 const double near_depth = camera.center_y - lo[2];
