@@ -1293,19 +1293,27 @@ float3 roadMaterial(PixelInput input) {
             const float seamDistance = min(frac(longitudinal / .60f),
                 1.0f - frac(longitudinal / .60f)) * .60f;
             const float seam = 1.0f - smoothstep(.007f, .007f + alongAA, seamDistance);
-            const float edge = 1.0f - smoothstep(.04f, .04f + acrossAA,
+            const float edge = 1.0f - smoothstep(.035f, .035f + acrossAA,
                 min(lateral, 1.0f - lateral));
-            const float coverCell = fmod(floor(longitudinal / .60f), 10.0f);
+            // A catch basin approximately every 12 m; the other 60 cm cells
+            // remain concrete covers. These colors do not depend on decals.
+            const float coverCell = fmod(floor(longitudinal / .60f), 20.0f);
             const float grating = coverCell == 5.0f ? 1.0f : 0.0f;
             const float barPhase = abs(frac(longitudinal / .075f) - .5f);
             const float bars = 1.0f - smoothstep(.11f, .11f + alongAA / .075f, barPhase);
             const float3 metalGrid = lerp(float3(.065f, .075f, .075f),
                 float3(.43f, .47f, .46f), max(bars, edge));
             const float grain = water_hash01(input.worldPosition.xz, roadSeed, .20f) - .5f;
-            const float3 cover = float3(.43f, .44f, .41f) + grain * .035f;
+            const float3 cover = float3(.46f, .47f, .45f) + grain * .035f * detailFade;
             const float3 detailed = lerp(cover, metalGrid, grating) *
-                (1.0f - max(seam, edge) * .48f);
-            bandColor = lerp(float3(.34f, .35f, .33f), detailed, detailFade);
+                (1.0f - max(seam, edge) * .38f);
+            // The curb-side shadow and accumulated soil make the flat ribbon
+            // read as a channel without lowering it into the terrain.
+            const float curbShade = 1.0f - smoothstep(.02f, .32f, lateral);
+            const float roadJoin = smoothstep(.91f, .99f, lateral);
+            bandColor = detailed * (1.0f - curbShade * .30f - roadJoin * .16f);
+            bandColor = lerp(bandColor, float3(.25f, .255f, .20f),
+                curbShade * (.12f + grain * .10f * detailFade));
         }
         if (maintenance_cover_element(elementType)) {
             const float footprint=max(fwidth(lateral),fwidth(longitudinal));
@@ -1328,6 +1336,12 @@ float3 roadMaterial(PixelInput input) {
                 input.worldPosition.y*5.0f));
             bandColor = lerp(float3(.20f,.215f,.20f),float3(.36f,.37f,.345f),
                 .38f+damp*.62f);
+            if (elementType == 1U) {
+                // Existing face vertices carry bottom=0, top=1: the upper
+                // 1.5 cm of a 14 cm curb catches light like a small bevel.
+                const float bevel = smoothstep(.88f, .98f, lateral);
+                bandColor = lerp(bandColor, float3(.46f,.47f,.44f), bevel * .55f);
+            }
         }
         if (guardrail) bandColor = float3(0.55f, 0.57f, 0.58f);
         if (pedestrianFence) bandColor = float3(0.82f, 0.84f, 0.82f);

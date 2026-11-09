@@ -1712,6 +1712,7 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
                     for (const auto y : {lower, upper}) {
                         RoadRenderVertex vertex{{static_cast<float>(x), static_cast<float>(y),
                             static_cast<float>(z)}, {0.34F, 0.35F, 0.34F, 1.0F}};
+                        vertex.road_coordinates[0] = y == upper ? 1.0F : 0.0F;
                         vertex.road_profile = profile_code;
                         vertex.road_flags = curb_flags;
                         mesh.vertices.push_back(vertex);
@@ -1795,6 +1796,8 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
                 top.road_flags |= RoadRenderCurbFace;
                 auto bottom = top;
                 bottom.position[1] -= static_cast<float>(render_offset - road_surface_render_offset - 0.004);
+                bottom.road_coordinates[0] = 0.0F;
+                top.road_coordinates[0] = 1.0F;
                 mesh.vertices.push_back(bottom); mesh.vertices.push_back(top);
                 mesh.structural_values.insert(mesh.structural_values.end(), {0U, 0U});
             }
@@ -2001,7 +2004,8 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
                                 road_surface_render_offset + road_covered_gutter_render_offset);
                             RoadRenderVertex vertex{{static_cast<float>(x), static_cast<float>(y),
                                 static_cast<float>(z)}, {.43F, .44F, .42F, 1.0F}};
-                            vertex.road_coordinates[0] = static_cast<float>(edge);
+                            // Zero is always the curb side, on either side of the road.
+                            vertex.road_coordinates[0] = static_cast<float>(left ? edge : 1U - edge);
                             vertex.road_coordinates[1] = static_cast<float>(endpoint == 0 ? start : end);
                             vertex.road_profile = profile_code;
                             vertex.road_flags = RoadRenderCorridorBand |
