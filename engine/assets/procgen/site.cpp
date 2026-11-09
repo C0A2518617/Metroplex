@@ -34,10 +34,11 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
     const float gate_lo=gx-gate_width*.5F, gate_hi=gx+gate_width*.5F;
     const auto wall=b.material(Semantic::WallConcrete,"site concrete block","pg_fence_cb",{1,1,1,1},.9F,.02F,0,.8F);
     const auto retaining=b.material(Semantic::WallConcrete,"boundary retaining concrete","",{.75F,.75F,.72F,1});
+    const auto slat_retaining=b.material(Semantic::WallConcrete,"slat retaining concrete","pg_fence_retaining",{1,1,1,1},.9F,.02F,0,.8F);
     const auto gravel=b.material(Semantic::Ground,"boundary gravel","ground_gravel_mixed_01",{.68F,.66F,.59F,1});
     const auto cap=b.material(Semantic::Trim,"boundary coping","",{.39F,.41F,.40F,1});
     const auto openwork=b.material(Semantic::Trim,"decorative boundary openwork","pg_fence_openwork",{1,1,1,1},.9F,.02F,0,.4F);
-    const auto slat=b.material(Semantic::Metal,"wood finish aluminium fence","pg_fence_slat",{1,1,1,1},.9F,.02F,0,.84F);
+    const auto slat=b.material(Semantic::Metal,"wood finish aluminium fence","pg_fence_slat",{1,1,1,1},.9F,.02F,0,.98F);
     const auto mesh=b.material(Semantic::Metal,"welded wire fence","pg_fence_mesh",{1,1,1,1},.98F,.005F,0,.8F);
     const auto bronze=b.material(Semantic::Metal,"slat champagne bronze","",{.51F,.44F,.345F,1},.9F,.02F);
     const auto charcoal=b.material(Semantic::Metal,"mesh charcoal","",{.137F,.149F,.157F,1},.98F,.005F);
@@ -50,7 +51,7 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
     const float retaining_height=.3F+.3F*unit(b,0x51b2);
     // A common run preserves the same construction on street and side boundaries.
     auto boundary_run=[&](float lo,float hi,float fixed,bool side) {
-        const float width=hi-lo; if (width<.25F || boundary==SiteBoundary::None || !k.room(8)) return;
+        const float width=hi-lo; if (width<.25F || boundary==SiteBoundary::None || !k.room(boundary==SiteBoundary::CbDecorative?9:8)) return;
         const float centre=(lo+hi)*.5F;
         const auto pos=[&](float u,float y,float offset=0.F)->P { return side?P{fixed+offset,y,u}:P{u,y,fixed+offset}; };
         const auto size=[&](float length,float height,float thickness)->P { return side?P{thickness,height,length}:P{length,height,thickness}; };
@@ -61,19 +62,24 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
             return;
         }
         if (boundary==SiteBoundary::CbDecorative) {
-            k.box(side?"side block wall":"site block wall",pos(centre,.34F),size(width,.64F,.20F),wall,kLodMid);
-            k.box("decorative block band",pos(centre,.76F),size(width,.20F,.04F),openwork,kLodMid);
-            k.box("site block wall coping",pos(centre,.89F),size(width,.06F,.24F),cap,kLodMid);
-            auto* pillars=k.box("boundary buttress pillars",pos(lo+.10F,.46F),size(.20F,.92F,.26F),wall,kLodMid);
+            k.box(side?"side block wall":"site block wall",pos(centre,.42F),size(width,.80F,.20F),wall,kLodMid);
+            k.box("decorative block band",pos(centre,.92F),size(width,.20F,.04F),openwork,kLodMid);
+            k.box("decorative band lower edge",pos(centre,.825F),size(width,.025F,.22F),cap,kLodMid);
+            k.box("decorative band upper edge",pos(centre,1.015F),size(width,.025F,.22F),cap,kLodMid);
+            k.box("site block wall coping",pos(centre,1.06F),size(width,.06F,.28F),cap,kLodMid);
+            auto* pillars=k.box("boundary buttress pillars",pos(lo+.10F,.52F),size(.20F,1.04F,.26F),wall,kLodMid);
             const unsigned n=std::clamp(static_cast<unsigned>(std::ceil(width/2.5F))+1U,2U,32U);
-            array(pillars,axis,n,(width-.20F)/static_cast<float>(n-1U));
+            const float spacing=(width-.20F)/static_cast<float>(n-1U);
+            array(pillars,axis,n,spacing);
+            auto* pillar_caps=k.box("boundary buttress caps",pos(lo+.10F,1.06F),size(.26F,.06F,.32F),cap,kLodMid);
+            array(pillar_caps,axis,n,spacing);
             k.box("weathered wall crack",pos(centre,.45F,.11F),size(.035F,.48F,.012F),m.dark,"[lod:near][cond>=2]");
         } else if (boundary==SiteBoundary::SlatAluminium) {
-            k.box("fence retaining wall",pos(centre,retaining_height*.5F),size(width,retaining_height,.20F),retaining,kLodMid);
-            k.box("retaining wall coping",pos(centre,retaining_height),size(width,.05F,.24F),retaining,kLodMid);
-            k.box("aluminium slat panel",pos(centre,retaining_height+.43F),size(width,.80F,.025F),slat,kLodMid);
-            k.box("slat top rail",pos(centre,retaining_height+.85F),size(width,.035F,.045F),bronze,kLodMid);
-            auto* posts=k.box("slat posts",pos(lo+.04F,retaining_height+.43F),size(.05F,.85F,.05F),bronze,kLodMid);
+            k.box("fence retaining wall",pos(centre,retaining_height*.5F),size(width,retaining_height,.20F),slat_retaining,kLodMid);
+            k.box("retaining wall coping",pos(centre,retaining_height),size(width,.05F,.26F),slat_retaining,kLodMid);
+            k.box("aluminium slat panel",pos(centre,retaining_height+.54F),size(width,.98F,.025F),slat,kLodMid);
+            k.box("slat top rail",pos(centre,retaining_height+1.045F),size(width,.035F,.055F),bronze,kLodMid);
+            auto* posts=k.box("slat posts",pos(lo+.04F,retaining_height+.535F,.015F),size(.05F,1.02F,.05F),bronze,kLodMid);
             const unsigned n=std::clamp(static_cast<unsigned>(std::ceil(width/2.F))+1U,2U,32U);
             array(posts,axis,n,(width-.08F)/static_cast<float>(n-1U));
         } else {
