@@ -897,9 +897,111 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
         } else if (building.land_use == building::BuildingUse::Commercial ||
                    building.land_use == building::BuildingUse::Office ||
                    building.land_use == building::BuildingUse::Mixed) {
-            if (choice >= .55F && choice < .80F) return metrics;
+            if (choice >= .55F && choice < .80F && !context.building_occupancy) return metrics;
             if (choice >= .80F) texture = parcel_life_ground_lawn_patchy_texture;
         }
+        // The generated lot uses the same nine samples and clearance as the
+        // rigid building. Flat lots retain the original single-polygon path.
+        if (context.building_occupancy && context.sample_ground_height) {
+            const auto& f = *context.building_occupancy;
+            const double c=std::cos(f.rotation), sn=std::sin(f.rotation);
+            const auto point=[&](double x,double z) -> parcel_ground::Point {
+                return {f.center_x+x*c-z*sn,f.center_z+x*sn+z*c};
+            };
+            float low=std::numeric_limits<float>::infinity(), high=-low;
+            for (int z=-1;z<=1;++z) for (int x=-1;x<=1;++x) {
+                const auto p=point(x*f.width*.5,z*f.depth*.5);
+                const float h=context.sample_ground_height(p[0],p[1]);
+                low=std::min(low,h); high=std::max(high,h);
+            }
+            const auto lot=parcel_ground::corners(f);
+            const auto property=context.ground_boundary.empty() ?
+                parcel_ground::corners(original_parcel.footprint) : context.ground_boundary;
+            const bool contained=std::all_of(lot.begin(),lot.end(),[&](auto p) {
+                return parcel_ground::contains(property,p) &&
+                    parcel_ground::contains(parcel_ground::corners(original_parcel.footprint),p);
+            });
+            if (contained && std::isfinite(low) && std::isfinite(high) && high-low>=.15F) {
+                const float top=high+.02F;
+                // Split the original convex property into the lot and four
+                // non-overlapping half-plane strips, preserving its margins.
+                auto remainder=property;
+                std::array<parcel_ground::Polygon,5> pieces;
+                for (std::size_t i=0;i<4;++i) {
+                    const auto a=lot[i],b=lot[(i+1)%4];
+                    const parcel_ground::Point n{b[1]-a[1],a[0]-b[0]};
+                    const double limit=parcel_ground::dot(a,n);
+                    pieces[i]=parcel_ground::clip(remainder,{-n[0],-n[1]},-limit);
+                    remainder=parcel_ground::clip(std::move(remainder),n,limit);
+                }
+                pieces[4]=std::move(remainder);
+                const auto capacity=5U*(property.size()+8U);
+                const bool surface_added=try_prop_impl(mesh,parcel,budget,metrics,family,capacity,capacity*3U,[&] {
+                    const auto first=mesh.vertices.size();
+                    for (std::size_t k=0;k<pieces.size();++k) {
+                        const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
+                        for (const auto p:pieces[k]) {
+                            const double dx=p[0]-parcel.footprint.center_x,dz=p[1]-parcel.footprint.center_z;
+                            const double pc=std::cos(parcel.footprint.rotation),ps=std::sin(parcel.footprint.rotation);
+                            const float x=static_cast<float>(dx*pc+dz*ps),z=static_cast<float>(-dx*ps+dz*pc);
+                            const float y=k==4 ? top : context.sample_ground_height(p[0],p[1])+.018F;
+                            append_vertex(mesh,parcel,x,y,z,color);
+                            auto& v=mesh.vertices.back();
+                            v.road_coordinates[0]=.5F+x/std::max(.01F,width);
+                            v.road_coordinates[1]=.5F+z/std::max(.01F,depth);
+                            v.asset_material=parcel_life_ground_material_marker | parcel_life_ground_patch_uv_marker | texture;
+                            if(texture>=60U && texture<=65U) v.authored_texture_id=1310U+texture-60U;
+                        }
+                        for(std::uint32_t i=1;i+1<pieces[k].size();++i)
+                            mesh.indices.insert(mesh.indices.end(),{base,base+i+1,base+i});
+                    }
+                    return mesh.vertices.size()>first;
+                });
+                if (!surface_added) return metrics;
+                // Each wall has one body and a 3 cm overhanging coping. Keep
+                // both boxes inside the fitted lot and the original parcel.
+                building::ParcelRecord wall_parcel=original_parcel;
+                wall_parcel.footprint=f;
+                const auto wall_texture=(original_seed%3U==0U) ? 3U :
+                    (original_seed%3U==1U ? 1300U : 42U);
+                for (int edge=0;edge<4;++edge) {
+                    const bool side=edge%2==1;
+                    const float hx=static_cast<float>(f.width*.5),hz=static_cast<float>(f.depth*.5);
+                    const float length=side ? 2*hz : 2*hx;
+                    if(length<=.26F) continue;
+                    float edge_low=std::numeric_limits<float>::infinity();
+                    for(int j=0;j<3;++j) {
+                        const double t=j-1.;
+                        const auto p=side ? point(edge==1 ? hx : -hx,t*hz) :
+                            point(t*hx,edge==0 ? -hz : hz);
+                        const auto h=context.sample_ground_height(p[0],p[1]);
+                        edge_low=std::min(edge_low,h);
+                    }
+                    if(!std::isfinite(edge_low) || top-edge_low<.30F) continue;
+                    const float height=std::min(2.5F,top-edge_low);
+                    const float x=side ? (edge==1 ? hx-.13F : -hx+.13F) : 0.F;
+                    const float z=side ? 0.F : (edge==0 ? -hz+.13F : hz-.13F);
+                    try_prop_impl(mesh,wall_parcel,budget,metrics,family,16U,72U,[&] {
+                        const auto first=mesh.vertices.size();
+                        append_box_geometry(mesh,wall_parcel,x,top-height,z,
+                            side ? .20F : length-.26F,height-.04F,side ? length-.26F : .20F,0.F,Color{1,1,1,1});
+                        append_box_geometry(mesh,wall_parcel,x,top-.04F,z,
+                            side ? .26F : length,.04F,side ? length : .26F,0.F,Color{1,1,1,1});
+                        for(auto i=first;i<mesh.vertices.size();++i) {
+                            auto& v=mesh.vertices[i];
+                            v.authored_texture_id=pack_authored_building_metadata(wall_texture,0U,AuthoredBuildingMaterial::Concrete,
+                                static_cast<std::uint32_t>(original_seed)&63U);
+                            v.road_coordinates[0]=side ? v.position[2] : v.position[0];
+                            v.road_coordinates[1]=v.position[1];
+                        }
+                        return true;
+                    });
+                }
+                return metrics;
+            }
+        }
+        if ((building.land_use==building::BuildingUse::Commercial || building.land_use==building::BuildingUse::Office ||
+             building.land_use==building::BuildingUse::Mixed) && choice>=.55F && choice<.80F) return metrics;
         const auto capacity = std::max<std::size_t>(4U, context.ground_boundary.size() + 4U);
         try_prop(mesh, parcel, budget, metrics, family, capacity, (capacity - 2U) * 3U, [&] {
             const auto first = mesh.vertices.size();

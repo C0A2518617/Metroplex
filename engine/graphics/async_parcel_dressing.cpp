@@ -116,8 +116,11 @@ ParcelLifeDressingContext context_for(const building::ParcelRecord& parcel,
         context.photo_detached_index=binding->revision.revision>=1 ?
             assets::photo_building_sites::index(*document) : -1;
         context.building_mesh_present=membership.authored.contains(building.id);
+        const auto fit_scale=std::max(0.05F,std::min(binding->scale, std::min(
+            static_cast<float>(parcel.footprint.width)/std::max(0.01F,document->growable.footprint_width),
+            static_cast<float>(parcel.footprint.depth)/std::max(0.01F,document->growable.footprint_depth))));
         context.building_occupancy=building::fitted_building_occupancy_footprint(parcel.footprint,
-            document->growable.footprint_width,document->growable.footprint_depth,binding->scale,
+            document->growable.footprint_width,document->growable.footprint_depth,fit_scale,
             binding->offset_x,binding->offset_z);
         if (context.townhouse_frontage || context.piloti_frontage || context.photo_detached_index>=0) {
             const auto& f=*context.building_occupancy;

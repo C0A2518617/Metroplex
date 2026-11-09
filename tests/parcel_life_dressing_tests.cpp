@@ -915,6 +915,44 @@ int main(int argc, char** argv) {
         !hidden_mesh.vertices.empty())
         return fail(7, "dressing survived a rejected building mesh");
 
+    // A generated lot is levelled only above the slope threshold. Walls
+    // remain within the parcel, bounded in depth, and stable for a seed.
+    {
+        auto site=parcel_for(BuildingUse::Residential,0.0);
+        auto entity=building_for(BuildingUse::Residential);
+        auto context=ParcelLifeDressingContext{};
+        context.authored_complete_site=true;
+        auto lot=site.footprint; lot.width=8.; lot.depth=8.;
+        context.building_occupancy=lot;
+        context.ground_boundary=metroplex::graphics::parcel_ground::corners(site.footprint);
+        context.sample_ground_height=[lot](double x,double) { return static_cast<float>((x-lot.center_x)*.01); };
+        RoadRenderMesh flat,legacy;
+        (void)append_parcel_life_dressing(flat,site,entity,7U,{},0.F,context);
+        auto old=context; old.building_occupancy.reset();
+        (void)append_parcel_life_dressing(legacy,site,entity,7U,{},0.F,old);
+        if(!meshes_equal(flat,legacy)) return fail(7,"gentle generated lot changed");
+        context.sample_ground_height=[lot](double x,double) { return static_cast<float>((x-lot.center_x)*.5); };
+        RoadRenderMesh slope,repeated;
+        const auto result=append_parcel_life_dressing(slope,site,entity,7U,{},0.F,context);
+        (void)append_parcel_life_dressing(repeated,site,entity,7U,{},0.F,context);
+        if(!meshes_equal(slope,repeated) || result.props<2U || result.props>5U)
+            return fail(7,"generated retaining walls missing or unstable");
+        std::size_t wall_vertices=0,level_vertices=0;
+        for(const auto& v:slope.vertices) {
+            const auto p=local_xz(v,site);
+            if(std::abs(p[0])>site.footprint.width*.5+.001 || std::abs(p[1])>site.footprint.depth*.5+.001)
+                return fail(7,"retaining geometry exceeded parcel");
+            if(metroplex::graphics::authored_building_material(v.authored_texture_id)==metroplex::graphics::AuthoredBuildingMaterial::Concrete) {
+                ++wall_vertices;
+                if(v.position[1]>2.021F || v.position[1]<2.02F-2.501F || p[0]>4.001F)
+                    return fail(7,"retaining wall depth or downhill side is invalid");
+                if((v.authored_texture_id & metroplex::graphics::authored_texture_id_mask)!=1300U)
+                    return fail(7,"retaining material does not follow seed");
+            } else if(std::abs(v.position[1]-2.02F)<.001F) ++level_vertices;
+        }
+        if(!wall_vertices || !level_vertices) return fail(7,"level lot or walls absent");
+    }
+
     // Generated sites retain only a stable, use-aware terrain-following base.
     {
         using metroplex::building::DevelopmentDensity;
