@@ -291,8 +291,9 @@ void site_checks() {
                 o.position[2]-o.dimensions[2]*.5F>=gate_z+.9F-.001F,"hedge blocks gate clearance");
             if (o.name.find("hedge core")!=std::string::npos) {
                 core_found=true; const float h=o.dimensions[1];
-                require((h>=.899F && h<=1.101F) || (h>=1.199F && h<=1.401F) || (h>=1.499F && h<=1.701F),"invalid hedge height");
-                if (o.name.find("side hedge")!=std::string::npos) require(std::abs(h-1.F)<.001F,"side hedge height incorrect");
+                // Core sits on a 0.3-0.6 m block base under a 0.12 m crown; total 1.5-1.9 m.
+                require(h>=.77F && h<=1.49F,"invalid hedge height");
+                require(o.position[1]+h*.5F+.12F<=1.9F+.001F,"hedge exceeds maximum total height");
             }
         }
         require(core_found && instances<=4096U,"hedge missing or instance budget exceeded");

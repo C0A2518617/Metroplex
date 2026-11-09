@@ -332,15 +332,18 @@ def generate_life_textures():
         for x in range(N):
             v = shade[y][x] - .5
             at = (y*N+x)*3
-            hedge[at:at+3] = bytes(int(c + v*12) for c in (22, 43, 18))
+            hedge[at:at+3] = bytes(int(c + v*12) for c in (28, 50, 22))
     for _ in range(3400):
         x, y = rng.randrange(N), rng.randrange(N)
         rx, ry = rng.randrange(4, 11), rng.randrange(2, 6)
         angle = rng.uniform(0, math.pi)
         ca, sa = math.cos(angle), math.sin(angle)
         light = rng.uniform(-19, 20) + (shade[y][x]-.5)*18
+        # Occasional young shoots add yellow-green flecks to the mature leaves.
+        young = rng.random() < .17
+        base = (105, 145, 55) if young else (57, 102, 43)
         color = tuple(max(0, min(255, int(c + light*f))) for c, f in
-                      zip((57, 99, 43), (.65, 1., .55)))
+                      zip(base, (.65, 1., .55)))
         for dy in range(-11, 12):
             for dx in range(-11, 12):
                 u, v = dx*ca+dy*sa, -dx*sa+dy*ca
@@ -353,7 +356,7 @@ def generate_life_textures():
     dry = bytearray(len(hedge))
     for at in range(0, len(hedge), 3):
         r, g, b = hedge[at:at+3]
-        dry[at:at+3] = bytes((min(255, int(r*1.35)), int(g*.83), int(b*.68)))
+        dry[at:at+3] = bytes((min(255, int(r*1.12)), int(g*.90), int(b*.80)))
     save('foliage_hedge_dry', dry, 3)
     for name, seed in (('trunk_bark',1332), ('pot_terracotta',1333)):
         rng = random.Random(seed)

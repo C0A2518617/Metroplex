@@ -75,7 +75,7 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
     // A common run preserves the same construction on street and side boundaries.
     auto boundary_run=[&](float lo,float hi,float fixed,bool side) {
         const float width=hi-lo; if (width<.25F || boundary==SiteBoundary::None) return;
-        if (!k.room(boundary==SiteBoundary::Hedge?2U:boundary==SiteBoundary::CbDecorative?9U:8U)) { if (diagnostics) diagnostics->budget_omissions.push_back(side ? "side_boundary" : "street_boundary"); return; }
+        if (!k.room(boundary==SiteBoundary::Hedge?3U:boundary==SiteBoundary::CbDecorative?9U:8U)) { if (diagnostics) diagnostics->budget_omissions.push_back(side ? "side_boundary" : "street_boundary"); return; }
         const float centre=(lo+hi)*.5F;
         const auto pos=[&](float u,float y,float offset=0.F)->P { return side?P{fixed+offset,y,u}:P{u,y,fixed+offset}; };
         const auto size=[&](float length,float height,float thickness)->P { return side?P{thickness,height,length}:P{length,height,thickness}; };
@@ -83,36 +83,21 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
         if (boundary==SiteBoundary::Hedge) {
             const auto hedge_core=b.material(Semantic::Vegetation,"hedge core","foliage_hedge",{1,1,1,1},.9F,.02F,0,1.F);
             const auto hedge_dry=b.material(Semantic::Vegetation,"hedge dry core","foliage_hedge_dry",{1,1,1,1},.9F,.02F,0,1.F);
-            const auto hedge_leaf=b.material(Semantic::Vegetation,"hedge foliage","foliage_shrub",{1,1,1,1},.9F,.02F,0,2.F);
-            b.document().materials[hedge_leaf].alpha_mode=AssetAlphaMode::Mask;
-            b.document().materials[hedge_leaf].alpha_cutoff=.5F;
             const auto roll=b.random(0x51e2)%100U;
-            const float height=side?1.F:roll<35U?1.F:roll<75U?1.3F:1.6F;
-            // Prefer stepped sections, but retain a complete core when the shared
-            // detail budget is tight. Reserve cores for up to four later runs.
-            const unsigned parts=k.room(14U)?(width>=1.5F?3U:2U):1U;
-            const float part_width=width/static_cast<float>(parts);
-            for (unsigned i=0;i<parts;++i) {
-                const float u=lo+(static_cast<float>(i)+.5F)*part_width;
-                const float variation=side?0.F:i==0U?-.1F:parts==2U?0.F:i+1U==parts?-.1F:.1F;
-                const float h=height+variation;
-                if (!k.room(2U)) break;
-                k.box(side?"side hedge core":"site hedge core",pos(u,h*.5F),size(part_width,h,.14F),hedge_core,"[lod:body][cond<2]");
-                k.box(side?"side hedge core":"site hedge core",pos(u,h*.5F),size(part_width,h,.14F),hedge_dry,"[lod:body][cond>=2]");
-            }
+            const float height=roll<35U?1.5F:roll<75U?1.7F:1.9F;
+            const float base=retaining_height;
+            k.box("hedge block foundation",pos(centre,base*.5F),size(width,base,.20F),wall,kLodMid);
+            const float body_height=height-base-.12F;
+            k.box(side?"side hedge core":"site hedge core",pos(centre,base+body_height*.5F),size(width,body_height,.28F),hedge_core,"[lod:body][cond<2]");
+            k.box(side?"side hedge core":"site hedge core",pos(centre,base+body_height*.5F),size(width,body_height,.28F),hedge_dry,"[lod:body][cond>=2]");
             if (diagnostics) diagnostics->fence=true;
-            auto plate=[&](std::string_view name,P p,P dimensions) {
-                if (k.room(9U)) k.box(name,p,dimensions,hedge_leaf,"[lod:mid]");
-            };
-            // Sparse cards break the top and front silhouettes; the opaque core
-            // supplies the continuous foliage when these cards cannot fit.
-            for (float t:{.25F,.75F}) {
-                const float u=lo+width*t;
-                plate("hedge top foliage",pos(u,height-.03F),size(width*.48F,.02F,.28F));
-                plate("hedge front foliage",pos(u,height*.72F,.075F),size(width*.48F,height*.45F,.02F));
+            // Inset the crown at the ends and across its depth to soften the
+            // shoulders while reserving three objects for each later run.
+            if (k.room(14U)) {
+                const float crown_width=std::max(.05F,width-.12F);
+                k.box("hedge crown",pos(centre,height-.06F),size(crown_width,.12F,.18F),hedge_core,"[lod:body][cond<2]");
+                k.box("hedge crown",pos(centre,height-.06F),size(crown_width,.12F,.18F),hedge_dry,"[lod:body][cond>=2]");
             }
-            if (width>=1.F) for (float t:{.3F,.7F})
-                plate("hedge branch foliage",pos(lo+width*t,height+.025F),size(std::min(.30F,width*.3F),.15F,.02F));
             return;
         }
         if (diagnostics) diagnostics->fence=true;
