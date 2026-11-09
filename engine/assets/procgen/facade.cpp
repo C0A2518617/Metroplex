@@ -361,6 +361,16 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
     const auto asphalt=b.material(Semantic::Ground,"parking asphalt","",
         truck_yard?std::array<float,4>{.36F,.36F,.35F,1}:std::array<float,4>{.31F,.32F,.31F,1});
     const auto leaf=b.material(Semantic::Vegetation,"garden shrubs","",{.27F,.38F,.21F,1});
+    const auto aged=b.material(Semantic::Ground,"aged ground concrete","pg_ground_concrete_aged",{1,1,1,1});
+    const auto weedy_gravel=b.material(Semantic::Ground,"weedy lot gravel","pg_ground_gravel_mixed_weeds",{1,1,1,1});
+    // Add optional aged copies only after the complete facade is known, so
+    // both the object and array-instance reservations remain available.
+    std::vector<std::pair<std::size_t, std::uint16_t>> ground_variants;
+    const auto ground_box = [&](const char* name, std::array<float,3> pos, std::array<float,3> size) {
+        ground_variants.emplace_back(b.document().objects.size(), aged);
+        b.box(std::string("[lod:body] ")+name,pos,size,concrete);
+    };
+    if (!tile_site) ground_variants.emplace_back(b.document().objects.size(), weedy_gravel);
     b.box("[lod:body] lot gravel",{0,.025F,0},{spec.lot_width-.04F,.05F,spec.lot_depth-.04F},soil);
     for (const auto& mass:spec.masses) if (mass.base==0.F) {
         const float left=std::min(.6F,mass.x-mass.width*.5F+spec.lot_width*.5F);
@@ -368,10 +378,10 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
         const float back=std::min(.6F,mass.z-mass.depth*.5F+spec.lot_depth*.5F);
         const float front_gap=spec.lot_depth*.5F-mass.z-mass.depth*.5F;
         const float front_apron=std::min(.6F,front_gap);
-        if(left>.02F) b.box("[lod:body] side drainage apron",{mass.x-mass.width*.5F-left*.5F,.055F,mass.z},{left,.06F,mass.depth},concrete);
-        if(right>.02F) b.box("[lod:body] side drainage apron",{mass.x+mass.width*.5F+right*.5F,.055F,mass.z},{right,.06F,mass.depth},concrete);
-        if(back>.02F) b.box("[lod:body] rear drainage apron",{mass.x,.055F,mass.z-mass.depth*.5F-back*.5F},{mass.width,.06F,back},concrete);
-        if(front_apron>.02F) b.box("[lod:body] front drainage apron",{mass.x,.055F,mass.z+mass.depth*.5F+front_apron*.5F},{mass.width,.06F,front_apron},concrete);
+        if(left>.02F) ground_box("side drainage apron",{mass.x-mass.width*.5F-left*.5F,.055F,mass.z},{left,.06F,mass.depth});
+        if(right>.02F) ground_box("side drainage apron",{mass.x+mass.width*.5F+right*.5F,.055F,mass.z},{right,.06F,mass.depth});
+        if(back>.02F) ground_box("rear drainage apron",{mass.x,.055F,mass.z-mass.depth*.5F-back*.5F},{mass.width,.06F,back});
+        if(front_apron>.02F) ground_box("front drainage apron",{mass.x,.055F,mass.z+mass.depth*.5F+front_apron*.5F},{mass.width,.06F,front_apron});
         if (&mass!=frame.mass || front_gap<.2F) continue;
         const float z=mass.z+mass.depth*.5F+front_gap*.5F;
         if (!wood && front_gap>1.5F) {
@@ -384,9 +394,10 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
             const float x=spec.ground==GroundFloorKind::Residential?mass.x+mass.width*.5F-1.15F:mass.x;
             if(wood && spec.site==SiteKind::Landscaped && front_gap>.55F) {
                 const unsigned n=static_cast<unsigned>(std::clamp(std::floor(front_gap/.65F),1.F,16.F));
+                ground_variants.emplace_back(b.document().objects.size(), aged);
                 auto& stones=b.box("[lod:mid] garden stepping stones",{x,.065F,mass.z+mass.depth*.5F+front_gap/(2.F*static_cast<float>(n))},{.50F,.08F,std::min(.44F,front_gap/static_cast<float>(n)*.75F)},concrete);
                 stones.array_count[2]=n; stones.array_spacing[2]=front_gap/static_cast<float>(n);
-            } else b.box("[lod:body] entrance approach",{x,.055F,z},{std::min(1.1F,mass.width-.1F),.06F,front_gap},concrete);
+            } else ground_box("entrance approach",{x,.055F,z},{std::min(1.1F,mass.width-.1F),.06F,front_gap});
             if (wood && front_gap>1.F && mass.width>3.F) {
                 auto& shrub=b.box("[lod:mid] low garden shrub",{mass.x-mass.width*.35F,.27F,mass.z+mass.depth*.5F+front_gap*.6F},{.8F,.42F,std::min(.6F,front_gap*.5F)},leaf);
                 shrub.kind=AssetObjectKind::Sphere; shrub.segments=8;
@@ -477,6 +488,18 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
         }
     }
     terrace_guards(b,spec);
+    std::uint64_t instances=0;
+    for (const auto& object:b.document().objects)
+        instances+=static_cast<std::uint64_t>(object.array_count[0])*object.array_count[1]*object.array_count[2];
+    for (const auto& [index, material]:ground_variants) {
+        const auto original=b.document().objects[index];
+        const auto count=static_cast<std::uint64_t>(original.array_count[0])*original.array_count[1]*original.array_count[2];
+        if (b.document().objects.size()+1U>384U || instances+count>3584U) continue;
+        b.document().objects[index].name += " [cond<2]";
+        auto& copy=b.box(original.name+" [cond>=2]",original.position,original.dimensions,material);
+        copy.array_count=original.array_count; copy.array_spacing=original.array_spacing;
+        instances+=count;
+    }
     if (diagnostics) for (std::size_t i=diagnostic_start; i<b.document().objects.size(); ++i) {
         const auto& o=b.document().objects[i];
         if (o.name.find("lot gravel")==std::string::npos && o.name.find("drainage apron")==std::string::npos &&

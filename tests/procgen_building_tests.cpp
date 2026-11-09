@@ -330,6 +330,12 @@ void generated_checks() {
     TextureRegistry textures; std::string manifest_error;
     require(textures.load_manifest(root/"assets_source/textures/buildings/textures.manifest",&manifest_error),
         "building texture manifest cannot be loaded");
+    for (std::uint32_t id=1310U; id<=1316U; ++id) {
+        const auto found=std::find_if(textures.definitions().begin(),textures.definitions().end(),
+            [id](const auto& texture) { return texture.id==id; });
+        require(found!=textures.definitions().end() && std::filesystem::is_regular_file(found->source_path),
+            "generated ground texture missing from manifest");
+    }
     for(const auto& spec:specs) {
         auto a=generate_building(spec), b=generate_building(spec); std::string error;
         for(const auto& material:a.materials) if(!material.texture.empty()) {

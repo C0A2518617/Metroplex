@@ -37,14 +37,24 @@ static void require_generated_site_base(const graphics::ParcelDressingTileResult
     for (const auto& vertex : tile.mesh.vertices) {
         const auto material = vertex.asset_material;
         const auto texture = material & graphics::parcel_life_ground_texture_mask;
-        const bool valid_texture = industrial ? texture == graphics::parcel_life_ground_asphalt_texture :
+        const bool valid_texture = industrial ?
+            texture == graphics::parcel_life_ground_asphalt_texture ||
+            texture == graphics::parcel_life_ground_gravel_01_texture ||
+            texture == graphics::parcel_life_ground_gravel_02_texture ||
+            texture == graphics::parcel_life_ground_gravel_mixed_weeds_texture :
             entity.development_level == building::DevelopmentDensity::Low ?
-                texture == graphics::parcel_life_ground_weedy_soil_texture :
-                texture == graphics::parcel_life_ground_weedy_soil_texture ||
-                texture == graphics::parcel_life_ground_gravel_01_texture ||
-                texture == graphics::parcel_life_ground_gravel_02_texture;
+                texture == graphics::parcel_life_ground_lawn_bright_texture ||
+                texture == graphics::parcel_life_ground_lawn_patchy_texture ||
+                texture == graphics::parcel_life_ground_yard_gravel_soil_texture ||
+                texture == graphics::parcel_life_ground_soil_packed_dry_texture :
+                texture == graphics::parcel_life_ground_yard_gravel_soil_texture ||
+                texture == graphics::parcel_life_ground_lawn_patchy_texture ||
+                texture == graphics::parcel_life_ground_gravel_mixed_weeds_texture ||
+                texture == graphics::parcel_life_ground_concrete_weathered_texture;
+        const bool valid_authored_texture = texture < 60U || texture > 65U ||
+            vertex.authored_texture_id == 1310U + texture - 60U;
         require((material & graphics::parcel_life_ground_material_marker) != 0U &&
-            (material & graphics::parcel_life_ground_patch_uv_marker) != 0U && valid_texture,
+            (material & graphics::parcel_life_ground_patch_uv_marker) != 0U && valid_texture && valid_authored_texture,
             "generated site contains geometry other than its ground base");
     }
 }

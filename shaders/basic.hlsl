@@ -2576,7 +2576,19 @@ float4 shadeSurface(PixelInput input) {
             roadGroundSlice;
         const bool groundTextureAvailable=encodedGroundTexture!=0U&&
             (manifestGroundHeap||roadGroundKnown)&&sampledGroundSlice<roadTextureSliceCount;
-        if (groundTextureAvailable) {
+        const bool generatedGround = encodedGroundTexture >= 60U && encodedGroundTexture <= 65U;
+        if (generatedGround && manifestGroundHeap) {
+            const float2 uv = input.worldPosition.xz / 3.8f;
+            const float footprint = max(length(ddx(uv)), length(ddy(uv)));
+            const float fade = 1.0f - smoothstep(.16f, .70f, footprint);
+            const float3 albedo = sampleAuthoredTextureBindingBias(input.authoredTextureBinding, uv, .62f).rgb;
+            const float3 average = encodedGroundTexture == 60U ? float3(.43f,.57f,.24f) :
+                encodedGroundTexture == 61U ? float3(.50f,.55f,.32f) :
+                encodedGroundTexture == 62U ? float3(.64f,.61f,.53f) :
+                encodedGroundTexture == 63U ? float3(.64f,.57f,.47f) :
+                encodedGroundTexture == 64U ? float3(.68f,.69f,.65f) : float3(.61f,.63f,.52f);
+            lit = lerp(average, albedo, fade);
+        } else if (groundTextureAvailable && !generatedGround) {
             const float groundScale = encodedGroundTexture == 41U ? 2.6f :
                 (encodedGroundTexture == 1U ? 4.2f :
                 (encodedGroundTexture == 3U ? 3.4f :
@@ -2599,7 +2611,7 @@ float4 shadeSurface(PixelInput input) {
         }
         // Apply boundary weathering AFTER the photographic material; otherwise
         // the texture blend overwrites it. Widths are metres, not lot fractions.
-        if ((input.assetMaterial & 0x20000000U) != 0U) {
+        if (!generatedGround && (input.assetMaterial & 0x20000000U) != 0U) {
             const float edge=urbanPatchEdgeMetres(input.roadCoordinates,
                 input.worldPosition.xz);
             const float variation=cinemaNoise(input.worldPosition.xz/.83f+11.0f);

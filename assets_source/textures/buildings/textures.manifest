@@ -290,3 +290,10 @@ texture|1305|pg_fence_weeds|pg_fence_weeds.png|BaseColor|Metroplex|scripts/gener
 texture|1306|pg_fence_gate_legacy|pg_fence_gate_legacy.png|BaseColor|Metroplex|scripts/generate_procgen_fences.py|project-generated
 texture|1307|pg_fence_soil|pg_fence_soil.png|BaseColor|Metroplex|scripts/generate_procgen_fences.py|project-generated
 texture|1308|pg_fence_moss|pg_fence_moss.png|BaseColor|Metroplex|scripts/generate_procgen_fences.py|project-generated
+texture|1310|pg_ground_lawn_bright|pg_ground_lawn_bright.png|BaseColor|Metroplex|scripts/generate_procgen_ground.py|project-generated
+texture|1311|pg_ground_lawn_patchy|pg_ground_lawn_patchy.png|BaseColor|Metroplex|scripts/generate_procgen_ground.py|project-generated
+texture|1312|pg_ground_yard_gravel_soil|pg_ground_yard_gravel_soil.png|BaseColor|Metroplex|scripts/generate_procgen_ground.py|project-generated
+texture|1313|pg_ground_soil_packed_dry|pg_ground_soil_packed_dry.png|BaseColor|Metroplex|scripts/generate_procgen_ground.py|project-generated
+texture|1314|pg_ground_concrete_weathered|pg_ground_concrete_weathered.png|BaseColor|Metroplex|scripts/generate_procgen_ground.py|project-generated
+texture|1315|pg_ground_gravel_mixed_weeds|pg_ground_gravel_mixed_weeds.png|BaseColor|Metroplex|scripts/generate_procgen_ground.py|project-generated
+texture|1316|pg_ground_concrete_aged|pg_ground_concrete_aged.png|BaseColor|Metroplex|scripts/generate_procgen_ground.py|project-generated

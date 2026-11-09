@@ -28,7 +28,10 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
             family==41U?float3(.24f,.285f,.15f):family==42U?float3(.43f,.42f,.37f):
             family==43U?float3(.39f,.40f,.37f):albedo;
         albedo=base;
-        if(family!=0U&&slice<roadTextureSliceCount) {
+        if(family>=60U && family<=65U && explicitTexture) {
+            albedo=sampleAuthoredTextureBindingBias(input.authoredTextureBinding,
+                input.worldPosition.xz/3.8f,.72f).rgb;
+        } else if(family!=0U&&slice<roadTextureSliceCount) {
             const float scale=family==41U?3.0f:family==1U?4.2f:family==3U?3.4f:2.7f;
             const float3 tex=sampleMaterialTextureBias(
                 float3(input.worldPosition.xz/scale,float(slice)),.72f).rgb;

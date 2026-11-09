@@ -181,7 +181,11 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
     if (diagnostics && parking && !k.room(6)) diagnostics->budget_omissions.push_back("parking");
     if (parking && k.room(6)) {
         const float depth=std::min(gap-.1F,4.8F), z=front-depth*.5F-.05F;
-        k.box("home concrete parking",{px,.09F,z},{2.5F,.045F,depth},m.concrete,kLodMid);
+        if (k.room(2)) {
+            const auto aged=b.material(Semantic::Ground,"aged parking","pg_ground_concrete_aged",{1,1,1,1});
+            k.box("home concrete parking",{px,.09F,z},{2.5F,.045F,depth},m.concrete,"[lod:mid][cond<2]");
+            k.box("home concrete parking",{px,.09F,z},{2.5F,.045F,depth},aged,"[lod:mid][cond>=2]");
+        } else k.box("home concrete parking",{px,.09F,z},{2.5F,.045F,depth},m.concrete,kLodMid);
         if (diagnostics && carport && depth>=3.F && !k.room(5)) diagnostics->budget_omissions.push_back("carport");
         if (carport && depth>=3.F && k.room(5)) {
             for (float x:{px-1.17F,px+1.17F}) for (float zz:{z-depth*.5F+.12F,z+depth*.5F-.12F})

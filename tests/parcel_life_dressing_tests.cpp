@@ -928,7 +928,8 @@ int main(int argc, char** argv) {
                 auto entity = building;
                 entity.land_use = use;
                 entity.development_level = level;
-                std::size_t grass_soil_count = 0U, gravel_count = 0U, no_base_count = 0U;
+                std::array<std::size_t, 66> counts{};
+                std::size_t no_base_count = 0U;
                 for (std::uint64_t seed = 0; seed < 1024; ++seed) {
                     RoadRenderMesh base, repeated;
                     const auto result = append_parcel_life_dressing(base, parcel, entity, seed, {}, 0.F, context);
@@ -948,8 +949,8 @@ int main(int argc, char** argv) {
                     if (result.props != 1U || base.indices.empty())
                         return fail(7, "generated site base is incomplete");
                     const auto selected_texture = base.vertices.front().asset_material & parcel_life_ground_texture_mask;
-                    if (selected_texture == 41U) ++grass_soil_count;
-                    if (selected_texture == 42U || selected_texture == 43U) ++gravel_count;
+                    if (selected_texture >= counts.size()) return fail(7, "invalid ground code");
+                    ++counts[selected_texture];
                     for (const auto& vertex : base.vertices) {
                         const auto local = local_xz(vertex, parcel);
                         if (std::abs(local[0]) > parcel.footprint.width * .5 + .001 ||
@@ -958,18 +959,47 @@ int main(int argc, char** argv) {
                             return fail(7, "generated site base exceeds its boundary or does not follow terrain");
                         const auto texture = vertex.asset_material & parcel_life_ground_texture_mask;
                         const bool valid = use == BuildingUse::Residential ?
-                            (level == DevelopmentDensity::Low ? texture == 41U : texture == 41U || texture == 42U || texture == 43U) :
-                            use == BuildingUse::Industrial ? texture == 1U : texture == 3U;
+                            (level == DevelopmentDensity::Low ? texture >= 60U && texture <= 63U :
+                                texture == 61U || texture == 62U || texture == 64U || texture == 65U) :
+                            use == BuildingUse::Industrial ? texture == 1U || texture == 42U || texture == 43U || texture == 65U :
+                                texture == 61U || texture == 64U;
+                        if (texture >= 60U && texture <= 65U && vertex.authored_texture_id != 1310U + texture - 60U)
+                            return fail(7, "generated ground manifest ID mismatch");
                         if (!valid) return fail(7, "generated site base has the wrong material");
                     }
                 }
+                const auto near = [&](std::size_t count, float fraction) {
+                    return std::abs(static_cast<float>(count) / 1024.F - fraction) < .055F;
+                };
+                if (use == BuildingUse::Residential && level == DevelopmentDensity::Low &&
+                    (!near(counts[60],.50F) || !near(counts[61],.30F) || !near(counts[62],.12F) || !near(counts[63],.08F)))
+                    return fail(7, "detached ground proportions are unexpected");
                 if (use == BuildingUse::Residential && level != DevelopmentDensity::Low &&
-                    (grass_soil_count < 512U || grass_soil_count > 716U || gravel_count < 308U || gravel_count > 512U))
-                    return fail(7, "generated apartment ground material proportions are unexpected");
+                    (!near(counts[62],.40F) || !near(counts[61],.25F) || !near(counts[65],.20F) || !near(counts[64],.15F)))
+                    return fail(7, "apartment ground proportions are unexpected");
+                if (use == BuildingUse::Industrial && !near(counts[65],.25F))
+                    return fail(7, "industrial ground proportions are unexpected");
                 if ((use == BuildingUse::Commercial || use == BuildingUse::Office || use == BuildingUse::Mixed) &&
-                    (no_base_count < 308U || no_base_count > 512U))
-                    return fail(7, "generated business ground omission proportion is unexpected");
+                    (!near(no_base_count,.25F) || !near(counts[64],.55F) || !near(counts[61],.20F)))
+                    return fail(7, "business ground proportions are unexpected");
             }
+        }
+        // Decline must increase the share of patchy or gravel-soil residential ground.
+        for (const auto level : {DevelopmentDensity::Low, DevelopmentDensity::Medium}) {
+            auto healthy=building; healthy.land_use=BuildingUse::Residential; healthy.development_level=level;
+            auto worn=healthy; worn.lifecycle=metroplex::building::BuildingLifecycleState::Abandoned; worn.condition=.1;
+            std::size_t healthy_rough=0, worn_rough=0;
+            for (std::uint64_t seed=0; seed<1024; ++seed) {
+                RoadRenderMesh a, b;
+                (void)append_parcel_life_dressing(a, parcel, healthy, seed, {}, 0.F, context);
+                (void)append_parcel_life_dressing(b, parcel, worn, seed, {}, 0.F, context);
+                const auto rough=[](const RoadRenderMesh& m) {
+                    const auto t=m.vertices.front().asset_material & parcel_life_ground_texture_mask;
+                    return t==61U || t==62U;
+                };
+                healthy_rough+=rough(a); worn_rough+=rough(b);
+            }
+            if (worn_rough <= healthy_rough) return fail(7, "decline did not increase rough ground");
         }
         RoadRenderMesh hidden, unfinished;
         context.building_mesh_present = false;

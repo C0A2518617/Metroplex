@@ -1,3 +1,4 @@
+#include "engine/graphics/building_condition_band.h"
 #include "engine/graphics/parcel_life_dressing.h"
 #include "engine/graphics/townhouse_lot.h"
 #include "engine/graphics/piloti_lot.h"
@@ -599,6 +600,7 @@ std::uint64_t parcel_life_dressing_revision(
     mix(static_cast<std::uint8_t>(building.lifecycle));
     mix(building.floor_count);
     mix(parcel_life_age_band(building));
+    mix(building_condition_band(building));
     mix(building.construction_year);
     mix(std::bit_cast<std::uint64_t>(building.floor_area));
 
@@ -862,30 +864,41 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
         // them still needs a terrain-following base. Saved surface overrides
         // apply only to the legacy parcel presentation.
         auto family = ParcelLifePropFamily::PavedForecourt;
-        auto texture = parcel_life_ground_concrete_texture;
-        auto color = yard_concrete;
+        auto texture = parcel_life_ground_concrete_weathered_texture;
+        Color color{1.F, 1.F, 1.F, 1.F};
+        const auto choice = unit_random(original_seed, 601U);
+        const auto band = building_condition_band(building);
         if (building.land_use == building::BuildingUse::Residential) {
             family = ParcelLifePropFamily::ResidentialGravel;
             if (building.development_level == building::DevelopmentDensity::Low) {
-                texture = parcel_life_ground_weedy_soil_texture;
-                color = Color{.30F,.34F,.25F,1.F};
-            } else if (unit_random(original_seed, 601U) < .6F) {
-                texture = parcel_life_ground_weedy_soil_texture;
-                color = Color{.30F,.34F,.25F,1.F};
+                const float bright = band >= 2U ? .20F : band == 1U ? .35F : .50F;
+                const float patchy = band >= 2U ? .42F : band == 1U ? .37F : .30F;
+                const float yard = band >= 2U ? .30F : band == 1U ? .20F : .12F;
+                texture = choice < bright ? parcel_life_ground_lawn_bright_texture :
+                    choice < bright + patchy ? parcel_life_ground_lawn_patchy_texture :
+                    choice < bright + patchy + yard ? parcel_life_ground_yard_gravel_soil_texture :
+                    parcel_life_ground_soil_packed_dry_texture;
             } else {
-                texture = unit_random(original_seed, 602U) < .5F ?
-                    parcel_life_ground_gravel_01_texture : parcel_life_ground_gravel_02_texture;
-                color = gravel;
+                const float yard = band >= 2U ? .55F : band == 1U ? .48F : .40F;
+                const float patchy = band >= 2U ? .30F : band == 1U ? .28F : .25F;
+                const float weeds = band >= 2U ? .10F : band == 1U ? .16F : .20F;
+                texture = choice < yard ? parcel_life_ground_yard_gravel_soil_texture :
+                    choice < yard + patchy ? parcel_life_ground_lawn_patchy_texture :
+                    choice < yard + patchy + weeds ? parcel_life_ground_gravel_mixed_weeds_texture :
+                    parcel_life_ground_concrete_weathered_texture;
             }
         } else if (building.land_use == building::BuildingUse::Industrial) {
             family = ParcelLifePropFamily::IndustrialYard;
-            texture = parcel_life_ground_asphalt_texture;
-            color = asphalt;
-        } else if ((building.land_use == building::BuildingUse::Commercial ||
-                    building.land_use == building::BuildingUse::Office ||
-                    building.land_use == building::BuildingUse::Mixed) &&
-                   unit_random(original_seed, 601U) >= .6F) {
-            return metrics;
+            texture = choice < .25F ? parcel_life_ground_gravel_mixed_weeds_texture :
+                choice < .50F ? parcel_life_ground_asphalt_texture :
+                choice < .75F ? parcel_life_ground_gravel_01_texture : parcel_life_ground_gravel_02_texture;
+            if (texture == parcel_life_ground_asphalt_texture) color = asphalt;
+            else if (texture != parcel_life_ground_gravel_mixed_weeds_texture) color = gravel;
+        } else if (building.land_use == building::BuildingUse::Commercial ||
+                   building.land_use == building::BuildingUse::Office ||
+                   building.land_use == building::BuildingUse::Mixed) {
+            if (choice >= .55F && choice < .80F) return metrics;
+            if (choice >= .80F) texture = parcel_life_ground_lawn_patchy_texture;
         }
         const auto capacity = std::max<std::size_t>(4U, context.ground_boundary.size() + 4U);
         try_prop(mesh, parcel, budget, metrics, family, capacity, (capacity - 2U) * 3U, [&] {
@@ -893,9 +906,12 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
             const auto first_index = mesh.indices.size();
             append_ground_patch_geometry(mesh, parcel, 0.F, ground_y, 0.F,
                 width, width, depth, 0.F, color, context.ground_boundary);
-            for (auto i = first; i < mesh.vertices.size(); ++i)
+            for (auto i = first; i < mesh.vertices.size(); ++i) {
                 mesh.vertices[i].asset_material = parcel_life_ground_material_marker |
                     parcel_life_ground_patch_uv_marker | texture;
+                if (texture >= 60U && texture <= 65U)
+                    mesh.vertices[i].authored_texture_id = 1310U + texture - 60U;
+            }
             return mesh.indices.size() >= first_index + 3U && mesh.vertices.size() > first;
         });
         return metrics;

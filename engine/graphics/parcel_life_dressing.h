@@ -40,6 +40,13 @@ inline constexpr std::uint32_t parcel_life_ground_compacted_earth_texture = 40U;
 inline constexpr std::uint32_t parcel_life_ground_weedy_soil_texture = 41U;
 inline constexpr std::uint32_t parcel_life_ground_gravel_01_texture = 42U;
 inline constexpr std::uint32_t parcel_life_ground_gravel_02_texture = 43U;
+// Compact ground codes map to manifest IDs 1310..1315 in basic.hlsl.
+inline constexpr std::uint32_t parcel_life_ground_lawn_bright_texture = 60U;
+inline constexpr std::uint32_t parcel_life_ground_lawn_patchy_texture = 61U;
+inline constexpr std::uint32_t parcel_life_ground_yard_gravel_soil_texture = 62U;
+inline constexpr std::uint32_t parcel_life_ground_soil_packed_dry_texture = 63U;
+inline constexpr std::uint32_t parcel_life_ground_concrete_weathered_texture = 64U;
+inline constexpr std::uint32_t parcel_life_ground_gravel_mixed_weeds_texture = 65U;
 
 // These are deliberately edge-of-lot props.  Roof, facade and mechanical
 // equipment remain owned by growable_building_mesh; this family only supplies
