@@ -122,12 +122,17 @@ struct ParcelLifeDressingBudget {
     std::optional<ParcelLifePropFamily> family_filter{};
 };
 
+enum class SlopeStairRejection : std::uint8_t { None, Height, Entrance, Depth, Budget, Boundary };
+
 struct ParcelLifeDressingMetrics {
     // Diagnostic only: negative means that the nine samples were unavailable.
     float slope_height_range = -1.F;
     bool slope_wall_added = false;
     float slope_front_wall_height = 0.F;
     bool slope_front_stairs = false;
+    SlopeStairRejection slope_stair_rejection = SlopeStairRejection::None;
+    float slope_stair_need_depth = 0.F;
+    float slope_stair_have_depth = 0.F;
     float slope_stair_local_x = 0.F;
     std::size_t props = 0U;
     std::size_t vertices = 0U;

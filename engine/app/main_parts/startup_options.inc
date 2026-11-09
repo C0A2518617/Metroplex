@@ -470,6 +470,8 @@
         if (const auto value = launch_arguments.value(L"--play-city-capture="); !value.empty())
             playable_city_capture_path = value;
         const bool playable_city_capture = !playable_city_capture_path.empty();
+        const bool capture_without_interaction_overlays = playable_city_capture || asset_utility_capture ||
+            launch_arguments.has_exact_flag(L"--perf-scene-capture");
         std::uint32_t mtpx_capture_cars = 0;
         constexpr std::array<std::uint32_t,4> mtpx_capture_formations{3U, 6U, 8U, 10U};
         bool mtpx_capture_all = false;

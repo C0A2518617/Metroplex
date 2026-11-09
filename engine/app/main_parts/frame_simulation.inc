@@ -2302,7 +2302,7 @@
                     }
                 }
                 const bool selection_was_enabled=selection_overlay_enabled;
-                selection_overlay_enabled = !spec_shot && game_active &&
+                selection_overlay_enabled = !capture_without_interaction_overlays && game_active &&
                     !simulation_priority_mode && !train_cab_view && !photo_mode &&
                     !player_ui.overview_active && !municipal_brush.active && !area_tool.active && regional_transport_tool<0 &&
                     player_ui.screen == ui::UiScreen::City && terrain_tool_mode == TerrainToolMode::None &&
@@ -2312,7 +2312,7 @@
                 world_hover_allowed=world_hover_allowed &&
                     (!web_ui_enabled || (web_world_hover && rml_world_hover));
 #endif
-                entity_hover_enabled = !spec_shot && world_hover_allowed && (selection_overlay_enabled ||
+                entity_hover_enabled = !capture_without_interaction_overlays && world_hover_allowed && (selection_overlay_enabled ||
                     (game_active && !simulation_priority_mode && !train_cab_view && !photo_mode &&
                         !player_ui.overview_active && !municipal_brush.active && player_ui.screen == ui::UiScreen::City &&
                         terrain_tool_mode == TerrainToolMode::None && player_ui.tool == ui::PlayerTool::Demolition));

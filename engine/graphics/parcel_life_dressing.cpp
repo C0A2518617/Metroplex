@@ -974,28 +974,43 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
                 const float stair_x=static_cast<float>(edx*c+edz*sn);
                 const float entry_z=static_cast<float>(-edx*sn+edz*c);
                 const float h=heights[2];
-                const int steps=std::min(8,static_cast<int>(std::ceil(h/.17F)));
-                const float run=steps*.30F;
+                const int steps=static_cast<int>(std::ceil(h/.17F));
+                float tread=.30F, stair_width=1.2F;
+                const float have_depth=std::max(0.F,std::min(hz-entry_z,2*hz));
+                if (steps*.30F>have_depth) tread=.26F;
+                if (steps>8 || steps*tread>have_depth || std::abs(stair_x)+.6F>hx-.13F)
+                    stair_width=.9F;
+                const float run=steps*tread;
+                const float half_stair=stair_width*.5F;
                 const auto capacity=7U*(property.size()+8U);
-                // Reserve the complete cut surface, all walls and steps together.
-                // If that cannot fit, keep a continuous wall and surface instead.
-                const bool stairs=h>=.45F && h<=1.4F && steps<=8 &&
-                    std::abs(relative_heading)<.01 && std::abs(stair_x)+.6F<=hx-.13F &&
-                    hz-entry_z>=run && 2*hz>=run &&
-                    budget_allows(metrics,budget,capacity+8U*(12U+static_cast<unsigned>(steps)),
-                        capacity*3U+36U*(12U+static_cast<unsigned>(steps)));
+                auto rejection=SlopeStairRejection::None;
+                if (h<.45F || h>1.4F || steps>10) rejection=SlopeStairRejection::Height;
+                else if (!std::isfinite(stair_x) || !std::isfinite(entry_z) ||
+                    std::abs(relative_heading)>=.01) rejection=SlopeStairRejection::Entrance;
+                else if (have_depth+1.e-5F<run) rejection=SlopeStairRejection::Depth;
+                else if (std::abs(stair_x)+half_stair>hx-.13F ||
+                    !parcel_ground::contains(property,point(stair_x-half_stair,hz-run)) ||
+                    !parcel_ground::contains(property,point(stair_x+half_stair,hz-run)) ||
+                    !parcel_ground::contains(property,point(stair_x-half_stair,hz)) ||
+                    !parcel_ground::contains(property,point(stair_x+half_stair,hz)))
+                    rejection=SlopeStairRejection::Boundary;
+                else if (!budget_allows(metrics,budget,capacity+8U*(12U+static_cast<unsigned>(steps)),
+                    capacity*3U+36U*(12U+static_cast<unsigned>(steps)))) rejection=SlopeStairRejection::Budget;
+                bool stairs=rejection==SlopeStairRejection::None;
+                metrics.slope_stair_need_depth=run;
+                metrics.slope_stair_have_depth=have_depth;
                 const auto rectangle=[&](float x0,float x1,float z0,float z1) {
                     return parcel_ground::Polygon{point(x0,z0),point(x1,z0),point(x1,z1),point(x0,z1)};
                 };
                 if(stairs) {
-                    pieces.push_back(rectangle(-hx,stair_x-.6F,hz-run,hz));
-                    pieces.push_back(rectangle(stair_x+.6F,hx,hz-run,hz));
+                    pieces.push_back(rectangle(-hx,stair_x-half_stair,hz-run,hz));
+                    pieces.push_back(rectangle(stair_x+half_stair,hx,hz-run,hz));
                     pieces.push_back(rectangle(-hx,hx,-hz,hz-run));
                 } else pieces.push_back(std::move(remainder));
                 const auto choice_wall=original_seed%100U;
                 const std::uint32_t wall_texture=choice_wall<35U ? 1320U :
                     choice_wall<65U ? 1321U : choice_wall<90U ? 1300U : 42U;
-                const float overhang=wall_texture==1320U ? 0.F : wall_texture==1300U ? .04F : .03F;
+                const float overhang=wall_texture==1320U ? 0.F : .03F;
                 const auto wall_boxes=stairs ? 10U : 8U;
                 const auto box_count=wall_boxes+(stairs ? static_cast<unsigned>(steps) : 0U);
                 const bool surface_added=try_prop_impl(mesh,parcel,budget,metrics,family,
@@ -1041,21 +1056,32 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
                                 v.road_coordinates[1]=v.position[1];
                             }
                         };
-                        if(edge==2 && stairs) { segment(-hx+.13F,stair_x-.6F); segment(stair_x+.6F,hx-.13F); }
+                        if(edge==2 && stairs) { segment(-hx+.13F,stair_x-half_stair); segment(stair_x+half_stair,hx-.13F); }
                         else segment(-length*.5F+.13F,length*.5F-.13F);
                         metrics.slope_wall_added=true;
                     }
                     if(stairs) for(int i=0;i<steps;++i) {
                         const auto start=mesh.vertices.size();
                         const float step_height=h*static_cast<float>(i+1)/steps;
-                        append_box_geometry(mesh,wall_parcel,stair_x,top-h,hz-(i+.5F)*.30F,
-                            1.2F,step_height,.30F,0.F,Color{1,1,1,1});
+                        append_box_geometry(mesh,wall_parcel,stair_x,top-h,hz-(i+.5F)*tread,
+                            stair_width,step_height,tread,0.F,Color{1,1,1,1});
                         for(auto j=start;j<mesh.vertices.size();++j)
                             mesh.vertices[j].authored_texture_id=pack_authored_building_metadata(3U,0U,
                                 AuthoredBuildingMaterial::Concrete,static_cast<std::uint32_t>(original_seed)&63U);
                     }
                     return mesh.vertices.size()>first;
                 });
+                if (!surface_added && stairs) rejection=SlopeStairRejection::Budget;
+                metrics.slope_stair_rejection=rejection;
+                if (debug_slope_enabled() && rejection!=SlopeStairRejection::None) {
+                    const char* reason=rejection==SlopeStairRejection::Height ? "height" :
+                        rejection==SlopeStairRejection::Entrance ? "entrance" :
+                        rejection==SlopeStairRejection::Depth ? "depth" :
+                        rejection==SlopeStairRejection::Boundary ? "boundary" : "budget";
+                    core::log_format(core::LogLevel::Info,
+                        "Stairs rejected: parcel={} reason={} height={:.3f} need_depth={:.3f} have_depth={:.3f}",
+                        original_parcel.id,reason,h,run,have_depth);
+                }
                 if (!surface_added) return metrics;
                 metrics.slope_front_wall_height = heights[2];
                 metrics.slope_front_stairs = stairs;
@@ -2455,19 +2481,22 @@ void ParcelLifeDressingCache::end_update() {
     if (debug_slope_enabled()) {
         std::vector<float> ranges;
         std::size_t sloped = 0, walls = 0;
+        std::array<std::size_t,6> rejected{};
         for (const auto& [id, entry] : entries_) {
             const auto& metrics = entry.value.metrics;
             if (metrics.slope_height_range < 0.F) continue;
             ranges.push_back(metrics.slope_height_range);
             sloped += metrics.slope_height_range >= .15F;
             walls += metrics.slope_wall_added;
+            ++rejected[static_cast<std::size_t>(metrics.slope_stair_rejection)];
         }
         std::sort(ranges.begin(), ranges.end());
         const auto count = ranges.size();
         const float median = count == 0 ? 0.F : (ranges[(count-1)/2] + ranges[count/2]) * .5F;
         core::log_format(core::LogLevel::Info,
-            "Slope dressing: sampled={} sloped={} wall_parcels={} range_m_min={:.3f} median={:.3f} max={:.3f}",
-            count, sloped, walls, count ? ranges.front() : 0.F, median, count ? ranges.back() : 0.F);
+            "Slope dressing: sampled={} sloped={} wall_parcels={} range_m_min={:.3f} median={:.3f} max={:.3f} stairs_rejected_height={} entrance={} depth={} budget={} boundary={} ",
+            count, sloped, walls, count ? ranges.front() : 0.F, median, count ? ranges.back() : 0.F,
+            rejected[1],rejected[2],rejected[3],rejected[4],rejected[5]);
     }
 }
 

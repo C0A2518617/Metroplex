@@ -982,10 +982,51 @@ int main(int argc, char** argv) {
                     ++step_vertices;
             }
             const auto max_steps=static_cast<std::size_t>(std::ceil(requested/.17F));
-            if((requested>=.45F && requested<=1.4F && (step_vertices==0 || step_vertices/8U>max_steps || step_vertices/8U>8U)) ||
+            if((requested>=.45F && requested<=1.4F && (step_vertices==0 || step_vertices/8U>max_steps || step_vertices/8U>10U)) ||
                ((requested<.45F || requested>1.4F) && step_vertices!=0))
                 return fail(7,"slope stair height or count invalid");
         }
+    }
+
+    // Rejections remain observable independently of logging, and compact treads
+    // fit a frontage too shallow for the standard run.
+    {
+        auto site=parcel_for(BuildingUse::Residential,0.0);
+        auto entity=building_for(BuildingUse::Residential);
+        ParcelLifeDressingContext context{};
+        context.authored_complete_site=true;
+        auto lot=site.footprint; lot.width=8.; lot.depth=8.;
+        context.building_occupancy=lot;
+        context.ground_boundary=metroplex::graphics::parcel_ground::corners(site.footprint);
+        context.sample_ground_height=[lot](double,double z) {
+            return static_cast<float>(-(z-lot.center_z)*1.125/8.);
+        };
+        context.entrance_local=std::array<float,2>{0.F,2.1F};
+        RoadRenderMesh compact,repeat;
+        const auto accepted=append_parcel_life_dressing(compact,site,entity,4U,{},0.F,context);
+        (void)append_parcel_life_dressing(repeat,site,entity,4U,{},0.F,context);
+        if(!accepted.slope_front_stairs || !meshes_equal(compact,repeat) ||
+            accepted.slope_stair_need_depth>accepted.slope_stair_have_depth ||
+            accepted.slope_stair_have_depth>=2.1F)
+            return fail(7,"compact slope stairs missing or unstable");
+        for(const auto& v:compact.vertices) {
+            const auto pos=local_xz(v,site);
+            if(std::abs(pos[0])>site.footprint.width*.5+.001 ||
+                std::abs(pos[1])>site.footprint.depth*.5+.001)
+                return fail(7,"compact slope geometry exceeded parcel");
+        }
+        context.entrance_local=std::array<float,2>{0.F,3.5F};
+        RoadRenderMesh shallow;
+        const auto denied=append_parcel_life_dressing(shallow,site,entity,4U,{},0.F,context);
+        if(denied.slope_front_stairs || denied.slope_stair_rejection!=
+            metroplex::graphics::SlopeStairRejection::Depth)
+            return fail(7,"shallow stairs rejection not recorded");
+        context.entrance_local=std::array<float,2>{0.F,-2.F};
+        ParcelLifeDressingBudget budget{}; budget.max_vertices=0;
+        RoadRenderMesh capped;
+        const auto no_budget=append_parcel_life_dressing(capped,site,entity,4U,budget,0.F,context);
+        if(no_budget.slope_stair_rejection!=metroplex::graphics::SlopeStairRejection::Budget)
+            return fail(7,"stairs budget rejection not recorded");
     }
 
     // Generated sites retain only a stable, use-aware terrain-following base.

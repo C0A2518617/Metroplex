@@ -105,7 +105,9 @@
                     const bool regional_bus_draft=regional_transport_tool==3;
                     const bool regional_bus_selected=regional_transport_tool<0 &&
                         selected_bus_line!=regional_transport.state().lines.end();
-                    if (regional_transport_tool>=0 && regional_transport_tool<3) {
+                    if (capture_without_interaction_overlays) {
+                        renderer.set_preview_mesh({});
+                    } else if (regional_transport_tool>=0 && regional_transport_tool<3) {
                         std::string reason;
                         const auto candidate=regional_transport_site(regional_transport_tool,cursor.x,cursor.y,reason);
                         graphics::RoadRenderMesh ghost;
