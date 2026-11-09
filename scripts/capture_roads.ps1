@@ -30,6 +30,7 @@ for ($i=0; $i -lt $names.Count; $i++) {
     # At this pitch and zoom the eye is 1.6 m above the 10 m datum.
     $jobs += @{ Name="$($names[$i])-street"; X=-400; Z=$z; Height=30; Pitch=1.35; Yaw=1.57; Target=11.5 }
 }
+$jobs += @{ Name='two-edge'; X=-400; Z=-125; Height=5; Pitch=1.3; Yaw=1.57; Target=10.1 }
 $jobs += @{ Name='elevated'; X=900; Z=-250; Height=115; Pitch=0.65; Yaw=0.7; Target=15 }
 $jobs += @{ Name='bridge'; X=900; Z=0; Height=115; Pitch=0.65; Yaw=0.7; Target=8 }
 $jobs += @{ Name='tunnel'; X=900; Z=250; Height=115; Pitch=0.65; Yaw=0.7; Target=16 }
@@ -51,7 +52,7 @@ foreach ($hour in $Hours) {
         $profile = Join-Path $out "profile-$stem"
         New-Item -ItemType Directory -Force -Path $profile | Out-Null
         $args = @('--play-city=1000','--terrain=natural','--seed=1000','--perf-ui-soak','--perf-fixed-ui',
-            '--perf-still-camera','--perf-cap-60','--perf-width=1920','--perf-height=1080',
+            '--perf-still-camera','--photo-mode','--perf-cap-60','--perf-width=1920','--perf-height=1080',
             '--perf-scene-capture','--perf-scene-png','--perf-warmup=240','--perf-seconds=120',
             '--perf-scene-capture-delay=700',"--time-of-day=$hour", "--perf-camera-x=$($job.X)",
             "--perf-camera-z=$($job.Z)","--perf-camera-height=$($job.Height)","--perf-camera-pitch=$($job.Pitch)",
