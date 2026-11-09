@@ -87,9 +87,46 @@ def generate(name, kind, seed):
     im.save(ROOT / (name + '.png'), optimize=True)
 
 
+def generate_retaining(name, kind, seed):
+    """Periodic wall repeat, with sloping stone joints or formed concrete."""
+    rng = random.Random(seed)
+    tones = [[rng.choice(((130, 132, 126), (144, 137, 125), (124, 134, 140)))
+              for _ in range(4)] for _ in range(4)]
+    im = Image.new('RGB', (N, N))
+    px = im.load()
+    weather = field(rng, 16)
+    for y in range(N):
+        row, yy = divmod(y, 64)
+        for x in range(N):
+            grain = rng.randrange(-8, 9)
+            if kind == 'stone':
+                # Alternating, slanted trapezoidal joints, all wrapping at the tile edges.
+                shifted = (x + row * 32 + int((yy-32) * (.22 if row % 2 else -.22) + 2*math.sin(2*math.pi*yy/64))) % N
+                col, xx = divmod(shifted, 64)
+                joint = yy < 3 or xx < 3
+                c = (58, 62, 57) if joint else tones[row][col]
+                moss = yy > 50 and weather[y][x] > .51
+                if moss: c = blend(c, (75, 99, 67), min(.55, (weather[y][x]-.51)*2))
+                c = tuple(v + (weather[y][x]-.5)*22 for v in c)
+            else:
+                board = y % 64
+                hole = any((min((x-hx) % N, (hx-x) % N))**2 +
+                           (min((y-hy) % N, (hy-y) % N))**2 < 16
+                           for hx in (32, 160) for hy in (32, 160))
+                value = 170 + 4 * math.sin(2*math.pi*y/19) - (17 if board < 2 else 0)
+                value -= 10 * max(0, math.sin(2*math.pi*x/53))**12
+                if hole: value -= 48
+                c = (value, value+1, value-3)
+            px[x, y] = tuple(max(0, min(255, int(v+grain))) for v in c)
+    im.save(ROOT / (name + '.png'), optimize=True)
+
+
 if __name__ == '__main__':
     for i, (name, kind) in enumerate((('pg_ground_lawn_bright', 'lawn'),
         ('pg_ground_lawn_patchy', 'patchy'), ('pg_ground_yard_gravel_soil', 'yard'),
         ('pg_ground_soil_packed_dry', 'soil'), ('pg_ground_concrete_weathered', 'concrete'),
         ('pg_ground_gravel_mixed_weeds', 'weeds'), ('pg_ground_concrete_aged', 'aged'))):
         generate(name, kind, 21452+i)
+
+    generate_retaining('retaining_stone_masonry', 'stone', 13521)
+    generate_retaining('retaining_concrete_formed', 'concrete', 13522)

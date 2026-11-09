@@ -590,6 +590,21 @@ bool TerrainHeightfield::restore_persistent_state(const TerrainPersistentState& 
 
 float procedural_height(const TerrainConfig& config, double world_x, double world_z) noexcept {
     if (!std::isfinite(world_x) || !std::isfinite(world_z)) return 0.0f;
+    if (config.diagnostic_hills_enabled) {
+        constexpr double pi = 3.14159265358979323846;
+        const double k = 2.0 * pi / config.diagnostic_hills_wavelength;
+        const double amplitude = config.diagnostic_hills_percent * 0.01 / k;
+        const double x = world_x - config.diagnostic_hills_center_x;
+        const double z = world_z - config.diagnostic_hills_center_z;
+        const double phase0 = seed_phase(config.seed, 0U);
+        const double phase1 = seed_phase(config.seed, 16U);
+        // Subtract the center value. Each term is at most 2, so the height
+        // stays within +/-1.5 A; the gradient is bounded by 0.75 of the limit.
+        constexpr double diagonal = 0.7071067811865475244;
+        const double relief = 0.375 * (std::sin(k * x + phase0) - std::sin(phase0) +
+            std::sin(k * (diagonal * x + diagonal * z) + phase1) - std::sin(phase1));
+        return static_cast<float>(amplitude * relief);
+    }
     if (config.diagnostic_tilt_enabled) {
         constexpr double pi = 3.14159265358979323846;
         const double angle = config.diagnostic_tilt_azimuth * pi / 180.0;
@@ -1866,6 +1881,13 @@ std::uint64_t TerrainHeightfield::water_input_checksum() const {
     hash = mix(hash, config_.generator_version);
     hash = mix(hash, static_cast<std::uint64_t>(config_.blueprint_preset));
     if (config_.map_content == TerrainMapContent::Settlements) hash = mix(hash, 0x5345544CULL);
+    if (config_.diagnostic_hills_enabled) {
+        hash = mix(hash, 0x48494C4C53ULL);
+        hash = mix(hash, std::bit_cast<std::uint64_t>(config_.diagnostic_hills_percent));
+        hash = mix(hash, std::bit_cast<std::uint64_t>(config_.diagnostic_hills_wavelength));
+        hash = mix(hash, std::bit_cast<std::uint64_t>(config_.diagnostic_hills_center_x));
+        hash = mix(hash, std::bit_cast<std::uint64_t>(config_.diagnostic_hills_center_z));
+    }
     const auto append_pages = [&](const auto& source) {
         std::vector<std::pair<TerrainPageCoord, const TerrainPage*>> ordered;
         ordered.reserve(source.size());
@@ -1911,6 +1933,13 @@ std::uint64_t TerrainHeightfield::render_config_hash() const noexcept {
         hash = mix(hash, static_cast<std::uint64_t>(config_.blueprint_preset));
     }
     if (config_.map_content == TerrainMapContent::Settlements) hash = mix(hash, 0x5345544CULL);
+    if (config_.diagnostic_hills_enabled) {
+        hash = mix(hash, 0x48494C4C53ULL);
+        hash = mix(hash, std::bit_cast<std::uint64_t>(config_.diagnostic_hills_percent));
+        hash = mix(hash, std::bit_cast<std::uint64_t>(config_.diagnostic_hills_wavelength));
+        hash = mix(hash, std::bit_cast<std::uint64_t>(config_.diagnostic_hills_center_x));
+        hash = mix(hash, std::bit_cast<std::uint64_t>(config_.diagnostic_hills_center_z));
+    }
     return hash;
 }
 

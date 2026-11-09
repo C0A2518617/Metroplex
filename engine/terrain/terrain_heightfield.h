@@ -118,6 +118,11 @@ struct TerrainConfig {
     bool diagnostic_tilt_enabled = false;
     double diagnostic_tilt_percent = 4.0;
     double diagnostic_tilt_azimuth = 90.0;
+    bool diagnostic_hills_enabled = false;
+    double diagnostic_hills_percent = 8.0;
+    double diagnostic_hills_wavelength = 140.0;
+    double diagnostic_hills_center_x = 0.0;
+    double diagnostic_hills_center_z = 0.0;
 
     friend bool operator==(const TerrainConfig&, const TerrainConfig&) = default;
 };

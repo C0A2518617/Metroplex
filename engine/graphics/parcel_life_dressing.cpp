@@ -945,17 +945,61 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
                 // Split the original convex property into the lot and four
                 // non-overlapping half-plane strips, preserving its margins.
                 auto remainder=property;
-                std::array<parcel_ground::Polygon,5> pieces;
+                std::vector<parcel_ground::Polygon> pieces;
                 for (std::size_t i=0;i<4;++i) {
                     const auto a=lot[i],b=lot[(i+1)%4];
                     const parcel_ground::Point n{b[1]-a[1],a[0]-b[0]};
                     const double limit=parcel_ground::dot(a,n);
-                    pieces[i]=parcel_ground::clip(remainder,{-n[0],-n[1]},-limit);
+                    pieces.push_back(parcel_ground::clip(remainder,{-n[0],-n[1]},-limit));
                     remainder=parcel_ground::clip(std::move(remainder),n,limit);
                 }
-                pieces[4]=std::move(remainder);
-                const auto capacity=5U*(property.size()+8U);
-                const bool surface_added=try_prop_impl(mesh,parcel,budget,metrics,family,capacity,capacity*3U,[&] {
+                building::ParcelRecord wall_parcel=original_parcel;
+                wall_parcel.footprint=f;
+                const float hx=static_cast<float>(f.width*.5), hz=static_cast<float>(f.depth*.5);
+                std::array<float,4> heights{};
+                for (int edge=0;edge<4;++edge) {
+                    const bool side=edge%2==1;
+                    float edge_low=std::numeric_limits<float>::infinity();
+                    for(int j=0;j<3;++j) {
+                        const double t=j-1.;
+                        const auto p=side ? point(edge==1 ? hx : -hx,t*hz) :
+                            point(t*hx,edge==0 ? -hz : hz);
+                        edge_low=std::min(edge_low,context.sample_ground_height(p[0],p[1]));
+                    }
+                    if(std::isfinite(edge_low) && top-edge_low>=.30F)
+                        heights[edge]=std::min(2.5F,top-edge_low);
+                }
+                const auto entrance_point=world_point(parcel,entrance_x,entrance_back);
+                const double edx=entrance_point.x-f.center_x, edz=entrance_point.z-f.center_z;
+                const float stair_x=static_cast<float>(edx*c+edz*sn);
+                const float entry_z=static_cast<float>(-edx*sn+edz*c);
+                const float h=heights[2];
+                const int steps=std::min(8,static_cast<int>(std::ceil(h/.17F)));
+                const float run=steps*.30F;
+                const auto capacity=7U*(property.size()+8U);
+                // Reserve the complete cut surface, all walls and steps together.
+                // If that cannot fit, keep a continuous wall and surface instead.
+                const bool stairs=h>=.45F && h<=1.4F && steps<=8 &&
+                    std::abs(relative_heading)<.01 && std::abs(stair_x)+.6F<=hx-.13F &&
+                    hz-entry_z>=run && 2*hz>=run &&
+                    budget_allows(metrics,budget,capacity+8U*(12U+static_cast<unsigned>(steps)),
+                        capacity*3U+36U*(12U+static_cast<unsigned>(steps)));
+                const auto rectangle=[&](float x0,float x1,float z0,float z1) {
+                    return parcel_ground::Polygon{point(x0,z0),point(x1,z0),point(x1,z1),point(x0,z1)};
+                };
+                if(stairs) {
+                    pieces.push_back(rectangle(-hx,stair_x-.6F,hz-run,hz));
+                    pieces.push_back(rectangle(stair_x+.6F,hx,hz-run,hz));
+                    pieces.push_back(rectangle(-hx,hx,-hz,hz-run));
+                } else pieces.push_back(std::move(remainder));
+                const auto choice_wall=original_seed%100U;
+                const std::uint32_t wall_texture=choice_wall<35U ? 1320U :
+                    choice_wall<65U ? 1321U : choice_wall<90U ? 1300U : 42U;
+                const float overhang=wall_texture==1320U ? 0.F : wall_texture==1300U ? .04F : .03F;
+                const auto wall_boxes=stairs ? 10U : 8U;
+                const auto box_count=wall_boxes+(stairs ? static_cast<unsigned>(steps) : 0U);
+                const bool surface_added=try_prop_impl(mesh,parcel,budget,metrics,family,
+                    capacity+8U*box_count,capacity*3U+36U*box_count,[&] {
                     const auto first=mesh.vertices.size();
                     for (std::size_t k=0;k<pieces.size();++k) {
                         const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
@@ -963,7 +1007,7 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
                             const double dx=p[0]-parcel.footprint.center_x,dz=p[1]-parcel.footprint.center_z;
                             const double pc=std::cos(parcel.footprint.rotation),ps=std::sin(parcel.footprint.rotation);
                             const float x=static_cast<float>(dx*pc+dz*ps),z=static_cast<float>(-dx*ps+dz*pc);
-                            const float y=k==4 ? top : context.sample_ground_height(p[0],p[1])+.018F;
+                            const float y=k>=4 ? top : context.sample_ground_height(p[0],p[1])+.018F;
                             append_vertex(mesh,parcel,x,y,z,color);
                             auto& v=mesh.vertices.back();
                             v.road_coordinates[0]=.5F+x/std::max(.01F,width);
@@ -974,48 +1018,69 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
                         for(std::uint32_t i=1;i+1<pieces[k].size();++i)
                             mesh.indices.insert(mesh.indices.end(),{base,base+i+1,base+i});
                     }
+                    for(int edge=0;edge<4;++edge) {
+                        const bool side=edge%2==1;
+                        const float height=heights[edge], length=side ? 2*hz : 2*hx;
+                        if(height<=0.F || length<=.26F) continue;
+                        const auto segment=[&](float lo,float hi) {
+                            if(hi-lo<=.01F)return;
+                            const float along=(lo+hi)*.5F;
+                            const float x=side ? (edge==1 ? hx-.13F : -hx+.13F) : along;
+                            const float z=side ? along : (edge==0 ? -hz+.13F : hz-.13F);
+                            const auto start=mesh.vertices.size();
+                            const float cap=overhang>0.F ? .04F : 0.F;
+                            append_box_geometry(mesh,wall_parcel,x,top-height,z,
+                                side ? .20F : hi-lo,height-cap,side ? hi-lo : .20F,0.F,Color{1,1,1,1});
+                            if(cap>0.F) append_box_geometry(mesh,wall_parcel,x,top-cap,z,
+                                side ? .20F+2*overhang : hi-lo,cap,side ? hi-lo : .20F+2*overhang,0.F,Color{1,1,1,1});
+                            for(auto i=start;i<mesh.vertices.size();++i) {
+                                auto& v=mesh.vertices[i];
+                                v.authored_texture_id=pack_authored_building_metadata(wall_texture,0U,AuthoredBuildingMaterial::Concrete,
+                                    static_cast<std::uint32_t>(original_seed)&63U);
+                                v.road_coordinates[0]=side ? v.position[2] : v.position[0];
+                                v.road_coordinates[1]=v.position[1];
+                            }
+                        };
+                        if(edge==2 && stairs) { segment(-hx+.13F,stair_x-.6F); segment(stair_x+.6F,hx-.13F); }
+                        else segment(-length*.5F+.13F,length*.5F-.13F);
+                        metrics.slope_wall_added=true;
+                    }
+                    if(stairs) for(int i=0;i<steps;++i) {
+                        const auto start=mesh.vertices.size();
+                        const float step_height=h*static_cast<float>(i+1)/steps;
+                        append_box_geometry(mesh,wall_parcel,stair_x,top-h,hz-(i+.5F)*.30F,
+                            1.2F,step_height,.30F,0.F,Color{1,1,1,1});
+                        for(auto j=start;j<mesh.vertices.size();++j)
+                            mesh.vertices[j].authored_texture_id=pack_authored_building_metadata(3U,0U,
+                                AuthoredBuildingMaterial::Concrete,static_cast<std::uint32_t>(original_seed)&63U);
+                    }
                     return mesh.vertices.size()>first;
                 });
                 if (!surface_added) return metrics;
-                // Each wall has one body and a 3 cm overhanging coping. Keep
-                // both boxes inside the fitted lot and the original parcel.
-                building::ParcelRecord wall_parcel=original_parcel;
-                wall_parcel.footprint=f;
-                const auto wall_texture=(original_seed%3U==0U) ? 3U :
-                    (original_seed%3U==1U ? 1300U : 42U);
-                for (int edge=0;edge<4;++edge) {
+                // Clipped hedges and weeds remain inside the same fitted lot.
+                for(int edge=0;edge<4;++edge) {
                     const bool side=edge%2==1;
-                    const float hx=static_cast<float>(f.width*.5),hz=static_cast<float>(f.depth*.5);
-                    const float length=side ? 2*hz : 2*hx;
-                    if(length<=.26F) continue;
-                    float edge_low=std::numeric_limits<float>::infinity();
-                    for(int j=0;j<3;++j) {
-                        const double t=j-1.;
-                        const auto p=side ? point(edge==1 ? hx : -hx,t*hz) :
-                            point(t*hx,edge==0 ? -hz : hz);
-                        const auto h=context.sample_ground_height(p[0],p[1]);
-                        edge_low=std::min(edge_low,h);
-                    }
-                    if(!std::isfinite(edge_low) || top-edge_low<.30F) continue;
-                    const float height=std::min(2.5F,top-edge_low);
-                    const float x=side ? (edge==1 ? hx-.13F : -hx+.13F) : 0.F;
-                    const float z=side ? 0.F : (edge==0 ? -hz+.13F : hz-.13F);
-                    const bool wall_added = try_prop_impl(mesh,wall_parcel,budget,metrics,family,16U,72U,[&] {
-                        const auto first=mesh.vertices.size();
-                        append_box_geometry(mesh,wall_parcel,x,top-height,z,
-                            side ? .20F : length-.26F,height-.04F,side ? length-.26F : .20F,0.F,Color{1,1,1,1});
-                        append_box_geometry(mesh,wall_parcel,x,top-.04F,z,
-                            side ? .26F : length,.04F,side ? length : .26F,0.F,Color{1,1,1,1});
-                        for(auto i=first;i<mesh.vertices.size();++i) {
-                            auto& v=mesh.vertices[i];
-                            v.authored_texture_id=pack_authored_building_metadata(wall_texture,0U,AuthoredBuildingMaterial::Concrete,
-                                static_cast<std::uint32_t>(original_seed)&63U);
-                            v.road_coordinates[0]=side ? v.position[2] : v.position[0];
-                            v.road_coordinates[1]=v.position[1];
-                        }
-                        return true;
-                    });
-                    metrics.slope_wall_added |= wall_added;
+                    const float length=(side ? 2*hz : 2*hx)-.26F;
+                    if(heights[edge]<=0.F || length<=.5F || hx<.20F || hz<.20F || (edge==2 && stairs)) continue;
+                    const float x=side ? (edge==1 ? hx-.20F : -hx+.20F) : 0.F;
+                    const float z=side ? 0.F : (edge==0 ? -hz+.20F : hz-.20F);
+                    if(unit_random(original_seed,0x5310U+edge)<.4F)
+                        try_prop_impl(mesh,wall_parcel,budget,metrics,family,8U,36U,[&] {
+                            append_box_geometry(mesh,wall_parcel,x,top,z,side?.40F:length,
+                                .5F+.3F*unit_random(original_seed,0x5320U+edge),side?length:.40F,0.F,Color{.23F,.32F,.15F,1.F});
+                            return true;
+                        });
+                    if(unit_random(original_seed,0x5330U+edge)<.3F)
+                        try_prop_impl(mesh,wall_parcel,budget,metrics,family,8U,36U,[&] {
+                            const auto start=mesh.vertices.size();
+                            append_box_geometry(mesh,wall_parcel,x,top-heights[edge],z,
+                                side?.04F:length*.5F,.25F+.15F*unit_random(original_seed,0x5340U+edge),
+                                side?length*.5F:.04F,0.F,foliage_mid);
+                            for(auto j=start;j<mesh.vertices.size();++j)
+                                mesh.vertices[j].authored_texture_id=pack_authored_building_metadata(1315U,0U,
+                                    AuthoredBuildingMaterial::Concrete,static_cast<std::uint32_t>(original_seed)&63U);
+                            return true;
+                        });
                 }
                 return metrics;
             }

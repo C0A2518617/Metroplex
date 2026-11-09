@@ -1,7 +1,9 @@
 ﻿param(
     [string]$OutputDirectory = 'out/slope-capture',
     [UInt64]$Seed = 200000,
-    [ValidateSet('tilt','rolling','mountainous','coastal','river-valley')][string]$Terrain = 'tilt',
+    [ValidateSet('hills','tilt','rolling','mountainous','coastal','river-valley')][string]$Terrain = 'hills',
+    [ValidateRange(0,12)][double]$Hills = 8,
+    [ValidateRange(60,400)][double]$Wavelength = 140,
     [ValidateRange(0,12)][double]$Tilt = 4,
     [double]$TiltAzimuth = 90,
     [ValidateSet('street','rooftops','low-oblique')][string[]]$Views = @('street','rooftops','low-oblique'),
@@ -35,7 +37,12 @@ foreach ($job in $jobs) {
     $arguments = @('--play-city=200000', "--seed=$Seed", '--time-of-day=13.5',
         "--play-city-capture-view=$($job.View)", "--play-city-capture-frame=$PrepareFrames",
         ('--play-city-capture="' + $png + '"'))
-    if ($Terrain -eq 'tilt') {
+    if ($PSBoundParameters.ContainsKey('Tilt') -and !$PSBoundParameters.ContainsKey('Terrain')) { $Terrain = 'tilt' }
+    if ($Terrain -eq 'hills') {
+        $grade = $Hills.ToString([Globalization.CultureInfo]::InvariantCulture)
+        $wavelengthText = $Wavelength.ToString([Globalization.CultureInfo]::InvariantCulture)
+        $arguments += "--play-city-terrain-hills=$grade,$wavelengthText"
+    } elseif ($Terrain -eq 'tilt') {
         $grade = $Tilt.ToString([Globalization.CultureInfo]::InvariantCulture)
         $azimuth = $TiltAzimuth.ToString([Globalization.CultureInfo]::InvariantCulture)
         $arguments += "--play-city-terrain-tilt=$grade,$azimuth"

@@ -297,3 +297,6 @@ texture|1313|pg_ground_soil_packed_dry|pg_ground_soil_packed_dry.png|BaseColor|M
 texture|1314|pg_ground_concrete_weathered|pg_ground_concrete_weathered.png|BaseColor|Metroplex|scripts/generate_procgen_ground.py|project-generated
 texture|1315|pg_ground_gravel_mixed_weeds|pg_ground_gravel_mixed_weeds.png|BaseColor|Metroplex|scripts/generate_procgen_ground.py|project-generated
 texture|1316|pg_ground_concrete_aged|pg_ground_concrete_aged.png|BaseColor|Metroplex|scripts/generate_procgen_ground.py|project-generated
+
+texture|1320|retaining_stone_masonry|retaining_stone_masonry.png|BaseColor|Metroplex|scripts/generate_procgen_ground.py|project-generated
+texture|1321|retaining_concrete_formed|retaining_concrete_formed.png|BaseColor|Metroplex|scripts/generate_procgen_ground.py|project-generated

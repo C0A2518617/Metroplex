@@ -1001,6 +1001,36 @@
             (!render_benchmark && arguments.find(L"--flat-terrain") != std::wstring::npos);
         // Diagnostic terrain is opt-in and limited to ordinary population cities.
         const bool terrain_tilt_enabled = arguments.find(L"--play-city-terrain-tilt") != std::wstring::npos;
+        const bool terrain_hills_enabled = arguments.find(L"--play-city-terrain-hills") != std::wstring::npos;
+        if (terrain_tilt_enabled && terrain_hills_enabled)
+            throw std::runtime_error("play-city-terrain-hills conflicts with --play-city-terrain-tilt");
+        double terrain_hills_percent = 8.0;
+        double terrain_hills_wavelength = 140.0;
+        if (terrain_hills_enabled) {
+            if (!playable_city_fixture || shinkyo_city_fixture || hachiyo_city_fixture ||
+                new200k_city_fixture || frontage_city_fixture)
+                throw std::runtime_error("play-city-terrain-hills requires a numeric --play-city");
+            if (flat_terrain || launch_arguments.has_exact_flag(L"--flat-terrain"))
+                throw std::runtime_error("play-city-terrain-hills conflicts with --flat-terrain");
+            const auto value = launch_arguments.value(L"--play-city-terrain-hills=");
+            if (!value.empty()) {
+                const auto comma = value.find(L',');
+                const auto parse_number = [](const std::wstring& text) {
+                    std::size_t used = 0;
+                    const double number = std::stod(text, &used);
+                    if (used != text.size() || !std::isfinite(number))
+                        throw std::runtime_error("invalid play-city-terrain-hills value");
+                    return number;
+                };
+                terrain_hills_percent = parse_number(value.substr(0, comma));
+                if (comma != std::wstring::npos) terrain_hills_wavelength = parse_number(value.substr(comma + 1));
+            }
+            if (terrain_hills_percent < 0.0 || terrain_hills_percent > 12.0)
+                throw std::runtime_error("play-city-terrain-hills grade must be between 0 and 12 percent");
+            if (terrain_hills_wavelength < 60.0 || terrain_hills_wavelength > 400.0)
+                throw std::runtime_error("play-city-terrain-hills wavelength must be between 60 and 400 metres");
+        }
+        const bool terrain_slope_diagnostic = terrain_tilt_enabled || terrain_hills_enabled;
         double terrain_tilt_percent = 4.0;
         double terrain_tilt_azimuth = 90.0;
         if (terrain_tilt_enabled) {
@@ -1604,8 +1634,20 @@
             terrain_config.diagnostic_tilt_percent = terrain_tilt_percent;
             terrain_config.diagnostic_tilt_azimuth = std::fmod(terrain_tilt_azimuth, 360.0);
         }
+        if (terrain_hills_enabled) {
+            terrain_config.fixture = terrain::TerrainFixture::Rolling;
+            terrain_config.generator_version = terrain::terrain_generator_current_version;
+            terrain_config.water_level = -100.0;
+            terrain_config.diagnostic_hills_enabled = true;
+            terrain_config.diagnostic_hills_percent = terrain_hills_percent;
+            terrain_config.diagnostic_hills_wavelength = terrain_hills_wavelength;
+            terrain_config.diagnostic_hills_center_x = playable_city_blueprint->config.blocks_x *
+                playable_city_blueprint->config.block_spacing * 0.5;
+            terrain_config.diagnostic_hills_center_z = playable_city_blueprint->config.blocks_z *
+                playable_city_blueprint->config.block_spacing * 0.5;
+        }
         terrain::TerrainConfig pending_terrain_config = terrain_config;
-        renderer.set_terrain_material(terrain_config.fixture, terrain_config.seed,
+        renderer.set_terrain_material(terrain_hills_enabled ? terrain::TerrainFixture::Flat : terrain_config.fixture, terrain_config.seed,
             static_cast<float>(terrain_config.water_level), terrain_debug_mode, terrain_config.generator_version);
         terrain::TerrainHeightfield terrain_heightfield(terrain_config);
         if (visual_scene == L"chiba-earthwork") {

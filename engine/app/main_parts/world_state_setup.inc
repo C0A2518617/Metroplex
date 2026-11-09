@@ -732,7 +732,7 @@
                         camera.center_x = mx + dx / length * distance * std::sin(camera.pitch);
                         camera.center_y = mz + dz / length * distance * std::sin(camera.pitch);
                         camera.target_height = 2.8 - distance * std::cos(camera.pitch);
-                        if (terrain_tilt_enabled) {
+                        if (terrain_slope_diagnostic) {
                             // Raise the eye above nearby walls and anchor it to the sloping street.
                             camera.target_height += 5.0 + terrain_heightfield.sample_generated_height(mx, mz);
                         }
@@ -747,7 +747,7 @@
                     camera.yaw = 0.54;
                     camera.pitch = 1.02;
                     camera.target_height = 18.0;
-                    if (terrain_tilt_enabled)
+                    if (terrain_slope_diagnostic)
                         camera.target_height += terrain_heightfield.sample_generated_height(camera.center_x, camera.center_y);
                     camera.vertical_fov = 0.82;
                     camera.allow_horizon = true;
@@ -2075,10 +2075,10 @@
         const bool playable_city_transit_capture = hachiyo_city_fixture || playable_tamagawa_transit || playable_city_cab_demo ||
             (playable_city_capture && playable_city_capture_view != L"residential" &&
                 playable_city_capture_view != L"industrial");
-        if (terrain_tilt_enabled && playable_city_transit_capture && playable_city_blueprint)
+        if (terrain_slope_diagnostic && playable_city_transit_capture && playable_city_blueprint)
             core::log_format(core::LogLevel::Info,
-                "Tilt capture: skipped capture rail depot and service because the depot requires level terrain");
-        if (!terrain_tilt_enabled && playable_city_transit_capture && playable_city_blueprint &&
+                "Slope capture: skipped capture rail depot and service because the depot requires level terrain");
+        if (!terrain_slope_diagnostic && playable_city_transit_capture && playable_city_blueprint &&
             rail_network.services().empty() &&
             rail_network.stations().size() >= 3U && rail_network.edges().size() >= 6U &&
             rail_network.nodes().size() > 3U) {

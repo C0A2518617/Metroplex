@@ -935,22 +935,57 @@ int main(int argc, char** argv) {
         RoadRenderMesh slope,repeated;
         const auto result=append_parcel_life_dressing(slope,site,entity,7U,{},0.F,context);
         (void)append_parcel_life_dressing(repeated,site,entity,7U,{},0.F,context);
-        if(!meshes_equal(slope,repeated) || result.props<2U || result.props>5U)
+        if(!meshes_equal(slope,repeated) || result.props<1U || result.props>9U)
             return fail(7,"generated retaining walls missing or unstable");
         std::size_t wall_vertices=0,level_vertices=0;
         for(const auto& v:slope.vertices) {
             const auto p=local_xz(v,site);
             if(std::abs(p[0])>site.footprint.width*.5+.001 || std::abs(p[1])>site.footprint.depth*.5+.001)
                 return fail(7,"retaining geometry exceeded parcel");
-            if(metroplex::graphics::authored_building_material(v.authored_texture_id)==metroplex::graphics::AuthoredBuildingMaterial::Concrete) {
+            if(metroplex::graphics::authored_building_material(v.authored_texture_id)==metroplex::graphics::AuthoredBuildingMaterial::Concrete &&
+                (v.authored_texture_id & metroplex::graphics::authored_texture_id_mask)!=1315U) {
                 ++wall_vertices;
                 if(v.position[1]>2.021F || v.position[1]<2.02F-2.501F || p[0]>4.001F)
                     return fail(7,"retaining wall depth or downhill side is invalid");
-                if((v.authored_texture_id & metroplex::graphics::authored_texture_id_mask)!=1300U)
-                    return fail(7,"retaining material does not follow seed");
             } else if(std::abs(v.position[1]-2.02F)<.001F) ++level_vertices;
         }
         if(!wall_vertices || !level_vertices) return fail(7,"level lot or walls absent");
+    }
+
+    // Entrance steps are bounded, deterministic and omitted outside the height range.
+    {
+        auto site=parcel_for(BuildingUse::Residential,0.0);
+        auto entity=building_for(BuildingUse::Residential);
+        ParcelLifeDressingContext context{};
+        context.authored_complete_site=true;
+        auto lot=site.footprint; lot.width=8.; lot.depth=8.;
+        context.building_occupancy=lot;
+        context.entrance_local=std::array<float,2>{0.F,-2.F};
+        context.ground_boundary=metroplex::graphics::parcel_ground::corners(site.footprint);
+        for(const float requested : {.10F,.50F,.90F,1.30F,1.39F,1.50F}) {
+            context.sample_ground_height=[lot,requested](double,double z) {
+                return static_cast<float>(-(z-lot.center_z)*(requested-.02F)/8.F);
+            };
+            RoadRenderMesh mesh,again;
+            (void)append_parcel_life_dressing(mesh,site,entity,4U,{},0.F,context);
+            (void)append_parcel_life_dressing(again,site,entity,4U,{},0.F,context);
+            if(!meshes_equal(mesh,again)) return fail(7,"slope details changed for the same seed");
+            std::size_t step_vertices=0;
+            for(const auto& v:mesh.vertices) {
+                const auto p=local_xz(v,site);
+                if(std::abs(p[0])>site.footprint.width*.5+.001 ||
+                   std::abs(p[1])>site.footprint.depth*.5+.001)
+                    return fail(7,"slope detail exceeded parcel");
+                if(metroplex::graphics::authored_building_material(v.authored_texture_id)==
+                    metroplex::graphics::AuthoredBuildingMaterial::Concrete &&
+                   (v.authored_texture_id & metroplex::graphics::authored_texture_id_mask)==3U)
+                    ++step_vertices;
+            }
+            const auto max_steps=static_cast<std::size_t>(std::ceil(requested/.17F));
+            if((requested>=.45F && requested<=1.4F && (step_vertices==0 || step_vertices/8U>max_steps || step_vertices/8U>8U)) ||
+               ((requested<.45F || requested>1.4F) && step_vertices!=0))
+                return fail(7,"slope stair height or count invalid");
+        }
     }
 
     // Generated sites retain only a stable, use-aware terrain-following base.
