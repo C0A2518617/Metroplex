@@ -140,7 +140,9 @@ def stage(binary, destination):
     manifest = runtime/'assets/textures/buildings/textures.manifest'
     original = (ROOT/'assets_source/textures/buildings/textures.manifest').read_text(encoding='utf-8-sig')
     ids = [int(line.split('|')[1]) for line in original.splitlines() if line.startswith('texture|')]
-    if sorted(ids) != list(range(1,177)):
+    # Only the six reserved certified-LOD slots must be free. The manifest also
+    # carries sparse ids (procedural signs 1100+, fences 1300+, ground 1310+).
+    if any(slot in ids for slot in range(177,183)):
         raise ValueError('reserved LOD slots 177..182 conflict with the source texture manifest')
     lines = []
     for offset, name in enumerate(('house-albedo','house-normal','house-emission',
