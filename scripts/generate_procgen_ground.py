@@ -87,8 +87,119 @@ def generate(name, kind, seed):
     im.save(ROOT / (name + '.png'), optimize=True)
 
 
+
+def generate_retaining_stone(seed):
+    """Build a periodic wall from weighted, warped Voronoi stones."""
+    size = 512
+    rng = random.Random(seed)
+    broad, medium, fine, grain, warp_x, warp_y = (
+        field(rng, n, size) for n in (5, 25, 90, 180, 8, 8))
+
+    # Rejection sampling on a torus prevents clusters while retaining different
+    # cell sizes. Power weights further vary each stone's footprint.
+    seeds = []
+    while len(seeds) < 22:
+        x, y = rng.uniform(0, size), rng.uniform(0, size)
+        if all(math.hypot((x-sx+size/2) % size-size/2,
+                          (y-sy+size/2) % size-size/2) >= 55
+               for sx, sy, _, _, _ in seeds):
+            seeds.append((x, y, rng.uniform(-1800, 1800),
+                          rng.uniform(-14, 14), rng.uniform(-3, 3)))
+
+    streaks = [(rng.randrange(size), rng.uniform(.7, 2.0), rng.uniform(4, 12),
+                rng.uniform(0, 2*math.pi)) for _ in range(9)]
+    lime = [(rng.randrange(size), rng.uniform(.7, 1.5), rng.uniform(0, 2*math.pi))
+            for _ in range(3)]
+    im = Image.new('RGB', (size, size))
+    px = im.load()
+    joints = []
+    # Store boundary distance and closest competing seed for lighting and details.
+    for y in range(size):
+        for x in range(size):
+            wx = x + (warp_x[y][x]-.5)*12
+            wy = y + (warp_y[y][x]-.5)*12
+            nearest = []
+            for index, (sx, sy, weight, _, _) in enumerate(seeds):
+                dx = (wx-sx+size/2) % size-size/2
+                dy = (wy-sy+size/2) % size-size/2
+                # The (1, 1) axis is the long axis at 45 degrees.
+                # The closest periodic image can differ from the closest in
+                # each coordinate when the distance metric is rotated.
+                images = ((dx, dy), (dx-math.copysign(size, dx), dy),
+                          (dx, dy-math.copysign(size, dy)))
+                distance2, dx, dy = min(
+                    (((ix+iy)**2 / 1.4**2 + (iy-ix)**2)*.5, ix, iy)
+                    for ix, iy in images)
+                nearest.append((distance2-weight, index, dx, dy))
+            nearest.sort(key=lambda item: item[0])
+            first, second = nearest[:2]
+            _, index, dx, dy = first
+            _, _, dx2, dy2 = second
+            # Difference of power distances divided by its gradient estimates
+            # distance to the boundary in pixels, including weighted cells.
+            ax, ay = dx2-dx, dy2-dy
+            gx = ax*(1+1/1.4**2) + ay*(1/1.4**2-1)
+            gy = ay*(1+1/1.4**2) + ax*(1/1.4**2-1)
+            distance = max(0, (second[0]-first[0]) / max(1, math.hypot(gx, gy)))
+            b, m, f, g = broad[y][x], medium[y][x], fine[y][x], grain[y][x]
+            joint = 1.5 + 4.5*m  # full width varies approximately 3?12 pixels
+            rain = sum(strength * math.exp(-(((x-sx+256) % size-256)/width)**2) *
+                       (.55 + .45*math.sin(2*math.pi*y/size+phase))
+                       for sx, width, strength, phase in streaks
+                       if abs((x-sx+256) % size-256) < width*3)
+            efflorescence = sum(9*math.exp(-(((x-sx+256) % size-256)/width)**2) *
+                                max(0, math.sin(2*math.pi*y/size+phase))
+                                for sx, width, phase in lime
+                                if abs((x-sx+256) % size-256) < width*3)
+            if distance < joint:
+                shade = (m-.5)*18 + (f-.5)*14
+                c = (52+shade, 50+shade, 46+shade)
+                if distance < 1.2 and x % 3 == 0 and y % 3 == 0:
+                    joints.append((x, y))
+            else:
+                _, _, _, tone, warmth = seeds[index]
+                # Boundary distance rounds each face, while the boundary normal
+                # gives the upper-left edge a highlight and the opposite edge shade.
+                rounding = -35 + 49*min(1, max(0, (distance-joint)/45))
+                normal_length = max(1, math.hypot(gx, gy))
+                directional = -(gx+gy)/normal_length * 12 * max(0, 1-(distance-joint)/22)
+                relief = (tone + rounding + directional + (b-.5)*22 +
+                          (m-.5)*17 + (f-.5)*17 + (g-.5)*12 - rain + efflorescence)
+                c = (139+warmth+relief, 134+relief, 125-warmth+relief)
+            moss = max(0, (b*.55+m*.45-.53)*2.5) * max(0, 1-distance/12) * .55
+            c = blend(c, (75, 91, 61), moss)
+            px[x, y] = tuple(max(0, min(255, int(v))) for v in c)
+
+    # Short dark cavities follow existing joints, including across tile edges.
+    rng.shuffle(joints)
+    for cx, cy in joints[:8]:
+        radius = rng.uniform(5, 15)
+        for oy in range(-16, 17):
+            for ox in range(-16, 17):
+                if ox*ox+oy*oy > radius*radius:
+                    continue
+                x, y = (cx+ox) % size, (cy+oy) % size
+                r, g, b = px[x, y]
+                if r < 67 and g < 67 and b < 67:
+                    px[x, y] = (max(0, r-28), max(0, g-27), max(0, b-25))
+
+    # Tufts use random joint positions, not preferentially vertices.
+    draw = ImageDraw.Draw(im)
+    for x, y in joints[8:28]:
+        for dx in (-size, 0, size):
+            for dy in (-size, 0, size):
+                for color, lean, height in (((48, 67, 39), -4, 7),
+                                             ((76, 104, 51), 1, 10),
+                                             ((113, 130, 69), 4, 6)):
+                    draw.line((x+dx, y+dy+2, x+dx+lean, y+dy-height), fill=color, width=1)
+    im.save(ROOT / 'retaining_stone_masonry.png', optimize=True)
+
+
 def generate_retaining(name, kind, seed):
     """Generate a seamless 512px retaining wall with a fixed random seed."""
+    if kind == 'stone':
+        generate_retaining_stone(seed)
+        return
     size = 512
     rng = random.Random(seed)
     broad, medium, fine = (field(rng, n, size) for n in (5, 23, 90))
@@ -169,13 +280,12 @@ def generate_retaining(name, kind, seed):
 
 
 def retaining_preview():
-    """Show two-by-two repeats of each wall, stacked vertically."""
-    preview = Image.new('RGB', (1024, 2048))
-    for index, name in enumerate(('retaining_stone_masonry', 'retaining_concrete_formed')):
-        with Image.open(ROOT / (name + '.png')) as tile:
-            for y in range(2):
-                for x in range(2):
-                    preview.paste(tile, (x*512, index*1024+y*512))
+    """Show a three-by-three repeat of the stone wall."""
+    preview = Image.new('RGB', (1536, 1536))
+    with Image.open(ROOT / 'retaining_stone_masonry.png') as tile:
+        for y in range(3):
+            for x in range(3):
+                preview.paste(tile, (x*512, y*512))
     destination = ROOT.parents[2] / 'out/ground/retaining-preview.png'
     destination.parent.mkdir(parents=True, exist_ok=True)
     preview.save(destination)
