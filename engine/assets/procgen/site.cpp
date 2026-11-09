@@ -1,5 +1,8 @@
 ﻿#include "engine/assets/procgen/c_detail.h"
 
+#include <cstdio>
+#include <cstdlib>
+
 namespace metroplex::assets::procgen {
 using namespace c_detail;
 
@@ -257,27 +260,31 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
         auto add=[&](std::string_view name,P p,P size,std::uint16_t material) {
             k.box(name,p,size,material,kLodNear); ++instances;
         };
+        // Rejection counts are candidate-level, while placed counts are logical props.
+        std::array<std::array<unsigned,7>,8> rejected{};
+        std::array<unsigned,8> made_total{}, omitted_total{};
         auto clear_place=[&](P p,P size,unsigned type) {
+            auto reject=[&](unsigned why) { ++rejected[type][why]; return false; };
             const float hx=size[0]*.5F, hz=size[2]*.5F;
-            if (std::abs(p[0])+hx>half-.3F || std::abs(p[2])+hz>front-.3F) return false;
-            // The entrance corridor is measured from the door, not the gate.
-            if (type!=0 && p[0]+hx>door_x-1.F && p[0]-hx<door_x+1.F &&
-                p[2]+hz>front_wall && p[2]-hz<front_wall+2.F) return false;
-            if (type==0 && (std::abs(p[0]-door_x)<.5F || std::abs(p[0]-door_x)>1.2F ||
-                p[2]-hz<front_wall || p[2]+hz>front_wall+.6F)) return false;
-            // Opening coordinates are world-space facade coordinates. Conservatively
-            // exclude every non-pot within 0.6 m of any wall, including unknown openings.
+            if (std::abs(p[0])+hx>half-.2F || p[2]-hz< -front+.2F || p[2]+hz>front-(type==1 && boundary==SiteBoundary::None?.2F:.3F)) return reject(2);
+            // The broad approach and the narrower door face are separate clearances.
+            if (type!=0 && p[2]+hz>front_wall &&
+                ((p[0]+hx>door_x-.7F && p[0]-hx<door_x+.7F && p[2]-hz<front_wall+1.2F) ||
+                 (p[0]+hx>door_x-.5F && p[0]-hx<door_x+.5F && p[2]-hz<front_wall+1.5F))) return reject(0);
+            if (type==0 && (p[2]-hz<front_wall+.15F || p[2]+hz>front_wall+.4F+size[2])) return reject(3);
             for (const auto& mm:spec.masses) {
                 const float dx=std::max(0.F,std::abs(p[0]-mm.x)-mm.width*.5F-hx);
                 const float dz=std::max(0.F,std::abs(p[2]-mm.z)-mm.depth*.5F-hz);
-                if (type!=0 && dx<.6F && dz<.6F) return false;
-                if (type==7 && std::hypot(dx,dz)<1.5F) return false;
+                if (type!=0 && type!=1 && dx<.25F && dz<.25F) return reject(3);
+                if (type==7 && std::hypot(dx,dz)<1.2F) return reject(3);
             }
-            if (type==0) for (const auto& o:frame.openings) {
+            for (const auto& o:frame.openings) {
                 if (!o.ground || o.side!=0 || o.y0<=ground+.1F) continue;
-                if (p[2]-hz<front_wall+.6F && p[0]+hx>o.u0-.3F && p[0]-hx<o.u1+.3F && size[1]>.5F) return false;
+                if (p[2]-hz<front_wall+.6F && p[0]+hx>o.u0-.3F && p[0]-hx<o.u1+.3F &&
+                    size[1]>(type==0?.5F:.6F)) return reject(1);
             }
-            return inside_lot(spec,p,size) && outside_masses(spec,p,size) && !occupied(b.document(),p,size);
+            if (!inside_lot(spec,p,size) || !outside_masses(spec,p,size) || occupied(b.document(),p,size)) return reject(5);
+            return true;
         };
         auto leaf=[&](std::string_view name,float x,float y,float z,float width,float height,
                       std::uint16_t material,unsigned count,bool aged) {
@@ -295,22 +302,25 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
         // Search near the entrance first, then the whole lot. The volume covers
         // every component, including foliage and rods, before any are emitted.
         auto find_place=[&](P size,unsigned salt,unsigned type)->std::optional<P> {
-            const float step=.32F;
-            const unsigned nx=static_cast<unsigned>(spec.lot_width/step), nz=static_cast<unsigned>(spec.lot_depth/step);
+            const float step=(type==0 || (type==1 && boundary==SiteBoundary::None))?.08F:.32F;
+            const unsigned nx=static_cast<unsigned>(spec.lot_width/step), nz=(type==1 && boundary==SiteBoundary::None)?1U:static_cast<unsigned>(spec.lot_depth/step);
             if (!nx || !nz) return std::nullopt;
             const unsigned total=nx*nz, start=b.random(salt)%total;
             for (unsigned i=0;i<total;++i) {
                 const unsigned j=(start+i)%total;
                 P p{-half+(static_cast<float>(j%nx)+.5F)*step,ground+size[1]*.5F,
-                    -front+(static_cast<float>(j/nx)+.5F)*step};
+                    (type==1 && boundary==SiteBoundary::None)?front-.39F:-front+(static_cast<float>(j/nx)+.5F)*step};
                 const bool beside_wall=(std::abs(std::abs(p[0]-mass.x)-mass.width*.5F)<1.4F &&
                     std::abs(p[2]-mass.z)<mass.depth*.5F+1.F);
                 const bool near_front=p[2]>=front_wall && p[2]<front_wall+2.F;
                 const bool near_edge=half-std::abs(p[0])<1.5F || front-std::abs(p[2])<1.5F;
                 const bool entrance=near_front && std::abs(p[0]-gx)<2.F;
-                const bool suitable=type==0?(entrance || near_front):type==1?near_edge:
+                const bool pot_entrance=near_front && std::abs(p[0]-door_x)>=.2F && std::abs(p[0]-door_x)<=1.4F;
+                const float from_front=front-p[2];
+                const bool shrub_band=(boundary==SiteBoundary::None ? from_front<=.4F : from_front>=.3F && from_front<=.9F) && std::abs(p[0]-gx)>=.9F+size[0]*.5F;
+                const bool suitable=type==0?pot_entrance:type==1?shrub_band:
                     type==2?(near_front || beside_wall):type==3?true:
-                    type==4?(entrance || near_edge):type==5?(beside_wall || p[2]<mass.z-mass.depth*.5F):type==7?(half-std::abs(p[0])<2.F && front-std::abs(p[2])<2.F):entrance;
+                    type==4?(entrance || near_edge):type==5?(beside_wall || p[2]<mass.z-mass.depth*.5F):type==7?(half-std::abs(p[0])<2.F && (p[2]<-front+2.F || (boundary!=SiteBoundary::None && p[2]>front-2.F))):entrance;
                 if (suitable && clear_place(p,size,type)) return p;
             }
             return std::nullopt;
@@ -334,31 +344,31 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
         }
         // Category order is independently salted; gated items remain uncommon.
         std::array<unsigned,7> order{0,1,2,3,4,5,6};
-        for (unsigned i=6;i>0;--i) std::swap(order[i],order[b.random(0x71b0+i)%(i+1U)]);
+        for (unsigned i=6;i>2;--i) std::swap(order[i],order[2U+b.random(0x71b0+i)%(i-1U)]);
         const unsigned target=spec.site_life==SiteLife::Light?1U+b.random(0x71c0)%2U:
             spec.site_life==SiteLife::Rich?4U+b.random(0x71c0)%2U:3U+b.random(0x71c0)%2U;
         unsigned placed=0;
         for (unsigned type:order) {
             if (placed>=target) break;
-            if (apartment && type!=4) continue;
-            if (type==1 && spec.site!=SiteKind::Landscaped) continue;
+            if (apartment && type!=0 && type!=1 && type!=4) continue;
+            if (type==1 && spec.site_life==SiteLife::Light) continue;
             if (type==3 && b.random(0x71c3)%10U>=3U) continue;
             if (type==5 && b.random(0x71c5)%4U!=0U) continue;
-            const unsigned count=type==0?1U+b.random(0x71d0)%4U:type==1?1U+b.random(0x71d1)%2U:
+            const unsigned count=type==0?(spec.site_life==SiteLife::Light?b.random(0x71d0)%2U:1U+b.random(0x71d0)%2U):type==1?(boundary==SiteBoundary::None?1U+b.random(0x71d1)%2U:1U+b.random(0x71d1)%3U):
                 (type==4 || type==5)?1U+b.random(0x71d4+type)%2U:1U;
-            const P size=type==0?P{.38F,.50F,.38F}:type==1?P{.85F,1.1F,.85F}:
+            const P size=type==0?P{.38F,.50F,.38F}:type==1?P{.38F,.55F,.38F}:
                 type==2?P{1.7F,1.F,.25F}:type==3?P{1.8F,1.65F,.45F}:
                 type==4?P{.48F,.70F,.48F}:type==5?P{.35F,1.F,.35F}:P{.25F,.60F,.25F};
             const unsigned boxes=type==0?4U:type==1?4U:type==2?7U:type==3?8U:type==4?4U:1U;
             unsigned made=0;
             for (unsigned i=0;i<count;++i) {
-                if (!room(boxes)) { if (diagnostics) diagnostics->budget_omissions.push_back("life"); break; }
-                const auto at=find_place(size,0x7200+type*23+i,type); if (!at) continue;
+                if (!room(boxes)) { ++rejected[type][4]; omitted_total[type]+=count-i; if (diagnostics) diagnostics->budget_omissions.push_back("life"); break; }
+                const auto at=find_place(size,0x7200+type*23+i,type); if (!at) { ++omitted_total[type]; ++rejected[type][6]; continue; }
                 const float x=(*at)[0], z=(*at)[2];
                 if (type==0) {
                     add("life flower pot",{x,ground+.12F,z},{.30F,.24F,.30F},clay);
                     leaf("pot foliage",x,ground+.36F,z,.36F,.28F,shrub,3,true);
-                } else if (type==1) leaf("shrub",x,ground+.55F,z,.82F,1.1F,shrub,4,true);
+                } else if (type==1) leaf("shrub",x,ground+.275F,z,.36F,.55F,shrub,4,true);
                 else if (type==2) bicycle(x,z);
                 else if (type==3) {
                     for(float dx:{-.8F,.8F}) add("life laundry pole",{x+dx,ground+.775F,z},{.055F,1.55F,.055F},m.metal);
@@ -379,16 +389,54 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
                         add("life refuse rib",{x+dx,ground+.32F,z+.211F},{.025F,.56F,.006F},i%2?grey:blue);
                 } else if (type==5) add("life gas cylinder",{x,ground+.5F,z},{.35F,1.F,.35F},m.enamel);
                 else add("life umbrella stand",{x,ground+.3F,z},{.25F,.6F,.25F},m.dark);
-                ++made;
+                ++made; ++made_total[type];
             }
-            if (type==1 && made && boundary!=SiteBoundary::None && b.random(0x71e1)%2U==0U && room(5)) {
+            if (type==1 && home && spec.site==SiteKind::Landscaped && b.random(0x71e1)%100U<35U && room(5)) {
                 const P tree_size{1.6F,2.6F,1.6F};
                 if (const auto tree=find_place(tree_size,0x71e2,7)) {
+                    ++made_total[7];
                     add("life garden tree trunk",{(*tree)[0],ground+.9F,(*tree)[2]},{.12F,1.8F,.12F},bark);
                     leaf("garden tree crown",(*tree)[0],ground+1.95F,(*tree)[2],1.5F,1.3F,crown,4,false);
                 }
             }
             if (made) ++placed;
+        }
+            // Each actual ground-floor front window gets at most one additional pot.
+        if (spec.site_life!=SiteLife::Light) {
+            const P size{.38F,.50F,.38F};
+            constexpr unsigned boxes=4U;
+                unsigned window_index=0;
+                for (const auto& opening:frame.openings) {
+                    if (!opening.ground || opening.side!=0 || opening.y0<=ground+.1F) continue;
+                    const unsigned index=window_index++;
+                    if (b.random(0x7300+index)%2U==0U) continue;
+                    if (!room(boxes)) { ++omitted_total[0]; ++rejected[0][4]; continue; }
+                    bool found=false;
+                    for (float x=opening.u0+.19F; x<=opening.u1-.19F; x+=.12F) {
+                        const P p{x,ground+.25F,front_wall+.35F};
+                        if (!clear_place(p,size,0)) continue;
+                        add("life flower pot",{x,ground+.12F,p[2]},{.30F,.24F,.30F},clay);
+                        leaf("pot foliage",x,ground+.36F,p[2],.36F,.28F,shrub,3,true);
+                        ++made_total[0]; found=true; break;
+                    }
+                    if (!found) { ++omitted_total[0]; ++rejected[0][6]; }
+                }
+            }
+        bool debug_life=false;
+#ifdef _MSC_VER
+        char* debug=nullptr; std::size_t debug_length=0;
+        if (_dupenv_s(&debug,&debug_length,"METROPLEX_DEBUG_LIFE")==0 && debug) {
+            debug_life=debug_length==2U && debug[0]=='1';
+        }
+        std::free(debug);
+#else
+        if (const char* debug=std::getenv("METROPLEX_DEBUG_LIFE")) debug_life=debug[0]=='1' && debug[1]=='\0';
+#endif
+        if (debug_life) {
+            constexpr const char* names[]={"pot","shrub","bicycle","laundry","refuse","gas","umbrella","tree"};
+            std::fprintf(stderr,"life %s",spec.id.c_str());
+            for (unsigned t=0;t<8;++t) std::fprintf(stderr," %s placed=%u omitted=%u candidates[clearance=%u,window=%u,edge=%u,wall=%u,budget=%u,overlap=%u,no_candidate=%u]",names[t],made_total[t],omitted_total[t],rejected[t][0],rejected[t][1],rejected[t][2],rejected[t][3],rejected[t][4],rejected[t][5],rejected[t][6]);
+            std::fprintf(stderr,"\n");
         }
     }
     if (diagnostics && industry && gap>=4.F && spec.lot_width>=12.F && !k.room(2)) diagnostics->budget_omissions.push_back("gatehouse");

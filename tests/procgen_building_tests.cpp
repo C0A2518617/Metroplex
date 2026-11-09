@@ -1,4 +1,4 @@
-#include "engine/assets/procgen/procgen_contract.h"
+﻿#include "engine/assets/procgen/procgen_contract.h"
 #include "engine/assets/procgen/signs_kit.h"
 #include "engine/assets/growable_buildings.h"
 #include "engine/assets/material_runtime.h"
@@ -253,14 +253,17 @@ void site_checks() {
                 const float angle=o.rotation_degrees[1]*3.14159265359F/180.F;
                 const float hx=(std::abs(std::cos(angle))*o.dimensions[0]+std::abs(std::sin(angle))*o.dimensions[2])*.5F;
                 const float hz=(std::abs(std::sin(angle))*o.dimensions[0]+std::abs(std::cos(angle))*o.dimensions[2])*.5F;
-                require(std::abs(o.position[0])+hx<=spec.lot_width*.5F-.3F+.001F &&
-                    std::abs(o.position[2])+hz<=spec.lot_depth*.5F-.3F+.001F,"life crossed lot edge clearance");
+                require(std::abs(o.position[0])+hx<=spec.lot_width*.5F-.2F+.001F &&
+                    o.position[2]-hz>=-spec.lot_depth*.5F+.2F-.001F && o.position[2]+hz<=spec.lot_depth*.5F-(o.name.find("life shrub")!=std::string::npos?.2F:.3F)+.001F,"life crossed lot edge clearance");
                 const float door=spec.masses[0].x+spec.masses[0].width*.5F-1.175F;
                 const float wall=spec.masses[0].z+spec.masses[0].depth*.5F;
                 const bool pot=o.name.find("life flower pot")!=std::string::npos || o.name.find("life pot foliage")!=std::string::npos;
-                require(pot || o.position[0]+hx<=door-1.F+.001F || o.position[0]-hx>=door+1.F-.001F ||
-                    o.position[2]+hz<=wall+.001F || o.position[2]-hz>=wall+2.F-.001F,
+                require(pot || o.position[0]+hx<=door-.7F+.001F || o.position[0]-hx>=door+.7F-.001F ||
+                    o.position[2]+hz<=wall+.001F || o.position[2]-hz>=wall+1.2F-.001F,
                     "life blocks entrance corridor");
+                require(pot || o.position[0]+hx<=door-.5F+.001F || o.position[0]-hx>=door+.5F-.001F ||
+                    o.position[2]+hz<=wall+.001F || o.position[2]-hz>=wall+1.5F-.001F,
+                    "life blocks door face");
             }
         }
         require(instances<=4096,"life instance budget exceeded");
@@ -363,6 +366,48 @@ void generated_checks() {
     std::vector<ValidationIssue> issues; const auto specs=load_builtin_specs(&issues);
     if (!issues.empty()) throw std::runtime_error(issues.front().path+": "+issues.front().message);
     require(specs.size()>=7U,"expected embedded specifications");
+    for (const std::string_view id:{"res-low-kawara-01","res-low-board-12","res-low-hip-03"}) {
+        const auto it=std::find_if(specs.begin(),specs.end(),[&](const auto& item){return item.id==id;});
+        require(it!=specs.end(),"life fixture missing");
+        auto spec=*it; spec.site_life=SiteLife::Normal;
+        const auto fitted=prepare_building_site(spec);
+        const auto doc=generate_building(spec), again=generate_building(spec);
+        auto none=spec; none.site_life=SiteLife::None;
+        const auto baseline=generate_building(none);
+        std::size_t old_index=0, props=0;
+        std::vector<std::array<float,3>> shrubs;
+        std::uint64_t instances=0;
+        require(doc.objects.size()==again.objects.size() && doc.objects.size()<=512U,"fixture life budget or determinism failed");
+        for (std::size_t i=0;i<doc.objects.size();++i) {
+            const auto& o=doc.objects[i]; const auto& other=again.objects[i];
+            require(o.name==other.name && o.position==other.position && o.dimensions==other.dimensions && o.rotation_degrees==other.rotation_degrees,"fixture life is not deterministic");
+            instances+=static_cast<std::uint64_t>(o.array_count[0])*o.array_count[1]*o.array_count[2];
+            if (o.name.find("C detail life ")==std::string::npos) {
+                require(old_index<baseline.objects.size(),"life changed baseline objects");
+                const auto& old=baseline.objects[old_index++];
+                require(o.name==old.name && o.position==old.position && o.dimensions==old.dimensions,"life changed baseline objects");
+                continue;
+            }
+            const bool pot=o.name.find("life flower pot")!=std::string::npos || o.name.find("life pot foliage")!=std::string::npos;
+            const float front_wall=fitted.masses[0].z+fitted.masses[0].depth*.5F;
+            const bool front_area=o.position[2]>=front_wall && o.position[2]<=spec.lot_depth*.5F;
+            if (front_area && (o.name.find("life flower pot")!=std::string::npos || o.name.find("life umbrella stand")!=std::string::npos ||
+                o.name.find("life bicycle frame")!=std::string::npos || o.name.find("life refuse bin")!=std::string::npos ||
+                o.name.find("life laundry rail")!=std::string::npos || o.name.find("life gas cylinder")!=std::string::npos)) ++props;
+            if (o.name.find("life shrub")!=std::string::npos && std::find(shrubs.begin(),shrubs.end(),o.position)==shrubs.end()) { shrubs.push_back(o.position); ++props; }
+            const float angle=o.rotation_degrees[1]*3.14159265359F/180.F;
+            const float hx=(std::abs(std::cos(angle))*o.dimensions[0]+std::abs(std::sin(angle))*o.dimensions[2])*.5F;
+            const float hz=(std::abs(std::sin(angle))*o.dimensions[0]+std::abs(std::cos(angle))*o.dimensions[2])*.5F;
+            require(std::abs(o.position[0])+hx<=spec.lot_width*.5F+.001F && std::abs(o.position[2])+hz<=spec.lot_depth*.5F+.001F,"fixture life crossed lot");
+            const float door=fitted.masses[0].x+fitted.masses[0].width*.5F-1.175F;
+            const float wall=fitted.masses[0].z+fitted.masses[0].depth*.5F;
+            require(pot || o.position[0]+hx<=door-.5F+.001F || o.position[0]-hx>=door+.5F-.001F || o.position[2]+hz<=wall+.001F || o.position[2]-hz>=wall+1.5F-.001F,"fixture life blocks door face");
+        }
+        require(old_index==baseline.objects.size(),"life removed baseline objects");
+        require(instances<=4096U,"fixture life instance budget exceeded");
+        require(props>=3U,"fixture needs three life props");
+    }
+
     auto root=std::filesystem::current_path();
     while (!root.empty() && !std::filesystem::exists(root/"assets_source/textures/buildings/textures.manifest")) {
         const auto parent=root.parent_path(); if(parent==root) break; root=parent;
