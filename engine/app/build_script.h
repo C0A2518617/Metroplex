@@ -92,10 +92,56 @@ inline std::vector<BuildScriptStep> parse_build_script(std::istream& file) {
                         c.request.points.push_back({u*u*x1+2*u*t*x2+t*t*x3, u*u*z1+2*u*t*z2+t*t*z3});
                     }
                 }
-                std::string profile; if (in >> profile) {
-                    if (profile == "collector") c.request.profile = transport::RoadProfile::Collector;
-                    else if (profile == "arterial") c.request.profile = transport::RoadProfile::Arterial;
-                    else if (profile != "local") bad();
+                std::string token;
+                bool have_profile = false, have_corridor = false, have_elevation = false;
+                while (in >> token) {
+                    if (token == "local" || token == "collector" || token == "arterial") {
+                        if (have_profile || have_corridor) bad();
+                        have_profile = true;
+                        if (token == "collector") c.request.profile = transport::RoadProfile::Collector;
+                        else if (token == "arterial") c.request.profile = transport::RoadProfile::Arterial;
+                    } else if (token.starts_with("corridor=")) {
+                        if (have_profile || have_corridor) bad();
+                        have_corridor = true;
+                        using P = corridor::BuiltInCorridorPreset;
+                        const std::pair<const char*, P> presets[] = {
+                            {"Japanese2Lane", P::Japanese2Lane}, {"Japanese2LaneMarked", P::Japanese2LaneMarked},
+                            {"JapaneseOneLane", P::JapaneseOneLane}, {"Japanese4Lane", P::Japanese4Lane},
+                            {"Japanese6Lane", P::Japanese6Lane}, {"Japanese8Lane", P::Japanese8Lane},
+                            {"Highway", P::Highway}};
+                        bool found = false;
+                        for (const auto& [name, preset] : presets) {
+                            if (token.substr(9) == name) {
+                                const auto& definition = corridor::built_in_corridor_definition(preset);
+                                c.corridor = corridor::CorridorAssetReference{definition.asset_id, definition.revision};
+                                found = true; break;
+                            }
+                        }
+                        if (!found) bad();
+                    } else if (token == "elevation=terrain") {
+                        if (have_elevation) bad();
+                        have_elevation = true;
+                    } else if (token.starts_with("elevation=fixed:")) {
+                        if (have_elevation) bad();
+                        have_elevation = true;
+                        const auto value = token.substr(16);
+                        try {
+                            std::size_t end = 0;
+                            c.request.fixed_elevation = std::stod(value, &end);
+                            if (!std::isfinite(c.request.fixed_elevation)) bad();
+                            c.request.fixed_elevation_end = c.request.fixed_elevation;
+                            if (end < value.size() && value[end] == ':') {
+                                const auto end_value = value.substr(end + 1U);
+                                std::size_t end_pos = 0;
+                                c.request.fixed_elevation_end = std::stod(end_value, &end_pos);
+                                if (end_pos != end_value.size() || !std::isfinite(c.request.fixed_elevation_end)) bad();
+                                c.request.linear_vertical_profile = c.request.fixed_elevation != c.request.fixed_elevation_end;
+                            } else if (end != value.size()) bad();
+                        } catch (const std::exception&) { bad(); }
+                        c.request.elevation_mode = transport::RoadElevationMode::Fixed;
+                        c.request.grade = transport::RoadGrade::GradeSeparated;
+                        c.request.connect_at_grade_intersections = false;
+                    } else bad();
                 }
                 const auto definition=transport::road_profile_definition(c.request.profile);
                 c.request.capacity=definition.capacity; c.request.free_flow_cost=definition.free_flow_cost;

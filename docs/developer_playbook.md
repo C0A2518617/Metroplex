@@ -152,7 +152,11 @@ metroplex_add_test(foo)
 
 一時的な作業は `out/` で行う。リポジトリ直下やコミット対象に作業用フォルダを作らない。
 
+Road appearance capture: `powershell -NoProfile -File scripts/capture_roads.ps1 -Build`. Day and 21:00 PNGs, comparison sheets, and command results are saved under `out/roads/`. Omit `-Build` to use an up-to-date executable. The script stops when the executable is stale or an unexpected operation is rejected. Use `-ExpectedRejectSteps 13,14` to warn and continue for specified 1-based steps; every result and reason is recorded in `out/roads/summary.txt`. Road structure diagnostics are logged as `BuildScript road structure` (bridge and tunnel span lengths in metres).
+
 ## 建設スクリプトの計測
+
+Road scripts also accept `0 road x1 z1 x2 z2 corridor=Japanese4Lane elevation=fixed:18`. Presets: `JapaneseOneLane`, `Japanese2Lane`, `Japanese2LaneMarked`, `Japanese4Lane`, `Japanese6Lane`, `Japanese8Lane`, `Highway`. Omit elevation or use `elevation=terrain` to follow terrain; `fixed:<m>` specifies an absolute elevation and a grade-separated road; `fixed:<start>:<end>` specifies a graded road with absolute endpoint elevations (the grade-separated lift also applies). Bridge and tunnel spans are inferred from terrain and elevation. The same options work with `roadcurve`.
 
 `--perf-ui-soak` と `--perf-build-script=<path>` を併用すると、シーンの準備ゲートと warmup の後、UTF-8 のスクリプトをプレイヤーコマンドとして実行する。`origin x z` は以降の座標の基準点で、`#` はコメント。各操作行は `秒 road x1 z1 x2 z2 [local|collector|arterial]`、`秒 roadgrid x z 列 行 間隔`、`秒 zone x1 z1 x2 z2 residential|commercial|industrial [density]`、`秒 facility 種類名 x z [rotation]`、`秒 civic Fire|Police|Medical|Education x z [rotation]`、`秒 demolish_road x z`、`秒 speed 倍率`。時刻は昇順、回転はラジアン。サンプルは `scripts/build_scripts/forest_edit.txt`。対象セーブに合わせ origin を設定する。実行中は無限資金を使用するが、立地やアンロック等による拒否は起こり得る。
 

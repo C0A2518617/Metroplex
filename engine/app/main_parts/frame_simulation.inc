@@ -201,8 +201,15 @@
                             profile.destroy_ms = std::chrono::duration<double, std::milli>(
                                 std::chrono::steady_clock::now() - destroy_started).count();
                         } else if (has_player_command) {
+                            // The normal road evaluator reads the selected corridor for width,
+                            // occupancy and cost. Select the script asset for this synchronous commit.
+                            const auto previous_corridor = active_custom_road;
+                            if (const auto* road = std::get_if<ui::BuildRoadCommand>(&step.payload))
+                                active_custom_road = road->corridor;
                             const auto sequence = std::visit([&](const auto& payload) { return player_commands.enqueue(payload); }, step.payload);
-                            if (const auto result = process_player_commands(sequence)) {
+                            const auto command_result = process_player_commands(sequence);
+                            active_custom_road = previous_corridor;
+                            if (const auto& result = command_result) {
                                 step.result=result->success() ? (result->state_changed ? "success" : "noop") : "rejected";
                                 step.reason=std::string(result->message_key);
                             } else step.reason="MissingCommandResult";

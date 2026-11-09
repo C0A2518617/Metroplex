@@ -192,6 +192,7 @@
 #include "engine/utilities/starter_utilities.h"
 #include "engine/ui/player_ui.h"
 #include "engine/app/build_script.h"
+#include "engine/transport/road_corridor_request.h"
 #include "engine/ui/tutorial.h"
 #include "engine/ui/ui_mesh.h"
 #if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)

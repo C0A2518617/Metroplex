@@ -567,12 +567,15 @@
             routing_debounce.notify_edit();
             assignment_delay_frames = 0U;
         };
-        const auto selected_corridor_runtime = [&]() -> const corridor::RuntimeCorridorType* {
-            if (!active_custom_road) return nullptr;
-            const auto* runtime=corridor_runtime.registry().find_runtime(
-                active_custom_road->asset_id,active_custom_road->revision);
+        const auto road_corridor_runtime = [&](const std::optional<corridor::CorridorAssetReference>& reference)
+            -> const corridor::RuntimeCorridorType* {
+            if (!reference) return nullptr;
+            const auto* runtime = corridor_runtime.registry().find_runtime(reference->asset_id, reference->revision);
             return runtime ? runtime : corridor::built_in_corridor_registry().find_runtime(
-                active_custom_road->asset_id,active_custom_road->revision);
+                reference->asset_id, reference->revision);
+        };
+        const auto selected_corridor_runtime = [&]() -> const corridor::RuntimeCorridorType* {
+            return road_corridor_runtime(active_custom_road);
         };
         const auto occupied_building_footprint = [&](const building::BuildingEntity& building) {
             const auto* parcel = std::as_const(parcel_buildings).find(building.parcel);

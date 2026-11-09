@@ -1,0 +1,22 @@
+# Independent parcels, absolute datum 10 m; terrain brushes use smooth falloff.
+origin 0 0
+0 terrain_level -400 0 400 10
+1 terrain_level 900 -250 350 10
+2 terrain_level 900 0 200 10
+3 terrain_level 900 250 200 10
+4 terrain_lower 900 0 130 8
+5 terrain_raise 900 250 100 18
+6 road -500 -195 -300 -195 corridor=JapaneseOneLane
+7 road -500 -130 -300 -130 corridor=Japanese2Lane
+8 road -500 -65 -300 -65 corridor=Japanese2LaneMarked
+9 road -500 0 -300 0 corridor=Japanese4Lane
+10 road -500 65 -300 65 corridor=Japanese6Lane
+11 road -500 130 -300 130 corridor=Japanese8Lane
+12 road -500 195 -300 195 corridor=Highway
+# Deck is 17.18 m including the grade-separated lift. Ground ramps peak at ~7.5%.
+13 road 800 -250 1000 -250 corridor=Japanese4Lane elevation=fixed:17
+14 road 680 -250 800 -250 corridor=Japanese4Lane elevation=fixed:10:17
+15 road 1000 -250 1120 -250 corridor=Japanese4Lane elevation=fixed:17:10
+# Fixed road height is 10.18 m; valley reaches 2 m and hill reaches 28 m.
+16 road 800 0 1000 0 corridor=Japanese4Lane elevation=fixed:10
+17 road 800 250 1000 250 corridor=Japanese2LaneMarked elevation=fixed:10

@@ -89,12 +89,21 @@
                         if (!result.state_changed) result.code = ui::CommandResultCode::InvalidInput;
                     } else if constexpr (std::is_same_v<T, ui::BuildRoadCommand>) {
                         core::HitchScope hitch_scope_2("road-build", "roads", road_source.segments().size());
-                        if (!road_profile_unlocked(payload.request.profile)) {
+                        auto request = payload.request;
+                        transport::apply_corridor_to_road_request(request, road_corridor_runtime(payload.corridor));
+                        if (!road_profile_unlocked(request.profile)) {
                             result.code = ui::CommandResultCode::Protected;
                             result.message_key = "MilestoneLocked";
                             return;
                         }
-                        auto [preview, planned_cost] = evaluate_build_road(payload.request);
+                        auto [preview, planned_cost] = evaluate_build_road(request);
+                        if (!perf_build_script_path.empty()) {
+                            core::log_format(core::LogLevel::Info,
+                                "BuildScript road structure: class={} bridge_span={:.2f} tunnel_span={:.2f} max_fill={:.2f} max_cut={:.2f}",
+                                terrain::road_construction_class_name(preview.terrain.classification),
+                                preview.terrain.bridge_span, preview.terrain.tunnel_span,
+                                preview.terrain.maximum_fill_height, preview.terrain.maximum_cut_depth);
+                        }
                         if (!preview.valid) {
                             result.code = preview.edit.failure == transport::RoadEditFailure::InsufficientFunds ?
                                 ui::CommandResultCode::InsufficientFunds :
@@ -152,13 +161,16 @@
                         tutorial_action = game::TutorialAction::RoadBuilt;
                     } else if constexpr (std::is_same_v<T, ui::BuildRoadGridCommand>) {
                         core::HitchScope hitch_scope_3("road-grid-build", "roads", road_source.segments().size());
-                        if (payload.requests.empty() ||
-                            !road_profile_unlocked(payload.requests.front().profile)) {
+                        auto requests = payload.requests;
+                        for (auto& request : requests)
+                            transport::apply_corridor_to_road_request(request, road_corridor_runtime(payload.corridor));
+                        if (requests.empty() ||
+                            !road_profile_unlocked(requests.front().profile)) {
                             result.code = ui::CommandResultCode::Protected;
                             result.message_key = "MilestoneLocked";
                             return;
                         }
-                        auto evaluation = evaluate_build_road_grid(payload.requests);
+                        auto evaluation = evaluate_build_road_grid(requests);
                         if (!evaluation.valid) {
                             result.code = evaluation.reason == "InsufficientFunds" ?
                                 ui::CommandResultCode::InsufficientFunds :

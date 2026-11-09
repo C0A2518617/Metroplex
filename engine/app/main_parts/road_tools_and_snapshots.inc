@@ -64,20 +64,7 @@
                     }
                 }
             }
-            const auto* runtime = selected_corridor_runtime();
-            if (runtime != nullptr) {
-                request.construction_width = runtime->total_width;
-                request.capacity = runtime->nominal_direction_capacity;
-                request.free_flow_cost = runtime->free_flow_cost;
-                const auto forward = transport::road_corridor_direction(*runtime, corridor::CorridorDirection::Forward);
-                const auto backward = transport::road_corridor_direction(*runtime, corridor::CorridorDirection::Backward);
-                request.directionality = backward.routable() ? transport::RoadDirectionality::TwoWay :
-                    transport::RoadDirectionality::OneWay;
-                request.profile = runtime->total_width >= 24.0 ? transport::RoadProfile::HighCapacity :
-                    runtime->total_width >= 16.0 ? transport::RoadProfile::Arterial :
-                    runtime->total_width >= 10.0 ? transport::RoadProfile::Collector : transport::RoadProfile::Local;
-                if (!forward.routable() && backward.routable()) request.directionality = transport::RoadDirectionality::OneWay;
-            }
+            transport::apply_corridor_to_road_request(request, selected_corridor_runtime());
             if (request.points.size() >= 2U && (request.snap_to_nodes || request.snap_to_segments)) {
                 constexpr double grade_separated_lift = 0.18;
                 const transport::RoadGeometryConfig geometry_config{};
