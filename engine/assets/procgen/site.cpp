@@ -33,22 +33,28 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
     const float px=std::clamp(-half+1.45F,-half+1.35F,half-1.35F);
     const float gate_lo=gx-gate_width*.5F, gate_hi=gx+gate_width*.5F;
     const auto wall=b.material(Semantic::WallConcrete,"site concrete block","pg_fence_cb",{1,1,1,1},.9F,.02F,0,.8F);
+    const auto gate_wall=b.material(Semantic::WallConcrete,"gate concrete block","pg_fence_gate_legacy",{1,1,1,1},.9F,.02F,0,.8F);
     const auto retaining=b.material(Semantic::WallConcrete,"boundary retaining concrete","",{.75F,.75F,.72F,1});
     const auto slat_retaining=b.material(Semantic::WallConcrete,"slat retaining concrete","pg_fence_retaining",{1,1,1,1},.9F,.02F,0,.8F);
     const auto gravel=b.material(Semantic::Ground,"boundary gravel","ground_gravel_mixed_01",{.68F,.66F,.59F,1});
-    const auto cap=b.material(Semantic::Trim,"boundary coping","",{.39F,.41F,.40F,1});
+    const auto recess=b.material(Semantic::WallConcrete,"block wall recessed shadow","",{.18F,.18F,.16F,1},.95F,.01F);
+    const auto soil=b.material(Semantic::Ground,"block wall soil","pg_fence_soil",{1,1,1,1},.95F,.01F,0,.8F);
+    const auto moss=b.material(Semantic::WallConcrete,"block wall moss","pg_fence_moss",{1,1,1,1},.95F,.01F,0,.8F);
+    // Vegetation keeps box-local UVs; wall materials anchor V to ground and wrap the tuft.
+    const auto weeds=b.material(Semantic::Vegetation,"block wall weeds","pg_fence_weeds",{1,1,1,1},.95F,.01F,0,.4F);
     const auto openwork=b.material(Semantic::Trim,"decorative boundary openwork","pg_fence_openwork",{1,1,1,1},.9F,.02F,0,.4F);
     const auto slat=b.material(Semantic::Metal,"wood finish aluminium fence","pg_fence_slat",{1,1,1,1},.9F,.02F,0,.98F);
     const auto mesh=b.material(Semantic::Metal,"welded wire fence","pg_fence_mesh",{1,1,1,1},.98F,.005F,0,.8F);
     const auto bronze=b.material(Semantic::Metal,"slat champagne bronze","",{.51F,.44F,.345F,1},.9F,.02F);
     const auto charcoal=b.material(Semantic::Metal,"mesh charcoal","",{.137F,.149F,.157F,1},.98F,.005F);
-    for (auto id : {openwork,slat,mesh}) {
+    for (auto id : {openwork,slat,mesh,weeds,soil,moss}) {
         b.document().materials[id].alpha_mode=AssetAlphaMode::Mask;
         b.document().materials[id].alpha_cutoff=.5F;
     }
     // Above the wire area fraction (~11.5%), so distant mips do not form a solid panel.
     b.document().materials[mesh].alpha_cutoff=.16F;
     const float retaining_height=.3F+.3F*unit(b,0x51b2);
+    unsigned decorative_count=0;
     // A common run preserves the same construction on street and side boundaries.
     auto boundary_run=[&](float lo,float hi,float fixed,bool side) {
         const float width=hi-lo; if (width<.25F || boundary==SiteBoundary::None || !k.room(boundary==SiteBoundary::CbDecorative?9:8)) return;
@@ -62,18 +68,43 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
             return;
         }
         if (boundary==SiteBoundary::CbDecorative) {
-            k.box(side?"side block wall":"site block wall",pos(centre,.42F),size(width,.80F,.20F),wall,kLodMid);
-            k.box("decorative block band",pos(centre,.92F),size(width,.20F,.04F),openwork,kLodMid);
-            k.box("decorative band lower edge",pos(centre,.825F),size(width,.025F,.22F),cap,kLodMid);
-            k.box("decorative band upper edge",pos(centre,1.015F),size(width,.025F,.22F),cap,kLodMid);
-            k.box("site block wall coping",pos(centre,1.06F),size(width,.06F,.28F),cap,kLodMid);
-            auto* pillars=k.box("boundary buttress pillars",pos(lo+.10F,.52F),size(.20F,1.04F,.26F),wall,kLodMid);
-            const unsigned n=std::clamp(static_cast<unsigned>(std::ceil(width/2.5F))+1U,2U,32U);
-            const float spacing=(width-.20F)/static_cast<float>(n-1U);
-            array(pillars,axis,n,spacing);
-            auto* pillar_caps=k.box("boundary buttress caps",pos(lo+.10F,1.06F),size(.26F,.06F,.32F),cap,kLodMid);
-            array(pillar_caps,axis,n,spacing);
-            k.box("weathered wall crack",pos(centre,.45F,.11F),size(.035F,.48F,.012F),m.dark,"[lod:near][cond>=2]");
+            // Put ground details on the lot side of each boundary.
+            const float inward=side && fixed<0.F?1.F:-1.F;
+            k.box(side?"side block wall":"site block wall",pos(centre,.52F),size(width,1.F,.20F),wall,kLodMid);
+            k.box("site block wall coping",pos(centre,1.05F),size(width,.06F,.24F),wall,kLodMid);
+            // The wall texture starts at the run end, with .4 m columns.
+            const unsigned columns=static_cast<unsigned>(width/.4F);
+            const unsigned wanted=width>=5.F?2U:1U;
+            if (columns && decorative_count<2U) {
+                const unsigned first=b.random(0x51c1+decorative_count)%columns;
+                for (unsigned i=0; i<wanted && decorative_count<2U && i<columns && k.room(6); ++i) {
+                    const unsigned column=(first+i*std::max(1U,columns/2U))%columns;
+                    const float u=lo+(static_cast<float>(column)+.5F)*.4F;
+                    k.box("decorative block recess",pos(u,.72F,.101F),size(.4F,.2F,.006F),recess,kLodMid);
+                    // Keep the shadow against the uncut wall and limit projection to 2.3 cm.
+                    k.box("decorative block face",pos(u,.72F,.12F),size(.4F,.2F,.006F),openwork,kLodMid);
+                    k.box("decorative block left edge",pos(u-.19F,.72F,.11F),size(.02F,.2F,.02F),wall,kLodMid);
+                    k.box("decorative block right edge",pos(u+.19F,.72F,.11F),size(.02F,.2F,.02F),wall,kLodMid);
+                    k.box("decorative block top edge",pos(u,.81F,.11F),size(.36F,.02F,.02F),wall,kLodMid);
+                    k.box("decorative block bottom edge",pos(u,.63F,.11F),size(.36F,.02F,.02F),wall,kLodMid);
+                    ++decorative_count;
+                }
+            }
+            if (k.room(2)) {
+                k.box("block wall soil strip",pos(centre,.035F,inward*.155F),size(width,.018F,.11F),soil,kLodMid);
+                k.box("block wall foot moss",pos(centre,.065F,.102F),size(width,.07F,.006F),moss,"[lod:mid]");
+                if (k.room()) k.box("aged block wall moss",pos(centre,.10F,.103F),size(width,.07F,.006F),moss,"[lod:near][cond>=2]");
+            }
+            // Two tufts on clean walls; two further tufts appear with age.
+            for (unsigned i=0; i<4 && k.room(2); ++i) {
+                const float t=.12F+.76F*unit(b,0x51d0+i+(side?8U:0U));
+                const float blade_width=std::min(.40F,width);
+                const float u=width<=.40F?centre:std::clamp(lo+width*t,lo+.20F,hi-.20F);
+                const auto tag=i<2?"[lod:mid]":"[lod:mid][cond>=2]";
+                // The .4 m texture occupies one square plate; its root meets the soil top (.044 m).
+                k.box("block wall weed blades",pos(u,.244F,inward*.16F),size(blade_width,.40F,.004F),weeds,tag);
+                k.box("block wall weed cross",pos(u,.244F,inward*.16F),size(.004F,.40F,.40F),weeds,tag);
+            }
         } else if (boundary==SiteBoundary::SlatAluminium) {
             k.box("fence retaining wall",pos(centre,retaining_height*.5F),size(width,retaining_height,.20F),slat_retaining,kLodMid);
             k.box("retaining wall coping",pos(centre,retaining_height),size(width,.05F,.26F),slat_retaining,kLodMid);
@@ -117,7 +148,7 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
     }
     if (home && boundary!=SiteBoundary::None && k.room(6)) {
         const float postx=std::clamp(gx+gate_width*.5F+.12F,-half+.15F,half-.15F);
-        k.box("gate pillar",{postx,.66F,gz},{.24F,1.25F,.24F},wall,kLodMid);
+        k.box("gate pillar",{postx,.66F,gz},{.24F,1.25F,.24F},gate_wall,kLodMid);
         k.box("gate nameplate",{postx,1.02F,gz+.126F},{.18F,.10F,.015F},m.enamel);
         k.box("gate post box",{postx,.72F,gz+.13F},{.17F,.22F,.035F},m.dark);
         k.box("gate intercom",{postx,.45F,gz+.13F},{.10F,.14F,.035F},m.metal);

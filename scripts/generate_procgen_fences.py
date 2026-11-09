@@ -43,6 +43,7 @@ for row in range(4):
         y = row * 64 + rng.choice((4, 59))
         d.line((x, y, min(N-1, x+rng.randrange(2, 6)), y+1), fill=(124, 123, 116), width=2)
 im.save(ROOT / 'pg_fence_cb.png', optimize=True)
+im.save(ROOT / 'pg_fence_gate_legacy.png', optimize=True)
 
 # 0.4 m repeat: four individually weathered 0.2 m decorative blocks.
 im = Image.new('RGBA', (N, N), (0, 0, 0, 0))
@@ -103,3 +104,89 @@ for x in range(0, mesh_n + 1, 32):
 for y in range(0, mesh_n + 1, 128):
     d.rectangle((0, y-1, mesh_n-1, y+1), fill=(35, 38, 40, 255))
 im.save(ROOT / 'pg_fence_mesh.png', optimize=True)
+
+# Weathered stack-bond concrete; an independent stream leaves other fences unchanged.
+import math
+weather = random.Random(97201)
+im = Image.new('RGB', (N, N))
+pix = im.load()
+# Subtle block-to-block variation over broad, continuous weathering.
+block_tones = ((-3, 1), (2, -2), (-1, 3), (1, -3))
+rain_columns = [(weather.randrange(N), weather.randrange(64),
+                 weather.randrange(18, 58), weather.randrange(3, 13)) for _ in range(90)]
+for y in range(N):
+    row, yy = divmod(y, 64)
+    for x in range(N):
+        col, bx = divmod(x, 128)
+        grain = weather.randrange(-12, 13)
+        pore = -weather.randrange(14, 42) if weather.random() < .035 else 0
+        chalk = 12 if weather.random() < .045 else 0
+        rain = sum(strength * (1 - ((y-start) % N)/length)
+                   for sx, start, length, strength in rain_columns
+                   if min((x-sx) % N, (sx-x) % N) <= 1 and (y-start) % N < length)
+        weathering = (5 * math.cos(2 * math.pi * y / N)
+                      + 5 * math.sin(2 * math.pi * x / N + .7)
+                      + 3 * math.sin(2 * math.pi * (x + y) / N))
+        v = 130 + block_tones[row][col] + weathering + grain + pore + chalk - rain
+        # Approximately 10 mm joints; horizontal mortar is slightly wider.
+        if yy < 4 or bx < 3:
+            v = 84 + grain * .55 + (9 if yy == 3 else 0)
+        else:
+            if yy < 8: v += (8-yy)*3
+            if yy > 59: v -= (yy-59)*3
+            if bx < 6: v += (6-bx)*2
+            if bx > 124: v -= (bx-124)*2
+        pix[x,y] = tuple(max(0,min(255,int(v+c))) for c in (2,-2,-8))
+im.save(ROOT / 'pg_fence_cb.png', optimize=True)
+
+# One .4 x .2 m block occupies the upper half of the square UV tile.
+im = Image.new('RGBA', (N,N), (0,0,0,0))
+d = ImageDraw.Draw(im)
+# Concrete frame and interlaced arches, with actual transparent openings.
+d.rectangle((0,0,255,127), fill=(130,126,120,255))
+d.rectangle((0,0,255,127), outline=(84,80,74,255), width=3)
+d.polygon([(18,17),(105,17),(70,55),(48,87),(18,100)], fill=(0,0,0,0))
+d.polygon([(150,17),(237,17),(237,100),(207,87),(185,55)], fill=(0,0,0,0))
+d.polygon([(92,57),(101,38),(128,20),(155,38),(164,57),(128,83)], fill=(0,0,0,0))
+d.polygon([(25,111),(34,88),(48,75),(62,72),(76,80),(87,96),(91,111)], fill=(0,0,0,0))
+d.polygon([(165,111),(169,96),(180,80),(194,72),(208,75),(222,88),(231,111)], fill=(0,0,0,0))
+for _ in range(6000):
+    x,y=weather.randrange(N),weather.randrange(128)
+    if im.getpixel((x,y))[3]:
+        v=weather.randrange(107,151)
+        if x >= 3 and x < 253 and y >= 3 and y < 125:
+            d.point((x,y), fill=(v+2,v-2,v-8,255))
+im.save(ROOT / 'pg_fence_openwork.png', optimize=True)
+
+# A single masked clump for two crossed thin boxes.
+im = Image.new('RGBA', (N,N), (0,0,0,0))
+d = ImageDraw.Draw(im)
+for _ in range(42):
+    root=weather.randrange(105,151)
+    tip=weather.randrange(20,236)
+    height=weather.randrange(35,215)
+    color=weather.choice(((82,101,48,255),(104,119,60,255),(69,88,43,255),(125,130,74,255)))
+    d.polygon([(root-5,255),(tip,height),(root+5,255)], fill=color)
+# Keep filtering at the wrap seam from pulling leaf pixels across the tile.
+d.rectangle((0, 0, N-1, 3), fill=(0,0,0,0))
+d.rectangle((0, N-4, N-1, N-1), fill=(0,0,0,0))
+im.save(ROOT / 'pg_fence_weeds.png', optimize=True)
+
+# Broken edges and mottling keep the ground strip and moss from reading as ribbons.
+im = Image.new('RGBA', (N,N), (0,0,0,0))
+pix = im.load()
+for x in range(N):
+    edge = 19 + int(8*math.sin(x*.071)+5*math.sin(x*.19))
+    for y in range(max(0,edge)):
+        v=weather.randrange(-12,13)
+        pix[x,y]=(max(0,50+v),max(0,46+v),max(0,35+v),255)
+im.save(ROOT / 'pg_fence_soil.png', optimize=True)
+im = Image.new('RGBA', (N,N), (0,0,0,0))
+pix = im.load()
+for x in range(N):
+    height = max(0,int(11+8*math.sin(x*.09)+6*math.sin(x*.23)))
+    for y in range(22-height,22):
+        if weather.random() < .70:
+            v=weather.randrange(-14,15)
+            pix[x,y]=(75+v,88+v,52+v,255)
+im.save(ROOT / 'pg_fence_moss.png', optimize=True)

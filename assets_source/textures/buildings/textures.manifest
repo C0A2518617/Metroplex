@@ -286,3 +286,7 @@ texture|1301|pg_fence_openwork|pg_fence_openwork.png|BaseColor|Metroplex|scripts
 texture|1302|pg_fence_slat|pg_fence_slat.png|BaseColor|Metroplex|scripts/generate_procgen_fences.py|project-generated
 texture|1303|pg_fence_mesh|pg_fence_mesh.png|BaseColor|Metroplex|scripts/generate_procgen_fences.py|project-generated
 texture|1304|pg_fence_retaining|pg_fence_retaining.png|BaseColor|Metroplex|scripts/generate_procgen_fences.py|project-generated
+texture|1305|pg_fence_weeds|pg_fence_weeds.png|BaseColor|Metroplex|scripts/generate_procgen_fences.py|project-generated
+texture|1306|pg_fence_gate_legacy|pg_fence_gate_legacy.png|BaseColor|Metroplex|scripts/generate_procgen_fences.py|project-generated
+texture|1307|pg_fence_soil|pg_fence_soil.png|BaseColor|Metroplex|scripts/generate_procgen_fences.py|project-generated
+texture|1308|pg_fence_moss|pg_fence_moss.png|BaseColor|Metroplex|scripts/generate_procgen_fences.py|project-generated
