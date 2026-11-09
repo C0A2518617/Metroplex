@@ -950,6 +950,60 @@ int main(int argc, char** argv) {
             } else if(std::abs(v.position[1]-2.02F)<.001F) ++level_vertices;
         }
         if(!wall_vertices || !level_vertices) return fail(7,"level lot or walls absent");
+
+        // The same edge base applies to every wall segment and its cap, even
+        // when the terrain is translated vertically or the wall is capped.
+        entity.lifecycle=metroplex::building::BuildingLifecycleState::Abandoned;
+        entity.condition=.01;
+        std::array<bool,3> observed_bands{};
+        for(const float elevation : {-10.F, 0.F, 12.F}) {
+            context.sample_ground_height=[lot,elevation](double x,double) {
+                return elevation+static_cast<float>((x-lot.center_x)*.5);
+            };
+            for(std::uint64_t wall_seed=0U;wall_seed<100U;++wall_seed) {
+                RoadRenderMesh walls,again;
+                (void)append_parcel_life_dressing(walls,site,entity,wall_seed,{},0.F,context);
+                (void)append_parcel_life_dressing(again,site,entity,wall_seed,{},0.F,context);
+                if(!meshes_equal(walls,again)) return fail(7,"wall weathering is not deterministic");
+                bool found_bottom=false,found_top=false;
+                for(const auto& vertex:walls.vertices) {
+                    const auto texture_id=vertex.authored_texture_id & metroplex::graphics::authored_texture_id_mask;
+                    if(texture_id!=42U && texture_id!=1300U && texture_id!=1320U && texture_id!=1321U) continue;
+                    if(metroplex::graphics::authored_building_material(vertex.authored_texture_id)!=
+                        metroplex::graphics::AuthoredBuildingMaterial::Concrete) continue;
+                    const auto wall_band=metroplex::graphics::authored_building_band(vertex.authored_texture_id);
+                    if(wall_band>2U) return fail(7,"retaining wall band out of range");
+                    observed_bands[wall_band]=true;
+                    const float base=elevation+2.02F-2.5F;
+                    if(std::abs(vertex.road_coordinates[1]-(vertex.position[1]-base))>.001F)
+                        return fail(7,"retaining wall height is not relative to its base");
+                    if(std::abs(vertex.position[1]-base)<.001F)
+                        found_bottom=found_bottom || std::abs(vertex.road_coordinates[1])<.001F;
+                    if(std::abs(vertex.position[1]-(elevation+2.02F))<.001F)
+                        found_top=found_top || std::abs(vertex.road_coordinates[1]-2.5F)<.001F;
+                }
+                if(!found_bottom || !found_top) return fail(7,"wall base or top height missing");
+            }
+        }
+        if(!std::all_of(observed_bands.begin(),observed_bands.end(),[](bool seen) { return seen; }))
+            return fail(7,"wall weathering did not cover all bands");
+        for(const double condition : {.9, .5}) {
+            entity.lifecycle=metroplex::building::BuildingLifecycleState::Active;
+            entity.condition=condition;
+            const std::uint32_t upper_band=condition<.55 ? 1U : 0U;
+            for(std::uint64_t wall_seed=0U;wall_seed<100U;++wall_seed) {
+                RoadRenderMesh walls;
+                (void)append_parcel_life_dressing(walls,site,entity,wall_seed,{},0.F,context);
+                for(const auto& vertex:walls.vertices) {
+                    const auto texture_id=vertex.authored_texture_id & metroplex::graphics::authored_texture_id_mask;
+                    if((texture_id==42U || texture_id==1300U || texture_id==1320U || texture_id==1321U) &&
+                        metroplex::graphics::authored_building_material(vertex.authored_texture_id)==
+                            metroplex::graphics::AuthoredBuildingMaterial::Concrete &&
+                        metroplex::graphics::authored_building_band(vertex.authored_texture_id)>upper_band)
+                        return fail(7,"wall band exceeded building condition");
+                }
+            }
+        }
     }
 
     // Entrance steps are bounded, deterministic and omitted outside the height range.

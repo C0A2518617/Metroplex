@@ -2619,6 +2619,8 @@
                             train.position.x, train.position.z, train.heading_radians,
                             train.train_length_metres, train.speed_metres_per_second,
                             train.dwelling, train.signal_held);
+                    if (graphics::debug_road_burial())
+                        graphics::log_road_burial(terrain_heightfield, road_source, terrain_cache.pages());
                     if (!renderer.request_frame_capture(playable_city_capture_path)) {
                         throw std::runtime_error("could not request playable city capture");
                     }

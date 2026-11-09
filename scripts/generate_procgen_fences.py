@@ -137,7 +137,96 @@ for y in range(N):
             if bx < 6: v += (6-bx)*2
             if bx > 124: v -= (bx-124)*2
         pix[x,y] = tuple(max(0,min(255,int(v+c))) for c in (2,-2,-8))
-im.save(ROOT / 'pg_fence_cb.png', optimize=True)
+# Keep the weather stream above unchanged for the other generated textures.
+# Build the final CB tile independently, at the same 0.8 m UV repeat.
+cb_rng = random.Random(1300)
+cb_n = 512
+cb = Image.new('RGB', (cb_n, cb_n))
+cb_px = cb.load()
+tones = [[cb_rng.uniform(-3, 3) for _ in range(2)] for _ in range(4)]
+# Each course has its own slightly displaced vertical joints. Horizontal
+# joints vary by half-course, and wrap at both texture boundaries.
+vertical = [[(col * 256 + cb_rng.randrange(-2, 3), cb_rng.uniform(5.2, 7.6))
+             for col in range(2)] for row in range(4)]
+horizontal = [[(row * 128 + cb_rng.randrange(-1, 2), cb_rng.uniform(6.0, 8.0))
+               for col in range(2)] for row in range(4)]
+
+def wrap_delta(value, center):
+    return (value - center + cb_n / 2) % cb_n - cb_n / 2
+
+for y in range(cb_n):
+    row = y // 128
+    for x in range(cb_n):
+        col = x // 256
+        vx, vw = min(vertical[row], key=lambda joint: abs(wrap_delta(x, joint[0])))
+        hy, hw = min((horizontal[r][col] for r in range(4)),
+                     key=lambda joint: abs(wrap_delta(y, joint[0])))
+        dx, dy = wrap_delta(x, vx), wrap_delta(y, hy)
+        noise = cb_rng.uniform(-5, 5)
+        if abs(dx) < vw / 2 or abs(dy) < hw / 2:
+            color = (60, 58, 54)
+            noise *= .55
+        else:
+            color = (132, 128, 122)
+            noise += tones[row][col]
+            # Narrow raised mortar lips, with a shaded opposite edge.
+            if 0 <= abs(dy) - hw / 2 < 1.5:
+                noise += 9 if dy > 0 else -8
+            if 0 <= abs(dx) - vw / 2 < 1.5:
+                noise += 6 if dx > 0 else -6
+        cb_px[x, y] = tuple(max(0, min(255, round(c + noise))) for c in color)
+
+draw = ImageDraw.Draw(cb)
+for row in range(4):
+    for col in range(2):
+        left, top = col * 256, row * 128
+        # Keep small details within each block face so joint edges stay legible.
+        for size, count in ((1, cb_rng.randrange(1100, 1500)),
+                            (3, cb_rng.randrange(110, 170))):
+            for _ in range(count):
+                x = left + cb_rng.randrange(10, 246)
+                y = top + cb_rng.randrange(10, 118)
+                diameter = cb_rng.randrange(size, size + 2)
+                delta = cb_rng.choice((-1, 1)) * cb_rng.randrange(7, 19)
+                base = cb_px[x, y]
+                color = tuple(max(0, min(255, c + delta)) for c in base)
+                draw.ellipse((x, y, x + diameter - 1, y + diameter - 1), fill=color)
+        for _ in range(cb_rng.randrange(3, 9)):
+            x, y = left + cb_rng.randrange(12, 242), top + cb_rng.randrange(12, 114)
+            w, h = cb_rng.randrange(2, 5), cb_rng.randrange(2, 4)
+            draw.ellipse((x, y + 1, x + w, y + h + 1), fill=(151, 147, 140))
+            draw.ellipse((x, y, x + w, y + h), fill=(86, 83, 78))
+        for _ in range(cb_rng.randrange(0, 5)):
+            x, y = left + cb_rng.randrange(12, 244), top + cb_rng.randrange(8, 112)
+            length, width = cb_rng.randrange(15, 61), cb_rng.randrange(1, 4)
+            strength = cb_rng.randrange(3, 9)
+            # Modulo writes preserve continuity if a streak crosses a tile edge.
+            for step in range(length):
+                for offset in range(width):
+                    sx, sy = (x + offset) % cb_n, (y + step) % cb_n
+                    # Do not paint over mortar in a neighbouring course.
+                    if min(cb_px[sx, sy]) > 75:
+                        fade = strength * (1 - step / length)
+                        cb_px[sx, sy] = tuple(round(max(0, c - fade)) for c in cb_px[sx, sy])
+
+# A few small exposed chips and short cracks, kept away from tile boundaries.
+for row, col, corner in ((0, 1, 0), (2, 0, 1), (3, 1, 0)):
+    x = col * 256 + (8 if corner == 0 else 247)
+    y = row * 128 + 8
+    direction = 1 if corner == 0 else -1
+    draw.polygon(((x, y), (x + direction * 7, y), (x, y + 5)), fill=(151, 147, 139))
+for row, col in ((1, 0), (3, 1)):
+    x, y = col * 256 + cb_rng.randrange(30, 220), row * 128 + cb_rng.randrange(25, 100)
+    draw.line(((x, y), (x + 2, y + 2), (x + 1, y + 5)), fill=(79, 76, 71))
+
+cb.save(ROOT / 'pg_fence_cb.png', optimize=True)
+preview = Image.new('RGB', (cb_n * 3, cb_n * 3))
+for y in range(3):
+    for x in range(3):
+        preview.paste(cb, (x * cb_n, y * cb_n))
+preview_path = Path(__file__).resolve().parents[1] / 'out/ground/cb-preview.png'
+preview_path.parent.mkdir(parents=True, exist_ok=True)
+preview.save(preview_path, optimize=True)
 
 # One .4 x .2 m block occupies the upper half of the square UV tile.
 im = Image.new('RGBA', (N,N), (0,0,0,0))

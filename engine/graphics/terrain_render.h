@@ -87,6 +87,12 @@ struct TerrainRenderPage {
     }
 };
 
+// Opt-in diagnostics use the same published terrain triangles as rendering.
+[[nodiscard]] bool debug_terrain_fullres();
+[[nodiscard]] bool debug_road_burial();
+void log_road_burial(const terrain::TerrainHeightfield& heightfield,
+    const transport::RoadNetworkSource& roads, std::span<const TerrainRenderPage* const> pages);
+
 struct TerrainRenderMetrics {
     std::size_t pages = 0;
     std::size_t pages_created = 0;

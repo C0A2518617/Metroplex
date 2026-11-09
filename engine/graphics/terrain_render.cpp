@@ -1,6 +1,8 @@
 #include "engine/graphics/terrain_render.h"
 #include "engine/graphics/hachiyo_surface_mesh.h"
 #include "engine/graphics/terrain_triangle_order.h"
+#include "engine/terrain/road_elevation.h"
+#include "engine/core/log.h"
 #include "engine/graphics/virtual_material_ranges.h"
 
 #include "engine/terrain/hydrology.h"
@@ -11,12 +13,99 @@
 #include <bit>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
+#include <cstring>
 #include <limits>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
 namespace metroplex::graphics {
+namespace {
+bool debug_flag(const char* name) {
+    char* value = nullptr;
+#ifdef _MSC_VER
+    std::size_t length = 0U;
+    if (_dupenv_s(&value, &length, name) != 0) return false;
+    const bool enabled = value && std::strcmp(value, "1") == 0;
+    std::free(value);
+#else
+    value = std::getenv(name);
+    const bool enabled = value && std::strcmp(value, "1") == 0;
+#endif
+    return enabled;
+}
+}
+bool debug_terrain_fullres() {
+    static const bool enabled = debug_flag("METROPLEX_DEBUG_TERRAIN_FULLRES");
+    return enabled;
+}
+bool debug_road_burial() {
+    static const bool enabled = debug_flag("METROPLEX_DEBUG_ROAD_BURIAL");
+    return enabled;
+}
+
+void log_road_burial(const terrain::TerrainHeightfield& heightfield,
+    const transport::RoadNetworkSource& roads, std::span<const TerrainRenderPage* const> pages) {
+    // Index the published CPU triangles in 32 m bins. Missing/cutout areas are
+    // excluded; the GPU can still be displaying an older upload or fallback.
+    struct Triangle { const TerrainRenderVertex* a; const TerrainRenderVertex* b; const TerrainRenderVertex* c; };
+    const auto key = [](int x, int z) {
+        return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(x)) << 32U) |
+            static_cast<std::uint32_t>(z);
+    };
+    std::unordered_map<std::uint64_t, std::vector<Triangle>> bins;
+    for (const auto* page : pages) {
+        const auto& mesh = page->mesh;
+        for (std::size_t i = 0U; i + 2U < mesh.indices.size(); i += 3U) {
+            const Triangle tri{&mesh.vertices[mesh.indices[i]], &mesh.vertices[mesh.indices[i + 1U]],
+                &mesh.vertices[mesh.indices[i + 2U]]};
+            const auto bin = [](float v) { return static_cast<int>(std::floor(static_cast<double>(v) / 32.0)); };
+            const int x0 = bin(std::min({tri.a->position[0], tri.b->position[0], tri.c->position[0]}));
+            const int x1 = bin(std::max({tri.a->position[0], tri.b->position[0], tri.c->position[0]}));
+            const int z0 = bin(std::min({tri.a->position[2], tri.b->position[2], tri.c->position[2]}));
+            const int z1 = bin(std::max({tri.a->position[2], tri.b->position[2], tri.c->position[2]}));
+            for (int z = z0; z <= z1; ++z) for (int x = x0; x <= x1; ++x)
+                bins[key(x, z)].push_back(tri);
+        }
+    }
+    std::size_t samples = 0U, buried = 0U, missing = 0U;
+    double max_depth = 0.0;
+    for (const auto& segment : roads.segments()) {
+        const auto profile = terrain::build_road_elevation_profile(heightfield, roads, segment);
+        double distance = 5.0;
+        for (std::size_t i = 0U; i < profile.samples.size(); ++i) {
+            const auto& sample = profile.samples[i];
+            if (i > 0U) distance += std::hypot(sample.position.x - profile.samples[i-1U].position.x,
+                sample.position.y - profile.samples[i-1U].position.y);
+            if (distance < 5.0) continue;
+            distance = 0.0;
+            const double x = sample.position.x, z = sample.position.y;
+            const auto found = bins.find(key(static_cast<int>(std::floor(x / 32.0)),
+                static_cast<int>(std::floor(z / 32.0))));
+            bool hit = false;
+            double surface = 0.0;
+            if (found != bins.end()) for (const auto& tri : found->second) {
+                const auto* a = tri.a->position; const auto* b = tri.b->position; const auto* c = tri.c->position;
+                const double denominator = (b[2]-c[2])*(a[0]-c[0]) + (c[0]-b[0])*(a[2]-c[2]);
+                if (std::abs(denominator) < 1.0e-12) continue;
+                const double u = ((b[2]-c[2])*(x-c[0]) + (c[0]-b[0])*(z-c[2])) / denominator;
+                const double v = ((c[2]-a[2])*(x-c[0]) + (a[0]-c[0])*(z-c[2])) / denominator;
+                if (u < -1.0e-7 || v < -1.0e-7 || u+v > 1.0+1.0e-7) continue;
+                const double height = u*a[1] + v*b[1] + (1.0-u-v)*c[1];
+                if (!hit || height > surface) surface = height;
+                hit = true;
+            }
+            if (!hit) { ++missing; continue; }
+            ++samples;
+            const double depth = surface - (sample.elevation + road_surface_render_offset);
+            if (depth > 0.0) { ++buried; max_depth = std::max(max_depth, depth); }
+        }
+    }
+    core::log_format(core::LogLevel::Info,
+        "Road burial: samples={} buried={} max_depth_m={:.6f} lod_mode={} method=published_cpu_triangles_5m missing={} surface=profile_plus_road_offset",
+        samples, buried, max_depth, debug_terrain_fullres() ? "fullres" : "lod", missing);
+}
 namespace {
 std::size_t virtual_range_cpu_bytes(const TerrainRenderPage& page) noexcept {
     if (!page.virtual_ranges) return 0U;
@@ -291,6 +380,7 @@ std::uint8_t encode_terrain_sample(const terrain::TerrainPage& source,
 
 std::uint32_t terrain_source_step(const terrain::TerrainPage& source, double extent,
     std::uint32_t render_step, const TerrainRenderSampleMemo& memo) {
+    if (debug_terrain_fullres()) return 1U;
     // Edited earthworks are narrow gameplay geometry, not optional scenery.
     // Decimating a cut to a 4/8-sample grid can bridge its walls and bury a
     // physically valid rail/road alignment. Keep only those pages at source

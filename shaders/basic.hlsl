@@ -2764,6 +2764,12 @@ float4 shadeSurface(PixelInput input) {
         const bool explicitTexture=(input.authoredTextureId & 0x000fffffU)!=0U;
         const uint encodedTexture = explicitTexture ? (input.authoredTextureId & 0x000fffffU) :
             ((input.roadFlags >> 24U) & 0x7fU) | (extendedRoomTexture?128U:0U);
+        const bool masonrySurface=explicitTexture && !parcelGroundSurface &&
+            (encodedTexture==1300U || encodedTexture==1320U || encodedTexture==1321U);
+#if !METROPLEX_AUTHORED_LIGHT
+        float masonryDetailHeight=0.0f;
+        const float3 masonryFaceNormal=normal;
+#endif
         const bool storefrontGlazing=encodedTexture==0U&&
             (input.assetMaterial&(1U<<23U))!=0U;
         const uint storefrontFamily=(input.assetMaterial>>24U)&3U;
@@ -2905,6 +2911,12 @@ float4 shadeSurface(PixelInput input) {
                 lerp(0.75f, 0.0f, windowStabilization))));
             const float4 assetTexture = float4(
                 lerp(broadTexture.rgb, detailedTexture.rgb, detailAmount), detailedTexture.a);
+#if !METROPLEX_AUTHORED_LIGHT
+            // Reuse both existing mip reads; limit dark joints and stains as height.
+            if(masonrySurface)
+                masonryDetailHeight=clamp(dot(detailedTexture.rgb-broadTexture.rgb,
+                    float3(.2126f,.7152f,.0722f)),-.035f,.035f)*detailAmount;
+#endif
             if (windowGraphic)
                 windowSourceLuma=dot(assetTexture.rgb,float3(.2126f,.7152f,.0722f));
             if (windowGraphic && emission > 0.0f && nightFactor > 0.001f &&
@@ -3160,9 +3172,9 @@ float4 shadeSurface(PixelInput input) {
             (encodedTexture>=9U&&encodedTexture<=14U)||
             (encodedTexture>=23U&&encodedTexture<=28U)||
             (encodedTexture>=31U&&encodedTexture<=45U)||
-            (encodedTexture>=88U&&encodedTexture<=91U));
+            (encodedTexture>=88U&&encodedTexture<=91U)||masonrySurface);
 #if !METROPLEX_AUTHORED_LIGHT
-        if(architecturalRelief && materialTuning.w<=1.0f &&
+        if(architecturalRelief && !masonrySurface && materialTuning.w<=1.0f &&
             decalTuning.y>0.0f && !assetWindowGraphic && !analyticPane) {
             const float fade=(1.0f-smoothstep(75.0f*decalTuning.x,
                 260.0f*decalTuning.x,
@@ -3210,11 +3222,14 @@ float4 shadeSurface(PixelInput input) {
         }
         if((parcelGroundSurface||architecturalRelief)&&
             !assetWindowGraphic&&!analyticPane) {
-            const float materialHeight=dot(assetAlbedo,float3(.2126f,.7152f,.0722f));
-            normal=cinemaBump(normal,input.cameraRelativePosition,materialHeight,
-                parcelGroundSurface ? .016f : .022f);
+            const float materialHeight=masonrySurface ? masonryDetailHeight :
+                dot(assetAlbedo,float3(.2126f,.7152f,.0722f));
+            const float bumpStrength=masonrySurface ?
+                (encodedTexture==1300U ? .022f : encodedTexture==1321U ? .010f : .008f) :
+                (parcelGroundSurface ? .016f : .022f);
+            normal=cinemaBump(normal,input.cameraRelativePosition,materialHeight,bumpStrength);
         }
-        if(architecturalRelief&&!assetWindowGraphic&&!analyticPane) {
+        if(architecturalRelief&&!masonrySurface&&!assetWindowGraphic&&!analyticPane) {
             const uint family=encodedTexture==39U ? 5U :
                 (encodedTexture==6U||encodedTexture==9U||encodedTexture==12U||encodedTexture==90U) ? 3U :
                 (encodedTexture==13U||encodedTexture==14U||encodedTexture==31U||encodedTexture==33U||encodedTexture==38U||encodedTexture==45U) ? 4U :
@@ -3266,6 +3281,37 @@ float4 shadeSurface(PixelInput input) {
             assetAlbedo=buildingWeather(assetAlbedo,input.worldPosition,normal,input.roadCoordinates,
                 conditionBand,weatherSeed,buildingClass,legacyWeatherWall,METROPLEX_AUTHORED_LIGHT!=0);
         }
+#if !METROPLEX_AUTHORED_LIGHT
+        [branch] if(masonrySurface && !assetWindowGraphic && !analyticPane) {
+            const float distanceFade=1.0f-smoothstep(18.0f,60.0f,
+                length(input.worldPosition.xz-cameraOriginXZ));
+            [branch] if(distanceFade>.001f) {
+                // The dominant wall axis follows rotated parcels. World-space
+                // coordinates keep the broad field independent of box UVs.
+                const float horizontal=abs(masonryFaceNormal.x)>abs(masonryFaceNormal.z) ?
+                    input.worldPosition.z : input.worldPosition.x;
+                const float2 wallPosition=float2(horizontal,input.worldPosition.y);
+                const float broad=cinemaNoise(wallPosition/4.0f+13.0f);
+                const float medium=cinemaNoise(wallPosition/2.0f+37.0f);
+                const float variation=((broad-.5f)*.65f+(medium-.5f)*.35f)*2.0f;
+                assetAlbedo*=1.0f+distanceFade*variation*.07f;
+                assetAlbedo*=1.0f+distanceFade*(broad-medium)*float3(.012f,0.0f,-.012f);
+                if(encodedTexture==1300U) {
+                    // The .8 m tile contains two columns and four courses.
+                    const float2 blockUv=input.roadCoordinates*float2(2.0f,4.0f);
+                    const float2 cell=floor(blockUv);
+                    const float2 inCell=frac(blockUv);
+                    const float2 edge=min(inCell,1.0f-inCell);
+                    const float center=smoothstep(.03f,.16f,min(edge.x,edge.y));
+                    const uint seed6=(input.authoredTextureId>>26U)&63U;
+                    const uint cellHash=hash_u32(asuint(int(cell.x)) ^
+                        hash_u32(asuint(int(cell.y)) ^ seed6));
+                    const float blockTone=(float(cellHash&65535U)/65535.0f*2.0f-1.0f)*.04f;
+                    assetAlbedo*=1.0f+blockTone*center*distanceFade;
+                }
+            }
+        }
+#endif
         const float ndotl = saturate(dot(normal, normalize(sunDirection)));
         // Same cascade visibility as roads and terrain: shared boundaries
         // must not change shadow density when crossing a parcel edge.

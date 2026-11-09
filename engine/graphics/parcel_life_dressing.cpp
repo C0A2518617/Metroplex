@@ -1010,6 +1010,11 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
                 const auto choice_wall=original_seed%100U;
                 const std::uint32_t wall_texture=choice_wall<35U ? 1320U :
                     choice_wall<65U ? 1321U : choice_wall<90U ? 1300U : 42U;
+                const float wall_age_choice=unit_random(original_seed,0x5350U);
+                const std::uint32_t sampled_wall_band=wall_age_choice<.30F ? 0U :
+                    wall_age_choice<.75F ? 1U : 2U;
+                const auto wall_band=std::min(sampled_wall_band,
+                    static_cast<std::uint32_t>(building_condition_band(building)));
                 const float overhang=wall_texture==1320U ? 0.F : .03F;
                 const auto wall_boxes=stairs ? 10U : 8U;
                 const auto box_count=wall_boxes+(stairs ? static_cast<unsigned>(steps) : 0U);
@@ -1050,10 +1055,12 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
                                 side ? .20F+2*overhang : hi-lo,cap,side ? hi-lo : .20F+2*overhang,0.F,Color{1,1,1,1});
                             for(auto i=start;i<mesh.vertices.size();++i) {
                                 auto& v=mesh.vertices[i];
-                                v.authored_texture_id=pack_authored_building_metadata(wall_texture,0U,AuthoredBuildingMaterial::Concrete,
+                                v.authored_texture_id=pack_authored_building_metadata(wall_texture,wall_band,AuthoredBuildingMaterial::Concrete,
                                     static_cast<std::uint32_t>(original_seed)&63U);
                                 v.road_coordinates[0]=side ? v.position[2] : v.position[0];
-                                v.road_coordinates[1]=v.position[1];
+                                // Both the wall body and cap share the edge's actual base.
+                                // The same V also sets the albedo texture phase.
+                                v.road_coordinates[1]=v.position[1]-(top-height);
                             }
                         };
                         if(edge==2 && stairs) { segment(-hx+.13F,stair_x-half_stair); segment(stair_x+half_stair,hx-.13F); }
