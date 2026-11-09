@@ -341,7 +341,8 @@ void terrace_guards(DocumentBuilder& b,const BuildingSpec& spec) {
 }
 } // namespace
 
-void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,BuildingFrame& frame) {
+void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,BuildingFrame& frame,SiteDiagnostics* diagnostics) {
+    const auto diagnostic_start = diagnostics ? b.document().objects.size() : 0U;
     frame=BuildingFrame{}; frame.spec=&spec;
     if(spec.masses.empty()) return;
     const auto front=std::max_element(spec.masses.begin(),spec.masses.end(),[](const auto& a,const auto& c){return a.z+a.depth*.5F<c.z+c.depth*.5F;});
@@ -476,5 +477,15 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
         }
     }
     terrace_guards(b,spec);
+    if (diagnostics) for (std::size_t i=diagnostic_start; i<b.document().objects.size(); ++i) {
+        const auto& o=b.document().objects[i];
+        if (o.name.find("lot gravel")==std::string::npos && o.name.find("drainage apron")==std::string::npos &&
+            o.name.find("entrance approach")==std::string::npos && o.name.find("garden stepping stones")==std::string::npos &&
+            o.name.find("street parking surface")==std::string::npos) continue;
+        const unsigned count=o.array_count[0]*o.array_count[2];
+        diagnostics->surfaces.push_back({o.name,o.dimensions[0],o.dimensions[2],
+            o.dimensions[0]*o.dimensions[2]*count/(spec.lot_width*spec.lot_depth),count});
+    }
+
 }
 } // namespace metroplex::assets::procgen

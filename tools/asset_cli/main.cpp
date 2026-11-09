@@ -27,6 +27,7 @@ void usage() {
         "  metroplex_asset_cli build <project.massetproj> <publish-root>"
         " [--asset-root <assets>]\n"
         "  metroplex_asset_cli inspect <project.massetproj>\n"
+        "  metroplex_asset_cli spec [--site-report=<out.jsonl>] <spec.json>...\n"
         "  metroplex_asset_cli export-builtin <index> <output.massetproj>\n";
 }
 
@@ -374,16 +375,36 @@ int inspect(int argc, char** argv) {
     return 0;
 }
 
+const char* boundary_name(metroplex::assets::procgen::SiteBoundary value) {
+    using B = metroplex::assets::procgen::SiteBoundary;
+    switch (value) { case B::Auto: return "auto"; case B::None: return "none";
+    case B::CbDecorative: return "cb-decorative"; case B::SlatAluminium: return "slat-aluminium";
+    case B::Hedge: return "hedge"; case B::WeldedMesh: return "welded-mesh"; }
+    return "unknown";
+}
+
 // Validates and generates procgen building specs so spec authors get the
 // same errors the game would report, without launching the game.
 int check_specs(int argc, char** argv) {
     if (argc < 3) { usage(); return 2; }
     namespace pg = metroplex::assets::procgen;
+    std::ofstream report;
+    std::vector<std::filesystem::path> paths;
+    for (int i=2; i<argc; ++i) {
+        const std::string arg=argv[i];
+        if (arg.rfind("--site-report=",0)==0) {
+            if (report.is_open() || arg.size()==14) { std::cerr << "invalid or duplicate --site-report\n"; return 2; }
+            report.open(arg.substr(14),std::ios::binary);
+            if (!report) { std::cerr << "cannot open site report\n"; return 2; }
+        } else if (arg.rfind("--",0)==0) { std::cerr << "unknown option: " << arg << "\n"; return 2; }
+        else paths.emplace_back(arg);
+    }
+    if (paths.empty()) { usage(); return 2; }
     int failures = 0;
     std::cout << "{\"ok\":";
     std::ostringstream body;
-    for (int index = 2; index < argc; ++index) {
-        const std::filesystem::path path = argv[index];
+    for (std::size_t index = 0; index < paths.size(); ++index) {
+        const auto& path = paths[index];
         std::ifstream input(path, std::ios::binary);
         std::ostringstream text; text << input.rdbuf();
         pg::BuildingSpec spec; std::vector<pg::ValidationIssue> issues;
@@ -399,7 +420,38 @@ int check_specs(int argc, char** argv) {
             try {
             for (unsigned variant = 0; variant < spec.variants_count; ++variant) {
             const auto& resolved = variant == 0 ? spec : spec.resolved_variants.at(variant - 1U);
-            const auto document = pg::generate_building(resolved);
+            pg::SiteDiagnostics diag;
+            const auto document = pg::generate_building(resolved, report.is_open() ? &diag : nullptr);
+            if (report.is_open()) {
+                std::size_t site_objects=0; bool lot_plate=false;
+                for (const auto& o:document.objects) {
+                    auto name=o.name;
+                    while (!name.empty() && name.front()=='[') { const auto end=name.find(']'); if (end==std::string::npos) break; name.erase(0,end+1); while (!name.empty() && name.front()==' ') name.erase(0,1); }
+                    const auto detail=name.find("C detail ");
+                    if (detail!=std::string::npos) name=name.substr(detail+9);
+                    if (name.rfind("site ",0)==0 || name.rfind("gate ",0)==0 ||
+                        name.rfind("ground ",0)==0 || name.rfind("weed ",0)==0) ++site_objects;
+                }
+                for (const auto& surface:diag.surfaces) if (surface.name.find("lot gravel")!=std::string::npos && !(resolved.site==pg::SiteKind::Landscaped && (resolved.use==pg::Use::Commercial || resolved.use==pg::Use::Office))) lot_plate=true;
+                report << "{\"spec_id\":\"" << json_escape(spec.id) << "\",\"shape_variant\":" << variant
+                    << ",\"use\":\"" << growable_use_name(document.growable.use) << "\",\"density\":\"" << growable_density_name(document.growable.density)
+                    << "\",\"lot_width\":" << resolved.lot_width << ",\"lot_depth\":" << resolved.lot_depth << ",\"frontage\":" << resolved.frontage
+                    << ",\"site.kind\":\"" << (resolved.site==pg::SiteKind::Landscaped ? "landscaped" : "default") << "\",\"boundary_resolved\":";
+                if (diag.early_return) report << "null"; else report << "\"" << boundary_name(diag.boundary) << "\"";
+                report << ",\"append_site_early_return\":";
+                if (diag.early_return) report << "\"" << diag.early_return << "\""; else report << "null";
+                report << ",\"gap\":"; if (diag.gap_known) report << diag.gap; else report << "null";
+                report << ",\"site_objects\":" << site_objects << ",\"lot_plate\":" << (lot_plate?"true":"false")
+                    << ",\"object_count\":" << document.objects.size() << ",\"fence\":" << (diag.fence?"true":"false")
+                    << ",\"gate\":\"" << (diag.gate==pg::SiteGate::Left?"left":diag.gate==pg::SiteGate::Centre?"centre":diag.gate==pg::SiteGate::Right?"right":"auto")
+                    << "\",\"gate_x\":" << diag.gate_x << ",\"parking\":" << (diag.parking?"true":"false") << ",\"carport\":" << (diag.carport?"true":"false") << ",\"budget_omissions\":[";
+                for (std::size_t j=0;j<diag.budget_omissions.size();++j) { if(j) report << ','; report << "\"" << json_escape(diag.budget_omissions[j]) << "\""; }
+                report << "],\"surfaces\":[";
+                for (std::size_t j=0;j<diag.surfaces.size();++j) { const auto& a=diag.surfaces[j]; if(j) report << ',';
+                    report << "{\"name\":\"" << json_escape(a.name) << "\",\"width\":" << a.width << ",\"depth\":" << a.depth << ",\"count\":" << a.count << ",\"area_ratio\":" << a.area_ratio << '}'; }
+                report << "]}\n";
+                if (!report) throw std::runtime_error("cannot write site report");
+            }
             objects += document.objects.size(); materials += document.materials.size();
             for (const auto& object : document.objects) {
                 instances += std::size_t(object.array_count[0]) * object.array_count[1] * object.array_count[2];
@@ -419,7 +471,7 @@ int check_specs(int argc, char** argv) {
             } catch (const std::exception& e) { good = false; issues.push_back({"document", e.what()}); }
         }
         if (!good) ++failures;
-        if (index > 2) body << ",";
+        if (index > 0) body << ",";
         body << "{\"file\":\"" << json_escape(path.generic_string()) << "\",\"ok\":" << (good ? "true" : "false");
         if (good) body << ",\"id\":\"" << json_escape(spec.id) << "\",\"variants_count\":" << spec.variants_count << ",\"objects\":" << objects
             << ",\"instances\":" << instances << ",\"materials\":" << materials

@@ -3,8 +3,12 @@
 namespace metroplex::assets::procgen {
 using namespace c_detail;
 
-void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFrame& frame) {
-    if (!frame.mass || spec.street_wall) return;
+void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFrame& frame, SiteDiagnostics* diagnostics) {
+    if (!frame.mass || spec.street_wall) {
+        if (diagnostics) { diagnostics->early_return = !frame.mass ? "no_main_mass" : "street_wall";
+            if (frame.mass) { diagnostics->gap=spec.lot_depth*.5F-(frame.mass->z+frame.mass->depth*.5F); diagnostics->gap_known=true; } }
+        return;
+    }
     Kit k(b); DetailMaterials m(b);
     const auto& mass=*frame.mass;
     const float half=spec.lot_width*.5F, front=spec.lot_depth*.5F;
@@ -12,7 +16,11 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
     const bool home=spec.use==Use::Residential && spec.density==Density::Low;
     const bool apartment=spec.use==Use::Residential && !home;
     const bool industry=spec.use==Use::Industrial;
-    if ((!home && !apartment && !industry) || gap<.45F || spec.lot_width<3.F) return;
+    if (diagnostics) { diagnostics->gap=gap; diagnostics->gap_known=true; }
+    if ((!home && !apartment && !industry) || gap<.45F || spec.lot_width<3.F) {
+        if (diagnostics) diagnostics->early_return=(!home && !apartment && !industry) ? "use" : gap<.45F ? "gap_lt_0.45" : "lot_width_lt_3";
+        return;
+    }
     SiteBoundary boundary=spec.site_boundary;
     if (boundary==SiteBoundary::Auto) {
         if (industry) boundary=SiteBoundary::WeldedMesh;
@@ -30,6 +38,7 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
     // is also kept clear when a parking bay can actually fit in the setback.
     const bool parking=home && gap>=2.8F && spec.lot_width>=5.5F;
     const bool carport=parking && spec.site_carport.value_or(b.random(0x5192)%2U==0U);
+    if (diagnostics) { diagnostics->boundary=boundary; diagnostics->gate=spec.site_gate; diagnostics->gate_x=gx; diagnostics->parking=parking; diagnostics->carport=carport; }
     const float px=std::clamp(-half+1.45F,-half+1.35F,half-1.35F);
     const float gate_lo=gx-gate_width*.5F, gate_hi=gx+gate_width*.5F;
     const auto wall=b.material(Semantic::WallConcrete,"site concrete block","pg_fence_cb",{1,1,1,1},.9F,.02F,0,.8F);
@@ -57,7 +66,9 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
     unsigned decorative_count=0;
     // A common run preserves the same construction on street and side boundaries.
     auto boundary_run=[&](float lo,float hi,float fixed,bool side) {
-        const float width=hi-lo; if (width<.25F || boundary==SiteBoundary::None || !k.room(boundary==SiteBoundary::CbDecorative?9:8)) return;
+        const float width=hi-lo; if (width<.25F || boundary==SiteBoundary::None) return;
+        if (!k.room(boundary==SiteBoundary::CbDecorative?9:8)) { if (diagnostics) diagnostics->budget_omissions.push_back(side ? "side_boundary" : "street_boundary"); return; }
+        if (diagnostics) diagnostics->fence=true;
         const float centre=(lo+hi)*.5F;
         const auto pos=[&](float u,float y,float offset=0.F)->P { return side?P{fixed+offset,y,u}:P{u,y,fixed+offset}; };
         const auto size=[&](float length,float height,float thickness)->P { return side?P{thickness,height,length}:P{length,height,thickness}; };
@@ -77,6 +88,7 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
             const unsigned wanted=width>=5.F?2U:1U;
             if (columns && decorative_count<2U) {
                 const unsigned first=b.random(0x51c1+decorative_count)%columns;
+                if (diagnostics && !k.room(6)) diagnostics->budget_omissions.push_back("decorative_blocks");
                 for (unsigned i=0; i<wanted && decorative_count<2U && i<columns && k.room(6); ++i) {
                     const unsigned column=(first+i*std::max(1U,columns/2U))%columns;
                     const float u=lo+(static_cast<float>(column)+.5F)*.4F;
@@ -90,13 +102,17 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
                     ++decorative_count;
                 }
             }
+            if (diagnostics && !k.room(2)) diagnostics->budget_omissions.push_back("wall_soil_moss");
             if (k.room(2)) {
                 k.box("block wall soil strip",pos(centre,.035F,inward*.155F),size(width,.018F,.11F),soil,kLodMid);
                 k.box("block wall foot moss",pos(centre,.065F,.102F),size(width,.07F,.006F),moss,"[lod:mid]");
+                if (diagnostics && !k.room()) diagnostics->budget_omissions.push_back("aged_wall_moss");
                 if (k.room()) k.box("aged block wall moss",pos(centre,.10F,.103F),size(width,.07F,.006F),moss,"[lod:near][cond>=2]");
             }
             // Two tufts on clean walls; two further tufts appear with age.
+            unsigned weed_count=0;
             for (unsigned i=0; i<4 && k.room(2); ++i) {
+                ++weed_count;
                 const float t=.12F+.76F*unit(b,0x51d0+i+(side?8U:0U));
                 const float blade_width=std::min(.40F,width);
                 const float u=width<=.40F?centre:std::clamp(lo+width*t,lo+.20F,hi-.20F);
@@ -105,6 +121,7 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
                 k.box("block wall weed blades",pos(u,.244F,inward*.16F),size(blade_width,.40F,.004F),weeds,tag);
                 k.box("block wall weed cross",pos(u,.244F,inward*.16F),size(.004F,.40F,.40F),weeds,tag);
             }
+            if (diagnostics && weed_count<4) diagnostics->budget_omissions.push_back("wall_weeds");
         } else if (boundary==SiteBoundary::SlatAluminium) {
             k.box("fence retaining wall",pos(centre,retaining_height*.5F),size(width,retaining_height,.20F),slat_retaining,kLodMid);
             k.box("retaining wall coping",pos(centre,retaining_height),size(width,.05F,.26F),slat_retaining,kLodMid);
@@ -123,6 +140,7 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
             array(posts,axis,n,(width-.08F)/static_cast<float>(n-1U));
             k.box("mesh fence rust",pos(centre,.27F,.02F),size(std::min(width,.5F),.12F,.015F),m.rust,"[lod:near][cond>=2]");
         }
+        if (diagnostics && !k.room()) diagnostics->budget_omissions.push_back("boundary_ivy");
         k.box("boundary ivy",pos(centre,.22F,.11F),size(std::min(.65F,width),.30F,.04F),m.leaf,"[lod:near][cond>=2]");
     };
     auto run=[&](float lo,float hi) { boundary_run(std::max(lo,-half+.04F),std::min(hi,half-.04F),gz,false); };
@@ -146,6 +164,7 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
             occupied(b.document(),centre,size)) continue;
         boundary_run(-depth*.5F,depth*.5F,x,true);
     }
+    if (diagnostics && home && boundary!=SiteBoundary::None && !k.room(6)) diagnostics->budget_omissions.push_back("home_gate");
     if (home && boundary!=SiteBoundary::None && k.room(6)) {
         const float postx=std::clamp(gx+gate_width*.5F+.12F,-half+.15F,half-.15F);
         k.box("gate pillar",{postx,.66F,gz},{.24F,1.25F,.24F},gate_wall,kLodMid);
@@ -155,19 +174,24 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
         k.box("gate light",{postx,1.31F,gz},{.18F,.08F,.18F},m.enamel,"[lod:near][cond<2]");
         if (!parking) {
             k.box("pedestrian gate",{gx,.52F,gz},{gate_width-.05F,.80F,.055F},m.metal,"[lod:mid][cond<2]");
+            if (diagnostics && !k.room()) diagnostics->budget_omissions.push_back("rusted_pedestrian_gate");
             k.box("rusted pedestrian gate",{gx,.52F,gz},{gate_width-.05F,.80F,.055F},m.rust,"[lod:mid][cond>=2]");
         }
     }
+    if (diagnostics && parking && !k.room(6)) diagnostics->budget_omissions.push_back("parking");
     if (parking && k.room(6)) {
         const float depth=std::min(gap-.1F,4.8F), z=front-depth*.5F-.05F;
         k.box("home concrete parking",{px,.09F,z},{2.5F,.045F,depth},m.concrete,kLodMid);
+        if (diagnostics && carport && depth>=3.F && !k.room(5)) diagnostics->budget_omissions.push_back("carport");
         if (carport && depth>=3.F && k.room(5)) {
             for (float x:{px-1.17F,px+1.17F}) for (float zz:{z-depth*.5F+.12F,z+depth*.5F-.12F})
                 k.box("carport aluminium post",{x,1.16F,zz},{.08F,2.2F,.08F},m.metal,kLodMid);
             k.box("carport polycarbonate roof",{px,2.30F,z},{2.5F,.07F,depth},m.glass,"[lod:mid][cond<3]");
+            if (diagnostics && !k.room()) diagnostics->budget_omissions.push_back("broken_carport_roof");
             k.box("broken carport roof",{px-.55F,2.30F,z},{1.3F,.07F,depth},m.glass,"[lod:mid][cond>=3]");
         }
     }
+    if (diagnostics && industry && boundary!=SiteBoundary::None && !k.room(4)) diagnostics->budget_omissions.push_back("factory_gate");
     if (industry && boundary!=SiteBoundary::None && k.room(4)) {
         const float width=gate_width-.08F;
         k.box("factory gate top rail",{gx,1.22F,gz},{width,.06F,.06F},m.metal,kLodMid);
@@ -180,6 +204,7 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
     if (apartment && gap>=3.5F && spec.lot_width>=8.F) {
         const float x=-half+1.55F, z=front-1.35F;
         const P centre{x,1.1F,z}, size{2.6F,2.2F,2.F};
+        if (diagnostics && inside_lot(spec,centre,size) && outside_masses(spec,centre,size) && !occupied(b.document(),centre,size) && !k.room(6)) diagnostics->budget_omissions.push_back("bicycle_shelter");
         if (inside_lot(spec,centre,size) && outside_masses(spec,centre,size) && !occupied(b.document(),centre,size) && k.room(6)) {
             for(float xx:{x-1.18F,x+1.18F}) for(float zz:{z-.88F,z+.88F})
                 k.box("apartment bicycle shelter post",{xx,1.05F,zz},{.07F,2.F,.07F},m.metal,kLodMid);
@@ -187,11 +212,13 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
             k.box("apartment cycle stand",{x,.21F,z},{2.2F,.08F,.10F},m.metal,kLodNear);
         }
         const P refuse{half-.8F,.55F,front-.85F}, refuse_size{1.25F,1.1F,1.25F};
+        if (diagnostics && inside_lot(spec,refuse,refuse_size) && outside_masses(spec,refuse,refuse_size) && !occupied(b.document(),refuse,refuse_size) && !k.room(3)) diagnostics->budget_omissions.push_back("refuse_enclosure");
         if (inside_lot(spec,refuse,refuse_size) && outside_masses(spec,refuse,refuse_size) && !occupied(b.document(),refuse,refuse_size) && k.room(3)) {
             k.box("refuse enclosure back",{refuse[0],.55F,refuse[2]-.58F},{1.25F,1.1F,.08F},m.metal,kLodMid);
             for(float sign:{-1.F,1.F}) k.box("refuse enclosure side",{refuse[0]+sign*.59F,.55F,refuse[2]},{.07F,1.1F,1.2F},m.metal,kLodMid);
         }
     }
+    if (diagnostics && industry && gap>=4.F && spec.lot_width>=12.F && !k.room(2)) diagnostics->budget_omissions.push_back("gatehouse");
     if (industry && gap>=4.F && spec.lot_width>=12.F && k.room(2)) {
         const P pos{-half+1.15F,1.1F,front-1.2F}, size{2.F,2.2F,2.F};
         if (outside_masses(spec,pos,size)) {

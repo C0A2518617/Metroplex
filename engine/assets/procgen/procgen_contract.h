@@ -296,12 +296,23 @@ struct BuildingFrame {
     ConditionBand max_band = ConditionBand::Ruined;
 };
 
+struct SiteSurfaceDiagnostic { std::string name; float width = 0, depth = 0, area_ratio = 0; unsigned count = 1; };
+struct SiteDiagnostics {
+    SiteBoundary boundary = SiteBoundary::Auto;
+    SiteGate gate = SiteGate::Auto;
+    float gate_x = 0, gap = 0;
+    bool gap_known = false, parking = false, carport = false, fence = false;
+    const char* early_return = nullptr;
+    std::vector<std::string> budget_omissions;
+    std::vector<SiteSurfaceDiagnostic> surfaces;
+};
+
 // Kits. Each appends objects only; none edits objects created by another kit.
-void append_massing_and_facade(DocumentBuilder&, const BuildingSpec&, BuildingFrame& out); // A
+void append_massing_and_facade(DocumentBuilder&, const BuildingSpec&, BuildingFrame& out, SiteDiagnostics* = nullptr); // A
 void append_storefront(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&);       // B
 void append_roof(DocumentBuilder&, const BuildingSpec&, const MassSpec&, const BuildingFrame&); // C
-void append_attachments(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&);      // C
-void append_site(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&);
+void append_attachments(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&, SiteDiagnostics* = nullptr);      // C
+void append_site(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&, SiteDiagnostics* = nullptr);
 void append_decay_overlays(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&);   // C: ivy, debris, fallen gutters ([cond>=N])
 
 // Spec I/O and generation (A).
@@ -309,7 +320,7 @@ void append_decay_overlays(DocumentBuilder&, const BuildingSpec&, const Building
     std::vector<ValidationIssue>& issues);
 [[nodiscard]] bool validate_building_spec(const BuildingSpec&, std::vector<ValidationIssue>& issues);
 [[nodiscard]] BuildingSpec prepare_building_site(const BuildingSpec&);
-[[nodiscard]] AssetDocument generate_building(const BuildingSpec&);
+[[nodiscard]] AssetDocument generate_building(const BuildingSpec&, SiteDiagnostics* = nullptr);
 // All specs embedded at build time (plus METROPLEX_BUILDING_SPECS_DIR override in dev).
 [[nodiscard]] std::vector<BuildingSpec> load_builtin_specs(std::vector<ValidationIssue>* issues = nullptr);
 

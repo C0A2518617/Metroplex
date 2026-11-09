@@ -141,14 +141,15 @@ BuildingSpec prepare_building_site(const BuildingSpec& source) {
     }
     return spec;
 }
-AssetDocument generate_building(const BuildingSpec& source) {
+AssetDocument generate_building(const BuildingSpec& source, SiteDiagnostics* diagnostics) {
+    if (diagnostics) *diagnostics = SiteDiagnostics{};
     std::vector<ValidationIssue> issues;
     if(!validate_building_spec(source,issues)) throw std::invalid_argument(issues.front().path+": "+issues.front().message);
     const BuildingSpec spec=prepare_building_site(source);
     AssetDocument doc; doc.id=identity(spec.variant_index==0 ? spec.id : spec.id+"/variant/"+std::to_string(spec.variant_index)); doc.name=spec.name; doc.provenance="Metroplex procedural building: "+spec.id;
     doc.growable={true,use(spec.use),density(spec.density),spec.level,spec.lot_width,spec.lot_depth,spec.frontage,.85F,1.15F,"japan"};
     const auto generation_seed=spec.variant_index==0 ? spec.seed : hash_id(std::to_string(spec.variant_index),spec.seed);
-    DocumentBuilder builder(doc,generation_seed); BuildingFrame frame; append_massing_and_facade(builder,spec,frame);
+    DocumentBuilder builder(doc,generation_seed); BuildingFrame frame; append_massing_and_facade(builder,spec,frame,diagnostics);
     if(spec.ground==GroundFloorKind::Shop || spec.ground==GroundFloorKind::ShopHouse || spec.ground==GroundFloorKind::Lobby || spec.ground==GroundFloorKind::Loading) {
         const auto first=doc.objects.size(); append_storefront(builder,spec,frame);
         if(spec.street_wall) fit_street_objects(doc,first,spec);
@@ -163,7 +164,7 @@ AssetDocument generate_building(const BuildingSpec& source) {
     }
     const auto first_tenant_sign=doc.objects.size(); signs::append_tenant_signs(builder,spec);
     if(spec.street_wall) fit_street_objects(doc,first_tenant_sign,spec);
-    append_attachments(builder,spec,frame); append_decay_overlays(builder,spec,frame); appearance_variants(doc,spec.variants);
+    append_attachments(builder,spec,frame,diagnostics); append_decay_overlays(builder,spec,frame); appearance_variants(doc,spec.variants);
     std::string error; if(!validate(doc,&error)) throw std::runtime_error("generated building "+spec.id+": "+error);
     return doc;
 }

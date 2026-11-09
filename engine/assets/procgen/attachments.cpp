@@ -379,7 +379,7 @@ void requested_site_and_industry(Kit& k,const BuildingSpec& spec,const BuildingF
 }
 } // namespace
 
-void append_attachments(DocumentBuilder& b,const BuildingSpec& spec,const BuildingFrame& f) {
+void append_attachments(DocumentBuilder& b,const BuildingSpec& spec,const BuildingFrame& f,SiteDiagnostics* diagnostics) {
     Kit k(b); DetailMaterials m(b); Placements places(b,spec,f);
     const auto& req=spec.attachments;
     const float base=places.floor();
@@ -499,7 +499,7 @@ void append_attachments(DocumentBuilder& b,const BuildingSpec& spec,const Buildi
     antennas(k,spec,f,m);
     service_wire(k,spec,f,m);
     if (spec.use!=Use::Industrial) requested_site_and_industry(k,spec,f,m);
-    append_site(b,spec,f);
+    append_site(b,spec,f,diagnostics);
 }
 
 void append_decay_overlays(DocumentBuilder& b,const BuildingSpec& spec,const BuildingFrame& f) {
