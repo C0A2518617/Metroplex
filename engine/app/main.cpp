@@ -19,6 +19,7 @@
 #include "engine/app/roads_zones_growth_policy.h"
 #include "engine/app/new_world_setup.h"
 #include "engine/app/launch_options.h"
+#include "engine/app/mv_path.h"
 #include "engine/app/save_library_snapshot.h"
 #include "engine/app/photo_commands.h"
 #include "engine/graphics/terrain_visualization.h"
@@ -361,18 +362,69 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         auto prepare_draw_started = post_sim_started;
         auto loop_prefix_started = post_sim_started;
         auto frame_tail_started = post_sim_started;
+        // MV state is dormant for ordinary launches. Capture sequencing arms
+        // one fixed simulation step at a time; waiting never advances it.
+        std::uint64_t mv_frame = 0U, mv_start_frame = 0U;
+        bool mv_step = false, mv_capture_request = false, mv_capture_pending = false;
+        bool mv_done = false, mv_ready_timeout = false;
+        unsigned mv_wait_frames = 0U, mv_settled = 0U;
+        std::filesystem::path mv_temporary_file, mv_final_file;
+        auto mv_frame_started = std::chrono::steady_clock::now();
+        const bool mv_overwrite = launch_arguments.has_exact_flag(L"--mv-overwrite");
+        if (mv_path) {
+            const auto start = launch_arguments.value(L"--mv-start-frame=");
+            if (!start.empty()) {
+                std::size_t parsed = 0;
+                mv_start_frame = std::stoull(start, &parsed);
+                if (parsed != start.size() || mv_start_frame >= mv_path->frame_count)
+                    throw std::runtime_error("MV: invalid start frame");
+            } else if (arguments.find(L"--mv-start-frame=") != std::wstring::npos) {
+                throw std::runtime_error("MV: start frame is empty");
+            }
+            std::filesystem::create_directories(mv_path->output_dir);
+            if (!mv_overwrite) {
+                for (auto index = mv_start_frame; index < mv_path->frame_count; ++index) {
+                    if (std::filesystem::exists(mv_path->output_dir / std::format("frame_{:06}.png", index)))
+                        throw std::runtime_error("MV: output frame already exists; use --mv-overwrite or --mv-start-frame");
+                }
+            }
+        }
         last_frame_time = std::chrono::steady_clock::now();
         while ([&] {
 #include "engine/app/main_parts/frame_prefix.inc"
 #include "engine/app/main_parts/frame_self_test_drivers.inc"
 #include "engine/app/main_parts/frame_simulation.inc"
+            if (mv_path) mv_step = false;
 #include "engine/app/main_parts/frame_presentation.inc"
+            bool mv_just_advanced = false;
+            if (mv_path && mv_capture_pending) {
+                const auto result = renderer.take_frame_capture_result();
+                if (!result || !result->success)
+                    throw std::runtime_error("MV: capture failed: " + (result ? result->error : std::string("no capture result")));
+                if (result->width != mv_path->width || result->height != mv_path->height)
+                    throw std::runtime_error("MV: actual capture resolution differs from requested size");
+                const DWORD flags = mv_overwrite ? MOVEFILE_REPLACE_EXISTING : 0U;
+                if (!MoveFileExW(mv_temporary_file.c_str(), mv_final_file.c_str(), flags))
+                    throw std::runtime_error("MV: could not install frame (destination may already exist)");
+                const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - mv_frame_started).count();
+                core::log_format(core::LogLevel::Info, "MV frame {}/{} completed in {:.3f}s", mv_frame + 1U, mv_path->frame_count, elapsed);
+                mv_capture_pending = false;
+                ++mv_frame;
+                mv_just_advanced = true;
+                mv_wait_frames = 0U;
+                mv_ready_timeout = false;
+                perf_ready_scene_frame.reset();
+                mv_frame_started = std::chrono::steady_clock::now();
+                if (mv_frame == mv_path->frame_count) { mv_done = true; break; }
+                mv_step = true;
+            }
             const auto perf_measured_steps = perf_previous_steps;
             const auto perf_measured_speed = perf_previous_speed;
             perf_previous_steps = frame_simulation_steps;
             perf_previous_speed = perf_frame_requested_speed;
             ++rendered_frames;
-            if (perf_require_ready_scene && !perf_ready_scene_frame && construction_scene_ready) {
+            if (perf_require_ready_scene && !perf_ready_scene_frame && construction_scene_ready &&
+                (!mv_path || !mv_just_advanced)) {
                 // Only wait for layers that the current zoom actually renders.
                 // Match the actor/tree producer's unfiltered zoom band; the
                 // terrain coverage band's hysteresis can retain District after
@@ -451,6 +503,41 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     reported_road_activity.considered_segments,
                     reported_road_activity.candidate_vehicle_count + reported_road_activity.candidate_pedestrian_count,
                     inspectable_road_actors.actor_count));
+            }
+            if (mv_path && !mv_just_advanced && !startup_loading_active && game_active &&
+                !mv_capture_request && !mv_capture_pending) {
+                const bool settled_simulation = simulation_accumulator < fixed_simulation_tick_seconds;
+                if (settled_simulation) {
+                    // The first frame waits for the scene to converge. Later frames reuse the
+                    // already-resident scene: a short wait lets terrain/LOD catch up with the
+                    // small camera step without paying the full gate every output frame.
+                    const unsigned mv_wait_limit = mv_frame == 0U ? 600U : 6U;
+                    if (!perf_ready_scene_frame && ++mv_wait_frames >= mv_wait_limit) {
+                        if (!mv_ready_timeout && mv_frame == 0U)
+                            core::log_format(core::LogLevel::Warning, "MV frame {} readiness timed out after {} frames", mv_frame, mv_wait_limit);
+                        mv_ready_timeout = true;
+                        perf_ready_scene_frame = rendered_frames;
+                    }
+                    if (perf_ready_scene_frame && mv_frame == 0U && mv_settled < mv_path->settle_frames) {
+                        ++mv_settled;
+                        if (mv_settled < mv_path->settle_frames) perf_ready_scene_frame.reset();
+                    }
+                    if (perf_ready_scene_frame) {
+                        if (mv_frame < mv_start_frame) {
+                            ++mv_frame;
+                            mv_step = true;
+                            mv_wait_frames = 0U;
+                            mv_ready_timeout = false;
+                            perf_ready_scene_frame.reset();
+                            mv_frame_started = std::chrono::steady_clock::now();
+                        } else {
+                            mv_final_file = mv_path->output_dir / std::format("frame_{:06}.png", mv_frame);
+                            mv_temporary_file = mv_path->output_dir / std::format(".mv-{}-{:06}.png", GetCurrentProcessId(), mv_frame);
+                            if (std::filesystem::exists(mv_temporary_file)) throw std::runtime_error("MV: temporary output already exists");
+                            mv_capture_request = true;
+                        }
+                    }
+                }
             }
             const auto measured_after = perf_require_ready_scene ?
                 perf_ready_scene_frame.value_or(std::numeric_limits<std::uint64_t>::max()-perf_warmup_frames) +
@@ -533,6 +620,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             throw std::runtime_error("building lifecycle test ended before all six constructions progressed and completed");
         if (experience_acceptance && (!experience.reloaded || experience.first_resident_tick == 0U))
             throw std::runtime_error("Standard experience acceptance did not reach natural residents and save/reload");
+        if (mv_path && !mv_done) throw std::runtime_error("MV: rendering stopped before all frames completed");
         if (experience_course &&
             (experience.course_stage != ExperienceCourseStage::Completed ||
                 !experience.final_saved || !game_session.tutorial().completed))

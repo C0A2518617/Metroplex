@@ -46,6 +46,11 @@
         };
         const app::LaunchArguments launch_arguments(command_line ? command_line : L"");
         const auto& arguments = launch_arguments.raw();
+        const auto mv_path_argument = launch_arguments.value(L"--mv-path=");
+        if (arguments.find(L"--mv-path=") != std::wstring::npos && mv_path_argument.empty())
+            throw std::runtime_error("MV: --mv-path requires a JSON path");
+        [[maybe_unused]] const auto mv_path = mv_path_argument.empty() ? std::optional<app::MvPath>{} :
+            std::optional<app::MvPath>{app::read_mv_path(std::filesystem::path(mv_path_argument))};
         // Steam is opt-in; standalone Standard games still record local intent.
         // Diagnostic and generated-city launches cannot submit remote unlocks.
         platform::steam::Runtime steam_runtime;
@@ -131,6 +136,7 @@
         if (const auto value = launch_arguments.value(L"--time-of-day="); !value.empty()) {
             forced_time_of_day = graphics::wrap_hour(std::stof(value));
         }
+        if (mv_path) forced_time_of_day = static_cast<float>(mv_path->start_hour);
         // Presentation-only calendar month (1-12, mid-month) for captures.
         std::optional<float> forced_year_phase;
         if (const auto value = launch_arguments.value(L"--month="); !value.empty()) {
@@ -658,7 +664,7 @@
         std::filesystem::path perf_capture_path;
         std::filesystem::path ui_icon_capture_path;
         std::wstring perf_scenario = L"static";
-        const bool perf_ui_soak = arguments.find(L"--perf-ui-soak") != std::wstring::npos;
+        const bool perf_ui_soak = mv_path.has_value() || arguments.find(L"--perf-ui-soak") != std::wstring::npos;
         if (arguments.find(L"--hitch-threshold-ms=") != std::wstring::npos) {
             const auto value = launch_arguments.value(L"--hitch-threshold-ms=");
             std::size_t parsed = 0;
@@ -719,7 +725,7 @@
                 std::filesystem::weakly_canonical(std::filesystem::path(profile) / "Metroplex"))
                 throw std::runtime_error("startup test requires isolated Shinkyo profile");
         }
-        bool photo_mode = arguments.find(L"--photo-mode") != std::wstring::npos;
+        bool photo_mode = mv_path.has_value() || arguments.find(L"--photo-mode") != std::wstring::npos;
         bool simulation_priority_mode = false;
         bool deferred_city_visuals = false;
         [[maybe_unused]] ui::SimulationSpeed speed_before_priority = ui::SimulationSpeed::One;
@@ -834,6 +840,7 @@
             if (!std::isfinite(capture_dof_focus_distance) || capture_dof_focus_distance < 0.0)
                 throw std::runtime_error("capture-dof-focus must be non-negative metres");
         }
+        if (mv_path) perf_capture_path = runtime_paths.log_root / "mv-perf.txt";
         if (!perf_capture_path.empty()) {
             if (const auto value = launch_arguments.value(L"--perf-width="); !value.empty())
                 shipping_settings.width = std::clamp(
@@ -842,6 +849,10 @@
                 shipping_settings.height = std::clamp(
                     static_cast<std::uint32_t>(std::stoul(value)), 540U, 2160U);
             if (perf_frames == 0U && perf_seconds == 0.0) perf_frames = 32U;
+        }
+        if (mv_path) {
+            shipping_settings.width = mv_path->width;
+            shipping_settings.height = mv_path->height;
         }
         if (perf_ui_soak) {
             if (perf_capture_path.empty()) throw std::runtime_error("perf-ui-soak requires perf-capture");
@@ -1337,7 +1348,7 @@
             };
         window.set_resize_callback(on_window_resize);
         if (!window.native_handle() && !window.create(L"Metroplex",shipping_settings.width,shipping_settings.height,
-                on_window_resize,quality_capture_resolution.has_value() || playable_city_capture || startup_fullscreen ||
+                on_window_resize,mv_path.has_value() || quality_capture_resolution.has_value() || playable_city_capture || startup_fullscreen ||
                 (!perf_capture_path.empty() && playable_city_cab_demo),
                 startup_fullscreen)) {
             core::log(core::LogLevel::Fatal, "Metroplex window creation failed");

@@ -1950,6 +1950,18 @@
                 // legacy OFF controls and HDR ON, without changing render purpose.
                 if (wind_hdr_fixture_target_height)
                     camera.target_height = *wind_hdr_fixture_target_height;
+                if (mv_path) {
+                    const auto pose = app::mv_camera_at(mv_path->keys,
+                        app::mv_frame_time(mv_frame, mv_path->fps), mv_path->interpolation, mv_path->ease);
+                    camera.center_x = pose[0]; camera.center_y = pose[1];
+                    camera.world_height = pose[2]; camera.pitch = pose[3]; camera.yaw = pose[4];
+                    camera.target_height = pose[5]; camera.vertical_fov = pose[6];
+                    camera.allow_horizon = true;
+                    camera.projection = graphics::CameraProjection::Perspective;
+                    graphics::sanitize_camera(camera, 2.0, camera_maximum_world_height());
+                    forced_time_of_day = graphics::wrap_hour(static_cast<float>(mv_path->start_hour +
+                        mv_path->hour_per_second * app::mv_frame_time(mv_frame, mv_path->fps)));
+                }
                 stable_metro_band = graphics::metro_zoom_band(camera.world_height, camera_aspect, stable_metro_band);
                 const auto zoom_band = stable_metro_band;
                 const auto readiness_footprint = graphics::metro_camera_ground_footprint(
@@ -2788,8 +2800,12 @@
                     speed = 0U;
                 }
                 if (native_glass_benchmark || (perf_warmup_paused && !perf_warmup_released)) speed = 0U;
+                if (mv_path && !startup_loading_active && game_active) speed = mv_path->sim_speed > 0.0 ? 1U : 0U;
                 perf_frame_requested_speed = speed;
-                if (speed == 0U) {
+                if (mv_path) {
+                    if (mv_step && !startup_loading_active && game_active)
+                        simulation_accumulator += mv_path->sim_speed / mv_path->fps;
+                } else if (speed == 0U) {
                     simulation_accumulator = 0.0;
                 } else {
                     simulation_accumulator = game::simulation_time_budget(

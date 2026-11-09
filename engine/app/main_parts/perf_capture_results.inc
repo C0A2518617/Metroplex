@@ -1,4 +1,4 @@
-            if (!native_glass_benchmark && !perf_capture_path.empty() && rendered_frames > measured_after && controlled_sample_ready) {
+            if (!mv_path && !native_glass_benchmark && !perf_capture_path.empty() && rendered_frames > measured_after && controlled_sample_ready) {
                 if (graphics::debug_road_burial() && perf_accumulator.samples == 0U)
                     graphics::log_road_burial(terrain_heightfield, road_source, terrain_cache.pages());
                 const auto& metrics = previous_render_metrics;

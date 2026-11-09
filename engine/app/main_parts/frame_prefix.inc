@@ -438,7 +438,8 @@
             const auto previous_goods_metrics = visual_goods.metrics();
             const auto previous_transport_metrics = visual_transport.metrics();
             const auto previous_congestion_metrics = visual_transport.congestion_metrics();
-            const double frame_delta = std::clamp(raw_frame_delta, 0.0, 0.10);
+            const double frame_delta = mv_path ? (mv_step ? mv_path->sim_speed / mv_path->fps : 0.0) :
+                std::clamp(raw_frame_delta, 0.0, 0.10);
             last_frame_time = frame_time;
             // This presentation clock intentionally runs while paused, so
             // photo-mode weather can accumulate or melt without running the city.

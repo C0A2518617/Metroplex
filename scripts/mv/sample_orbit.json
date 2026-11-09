@@ -1,0 +1,18 @@
+﻿{
+  "fps": 60,
+  "width": 2560,
+  "height": 1440,
+  "output_dir": "out/mv/cut01",
+  "start_hour": 17.0,
+  "hour_per_second": 0.0,
+  "sim_speed": 1.0,
+  "hide_ui": true,
+  "settle_frames": 90,
+  "interp": "catmull-rom",
+  "ease": "in-out",
+  "keys": [
+    {"t": 0.0, "x": 3800, "z": 3072, "height": 300, "pitch": 0.88, "yaw": 0.20, "target_height": 18, "fov": 0.73},
+    {"t": 1.5, "x": 3840, "z": 3092, "height": 300, "pitch": 0.88, "yaw": 0.35, "target_height": 18, "fov": 0.73},
+    {"t": 3.0, "x": 3880, "z": 3072, "height": 300, "pitch": 0.88, "yaw": 0.50, "target_height": 18, "fov": 0.73}
+  ]
+}

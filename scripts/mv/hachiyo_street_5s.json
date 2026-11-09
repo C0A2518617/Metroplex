@@ -1,0 +1,35 @@
+{
+ "fps": 30,
+ "width": 1280,
+ "height": 720,
+ "output_dir": "out/mv/street01",
+ "start_hour": 16.5,
+ "hour_per_second": 0.0,
+ "sim_speed": 1.0,
+ "hide_ui": true,
+ "settle_frames": 60,
+ "interp": "linear",
+ "ease": "in-out",
+ "keys": [
+  {
+   "t": 0.0,
+   "x": 3785,
+   "z": 3085,
+   "height": 45,
+   "pitch": 1.38,
+   "yaw": 0.0,
+   "target_height": 22,
+   "fov": 0.9
+  },
+  {
+   "t": 5.0,
+   "x": 3785,
+   "z": 3225,
+   "height": 45,
+   "pitch": 1.38,
+   "yaw": 0.0,
+   "target_height": 22,
+   "fov": 0.9
+  }
+ ]
+}

@@ -1103,7 +1103,7 @@
             nullptr, nullptr, 0x00000002, TIMER_ALL_ACCESS);
         if (!frame_timer.handle && perf_cap_60)
             throw std::runtime_error("high resolution frame timer unavailable");
-        const bool perf_still_camera = perf_ui_soak && arguments.find(L"--perf-still-camera") != std::wstring::npos;
+        const bool perf_still_camera = perf_ui_soak && (mv_path.has_value() || arguments.find(L"--perf-still-camera") != std::wstring::npos);
         const bool perf_time_based_camera = launch_arguments.has_exact_flag(L"--perf-time-based-camera");
         const bool perf_time_based_zoom = launch_arguments.has_exact_flag(L"--perf-time-based-zoom");
         if (perf_time_based_zoom && (!perf_ui_soak || perf_scenario != L"static" || !perf_still_camera ||
@@ -1126,9 +1126,9 @@
         const bool vegetation_stop_capture = vegetation_stop_probe &&
             arguments.find(L"--perf-vegetation-stop-capture") != std::wstring::npos;
         const bool perf_require_ready_scene = perf_ui_soak &&
-            (arguments.find(L"--perf-require-ready-scene") != std::wstring::npos ||
+            (mv_path.has_value() || arguments.find(L"--perf-require-ready-scene") != std::wstring::npos ||
                 perf_building_lifecycle_test || vegetation_stop_probe || !perf_build_script_path.empty());
-        const bool perf_require_ready_building_details = launch_arguments.has_exact_flag(L"--perf-require-ready-building-details");
+        const bool perf_require_ready_building_details = mv_path.has_value() || launch_arguments.has_exact_flag(L"--perf-require-ready-building-details");
         if (perf_require_ready_building_details && (!perf_ui_soak || !perf_require_ready_scene))
             throw std::runtime_error("perf-require-ready-building-details requires perf-ui-soak and perf-require-ready-scene");
         struct PerfDetailSnapshot { std::size_t ready = 0, wanted = 0; bool worker_idle = false; };
@@ -1175,7 +1175,7 @@
         const bool perf_static_scene = perf_ui_soak && arguments.find(L"--perf-static-scene") != std::wstring::npos;
         const bool perf_paused = perf_static_scene ||
             (perf_ui_soak && arguments.find(L"--perf-paused") != std::wstring::npos);
-        const bool perf_fixed_ui = perf_ui_soak && arguments.find(L"--perf-fixed-ui") != std::wstring::npos;
+        const bool perf_fixed_ui = perf_ui_soak && (mv_path.has_value() || arguments.find(L"--perf-fixed-ui") != std::wstring::npos);
         const auto soak_camera_origin = camera;
         if (perf_ui_soak) {
             std::filesystem::create_directories(perf_capture_path.parent_path());

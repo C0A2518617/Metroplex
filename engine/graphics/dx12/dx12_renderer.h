@@ -268,7 +268,7 @@ public:
     // image after UI submission for the BMP. Capture is synchronous by design;
     // callers can use FrameMetrics::frame_capture_* to keep it out of normal
     // frame-time accounting while retaining a separate diagnostic record.
-    [[nodiscard]] bool request_frame_capture(const std::filesystem::path& path);
+    [[nodiscard]] bool request_frame_capture(const std::filesystem::path& path, bool scene_only = false);
     // Regression sequences compare the same static scene at different frame
     // serials. Use a fixed sample and no previous shot's temporal color history
     // on the exported frame; ordinary frames retain their normal TAA behavior.
@@ -1945,6 +1945,7 @@ private:
     TerrainVisualizationMode terrain_visualization_mode_ = TerrainVisualizationMode::None;
     FrameMetrics frame_metrics_{};
     VegetationVisibilityMetrics vegetation_visibility_metrics_{};
+    bool pending_frame_capture_scene_only_ = false;
     std::optional<std::filesystem::path> pending_frame_capture_;
     std::optional<FrameCaptureResult> completed_frame_capture_;
     std::optional<std::array<float, 2U>> capture_jitter_;

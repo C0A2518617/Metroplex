@@ -2409,6 +2409,12 @@
                         }
                     }
                 }
+                if (mv_path && mv_capture_request) {
+                    if (!renderer.request_frame_capture(mv_temporary_file, mv_path->hide_ui))
+                        throw std::runtime_error("MV: could not request capture");
+                    mv_capture_request = false;
+                    mv_capture_pending = true;
+                }
                 if (capture_accumulation_seconds <= 0.0 && perf_ui_soak && !perf_scene_capture_requested &&
                     construction_scene_ready &&
                     (!perf_require_ready_scene || perf_ready_scene_frame.has_value()) &&

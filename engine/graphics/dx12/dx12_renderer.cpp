@@ -7701,9 +7701,10 @@ void Dx12Renderer::read_gpu_timestamp(std::uint32_t frame) {
     timestamp_pending_[frame] = false;
 }
 
-bool Dx12Renderer::request_frame_capture(const std::filesystem::path& path) {
+bool Dx12Renderer::request_frame_capture(const std::filesystem::path& path, bool scene_only) {
     if (!initialized_ || path.empty() || pending_frame_capture_) return false;
     pending_frame_capture_ = path;
+    pending_frame_capture_scene_only_ = scene_only;
     completed_frame_capture_.reset();
     frame_metrics_.frame_capture_requested = true;
     return true;
@@ -7889,6 +7890,7 @@ Dx12Renderer::FrameCaptureResult Dx12Renderer::finish_frame_capture(
     metrics.frame_capture_cpu_readback_ms =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - readback_started).count();
 
+    if (pending_frame_capture_scene_only_) final_pixels = non_ui_pixels;
     const auto bmp_write_started = std::chrono::steady_clock::now();
     std::error_code directory_error;
     if (!path.parent_path().empty()) std::filesystem::create_directories(path.parent_path(), directory_error);
