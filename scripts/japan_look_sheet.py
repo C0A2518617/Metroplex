@@ -1,12 +1,17 @@
 ﻿"""Build the Japan-look comparison sheet with Pillow."""
+import argparse
 import math
 from pathlib import Path
-import sys
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
-out = Path(sys.argv[1])
-paths = [out / name for name in sys.argv[2:]]
+parser = argparse.ArgumentParser()
+parser.add_argument('directory', type=Path)
+parser.add_argument('images', nargs='+')
+parser.add_argument('--output', default='sheet.jpg')
+args = parser.parse_args()
+out = args.directory
+paths = [out / name for name in args.images]
 rows = math.ceil(len(paths) / 3)
 # Keep labels legible and both dimensions within the requested limit.
 width = min(640, 1920 // 3, max(1, 1920 // rows * 16 // 9))
@@ -23,4 +28,4 @@ for index, path in enumerate(paths):
         thumb = ImageOps.contain(source.convert('RGB'), (width, height), Image.Resampling.LANCZOS)
     sheet.paste(thumb, (x + (width - thumb.width) // 2, y + (height - thumb.height) // 2))
     draw.text((x + 8, y + height + 4), path.name, fill=(235, 235, 235), font=font)
-sheet.save(out / 'sheet.jpg', quality=85)
+sheet.save(out / args.output, quality=85)

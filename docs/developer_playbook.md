@@ -61,6 +61,8 @@ powershell -NoProfile -File scripts/capture_slope.ps1 -Views street,rooftops
 
 日本らしさの開発ループは `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/japan_look_loop.ps1 -Iteration 1 -Build` で撮影する。
 結果と実行ログは `out/japan-loop/1/` に保存し、既存の出力を更新する場合は `-Force` を付ける。
+`-Night` は昼に加えて21時の夜景を撮影し、`-NightOnly` は夜景だけを撮影する。比較シートは昼の `sheet.jpg` と夜の `sheet-night.jpg` に分かれる。
+傾斜地の昼夜は既定で丘陵 8%・波長 140 m。`-SlopeHills 14 -SlopeWavelength 260` で変更できる。
 `-Build` は `build.bat build` を実行し、失敗時は撮影を中止する（ログは `build.log`）。
 実行ファイルがソースより古い場合も中止する。意図的に続行する場合のみ `-AllowStale` を付ける。
 `sheet.jpg` は撮影画像を3列に並べた比較シート（Pillow が必要）。段階ごとに `-SkipFence`、`-SkipSlope`、`-SkipCity` で省略できる。

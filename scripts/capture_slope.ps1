@@ -1,6 +1,7 @@
 ﻿param(
     [string]$OutputDirectory = 'out/slope-capture',
     [UInt64]$Seed = 200000,
+    [double]$Hour = 13.5,
     [ValidateSet('hills','tilt','rolling','mountainous','coastal','river-valley')][string]$Terrain = 'hills',
     [ValidateRange(0,20)][double]$Hills = 8,
     [switch]$FullResTerrain,
@@ -37,7 +38,7 @@ foreach ($job in $jobs) {
     New-Item -ItemType Directory -Force -Path $profile | Out-Null
     # Never accept a PNG left by an earlier run as proof of success.
     if (Test-Path -LiteralPath $png) { Remove-Item -LiteralPath $png }
-    $arguments = @('--play-city=200000', "--seed=$Seed", '--time-of-day=13.5',
+    $arguments = @('--play-city=200000', "--seed=$Seed", "--time-of-day=$($Hour.ToString('0.########', [Globalization.CultureInfo]::InvariantCulture))",
         "--play-city-capture-view=$($job.View)", "--play-city-capture-frame=$PrepareFrames",
         ('--play-city-capture="' + $png + '"'))
     if ($PSBoundParameters.ContainsKey('Tilt') -and !$PSBoundParameters.ContainsKey('Terrain')) { $Terrain = 'tilt' }

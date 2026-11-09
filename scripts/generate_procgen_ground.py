@@ -324,6 +324,37 @@ def generate_life_textures():
                         at = (py*N+px)*4
                         pixels[at:at+4] = bytes(col)
         save(name,pixels,4)
+    # Periodic, overlapping opaque leaves over a low-frequency shadow field.
+    rng = random.Random(1334)
+    shade = field(rng, 5)
+    hedge = bytearray(N*N*3)
+    for y in range(N):
+        for x in range(N):
+            v = shade[y][x] - .5
+            at = (y*N+x)*3
+            hedge[at:at+3] = bytes(int(c + v*12) for c in (22, 43, 18))
+    for _ in range(3400):
+        x, y = rng.randrange(N), rng.randrange(N)
+        rx, ry = rng.randrange(4, 11), rng.randrange(2, 6)
+        angle = rng.uniform(0, math.pi)
+        ca, sa = math.cos(angle), math.sin(angle)
+        light = rng.uniform(-19, 20) + (shade[y][x]-.5)*18
+        color = tuple(max(0, min(255, int(c + light*f))) for c, f in
+                      zip((57, 99, 43), (.65, 1., .55)))
+        for dy in range(-11, 12):
+            for dx in range(-11, 12):
+                u, v = dx*ca+dy*sa, -dx*sa+dy*ca
+                radius = (u/rx)**2 + (v/ry)**2
+                if radius <= 1:
+                    at = (((y+dy) % N)*N+(x+dx) % N)*3
+                    edge = .72 if radius > .78 else 1.
+                    hedge[at:at+3] = bytes(int(c*edge) for c in color)
+    save('foliage_hedge', hedge, 3)
+    dry = bytearray(len(hedge))
+    for at in range(0, len(hedge), 3):
+        r, g, b = hedge[at:at+3]
+        dry[at:at+3] = bytes((min(255, int(r*1.35)), int(g*.83), int(b*.68)))
+    save('foliage_hedge_dry', dry, 3)
     for name, seed in (('trunk_bark',1332), ('pot_terracotta',1333)):
         rng = random.Random(seed)
         stripes = [rng.uniform(-17,17) for _ in range(N)]

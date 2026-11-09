@@ -264,6 +264,45 @@ void site_checks() {
         if (height>1.2F) require(support_found,"available buttress missing");
     }
     spec.site_wall_height.reset(); spec.density=original_density;
+    // Hedge geometry stays deterministic and respects the gate and both budgets,
+    // including when optional life details are enabled.
+    spec.site_boundary=SiteBoundary::Hedge;
+    for (auto gate:{SiteGate::Left,SiteGate::Centre,SiteGate::Right}) for (unsigned seed=1;seed<=12;++seed) {
+        spec.site_gate=gate; spec.seed=seed; spec.site_life=SiteLife::None;
+        const auto base=generate_building(spec), again=generate_building(spec);
+        auto with_life=spec; with_life.site_life=SiteLife::Rich;
+        const auto rich=generate_building(with_life);
+        check_bounds(base); check_bounds(rich);
+        require(base.objects.size()==again.objects.size() && rich.objects.size()<=512U,"hedge budget or determinism failed");
+        const float gate_x=gate==SiteGate::Left?-spec.lot_width*.5F+.625F+.35F:
+            gate==SiteGate::Right?spec.lot_width*.5F-.625F-.35F:0.F;
+        const float gate_z=spec.lot_depth*.5F-.18F;
+        std::uint64_t instances=0; std::size_t old_index=0; bool core_found=false;
+        for (std::size_t i=0;i<base.objects.size();++i) {
+            const auto& o=base.objects[i]; const auto& same=again.objects[i];
+            require(o.name==same.name && o.position==same.position && o.dimensions==same.dimensions,"hedge generation changed for same seed");
+            instances+=static_cast<std::uint64_t>(o.array_count[0])*o.array_count[1]*o.array_count[2];
+            if (o.name.find("hedge")==std::string::npos) continue;
+            require(std::abs(o.position[0])+o.dimensions[0]*.5F<=spec.lot_width*.5F+.001F &&
+                std::abs(o.position[2])+o.dimensions[2]*.5F<=spec.lot_depth*.5F+.001F,"hedge crossed lot edge");
+            require(o.position[0]+o.dimensions[0]*.5F<=gate_x-.9F+.001F ||
+                o.position[0]-o.dimensions[0]*.5F>=gate_x+.9F-.001F ||
+                o.position[2]+o.dimensions[2]*.5F<=gate_z-.9F+.001F ||
+                o.position[2]-o.dimensions[2]*.5F>=gate_z+.9F-.001F,"hedge blocks gate clearance");
+            if (o.name.find("hedge core")!=std::string::npos) {
+                core_found=true; const float h=o.dimensions[1];
+                require((h>=.899F && h<=1.101F) || (h>=1.199F && h<=1.401F) || (h>=1.499F && h<=1.701F),"invalid hedge height");
+                if (o.name.find("side hedge")!=std::string::npos) require(std::abs(h-1.F)<.001F,"side hedge height incorrect");
+            }
+        }
+        require(core_found && instances<=4096U,"hedge missing or instance budget exceeded");
+        for (const auto& o:rich.objects) if (o.name.find("C detail life ")==std::string::npos) {
+            require(old_index<base.objects.size(),"life added a base object");
+            const auto& old=base.objects[old_index++];
+            require(o.name==old.name && o.position==old.position && o.dimensions==old.dimensions,"life changed hedge baseline");
+        }
+        require(old_index==base.objects.size(),"life removed a base object");
+    }
     // Life details must stay deterministic, within the lot and both document budgets.
     spec.site_boundary=SiteBoundary::None; spec.site_gate=SiteGate::Right;
     spec.site_life=SiteLife::None;
@@ -299,8 +338,14 @@ void site_checks() {
         require(instances<=4096,"life instance budget exceeded");
         auto none=spec; none.site_life=SiteLife::None;
         const auto old=generate_building(none);
-        const auto nonlife=std::count_if(doc.objects.begin(),doc.objects.end(),[](const auto& o){return o.name.find("C detail life ")==std::string::npos;});
-        require(static_cast<std::size_t>(nonlife)==old.objects.size(),"life displaced existing objects");
+        std::size_t old_index=0;
+        for (const auto& object:doc.objects) if (object.name.find("C detail life ")==std::string::npos) {
+            require(old_index<old.objects.size(),"life added a base object");
+            const auto& previous=old.objects[old_index++];
+            require(object.name==previous.name && object.position==previous.position && object.dimensions==previous.dimensions,
+                "life changed base object");
+        }
+        require(old_index==old.objects.size(),"life displaced existing objects");
     }
     issues.clear(); BuildingSpec life_choice;
     require(parse_building_spec(R"({"id":"life-choice","name":"Life","site":{"life":{"any":[["normal",3],["rich",1],["light",2]]}},"masses":[{"storeys":[{}]}]})",life_choice,issues),"life weighted choice rejected");
@@ -396,6 +441,18 @@ void generated_checks() {
     std::vector<ValidationIssue> issues; const auto specs=load_builtin_specs(&issues);
     if (!issues.empty()) throw std::runtime_error(issues.front().path+": "+issues.front().message);
     require(specs.size()>=7U,"expected embedded specifications");
+    for (const auto& entry:specs) {
+        std::vector<BuildingSpec> variants{entry};
+        variants.insert(variants.end(),entry.resolved_variants.begin(),entry.resolved_variants.end());
+        for (const auto& variant:variants) {
+            SiteDiagnostics diagnostics;
+            const auto doc=generate_building(variant,&diagnostics);
+            if (!diagnostics.early_return && diagnostics.boundary==SiteBoundary::Hedge)
+                require(diagnostics.fence,"resolved hedge has no boundary");
+            require(doc.objects.size()<=512U,"built-in specification exceeds object budget");
+        }
+    }
+
     for (const std::string_view id:{"res-low-kawara-01","res-low-board-12","res-low-hip-03"}) {
         const auto it=std::find_if(specs.begin(),specs.end(),[&](const auto& item){return item.id==id;});
         require(it!=specs.end(),"life fixture missing");

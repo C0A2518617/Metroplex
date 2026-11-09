@@ -12,7 +12,7 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
             if (frame.mass) { diagnostics->gap=spec.lot_depth*.5F-(frame.mass->z+frame.mass->depth*.5F); diagnostics->gap_known=true; } }
         return;
     }
-    Kit k(b); DetailMaterials m(b);
+    DetailMaterials m(b);
     const auto& mass=*frame.mass;
     const float half=spec.lot_width*.5F, front=spec.lot_depth*.5F;
     const float gap=front-(mass.z+mass.depth*.5F);
@@ -30,6 +30,7 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
         else if (apartment) boundary=b.random(0x5191)%2U?SiteBoundary::Hedge:SiteBoundary::SlatAluminium;
         else boundary=static_cast<SiteBoundary>(static_cast<unsigned>(SiteBoundary::CbDecorative)+static_cast<unsigned>(b.random(0x5191)%3U));
     }
+    Kit k(b,boundary==SiteBoundary::Hedge?150U:110U);
     const auto height_roll=b.random(0x51e1)%100U;
     const float wall_height=spec.site_wall_height.value_or(height_roll<20U?1.F:height_roll<55U?1.2F:height_roll<80U?1.4F:1.6F);
     struct ButtressRun { float lo, hi, fixed, inward; bool side; };
@@ -74,17 +75,47 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
     // A common run preserves the same construction on street and side boundaries.
     auto boundary_run=[&](float lo,float hi,float fixed,bool side) {
         const float width=hi-lo; if (width<.25F || boundary==SiteBoundary::None) return;
-        if (!k.room(boundary==SiteBoundary::CbDecorative?9:8)) { if (diagnostics) diagnostics->budget_omissions.push_back(side ? "side_boundary" : "street_boundary"); return; }
-        if (diagnostics) diagnostics->fence=true;
+        if (!k.room(boundary==SiteBoundary::Hedge?2U:boundary==SiteBoundary::CbDecorative?9U:8U)) { if (diagnostics) diagnostics->budget_omissions.push_back(side ? "side_boundary" : "street_boundary"); return; }
         const float centre=(lo+hi)*.5F;
         const auto pos=[&](float u,float y,float offset=0.F)->P { return side?P{fixed+offset,y,u}:P{u,y,fixed+offset}; };
         const auto size=[&](float length,float height,float thickness)->P { return side?P{thickness,height,length}:P{length,height,thickness}; };
         const unsigned axis=side?2U:0U;
         if (boundary==SiteBoundary::Hedge) {
-            k.box("site hedge",pos(centre,.48F),size(width,.84F,.22F),m.leaf,"[lod:mid][cond<2]");
-            k.box("site hedge dry growth",pos(centre,.48F),size(width,.84F,.22F),m.dry,"[lod:mid][cond>=2]");
+            const auto hedge_core=b.material(Semantic::Vegetation,"hedge core","foliage_hedge",{1,1,1,1},.9F,.02F,0,1.F);
+            const auto hedge_dry=b.material(Semantic::Vegetation,"hedge dry core","foliage_hedge_dry",{1,1,1,1},.9F,.02F,0,1.F);
+            const auto hedge_leaf=b.material(Semantic::Vegetation,"hedge foliage","foliage_shrub",{1,1,1,1},.9F,.02F,0,2.F);
+            b.document().materials[hedge_leaf].alpha_mode=AssetAlphaMode::Mask;
+            b.document().materials[hedge_leaf].alpha_cutoff=.5F;
+            const auto roll=b.random(0x51e2)%100U;
+            const float height=side?1.F:roll<35U?1.F:roll<75U?1.3F:1.6F;
+            // Prefer stepped sections, but retain a complete core when the shared
+            // detail budget is tight. Reserve cores for up to four later runs.
+            const unsigned parts=k.room(14U)?(width>=1.5F?3U:2U):1U;
+            const float part_width=width/static_cast<float>(parts);
+            for (unsigned i=0;i<parts;++i) {
+                const float u=lo+(static_cast<float>(i)+.5F)*part_width;
+                const float variation=side?0.F:i==0U?-.1F:parts==2U?0.F:i+1U==parts?-.1F:.1F;
+                const float h=height+variation;
+                if (!k.room(2U)) break;
+                k.box(side?"side hedge core":"site hedge core",pos(u,h*.5F),size(part_width,h,.14F),hedge_core,"[lod:body][cond<2]");
+                k.box(side?"side hedge core":"site hedge core",pos(u,h*.5F),size(part_width,h,.14F),hedge_dry,"[lod:body][cond>=2]");
+            }
+            if (diagnostics) diagnostics->fence=true;
+            auto plate=[&](std::string_view name,P p,P dimensions) {
+                if (k.room(9U)) k.box(name,p,dimensions,hedge_leaf,"[lod:mid]");
+            };
+            // Sparse cards break the top and front silhouettes; the opaque core
+            // supplies the continuous foliage when these cards cannot fit.
+            for (float t:{.25F,.75F}) {
+                const float u=lo+width*t;
+                plate("hedge top foliage",pos(u,height-.03F),size(width*.48F,.02F,.28F));
+                plate("hedge front foliage",pos(u,height*.72F,.075F),size(width*.48F,height*.45F,.02F));
+            }
+            if (width>=1.F) for (float t:{.3F,.7F})
+                plate("hedge branch foliage",pos(lo+width*t,height+.025F),size(std::min(.30F,width*.3F),.15F,.02F));
             return;
         }
+        if (diagnostics) diagnostics->fence=true;
         if (boundary==SiteBoundary::CbDecorative) {
             // Put ground details on the lot side of each boundary.
             const float inward=side && fixed<0.F?1.F:-1.F;
@@ -169,17 +200,19 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
         k.box("boundary ivy",pos(centre,.22F,.11F),size(std::min(.65F,width),.30F,.04F),m.leaf,"[lod:near][cond>=2]");
     };
     auto run=[&](float lo,float hi) { boundary_run(std::max(lo,-half+.04F),std::min(hi,half-.04F),gz,false); };
+    const float boundary_gate_lo=boundary==SiteBoundary::Hedge?std::min(gate_lo,gx-.9F):gate_lo;
+    const float boundary_gate_hi=boundary==SiteBoundary::Hedge?std::max(gate_hi,gx+.9F):gate_hi;
     if (parking) {
         // Subtract each opening separately; merging their outer bounds removes
         // the wall between a driveway and a distant pedestrian gate.
         const float car_lo=px-1.3F, car_hi=px+1.3F;
-        const float first_lo=std::min(gate_lo,car_lo), first_hi=gate_lo<car_lo?gate_hi:car_hi;
-        const float second_lo=std::max(gate_lo,car_lo), second_hi=gate_lo<car_lo?car_hi:gate_hi;
+        const float first_lo=std::min(boundary_gate_lo,car_lo), first_hi=boundary_gate_lo<car_lo?boundary_gate_hi:car_hi;
+        const float second_lo=std::max(boundary_gate_lo,car_lo), second_hi=boundary_gate_lo<car_lo?car_hi:boundary_gate_hi;
         run(-half+.04F,first_lo);
         run(first_hi,second_lo);
         run(std::max(first_hi,second_hi),half-.04F);
     } else {
-        run(-half+.04F,gate_lo); run(gate_hi,half-.04F);
+        run(-half+.04F,boundary_gate_lo); run(boundary_gate_hi,half-.04F);
     }
     // Keep the existing clearance policy for the entire side strip.
     if (boundary!=SiteBoundary::None) for(float sign:{-1.F,1.F}) {
@@ -187,7 +220,8 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
         const P centre{x,.48F,0}, size{.28F,.84F,depth};
         if (depth<.5F || !inside_lot(spec,centre,size) || !outside_masses(spec,centre,size) ||
             occupied(b.document(),centre,size)) continue;
-        boundary_run(-depth*.5F,depth*.5F,x,true);
+        const float side_end=boundary==SiteBoundary::Hedge && std::abs(x-gx)<1.05F?std::min(depth*.5F,gz-.9F):depth*.5F;
+        boundary_run(-depth*.5F,side_end,x,true);
     }
     if (diagnostics && home && boundary!=SiteBoundary::None && !k.room(6)) diagnostics->budget_omissions.push_back("home_gate");
     if (home && boundary!=SiteBoundary::None && k.room(6)) {
@@ -232,13 +266,11 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
         array(bars,0,n,(width-.10F)/static_cast<float>(n-1U));
         k.box("factory gate rust",{gx,.35F,gz+.04F},{width*.45F,.12F,.015F},m.rust,"[lod:near][cond>=2]");
     }
-    bool shelter_built=false;
     if (apartment && gap>=3.5F && spec.lot_width>=8.F) {
         const float x=-half+1.55F, z=front-1.35F;
         const P centre{x,1.1F,z}, size{2.6F,2.2F,2.F};
         if (diagnostics && inside_lot(spec,centre,size) && outside_masses(spec,centre,size) && !occupied(b.document(),centre,size) && !k.room(6)) diagnostics->budget_omissions.push_back("bicycle_shelter");
         if (inside_lot(spec,centre,size) && outside_masses(spec,centre,size) && !occupied(b.document(),centre,size) && k.room(6)) {
-            shelter_built=true;
             for(float xx:{x-1.18F,x+1.18F}) for(float zz:{z-.88F,z+.88F})
                 k.box("apartment bicycle shelter post",{xx,1.05F,zz},{.07F,2.F,.07F},m.metal,kLodMid);
             k.box("apartment bicycle shelter roof",{x,2.12F,z},{2.6F,.08F,2.F},m.glass,kLodMid);
@@ -286,7 +318,33 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
             }
         }
     }
-    // Life details are last: pre-existing equipment and site features always win.
+}
+
+void append_site_life(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFrame& frame, SiteDiagnostics* diagnostics) {
+    if (spec.site_life==SiteLife::None || !frame.mass || spec.street_wall || spec.use!=Use::Residential) return;
+    const auto& mass=*frame.mass;
+    const float half=spec.lot_width*.5F, front=spec.lot_depth*.5F;
+    const float gap=front-(mass.z+mass.depth*.5F);
+    if (gap<.45F || spec.lot_width<3.F) return;
+    const bool home=spec.density==Density::Low;
+    const bool apartment=!home;
+    SiteBoundary boundary=spec.site_boundary;
+    if (boundary==SiteBoundary::Auto) {
+        if (apartment) boundary=b.random(0x5191)%2U?SiteBoundary::Hedge:SiteBoundary::SlatAluminium;
+        else boundary=static_cast<SiteBoundary>(static_cast<unsigned>(SiteBoundary::CbDecorative)+static_cast<unsigned>(b.random(0x5191)%3U));
+    }
+    const float gate_width=std::min(1.25F,spec.lot_width-.8F);
+    float gx=mass.x+mass.width*.5F-1.15F;
+    if (spec.site_gate==SiteGate::Left) gx=-half+gate_width*.5F+.35F;
+    if (spec.site_gate==SiteGate::Centre) gx=0;
+    if (spec.site_gate==SiteGate::Right) gx=half-gate_width*.5F-.35F;
+    gx=std::clamp(gx,-half+gate_width*.5F+.15F,half-gate_width*.5F-.15F);
+    const bool shelter_built=std::any_of(b.document().objects.begin(),b.document().objects.end(),[](const auto& object) {
+        return object.name.find("apartment bicycle shelter roof")!=std::string::npos;
+    });
+    Kit k(b,512U);
+    DetailMaterials m(b);
+    // Life consumes only the budget left after every base object, including decay.
     if ((home || apartment) && spec.site_life!=SiteLife::None) {
         // The document origin is the level lot surface, independently of the building foundation.
         const float ground=0.F;

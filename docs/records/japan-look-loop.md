@@ -21,16 +21,17 @@
 | C | 色 | 写真の色相・彩度・明度。蛍光色や青みがない |
 | L | 生活感 | ポスト、門柱、自転車、植木など。空き地に見えない |
 | R | 実在感（総合） | 写真の隣に置いて、CG と気づかれにくい |
+| N | 夜の見え方 | 塀・擁壁が自己発光せず、街灯・窓の灯りで自然に照らされ、暗部が潰れず、青く浮かない |
 
 ## 参照写真と比較する対象
 
-| 対象 | 参照 | 撮影（`japan_look_loop.ps1` の出力名） |
-| --- | --- | --- |
-| 化粧ブロック塀 | `references/visual/fences/cb_block_wall_weathered_stack_bond.webp`、`cb_block_wall_decorative.jpg` | `fence-cb-fence.png`、`fence-cb-entrance.png` |
-| アルミ横スリット | `references/visual/fences/retaining_wall_aluminium_slat.jpg` | `fence-slat-fence.png` |
-| 溶接金網 | `references/visual/fences/welded_mesh_fence_gravel.jpg` | `fence-mesh-fence.png` |
-| 擁壁・階段（傾斜地） | `references/visual/slopes/slope_hiroshima_stone_wall.jpg`、`slope_akashi_newtown_walls.jpg`、`slope_tokyo_steep_planted.jpg` | `slope-slopewall.png`、`slope-street.png` |
-| 敷地の地面（俯瞰・路上） | （参照写真は未収集。路上の写真を追加したら、ここに追記する） | `city-street.png`、`city-rooftops.png` |
+| 対象 | 参照 | 昼の撮影（`japan_look_loop.ps1` の出力名） | 夜の撮影 |
+| --- | --- | --- | --- |
+| 化粧ブロック塀 | `references/visual/fences/cb_block_wall_weathered_stack_bond.webp`、`cb_block_wall_decorative.jpg` | `fence-cb-fence.png`、`fence-cb-entrance.png` | `fence-cb-fence-night.png`、`fence-cb-entrance-night.png` |
+| アルミ横スリット | `references/visual/fences/retaining_wall_aluminium_slat.jpg` | `fence-slat-fence.png` | `fence-slat-fence-night.png` |
+| 溶接金網 | `references/visual/fences/welded_mesh_fence_gravel.jpg` | `fence-mesh-fence.png` | `fence-mesh-fence-night.png` |
+| 擁壁・階段（傾斜地） | `references/visual/slopes/slope_hiroshima_stone_wall.jpg`、`slope_akashi_newtown_walls.jpg`、`slope_tokyo_steep_planted.jpg` | `slope-slopewall.png`、`slope-street.png` | `slope-slopewall-night.png`、`slope-street-night.png` |
+| 敷地の地面（俯瞰・路上） | （参照写真は未収集。路上の写真を追加したら、ここに追記する） | `city-street.png`、`city-rooftops.png` | `city-street-night.png`、`city-rooftops-night.png` |
 
 ## 採点の記録
 
@@ -59,3 +60,4 @@
 - **周6（2026-11-09）**: ブロック塀の高さを seed で 1.0/1.2/1.4/1.6 m（20/35/25/20%）にし（`site.wall_height` で固定可）、1.2 m 超に控壁（約 3.4 m 間隔、幅 0.19 m、出 0.39 m）、模様ブロックを地面から 0.7〜1.1 m の段に、門柱を 1.4 m 以上の塀より 0.1 m 高くした（市民は約 1.75 m）。生成の順序を、塀・門柱 → 舗装・固定設備 → 控壁 → 生活小物にし、`life` の有無で基本オブジェクトが変わらないようにした。`japan_look_loop.ps1` は、`-Build` で `build.bat build` を使い、失敗か実行ファイルがソースより古いとき撮影前に止まる（`-AllowStale`）。採点の変化: 化粧ブロック塀 S 4→5、R 3→4（市民の胸の高さ。日本の戸建ての塀らしい）。次の周の弱点: ブロックの肌・欠け・雨だれ（T、W）、傾斜地の擁壁の上の塀の総高、アルミ横スリットの色（C）。
 - **周7（2026-11-09）**: 調査（`out/ground/surface-survey.md`）の結論: 塀・擁壁（ID 1300/1320/1321）には、既存の輝度由来 bump が効いておらず、材質は法線マップを扱えない（テクスチャプールは色と発光のみ）。(1) `basic.hlsl` で、対象 ID に bump（CB 0.022、打放し 0.010、石積み 0.008）を適用し、ワールド座標の低周波むら（±7%）と CB のブロック単位の色差（±4%）を足した（距離 18〜60 m でフェード）。(2) CB のテクスチャを 512 px に（目地の幅の揺れ、骨材の大小、気泡、欠け、ひび、雨筋。大きな汚れはシェーダー側）。(3) 擁壁の経年を、足元からの高さ V と、パーセル seed の劣化段階 0〜2（建物の劣化段階が上限）にした。結果: ブロックの肌が骨材のざらつきで、コンクリートブロックらしくなった。擁壁の足元の汚れと縦の雨筋も自然。残り: 目地が真っ黒で太く硬い、壁の色が写真より暗く青みがある。採点: 化粧ブロック塀 T 3→4、W 3→4。**道路の埋没（丘陵 14%）**: 地形 LOD の間引きが原因ではない（`METROPLEX_DEBUG_TERRAIN_FULLRES=1` でも同じ）。円形の範囲で埋まるため、遠景用の地形レイヤー（`landscape_overview`）を疑う（未検証）。
 - **周8（2026-11-09）**: ブロック塀の色と目地: 目地を (95,91,85)・縦 4 px・横 5 px に、ブロックの平均を (140,136,129) の暖かい中灰に、シェーダーの bump を ID 1300 の目地帯で半減した。目地が一段暗い灰で細くなり、青みが消えた。残り: 欠け・雨だれがほぼ見えない、模様ブロックが小さい。採点: 化粧ブロック塀 T 4、C 3→4、R 4。**道路の埋没（丘陵 14%）の原因を特定**: `-NoLandscapeOverview`（概観・補完の地面メッシュを描かない）で、道路・敷地が全域で見える。原因は、**粗い補完・概観の地形メッシュが、道路と敷地の上に被る**こと（LOD 間引き、撮影フレーム数 600 では変わらない）。**周9（修正済み）**: 補完・概観メッシュの頂点の高さを、3×3 近傍の最小値から、高さの変化に比例した余裕（`min(0.6 m, 0.5×(最大−最小)+0.01 m)`）を引いた値にした（`metro_view.cpp` の `conservative_landscape_height`）。焦点から 2 km までは全量、4 km で 0。川岸・水際（川岸距離 48 m 以内、水面近く、近傍に水域）は補正 0、外側 40 m で滑らかに戻す（川岸の検査 `newworld_shoreline_tests` は、最大誤差 0.039 m、0.5 m 超 0 件で通る）。結果: 勾配 14%・波長 260 m の丘陵でも、道路・敷地が全域で見える。平坦な街の見た目は変わらない。未確認: 勾配 8% の 16 m セルで頂点が約 1.24 m 下がる計算（詳細地形との境界の段差）、7530U のメッシュ構築時間。→ 大規模な道路の整地（25〜45 人日）は、少なくとも診断の範囲では不要になった。
+- **周9〜10（2026-11-09）**: 丘陵 14% の傾斜地を昼夜で評価（`-Night -SlopeHills 14 -SlopeWavelength 260`）。良い点: 道路が奥へ上り、擁壁の上に家が建つ。石積み（谷積み）の擁壁と、打放しの擁壁が自然。夜は、塀・擁壁が自己発光せず暗く自然、街灯が道路を温かく照らし、窓の灯りが出る。問題: 擁壁の上の生垣が、テクスチャのない暗緑の巨大な板。直し: 生垣の芯に不透明な葉テクスチャ（`foliage_hedge` id 1334、枯れ色 1335）を貼り、透かし板は最大 4 枚＋枝 2 枚の飾りに減らした（高さは 1.0/1.3/1.6 m、2〜3 分割で ±0.1 m）。生垣が選ばれた 85 形状で、境界が出ない件は 20 → 0。**夜の芝は不具合ではなかった**（昼に対する夜の輝度比は、家の壁 0.17、遠くの芝 0.35、手前の芝 0.60〜0.65、道路 1.32）。手前の芝は街灯の光だまりの中にある。光だまりが庭まで届く広さは、やや広いかもしれない（低優先）。生成順序を、設備 → サイト・生垣の芯と飾り → 経年表現 → 生活小物にし、`life` が基本オブジェクトの予算を侵さないようにした（`life` の契約検査は緩めていない）。採点: 生垣 F 2→4、T 1→4（のっぺり→葉の質感）。擁壁・階段（傾斜地）R 3→4。夜 N: 塀 4、擁壁 4、街灯 4。次の周の候補: 傾斜地の階段（前の空きが狭い敷地、壁沿いの階段）、法面と法枠、側溝・ガードレール、7530U の性能計測、ブロックの欠け・雨だれ。

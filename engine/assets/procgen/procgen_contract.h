@@ -316,6 +316,7 @@ void append_storefront(DocumentBuilder&, const BuildingSpec&, const BuildingFram
 void append_roof(DocumentBuilder&, const BuildingSpec&, const MassSpec&, const BuildingFrame&); // C
 void append_attachments(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&, SiteDiagnostics* = nullptr);      // C
 void append_site(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&, SiteDiagnostics* = nullptr);
+void append_site_life(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&, SiteDiagnostics* = nullptr);
 void append_decay_overlays(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&);   // C: ivy, debris, fallen gutters ([cond>=N])
 
 // Spec I/O and generation (A).
