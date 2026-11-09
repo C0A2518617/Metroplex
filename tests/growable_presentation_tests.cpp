@@ -14,6 +14,40 @@ using namespace metroplex;
 static void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
 }
+static void require_generated_site_base(const graphics::ParcelDressingTileResult& tile,
+    const building::BuildingEntity& entity) {
+    using graphics::ParcelLifePropFamily;
+    const bool residential = entity.land_use == building::BuildingUse::Residential;
+    const bool industrial = entity.land_use == building::BuildingUse::Industrial;
+    // Seed 12345 selects no base for commercial and office sites (salt 601).
+    const bool has_base = residential || industrial;
+    const auto family = residential ? ParcelLifePropFamily::ResidentialGravel : ParcelLifePropFamily::IndustrialYard;
+    require(tile.metrics.props == (has_base ? 1U : 0U), "generated site has unexpected dressing count");
+    require(tile.mesh.vertices.empty() == !has_base && tile.mesh.indices.empty() == !has_base,
+        "generated site base is missing or unexpectedly present");
+    require(tile.metrics.vertices == tile.mesh.vertices.size() && tile.metrics.indices == tile.mesh.indices.size(),
+        "generated site mesh and metrics disagree");
+    for (std::size_t i = 0; i < graphics::ParcelLifePropFamilyCount; ++i) {
+        const bool base_family = has_base && i == static_cast<std::size_t>(family);
+        require(tile.metrics.family_counts[i] == (base_family ? 1U : 0U) &&
+            tile.metrics.family_vertices[i] == (base_family ? tile.mesh.vertices.size() : 0U) &&
+            tile.metrics.family_indices[i] == (base_family ? tile.mesh.indices.size() : 0U),
+            "generated site received non-base parcel dressing");
+    }
+    for (const auto& vertex : tile.mesh.vertices) {
+        const auto material = vertex.asset_material;
+        const auto texture = material & graphics::parcel_life_ground_texture_mask;
+        const bool valid_texture = industrial ? texture == graphics::parcel_life_ground_asphalt_texture :
+            entity.development_level == building::DevelopmentDensity::Low ?
+                texture == graphics::parcel_life_ground_weedy_soil_texture :
+                texture == graphics::parcel_life_ground_weedy_soil_texture ||
+                texture == graphics::parcel_life_ground_gravel_01_texture ||
+                texture == graphics::parcel_life_ground_gravel_02_texture;
+        require((material & graphics::parcel_life_ground_material_marker) != 0U &&
+            (material & graphics::parcel_life_ground_patch_uv_marker) != 0U && valid_texture,
+            "generated site contains geometry other than its ground base");
+    }
+}
 int main() try {
 #ifdef _MSC_VER
     _putenv_s("METROPLEX_GENERATED_BUILDINGS", "only");
@@ -87,8 +121,7 @@ int main() try {
         const graphics::BuildingDetailTile tile{0, 1};
         const auto generated_tile = graphics::build_parcel_dressing_tile(restored, current, terrain, plan, ids, {}, {}, tile);
         const auto legacy_tile = graphics::build_parcel_dressing_tile(restored, old_catalog, terrain, plan, ids, {}, {}, tile);
-        require(generated_tile.mesh.vertices.empty() && generated_tile.metrics.props == 0U,
-            "remapped generated site received parcel dressing");
+        require_generated_site_base(generated_tile, entity);
         require(!legacy_tile.mesh.vertices.empty(), "legacy site lost parcel dressing");
         auto generated_state = state;
         generated_state.asset_bindings = {{ref.id,result.revision,result.scale}};
@@ -96,8 +129,7 @@ int main() try {
         require(directly_generated.restore_persistent_state(generated_state,&error), "generated save fixture failed");
         graphics::parcel_ground::Plan generated_plan; generated_plan.prepare(directly_generated.parcels());
         const auto direct_tile=graphics::build_parcel_dressing_tile(directly_generated,current,terrain,generated_plan,ids,{}, {},tile);
-        require(direct_tile.mesh.vertices.empty() && direct_tile.metrics.props == 0U,
-            "direct generated site received parcel dressing");
+        require_generated_site_base(direct_tile, entity);
         auto unbound_state=state; unbound_state.asset_bindings.clear();
         building::ParcelBuildingSystem unbound(0);
         require(unbound.restore_persistent_state(unbound_state,&error),"restore unbound save fixture failed");
@@ -122,7 +154,7 @@ int main() try {
         require(projection.visual_buildings==0U && projection.authored_buildings==1U,"unbound authored body duplicated by fallback");
         graphics::parcel_ground::Plan unbound_plan; unbound_plan.prepare(unbound.parcels());
         const auto unbound_tile=graphics::build_parcel_dressing_tile(unbound,current,terrain,unbound_plan,ids,{}, {},tile);
-        require(unbound_tile.mesh.vertices.empty(),"unbound generated site received legacy dressing");
+        require_generated_site_base(unbound_tile, *unbound_entity);
         require(unbound.asset_binding(ref.id)==nullptr,"presentation persisted a binding");
         const assets::PublishedBuildingAsset* smallest=nullptr;
         for(const auto& item:current.assets()) {

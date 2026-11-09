@@ -638,7 +638,7 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
     ParcelLifeDressingMetrics metrics{};
     if (mesh.structural_values.size() != mesh.vertices.size())
         mesh.structural_values.resize(mesh.vertices.size(), 0U);
-    if (context.authored_complete_site || !context.building_mesh_present ||
+    if (!context.building_mesh_present ||
         building.lifecycle == building::BuildingLifecycleState::Vacant ||
         building.lifecycle == building::BuildingLifecycleState::Planned ||
         building.lifecycle == building::BuildingLifecycleState::UnderConstruction ||
@@ -652,7 +652,7 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
         parcel.footprint.width <= 0.0 || parcel.footprint.depth <= 0.0)
         return metrics;
 
-    if(context.townhouse_frontage || context.piloti_frontage || context.photo_detached_index>=0) {
+    if(!context.authored_complete_site && (context.townhouse_frontage || context.piloti_frontage || context.photo_detached_index>=0)) {
         constexpr auto family=ParcelLifePropFamily::ResidentialDriveway;
         if(budget.family_filter && *budget.family_filter!=family)return metrics;
         RoadRenderMesh lot;
@@ -857,6 +857,49 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
         }
         return true;
     };
+    if (context.authored_complete_site) {
+        // Generated buildings own their details, but the property underneath
+        // them still needs a terrain-following base. Saved surface overrides
+        // apply only to the legacy parcel presentation.
+        auto family = ParcelLifePropFamily::PavedForecourt;
+        auto texture = parcel_life_ground_concrete_texture;
+        auto color = yard_concrete;
+        if (building.land_use == building::BuildingUse::Residential) {
+            family = ParcelLifePropFamily::ResidentialGravel;
+            if (building.development_level == building::DevelopmentDensity::Low) {
+                texture = parcel_life_ground_weedy_soil_texture;
+                color = Color{.30F,.34F,.25F,1.F};
+            } else if (unit_random(original_seed, 601U) < .6F) {
+                texture = parcel_life_ground_weedy_soil_texture;
+                color = Color{.30F,.34F,.25F,1.F};
+            } else {
+                texture = unit_random(original_seed, 602U) < .5F ?
+                    parcel_life_ground_gravel_01_texture : parcel_life_ground_gravel_02_texture;
+                color = gravel;
+            }
+        } else if (building.land_use == building::BuildingUse::Industrial) {
+            family = ParcelLifePropFamily::IndustrialYard;
+            texture = parcel_life_ground_asphalt_texture;
+            color = asphalt;
+        } else if ((building.land_use == building::BuildingUse::Commercial ||
+                    building.land_use == building::BuildingUse::Office ||
+                    building.land_use == building::BuildingUse::Mixed) &&
+                   unit_random(original_seed, 601U) >= .6F) {
+            return metrics;
+        }
+        const auto capacity = std::max<std::size_t>(4U, context.ground_boundary.size() + 4U);
+        try_prop(mesh, parcel, budget, metrics, family, capacity, (capacity - 2U) * 3U, [&] {
+            const auto first = mesh.vertices.size();
+            const auto first_index = mesh.indices.size();
+            append_ground_patch_geometry(mesh, parcel, 0.F, ground_y, 0.F,
+                width, width, depth, 0.F, color, context.ground_boundary);
+            for (auto i = first; i < mesh.vertices.size(); ++i)
+                mesh.vertices[i].asset_material = parcel_life_ground_material_marker |
+                    parcel_life_ground_patch_uv_marker | texture;
+            return mesh.indices.size() >= first_index + 3U && mesh.vertices.size() > first;
+        });
+        return metrics;
+    }
     const auto frontage_x = [&](std::uint64_t salt) noexcept {
         return signed_random(seed, salt) * std::max(0.15F, width * 0.27F);
     };

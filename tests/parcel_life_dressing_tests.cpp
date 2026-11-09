@@ -915,6 +915,71 @@ int main(int argc, char** argv) {
         !hidden_mesh.vertices.empty())
         return fail(7, "dressing survived a rejected building mesh");
 
+    // Generated sites retain only a stable, use-aware terrain-following base.
+    {
+        using metroplex::building::DevelopmentDensity;
+        auto context = ParcelLifeDressingContext{};
+        context.authored_complete_site = true;
+        context.ground_boundary = metroplex::graphics::parcel_ground::corners(parcel.footprint);
+        context.sample_ground_height = [](double x, double z) { return static_cast<float>(x * .01 + z * .02); };
+        for (const auto use : {BuildingUse::Residential, BuildingUse::Commercial,
+                BuildingUse::Office, BuildingUse::Industrial, BuildingUse::Mixed}) {
+            for (const auto level : {DevelopmentDensity::Low, DevelopmentDensity::Medium, DevelopmentDensity::High}) {
+                auto entity = building;
+                entity.land_use = use;
+                entity.development_level = level;
+                std::size_t grass_soil_count = 0U, gravel_count = 0U, no_base_count = 0U;
+                for (std::uint64_t seed = 0; seed < 1024; ++seed) {
+                    RoadRenderMesh base, repeated;
+                    const auto result = append_parcel_life_dressing(base, parcel, entity, seed, {}, 0.F, context);
+                    auto far_context = context;
+                    far_context.surface_only = true;
+                    far_context.surface_override = metroplex::building::ParcelSurfaceOverride::Grass;
+                    (void)append_parcel_life_dressing(repeated, parcel, entity, seed, {}, 0.F, far_context);
+                    if (!meshes_equal(base, repeated))
+                        return fail(7, "generated site base is unstable or affected by LOD/override");
+                    if (base.vertices.empty()) {
+                        if (use == BuildingUse::Residential || use == BuildingUse::Industrial ||
+                            result.props != 0U || !base.indices.empty())
+                            return fail(7, "generated site unexpectedly omitted its base");
+                        ++no_base_count;
+                        continue;
+                    }
+                    if (result.props != 1U || base.indices.empty())
+                        return fail(7, "generated site base is incomplete");
+                    const auto selected_texture = base.vertices.front().asset_material & parcel_life_ground_texture_mask;
+                    if (selected_texture == 41U) ++grass_soil_count;
+                    if (selected_texture == 42U || selected_texture == 43U) ++gravel_count;
+                    for (const auto& vertex : base.vertices) {
+                        const auto local = local_xz(vertex, parcel);
+                        if (std::abs(local[0]) > parcel.footprint.width * .5 + .001 ||
+                            std::abs(local[1]) > parcel.footprint.depth * .5 + .001 ||
+                            std::abs(vertex.position[1] - (context.sample_ground_height(vertex.position[0], vertex.position[2]) + .018F)) > .001F)
+                            return fail(7, "generated site base exceeds its boundary or does not follow terrain");
+                        const auto texture = vertex.asset_material & parcel_life_ground_texture_mask;
+                        const bool valid = use == BuildingUse::Residential ?
+                            (level == DevelopmentDensity::Low ? texture == 41U : texture == 41U || texture == 42U || texture == 43U) :
+                            use == BuildingUse::Industrial ? texture == 1U : texture == 3U;
+                        if (!valid) return fail(7, "generated site base has the wrong material");
+                    }
+                }
+                if (use == BuildingUse::Residential && level != DevelopmentDensity::Low &&
+                    (grass_soil_count < 512U || grass_soil_count > 716U || gravel_count < 308U || gravel_count > 512U))
+                    return fail(7, "generated apartment ground material proportions are unexpected");
+                if ((use == BuildingUse::Commercial || use == BuildingUse::Office || use == BuildingUse::Mixed) &&
+                    (no_base_count < 308U || no_base_count > 512U))
+                    return fail(7, "generated business ground omission proportion is unexpected");
+            }
+        }
+        RoadRenderMesh hidden, unfinished;
+        context.building_mesh_present = false;
+        (void)append_parcel_life_dressing(hidden, parcel, building, 99U, {}, 0.F, context);
+        context.building_mesh_present = true;
+        (void)append_parcel_life_dressing(unfinished, parcel, inactive, 99U, {}, 0.F, context);
+        if (!hidden.vertices.empty() || !unfinished.vertices.empty())
+            return fail(7, "generated site base survived missing mesh or construction");
+    }
+
     // Business plots retain a complete base and six bounded, flush use bands;
     // some blocks add a planted frontage edge alongside the access route.
     // Rotation must not turn the street threshold into a diagonal parking slab.
