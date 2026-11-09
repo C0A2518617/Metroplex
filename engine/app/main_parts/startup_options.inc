@@ -1025,10 +1025,10 @@
                 terrain_hills_percent = parse_number(value.substr(0, comma));
                 if (comma != std::wstring::npos) terrain_hills_wavelength = parse_number(value.substr(comma + 1));
             }
-            if (terrain_hills_percent < 0.0 || terrain_hills_percent > 12.0)
-                throw std::runtime_error("play-city-terrain-hills grade must be between 0 and 12 percent");
-            if (terrain_hills_wavelength < 60.0 || terrain_hills_wavelength > 400.0)
-                throw std::runtime_error("play-city-terrain-hills wavelength must be between 60 and 400 metres");
+            if (terrain_hills_percent < 0.0 || terrain_hills_percent > 20.0)
+                throw std::runtime_error("play-city-terrain-hills grade must be between 0 and 20 percent");
+            if (terrain_hills_wavelength < 60.0 || terrain_hills_wavelength > 600.0)
+                throw std::runtime_error("play-city-terrain-hills wavelength must be between 60 and 600 metres");
         }
         const bool terrain_slope_diagnostic = terrain_tilt_enabled || terrain_hills_enabled;
         double terrain_tilt_percent = 4.0;
@@ -1650,6 +1650,59 @@
         renderer.set_terrain_material(terrain_hills_enabled ? terrain::TerrainFixture::Flat : terrain_config.fixture, terrain_config.seed,
             static_cast<float>(terrain_config.water_level), terrain_debug_mode, terrain_config.generator_version);
         terrain::TerrainHeightfield terrain_heightfield(terrain_config);
+        if (terrain_slope_diagnostic && playable_city_blueprint) {
+#ifdef _WIN32
+            char slope_debug_value[16]{};
+            std::size_t slope_debug_length = 0U;
+            const bool slope_debug = getenv_s(&slope_debug_length, slope_debug_value,
+                sizeof(slope_debug_value), "METROPLEX_DEBUG_SLOPE") == 0 && slope_debug_value[0] == '1';
+#else
+            const char* slope_debug_value = std::getenv("METROPLEX_DEBUG_SLOPE");
+            const bool slope_debug = slope_debug_value != nullptr && slope_debug_value[0] == '1';
+#endif
+            if (slope_debug) {
+                const double width = playable_city_blueprint->config.blocks_x *
+                    playable_city_blueprint->config.block_spacing;
+                const double depth = playable_city_blueprint->config.blocks_z *
+                    playable_city_blueprint->config.block_spacing;
+                const double baseline = terrain_heightfield.sample_generated_height(width * 0.5, depth * 0.5);
+                double min_height = std::numeric_limits<double>::max();
+                double max_height = std::numeric_limits<double>::lowest();
+                // Inclusive grid, with at least eight samples per hills wavelength.
+                const double step = terrain_hills_enabled ? terrain_hills_wavelength / 8.0 : 10.0;
+                const auto nx = std::max(1, static_cast<int>(std::ceil(width / step)));
+                const auto nz = std::max(1, static_cast<int>(std::ceil(depth / step)));
+                for (int iz = 0; iz <= nz; ++iz) {
+                    for (int ix = 0; ix <= nx; ++ix) {
+                        const double height = terrain_heightfield.sample_generated_height(
+                            width * ix / nx, depth * iz / nz) - baseline;
+                        min_height = std::min(min_height, height);
+                        max_height = std::max(max_height, height);
+                    }
+                }
+                core::log_format(core::LogLevel::Info,
+                    "Slope terrain: generated height relative to city center, sampled grid {}x{} min_m={:.3f} max_m={:.3f}",
+                    nx + 1, nz + 1, min_height, max_height);
+                std::size_t steep_roads = 0U;
+                double max_road_grade = 0.0;
+                for (const auto& segment : road_source.segments()) {
+                    const auto* from = road_source.find_node(segment.from_node);
+                    const auto* to = road_source.find_node(segment.to_node);
+                    if (!from || !to) continue;
+                    const double length = std::hypot(to->position.x - from->position.x,
+                        to->position.y - from->position.y);
+                    if (length <= 1.0e-8) continue;
+                    const double grade = std::abs(terrain_heightfield.sample_generated_height(
+                        to->position.x, to->position.y) - terrain_heightfield.sample_generated_height(
+                        from->position.x, from->position.y)) / length;
+                    max_road_grade = std::max(max_road_grade, grade);
+                    if (grade > transport::network_maximum_average_grade) ++steep_roads;
+                }
+                core::log_format(steep_roads ? core::LogLevel::Warning : core::LogLevel::Info,
+                    "Slope roads: generated terrain endpoint grade max_percent={:.3f} above_construction_limit={} limit_percent={:.1f}; blueprint roads are not validated here",
+                    max_road_grade * 100.0, steep_roads, transport::network_maximum_average_grade * 100.0);
+            }
+        }
         if (visual_scene == L"chiba-earthwork") {
             auto proof = app::make_chiba_road_fixture(terrain_heightfield);
             if (!proof.valid) throw std::runtime_error(proof.error);
@@ -2288,11 +2341,19 @@
                 throw std::runtime_error("fixed renderer rail fixture invalid: " + rail_error);
             }
         } else if (playable_city_blueprint) {
-            const auto playable_rail = app::make_population_city_rail_fixture(
-                *playable_city_blueprint, terrain_heightfield);
-            std::string rail_error;
-            if (!rail_network.restore_persistent_state(playable_rail, &rail_error)) {
-                throw std::runtime_error("playable city rail fixture invalid: " + rail_error);
+            try {
+                const auto playable_rail = app::make_population_city_rail_fixture(
+                    *playable_city_blueprint, terrain_heightfield);
+                std::string rail_error;
+                if (!rail_network.restore_persistent_state(playable_rail, &rail_error)) {
+                    throw std::runtime_error("playable city rail fixture invalid: " + rail_error);
+                }
+            } catch (const std::exception& error) {
+                if (terrain_slope_diagnostic) {
+                    core::log_format(core::LogLevel::Error,
+                        "Slope capture: rail/station fixture generation or validation failed: {}", error.what());
+                }
+                throw;
             }
         }
         transport::GoodsFlowConfig visual_goods_config{};

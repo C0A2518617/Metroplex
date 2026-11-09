@@ -9,17 +9,17 @@ ROOT = Path(__file__).resolve().parents[1] / 'assets_source/textures/buildings'
 N = 256
 
 
-def field(rng, cells):
+def field(rng, cells, size=N):
     values = [[rng.random() for _ in range(cells)] for _ in range(cells)]
     result = []
-    for y in range(N):
-        fy = y * cells / N
+    for y in range(size):
+        fy = y * cells / size
         iy = int(fy)
         v = fy - iy
         v = v*v*(3-2*v)
         row = []
-        for x in range(N):
-            fx = x * cells / N
+        for x in range(size):
+            fx = x * cells / size
             ix = int(fx)
             u = fx - ix
             u = u*u*(3-2*u)
@@ -88,37 +88,97 @@ def generate(name, kind, seed):
 
 
 def generate_retaining(name, kind, seed):
-    """Periodic wall repeat, with sloping stone joints or formed concrete."""
+    """Generate a seamless 512px retaining wall with a fixed random seed."""
+    size = 512
     rng = random.Random(seed)
-    tones = [[rng.choice(((130, 132, 126), (144, 137, 125), (124, 134, 140)))
-              for _ in range(4)] for _ in range(4)]
-    im = Image.new('RGB', (N, N))
+    broad, medium, fine = (field(rng, n, size) for n in (5, 23, 90))
+    im = Image.new('RGB', (size, size))
     px = im.load()
-    weather = field(rng, 16)
-    for y in range(N):
-        row, yy = divmod(y, 64)
-        for x in range(N):
-            grain = rng.randrange(-8, 9)
+    palette = ((139, 139, 132), (151, 145, 132), (128, 138, 142),
+               (157, 150, 140), (151, 132, 126), (137, 134, 124))
+    tones = [[rng.choice(palette) for _ in range(6)] for _ in range(6)]
+    # Vertex offsets are shared by adjacent stones; opposite tile edges wrap.
+    offsets = [[rng.uniform(-3, 3) for _ in range(6)] for _ in range(6)]
+    streaks = [(rng.randrange(size), rng.uniform(1.0, 3.5), rng.uniform(5, 17),
+                rng.uniform(0, 2*math.pi)) for _ in range(30)]
+    for y in range(size):
+        rowpos = y * 6 / size
+        row = int(rowpos)
+        ry = rowpos - row
+        for x in range(size):
+            b, m, f = broad[y][x], medium[y][x], fine[y][x]
+            grain = rng.uniform(-9, 9)
+            rain = 0.0
+            for sx, width, strength, phase in streaks:
+                distance = abs((x - sx + size/2) % size - size/2)
+                if distance < width * 3:
+                    rain += strength * math.exp(-distance*distance/(width*width)) * (
+                        .55 + .45*math.sin(2*math.pi*y/size + phase))
             if kind == 'stone':
-                # Alternating, slanted trapezoidal joints, all wrapping at the tile edges.
-                shifted = (x + row * 32 + int((yy-32) * (.22 if row % 2 else -.22) + 2*math.sin(2*math.pi*yy/64))) % N
-                col, xx = divmod(shifted, 64)
-                joint = yy < 3 or xx < 3
-                c = (58, 62, 57) if joint else tones[row][col]
-                moss = yy > 50 and weather[y][x] > .51
-                if moss: c = blend(c, (75, 99, 67), min(.55, (weather[y][x]-.51)*2))
-                c = tuple(v + (weather[y][x]-.5)*22 for v in c)
+                # Straight, slightly tilted vertical edges, staggered half a stone.
+                xp = (x * 6 / size + .5 * (row % 2)) % 6
+                col = int(xp)
+                left = col * size / 6 + (offsets[row][col] * (1-ry) +
+                        offsets[(row+1) % 6][col] * ry)
+                rightcol = (col+1) % 6
+                right = (col+1) * size / 6 + (offsets[row][rightcol] * (1-ry) +
+                         offsets[(row+1) % 6][rightcol] * ry)
+                localx = xp * size / 6
+                dx = min(localx-left, right-localx)
+                dy = min(ry, 1-ry) * size / 6
+                edge = min(dx, dy)
+                if edge < 2.5:
+                    c = (53, 55, 51)
+                    relief = (m-.5)*13 + grain*.35
+                else:
+                    c = tones[row][col]
+                    # A dark bevel and narrow top-lit rim give each block depth.
+                    relief = -25*max(0, 1-(edge-2.5)/9)
+                    relief += 13*max(0, 1-abs(ry*size/6-5)/4)
+                    relief += (b-.5)*17 + (m-.5)*35 + (f-.5)*30 + grain
+                # Moss concentrates in lower courses and near mortar, fading at the repeat.
+                lower = max(0, 1-abs(y-size*.88)/(size*.16))
+                moss = max(0, (b*.55+m*.45-.43)*2.5) * lower
+                moss *= .4 + .6*max(0, 1-max(edge, 0)/16)
+                c = blend(c, (78, 101, 70), min(.6, moss))
+                relief += rain*.25
             else:
-                board = y % 64
-                hole = any((min((x-hx) % N, (hx-x) % N))**2 +
-                           (min((y-hy) % N, (hy-y) % N))**2 < 16
-                           for hx in (32, 160) for hy in (32, 160))
-                value = 170 + 4 * math.sin(2*math.pi*y/19) - (17 if board < 2 else 0)
-                value -= 10 * max(0, math.sin(2*math.pi*x/53))**12
-                if hole: value -= 48
-                c = (value, value+1, value-3)
-            px[x, y] = tuple(max(0, min(255, int(v+grain))) for v in c)
+                # Two 90cm panels across; each has a 2x2 grid of tie holes.
+                panel_x = x % 256
+                panel_edge = min(panel_x, 256-panel_x)
+                joint_y = min(abs(y-256), y, size-y)
+                relief = (b-.5)*15 + (m-.5)*12 + (f-.5)*9 + grain*.5
+                relief += 2.5*math.sin(2*math.pi*y/19)
+                if y % 32 < 1: relief -= 5
+                if panel_edge < 2: relief -= 23
+                if joint_y < 2: relief -= 25
+                for hx in (64, 192, 320, 448):
+                    for hy in (128, 384):
+                        d = math.hypot(x-hx, y-hy)
+                        if d < 5: relief -= 45 * (1-d/8)
+                        elif d < 7: relief += 5
+                relief -= rain
+                # Dirt at the foot also wraps smoothly into the next vertical repeat.
+                foot = max(0, 1-min(y, size-y)/35)
+                relief -= foot * (8 + 18*m)
+                c = blend((160, 158, 152), (103, 116, 91),
+                          min(.35, foot*max(0, (b+m-0.85))*.5))
+                if rng.random() < .003: relief -= rng.uniform(15, 35)
+            px[x, y] = tuple(max(0, min(255, int(v+relief))) for v in c)
     im.save(ROOT / (name + '.png'), optimize=True)
+
+
+def retaining_preview():
+    """Show two-by-two repeats of each wall, stacked vertically."""
+    preview = Image.new('RGB', (1024, 2048))
+    for index, name in enumerate(('retaining_stone_masonry', 'retaining_concrete_formed')):
+        with Image.open(ROOT / (name + '.png')) as tile:
+            for y in range(2):
+                for x in range(2):
+                    preview.paste(tile, (x*512, index*1024+y*512))
+    destination = ROOT.parents[2] / 'out/ground/retaining-preview.png'
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    preview.save(destination)
 
 
 if __name__ == '__main__':
@@ -130,3 +190,4 @@ if __name__ == '__main__':
 
     generate_retaining('retaining_stone_masonry', 'stone', 13521)
     generate_retaining('retaining_concrete_formed', 'concrete', 13522)
+    retaining_preview()

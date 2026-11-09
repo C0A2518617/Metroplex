@@ -39,6 +39,12 @@ dev.bat sheet "out\shots\*.png" --columns 4 --output out\sheets\shots.jpg
 傾斜地の調査は `powershell -NoProfile -File scripts/capture_slope.ps1` で撮影する（`-Seed`、`-Terrain`、`-OutputDirectory` で変更可能）。
 通常の人口20万都市と既存地形を使い、路上・俯瞰・低い斜め視点の PNG と引数・ログを出力する。ログの `Slope dressing` で対象数と擁壁数を確認する（地形・視点によって擁壁が写るとは限らない）。
 
+The slope capture defaults to hills with an 8% maximum grade and a 140 m wavelength. Above about 10% the terrain rises over the roads (roads and lots are laid from the pre-terrain blueprint heights and do not follow the hills), so keep it at or below 10% for checking lots; stronger relief is for experiments only. `-Hills` accepts 0-20%, and `-Wavelength` accepts 60-600 m. For direct launches, `--play-city-terrain-hills=<maximum grade percent>[,<wavelength metres>]` defaults to 8% and 140 m. The maximum is for the continuous terrain; a finite city or sampled grid may not reach it. With `METROPLEX_DEBUG_SLOPE=1`, `Slope terrain` reports sampled generated-height min/max relative to the city center; these differ from the parcel ranges in `Slope dressing`. Roads come from the existing blueprint and construction grade limits still apply. Check the logs and rendered result for road, rail and station issues on steep terrain.
+
+```powershell
+powershell -NoProfile -File scripts/capture_slope.ps1 -Views street,rooftops
+```
+
 `dev.bat scene curve_train` で `scenes/curve_train.json` の撮影と比較シートを作る。
 `dev.bat scene curve_train --set camera.preset=top` で値を変更できる。
 `dev.bat scene curve_train --sweep tracks.0.arc.radius=25,40,80,150` で半径を比較する。

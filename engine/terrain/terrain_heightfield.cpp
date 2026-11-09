@@ -598,10 +598,13 @@ float procedural_height(const TerrainConfig& config, double world_x, double worl
         const double z = world_z - config.diagnostic_hills_center_z;
         const double phase0 = seed_phase(config.seed, 0U);
         const double phase1 = seed_phase(config.seed, 16U);
-        // Subtract the center value. Each term is at most 2, so the height
-        // stays within +/-1.5 A; the gradient is bounded by 0.75 of the limit.
+        // Both phases can simultaneously reach a cosine extremum because the
+        // wave directions are independent. Normalize the vector sum of the
+        // two unit gradients, whose length is sqrt(2 + sqrt(2)). Subtracting
+        // the center value leaves the gradient unchanged and the height bounded.
         constexpr double diagonal = 0.7071067811865475244;
-        const double relief = 0.375 * (std::sin(k * x + phase0) - std::sin(phase0) +
+        constexpr double normalization = 0.5411961001461969844;
+        const double relief = normalization * (std::sin(k * x + phase0) - std::sin(phase0) +
             std::sin(k * (diagonal * x + diagonal * z) + phase1) - std::sin(phase1));
         return static_cast<float>(amplitude * relief);
     }
