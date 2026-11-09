@@ -36,6 +36,8 @@ dev.bat sheet "out\shots\*.png" --columns 4 --output out\sheets\shots.jpg
 出力は `out/sheets/props/<kind>-<view>-<hour>.jpg`。撮影済みのPNGは再利用するので、モデルを直した後は `--fresh` を付ける。
 
 都市全体を見るときは `dev.bat capture visual24`（8視点×3時刻）を使う。
+傾斜地の調査は `powershell -NoProfile -File scripts/capture_slope.ps1` で撮影する（`-Seed`、`-Terrain`、`-OutputDirectory` で変更可能）。
+通常の人口20万都市と既存地形を使い、路上・俯瞰・低い斜め視点の PNG と引数・ログを出力する。ログの `Slope dressing` で対象数と擁壁数を確認する（地形・視点によって擁壁が写るとは限らない）。
 
 `dev.bat scene curve_train` で `scenes/curve_train.json` の撮影と比較シートを作る。
 `dev.bat scene curve_train --set camera.preset=top` で値を変更できる。

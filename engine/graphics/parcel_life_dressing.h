@@ -123,6 +123,9 @@ struct ParcelLifeDressingBudget {
 };
 
 struct ParcelLifeDressingMetrics {
+    // Diagnostic only: negative means that the nine samples were unavailable.
+    float slope_height_range = -1.F;
+    bool slope_wall_added = false;
     std::size_t props = 0U;
     std::size_t vertices = 0U;
     std::size_t indices = 0U;

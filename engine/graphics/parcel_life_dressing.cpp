@@ -10,16 +10,33 @@
 #include "engine/graphics/liftback_palette.h"
 #include "engine/graphics/pedestrian_geometry.h"
 #include "engine/graphics/parcel_ground_plan.h"
+#include "engine/core/log.h"
 
 #include <algorithm>
 #include <array>
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
 
 namespace metroplex::graphics {
 namespace {
+
+bool debug_slope_enabled() {
+    static const bool enabled = [] {
+#if defined(_MSC_VER)
+        char value[3]{};
+        std::size_t length = 0;
+        return getenv_s(&length, value, sizeof(value), "METROPLEX_DEBUG_SLOPE") == 0 &&
+            value[0] == '1' && value[1] == '\0';
+#else
+        const char* value = std::getenv("METROPLEX_DEBUG_SLOPE");
+        return value && value[0] == '1' && value[1] == '\0';
+#endif
+    }();
+    return enabled;
+}
 
 constexpr double pi = 3.14159265358979323846;
 
@@ -914,6 +931,8 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
                 const float h=context.sample_ground_height(p[0],p[1]);
                 low=std::min(low,h); high=std::max(high,h);
             }
+            if (debug_slope_enabled() && std::isfinite(low) && std::isfinite(high))
+                metrics.slope_height_range = high-low;
             const auto lot=parcel_ground::corners(f);
             const auto property=context.ground_boundary.empty() ?
                 parcel_ground::corners(original_parcel.footprint) : context.ground_boundary;
@@ -981,7 +1000,7 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
                     const float height=std::min(2.5F,top-edge_low);
                     const float x=side ? (edge==1 ? hx-.13F : -hx+.13F) : 0.F;
                     const float z=side ? 0.F : (edge==0 ? -hz+.13F : hz-.13F);
-                    try_prop_impl(mesh,wall_parcel,budget,metrics,family,16U,72U,[&] {
+                    const bool wall_added = try_prop_impl(mesh,wall_parcel,budget,metrics,family,16U,72U,[&] {
                         const auto first=mesh.vertices.size();
                         append_box_geometry(mesh,wall_parcel,x,top-height,z,
                             side ? .20F : length-.26F,height-.04F,side ? length-.26F : .20F,0.F,Color{1,1,1,1});
@@ -996,6 +1015,7 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
                         }
                         return true;
                     });
+                    metrics.slope_wall_added |= wall_added;
                 }
                 return metrics;
             }
@@ -2364,6 +2384,23 @@ const ParcelLifeDressingCache::Result& ParcelLifeDressingCache::get(
 
 void ParcelLifeDressingCache::end_update() {
     std::erase_if(entries_, [&](const auto& pair) { return pair.second.generation != generation_; });
+    if (debug_slope_enabled()) {
+        std::vector<float> ranges;
+        std::size_t sloped = 0, walls = 0;
+        for (const auto& [id, entry] : entries_) {
+            const auto& metrics = entry.value.metrics;
+            if (metrics.slope_height_range < 0.F) continue;
+            ranges.push_back(metrics.slope_height_range);
+            sloped += metrics.slope_height_range >= .15F;
+            walls += metrics.slope_wall_added;
+        }
+        std::sort(ranges.begin(), ranges.end());
+        const auto count = ranges.size();
+        const float median = count == 0 ? 0.F : (ranges[(count-1)/2] + ranges[count/2]) * .5F;
+        core::log_format(core::LogLevel::Info,
+            "Slope dressing: sampled={} sloped={} wall_parcels={} range_m_min={:.3f} median={:.3f} max={:.3f}",
+            count, sloped, walls, count ? ranges.front() : 0.F, median, count ? ranges.back() : 0.F);
+    }
 }
 
 void append_reviewed_bicycle_geometry(RoadRenderMesh& mesh,double x,double y,double z,double heading) {

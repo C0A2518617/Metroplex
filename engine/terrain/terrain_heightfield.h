@@ -114,6 +114,11 @@ struct TerrainConfig {
     TerrainBlueprintPreset blueprint_preset = TerrainBlueprintPreset::RiverTerrace;
     TerrainMapContent map_content = TerrainMapContent::Connections;
 
+    // Transient diagnostic terrain, only enabled by the city capture option.
+    bool diagnostic_tilt_enabled = false;
+    double diagnostic_tilt_percent = 4.0;
+    double diagnostic_tilt_azimuth = 90.0;
+
     friend bool operator==(const TerrainConfig&, const TerrainConfig&) = default;
 };
 

@@ -590,6 +590,18 @@ bool TerrainHeightfield::restore_persistent_state(const TerrainPersistentState& 
 
 float procedural_height(const TerrainConfig& config, double world_x, double world_z) noexcept {
     if (!std::isfinite(world_x) || !std::isfinite(world_z)) return 0.0f;
+    if (config.diagnostic_tilt_enabled) {
+        constexpr double pi = 3.14159265358979323846;
+        const double angle = config.diagnostic_tilt_azimuth * pi / 180.0;
+        const double plane = config.diagnostic_tilt_percent * 0.01 *
+            (world_x * std::sin(angle) - world_z * std::cos(angle));
+        const double phase0 = seed_phase(config.seed, 0U);
+        const double phase1 = seed_phase(config.seed, 16U);
+        const double relief = 0.5 * std::sin(2.0 * pi * world_x / 90.0 + phase0) *
+            std::cos(2.0 * pi * world_z / 120.0 + phase1) +
+            0.5 * std::sin(2.0 * pi * (world_x + world_z) / 120.0 + phase1);
+        return static_cast<float>(plane + relief);
+    }
     if (config.fixture == TerrainFixture::Natural &&
         config.generator_version == terrain_generator_natural_version) {
         // Free-function callers do not own a heightfield. Retain one immutable

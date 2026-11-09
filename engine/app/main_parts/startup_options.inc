@@ -999,6 +999,32 @@
         const bool curve_benchmark = arguments.find(L"--curve-heavy") != std::wstring::npos;
         const bool flat_terrain = road_visual_fixture || catalog_visual_capture || japan_night_showcase || pv_city_showcase ||
             (!render_benchmark && arguments.find(L"--flat-terrain") != std::wstring::npos);
+        // Diagnostic terrain is opt-in and limited to ordinary population cities.
+        const bool terrain_tilt_enabled = arguments.find(L"--play-city-terrain-tilt") != std::wstring::npos;
+        double terrain_tilt_percent = 4.0;
+        double terrain_tilt_azimuth = 90.0;
+        if (terrain_tilt_enabled) {
+            if (!playable_city_fixture || shinkyo_city_fixture || hachiyo_city_fixture ||
+                new200k_city_fixture || frontage_city_fixture)
+                throw std::runtime_error("play-city-terrain-tilt requires a numeric --play-city");
+            if (flat_terrain || launch_arguments.has_exact_flag(L"--flat-terrain"))
+                throw std::runtime_error("play-city-terrain-tilt conflicts with --flat-terrain");
+            const auto value = launch_arguments.value(L"--play-city-terrain-tilt=");
+            if (!value.empty()) {
+                const auto comma = value.find(L',');
+                const auto parse_number = [](const std::wstring& text) {
+                    std::size_t used = 0;
+                    const double number = std::stod(text, &used);
+                    if (used != text.size() || !std::isfinite(number))
+                        throw std::runtime_error("invalid play-city-terrain-tilt value");
+                    return number;
+                };
+                terrain_tilt_percent = parse_number(value.substr(0, comma));
+                if (comma != std::wstring::npos) terrain_tilt_azimuth = parse_number(value.substr(comma + 1));
+            }
+            if (terrain_tilt_percent < 0.0 || terrain_tilt_percent > 12.0)
+                throw std::runtime_error("play-city-terrain-tilt grade must be between 0 and 12 percent");
+        }
         const bool hydrology_debug = arguments.find(L"--hydrology-debug") != std::wstring::npos;
         // Default: after a terrain edit, hydrology and water geography are recomputed on a worker; logic entry
         // points wait for it (terrain_water_ensure) before reading them and a result whose input checksum no
@@ -1570,6 +1596,14 @@
             terrain_config.water_level = -1.0;
         }
         if (frontage_city_fixture) { terrain_config.fixture=terrain::TerrainFixture::Flat; terrain_config.water_level=-100.; }
+        if (terrain_tilt_enabled) {
+            terrain_config.fixture = terrain::TerrainFixture::Rolling;
+            terrain_config.generator_version = terrain::terrain_generator_current_version;
+            terrain_config.water_level = -10000.0;
+            terrain_config.diagnostic_tilt_enabled = true;
+            terrain_config.diagnostic_tilt_percent = terrain_tilt_percent;
+            terrain_config.diagnostic_tilt_azimuth = std::fmod(terrain_tilt_azimuth, 360.0);
+        }
         terrain::TerrainConfig pending_terrain_config = terrain_config;
         renderer.set_terrain_material(terrain_config.fixture, terrain_config.seed,
             static_cast<float>(terrain_config.water_level), terrain_debug_mode, terrain_config.generator_version);
