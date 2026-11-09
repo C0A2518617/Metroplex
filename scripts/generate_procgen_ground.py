@@ -3,7 +3,14 @@
 from pathlib import Path
 import random
 import math
-from PIL import Image, ImageDraw
+import struct
+import sys
+import zlib
+
+try:
+    from PIL import Image, ImageDraw
+except ImportError:
+    Image = ImageDraw = None
 
 ROOT = Path(__file__).resolve().parents[1] / 'assets_source/textures/buildings'
 N = 256
@@ -291,7 +298,53 @@ def retaining_preview():
     preview.save(destination)
 
 
+def generate_life_textures():
+    """Generate deterministic life textures without extra dependencies."""
+    def save(name, pixels, channels):
+        def chunk(kind, data):
+            return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+        raw = b''.join(b'\0' + bytes(pixels[y*N*channels:(y+1)*N*channels]) for y in range(N))
+        header = struct.pack('>IIBBBBB', N, N, 8, 6 if channels == 4 else 2, 0, 0, 0)
+        (ROOT / (name+'.png')).write_bytes(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', header) +
+                                           chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b''))
+    for name, seed, sparse in (('foliage_shrub', 1330, False), ('foliage_tree', 1331, True)):
+        rng = random.Random(seed)
+        pixels = bytearray(N*N*4)
+        clusters = [(65,145,53,72), (130,105,70,90), (190,145,52,72), (130,185,82,48)]
+        for _ in range(480 if not sparse else 310):
+            cx, cy, rx, ry = rng.choice(clusters)
+            x, y = rng.gauss(cx,rx*.48), rng.gauss(cy,ry*.48)
+            if not (8 < x < 248 and 8 < y < 248): continue
+            shade = rng.uniform(0,1)*.7 + .3*(1-y/N)
+            col = tuple(int(c) for c in blend((36,70,30),(110,150,60),shade)) + (255,)
+            w, h = rng.randrange(5,14), rng.randrange(4,10)
+            for py in range(max(0,int(y-h)), min(N,int(y+h)+1)):
+                for px in range(max(0,int(x-w)), min(N,int(x+w)+1)):
+                    if ((px-x)/w)**2 + ((py-y)/h)**2 <= 1:
+                        at = (py*N+px)*4
+                        pixels[at:at+4] = bytes(col)
+        save(name,pixels,4)
+    for name, seed in (('trunk_bark',1332), ('pot_terracotta',1333)):
+        rng = random.Random(seed)
+        stripes = [rng.uniform(-17,17) for _ in range(N)]
+        pixels = bytearray()
+        for y in range(N):
+            for x in range(N):
+                grain = rng.uniform(-8,8)
+                if name == 'trunk_bark':
+                    v, base = stripes[x]+grain+4*math.sin(y/18+x/7), (102,84,65)
+                else:
+                    v, base = grain+(7 if y%54 < 2 else 0), (175,94,59)
+                pixels.extend(max(0,min(255,int(c+v))) for c in base)
+        save(name,pixels,3)
+
+
 if __name__ == '__main__':
+    if sys.argv[1:] == ['--life-only']:
+        generate_life_textures()
+        sys.exit(0)
+    if Image is None:
+        raise SystemExit('Pillow is required for ground and retaining textures')
     for i, (name, kind) in enumerate((('pg_ground_lawn_bright', 'lawn'),
         ('pg_ground_lawn_patchy', 'patchy'), ('pg_ground_yard_gravel_soil', 'yard'),
         ('pg_ground_soil_packed_dry', 'soil'), ('pg_ground_concrete_weathered', 'concrete'),
@@ -301,3 +354,4 @@ if __name__ == '__main__':
     generate_retaining('retaining_stone_masonry', 'stone', 13521)
     generate_retaining('retaining_concrete_formed', 'concrete', 13522)
     retaining_preview()
+    generate_life_textures()

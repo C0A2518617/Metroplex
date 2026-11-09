@@ -218,6 +218,7 @@ struct AttachmentSpec {         // C; counts are "up to", placement is generator
 };
 
 enum class SiteBoundary : std::uint8_t { Auto, None, CbDecorative, SlatAluminium, Hedge, WeldedMesh };
+enum class SiteLife : std::uint8_t { None, Light, Normal, Rich };
 enum class SiteGate : std::uint8_t { Auto, Left, Centre, Right };
 
 struct BuildingSpec {
@@ -238,6 +239,7 @@ struct BuildingSpec {
     // Optional site-object overrides; absent values retain automatic selection.
     SiteBoundary site_boundary = SiteBoundary::Auto;
     SiteGate site_gate = SiteGate::Auto;
+    SiteLife site_life = SiteLife::Normal;
     std::optional<bool> site_carport;
     bool street_wall = false;
     // Resolved shape variants after the first; each has variant_index set.

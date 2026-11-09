@@ -234,6 +234,46 @@ void site_checks() {
             check_bounds(generate_building(spec));
         }
     }
+    // Life details must stay deterministic, within the lot and both document budgets.
+    spec.site_boundary=SiteBoundary::None; spec.site_gate=SiteGate::Right;
+    spec.site_life=SiteLife::None;
+    const auto baseline=generate_building(spec);
+    require(std::none_of(baseline.objects.begin(),baseline.objects.end(),[](const auto& o){return o.name.find("C detail life ")!=std::string::npos;}),"life none produced details");
+    for (auto life:{SiteLife::Light,SiteLife::Normal,SiteLife::Rich}) for (unsigned seed=1;seed<=12;++seed) {
+        spec.site_life=life; spec.seed=seed;
+        const auto doc=generate_building(spec), again=generate_building(spec);
+        check_bounds(doc);
+        require(doc.objects.size()<=512 && doc.objects.size()==again.objects.size(),"life object budget or determinism failed");
+        std::uint64_t instances=0;
+        for (std::size_t i=0;i<doc.objects.size();++i) {
+            const auto& o=doc.objects[i]; const auto& same=again.objects[i];
+            instances+=static_cast<std::uint64_t>(o.array_count[0])*o.array_count[1]*o.array_count[2];
+            require(o.name==same.name && o.position==same.position && o.dimensions==same.dimensions,"life generation changed for same seed");
+            if (o.name.find("C detail life ")!=std::string::npos) {
+                const float angle=o.rotation_degrees[1]*3.14159265359F/180.F;
+                const float hx=(std::abs(std::cos(angle))*o.dimensions[0]+std::abs(std::sin(angle))*o.dimensions[2])*.5F;
+                const float hz=(std::abs(std::sin(angle))*o.dimensions[0]+std::abs(std::cos(angle))*o.dimensions[2])*.5F;
+                require(std::abs(o.position[0])+hx<=spec.lot_width*.5F-.3F+.001F &&
+                    std::abs(o.position[2])+hz<=spec.lot_depth*.5F-.3F+.001F,"life crossed lot edge clearance");
+                const float door=spec.masses[0].x+spec.masses[0].width*.5F-1.175F;
+                const float wall=spec.masses[0].z+spec.masses[0].depth*.5F;
+                const bool pot=o.name.find("life flower pot")!=std::string::npos || o.name.find("life pot foliage")!=std::string::npos;
+                require(pot || o.position[0]+hx<=door-1.F+.001F || o.position[0]-hx>=door+1.F-.001F ||
+                    o.position[2]+hz<=wall+.001F || o.position[2]-hz>=wall+2.F-.001F,
+                    "life blocks entrance corridor");
+            }
+        }
+        require(instances<=4096,"life instance budget exceeded");
+        auto none=spec; none.site_life=SiteLife::None;
+        const auto old=generate_building(none);
+        const auto nonlife=std::count_if(doc.objects.begin(),doc.objects.end(),[](const auto& o){return o.name.find("C detail life ")==std::string::npos;});
+        require(static_cast<std::size_t>(nonlife)==old.objects.size(),"life displaced existing objects");
+    }
+    issues.clear(); BuildingSpec life_choice;
+    require(parse_building_spec(R"({"id":"life-choice","name":"Life","site":{"life":{"any":[["normal",3],["rich",1],["light",2]]}},"masses":[{"storeys":[{}]}]})",life_choice,issues),"life weighted choice rejected");
+    issues.clear();
+    require(!parse_building_spec(R"({"id":"life-bad","name":"Life","site":{"life":{"any":["normal","invalid"]}},"masses":[{"storeys":[{}]}]})",life_choice,issues),"invalid life choice accepted");
+    spec.seed=1; spec.site_life=SiteLife::Normal;
     spec.site_boundary=SiteBoundary::CbDecorative; spec.site_gate=SiteGate::Right;
     const auto gate_doc=generate_building(spec);
     const float gate_centre=spec.lot_width*.5F-1.25F*.5F-.35F;

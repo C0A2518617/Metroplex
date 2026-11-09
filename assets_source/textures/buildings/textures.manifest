@@ -300,3 +300,7 @@ texture|1316|pg_ground_concrete_aged|pg_ground_concrete_aged.png|BaseColor|Metro
 
 texture|1320|retaining_stone_masonry|retaining_stone_masonry.png|BaseColor|Metroplex|scripts/generate_procgen_ground.py|project-generated
 texture|1321|retaining_concrete_formed|retaining_concrete_formed.png|BaseColor|Metroplex|scripts/generate_procgen_ground.py|project-generated
+texture|1330|foliage_shrub|foliage_shrub.png|BaseColor|Metroplex|scripts/generate_procgen_ground.py|project-generated
+texture|1331|foliage_tree|foliage_tree.png|BaseColor|Metroplex|scripts/generate_procgen_ground.py|project-generated
+texture|1332|trunk_bark|trunk_bark.png|BaseColor|Metroplex|scripts/generate_procgen_ground.py|project-generated
+texture|1333|pot_terracotta|pot_terracotta.png|BaseColor|Metroplex|scripts/generate_procgen_ground.py|project-generated

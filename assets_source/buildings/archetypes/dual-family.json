@@ -101,6 +101,7 @@
     "entrance_canopy": true
   },
   "site": {
+    "life": {"any": [["normal", 3], ["rich", 1], ["light", 2]]},
     "kind": "landscaped",
     "boundary": {
       "any": [

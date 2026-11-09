@@ -242,10 +242,11 @@ void read_site(Reader& r, const JsonValue::Object& root, BuildingSpec& spec) {
         return;
     }
     const auto* o=r.object(*value,"$.site"); if (!o) return;
-    r.keys(*o,"$.site",{"kind","boundary","gate","carport","street_wall"});
+    r.keys(*o,"$.site",{"kind","boundary","gate","life","carport","street_wall"});
     r.enumeration(*o,"kind","$.site",spec.site,{{"default",SiteKind::Default},{"landscaped",SiteKind::Landscaped}});
     r.enumeration(*o,"boundary","$.site",spec.site_boundary,{{"auto",SiteBoundary::Auto},{"none",SiteBoundary::None},{"cb-decorative",SiteBoundary::CbDecorative},{"slat-aluminium",SiteBoundary::SlatAluminium},{"hedge",SiteBoundary::Hedge},{"welded-mesh",SiteBoundary::WeldedMesh}});
     r.enumeration(*o,"gate","$.site",spec.site_gate,{{"auto",SiteGate::Auto},{"left",SiteGate::Left},{"centre",SiteGate::Centre},{"right",SiteGate::Right}});
+    r.enumeration(*o,"life","$.site",spec.site_life,{{"none",SiteLife::None},{"light",SiteLife::Light},{"normal",SiteLife::Normal},{"rich",SiteLife::Rich}});
     if (field(*o,"carport")) { bool carport=false; r.boolean(*o,"carport","$.site",carport); spec.site_carport=carport; }
     r.boolean(*o,"street_wall","$.site",spec.street_wall);
 }
@@ -291,7 +292,7 @@ void resolve_widths(JsonValue& node, const std::string& path, std::uint64_t seed
         const bool integer=(storey && key=="count") || (attachment && one_of(key,{"ac_units","water_heaters","meters","downpipes","loading_shutters","garden_trees"})) || (path=="$.storefront" && key=="bays") || (mass && one_of(key,{"podium_storeys","gallery_units"}));
         const bool numeric=integer || (mass && one_of(key,{"width","depth","x","z","base","roof_pitch_deg","eave","span","corner_cut"})) || (storey && one_of(key,{"height","window_width","window_height","sill","balcony_depth"}));
         const bool color=(storey && one_of(key,{"color","spandrel_color"})) || (mass && key=="podium_color");
-        const bool choice=color || (mass && one_of(key,{"roof","roof_material","podium_finish","crown"})) || (storey && one_of(key,{"finish","window","balcony","guard_material","tenant_style"})) || (sign && one_of(key,{"kind","style"})) || (path=="$.storefront" && key=="type") || (site && one_of(key,{"kind","boundary","gate"}));
+        const bool choice=color || (mass && one_of(key,{"roof","roof_material","podium_finish","crown"})) || (storey && one_of(key,{"finish","window","balcony","guard_material","tenant_style"})) || (sign && one_of(key,{"kind","style"})) || (path=="$.storefront" && key=="type") || (site && one_of(key,{"kind","boundary","gate","life"}));
         auto fail=[&](const char* msg){issues.push_back({p,msg});};
         const auto random=variant_random(seed,index,p);
         if (site && one_of(key,{"carport","street_wall"}) && v.object()) {
@@ -322,7 +323,7 @@ void resolve_widths(JsonValue& node, const std::string& path, std::uint64_t seed
             for(const auto& item:*choices) {
                 const std::string* name=item.string(); double weight=1;
                 if(const auto* pair=item.array()) { if(pair->size()==2) { name=(*pair)[0].string(); if(const auto* n=(*pair)[1].number()) weight=*n; else weight=0; } else name=nullptr; }
-                const bool site_valid=name && (key=="kind"?one_of(*name,{"default","landscaped"}):key=="boundary"?one_of(*name,{"auto","none","cb-decorative","slat-aluminium","hedge","welded-mesh"}):one_of(*name,{"auto","left","centre","right"}));
+                const bool site_valid=name && (key=="kind"?one_of(*name,{"default","landscaped"}):key=="boundary"?one_of(*name,{"auto","none","cb-decorative","slat-aluminium","hedge","welded-mesh"}):key=="life"?one_of(*name,{"none","light","normal","rich"}):one_of(*name,{"auto","left","centre","right"}));
                 if(!name || !(site?site_valid:valid_choice(key,*name)) || !std::isfinite(weight) || weight<=0 || weight>1000000) { fail("choices must be strings or [string, positive weight]"); options.clear(); break; }
                 total+=weight; options.emplace_back(*name,weight);
             }
