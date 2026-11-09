@@ -6,7 +6,7 @@
     [ValidateRange(60,600)][double]$Wavelength = 140,
     [ValidateRange(0,12)][double]$Tilt = 4,
     [double]$TiltAzimuth = 90,
-    [ValidateSet('street','rooftops','low-oblique')][string[]]$Views = @('street','rooftops','low-oblique'),
+    [ValidateSet('street','rooftops','low-oblique','slopewall')][string[]]$Views = @('street','rooftops','low-oblique'),
     [ValidateRange(12,600)][int]$PrepareFrames = 120,
     [ValidateRange(30,3600)][int]$CaptureTimeoutSeconds = 600,
     [string[]]$ExtraArguments = @()
@@ -21,6 +21,7 @@ New-Item -ItemType Directory -Force -Path $output | Out-Null
 # The ordinary population fixture respects terrain selection; new200k overrides it.
 $jobs = @(
     @{ Name='street'; View='street'; Camera=@() },
+    @{ Name='slopewall'; View='slopewall'; Camera=@() },
     @{ Name='rooftops'; View='rooftops'; Camera=@() },
     @{ Name='low-oblique'; View='street'; Camera=@('--capture-yaw=0.5','--capture-pitch=1.35') }
 )

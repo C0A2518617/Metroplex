@@ -52,6 +52,11 @@ powershell -NoProfile -File scripts/capture_slope.ps1 -Views street,rooftops
 
 編集した仕様 JSON は `dev.bat spec-shot assets_source/buildings/specs/res-low-kawara-01.json --band 2 --hour 21 --variants` で再ビルドせず撮影できる。複数 JSON を渡すとゲームは1回だけ起動する。`--view fence,entrance` のように方向を1つまたはカンマ区切りで指定する（`front`, `rear`, `top`, `street`, `fence`, `entrance`）。省略時は従来の4方向。`--shape N` で0始まりの形の変種、`--variants` で色変種も撮る。出力は `out/spec_shots/<id>/` の PNG と `sheet.png`。毎回撮り直す。
 
+日本らしさの開発ループは `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/japan_look_loop.ps1 -Iteration 1 -Build` で撮影する。
+結果と実行ログは `out/japan-loop/1/` に保存し、既存の出力を更新する場合は `-Force` を付ける。
+`sheet.jpg` は撮影画像を3列に並べた比較シート（Pillow が必要）。段階ごとに `-SkipFence`、`-SkipSlope`、`-SkipCity` で省略できる。
+評価手順と出力名は [日本らしさの開発ループ](records/japan-look-loop.md) を参照。
+
 ## 高画質の積算撮影
 
 静止した場面を、指定した秒数だけジッタを変えながら描き続け、線形光で平均して1枚のPNGにする。リアルタイムの画質設定とは別で、輪郭（葉・柵・架線）のサブピクセルAAに効く。

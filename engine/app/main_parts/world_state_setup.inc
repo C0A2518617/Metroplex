@@ -704,7 +704,8 @@
                         camera.target_height = 14.0;
                         camera.allow_horizon = true;
                     }
-                } else if (playable_city_capture_view == L"street") {
+                } else if (playable_city_capture_view == L"street" ||
+                           playable_city_capture_view == L"slopewall") {
                     // Find an actual residential road so the eye is on the
                     // carriageway, not inside an arbitrary foreground house.
                     double best = std::numeric_limits<double>::max();
@@ -765,8 +766,115 @@
                 }
             }
         }
+        if (playable_city_capture && playable_city_capture_view == L"slopewall") {
+            struct SlopeWallCandidate {
+                building::ParcelId id = 0;
+                building::ParcelFootprint footprint{};
+                float range = -1.F, height = 0.F, stair_x = 0.F;
+                bool stairs = false;
+                std::uint64_t tie = 0;
+            };
+            std::optional<SlopeWallCandidate> best;
+            const std::unordered_set<building::BuildingId> rendered(
+                authored_building_metrics.rendered_building_ids.begin(),
+                authored_building_metrics.rendered_building_ids.end());
+            for (const auto& entity : parcel_buildings.buildings()) {
+                const auto* parcel = std::as_const(parcel_buildings).find(entity.parcel);
+                if (!parcel || !rendered.contains(entity.id)) continue;
+                const auto* binding = parcel_buildings.asset_binding(entity.id);
+                const auto presentation = graphics::resolve_presentation_binding(
+                    growable_building_catalog, entity, *parcel, binding, graphics::generated_buildings_only());
+                if (!presentation) continue;
+                binding = &*presentation;
+                const auto* document = growable_building_catalog.resolve(binding->revision);
+                if (!document || !graphics::is_procedural_building(*document)) continue;
+                const auto boundary = parcel_ground_boundaries.find(parcel->id);
+                if (boundary == parcel_ground_boundaries.end()) continue;
+                graphics::ParcelLifeDressingContext context{};
+                context.authored_complete_site = true;
+                context.building_mesh_present = true;
+                context.ground_boundary = boundary->second;
+                context.building_occupancy = building::fitted_building_occupancy_footprint(
+                    parcel->footprint, document->growable.footprint_width,
+                    document->growable.footprint_depth, binding->scale, binding->offset_x, binding->offset_z);
+                context.sample_ground_height = [&](double x, double z) {
+                    return static_cast<float>(terrain_heightfield.sample_render_height(x, z));
+                };
+                for (const auto& object : document->objects) {
+                    if (object.name != "Street entrance threshold" && object.name != "Entrance step" &&
+                        object.name != "Reference lobby landing" && object.name != "Reference shopfront floor") continue;
+                    const float outer_z = object.position[2] + object.dimensions[2] * .5F;
+                    if (outer_z < document->growable.footprint_depth * .25F) continue;
+                    context.entrance_local = std::array<float, 2>{
+                        object.position[0] * binding->scale + binding->offset_x,
+                        outer_z * binding->scale + binding->offset_z};
+                    break;
+                }
+                const auto& f = *context.building_occupancy;
+                const double c = std::cos(f.rotation), sn = std::sin(f.rotation);
+                float low = std::numeric_limits<float>::infinity(), high = -low;
+                for (int z = -1; z <= 1; ++z) for (int x = -1; x <= 1; ++x) {
+                    const double lx = x * f.width * .5, lz = z * f.depth * .5;
+                    const float h = context.sample_ground_height(f.center_x + lx*c - lz*sn,
+                        f.center_z + lx*sn + lz*c);
+                    low = std::min(low, h); high = std::max(high, h);
+                }
+                if (!std::isfinite(low) || !std::isfinite(high) || high-low < .15F) continue;
+                graphics::RoadRenderMesh probe;
+                const float ground = context.sample_ground_height(parcel->footprint.center_x, parcel->footprint.center_z);
+                const auto result = graphics::append_parcel_life_dressing(probe, *parcel, entity,
+                    entity.variation_seed, graphics::ParcelLifeDressingBudget{}, ground, context);
+                std::uint64_t tie = static_cast<std::uint64_t>(parcel->id) ^ terrain_config.seed;
+                tie ^= tie >> 30; tie *= 0xbf58476d1ce4e5b9ULL;
+                tie ^= tie >> 27; tie *= 0x94d049bb133111ebULL; tie ^= tie >> 31;
+                const SlopeWallCandidate candidate{parcel->id, f, high-low,
+                    result.slope_front_wall_height, result.slope_stair_local_x, result.slope_front_stairs, tie};
+                const bool qualified = candidate.range >= .5F && candidate.height > 0.F;
+                const bool best_qualified = best && best->range >= .5F && best->height > 0.F;
+                if (!best || (qualified != best_qualified ? qualified :
+                    (qualified && candidate.stairs != best->stairs ? candidate.stairs :
+                     candidate.range != best->range ? candidate.range > best->range : candidate.tie < best->tie)))
+                    best = candidate;
+            }
+            if (best && (best->range < .5F || best->height <= 0.F))
+                core::log(core::LogLevel::Info, "Slope wall capture: no eligible front wall with range >= 0.5m; try -Hills 10 -Wavelength 160; using largest sampled range");
+            if (!best) {
+                core::log(core::LogLevel::Info, "Slope wall capture: no sloped generated parcel (flat or unavailable); using street; try -Hills 10 -Wavelength 160");
+            } else {
+                const auto& f = best->footprint;
+                const double c = std::cos(f.rotation), sn = std::sin(f.rotation);
+                const double target_lx = best->stairs ? best->stair_x : 0.0;
+                const double target_x = f.center_x + target_lx*c - f.depth*.5*sn;
+                const double target_z = f.center_z + target_lx*sn + f.depth*.5*c;
+                constexpr double distance = 5.5;
+                const double lateral = distance * std::tan(25.0 * std::numbers::pi / 180.0);
+                const double eye_x = target_x + lateral*c - distance*sn;
+                const double eye_z = target_z + lateral*sn + distance*c;
+                const double eye_y = terrain_heightfield.sample_render_height(eye_x, eye_z) + 1.6;
+                float high = -std::numeric_limits<float>::infinity();
+                for (int z = -1; z <= 1; ++z) for (int x = -1; x <= 1; ++x) {
+                    const double lx = x*f.width*.5, lz = z*f.depth*.5;
+                    high = std::max(high, static_cast<float>(terrain_heightfield.sample_render_height(
+                        f.center_x + lx*c-lz*sn, f.center_z + lx*sn+lz*c)));
+                }
+                camera.center_x = target_x; camera.center_y = target_z;
+                camera.vertical_fov = graphics::road_camera_default_vertical_fov;
+                camera.target_height = std::min(eye_y, static_cast<double>(high + .02F - best->height*.5F));
+                const double horizontal = std::hypot(target_x-eye_x, target_z-eye_z);
+                const double dy = eye_y-camera.target_height;
+                const double camera_distance = std::hypot(horizontal, dy);
+                camera.yaw = std::atan2(target_x-eye_x, target_z-eye_z);
+                camera.pitch = std::atan2(horizontal, dy);
+                camera.world_height = 2.0*camera_distance*std::tan(camera.vertical_fov*.5);
+                camera.allow_horizon = true;
+                core::log_format(core::LogLevel::Info,
+                    "Slope wall capture: parcel={} position=({:.2f},{:.2f}) range={:.3f}m front_wall={:.3f}m stairs={} camera=({:.2f},{:.2f},{:.2f}) occlusion not checked",
+                    best->id, f.center_x, f.center_z, best->range, best->height, best->stairs,
+                    eye_x, eye_y, eye_z);
+            }
+        }
         if (new200k_city_fixture && playable_city_blueprint && playable_city_capture &&
-            playable_city_capture_view != L"street") {
+            playable_city_capture_view != L"street" && playable_city_capture_view != L"slopewall") {
             const double aspect=static_cast<double>(window.width())/std::max(1U,window.height());
             camera.center_x=660;camera.center_y=655;camera.target_height=6;
             camera.yaw=.20;camera.pitch=.63;camera.allow_horizon=false;

@@ -1057,6 +1057,9 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
                     return mesh.vertices.size()>first;
                 });
                 if (!surface_added) return metrics;
+                metrics.slope_front_wall_height = heights[2];
+                metrics.slope_front_stairs = stairs;
+                metrics.slope_stair_local_x = stair_x;
                 // Clipped hedges and weeds remain inside the same fitted lot.
                 for(int edge=0;edge<4;++edge) {
                     const bool side=edge%2==1;

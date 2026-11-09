@@ -650,6 +650,7 @@
             playable_city_capture_view != L"low-wide" &&
             playable_city_capture_view != L"distant" &&
             playable_city_capture_view != L"street" &&
+            playable_city_capture_view != L"slopewall" &&
             playable_city_capture_view != L"rooftops")
             throw std::runtime_error("unknown play-city-capture-view");
         std::filesystem::path perf_capture_path;
