@@ -317,6 +317,7 @@ void append_roof(DocumentBuilder&, const BuildingSpec&, const MassSpec&, const B
 void append_attachments(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&, SiteDiagnostics* = nullptr);      // C
 void append_site(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&, SiteDiagnostics* = nullptr);
 void append_site_life(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&, SiteDiagnostics* = nullptr);
+void append_hedge_cards(DocumentBuilder&);
 void append_decay_overlays(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&);   // C: ivy, debris, fallen gutters ([cond>=N])
 
 // Spec I/O and generation (A).

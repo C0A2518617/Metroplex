@@ -165,7 +165,7 @@ AssetDocument generate_building(const BuildingSpec& source, SiteDiagnostics* dia
     const auto first_tenant_sign=doc.objects.size(); signs::append_tenant_signs(builder,spec);
     if(spec.street_wall) fit_street_objects(doc,first_tenant_sign,spec);
     append_attachments(builder,spec,frame,diagnostics); append_decay_overlays(builder,spec,frame);
-    append_site_life(builder,spec,frame,diagnostics); appearance_variants(doc,spec.variants);
+    append_site_life(builder,spec,frame,diagnostics); append_hedge_cards(builder); appearance_variants(doc,spec.variants);
     std::string error; if(!validate(doc,&error)) throw std::runtime_error("generated building "+spec.id+": "+error);
     return doc;
 }

@@ -306,3 +306,4 @@ texture|1332|trunk_bark|trunk_bark.png|BaseColor|Metroplex|scripts/generate_proc
 texture|1333|pot_terracotta|pot_terracotta.png|BaseColor|Metroplex|scripts/generate_procgen_ground.py|project-generated
 texture|1334|foliage_hedge|foliage_hedge.png|BaseColor|Metroplex|scripts/generate_procgen_ground.py|project-generated
 texture|1335|foliage_hedge_dry|foliage_hedge_dry.png|BaseColor|Metroplex|scripts/generate_procgen_ground.py|project-generated
+texture|1336|foliage_hedge_leaf|foliage_hedge_leaf.png|BaseColor|Metroplex|scripts/generate_procgen_ground.py|project-generated

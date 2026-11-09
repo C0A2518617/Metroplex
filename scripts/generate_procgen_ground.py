@@ -358,6 +358,31 @@ def generate_life_textures():
         r, g, b = hedge[at:at+3]
         dry[at:at+3] = bytes((min(255, int(r*1.12)), int(g*.90), int(b*.80)))
     save('foliage_hedge_dry', dry, 3)
+    # A rounded spray of the same small leaves, with transparent gaps and edges.
+    rng = random.Random(1336)
+    leaf = bytearray(N*N*4)
+    for _ in range(650):
+        x, y = rng.randrange(N), rng.randrange(N)
+        if ((x-128)/112)**2 + ((y-135)/105)**2 > rng.uniform(.55, 1.0):
+            continue
+        rx, ry = rng.randrange(5, 12), rng.randrange(3, 7)
+        angle = rng.uniform(0, math.pi)
+        ca, sa = math.cos(angle), math.sin(angle)
+        light = rng.uniform(-19, 20)
+        base = (105, 145, 55) if rng.random() < .17 else (57, 102, 43)
+        color = tuple(max(0, min(255, int(c + light*f))) for c, f in zip(base, (.65, 1., .55)))
+        for dy in range(-12, 13):
+            for dx in range(-12, 13):
+                px, py = x+dx, y+dy
+                if not (0 <= px < N and 0 <= py < N):
+                    continue
+                u, v = dx*ca+dy*sa, -dx*sa+dy*ca
+                radius = (u/rx)**2 + (v/ry)**2
+                if radius <= 1:
+                    edge = .72 if radius > .78 else 1.
+                    at = (py*N+px)*4
+                    leaf[at:at+4] = bytes(tuple(int(c*edge) for c in color)+(255,))
+    save('foliage_hedge_leaf', leaf, 4)
     for name, seed in (('trunk_bark',1332), ('pot_terracotta',1333)):
         rng = random.Random(seed)
         stripes = [rng.uniform(-17,17) for _ in range(N)]

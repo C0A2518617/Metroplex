@@ -75,28 +75,36 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
     // A common run preserves the same construction on street and side boundaries.
     auto boundary_run=[&](float lo,float hi,float fixed,bool side) {
         const float width=hi-lo; if (width<.25F || boundary==SiteBoundary::None) return;
-        if (!k.room(boundary==SiteBoundary::Hedge?3U:boundary==SiteBoundary::CbDecorative?9U:8U)) { if (diagnostics) diagnostics->budget_omissions.push_back(side ? "side_boundary" : "street_boundary"); return; }
+        if (!k.room(boundary==SiteBoundary::Hedge?5U:boundary==SiteBoundary::CbDecorative?9U:8U)) { if (diagnostics) diagnostics->budget_omissions.push_back(side ? "side_boundary" : "street_boundary"); return; }
         const float centre=(lo+hi)*.5F;
         const auto pos=[&](float u,float y,float offset=0.F)->P { return side?P{fixed+offset,y,u}:P{u,y,fixed+offset}; };
         const auto size=[&](float length,float height,float thickness)->P { return side?P{thickness,height,length}:P{length,height,thickness}; };
         const unsigned axis=side?2U:0U;
         if (boundary==SiteBoundary::Hedge) {
+            // Reserve space inside the lot for outward-leaning leaf cards.
+            const float inset=side && fixed<0.F?.30F:-.30F;
+            const auto hedge_pos=[&](float u,float y)->P { return pos(u,y,inset); };
             const auto hedge_core=b.material(Semantic::Vegetation,"hedge core","foliage_hedge",{1,1,1,1},.9F,.02F,0,1.F);
             const auto hedge_dry=b.material(Semantic::Vegetation,"hedge dry core","foliage_hedge_dry",{1,1,1,1},.9F,.02F,0,1.F);
             const auto roll=b.random(0x51e2)%100U;
             const float height=roll<35U?1.5F:roll<75U?1.7F:1.9F;
             const float base=retaining_height;
-            k.box("hedge block foundation",pos(centre,base*.5F),size(width,base,.20F),wall,kLodMid);
+            k.box("hedge block foundation",hedge_pos(centre,base*.5F),size(width,base,.20F),wall,kLodMid);
             const float body_height=height-base-.12F;
-            k.box(side?"side hedge core":"site hedge core",pos(centre,base+body_height*.5F),size(width,body_height,.28F),hedge_core,"[lod:body][cond<2]");
-            k.box(side?"side hedge core":"site hedge core",pos(centre,base+body_height*.5F),size(width,body_height,.28F),hedge_dry,"[lod:body][cond>=2]");
+            k.box(side?"side hedge core":"site hedge core",hedge_pos(centre,base+body_height*.5F),size(width,body_height,.28F),hedge_core,"[lod:body][cond<2]");
+            k.box(side?"side hedge core":"site hedge core",hedge_pos(centre,base+body_height*.5F),size(width,body_height,.28F),hedge_dry,"[lod:body][cond>=2]");
             if (diagnostics) diagnostics->fence=true;
-            // Inset the crown at the ends and across its depth to soften the
-            // shoulders while reserving three objects for each later run.
-            if (k.room(14U)) {
-                const float crown_width=std::max(.05F,width-.12F);
-                k.box("hedge crown",pos(centre,height-.06F),size(crown_width,.12F,.18F),hedge_core,"[lod:body][cond<2]");
-                k.box("hedge crown",pos(centre,height-.06F),size(crown_width,.12F,.18F),hedge_dry,"[lod:body][cond>=2]");
+            // Always pair the core with a crown in both condition bands. A
+            // second tier costs two objects, while leaving room for later runs.
+            const bool stepped=k.room(17U) && width>.48F;
+            const float crown_width=std::max(.05F,width-.12F);
+            const float lower_height=stepped?.06F:.12F;
+            k.box("hedge crown",hedge_pos(centre,height-.12F+lower_height*.5F),size(crown_width,lower_height,.18F),hedge_core,"[lod:body][cond<2]");
+            k.box("hedge crown",hedge_pos(centre,height-.12F+lower_height*.5F),size(crown_width,lower_height,.18F),hedge_dry,"[lod:body][cond>=2]");
+            if (stepped) {
+                const float upper_width=std::max(.05F,width-.48F);
+                k.box("hedge upper tier",hedge_pos(centre,height-.03F),size(upper_width,.06F,.14F),hedge_core,"[lod:body][cond<2]");
+                k.box("hedge upper tier",hedge_pos(centre,height-.03F),size(upper_width,.06F,.14F),hedge_dry,"[lod:body][cond>=2]");
             }
             return;
         }
@@ -302,6 +310,62 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
                 }
             }
         }
+    }
+}
+
+void append_hedge_cards(DocumentBuilder& b) {
+    struct Run { P centre, size; bool side; };
+    std::vector<Run> runs;
+    std::uint64_t instances=0;
+    for (const auto& object:b.document().objects) {
+        instances+=static_cast<std::uint64_t>(object.array_count[0])*object.array_count[1]*object.array_count[2];
+        if (object.name.find("hedge core")==std::string::npos || object.name.find("[cond<2]")==std::string::npos) continue;
+        runs.push_back({object.position,object.dimensions,object.name.find("side hedge core")!=std::string::npos});
+    }
+    Kit k(b,512U);
+    unsigned leaf_instances=0;
+    for (std::size_t run_index=0;run_index<runs.size();++run_index) {
+        const auto& run=runs[run_index];
+        const unsigned axis=run.side?2U:0U;
+        const float width=run.size[axis];
+        if (width<1.F) continue;
+        const unsigned front_count=std::clamp(static_cast<unsigned>(std::ceil(width/.55F)),1U,32U);
+        const unsigned top_count=std::clamp(static_cast<unsigned>(std::ceil((width-.8F)/.70F)),1U,32U);
+        const unsigned run_instances=2U*top_count+front_count;
+        // Leave all existing construction, decay, and life intact; skip the whole run if full.
+        if (!k.room(3U) || instances+run_instances>4096U || leaf_instances+run_instances>128U) continue;
+        const auto foliage=b.material(Semantic::Vegetation,"hedge leaf spray","foliage_hedge_leaf",{1,1,1,1},.9F,.02F,0,1.F);
+        b.document().materials[foliage].alpha_mode=AssetAlphaMode::Mask;
+        b.document().materials[foliage].alpha_cutoff=.5F;
+        b.document().materials[foliage].double_sided=true;
+        const float crown_top=run.centre[1]+run.size[1]*.5F+.12F;
+        const unsigned normal=run.side?0U:2U;
+        const float outward=run.side && run.centre[0]<0.F?-1.F:1.F;
+        const float base_yaw=run.side?outward*90.F:0.F;
+        for (unsigned row=0;row<3U;++row) {
+            const unsigned count=row==2U?front_count:top_count;
+            // The raised pair ends well inside the run; the lower front row
+            // continues to both shoulders without rising above the crown.
+            const float span=std::max(0.F,width-(row==2U?.50F:1.10F));
+            const float step=count>1U?span/static_cast<float>(count-1U):0.F;
+            const auto salt=static_cast<unsigned>(run_index)*11U+row*3U;
+            const float jitter=unit(b,0x8a00U+salt);
+            const float card_width=.46F+.10F*jitter;
+            const float card_height=.48F+.10F*unit(b,0x8a01U+salt);
+            const float tilt=12.F+8.F*jitter;
+            P p=run.centre;
+            if (count>1U) p[axis]-=span*.5F;
+            p[1]=crown_top-card_height*.5F*std::cos(tilt*radians)+(row==2U?-.01F:.08F+.04F*jitter);
+            p[normal]+=outward*(row==2U?.20F:.14F);
+            const float yaw=base_yaw+(row==0U?-35.F:row==1U?35.F:0.F);
+            auto* card=k.pane("foliage spray",p,card_width,card_height,yaw,foliage,"[lod:near]");
+            if (card) {
+                card->rotation_degrees[0]=90.F+tilt;
+                array(card,axis,count,step);
+            }
+        }
+        instances+=run_instances;
+        leaf_instances+=run_instances;
     }
 }
 

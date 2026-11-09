@@ -8,11 +8,14 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
     const bool ground=is_parcel_ground_surface(input.traffic,input.roadProfile,input.assetMaterial);
     const bool authored=input.roadProfile==0U&&(input.traffic==254U||input.traffic==29U)&&
         ((input.roadFlags&0x80000000U)!=0U||ground);
-    const float3 normal=!authored&&(input.assetMaterial&0x08000000U)!=0U?
+    float3 normal=!authored&&(input.assetMaterial&0x08000000U)!=0U?
         normalize(input.foliageNormal):surfaceNormal(input);
     const bool explicitTexture=authored&&(input.authoredTextureId & 0x000fffffU)!=0U;
     const uint textureId=authored?decode_authored_texture_id(input.roadFlags,
         input.assetMaterial,input.authoredTextureId & 0x000fffffU):0U;
+    const bool hedgeFoliage=explicitTexture && !ground &&
+        (textureId==1334U || textureId==1335U || textureId==1336U);
+    if(hedgeFoliage) normal=normalize(float3(0.0f,.7f,0.0f)+normal*.3f);
     const bool window=!explicitTexture&&textureId>=15U&&textureId<=22U;
     const float roughness=float((input.roadFlags>>8U)&255U)/255.0f;
     const float reflectivity=float(input.roadFlags&255U)/255.0f;
@@ -93,7 +96,8 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
             albedo=snowAlbedo(albedo,snow);
         }
     }
-    const float shadow=directionalShadowFactor(input.worldPosition,normal);
+    const float rawShadow=directionalShadowFactor(input.worldPosition,normal);
+    const float shadow=hedgeFoliage?max(rawShadow,.65f):rawShadow;
     const float hemi=saturate(normal.y*.5f+.5f);
     const float3 moon=normalize(float3(-sun.x,max(.32f,sun.y),-sun.z));
     const float3 lighting=sceneAmbientColor()*lerp(1.0f,.58f,daylight)*(.65f+hemi*.50f)+

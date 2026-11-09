@@ -423,8 +423,13 @@ int check_specs(int argc, char** argv) {
             pg::SiteDiagnostics diag;
             const auto document = pg::generate_building(resolved, report.is_open() ? &diag : nullptr);
             if (report.is_open()) {
-                std::size_t site_objects=0; bool lot_plate=false;
+                std::size_t site_objects=0, document_instances=0, leaf_instances=0, hedge_cores=0, hedge_crowns=0; bool lot_plate=false;
                 for (const auto& o:document.objects) {
+                    const auto object_instances=std::size_t(o.array_count[0])*o.array_count[1]*o.array_count[2];
+                    document_instances+=object_instances;
+                    if (o.name.find("C detail foliage spray")!=std::string::npos) leaf_instances+=object_instances;
+                    if (o.name.find("hedge core")!=std::string::npos && o.name.find("[cond<2]")!=std::string::npos) ++hedge_cores;
+                    if (o.name.find("hedge crown")!=std::string::npos && o.name.find("[cond<2]")!=std::string::npos) ++hedge_crowns;
                     auto name=o.name;
                     while (!name.empty() && name.front()=='[') { const auto end=name.find(']'); if (end==std::string::npos) break; name.erase(0,end+1); while (!name.empty() && name.front()==' ') name.erase(0,1); }
                     const auto detail=name.find("C detail ");
@@ -442,7 +447,7 @@ int check_specs(int argc, char** argv) {
                 if (diag.early_return) report << "\"" << diag.early_return << "\""; else report << "null";
                 report << ",\"gap\":"; if (diag.gap_known) report << diag.gap; else report << "null";
                 report << ",\"site_objects\":" << site_objects << ",\"lot_plate\":" << (lot_plate?"true":"false")
-                    << ",\"object_count\":" << document.objects.size() << ",\"fence\":" << (diag.fence?"true":"false")
+                    << ",\"object_count\":" << document.objects.size() << ",\"instance_count\":" << document_instances << ",\"hedge_leaf_instances\":" << leaf_instances << ",\"hedge_cores\":" << hedge_cores << ",\"hedge_crowns\":" << hedge_crowns << ",\"fence\":" << (diag.fence?"true":"false")
                     << ",\"gate\":\"" << (diag.gate==pg::SiteGate::Left?"left":diag.gate==pg::SiteGate::Centre?"centre":diag.gate==pg::SiteGate::Right?"right":"auto")
                     << "\",\"gate_x\":" << diag.gate_x << ",\"parking\":" << (diag.parking?"true":"false") << ",\"carport\":" << (diag.carport?"true":"false") << ",\"budget_omissions\":[";
                 for (std::size_t j=0;j<diag.budget_omissions.size();++j) { if(j) report << ','; report << "\"" << json_escape(diag.budget_omissions[j]) << "\""; }

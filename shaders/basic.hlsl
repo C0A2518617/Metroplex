@@ -2766,6 +2766,9 @@ float4 shadeSurface(PixelInput input) {
             ((input.roadFlags >> 24U) & 0x7fU) | (extendedRoomTexture?128U:0U);
         const bool masonrySurface=explicitTexture && !parcelGroundSurface &&
             (encodedTexture==1300U || encodedTexture==1320U || encodedTexture==1321U);
+        const bool hedgeFoliage=explicitTexture && !parcelGroundSurface &&
+            (encodedTexture==1334U || encodedTexture==1335U || encodedTexture==1336U);
+        if(hedgeFoliage) normal=normalize(float3(0.0f,.7f,0.0f)+normal*.3f);
 #if !METROPLEX_AUTHORED_LIGHT
         float masonryDetailHeight=0.0f;
         float cbJointMask=0.0f;
@@ -3321,7 +3324,8 @@ float4 shadeSurface(PixelInput input) {
         const float ndotl = saturate(dot(normal, normalize(sunDirection)));
         // Same cascade visibility as roads and terrain: shared boundaries
         // must not change shadow density when crossing a parcel edge.
-        const float shadow = directionalShadowFactor(input.worldPosition, normal);
+        const float rawShadow = directionalShadowFactor(input.worldPosition, normal);
+        const float shadow = hedgeFoliage ? max(rawShadow,.65f) : rawShadow;
         const float hemi = saturate(normal.y * 0.5f + 0.5f);
         const float3 moonDirection = normalize(float3(-sunDirection.x,
             max(0.32f, sunDirection.y), -sunDirection.z));
