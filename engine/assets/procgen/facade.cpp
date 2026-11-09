@@ -374,10 +374,11 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
         if (&mass!=frame.mass || front_gap<.2F) continue;
         const float z=mass.z+mass.depth*.5F+front_gap*.5F;
         if (!wood && front_gap>1.5F) {
-            b.box("[lod:body] street parking surface",{mass.x,.055F,z},{mass.width,.06F,front_gap},asphalt);
+            // Keep parking above the overlapping front drainage apron (top .085 m).
+            b.box("[lod:body] street parking surface",{mass.x,.062F,z},{mass.width,.06F,front_gap},asphalt);
             const auto stripe=b.material(Semantic::Ground,"parking white paint","",{.83F,.83F,.78F,1});
             const unsigned n=static_cast<unsigned>(std::clamp(std::floor(mass.width/2.7F),1.F,8.F));
-            if(!truck_yard) for(unsigned i=0;i<=n;++i) b.box("[lod:mid] parking bay line",{mass.x-mass.width*.5F+.04F+(mass.width-.08F)*static_cast<float>(i)/static_cast<float>(n),.09F,z},{.05F,.012F,front_gap-.1F},stripe);
+            if(!truck_yard) for(unsigned i=0;i<=n;++i) b.box("[lod:mid] parking bay line",{mass.x-mass.width*.5F+.04F+(mass.width-.08F)*static_cast<float>(i)/static_cast<float>(n),.099F,z},{.05F,.012F,front_gap-.1F},stripe);
         } else {
             const float x=spec.ground==GroundFloorKind::Residential?mass.x+mass.width*.5F-1.15F:mass.x;
             if(wood && spec.site==SiteKind::Landscaped && front_gap>.55F) {
