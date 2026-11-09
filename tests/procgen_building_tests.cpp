@@ -234,6 +234,36 @@ void site_checks() {
             check_bounds(generate_building(spec));
         }
     }
+    // Height overrides and automatic selection preserve courses, budget and repeatability.
+    for (const auto* value:{"1.0","1.2","1.4","1.6","1.3","null","\"bad\""}) {
+        const std::string text=std::string(R"({"id":"height","name":"Height","site":{"wall_height":)")+value+R"(},"masses":[{"storeys":[{}]}]})";
+        BuildingSpec parsed; issues.clear();
+        const bool valid=parse_building_spec(text,parsed,issues);
+        require(valid==(std::string(value)=="1.0" || std::string(value)=="1.2" || std::string(value)=="1.4" || std::string(value)=="1.6"),"wall height validation failed");
+    }
+    { BuildingSpec parsed; issues.clear(); require(parse_building_spec(R"({"id":"height","name":"Height","site":{"wall_height":"auto"},"masses":[{"storeys":[{}]}]})",parsed,issues) && !parsed.site_wall_height,"auto wall height rejected"); }
+    spec.site_boundary=SiteBoundary::CbDecorative; spec.site_life=SiteLife::None;
+    const auto original_density=spec.density; spec.density=Density::Medium; // no parking obstruction in this fixture
+    for (float height:{1.F,1.2F,1.4F,1.6F}) {
+        spec.site_wall_height=height;
+        const auto doc=generate_building(spec), again=generate_building(spec); check_bounds(doc);
+        require(doc.objects.size()==again.objects.size() && doc.objects.size()<=512,"wall budget or determinism failed");
+        bool wall_found=false, support_found=false;
+        for (std::size_t i=0;i<doc.objects.size();++i) {
+            const auto& o=doc.objects[i]; const auto& other=again.objects[i];
+            require(o.name==other.name && o.position==other.position && o.dimensions==other.dimensions,"wall generation changed for same seed");
+            if (o.name.ends_with("C detail site block wall") || o.name.ends_with("C detail side block wall")) {
+                wall_found=true; require(std::abs(o.dimensions[1]-height)<.001F,"wall height incorrect");
+            }
+            if (o.name.find("block wall buttress")!=std::string::npos) {
+                support_found=true; require(height>1.2F && std::abs(o.dimensions[1]-height)<.001F,"invalid buttress height");
+                require(std::abs(o.position[0])+o.dimensions[0]*.5F<=spec.lot_width*.5F && std::abs(o.position[2])+o.dimensions[2]*.5F<=spec.lot_depth*.5F,"buttress outside lot");
+            }
+        }
+        require(wall_found,"block wall missing");
+        if (height>1.2F) require(support_found,"available buttress missing");
+    }
+    spec.site_wall_height.reset(); spec.density=original_density;
     // Life details must stay deterministic, within the lot and both document budgets.
     spec.site_boundary=SiteBoundary::None; spec.site_gate=SiteGate::Right;
     spec.site_life=SiteLife::None;

@@ -56,6 +56,8 @@ powershell -NoProfile -File scripts/capture_slope.ps1 -Views street,rooftops
 
 日本らしさの開発ループは `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/japan_look_loop.ps1 -Iteration 1 -Build` で撮影する。
 結果と実行ログは `out/japan-loop/1/` に保存し、既存の出力を更新する場合は `-Force` を付ける。
+`-Build` は `build.bat build` を実行し、失敗時は撮影を中止する（ログは `build.log`）。
+実行ファイルがソースより古い場合も中止する。意図的に続行する場合のみ `-AllowStale` を付ける。
 `sheet.jpg` は撮影画像を3列に並べた比較シート（Pillow が必要）。段階ごとに `-SkipFence`、`-SkipSlope`、`-SkipCity` で省略できる。
 評価手順と出力名は [日本らしさの開発ループ](records/japan-look-loop.md) を参照。
 

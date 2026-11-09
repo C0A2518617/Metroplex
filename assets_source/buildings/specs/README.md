@@ -176,6 +176,8 @@
 "site": {"kind":"landscaped", "boundary":"cb-decorative", "gate":"right", "carport":true, "street_wall":false}
 ```
 
+`site.wall_height` sets the decorative block wall body height to `"auto"` (default), `1.0`, `1.2`, `1.4`, or `1.6` metres. Automatic selection uses 20%, 35%, 25%, and 20% respectively. Walls above 1.2 m have inward buttresses where space permits.
+
 `boundary` は `auto`, `none`, `cb-decorative`, `slat-aluminium`, `hedge`, `welded-mesh`、`gate` は `auto`, `left`, `centre`, `right`。`carport` は真偽値で、省略時は敷地に余裕のある戸建てから決定的に選びます。商業・オフィスに `street_wall: true` を指定すると、mass 群を道路際と隣地境界に合わせ、側面の窓を省きます。敷地外にはみ出す正面バルコニーは省きます。
 
 `kind`, `boundary`, `gate` は `{"any":[...]}`、`carport`, `street_wall` は `{"chance":0.6}` の形式でも指定できます。

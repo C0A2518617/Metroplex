@@ -238,6 +238,7 @@ struct BuildingSpec {
     SiteKind site = SiteKind::Default;
     // Optional site-object overrides; absent values retain automatic selection.
     SiteBoundary site_boundary = SiteBoundary::Auto;
+    std::optional<float> site_wall_height; // absent: seed-selected block courses
     SiteGate site_gate = SiteGate::Auto;
     SiteLife site_life = SiteLife::Normal;
     std::optional<bool> site_carport;

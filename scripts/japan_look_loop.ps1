@@ -1,6 +1,6 @@
 ﻿param(
     [Parameter(Mandatory=$true)][string]$Iteration,
-    [switch]$Build, [switch]$SkipCity, [switch]$SkipSlope, [switch]$SkipFence, [switch]$Force
+    [switch]$Build, [switch]$AllowStale, [switch]$SkipCity, [switch]$SkipSlope, [switch]$SkipFence, [switch]$Force
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -10,12 +10,12 @@ if ($Iteration -notmatch '^[a-zA-Z0-9][a-zA-Z0-9_-]*$') { throw 'Iteration must 
 $output = Join-Path $root "out/japan-loop/$Iteration"
 if ((Test-Path -LiteralPath $output) -and !$Force) { throw "Output already exists: $output (use -Force to overwrite generated files)" }
 New-Item -ItemType Directory -Force -Path $output | Out-Null
-$names = @('fence-cb-fence.png','fence-cb-entrance.png','fence-slat-fence.png','fence-mesh-fence.png','slope-street.png','slope-rooftops.png','slope-slopewall.png','city-street.png','city-rooftops.png','sheet.jpg','run.json','run.log')
+$names = @('fence-cb-fence.png','fence-cb-entrance.png','fence-slat-fence.png','fence-mesh-fence.png','slope-street.png','slope-rooftops.png','slope-slopewall.png','city-street.png','city-rooftops.png','sheet.jpg','run.json','run.log','build.log')
 foreach ($name in $names) { $p = Join-Path $output $name; if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force } }
 $log = Join-Path $output 'run.log'
 $failures = [Collections.Generic.List[string]]::new()
 $stages = [ordered]@{}
-$arguments = [ordered]@{ Iteration=$Iteration; Build=[bool]$Build; SkipCity=[bool]$SkipCity; SkipSlope=[bool]$SkipSlope; SkipFence=[bool]$SkipFence; Force=[bool]$Force }
+$arguments = [ordered]@{ Iteration=$Iteration; Build=[bool]$Build; AllowStale=[bool]$AllowStale; SkipCity=[bool]$SkipCity; SkipSlope=[bool]$SkipSlope; SkipFence=[bool]$SkipFence; Force=[bool]$Force }
 function Log([string]$message) { $line = "$(Get-Date -Format o) $message"; Write-Host $line; Add-Content -LiteralPath $log -Value $line -Encoding UTF8 }
 function Fail([string]$stage, [string]$message) { $script:stages[$stage] = @{ status='failed'; detail=$message }; $script:failures.Add("${stage}: $message"); Log "FAILED ${stage}: $message" }
 function Copy-Capture([string]$source, [string]$name) { if (!(Test-Path -LiteralPath $source -PathType Leaf)) { throw "Missing capture: $source" }; Copy-Item -LiteralPath $source -Destination (Join-Path $output $name) -Force }
@@ -26,6 +26,8 @@ function Run-Native([string]$file, [string[]]$commandArgs) {
     if ($code -ne 0) { throw "Command failed with exit code $code`: $file" }
 }
 $commit = $null; $statusCount = $null; $pythonUsed = $null
+$exeTimestamp = $null; $newestSourceTimestamp = $null; $newestSourcePath = $null; $stale = $null
+$buildResult = [ordered]@{ executed=$false; exit_code=$null }
 try {
     try {
         $watcher = @()
@@ -43,10 +45,43 @@ try {
     $abort = $stages.Contains('watcher') -and $stages['watcher'].status -eq 'failed'
     if ($Build -and !$abort) {
         try {
-            if (!(Get-Command cmake -ErrorAction SilentlyContinue)) { throw 'cmake not found in PATH; build was not run' }
-            Run-Native (Join-Path $root 'build.bat') @('build'); $stages['build'] = @{ status='success' }
+            Log 'Running: .\build.bat build (see build.log)'
+            $buildResult.executed = $true
+            $old = $ErrorActionPreference
+            try {
+                $ErrorActionPreference = 'Continue'
+                & .\build.bat build *>&1 | Out-File -LiteralPath (Join-Path $output 'build.log') -Encoding UTF8
+                $buildResult.exit_code = $LASTEXITCODE
+            } finally { $ErrorActionPreference = $old }
+            if ($null -eq $buildResult.exit_code -or $buildResult.exit_code -ne 0) { throw "build.bat build failed with exit code $($buildResult.exit_code); see build.log" }
+            $stages['build'] = @{ status='success' }
         } catch { Fail 'build' $_.Exception.Message; $abort = $true }
     } else { $stages['build'] = @{ status='skipped' } }
+    if (!$abort) {
+        try {
+            $exe = Get-Item -LiteralPath (Join-Path $root 'build/web-ui-release/bin/metroplex.exe') -ErrorAction Stop
+            $exeTimestamp = $exe.LastWriteTimeUtc.ToString('o')
+            $extensions = @('.cpp','.h','.inc','.hlsl','.hlsli','.json','.png','.manifest')
+            $newest = $null
+            foreach ($dir in @('engine','shaders','assets_source','workplace')) {
+                $files = Get-ChildItem -LiteralPath (Join-Path $root $dir) -File -Recurse -Force -ErrorAction Stop
+                foreach ($file in $files) {
+                    if (($dir -eq 'workplace' -or $extensions -contains $file.Extension) -and ($null -eq $newest -or $file.LastWriteTimeUtc -gt $newest.LastWriteTimeUtc)) { $newest = $file }
+                }
+            }
+            if ($null -eq $newest) { throw 'No source files found for freshness check.' }
+            $newestSourceTimestamp = $newest.LastWriteTimeUtc.ToString('o')
+            $newestSourcePath = $newest.FullName.Substring($root.TrimEnd('\').Length + 1)
+            $stale = $newest.LastWriteTimeUtc -gt $exe.LastWriteTimeUtc.AddSeconds(2)
+            if ($stale) {
+                $message = 'The executable is older than the source. Use -Build or run build.bat build first.'
+                Write-Warning $message
+                Log "WARNING: $message Newest source: $newestSourcePath"
+                if (!$AllowStale) { throw $message }
+            }
+            $stages['freshness'] = @{ status='success'; stale=$stale }
+        } catch { Fail 'freshness' $_.Exception.Message; $abort = $true }
+    } else { $stages['freshness'] = @{ status='skipped' } }
     if ($SkipFence -or $abort) { $stages['fence'] = @{ status='skipped' } } else {
         $fenceErrors = [Collections.Generic.List[string]]::new()
         foreach ($pair in @(@('cb','cb-decorative'),@('slat','slat-aluminium'),@('mesh','welded-mesh'))) {
@@ -69,11 +104,12 @@ try {
         try {
             $fallback = $false
             Log "Running capture_slope.ps1 -OutputDirectory $slopeArg -Views street,rooftops,slopewall"
-            try { & (Join-Path $root 'scripts/capture_slope.ps1') -OutputDirectory $slopeArg -Views @('street','rooftops','slopewall') *>> $log }
+            try { $global:LASTEXITCODE = 0; & (Join-Path $root 'scripts/capture_slope.ps1') -OutputDirectory $slopeArg -Views @('street','rooftops','slopewall') *>> $log; if ($LASTEXITCODE -ne 0) { throw "capture_slope.ps1 failed with exit code $LASTEXITCODE" } }
             catch {
                 if ($_.FullyQualifiedErrorId -match 'ParameterArgumentValidationError' -and $_.Exception.Message -match 'slopewall') {
                     $fallback = $true; Log 'slopewall is not accepted by capture_slope.ps1; falling back to street, rooftops.'
-                    & (Join-Path $root 'scripts/capture_slope.ps1') -OutputDirectory $slopeArg -Views @('street','rooftops') *>> $log
+                    $global:LASTEXITCODE = 0; & (Join-Path $root 'scripts/capture_slope.ps1') -OutputDirectory $slopeArg -Views @('street','rooftops') *>> $log
+                    if ($LASTEXITCODE -ne 0) { throw "capture_slope.ps1 failed with exit code $LASTEXITCODE" }
                 } else { throw }
             }
             foreach ($view in @('street','rooftops')) { Copy-Capture (Join-Path $slopeOut "slope-$view.png") "slope-$view.png" }
@@ -87,7 +123,8 @@ try {
         $cityArg = "out/japan-loop/$Iteration/$(Split-Path $scratch -Leaf)/city"
         try {
             Log 'Running capture_city_200k.ps1 -Views street,rooftops'
-            & (Join-Path $root 'scripts/capture_city_200k.ps1') -OutputDirectory $cityArg -Views @('street','rooftops') *>> $log
+            $global:LASTEXITCODE = 0; & (Join-Path $root 'scripts/capture_city_200k.ps1') -OutputDirectory $cityArg -Views @('street','rooftops') *>> $log
+            if ($LASTEXITCODE -ne 0) { throw "capture_city_200k.ps1 failed with exit code $LASTEXITCODE" }
             foreach ($view in @('street','rooftops')) { Copy-Capture (Join-Path $cityOut "city200k-$view-day-13.50.png") "city-$view.png" }
             $stages['city'] = @{ status='success' }
         } catch { Fail 'city' $_.Exception.Message }
@@ -122,7 +159,7 @@ finally {
         $p = Join-Path $output $name
         if (Test-Path -LiteralPath $p) { try { $image = [Drawing.Image]::FromFile($p); try { $sizes[$name] = @{ width=$image.Width; height=$image.Height; bytes=(Get-Item -LiteralPath $p).Length } } finally { $image.Dispose() } } catch { Fail 'image-metadata' "${name}: $($_.Exception.Message)" } }
     }
-    $run = [ordered]@{ started=$started.ToString('o'); finished=(Get-Date).ToString('o'); iteration=$Iteration; git_commit=$commit; git_status_short_count=$statusCount; git_dirty=if ($null -eq $statusCount) { $null } else { $statusCount -gt 0 }; arguments=$arguments; stages=$stages; images=$sizes; failures=@($failures.ToArray()); sheet_python=$pythonUsed }
+    $run = [ordered]@{ started=$started.ToString('o'); finished=(Get-Date).ToString('o'); iteration=$Iteration; git_commit=$commit; git_status_short_count=$statusCount; git_dirty=if ($null -eq $statusCount) { $null } else { $statusCount -gt 0 }; arguments=$arguments; exe_timestamp=$exeTimestamp; newest_source_timestamp=$newestSourceTimestamp; newest_source_path=$newestSourcePath; stale=$stale; build=$buildResult; stages=$stages; images=$sizes; failures=@($failures.ToArray()); sheet_python=$pythonUsed }
     $run | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $output 'run.json') -Encoding UTF8
     if ($failures.Count) { Log ('Failures: ' + ($failures -join '; ')) } else { Log 'Completed successfully.' }
 }

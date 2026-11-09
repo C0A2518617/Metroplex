@@ -30,6 +30,10 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
         else if (apartment) boundary=b.random(0x5191)%2U?SiteBoundary::Hedge:SiteBoundary::SlatAluminium;
         else boundary=static_cast<SiteBoundary>(static_cast<unsigned>(SiteBoundary::CbDecorative)+static_cast<unsigned>(b.random(0x5191)%3U));
     }
+    const auto height_roll=b.random(0x51e1)%100U;
+    const float wall_height=spec.site_wall_height.value_or(height_roll<20U?1.F:height_roll<55U?1.2F:height_roll<80U?1.4F:1.6F);
+    struct ButtressRun { float lo, hi, fixed, inward; bool side; };
+    std::vector<ButtressRun> buttress_runs;
     const float gate_width=std::min(industry?3.5F:1.25F,spec.lot_width-.8F);
     float gx=mass.x+mass.width*.5F-1.15F;
     if (spec.site_gate==SiteGate::Left) gx=-half+gate_width*.5F+.35F;
@@ -84,24 +88,28 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
         if (boundary==SiteBoundary::CbDecorative) {
             // Put ground details on the lot side of each boundary.
             const float inward=side && fixed<0.F?1.F:-1.F;
-            k.box(side?"side block wall":"site block wall",pos(centre,.52F),size(width,1.F,.20F),wall,kLodMid);
-            k.box("site block wall coping",pos(centre,1.05F),size(width,.06F,.24F),wall,kLodMid);
+            // V is ground-anchored at 0.8 m per texture repeat (four courses).
+            // Start at ground so every 0.2 m joint aligns, including the top.
+            k.box(side?"side block wall":"site block wall",pos(centre,wall_height*.5F),size(width,wall_height,.20F),wall,kLodMid);
+            k.box("site block wall coping",pos(centre,wall_height+.03F),size(width,.06F,.24F),wall,kLodMid);
+            if (wall_height>1.2F) buttress_runs.push_back({lo,hi,fixed,inward,side});
             // The wall texture starts at the run end, with .4 m columns.
             const unsigned columns=static_cast<unsigned>(width/.4F);
             const unsigned wanted=width>=5.F?2U:1U;
+            const float decorative_y=std::min(wall_height-.30F,1.10F);
             if (columns && decorative_count<2U) {
                 const unsigned first=b.random(0x51c1+decorative_count)%columns;
                 if (diagnostics && !k.room(6)) diagnostics->budget_omissions.push_back("decorative_blocks");
                 for (unsigned i=0; i<wanted && decorative_count<2U && i<columns && k.room(6); ++i) {
                     const unsigned column=(first+i*std::max(1U,columns/2U))%columns;
                     const float u=lo+(static_cast<float>(column)+.5F)*.4F;
-                    k.box("decorative block recess",pos(u,.72F,.101F),size(.4F,.2F,.006F),recess,kLodMid);
+                    k.box("decorative block recess",pos(u,decorative_y,.101F),size(.4F,.2F,.006F),recess,kLodMid);
                     // Keep the shadow against the uncut wall and limit projection to 2.3 cm.
-                    k.box("decorative block face",pos(u,.72F,.12F),size(.4F,.2F,.006F),openwork,kLodMid);
-                    k.box("decorative block left edge",pos(u-.19F,.72F,.11F),size(.02F,.2F,.02F),wall,kLodMid);
-                    k.box("decorative block right edge",pos(u+.19F,.72F,.11F),size(.02F,.2F,.02F),wall,kLodMid);
-                    k.box("decorative block top edge",pos(u,.81F,.11F),size(.36F,.02F,.02F),wall,kLodMid);
-                    k.box("decorative block bottom edge",pos(u,.63F,.11F),size(.36F,.02F,.02F),wall,kLodMid);
+                    k.box("decorative block face",pos(u,decorative_y,.12F),size(.4F,.2F,.006F),openwork,kLodMid);
+                    k.box("decorative block left edge",pos(u-.19F,decorative_y,.11F),size(.02F,.2F,.02F),wall,kLodMid);
+                    k.box("decorative block right edge",pos(u+.19F,decorative_y,.11F),size(.02F,.2F,.02F),wall,kLodMid);
+                    k.box("decorative block top edge",pos(u,decorative_y+.09F,.11F),size(.36F,.02F,.02F),wall,kLodMid);
+                    k.box("decorative block bottom edge",pos(u,decorative_y-.09F,.11F),size(.36F,.02F,.02F),wall,kLodMid);
                     ++decorative_count;
                 }
             }
@@ -184,11 +192,13 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
     if (diagnostics && home && boundary!=SiteBoundary::None && !k.room(6)) diagnostics->budget_omissions.push_back("home_gate");
     if (home && boundary!=SiteBoundary::None && k.room(6)) {
         const float postx=std::clamp(gx+gate_width*.5F+.12F,-half+.15F,half-.15F);
-        k.box("gate pillar",{postx,.66F,gz},{.24F,1.25F,.24F},gate_wall,kLodMid);
+        const bool tall_pillar=boundary==SiteBoundary::CbDecorative && wall_height>=1.4F;
+        const float pillar_height=tall_pillar?wall_height+.1F:1.25F;
+        k.box("gate pillar",{postx,tall_pillar?pillar_height*.5F:.66F,gz},{.24F,pillar_height,.24F},gate_wall,kLodMid);
         k.box("gate nameplate",{postx,1.02F,gz+.126F},{.18F,.10F,.015F},m.enamel);
         k.box("gate post box",{postx,.72F,gz+.13F},{.17F,.22F,.035F},m.dark);
         k.box("gate intercom",{postx,.45F,gz+.13F},{.10F,.14F,.035F},m.metal);
-        k.box("gate light",{postx,1.31F,gz},{.18F,.08F,.18F},m.enamel,"[lod:near][cond<2]");
+        k.box("gate light",{postx,tall_pillar?pillar_height+.04F:1.31F,gz},{.18F,.08F,.18F},m.enamel,"[lod:near][cond<2]");
         if (!parking) {
             k.box("pedestrian gate",{gx,.52F,gz},{gate_width-.05F,.80F,.055F},m.metal,"[lod:mid][cond<2]");
             if (diagnostics && !k.room()) diagnostics->budget_omissions.push_back("rusted_pedestrian_gate");
@@ -239,6 +249,41 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
         if (inside_lot(spec,refuse,refuse_size) && outside_masses(spec,refuse,refuse_size) && !occupied(b.document(),refuse,refuse_size) && k.room(3)) {
             k.box("refuse enclosure back",{refuse[0],.55F,refuse[2]-.58F},{1.25F,1.1F,.08F},m.metal,kLodMid);
             for(float sign:{-1.F,1.F}) k.box("refuse enclosure side",{refuse[0]+sign*.59F,.55F,refuse[2]},{.07F,1.1F,1.2F},m.metal,kLodMid);
+        }
+    }
+    if (diagnostics && industry && gap>=4.F && spec.lot_width>=12.F && !k.room(2)) diagnostics->budget_omissions.push_back("gatehouse");
+    if (industry && gap>=4.F && spec.lot_width>=12.F && k.room(2)) {
+        const P pos{-half+1.15F,1.1F,front-1.2F}, size{2.F,2.2F,2.F};
+        if (outside_masses(spec,pos,size)) {
+            k.box("factory gatehouse",pos,size,m.concrete,kLodMid);
+            k.box("factory gatehouse roof",{pos[0],2.24F,pos[2]},{2.1F,.08F,2.1F},m.metal,kLodMid);
+        }
+    }
+    // Place supports after fixed equipment so they avoid it, before life details.
+    // Candidate intervals are at most 3.4 m; obstructed candidates are omitted.
+    if (!buttress_runs.empty()) {
+        auto support_obstacles=b.document();
+        std::erase_if(support_obstacles.objects,[](const auto& object) {
+            return object.name.find("block wall soil strip")!=std::string::npos ||
+                object.name.find("block wall foot moss")!=std::string::npos ||
+                object.name.find("aged block wall moss")!=std::string::npos;
+        });
+        for (const auto& span:buttress_runs) {
+            const float length=span.hi-span.lo;
+            const unsigned intervals=std::max(1U,static_cast<unsigned>(std::ceil(length/3.4F)));
+            for (unsigned i=0; i<intervals && k.room(); ++i) {
+                const float u=span.lo+length*(static_cast<float>(i)+.5F)/static_cast<float>(intervals);
+                constexpr float projection=.39F;
+                const float offset=span.inward*(.101F+projection*.5F);
+                const P p=span.side?P{span.fixed+offset,wall_height*.5F,u}:P{u,wall_height*.5F,span.fixed+offset};
+                const P size=span.side?P{projection,wall_height,.19F}:P{.19F,wall_height,projection};
+                // Soil and moss may meet the support at its root; all other details
+                // are checked over the full volume, including low parking surfaces.
+                if (inside_lot(spec,p,size) && outside_masses(spec,p,size) && !occupied(support_obstacles,p,size)) {
+                    k.box("block wall buttress",p,size,wall,kLodMid);
+                    support_obstacles.objects.push_back(b.document().objects.back());
+                }
+            }
         }
     }
     // Life details are last: pre-existing equipment and site features always win.
@@ -439,14 +484,7 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
             std::fprintf(stderr,"\n");
         }
     }
-    if (diagnostics && industry && gap>=4.F && spec.lot_width>=12.F && !k.room(2)) diagnostics->budget_omissions.push_back("gatehouse");
-    if (industry && gap>=4.F && spec.lot_width>=12.F && k.room(2)) {
-        const P pos{-half+1.15F,1.1F,front-1.2F}, size{2.F,2.2F,2.F};
-        if (outside_masses(spec,pos,size)) {
-            k.box("factory gatehouse",pos,size,m.concrete,kLodMid);
-            k.box("factory gatehouse roof",{pos[0],2.24F,pos[2]},{2.1F,.08F,2.1F},m.metal,kLodMid);
-        }
-    }
+
 }
 } // namespace metroplex::assets::procgen
 
