@@ -29,6 +29,48 @@
 namespace metroplex::graphics {
 namespace {
 
+// Lower only the overlapping physical backdrop. Sampling happens while the
+// mesh is built, never in the frame renderer; keep water planes untouched.
+float conservative_landscape_height(const terrain::TerrainHeightfield& field,
+    double x, double z, double cell_size, transport::RoadWorldPosition focus, float height) {
+    const double distance = std::hypot(x - focus.x, z - focus.y);
+    const double weight = std::clamp((4000.0 - distance) / 2000.0, 0.0, 1.0);
+    if (weight <= 0.0) return height;
+    const auto center = field.sample_authored_surface(x, z);
+    // Keep the entire detailed bank corridor physical, including the bed.
+    // Beyond it, return smoothly to the usual hill correction over 40 m.
+    double shore_weight = 1.0;
+    if (center.available) {
+        const double t = std::clamp((center.river_bank_distance - 48.0) / 40.0, 0.0, 1.0);
+        shore_weight = t * t * (3.0 - 2.0 * t);
+        if (center.water || shore_weight <= 0.0) return height;
+    }
+    const double water_level = center.available ? center.water_surface : field.config().water_level;
+    if (static_cast<double>(height) <= water_level + 3.0) return height;
+    float low = height, high = height;
+    for (int dz = -1; dz <= 1; ++dz) for (int dx = -1; dx <= 1; ++dx) {
+        if (dx == 0 && dz == 0) continue;
+        const auto sample = field.sample_landscape_surface(
+            x + static_cast<double>(dx) * cell_size * 0.5,
+            z + static_cast<double>(dz) * cell_size * 0.5);
+        const double nearby_water = sample.authored.available ?
+            sample.authored.water_surface : field.config().water_level;
+        if (sample.authored.water || static_cast<double>(sample.height) <= nearby_water) return height;
+        low = std::min(low, sample.height);
+        high = std::max(high, sample.height);
+    }
+    // Estimate horizontal distance to the 3 m water-level buffer on legacy
+    // surfaces, which do not provide a signed bank distance.
+    const double slope = static_cast<double>(high - low) / std::max(cell_size, 0.01);
+    if (slope > 1.0e-6) {
+        const double t = std::clamp((static_cast<double>(height) - water_level - 3.0) /
+            (40.0 * slope), 0.0, 1.0);
+        shore_weight = std::min(shore_weight, t * t * (3.0 - 2.0 * t));
+    }
+    const double margin = std::min(0.6, 0.5 * static_cast<double>(high - low) + 0.01);
+    return static_cast<float>(height + weight * shore_weight * (static_cast<double>(low) - margin - height));
+}
+
 std::uint64_t mix_u64(std::uint64_t hash, std::uint64_t value) noexcept {
     hash ^= value + 0x9E3779B97F4A7C15ULL + (hash << 6U) + (hash >> 2U);
     return hash;
@@ -1148,10 +1190,13 @@ MetroOverviewMesh build_metro_overview(
             // V5 uses one material-classified water surface in both coarse
             // and adaptive terrain; its sea must not fall back to the -18m
             // bed outside the city. V6 retains separate ground/water meshes.
-            const float draw_height = ((terrain::terrain_generator_is_hachiyo(config.generator_version) ||
+            const float physical_height = ((terrain::terrain_generator_is_hachiyo(config.generator_version) ||
                 terrain::terrain_fixture_is_japan(config.fixture)) &&
                 authored.water && height<=authored.water_surface+.25 ?
-                static_cast<float>(authored.water_surface):height) - depth_separation;
+                static_cast<float>(authored.water_surface):height);
+            const float draw_height = (classified.water || authored.water ? physical_height :
+                conservative_landscape_height(heightfield, world_x, world_z, spacing,
+                    rock_focus.value_or(center), physical_height)) - depth_separation;
             float nx = 0.0F;
             float ny = 1.0F;
             float nz = 0.0F;
@@ -1387,7 +1432,8 @@ MetroOverviewMesh build_metro_overview(
             const auto surface=heightfield.sample_landscape_surface(wx,wz);
             const bool wet=surface.height<=regional_water_level &&
                 (!heightfield.has_edited_surface(wx,wz) || surface.authored.water);
-            const double h=wet?regional_water_level:surface.height;
+            const double h=wet?regional_water_level:conservative_landscape_height(
+                heightfield,wx,wz,step,rock_focus.value_or(center),surface.height);
             const double dx=wet?0.0:(heightfield.sample_render_height(wx+8.0,wz)-
                 heightfield.sample_render_height(wx-8.0,wz))/16.0;
             const double dz=wet?0.0:(heightfield.sample_render_height(wx,wz+8.0)-
@@ -1514,10 +1560,14 @@ MetroOverviewMesh build_metro_overview(
             const double local=scaled-lo;
             const double p0=begin+length*static_cast<double>(lo)/shared;
             const double p1=begin+length*static_cast<double>(hi)/shared;
-            const double h0=vertical ? heightfield.sample_landscape_surface(fixed,p0).height :
-                heightfield.sample_landscape_surface(p0,fixed).height;
-            const double h1=vertical ? heightfield.sample_landscape_surface(fixed,p1).height :
-                heightfield.sample_landscape_surface(p1,fixed).height;
+            const auto edge_height=[&](double point) {
+                const double px=vertical?fixed:point, pz=vertical?point:fixed;
+                const auto sample=heightfield.sample_landscape_surface(px,pz);
+                return conservative_landscape_height(heightfield,px,pz,length/shared,
+                    rock_focus.value_or(center),sample.height);
+            };
+            const double h0=edge_height(p0);
+            const double h1=edge_height(p1);
             return h0+(h1-h0)*local;
         };
         for(unsigned z=0;z<=divisions;++z) for(unsigned x=0;x<=divisions;++x) {
@@ -1525,7 +1575,8 @@ MetroOverviewMesh build_metro_overview(
             const double wx=origin_x+(cx+tx)*spacing,wz=origin_z+(cz+tz)*spacing;
             const auto surface=heightfield.sample_landscape_surface(wx,wz);
             // Ground stays ground; the canonical ribbons/discs below own water.
-            double h=surface.height;
+            double h=conservative_landscape_height(heightfield,wx,wz,spacing/divisions,
+                rock_focus.value_or(center),surface.height);
             // Both sides evaluate a mixed-LOD edge from the same coarser set
             // of actual landscape knots. Dense intermediate vertices are
             // therefore collinear with the neighbor's real edge, not with the
@@ -1578,7 +1629,8 @@ MetroOverviewMesh build_metro_overview(
                     const double sx=origin_x+(cx+(x+tx)/divisions)*spacing;
                     const double sz=origin_z+(cz+(z+tz)/divisions)*spacing;
                     const auto surface=heightfield.sample_landscape_surface(sx,sz);
-                    double h=surface.height-depth_separation;
+                    double h=conservative_landscape_height(heightfield,sx,sz,tile/n,
+                        rock_focus.value_or(center),surface.height)-depth_separation;
                     // The patch boundary is the exact parent edge, so adjacent
                     // ordinary tiles cannot expose a crack. Shore detail is
                     // needed in the interior where the canonical water lies.
@@ -2358,6 +2410,26 @@ MetroOverviewMesh build_metro_resident_landscape(
             thread_sample_cache.samples.emplace(key,result);
         return result;
     };
+    std::unordered_map<SampleKey,double,SampleKeyHash> vertex_cell_sizes;
+    vertex_cell_sizes.reserve(std::min<std::size_t>(leaves.size()*2U,20000U));
+    for(const auto& leaf:leaves) {
+        for(const double z:{leaf.z,leaf.z+leaf.size}) for(const double x:{leaf.x,leaf.x+leaf.size}) {
+            if(std::hypot(x-focus.x,z-focus.y)>=4000.0) continue;
+            const SampleKey key{static_cast<std::int64_t>(std::llround(x/minimum_size)),
+                static_cast<std::int64_t>(std::llround(z/minimum_size))};
+            auto [it,inserted]=vertex_cell_sizes.try_emplace(key,leaf.size);
+            if(!inserted) it->second=std::max(it->second,leaf.size);
+        }
+    }
+    const auto lowered_height=[&](double x,double z,double fallback_size) {
+        const auto sampled=sample_at(x,z);
+        if(japan_surface && sampled.authored.water) return sampled.height;
+        const SampleKey key{static_cast<std::int64_t>(std::llround(x/minimum_size)),
+            static_cast<std::int64_t>(std::llround(z/minimum_size))};
+        const auto found=vertex_cell_sizes.find(key);
+        const double size=found==vertex_cell_sizes.end()?fallback_size:found->second;
+        return conservative_landscape_height(heightfield,x,z,size,focus,sampled.height);
+    };
     std::unordered_map<SampleKey,float,SampleKeyHash> stitched_samples;
     if(!conforming_v7) stitched_samples.reserve(leaves.size()*2U);
     const auto stitched_height=[&](const Leaf& leaf,double x,double z) {
@@ -2365,7 +2437,7 @@ MetroOverviewMesh build_metro_resident_landscape(
             static_cast<std::int64_t>(std::llround(z/minimum_size))};
         if(const auto found=stitched_samples.find(point_key);found!=stitched_samples.end())
             return found->second;
-        double height=sample_at(x,z).height;
+        double height=lowered_height(x,z,leaf.size);
         constexpr double epsilon=.01;
         const std::array<std::array<double,2>,4> probes{{{leaf.x-epsilon,z},
             {leaf.x+leaf.size+epsilon,z},{x,leaf.z-epsilon},{x,leaf.z+leaf.size+epsilon}}};
@@ -2387,9 +2459,10 @@ MetroOverviewMesh build_metro_resident_landscape(
             const double begin=vertical?governing->z:governing->x;
             const double t=std::clamp((coordinate-begin)/governing->size,0.0,1.0);
             const double fixed=vertical?x:z;
-            const double h0=vertical?sample_at(fixed,begin).height:sample_at(begin,fixed).height;
-            const double h1=vertical?sample_at(fixed,begin+governing->size).height:
-                sample_at(begin+governing->size,fixed).height;
+            const double h0=vertical?lowered_height(fixed,begin,governing->size):
+                lowered_height(begin,fixed,governing->size);
+            const double h1=vertical?lowered_height(fixed,begin+governing->size,governing->size):
+                lowered_height(begin+governing->size,fixed,governing->size);
             height=std::lerp(h0,h1,t);
         }
         const auto value=static_cast<float>(height);
@@ -2429,7 +2502,7 @@ MetroOverviewMesh build_metro_resident_landscape(
         result.terrain.vertices.reserve(leaves.size()*3U);
         result.terrain_visual.reserve(leaves.size()*3U);
         result.terrain.indices.reserve(leaves.size()*6U);
-        const auto vertex=[&](SampleKey point) {
+        const auto vertex=[&](SampleKey point, double cell_size) {
             if(const auto found=vertex_indices.find(point);found!=vertex_indices.end())
                 return found->second;
             const double x=point.x*minimum_size,z=point.z*minimum_size;
@@ -2442,7 +2515,7 @@ MetroOverviewMesh build_metro_resident_landscape(
             const double sz=(south-north)/16.0;
             const double ny=1.0/std::sqrt(1.0+sx*sx+sz*sz);
             const auto index=static_cast<std::uint32_t>(result.terrain.vertices.size());
-            result.terrain.vertices.push_back({{static_cast<float>(x),sampled.height,
+            result.terrain.vertices.push_back({{static_cast<float>(x),lowered_height(x,z,cell_size),
                 static_cast<float>(z)},{static_cast<float>(-sx*ny),static_cast<float>(ny),
                 static_cast<float>(-sz*ny)},-2.0F});
             const auto& bank=sampled.authored;
@@ -2486,8 +2559,8 @@ MetroOverviewMesh build_metro_resident_landscape(
                 const auto first=std::lower_bound(knots.begin(),knots.end(),begin);
                 const auto last=std::upper_bound(first,knots.end(),end);
                 const auto append=[&](GridCoordinate coordinate) {
-                    perimeter.push_back(vertical?vertex({fixed,coordinate}):
-                        vertex({coordinate,fixed}));
+                    perimeter.push_back(vertical?vertex({fixed,coordinate},leaf.size):
+                        vertex({coordinate,fixed},leaf.size));
                 };
                 if(!reverse) {
                     for(auto it=first;it!=last && *it<end;++it)append(*it);
@@ -2504,7 +2577,7 @@ MetroOverviewMesh build_metro_resident_landscape(
                     {perimeter[0],perimeter[1],perimeter[3],
                      perimeter[3],perimeter[1],perimeter[2]});
             } else {
-                const auto center=vertex({(left+right)/2,(top+bottom)/2});
+                const auto center=vertex({(left+right)/2,(top+bottom)/2},leaf.size);
                 for(std::size_t i=0U;i<perimeter.size();++i)
                     result.terrain.indices.insert(result.terrain.indices.end(),
                         {center,perimeter[i],perimeter[(i+1U)%perimeter.size()]});

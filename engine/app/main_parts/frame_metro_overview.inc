@@ -64,7 +64,7 @@
                                     terrain::terrain_generator_is_japanese_coast(snapshot->config().generator_version)) ?
                                     graphics::build_metro_resident_landscape(*snapshot, landscape_bounds, focus, true) :
                                     graphics::build_metro_overview(*snapshot, nullptr, nullptr,
-                                        graphics::MetroZoomBand::Metropolitan, nullptr, coarse_center, false, {}, true);
+                                        graphics::MetroZoomBand::Metropolitan, nullptr, coarse_center, false, {}, true, focus);
                                 if (!terrain::terrain_fixture_is_japan(snapshot->config().fixture))
                                     base.material_field=graphics::build_terrain_material_field(*snapshot,focus.x,focus.y);
                                 graphics::prepare_overview_virtual_ranges(base);
@@ -94,7 +94,7 @@
                                     terrain::terrain_generator_is_japanese_coast(snapshot->config().generator_version)) ?
                                     graphics::build_metro_resident_landscape(*snapshot, landscape_bounds, focus, true) :
                                     graphics::build_metro_overview(*snapshot, nullptr, nullptr,
-                                        graphics::MetroZoomBand::Metropolitan, nullptr, coarse_center, false, {}, true);
+                                        graphics::MetroZoomBand::Metropolitan, nullptr, coarse_center, false, {}, true, focus);
                                 if (!terrain::terrain_fixture_is_japan(snapshot->config().fixture))
                                     base.material_field=graphics::build_terrain_material_field(*snapshot,focus.x,focus.y);
                                 graphics::prepare_overview_virtual_ranges(base);
