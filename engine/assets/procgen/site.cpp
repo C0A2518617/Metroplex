@@ -134,6 +134,20 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
             k.box("mesh fence gravel strip",pos(centre,.045F),size(width,.04F,.28F),gravel,kLodMid);
             k.box("mesh fence plinth",pos(centre,.12F),size(width,.20F,.16F),retaining,kLodMid);
             k.box("welded mesh panel",pos(centre,.72F),size(width,1.F,.015F),mesh,kLodMid);
+            // Geometry keeps vertical wires visible when the masked texture mips away.
+            // Split long runs into arrays of at most 64, reserving the remaining frame details.
+            const unsigned wanted_segments=static_cast<unsigned>(std::ceil(width/6.4F));
+            const unsigned segments=k.room(wanted_segments+4U)?wanted_segments:1U;
+            if (diagnostics && segments<wanted_segments) diagnostics->budget_omissions.push_back("mesh_wire_density");
+            const float segment_width=width/static_cast<float>(segments);
+            for (unsigned i=0; i<segments; ++i) {
+                const unsigned wires=std::clamp(static_cast<unsigned>(std::ceil(segment_width/.10F)),1U,64U);
+                const float wire_spacing=segment_width/static_cast<float>(wires);
+                const float start=lo+segment_width*static_cast<float>(i);
+                auto* vertical=k.box("welded mesh vertical wires",pos(start+wire_spacing*.5F,.72F),
+                    size(.012F,1.F,.018F),charcoal,kLodMid);
+                array(vertical,axis,wires,wire_spacing);
+            }
             k.box("mesh fence top rail",pos(centre,1.23F),size(width,.035F,.05F),charcoal,kLodMid);
             auto* posts=k.box("mesh panel posts",pos(lo+.04F,.72F),size(.055F,1.2F,.055F),charcoal,kLodMid);
             const unsigned n=std::clamp(static_cast<unsigned>(std::ceil(width/2.5F))+1U,2U,32U);

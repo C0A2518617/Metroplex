@@ -772,9 +772,11 @@
                 building::ParcelFootprint footprint{};
                 float range = -1.F, height = 0.F, stair_x = 0.F;
                 bool stairs = false;
+                building::BuildingUse use = building::BuildingUse::Residential;
                 std::uint64_t tie = 0;
             };
             std::optional<SlopeWallCandidate> best;
+            std::size_t residential_stairs = 0;
             const std::unordered_set<building::BuildingId> rendered(
                 authored_building_metrics.rendered_building_ids.begin(),
                 authored_building_metrics.rendered_building_ids.end());
@@ -828,15 +830,27 @@
                 tie ^= tie >> 30; tie *= 0xbf58476d1ce4e5b9ULL;
                 tie ^= tie >> 27; tie *= 0x94d049bb133111ebULL; tie ^= tie >> 31;
                 const SlopeWallCandidate candidate{parcel->id, f, high-low,
-                    result.slope_front_wall_height, result.slope_stair_local_x, result.slope_front_stairs, tie};
+                    result.slope_front_wall_height, result.slope_stair_local_x, result.slope_front_stairs,
+                    entity.land_use, tie};
+                const bool residential = candidate.use == building::BuildingUse::Residential && candidate.height > 0.F;
+                const bool best_residential = best && best->use == building::BuildingUse::Residential && best->height > 0.F;
+                if (residential && candidate.stairs) ++residential_stairs;
                 const bool qualified = candidate.range >= .5F && candidate.height > 0.F;
                 const bool best_qualified = best && best->range >= .5F && best->height > 0.F;
-                if (!best || (qualified != best_qualified ? qualified :
+                if (!best || (residential != best_residential ? residential :
+                    residential ? (candidate.stairs != best->stairs ? candidate.stairs :
+                        candidate.height != best->height ? candidate.height > best->height : candidate.tie < best->tie) :
+                    (qualified != best_qualified ? qualified :
                     (qualified && candidate.stairs != best->stairs ? candidate.stairs :
-                     candidate.range != best->range ? candidate.range > best->range : candidate.tie < best->tie)))
+                     candidate.range != best->range ? candidate.range > best->range : candidate.tie < best->tie))))
                     best = candidate;
             }
-            if (best && (best->range < .5F || best->height <= 0.F))
+            core::log_format(core::LogLevel::Info,
+                "Slope wall capture: residential front-wall candidates with stairs={} (occlusion not checked)", residential_stairs);
+            if (residential_stairs == 0)
+                core::log(core::LogLevel::Info, "Slope wall capture: no residential candidates with stairs; try another seed or terrain settings");
+            if (best && !(best->use == building::BuildingUse::Residential && best->height > 0.F) &&
+                (best->range < .5F || best->height <= 0.F))
                 core::log(core::LogLevel::Info, "Slope wall capture: no eligible front wall with range >= 0.5m; try -Hills 10 -Wavelength 160; using largest sampled range");
             if (!best) {
                 core::log(core::LogLevel::Info, "Slope wall capture: no sloped generated parcel (flat or unavailable); using street; try -Hills 10 -Wavelength 160");
@@ -846,7 +860,8 @@
                 const double target_lx = best->stairs ? best->stair_x : 0.0;
                 const double target_x = f.center_x + target_lx*c - f.depth*.5*sn;
                 const double target_z = f.center_z + target_lx*sn + f.depth*.5*c;
-                constexpr double distance = 5.5;
+                // Road/curb positions are unavailable here; use the requested sidewalk-side fallback.
+                constexpr double distance = 3.5;
                 const double lateral = distance * std::tan(25.0 * std::numbers::pi / 180.0);
                 const double eye_x = target_x + lateral*c - distance*sn;
                 const double eye_z = target_z + lateral*sn + distance*c;
@@ -867,9 +882,17 @@
                 camera.pitch = std::atan2(horizontal, dy);
                 camera.world_height = 2.0*camera_distance*std::tan(camera.vertical_fov*.5);
                 camera.allow_horizon = true;
+                const char* use = "unknown";
+                switch (best->use) {
+                case building::BuildingUse::Residential: use = "residential"; break;
+                case building::BuildingUse::Commercial: use = "commercial"; break;
+                case building::BuildingUse::Industrial: use = "industrial"; break;
+                case building::BuildingUse::Mixed: use = "mixed"; break;
+                case building::BuildingUse::Office: use = "office"; break;
+                }
                 core::log_format(core::LogLevel::Info,
-                    "Slope wall capture: parcel={} position=({:.2f},{:.2f}) range={:.3f}m front_wall={:.3f}m stairs={} camera=({:.2f},{:.2f},{:.2f}) occlusion not checked",
-                    best->id, f.center_x, f.center_z, best->range, best->height, best->stairs,
+                    "Slope wall capture: parcel={} use={} position=({:.2f},{:.2f}) range={:.3f}m front_wall={:.3f}m stairs={} camera=({:.2f},{:.2f},{:.2f}) front_offset=3.5m fixed fallback; occlusion not checked",
+                    best->id, use, f.center_x, f.center_z, best->range, best->height, best->stairs,
                     eye_x, eye_y, eye_z);
             }
         }

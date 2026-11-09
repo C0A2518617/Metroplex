@@ -45,6 +45,8 @@ The slope capture defaults to hills with an 8% maximum grade and a 140 m wavelen
 powershell -NoProfile -File scripts/capture_slope.ps1 -Views street,rooftops
 ```
 
+住宅の擁壁・階段は `scripts/capture_slope.ps1 -Views slopewall -Hills 10 -Wavelength 160` で撮影する。前面に擁壁のある住宅を優先し、階段付き、次に擁壁の高さの順に選ぶ。住宅候補がなければ従来の傾斜候補に戻る。`slope-slopewall-metroplex.log` の `Slope wall capture` に住宅の階段付き候補数、選択した用途・擁壁高さ・階段の有無を記録する。候補数が0なら別のシードや地形設定を試す。遮蔽は未判定で、カメラは道路・縁石の位置を取得せず前面から固定3.5 m（25°、高さ1.6 m）に置くため、歩道上や視界の確保は保証されない。
+
 `dev.bat scene curve_train` で `scenes/curve_train.json` の撮影と比較シートを作る。
 `dev.bat scene curve_train --set camera.preset=top` で値を変更できる。
 `dev.bat scene curve_train --sweep tracks.0.arc.radius=25,40,80,150` で半径を比較する。
