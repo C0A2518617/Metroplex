@@ -8966,7 +8966,8 @@ void Dx12Renderer::render_frame() {
     const auto& ground_footprint = building_intent.footprint;
     const bool overview_covers_view = building_intent.overview_covers_view;
     const bool draw_overview = metro_draw_overview(zoom_band);
-    const bool landscape_ready = metro_overview_.terrain_vertices &&
+    const bool no_landscape_overview = debug_no_landscape_overview();
+    const bool landscape_ready = !no_landscape_overview && metro_overview_.terrain_vertices &&
         metro_overview_covers_footprint(metro_overview_.bounds, ground_footprint);
     // Edited resident pages own constructed road cuts in every detailed band.
     // Japan's broad DEM overview cannot replace these at Block: its uncut
@@ -8978,7 +8979,7 @@ void Dx12Renderer::render_frame() {
     // against Japan's independently decimated overview. Unedited pages retain
     // their requested coarse render step; only earthworks use source precision.
     const bool draw_detailed_water = metro_draw_detailed_water(zoom_band) || !landscape_ready;
-    const bool adaptive_ground_ready = metro_bounds_valid(metro_ground_fallback_.detail_ready_bounds) &&
+    const bool adaptive_ground_ready = !no_landscape_overview && metro_bounds_valid(metro_ground_fallback_.detail_ready_bounds) &&
         metro_ground_fallback_.terrain_vertices && metro_ground_fallback_.terrain_indices &&
         metro_ground_fallback_.terrain_visual;
     const bool draw_local_roads = metro_draw_local_roads(zoom_band) || !overview_covers_view;
@@ -9531,7 +9532,7 @@ void Dx12Renderer::render_frame() {
             if (!page.vertices || !page.indices || !page.visual_values || page.index_count == 0U)
                 return false;
             const auto& ready = metro_ground_fallback_.detail_ready_bounds;
-            return metro_ground_fallback_.detail_pages_unrestricted || !metro_bounds_valid(ready) ||
+            return no_landscape_overview || metro_ground_fallback_.detail_pages_unrestricted || !metro_bounds_valid(ready) ||
                 (page.bounds.minimum_x >= ready.minimum_x && page.bounds.maximum_x <= ready.maximum_x &&
                  page.bounds.minimum_y >= ready.minimum_y && page.bounds.maximum_y <= ready.maximum_y);
         };
@@ -10732,7 +10733,7 @@ void Dx12Renderer::render_frame() {
                 (void)id;if(!draw_detailed_terrain || !intersects(page.bounds) ||
                     !page.vertices || !page.indices || !page.visual_values || !page.index_count)continue;
                 const auto& ready=metro_ground_fallback_.detail_ready_bounds;
-                if(!metro_ground_fallback_.detail_pages_unrestricted && metro_bounds_valid(ready) &&
+                if(!no_landscape_overview && !metro_ground_fallback_.detail_pages_unrestricted && metro_bounds_valid(ready) &&
                     (page.bounds.minimum_x<ready.minimum_x || page.bounds.maximum_x>ready.maximum_x ||
                      page.bounds.minimum_y<ready.minimum_y || page.bounds.maximum_y>ready.maximum_y))continue;
                 buffer(page.vertices);buffer(page.indices);buffer(page.visual_values);key.push_back(page.index_count);bounds(page.bounds);
@@ -10803,16 +10804,16 @@ void Dx12Renderer::render_frame() {
             for(const auto& [id,page]:terrain_pages_) {
                 (void)id;if(!page.vertices || !page.indices || !page.visual_values || !page.index_count)continue;
                 const auto& ready=metro_ground_fallback_.detail_ready_bounds;
-                if(!metro_ground_fallback_.detail_pages_unrestricted && metro_bounds_valid(ready) &&
+                if(!no_landscape_overview && !metro_ground_fallback_.detail_pages_unrestricted && metro_bounds_valid(ready) &&
                     (page.bounds.minimum_x<ready.minimum_x || page.bounds.maximum_x>ready.maximum_x ||
                      page.bounds.minimum_y<ready.minimum_y || page.bounds.maximum_y>ready.maximum_y))continue;
                 add_owner(page,0);
             }
-        if(draw_overview && (!terrain::terrain_fixture_is_japan(terrain_fixture_) || !landscape_ready) &&
+        if(draw_overview && !no_landscape_overview && (!terrain::terrain_fixture_is_japan(terrain_fixture_) || !landscape_ready) &&
             metro_ground_fallback_.terrain_vertices && metro_ground_fallback_.terrain_indices &&
             metro_ground_fallback_.terrain_visual && metro_ground_fallback_.terrain_index_count)
             add_owner(metro_ground_fallback_,1);
-        if(draw_overview && metro_overview_.terrain_vertices && metro_overview_.terrain_indices &&
+        if(draw_overview && !no_landscape_overview && metro_overview_.terrain_vertices && metro_overview_.terrain_indices &&
             metro_overview_.terrain_visual && metro_overview_.terrain_index_count)add_owner(metro_overview_,2);
         std::vector<const virtual_material_cache::Coverage*> owner_coverage;
         owner_coverage.reserve(material_owners.size());
@@ -10909,7 +10910,7 @@ void Dx12Renderer::render_frame() {
         if(draw_detailed_terrain)for(const auto& [id,page]:terrain_pages_) {
             (void)id;if(ground_bounds_visible(page.bounds))collect(page.virtual_ranges,4.);
         }
-        if(draw_overview){collect(metro_ground_fallback_.virtual_ranges,2.);collect(metro_overview_.virtual_ranges,1.);}
+        if(draw_overview && !no_landscape_overview){collect(metro_ground_fallback_.virtual_ranges,2.);collect(metro_overview_.virtual_ranges,1.);}
         // Same order as stable_sort(all occurrences)+first unique occurrence,
         // including ties after a tile's priority increases in a later range.
         std::vector<std::size_t> ranked(requests.size());
@@ -10972,7 +10973,7 @@ void Dx12Renderer::render_frame() {
                 page.bounds.maximum_y<tile_min_z || page.bounds.minimum_y>tile_max_z)continue;
 
             const auto& ready = metro_ground_fallback_.detail_ready_bounds;
-            if (!metro_ground_fallback_.detail_pages_unrestricted && metro_bounds_valid(ready) &&
+            if (!no_landscape_overview && !metro_ground_fallback_.detail_pages_unrestricted && metro_bounds_valid(ready) &&
                 (page.bounds.minimum_x < ready.minimum_x || page.bounds.maximum_x > ready.maximum_x ||
                  page.bounds.minimum_y < ready.minimum_y || page.bounds.maximum_y > ready.maximum_y)) continue;
             const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
@@ -10986,7 +10987,7 @@ void Dx12Renderer::render_frame() {
     }
     // The adaptive landscape owns ground before the broad overview. Its local
     // refinement follows the camera, instead of exposing an old overview plane.
-    if (!underground_view_ && draw_overview &&
+    if (!underground_view_ && draw_overview && !no_landscape_overview &&
         (!terrain::terrain_fixture_is_japan(terrain_fixture_) || !landscape_ready) &&
         metro_ground_fallback_.terrain_vertices &&
         metro_ground_fallback_.terrain_indices && metro_ground_fallback_.terrain_visual &&
@@ -11004,7 +11005,7 @@ void Dx12Renderer::render_frame() {
         // The atlas stores land material only; native water retains its own pass.
 
     }
-    if (!underground_view_ && draw_overview && metro_overview_.terrain_vertices && metro_overview_.terrain_indices &&
+    if (!underground_view_ && draw_overview && !no_landscape_overview && metro_overview_.terrain_vertices && metro_overview_.terrain_indices &&
         metro_overview_.terrain_visual && metro_overview_.terrain_index_count > 0U) {
         bind_terrain_constants(1U);
         command_list_->OMSetStencilRef(8U);
@@ -11167,7 +11168,7 @@ void Dx12Renderer::render_frame() {
             if (!page.vertices || !page.indices || !page.visual_values || page.index_count == 0U) continue;
             if (!ground_bounds_visible(page.bounds)) continue;
             const auto& ready = metro_ground_fallback_.detail_ready_bounds;
-            if (!metro_ground_fallback_.detail_pages_unrestricted && metro_bounds_valid(ready) &&
+            if (!no_landscape_overview && !metro_ground_fallback_.detail_pages_unrestricted && metro_bounds_valid(ready) &&
                 (page.bounds.minimum_x < ready.minimum_x || page.bounds.maximum_x > ready.maximum_x ||
                  page.bounds.minimum_y < ready.minimum_y || page.bounds.maximum_y > ready.maximum_y)) continue;
             const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
@@ -11183,7 +11184,7 @@ void Dx12Renderer::render_frame() {
     }
     // The adaptive landscape owns ground before the broad overview. Its local
     // refinement follows the camera, instead of exposing an old overview plane.
-    if (!underground_view_ && draw_overview &&
+    if (!underground_view_ && draw_overview && !no_landscape_overview &&
         (!terrain::terrain_fixture_is_japan(terrain_fixture_) || !landscape_ready) &&
         metro_ground_fallback_.terrain_vertices &&
         metro_ground_fallback_.terrain_indices && metro_ground_fallback_.terrain_visual &&
@@ -11212,7 +11213,7 @@ void Dx12Renderer::render_frame() {
             command_list_->OMSetStencilRef(1U);
         }
     }
-    if (!underground_view_ && draw_overview && metro_overview_.terrain_vertices && metro_overview_.terrain_indices &&
+    if (!underground_view_ && draw_overview && !no_landscape_overview && metro_overview_.terrain_vertices && metro_overview_.terrain_indices &&
         metro_overview_.terrain_visual && metro_overview_.terrain_index_count > 0U) {
         bind_terrain_constants(1U);
         command_list_->OMSetStencilRef(8U);

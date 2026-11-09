@@ -146,9 +146,9 @@ cb_px = cb.load()
 tones = [[cb_rng.uniform(-3, 3) for _ in range(2)] for _ in range(4)]
 # Each course has its own slightly displaced vertical joints. Horizontal
 # joints vary by half-course, and wrap at both texture boundaries.
-vertical = [[(col * 256 + cb_rng.randrange(-2, 3), cb_rng.uniform(5.2, 7.6))
+vertical = [[(col * 256 + cb_rng.randrange(-2, 3), 4.0)
              for col in range(2)] for row in range(4)]
-horizontal = [[(row * 128 + cb_rng.randrange(-1, 2), cb_rng.uniform(6.0, 8.0))
+horizontal = [[(row * 128 + cb_rng.randrange(-1, 2), 5.0)
                for col in range(2)] for row in range(4)]
 
 def wrap_delta(value, center):
@@ -163,11 +163,12 @@ for y in range(cb_n):
                      key=lambda joint: abs(wrap_delta(y, joint[0])))
         dx, dy = wrap_delta(x, vx), wrap_delta(y, hy)
         noise = cb_rng.uniform(-5, 5)
-        if abs(dx) < vw / 2 or abs(dy) < hw / 2:
-            color = (60, 58, 54)
+        if -vw / 2 <= dx < vw / 2 or -hw / 2 <= dy < hw / 2:
+            color = (95, 91, 85)
             noise *= .55
         else:
-            color = (132, 128, 122)
+            # Grain and pores bring the finished face average close to 140/136/129.
+            color = (141, 137, 130)
             noise += tones[row][col]
             # Narrow raised mortar lips, with a shaded opposite edge.
             if 0 <= abs(dy) - hw / 2 < 1.5:
@@ -196,19 +197,6 @@ for row in range(4):
             w, h = cb_rng.randrange(2, 5), cb_rng.randrange(2, 4)
             draw.ellipse((x, y + 1, x + w, y + h + 1), fill=(151, 147, 140))
             draw.ellipse((x, y, x + w, y + h), fill=(86, 83, 78))
-        for _ in range(cb_rng.randrange(0, 5)):
-            x, y = left + cb_rng.randrange(12, 244), top + cb_rng.randrange(8, 112)
-            length, width = cb_rng.randrange(15, 61), cb_rng.randrange(1, 4)
-            strength = cb_rng.randrange(3, 9)
-            # Modulo writes preserve continuity if a streak crosses a tile edge.
-            for step in range(length):
-                for offset in range(width):
-                    sx, sy = (x + offset) % cb_n, (y + step) % cb_n
-                    # Do not paint over mortar in a neighbouring course.
-                    if min(cb_px[sx, sy]) > 75:
-                        fade = strength * (1 - step / length)
-                        cb_px[sx, sy] = tuple(round(max(0, c - fade)) for c in cb_px[sx, sy])
-
 # A few small exposed chips and short cracks, kept away from tile boundaries.
 for row, col, corner in ((0, 1, 0), (2, 0, 1), (3, 1, 0)):
     x = col * 256 + (8 if corner == 0 else 247)

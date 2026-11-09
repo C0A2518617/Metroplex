@@ -41,6 +41,8 @@ dev.bat sheet "out\shots\*.png" --columns 4 --output out\sheets\shots.jpg
 
 Use `-FullResTerrain` to disable terrain LOD decimation; compare with a normal capture in a separate output directory.
 Set `METROPLEX_DEBUG_ROAD_BURIAL=1` to log road centerline comparisons against published terrain triangles (`missing` counts uncovered samples).
+Set `METROPLEX_DEBUG_LANDSCAPE_OVERVIEW=1` to compare each overview and fallback mesh triangle height with the near heightfield at capture.
+Use `capture_slope.ps1 -NoLandscapeOverview` to hide both distant ground meshes; unstreamed areas will be missing.
 
 The slope capture defaults to hills with an 8% maximum grade and a 140 m wavelength. Above about 10% terrain can visibly cover roads and lots; stronger relief is useful for investigating this. Roads normally follow terrain, and the apparent burial is under investigation. `-Hills` accepts 0-20%, and `-Wavelength` accepts 60-600 m. For direct launches, `--play-city-terrain-hills=<maximum grade percent>[,<wavelength metres>]` defaults to 8% and 140 m. The maximum is for the continuous terrain; a finite city or sampled grid may not reach it. With `METROPLEX_DEBUG_SLOPE=1`, `Slope terrain` reports sampled generated-height min/max relative to the city center; these differ from the parcel ranges in `Slope dressing`. Roads come from the existing blueprint and construction grade limits still apply. Check the logs and rendered result for road, rail and station issues on steep terrain.
 

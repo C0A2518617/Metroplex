@@ -2768,6 +2768,7 @@ float4 shadeSurface(PixelInput input) {
             (encodedTexture==1300U || encodedTexture==1320U || encodedTexture==1321U);
 #if !METROPLEX_AUTHORED_LIGHT
         float masonryDetailHeight=0.0f;
+        float cbJointMask=0.0f;
         const float3 masonryFaceNormal=normal;
 #endif
         const bool storefrontGlazing=encodedTexture==0U&&
@@ -2916,6 +2917,11 @@ float4 shadeSurface(PixelInput input) {
             if(masonrySurface)
                 masonryDetailHeight=clamp(dot(detailedTexture.rgb-broadTexture.rgb,
                     float3(.2126f,.7152f,.0722f)),-.035f,.035f)*detailAmount;
+            if(masonrySurface && encodedTexture==1300U) {
+                // Samples are linear RGB; the mortar is darker than the block face.
+                const float cbLuma=dot(detailedTexture.rgb,float3(.2126f,.7152f,.0722f));
+                cbJointMask=1.0f-smoothstep(.14f,.20f,cbLuma);
+            }
 #endif
             if (windowGraphic)
                 windowSourceLuma=dot(assetTexture.rgb,float3(.2126f,.7152f,.0722f));
@@ -3225,7 +3231,7 @@ float4 shadeSurface(PixelInput input) {
             const float materialHeight=masonrySurface ? masonryDetailHeight :
                 dot(assetAlbedo,float3(.2126f,.7152f,.0722f));
             const float bumpStrength=masonrySurface ?
-                (encodedTexture==1300U ? .022f : encodedTexture==1321U ? .010f : .008f) :
+                (encodedTexture==1300U ? .022f*lerp(1.0f,.5f,cbJointMask) : encodedTexture==1321U ? .010f : .008f) :
                 (parcelGroundSurface ? .016f : .022f);
             normal=cinemaBump(normal,input.cameraRelativePosition,materialHeight,bumpStrength);
         }
@@ -3306,7 +3312,7 @@ float4 shadeSurface(PixelInput input) {
                     const uint seed6=(input.authoredTextureId>>26U)&63U;
                     const uint cellHash=hash_u32(asuint(int(cell.x)) ^
                         hash_u32(asuint(int(cell.y)) ^ seed6));
-                    const float blockTone=(float(cellHash&65535U)/65535.0f*2.0f-1.0f)*.04f;
+                    const float blockTone=(float(cellHash&65535U)/65535.0f*2.0f-1.0f)*.008f;
                     assetAlbedo*=1.0f+blockTone*center*distanceFade;
                 }
             }

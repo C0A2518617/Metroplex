@@ -1976,6 +1976,20 @@
                     pump_construction_update();
                     if (construction_recheck) (void)rebuild_authored_buildings();
                 }
+                if (graphics::debug_landscape_overview() && !playable_city_capture) {
+                    static std::uint64_t logged_overview_hash = 0U;
+                    static std::uint64_t logged_fallback_hash = 0U;
+                    if (metro_overview_hash != 0U && logged_overview_hash != metro_overview_hash) {
+                        graphics::log_landscape_overview(terrain_heightfield, metro_overview.terrain,
+                            metro_overview.core_index_count, "overview");
+                        logged_overview_hash = metro_overview_hash;
+                    }
+                    if (metro_ground_fallback_hash != 0U && logged_fallback_hash != metro_ground_fallback_hash) {
+                        graphics::log_landscape_overview(terrain_heightfield, metro_ground_fallback.terrain,
+                            metro_ground_fallback.core_index_count, "fallback");
+                        logged_fallback_hash = metro_ground_fallback_hash;
+                    }
+                }
                 if (!simulation_priority_mode && growable_detail_focus.enabled && !playable_city_capture &&
                     renderer.building_detail_body_ready(construction_epoch) && !construction_update &&
                     !authored_building_upload_required && !building_upload_required) {
@@ -2619,6 +2633,12 @@
                             train.position.x, train.position.z, train.heading_radians,
                             train.train_length_metres, train.speed_metres_per_second,
                             train.dwelling, train.signal_held);
+                    if (graphics::debug_landscape_overview()) {
+                        graphics::log_landscape_overview(terrain_heightfield, metro_overview.terrain,
+                            metro_overview.core_index_count, "overview");
+                        graphics::log_landscape_overview(terrain_heightfield, metro_ground_fallback.terrain,
+                            metro_ground_fallback.core_index_count, "fallback");
+                    }
                     if (graphics::debug_road_burial())
                         graphics::log_road_burial(terrain_heightfield, road_source, terrain_cache.pages());
                     if (!renderer.request_frame_capture(playable_city_capture_path)) {

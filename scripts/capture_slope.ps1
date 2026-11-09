@@ -4,6 +4,7 @@
     [ValidateSet('hills','tilt','rolling','mountainous','coastal','river-valley')][string]$Terrain = 'hills',
     [ValidateRange(0,20)][double]$Hills = 8,
     [switch]$FullResTerrain,
+    [switch]$NoLandscapeOverview,
     [ValidateRange(60,600)][double]$Wavelength = 140,
     [ValidateRange(0,12)][double]$Tilt = 4,
     [double]$TiltAzimuth = 90,
@@ -55,16 +56,19 @@ foreach ($job in $jobs) {
     $previousLocal = $env:LOCALAPPDATA
     $previousDebug = $env:METROPLEX_DEBUG_SLOPE
     $previousFullRes = $env:METROPLEX_DEBUG_TERRAIN_FULLRES
+    $previousNoOverview = $env:METROPLEX_DEBUG_NO_LANDSCAPE_OVERVIEW
     try {
         $env:LOCALAPPDATA = $profile
         $env:METROPLEX_DEBUG_SLOPE = '1'
         if ($FullResTerrain) { $env:METROPLEX_DEBUG_TERRAIN_FULLRES = '1' }
+        if ($NoLandscapeOverview) { $env:METROPLEX_DEBUG_NO_LANDSCAPE_OVERVIEW = '1' }
         $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory $root `
             -WindowStyle Hidden -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
     } finally {
         $env:LOCALAPPDATA = $previousLocal
         $env:METROPLEX_DEBUG_SLOPE = $previousDebug
         $env:METROPLEX_DEBUG_TERRAIN_FULLRES = $previousFullRes
+        $env:METROPLEX_DEBUG_NO_LANDSCAPE_OVERVIEW = $previousNoOverview
     }
     $null = $process.Handle
     $timedOut = !$process.WaitForExit($CaptureTimeoutSeconds * 1000)

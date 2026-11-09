@@ -45,6 +45,55 @@ bool debug_road_burial() {
     return enabled;
 }
 
+bool debug_no_landscape_overview() {
+    static const bool enabled = debug_flag("METROPLEX_DEBUG_NO_LANDSCAPE_OVERVIEW");
+    return enabled;
+}
+bool debug_landscape_overview() {
+    static const bool enabled = debug_flag("METROPLEX_DEBUG_LANDSCAPE_OVERVIEW");
+    return enabled;
+}
+void log_landscape_overview(const terrain::TerrainHeightfield& heightfield,
+    const TerrainRenderMesh& mesh, std::size_t land_indices, const char* layer) {
+    std::size_t points = 0U, higher = 0U, missing = 0U;
+    double maximum = 0.0, max_x = 0.0, max_z = 0.0;
+    const auto& config = heightfield.config();
+    constexpr double pi = 3.14159265358979323846;
+    const auto count = std::min(land_indices, mesh.indices.size());
+    for (const double radius : {50.0, 100.0, 200.0, 400.0}) {
+        for (int direction = 0; direction < 8; ++direction) {
+            const double angle = static_cast<double>(direction) * pi / 4.0;
+            const double x = config.diagnostic_hills_center_x + radius * std::cos(angle);
+            const double z = config.diagnostic_hills_center_z + radius * std::sin(angle);
+            bool found = false;
+            double surface = 0.0;
+            for (std::size_t i = 0U; i + 2U < count; i += 3U) {
+                const auto ia = mesh.indices[i], ib = mesh.indices[i + 1U], ic = mesh.indices[i + 2U];
+                if (ia >= mesh.vertices.size() || ib >= mesh.vertices.size() || ic >= mesh.vertices.size()) continue;
+                const auto* a = mesh.vertices[ia].position;
+                const auto* b = mesh.vertices[ib].position;
+                const auto* c = mesh.vertices[ic].position;
+                const double denominator = (b[2]-c[2])*(a[0]-c[0]) + (c[0]-b[0])*(a[2]-c[2]);
+                if (std::abs(denominator) < 1.0e-12) continue;
+                const double u = ((b[2]-c[2])*(x-c[0]) + (c[0]-b[0])*(z-c[2])) / denominator;
+                const double v = ((c[2]-a[2])*(x-c[0]) + (a[0]-c[0])*(z-c[2])) / denominator;
+                if (u < -1.0e-7 || v < -1.0e-7 || u+v > 1.0+1.0e-7) continue;
+                const double height = u*a[1] + v*b[1] + (1.0-u-v)*c[1];
+                if (!found || height > surface) surface = height;
+                found = true;
+            }
+            if (!found) { ++missing; continue; }
+            ++points;
+            const double diff = surface - heightfield.sample_render_height(x, z);
+            if (diff > 0.0) ++higher;
+            if (std::abs(diff) > maximum) { maximum = std::abs(diff); max_x = x; max_z = z; }
+        }
+    }
+    core::log_format(core::LogLevel::Info,
+        "Landscape overview: points={} overview_higher={} max_diff_m={:.6f} max_diff_at=({:.2f},{:.2f}) layer={} method=containing_cpu_triangle_absolute_diff missing={}",
+        points, higher, maximum, max_x, max_z, layer, missing);
+}
+
 void log_road_burial(const terrain::TerrainHeightfield& heightfield,
     const transport::RoadNetworkSource& roads, std::span<const TerrainRenderPage* const> pages) {
     // Index the published CPU triangles in 32 m bins. Missing/cutout areas are
