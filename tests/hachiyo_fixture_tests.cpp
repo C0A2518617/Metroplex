@@ -20,6 +20,7 @@
 #include <iomanip>
 #include <limits>
 #include <map>
+#include <numeric>
 #include <queue>
 #include <set>
 #include <tuple>
@@ -270,6 +271,23 @@ int main(int argc, char** argv) {
         const auto specs = assets::procgen::load_builtin_specs();
         struct TowerFit { std::size_t lots = 0, fit = 0; double height = 0; };
         std::map<std::tuple<int, int, int>, TowerFit> tower_fits;
+        const std::array<std::string, 6> reference_ids{{
+            "res-medium-jp-kyoto-condo-01", "res-high-jp-danchi-slab-01",
+            "res-medium-jp-danchi-white-01", "res-medium-jp-oldapt-01",
+            "res-medium-jp-mansion-beige-01", "res-low-jp-wood-apt-01"}};
+        std::array<std::size_t, 6> reference_fits{};
+        std::array<const assets::GrowableBuildingMetadata*, 6> reference_metadata{};
+        for (const auto& item : catalog.assets()) {
+            for (std::size_t i = 0; i < reference_ids.size(); ++i)
+                if (item.document.provenance == "Metroplex procedural building: " + reference_ids[i])
+                    reference_metadata[i] = &item.document.growable;
+        }
+        for (std::size_t i = 0; i < reference_ids.size(); ++i) {
+            if (!reference_metadata[i]) {
+                std::cerr << "density diagnostic missing spec: " << reference_ids[i] << '\n';
+                return 1;
+            }
+        }
         std::size_t unresolved = 0;
         for (const auto& p : city.parcels) {
             if (!p.buildable) continue;
@@ -279,6 +297,16 @@ int main(int argc, char** argv) {
             body.floor_count = p.planned_floor_count;
             body.development_level = body.floor_count >= 10 ? building::DevelopmentDensity::High :
                 body.floor_count >= 4 ? building::DevelopmentDensity::Medium : building::DevelopmentDensity::Low;
+            for (std::size_t i = 0; i < reference_ids.size(); ++i) {
+                const auto& g = *reference_metadata[i];
+                const auto density = static_cast<int>(body.development_level);
+                const float width = static_cast<float>(f.width), depth = static_cast<float>(f.depth);
+                if (body.land_use == building::BuildingUse::Residential &&
+                    static_cast<int>(g.density) == density + 1 && g.level == density + 1 &&
+                    g.road_frontage * g.minimum_scale <= width &&
+                    std::min(width / g.footprint_width, depth / g.footprint_depth) >= g.minimum_scale)
+                    ++reference_fits[i];
+            }
             if (body.development_level == building::DevelopmentDensity::High) {
                 const int wb = f.width < 24 ? 0 : f.width < 30 ? 1 : f.width < 40 ? 2 : f.width < 50 ? 3 : 4;
                 const int db = f.depth < 24 ? 0 : f.depth < 32 ? 1 : f.depth < 40 ? 2 : 3;
@@ -340,6 +368,9 @@ int main(int argc, char** argv) {
             const auto band = std::upper_bound(limits.begin(), limits.end(), height) - limits.begin();
             ++heights[band];
         }
+        std::cout << "Reference spec eligible lots (normal catalog fit, not selected count):\n";
+        for (std::size_t i = 0; i < reference_ids.size(); ++i)
+            std::cout << reference_ids[i] << ' ' << reference_fits[i] << '\n';
         std::cout << "Estimated procedural selection; preview mesh bounds, before placement.\n"
             << "use density level width_bin depth_bin sim_floors count selected mean_height_m\n";
         for (const auto& [key, c] : counts) {
@@ -352,7 +383,9 @@ int main(int argc, char** argv) {
             << "density: 0=low, 1=medium, 2=high\n"
             << "width bins: <9, 9-13, 13-20, 20+ m; depth bins: <10, 10-16, 16-22, 22+ m\n"
             << "height bands <6, 6-10, 10-15, 15-25, 25-45, 45-100, 100+: ";
-        for (auto n : heights) std::cout << n << ' ';
+        const auto height_total = std::accumulate(heights.begin(), heights.end(), std::size_t{0});
+        for (auto n : heights)
+            std::cout << n << " (" << (height_total ? 100.0 * n / height_total : 0.0) << "%) ";
         std::cout << "unresolved=" << unresolved << '\n';
         std::cout << "High/level3 tower spec fit (unscaled dimensions; tallest matching spec's storey height, not selection):\n"
             << "use width_bin depth_bin lots fitting mean_max_spec_height_m\n";
