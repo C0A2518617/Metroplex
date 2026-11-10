@@ -359,6 +359,7 @@ float3 atmosphericSkyEvaluate(float3 ray,bool visibleSky,float2 screenUv,
         cinematicCamera.z,visualTuning0.y,weatherWetness(),3U-postTier).xy;
     float coverage=cloud.x;
     float3 cloudColor=cinemaCloudColor(daylight,twilight,morning);
+    cloudColor+=float3(.055f,.018f,.024f)*(1.0f-daylight)*exp2(-elevation*8.0f);
     const float analyticCoverage=coverage;
     const float3 analyticColor=lerp(color,cloudColor*lerp(1.0f,cloud.y,
         saturate(visualTuning0.w)),analyticCoverage);

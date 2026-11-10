@@ -105,6 +105,8 @@ float3 atmosphere_sky_base(float3 ray, float3 sun, float day, float twilight,
         twilight*(.54f+.44f*facingSun));
     float3 sky=lerp(zenith,horizonColor,horizon);
     sky+=float3(.14f,.09f,.04f)*lowHorizon*broadSun*day;
+    // Modest constant urban skyglow; fades above roughly 15 degrees.
+    sky+=float3(.055f,.020f,.025f)*exp2(-elevation*8.0f)*(1.0f-day);
     return sky;
 }
 

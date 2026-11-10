@@ -143,6 +143,11 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
         const float density=(input.assetMaterial&(1U<<22U))!=0U?nightNearDensity(use):nightDensity1.y;
         const float occupied=float(room&65535U)/65535.0f;
         if(nightWindowMode()!=0U && analyticPane && abs(normal.y)<.45f) {
+            if(nightWindowMode()==2U) {
+                float selected; float3 tint;
+                detailedNightWindow(input,normal,use,selected,tint);
+                lit+=tint*selected*.55f*nightFactor*disasterTuning.w;
+            } else {
             const float hour=lightPadding0*24.0f;
             const float chance=use==3U ? .06f+.22f*smoothstep(16.0f,19.0f,hour)*(1.0f-smoothstep(21.0f,24.0f,hour)) :
                 .18f+.36f*smoothstep(16.0f,19.0f,hour)*(1.0f-smoothstep(22.0f,25.0f,hour));
@@ -158,6 +163,7 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
             const float3 tint=use==3U?float3(.94f,.96f,1.0f):
                 (variation<.07f?float3(.68f,.80f,1.0f):variation<.42f?float3(1.0f,.94f,.82f):float3(1.0f,.72f,.46f));
             lit+=tint*selected*.55f*nightFactor*disasterTuning.w;
+            }
         }
         const bool aviationLamp=facadeClass==12U && emission>.7f && input.color.r>.55f && input.color.g<.04f && input.color.b<.04f;
         const float phase=dot(floor(input.worldPosition.xz/30.0f),float2(1.71f,2.31f));

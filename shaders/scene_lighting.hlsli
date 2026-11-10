@@ -103,7 +103,17 @@ float3 buildingGlassRadiance(float3 reflected, float3 worldPosition, float faceV
     float grazing=pow(1.0f-saturate(abs(faceView)),5.0f);
     float strength = buildingGlassStrong() ? .62f + .38f*grazing :
         buildingGlassBase + buildingGlassGrazing*grazing;
-    return buildingGlassEnvironment(reflected,worldPosition,panelVariation)*strength;
+    float3 environment=buildingGlassEnvironment(reflected,worldPosition,panelVariation);
+    // A sparse, stable suggestion of neighbouring lit windows at grazing angles.
+    if(nightWindowMode()==2U && panelVariation && shadowQuality>.5f && materialTuning.w<=1.0f) {
+        const float horizontal=atan2(reflected.z,reflected.x)*35.0f;
+        const float column=floor(horizontal);
+        const float random=frac(sin(column*12.9898f)*43758.5453f);
+        const float stripe=1.0f-smoothstep(.035f,.11f,abs(frac(horizontal)-.5f));
+        const float height=1.0f-smoothstep(.03f,.25f,abs(reflected.y));
+        environment+=float3(.07f,.08f,.10f)*stripe*height*step(.80f,random)*(1.0f-daylight);
+    }
+    return environment*strength;
 }
 // Use the original authored tint, before room and lighting darken it. Roughness
 // and reflectivity retain their influence even when two panes have the same tint.

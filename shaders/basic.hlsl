@@ -1527,6 +1527,37 @@ uint windowRoomHash(PixelInput input, float3 normal) {
     return hash_u32(h ^ asuint(cell.y) * 0x27d4eb2fU);
 }
 
+// Stable metre-based office bays and pane-based homes; no texture samples.
+void detailedNightWindow(PixelInput input, float3 normal, uint use, out float schedule, out float3 tint) {
+    const float paneHeight=(abs(ddx(input.worldPosition.y))+abs(ddy(input.worldPosition.y)))/
+        max(abs(ddx(input.roadCoordinates.y))+abs(ddy(input.roadCoordinates.y)),.0001f);
+    const float center=input.worldPosition.y+(input.roadCoordinates.y-.5f)*paneHeight;
+    const uint pattern=(input.assetMaterial>>18U)&15U;
+    const uint face=abs(normal.x)>abs(normal.z)?(normal.x>=0?1U:2U):(normal.z>=0?3U:4U);
+    const float horizontal=abs(normal.x)>abs(normal.z)?input.worldPosition.z:input.worldPosition.x;
+    const uint floorId=asuint(int(floor(center*2.0f+.5f)));
+    const uint group=asuint(int(floor(center/21.0f)));
+    uint room=use==3U ? hash_u32(floorId*0x27d4eb2fU ^ asuint(int(floor(horizontal/4.0f)))*0xc2b2ae35U ^ pattern*0x9e3779b9U ^ face*0x85ebca6bU) : windowRoomHash(input,normal);
+    const float random=float(room&65535U)/65535.0f;
+    const float colour=float((room>>16U)&255U)/255.0f;
+    const float brightness=lerp(.75f,1.25f,float((room>>24U)&255U)/255.0f);
+    const float hour=lightPadding0*24.0f;
+    float chance;
+    if(use==3U) {
+        chance=hour<19.0f?lerp(.08f,.55f,smoothstep(16.0f,19.0f,hour)):
+            hour<21.0f?lerp(.55f,.45f,(hour-19.0f)/2.0f):
+            hour<23.0f?lerp(.45f,.25f,(hour-21.0f)/2.0f):lerp(.25f,.08f,saturate(hour-23.0f));
+        const uint cluster=hash_u32(group*0x27d4eb2fU ^ pattern*0x9e3779b9U ^ face*0x85ebca6bU);
+        chance+= (float(cluster&255U)/255.0f-.5f)*.24f;
+        tint=colour<.65f?float3(1.0f,.97f,.90f):colour<.85f?float3(1.0f,.67f,.36f):float3(.75f,.87f,1.0f);
+    } else {
+        chance=hour<19.0f?lerp(.08f,.55f,smoothstep(16.0f,19.0f,hour)):
+            hour<23.0f?lerp(.55f,.30f,(hour-19.0f)/4.0f):lerp(.30f,.12f,saturate(hour-23.0f));
+        tint=colour<.55f?float3(1.0f,.72f,.47f):colour<.90f?float3(1.0f,.96f,.87f):float3(.75f,.86f,1.0f);
+    }
+    schedule=step(random,saturate(chance*nightNearDensity(use)))*brightness;
+}
+
 #include "reference_house_lighting.hlsli"
 #include "reference_cafe_lighting.hlsli"
 #include "reference_workshop_lighting.hlsli"
@@ -3447,6 +3478,9 @@ float4 shadeSurface(PixelInput input) {
         // real openings; guards and crown glazing deliberately use Trim.
         if (nightWindowMode()!=0U && semanticPane && !architecturalLighting && abs(normal.y)<.45f) {
             const uint use=(input.assetMaterial>>16U)&3U;
+            if(nightWindowMode()==2U) {
+                detailedNightWindow(input,normal,use,emissionSchedule,emissionTint);
+            } else {
             uint room=windowRoomHash(input,normal);
             if (use==3U) {
                 // Office occupancy is shared across the entire floor.
@@ -3467,6 +3501,11 @@ float4 shadeSurface(PixelInput input) {
                 (variation<.07f ? float3(.68f,.80f,1.0f) :
                  variation<.42f ? float3(1.0f,.94f,.82f) : float3(1.0f,.72f,.46f));
             if(use!=3U) emissionSchedule*=lerp(.55f,1.0f,variation);
+            }
+            if(nightWindowMode()==2U && buildingClass==8U) {
+                emissionSchedule=.9f;
+                emissionTint=float3(1.0f,.74f,.48f);
+            }
             authoredEmissionColor=1.0f.xxx;
         }
         if(referenceHouse && assetWindowGraphic) {

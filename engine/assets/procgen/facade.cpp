@@ -563,6 +563,13 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
                 for(float sign:{-1.F,1.F}) {
                     const float px=m.x+sign*m.width*.4F;
                     b.box("[lod:mid] tower planted strip",{px,.12F,forecourt_front+forecourt*.5F},{m.width*.14F,.24F,std::max(.5F,forecourt-.4F)},leaf);
+                    const auto fairy=b.material(Semantic::Emissive,"tower planting warm lights","",{1.F,.65F,.30F,1.F},.6F,.02F,.55F);
+                    const int points=std::clamp(static_cast<int>(forecourt/1.2F),2,12);
+                    for(int i=0;i<points;++i) {
+                        const float z=forecourt_front+.3F+(forecourt-.6F)*(float(i)+.5F)/float(points);
+                        const float dx=((i*7)%5-2)*m.width*.018F;
+                        b.box("[lod:near][cond<2] tower planting light",{px+dx,.25F+float((i*3)%4)*.035F,z},{.055F,.055F,.055F},fairy);
+                    }
                     b.box("[lod:near] tower bollard",{m.x+sign*3.F,.38F,forecourt_front+forecourt-.35F},{.18F,.76F,.18F},trim);
                 }
             }
@@ -574,7 +581,7 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
                 b.box("[lod:mid] entrance canopy",{x,foundation+std::min(2.45F,m.storeys.front().height-.12F),m.z+m.depth*.5F+projection*.5F},{w,.09F,projection},trim);
                 b.box("[lod:mid] entrance landing",{x,foundation*.5F,m.z+m.depth*.5F+projection*.5F},{w,std::max(.05F,foundation),projection},concrete);
                 const auto lamp=b.material(Semantic::Emissive,"entrance lamp","",{1.F,.80F,.53F,1.F},.6F,.02F,.65F);
-                b.box("[lod:mid][cond<2] entrance lamp",{x,foundation+std::min(2.37F,m.storeys.front().height-.20F),m.z+m.depth*.5F+projection*.35F},{.32F,.035F,.18F},lamp);
+                b.box("[lod:mid][cond<2] entrance lamp",{x,foundation+std::min(2.37F,m.storeys.front().height-.20F),m.z+m.depth*.5F+projection*.35F},{tower_lobby?w*.85F:.32F,.035F,.12F},lamp);
                 if(spec.ground==GroundFloorKind::Residential) {
                     b.box("[lod:near] entrance nameplate",{x+.65F,foundation+1.5F,m.z+m.depth*.5F+.018F},{.20F,.10F,.035F},trim);
                     b.box("[lod:near] entrance post box",{x+.65F,foundation+1.1F,m.z+m.depth*.5F+.05F},{.25F,.30F,.10F},trim);

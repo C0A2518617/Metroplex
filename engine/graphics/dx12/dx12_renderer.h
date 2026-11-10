@@ -39,6 +39,8 @@
 #include "engine/ui/ui_mesh.h"
 #include "engine/jobs/job_system.h"
 
+#include <cstdlib>
+#include <cwchar>
 #include <Windows.h>
 #include <d3d12.h>
 #include <dxgi1_6.h>
@@ -716,7 +718,17 @@ public:
         smart_color_filter_mode_ = mode;
     }
     void set_animation_time(double seconds) noexcept {
-        water_animation_time_ = std::isfinite(seconds) ? static_cast<float>(seconds) : 0.0F;
+        static const auto fixed_time = []() -> double {
+            wchar_t value[64]{};
+            const DWORD length = GetEnvironmentVariableW(L"METROPLEX_ANIM_TIME", value, 64);
+            if (length == 0 || length >= 64) return std::numeric_limits<double>::quiet_NaN();
+            wchar_t* end = nullptr;
+            const double parsed = std::wcstod(value, &end);
+            return end != value && *end == L'\0' && std::isfinite(parsed) ? parsed :
+                std::numeric_limits<double>::quiet_NaN();
+        }();
+        const double chosen = std::isfinite(fixed_time) ? fixed_time : seconds;
+        water_animation_time_ = std::isfinite(chosen) ? static_cast<float>(chosen) : 0.0F;
     }
     void set_smoke_animation_time(double seconds) noexcept {
         smoke_animation_time_=std::isfinite(seconds)?static_cast<float>(seconds):0.0F;
