@@ -167,9 +167,9 @@ struct Reader {
 
 void read_storey(Reader& r, const JsonValue& value, const std::string& path, StoreySpec& s) {
     const auto* o = r.object(value, path); if (!o) return;
-    r.keys(*o,path,{"count","height","finish","color","window","window_width","window_height","sill","balcony","balcony_depth","cornice","pilasters","emphasized_mullions","side_tall_windows","gallery_solid","highside_ribbon","guard_material","spandrel_color","tenant_window_text","tenant_projecting_text","tenant_style","tower_facade","tower_balcony","slab_color","guard_color","fin_spacing","spandrel_every"});
+    r.keys(*o,path,{"count","height","finish","color","window","window_width","window_height","sill","balcony","balcony_depth","cornice","pilasters","emphasized_mullions","side_tall_windows","gallery_solid","highside_ribbon","gallery_front","gallery_pillar_spacing","gallery_pillar_width","balcony_boxes","guard_material","spandrel_color","tenant_window_text","tenant_projecting_text","tenant_style","tower_facade","tower_balcony","slab_color","guard_color","fin_spacing","spandrel_every"});
     r.integer(*o,"count",path,s.count); r.number(*o,"height",path,s.height);
-    r.enumeration(*o,"finish",path,s.finish,{{"mortar",WallFinish::Mortar},{"sprayed-plaster",WallFinish::SprayedPlaster},{"fibre-siding",WallFinish::FibreSiding},{"metal-siding",WallFinish::MetalSiding},{"board",WallFinish::Board},{"ceramic-tile",WallFinish::CeramicTile},{"brick",WallFinish::Brick},{"exposed-concrete",WallFinish::ExposedConcrete},{"precast",WallFinish::Precast},{"curtain",WallFinish::Curtain}});
+    r.enumeration(*o,"finish",path,s.finish,{{"mortar",WallFinish::Mortar},{"sprayed-plaster",WallFinish::SprayedPlaster},{"fibre-siding",WallFinish::FibreSiding},{"metal-siding",WallFinish::MetalSiding},{"board",WallFinish::Board},{"ceramic-tile",WallFinish::CeramicTile},{"brick",WallFinish::Brick},{"exposed-concrete",WallFinish::ExposedConcrete},{"precast",WallFinish::Precast},{"curtain",WallFinish::Curtain},{"standing-seam",WallFinish::StandingSeam},{"cedar",WallFinish::Cedar}});
     r.string(*o,"color",path,s.color);
     r.enumeration(*o,"window",path,s.window,{{"sliding",WindowKind::Sliding},{"sliding-grille",WindowKind::SlidingGrille},{"fixed",WindowKind::Fixed},{"ribbon",WindowKind::Ribbon},{"tall",WindowKind::Tall},{"small",WindowKind::Small},{"louvre",WindowKind::Louvre}});
     r.number(*o,"window_width",path,s.window_width); r.number(*o,"window_height",path,s.window_height); r.number(*o,"sill",path,s.sill);
@@ -180,6 +180,18 @@ void read_storey(Reader& r, const JsonValue& value, const std::string& path, Sto
     r.number(*o,"balcony_depth",path,s.balcony_depth); r.boolean(*o,"cornice",path,s.cornice);
     r.boolean(*o,"pilasters",path,s.pilasters); r.boolean(*o,"emphasized_mullions",path,s.emphasized_mullions);
     r.boolean(*o,"side_tall_windows",path,s.side_tall_windows); r.boolean(*o,"gallery_solid",path,s.gallery_solid);
+    r.boolean(*o,"gallery_front",path,s.gallery_front);
+    r.number(*o,"gallery_pillar_spacing",path,s.gallery_pillar_spacing); r.number(*o,"gallery_pillar_width",path,s.gallery_pillar_width);
+    if (const auto* v=field(*o,"balcony_boxes")) {
+        if (const auto* box=r.object(*v,path+".balcony_boxes")) {
+            s.balcony_boxes=true;
+            r.keys(*box,path+".balcony_boxes",{"pitch","depth","ac_units","laundry_pole","divider_color"});
+            r.number(*box,"pitch",path+".balcony_boxes",s.box_pitch);
+            r.number(*box,"depth",path+".balcony_boxes",s.box_depth);
+            r.number(*box,"ac_units",path+".balcony_boxes",s.box_ac_probability); r.number(*box,"laundry_pole",path+".balcony_boxes",s.box_laundry_probability);
+            r.string(*box,"divider_color",path+".balcony_boxes",s.box_divider_color);
+        }
+    }
     r.boolean(*o,"highside_ribbon",path,s.highside_ribbon); r.string(*o,"spandrel_color",path,s.spandrel_color);
     r.string(*o,"tenant_window_text",path,s.tenant_window_text); r.string(*o,"tenant_projecting_text",path,s.tenant_projecting_text); r.string(*o,"tenant_style",path,s.tenant_style);
     r.enumeration(*o,"guard_material",path,s.guard_material,{{"default",GuardMaterial::Default},{"glass",GuardMaterial::Glass},{"perforated",GuardMaterial::Perforated},{"lattice",GuardMaterial::Lattice},{"solid",GuardMaterial::Solid}});
@@ -206,7 +218,7 @@ void read_mass(Reader& r, const JsonValue& value, const std::string& path, MassS
     r.number(*o,"roof_pitch_deg",path,m.roof_pitch_deg); r.number(*o,"eave",path,m.eave); r.number(*o,"span",path,m.span);
     if (field(*o,"podium_finish")) {
         WallFinish finish=WallFinish::Mortar;
-        r.enumeration(*o,"podium_finish",path,finish,{{"mortar",WallFinish::Mortar},{"sprayed-plaster",WallFinish::SprayedPlaster},{"fibre-siding",WallFinish::FibreSiding},{"metal-siding",WallFinish::MetalSiding},{"board",WallFinish::Board},{"ceramic-tile",WallFinish::CeramicTile},{"brick",WallFinish::Brick},{"exposed-concrete",WallFinish::ExposedConcrete},{"precast",WallFinish::Precast},{"curtain",WallFinish::Curtain}});
+        r.enumeration(*o,"podium_finish",path,finish,{{"mortar",WallFinish::Mortar},{"sprayed-plaster",WallFinish::SprayedPlaster},{"fibre-siding",WallFinish::FibreSiding},{"metal-siding",WallFinish::MetalSiding},{"board",WallFinish::Board},{"ceramic-tile",WallFinish::CeramicTile},{"brick",WallFinish::Brick},{"exposed-concrete",WallFinish::ExposedConcrete},{"precast",WallFinish::Precast},{"curtain",WallFinish::Curtain},{"standing-seam",WallFinish::StandingSeam},{"cedar",WallFinish::Cedar}});
         m.podium_finish=finish;
     }
     r.string(*o,"podium_color",path,m.podium_color); r.integer(*o,"podium_storeys",path,m.podium_storeys);
@@ -285,7 +297,7 @@ bool one_of(std::string_view key, std::initializer_list<std::string_view> names)
 bool valid_choice(std::string_view key, std::string_view value) {
     if(key=="roof") return one_of(value,{"gable","hip","shed","flat","flat-parapet","sawtooth","mansard","butterfly"});
     if(key=="roof_material") return one_of(value,{"kawara","slate","folded-metal","corrugated","membrane"});
-    if(key=="finish" || key=="podium_finish") return one_of(value,{"mortar","sprayed-plaster","fibre-siding","metal-siding","board","ceramic-tile","brick","exposed-concrete","precast","curtain"});
+    if(key=="finish" || key=="podium_finish") return one_of(value,{"mortar","sprayed-plaster","fibre-siding","metal-siding","board","ceramic-tile","brick","exposed-concrete","precast","curtain","standing-seam","cedar"});
     if(key=="window") return one_of(value,{"sliding","sliding-grille","fixed","ribbon","tall","small","louvre"});
     if(key=="balcony") return one_of(value,{"none","railing","solid-parapet","perforated-panel","continuous"});
     if(key=="guard_material") return one_of(value,{"default","glass","perforated","lattice","solid"});
@@ -482,12 +494,12 @@ bool validate_building_spec(const BuildingSpec& spec, std::vector<ValidationIssu
         check_texture("wall",m.tower_textures.wall); check_texture("slab",m.tower_textures.slab); check_texture("spandrel",m.tower_textures.spandrel); check_texture("balcony_floor",m.tower_textures.balcony_floor); check_texture("balcony_ceiling",m.tower_textures.balcony_ceiling); check_texture("louver",m.tower_textures.louver); check_texture("interior",m.tower_textures.interior); check_texture("podium",m.tower_textures.podium);
         range(p+".width",m.width,2.F,256.F); range(p+".depth",m.depth,2.F,256.F);
         range(p+".x",m.x,-256.F,256.F); range(p+".z",m.z,-256.F,256.F); range(p+".base",m.base,0.F,256.F);
-        range(p+".eave",m.eave,0.F,2.F); range(p+".roof_pitch_deg",m.roof_pitch_deg,0.F,60.F); range(p+".span",m.span,0.F,20.F);
+        range(p+".eave",m.eave,0.F,2.5F); range(p+".roof_pitch_deg",m.roof_pitch_deg,0.F,60.F); range(p+".span",m.span,0.F,20.F);
         range(p+".corner_cut",m.corner_cut,0.F,std::min(m.width,m.depth)*.24F);
         if (m.corner_cut>0.F && m.corner_cut<.2F) issue(p+".corner_cut","use 0 or at least 0.2 metres");
         if (m.corner_windows && m.corner_cut<.4F) issue(p+".corner_windows","corner windows require corner_cut of at least 0.4 metres");
         if (m.podium_storeys>5U) issue(p+".podium_storeys","use 0 to 5 storeys");
-        if (m.podium_finish && static_cast<unsigned>(*m.podium_finish)>static_cast<unsigned>(WallFinish::Curtain)) issue(p+".podium_finish","invalid finish");
+        if (m.podium_finish && static_cast<unsigned>(*m.podium_finish)>static_cast<unsigned>(WallFinish::Cedar)) issue(p+".podium_finish","invalid finish");
         if (!valid_color(m.podium_color)) issue(p+".podium_color","use #rrggbb or a documented palette id");
         if (static_cast<unsigned>(m.crown)>static_cast<unsigned>(CrownKind::Penthouse)) issue(p+".crown","invalid crown kind");
         if (m.crown!=CrownKind::Default && m.roof!=RoofKind::Flat && m.roof!=RoofKind::FlatParapet) issue(p+".crown","crown requires a flat roof");
@@ -531,7 +543,7 @@ bool validate_building_spec(const BuildingSpec& spec, std::vector<ValidationIssu
             range(q+".height",s.height,2.F,8.F); range(q+".window_width",s.window_width,.2F,20.F); range(q+".window_height",s.window_height,.2F,7.F); range(q+".sill",s.sill,0.F,7.F); range(q+".balcony_depth",s.balcony_depth,.2F,3.F);
             if (s.sill+s.window_height>s.height-.1F) issue(q+".window_height","window and sill exceed the storey; reduce height or sill");
             if (s.window_width>m.width-.4F || s.window_width>m.depth-.4F) issue(q+".window_width","window is too wide for the mass; leave room at both corners");
-            if (static_cast<unsigned>(s.finish)>static_cast<unsigned>(WallFinish::Curtain)) issue(q+".finish","invalid wall finish");
+            if (static_cast<unsigned>(s.finish)>static_cast<unsigned>(WallFinish::Cedar)) issue(q+".finish","invalid wall finish");
             if (static_cast<unsigned>(s.window)>static_cast<unsigned>(WindowKind::Louvre)) issue(q+".window","invalid window kind");
             if (static_cast<unsigned>(s.balcony)>static_cast<unsigned>(BalconyKind::Continuous)) issue(q+".balcony","invalid balcony kind");
             if (static_cast<unsigned>(s.guard_material)>static_cast<unsigned>(GuardMaterial::Solid)) issue(q+".guard_material","invalid guard material");
@@ -549,9 +561,20 @@ bool validate_building_spec(const BuildingSpec& spec, std::vector<ValidationIssu
             if (!s.color.empty() && s.color[0]=='#' && (s.color.size()!=7U ||
                 !std::all_of(s.color.begin()+1,s.color.end(),[](unsigned char c){return (c>='0'&&c<='9')||(c>='a'&&c<='f')||(c>='A'&&c<='F');})))
                 issue(q+".color","hex colors must use #rrggbb");
+            range(q+".gallery_pillar_spacing",s.gallery_pillar_spacing,0.F,20.F);
+            range(q+".gallery_pillar_width",s.gallery_pillar_width,.04F,.5F);
+            if(s.gallery_pillar_spacing>0.F && (s.gallery_pillar_spacing<1.F || s.balcony!=BalconyKind::Continuous)) issue(q+".gallery_pillar_spacing","requires a continuous gallery and spacing of at least 1 metre");
+            if(s.balcony_boxes) {
+                range(q+".balcony_boxes.pitch",s.box_pitch,1.6F,4.F);
+                range(q+".balcony_boxes.depth",s.box_depth,.2F,2.F);
+                range(q+".balcony_boxes.ac_units",s.box_ac_probability,0.F,1.F); range(q+".balcony_boxes.laundry_pole",s.box_laundry_probability,0.F,1.F);
+                if(!valid_color(s.box_divider_color)) issue(q+".balcony_boxes.divider_color","use #rrggbb or a documented palette id");
+                if(s.balcony==BalconyKind::None || s.balcony==BalconyKind::Continuous) issue(q+".balcony_boxes","requires a non-continuous balcony");
+            }
             if (s.balcony!=BalconyKind::None && std::isfinite(m.z) && std::isfinite(m.depth) && std::isfinite(s.balcony_depth)) {
-                const bool corridor=s.balcony==BalconyKind::Continuous;
-                const float outer=corridor?m.z-m.depth*.5F-s.balcony_depth:m.z+m.depth*.5F+s.balcony_depth;
+                const bool corridor=s.balcony==BalconyKind::Continuous && !s.gallery_front;
+                const float projection=s.balcony_boxes?s.box_depth:s.balcony_depth;
+                const float outer=corridor?m.z-m.depth*.5F-projection:m.z+m.depth*.5F+projection;
                 if(outer < -spec.lot_depth*.5F-.0001F || outer > spec.lot_depth*.5F+.0001F)
                     issue(q+".balcony_depth","balcony or rear gallery extends beyond the lot; move the mass or reduce its depth");
             }
