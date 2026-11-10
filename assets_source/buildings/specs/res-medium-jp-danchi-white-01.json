@@ -28,27 +28,19 @@
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "eave": 0.1,
-      "span": 4.0,
+      "span": 3.4,
       "crown": "parapet",
       "storeys": [
         {
           "count": 5,
           "height": 2.85,
-          "finish": "sprayed-plaster",
-          "color": {
-            "any": [
-              "#e0e0db",
-              "#d6d8d4",
-              "#e6e5df"
-            ]
-          },
+          "finish": "brick",
+          "color": "#ebebe6",
           "window": "sliding",
-          "window_width": 1.6,
-          "window_height": 1.3,
-          "sill": 0.8,
-          "balcony": "railing",
-          "balcony_depth": 0.65,
-          "guard_material": "lattice"
+          "window_width": 1.7,
+          "window_height": 1.8,
+          "sill": 0.65,
+          "balcony": "none"
         }
       ]
     },
@@ -64,10 +56,10 @@
       "crown": "default",
       "storeys": [
         {
-          "count": 1,
-          "height": 3.0,
-          "finish": "sprayed-plaster",
-          "color": "#dedfda",
+          "count": 3,
+          "height": 2.85,
+          "finish": "brick",
+          "color": "#ebebe6",
           "window": "small",
           "window_width": 0.6,
           "window_height": 1.3,
