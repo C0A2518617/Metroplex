@@ -1,6 +1,6 @@
 {
   "id": "res-medium-jp-kyoto-condo-01",
-  "revision": 1,
+  "revision": 2,
   "name": "Kyoto Courtyard Condominium",
   "extends": "rc-apartment",
   "use": "residential",
@@ -26,12 +26,12 @@
       "depth": 9,
       "x": -4.5,
       "z": -2,
-      "roof": "flat-parapet",
+      "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.2,
-      "span": 4.2,
-      "crown": "parapet",
+      "eave": 1.0,
+      "span": 6,
+      "crown": "default",
       "storeys": [
         {
           "count": 1,
@@ -47,15 +47,18 @@
         {
           "count": 4,
           "height": 3.0,
-          "finish": "metal-siding",
-          "color": "#454948",
+          "finish": "cedar",
+          "color": "#353b3b",
           "window": "sliding",
           "window_width": 1.7,
           "window_height": 1.9,
           "sill": 0.3,
-          "balcony": "railing",
-          "balcony_depth": 1.1,
-          "guard_material": "glass"
+          "balcony": "continuous",
+          "balcony_depth": 1.4,
+          "guard_material": "glass",
+          "gallery_front": true,
+          "gallery_pillar_spacing": 3.0,
+          "gallery_pillar_width": 0.1
         }
       ]
     },
@@ -64,12 +67,12 @@
       "depth": 17,
       "x": 10.5,
       "z": 2,
-      "roof": "flat-parapet",
+      "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.45,
-      "span": 5.0,
-      "crown": "parapet",
+      "eave": 1.0,
+      "span": 8,
+      "crown": "default",
       "storeys": [
         {
           "count": 1,
@@ -89,9 +92,10 @@
           "color": "#393e3e",
           "window": "sliding",
           "window_width": 1.7,
-          "window_height": 1.9,
-          "sill": 0.3,
-          "balcony": "none"
+          "window_height": 1.65,
+          "sill": 0.65,
+          "balcony": "none",
+          "spandrel_color": "#a77c5d"
         }
       ]
     }
