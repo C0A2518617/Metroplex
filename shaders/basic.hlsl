@@ -3565,7 +3565,8 @@ float4 shadeSurface(PixelInput input) {
                 uint(floor(input.worldPosition.y/3.0f))+913U,3.1f);
             [branch] if(buildingGlassEnabled())
                 diagnosticGlazingRadiance=buildingGlassRadiance(reflectedView,input.worldPosition,
-                    dot(normal,viewToEye),analyticPane)*glazingPaneMask*coating;
+                    dot(normal,viewToEye),analyticPane)*glazingPaneMask*coating*
+                    (analyticPane ? buildingGlassMaterialScale(input.color.rgb,roughness,reflectivity) : 1.0f);
             else diagnosticGlazingRadiance=cinemaArchitecturalGlazing(reflectedView,
                 normalize(sunDirection),sunColor,daylight,wetness,
                 lerp(clamp(roughness,.12f,.32f),.18f,
@@ -3805,7 +3806,8 @@ float4 shadeSurface(PixelInput input) {
             lit=cinemaGlazingEnvironment(reflected,
                 normalize(sunDirection),sunColor,daylight,wetness);
             if(buildingGlassEnabled())
-                lit=buildingGlassEnvironment(reflected,input.worldPosition,true);
+                lit=buildingGlassEnvironment(reflected,input.worldPosition,true)*
+                    buildingGlassMaterialScale(input.color.rgb,roughness,reflectivity);
             [branch] if(sceneReflection) {
                 const float3 facingNormal=dot(normal,glassView)>=0 ? normal : -normal;
                 lit=glass_scene_reflection(input.cameraRelativePosition+facingNormal*.04f,
