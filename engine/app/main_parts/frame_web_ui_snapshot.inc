@@ -1907,6 +1907,7 @@
                         << ",\"performanceOverlay\":" << (shipping_settings.performance_overlay ? "true" : "false")
                         << ",\"panSpeed\":" << shipping_settings.pan_speed
                         << ",\"zoomSpeed\":" << shipping_settings.zoom_speed
+                        << ",\"cameraDistanceLimit\":" << (shipping_settings.camera_distance_limit ? "true" : "false")
                         << ",\"edgeScroll\":" << (shipping_settings.edge_scroll ? "true" : "false")
                         << ",\"muted\":" << (shipping_settings.muted ? "true" : "false")
                         << ",\"masterVolume\":" << shipping_settings.master_volume

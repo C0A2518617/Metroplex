@@ -58,6 +58,7 @@ bool save_settings(const std::filesystem::path& path, const SettingsState& setti
     std::ofstream out(temp, std::ios::trunc);
     if (!out) return fail(error, "cannot open settings temp file");
     out << "version=" << current_settings_version << "\nwidth=" << settings.width << "\nheight=" << settings.height << "\nfullscreen=" << settings.fullscreen << "\nvsync=" << settings.vsync << "\nframe_rate_limit=" << settings.frame_rate_limit << "\ngraphics=" << static_cast<int>(settings.graphics) << "\npan_speed=" << settings.pan_speed << "\nzoom_speed=" << settings.zoom_speed << "\nedge_scroll=" << settings.edge_scroll << "\nperformance_overlay=" << settings.performance_overlay << "\nmaster_volume=" << settings.master_volume << "\nui_volume=" << settings.ui_volume << "\neffects_volume=" << settings.effects_volume << "\nambient_volume=" << settings.ambient_volume << "\nmusic_volume=" << settings.music_volume << "\nmuted=" << settings.muted << "\ntutorial_hints=" << settings.tutorial_hints << "\nautosave_interval_seconds=" << settings.autosave_interval_seconds << "\nlanguage=" << settings.language << "\n";
+    out << "camera_distance_limit=" << settings.camera_distance_limit << '\n';
     out << "cinematic_lens=" << settings.cinematic_lens << '\n';
     out << "info_overlay_opacity=" << settings.info_overlay_opacity << '\n';
     out << "music_automatic=" << settings.music_automatic << "\nmusic_paused=" << settings.music_paused
@@ -95,6 +96,7 @@ bool load_settings(const std::filesystem::path& path, SettingsState& settings, s
             else if (key == "frame_rate_limit") { if (!parse_u32(value, loaded.frame_rate_limit)) return invalid("invalid settings value"); }
             else if (key == "graphics") { std::uint32_t raw{}; if (!parse_u32(value, raw)) return invalid("invalid settings value"); loaded.graphics = static_cast<GraphicsPreset>(raw); }
             else if (key == "pan_speed") { if (!parse_float(value, loaded.pan_speed)) return invalid("invalid settings value"); }
+            else if (key == "camera_distance_limit") { if (!parse_bool(value, loaded.camera_distance_limit)) return invalid("invalid settings boolean"); }
             else if (key == "zoom_speed") { if (!parse_float(value, loaded.zoom_speed)) return invalid("invalid settings value"); }
             else if (key == "edge_scroll") { if (!parse_bool(value, loaded.edge_scroll)) return invalid("invalid settings boolean"); }
             else if (key == "info_overlay_opacity") { if (!parse_float(value, loaded.info_overlay_opacity)) return invalid("invalid settings value"); }

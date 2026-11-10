@@ -1714,8 +1714,8 @@
                 camera.yaw = std::remainder(camera.yaw, 6.2831853071795864769);
                 if (window.consume_key(VK_OEM_2)) {
                     selected = underground_view ? graphics::pick_tunnel_road_segment(
-                        road_source, terrain_heightfield, cursor, camera.world_height * 0.015) :
-                        graphics::pick_road_segment(road_source, cursor, camera.world_height * 0.015);
+                        road_source, terrain_heightfield, cursor, std::max(0.8, camera.world_height * 0.015)) :
+                        graphics::pick_road_segment(road_source, cursor, std::max(0.8, camera.world_height * 0.015));
                     road_cache.set_selected(selected);
                     page_upload_required = true;
                     if (selected) {
@@ -1737,6 +1737,12 @@
                             segment->capacity, passenger, freight, stats.combined_vc);
                     }
                 }
+                const bool gameplay_camera_limit = shipping_settings.camera_distance_limit && game_active &&
+                    !photo_mode && !train_cab_view && !mv_path && !startup_loading_active &&
+                    !experience_course && !render_benchmark && !perf_ui_soak && perf_capture_path.empty() &&
+                    !asset_utility_capture && !playable_city_capture && !native_glass_benchmark &&
+                    !cities2_comparison_requested && !japan_night_showcase && !pv_city_showcase &&
+                    !pv_zoom && !capture_eye_locked && ui_icon_capture_path.empty();
                 const double wheel_axis = static_cast<double>(window.consume_mouse_wheel());
                 const double zoom_axis_total = wheel_axis * 0.08 * zoom_multiplier *
                     graphics::adaptive_zoom_input_scale(camera.world_height);
@@ -1748,8 +1754,10 @@
                 if (camera_zoom_velocity != 0.0) {
                     constexpr double zoom_response_per_second = 14.0;
                     const double decay = std::exp(-zoom_response_per_second * frame_delta);
-                    const double zoom_step = camera_zoom_velocity *
+                    double zoom_step = camera_zoom_velocity *
                         (1.0 - decay) / zoom_response_per_second;
+                    if (gameplay_camera_limit && zoom_step > 0.0)
+                        zoom_step *= graphics::gameplay_zoom_scale(camera.world_height);
                     camera_zoom_velocity *= decay;
                     if (std::abs(camera_zoom_velocity) < 1.0e-5)
                         camera_zoom_velocity = 0.0;
@@ -1894,6 +1902,29 @@
                 else graphics::sanitize_camera(camera,
                     asset_utility_capture && quality_kind==L"vehicle-style" ? .5 : 2.0,
                     camera_maximum_world_height());
+                // Restrict only player navigation; scripted cameras keep their authored poses.
+                const bool camera_navigation = input_length > 0.0 || camera_velocity_x != 0.0 ||
+                    camera_velocity_z != 0.0 || middle_x != 0 || middle_y != 0 ||
+                    keyboard_angle != 0.0 || keyboard_rotation != 0.0 || wheel_axis != 0.0 ||
+                    camera_zoom_velocity != 0.0;
+                if (gameplay_camera_limit && camera_navigation) {
+                    const auto limits = graphics::limit_gameplay_camera(camera.world_height, camera.pitch,
+                        camera.eye_position()[1] - camera.target_height, true);
+                    camera.world_height = limits.world_height;
+                    camera.pitch = limits.pitch;
+                    graphics::sanitize_camera(camera, graphics::gameplay_camera_minimum_world_height,
+                        camera_maximum_world_height());
+                    const double height = camera.eye_position()[1] - camera.target_height;
+                    if (height > 0.0 && height < limits.eye_height) {
+                        const double scale = limits.eye_height / height;
+                        camera.world_height *= scale;
+                        camera.distance *= scale;
+                        graphics::sanitize_camera(camera, graphics::gameplay_camera_minimum_world_height,
+                            camera_maximum_world_height());
+                    }
+                    if (camera.world_height <= graphics::gameplay_camera_minimum_world_height &&
+                        camera_zoom_velocity > 0.0) camera_zoom_velocity = 0.0;
+                }
                 // A vehicle audit has a measured target and low studio angle.
                 // Ground-following would move that target to the floor and
                 // raise the eye, changing the requested photographic view.
@@ -1933,7 +1964,8 @@
                     };
                     const auto camera_constraint_started = std::chrono::steady_clock::now();
                     (void)graphics::constrain_camera_to_terrain(
-                        camera, terrain_heightfield, frame_delta, 10.0, 2.0,
+                        camera, terrain_heightfield, frame_delta, 10.0,
+                        gameplay_camera_limit && camera_navigation ? graphics::gameplay_camera_minimum_eye_height : 2.0,
                         camera_maximum_world_height(), &constraint_options);
                     frame_phases.camera_constraint_ms = std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now() - camera_constraint_started).count();
@@ -2566,8 +2598,8 @@
                                 terrain::pick_demolition_road_ray(terrain_heightfield,road_source,cursor_ray_origin,
                                     cursor_ray_direction,std::max(0.8,camera.world_height*.015),underground_view) :
                                 (underground_view ? graphics::pick_tunnel_road_segment(road_source,terrain_heightfield,
-                                    cursor,camera.world_height*.015) : graphics::pick_road_segment(road_source,
-                                    cursor,camera.world_height*.015));
+                                    cursor,std::max(0.8,camera.world_height*.015)) : graphics::pick_road_segment(road_source,
+                                    cursor,std::max(0.8,camera.world_height*.015)));
                             if(road) hovered_entity={ui::SelectionKind::Road,*road,0U};
                         }
                     }

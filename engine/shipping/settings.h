@@ -27,6 +27,7 @@ struct SettingsState {
     GraphicsPreset graphics = GraphicsPreset::Medium;
     bool cinematic_lens = false;
     float pan_speed = 1.0F;
+    bool camera_distance_limit = true;
     float zoom_speed = 1.0F;
     bool edge_scroll = false;
     bool performance_overlay = false;

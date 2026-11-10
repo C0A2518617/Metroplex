@@ -520,6 +520,16 @@
                         shipping_settings.muted});
                     continue;
                 }
+                if (*type == "cameraDistanceLimit") {
+                    auto updated = shipping_settings;
+                    updated.camera_distance_limit = message.boolean("enabled").value_or(true);
+                    std::string error;
+                    if (shipping::save_settings(runtime_paths.settings_path, updated, &error))
+                        shipping_settings = std::move(updated);
+                    else notification_feed.push("Camera setting was not saved: " + error,
+                        ui::NotificationSeverity::Warning, utility_tick);
+                    continue;
+                }
                 if (*type == "displaySettings") {
                     const auto rate=message.number("frameRate").value_or(60.0);
                     if (std::isfinite(rate) && std::floor(rate)==rate && rate>=30.0 && rate<=240.0)

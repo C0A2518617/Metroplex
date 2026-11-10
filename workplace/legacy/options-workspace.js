@@ -118,6 +118,12 @@
     const controls=element('div','system-controls');controls.append(control);node.append(heading,controls);
     node.dataset.description=description;panels.get(category).append(node);return node;
   }
+  const cameraDistance=document.createElement('select');cameraDistance.id='optionsCameraDistance';cameraDistance.className='system-select';
+  cameraDistance.add(new Option(text('??','Standard'),'standard'));
+  cameraDistance.add(new Option(text('??','Free'),'free'));
+  cameraDistance.addEventListener('change',()=>post({type:'cameraDistanceLimit',enabled:cameraDistance.value==='standard'}));
+  row(text('???????','Camera distance limit'),cameraDistance,
+    text('???????????????????????????????????','Limits close zoom during normal play. Photo mode remains free.'),'camera');
   const preset=document.createElement('select');preset.className='system-select';preset.id='optionsRenderPreset';
   for(const [value,ja,en] of [[-1,'カスタム','Custom'],[1,'Low','Low'],[0,'Mid（標準）','Mid (Default)'],[2,'High','High'],[4,'XHigh','XHigh'],[5,'Max','Max']])
     preset.add(new Option(text(ja,en),String(value)));
@@ -314,6 +320,7 @@
     previousApply(state);
     lastCityActive=state?.cityActive===true;
     const settings=state?.settings || {};
+    if(document.activeElement!==cameraDistance) cameraDistance.value=settings.cameraDistanceLimit===false?'free':'standard';
     if(document.activeElement!==fps) fps.value=String(settings.frameRate || 60);
     const targetMs=Number(settings.dynamicResolutionTargetActualMs || 0);
     liveScale.textContent=text('現在の内部解像度','Current internal resolution')+`  ${Math.round(Number(settings.renderScaleActual || 1)*100)}%`+

@@ -39,6 +39,7 @@
 #include "engine/graphics/dx12/dx12_renderer.h"
 #include "engine/graphics/building_visual_event.h"
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/gameplay_camera_limits.h"
 #include "engine/graphics/utility_info_view.h"
 #include "engine/graphics/information_view.h"
 #include "engine/ui/utility_history.h"
