@@ -782,6 +782,8 @@ struct RoadCamera {
     // well behaved. Railway cab view explicitly opts into a near-horizontal
     // perspective and never uses construction picking.
     bool allow_horizon = false;
+    // Opt-in for isolated asset photography; interactive cameras keep their limits.
+    bool allow_capture_upward_pitch = false;
     // Extends the forward view frustum without changing simulation residency.
     bool high_resolution = false;
     [[nodiscard]] double detail_distance_scale() const noexcept { return high_resolution ? 4.0 : 1.0; }

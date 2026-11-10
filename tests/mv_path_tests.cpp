@@ -45,6 +45,11 @@ int main() {
     if (growth.build_script.generic_string() != "scripts/build_scripts/mv_growth_demo.txt" || growth.sim_speed != 1000) return 12;
     if (!rejects("{\"output_dir\":\"out/mv/cut01\",\"build_script\":42," + keys + "}")) return 13;
     if (!rejects("{\"output_dir\":\"out/mv/cut01\",\"sim_speed\":1001," + keys + "}")) return 14;
+    if (config.frame_step != 1) return 15;
+    write("{\"output_dir\":\"out/mv/cut01\",\"frame_step\":10," + keys + "}");
+    if (read_mv_path(path).frame_step != 10) return 16;
+    if (!rejects("{\"output_dir\":\"out/mv/cut01\",\"frame_step\":0," + keys + "}")) return 17;
+    if (!rejects("{\"output_dir\":\"out/mv/cut01\",\"frame_step\":1.5," + keys + "}")) return 18;
     fs::remove(path);
     fs::remove(directory);
     return 0;

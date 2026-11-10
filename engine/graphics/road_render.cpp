@@ -56,7 +56,7 @@ double effective_camera_distance(const RoadCamera& camera) noexcept {
 CameraBasis camera_basis(const RoadCamera& camera) noexcept {
     const double safe_yaw = std::isfinite(camera.yaw) ? camera.yaw : 0.0;
     const double safe_pitch = std::clamp(std::isfinite(camera.pitch) ? camera.pitch : 0.72,
-        road_camera_minimum_pitch, camera.allow_horizon ?
+        road_camera_minimum_pitch, camera.allow_capture_upward_pitch ? std::numbers::pi : camera.allow_horizon ?
             road_camera_horizon_maximum_pitch : road_camera_maximum_pitch);
     const double sin_pitch = std::sin(safe_pitch);
     const double cos_pitch = std::cos(safe_pitch);
@@ -4348,7 +4348,7 @@ void sanitize_camera(RoadCamera& camera, double minimum_world_height, double max
     camera.world_height = std::clamp(std::isfinite(camera.world_height) ? camera.world_height : minimum_world_height, minimum_world_height, maximum_world_height);
     camera.yaw = std::isfinite(camera.yaw) ? std::remainder(camera.yaw, 6.2831853071795864769) : 0.0;
     camera.pitch = std::clamp(std::isfinite(camera.pitch) ? camera.pitch : 0.72,
-        road_camera_minimum_pitch, camera.allow_horizon ?
+        road_camera_minimum_pitch, camera.allow_capture_upward_pitch ? std::numbers::pi : camera.allow_horizon ?
             road_camera_horizon_maximum_pitch :
                 road_camera_maximum_pitch_for_world_height(camera.world_height));
     camera.target_height = std::isfinite(camera.target_height) ? camera.target_height : 0.0;

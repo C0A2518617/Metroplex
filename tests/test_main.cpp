@@ -1082,6 +1082,18 @@ void camera_projection_tests() {
             CHECK(std::all_of(std::begin(origin),std::end(origin),[](double v) {return std::isfinite(v);}));
         }
     }
+    // Asset photography alone can point above the horizon.
+    RoadCamera capture_camera{};
+    capture_camera.allow_horizon = true;
+    capture_camera.allow_capture_upward_pitch = true;
+    capture_camera.pitch = 155.0 * std::numbers::pi / 180.0;
+    sanitize_camera(capture_camera);
+    double capture_origin[3]{}, capture_direction[3]{};
+    capture_camera.screen_ray(width * .5, height * .5, width, height, capture_origin, capture_direction);
+    CHECK(std::abs(capture_direction[1] - std::sin(65.0 * std::numbers::pi / 180.0)) < 1e-12);
+    capture_camera.allow_capture_upward_pitch = false;
+    sanitize_camera(capture_camera);
+    CHECK(capture_camera.pitch == road_camera_horizon_maximum_pitch);
     CHECK(std::abs(perspective.vertical_fov - road_camera_default_vertical_fov) < 1.0e-12);
     const double expected_distance = perspective.world_height /
         (2.0 * std::tan(perspective.vertical_fov * 0.5));

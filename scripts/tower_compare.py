@@ -1,6 +1,8 @@
 """Place captured tower views alongside the supplied reference photographs."""
 from pathlib import Path
 import argparse
+import os
+import re
 from PIL import Image, ImageDraw, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -9,17 +11,17 @@ IDS = ("res-high-jp-tower-ref-01", "res-high-jp-tower-ref-02", "off-high-jp-towe
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("ids", nargs="*", default=IDS)
-    parser.add_argument("--ref-dir", type=Path, default=ROOT.parent / "Metroplex/out/ref")
+    parser.add_argument("--ref-dir", type=Path, default=Path(os.environ.get("METROPLEX_REFERENCE_DIR", ROOT.parent / "Metroplex/out/ref")))
     args = parser.parse_args()
     out = ROOT / "out/tower_compare"
     out.mkdir(parents=True, exist_ok=True)
     for ident in args.ids:
-        if ident not in IDS:
-            parser.error(f"unknown tower: {ident}")
-        reference = args.ref_dir / ("office_tower_aerial.png" if ident.startswith("off-") else "towers_grid.png")
+        if not re.fullmatch(r"[a-z0-9-]{1,64}", ident):
+            parser.error(f"invalid tower ID: {ident}")
+        reference = args.ref_dir / "towers_grid.png"
         capture_dir = ROOT / "out/spec_shots" / ident
         items = ((reference, "Reference tower"), (capture_dir / "lowangle.png", ident + " / lowangle"),
-                 (args.ref_dir / "tokyo_aerial.png", "Tokyo aerial reference"),
+                 (args.ref_dir / ("office_tower_aerial.png" if ident.startswith("off-") else "tokyo_aerial.png"), "Aerial reference"),
                  (capture_dir / "aerial.png", ident + " / aerial"))
         for path, _ in items:
             if not path.is_file():

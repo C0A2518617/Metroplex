@@ -1,0 +1,19 @@
+﻿{
+  "world": "hachiyo",
+  "fps": 30,
+  "frame_step": 10,
+  "width": 2560,
+  "height": 1440,
+  "output_dir": "out/mv/hachiyo_aerial_stills",
+  "start_hour": 12,
+  "hour_per_second": 0,
+  "sim_speed": 0,
+  "hide_ui": true,
+  "settle_frames": 90,
+  "interp": "linear",
+  "keys": [
+    {"t": 0, "x": 3800, "z": 3072, "height": 450, "pitch": 0.959931, "yaw": 0.20, "target_height": 32, "fov": 0.9},
+    {"t": 5, "x": 3840, "z": 3092, "height": 450, "pitch": 0.959931, "yaw": 0.50, "target_height": 32, "fov": 0.9},
+    {"t": 10, "x": 3880, "z": 3072, "height": 450, "pitch": 0.959931, "yaw": 0.80, "target_height": 32, "fov": 0.9}
+  ]
+}
