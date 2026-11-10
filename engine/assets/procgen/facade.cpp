@@ -47,7 +47,7 @@ WallStyle style(WallFinish finish) {
     case WallFinish::Brick: return {Semantic::WallTile,"brick","",{.58F,.40F,.31F,1}};
     case WallFinish::ExposedConcrete: return {Semantic::WallConcrete,"concrete","concrete001",{.68F,.69F,.67F,1}};
     case WallFinish::Precast: return {Semantic::WallConcrete,"precast","concrete001",{.77F,.78F,.75F,1}};
-    case WallFinish::Curtain: return {Semantic::WallConcrete,"curtain wall","",{.53F,.58F,.60F,1}};
+    case WallFinish::Curtain: return {Semantic::WindowGlass,"curtain wall","",{.19F,.27F,.30F,1}};
     }
     return {Semantic::WallPlaster,"mortar","",{.8F,.8F,.8F,1}};
 }
@@ -120,23 +120,28 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
         const auto guard=b.material(Semantic::WindowGlass,"tower guard glass","",color(storey.guard_color,{.22F,.28F,.29F,1}),.24F);
         auto& pane=b.pane("[lod:body] tower glazing",side.point((side.lo+side.hi)*.5F,base+storey.height*.5F,-.65F),width,storey.height-.3F,side.yaw(),glass);
         repeat(pane,count,storey.height);
-        const unsigned n=std::max(1U,static_cast<unsigned>(width/2.F));
-        auto& mullion=b.box("[lod:mid] tower mullions",side.point(side.lo+width/(2.F*n),base+storey.height*count*.5F,-.60F),side.size(.06F,storey.height*count,.08F),frame_mat);
-        mullion.array_count[side.side<2?0:2]=n; mullion.array_spacing[side.side<2?0:2]=width/n;
-        auto& corners=b.box("[lod:mid] tower corner frame",side.point(side.lo+.06F,base+storey.height*count*.5F,.03F),side.size(.18F,storey.height*count,.18F),frame_mat);
-        corners.array_count[side.side<2?0:2]=2; corners.array_spacing[side.side<2?0:2]=width-.12F;
+        if (!storey.tower_balcony) {
+            const unsigned n=std::max(1U,static_cast<unsigned>(width/5.F));
+            const auto mullion_mat=b.material(Semantic::Trim,"tower glazing mullion","",{.24F,.30F,.30F,1});
+            auto& mullion=b.box("[lod:mid] tower mullions",side.point(side.lo+width/(2.F*n),base+storey.height*count*.5F,-.60F),side.size(.08F,storey.height*count,.05F),mullion_mat);
+            mullion.array_count[side.side<2?0:2]=n; mullion.array_spacing[side.side<2?0:2]=width/n;
+        }
+        if (side.side<2) {
+            auto& corners=b.box("[lod:mid] tower corner frame",side.point(side.lo+.05F,base+storey.height*count*.5F,.03F),side.size(.10F,storey.height*count,.10F),frame_mat);
+            corners.array_count[0]=2; corners.array_spacing[0]=width-.10F;
+        }
         auto& edge=b.box("[lod:body] tower floor band",side.point((side.lo+side.hi)*.5F,base+.17F,.27F),side.size(width,.34F,.54F),frame_mat); repeat(edge,count,storey.height);
         if (!storey.spandrel_color.empty()) {
             const auto band=b.material(Semantic::Trim,"tower spandrel","",color(storey.spandrel_color,{.65F,.63F,.56F,1}));
             auto& o=b.box("[lod:mid] tower spandrel",side.point((side.lo+side.hi)*.5F,base+.50F,.02F),side.size(width,.32F,.05F),band);
             repeat(o,(count+storey.spandrel_every-1U)/storey.spandrel_every,storey.height*storey.spandrel_every);
         }
-        if (storey.fin_spacing>0.F) {
+        if (storey.fin_spacing>0.F && !storey.tower_balcony) {
             const unsigned fins=std::max(1U,static_cast<unsigned>(width/storey.fin_spacing));
-            auto& o=b.box("[lod:mid] tower vertical fins",side.point(side.lo+width/(2.F*fins),base+storey.height*count*.5F,.20F),side.size(.12F,storey.height*count,.40F),frame_mat);
+            auto& o=b.box("[lod:mid] tower vertical fins",side.point(side.lo+width/(2.F*fins),base+storey.height*count*.5F,.20F),side.size(.08F,storey.height*count,.12F),frame_mat);
             o.array_count[side.side<2?0:2]=fins; o.array_spacing[side.side<2?0:2]=width/fins;
         }
-        if (storey.tower_balcony && side.side<2) {
+        if (storey.tower_balcony) {
             const float depth=storey.balcony_depth;
             auto& slab=b.box("[lod:mid] tower balcony slab",side.point((side.lo+side.hi)*.5F,base+.12F,depth*.5F),side.size(width,.30F,depth),frame_mat); repeat(slab,count,storey.height);
             auto& rail=b.box("[lod:mid] tower balcony guard",side.point((side.lo+side.hi)*.5F,base+.82F,depth-.04F),side.size(width,1.1F,.08F),guard); repeat(rail,count,storey.height);
@@ -471,7 +476,7 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
                     static_cast<std::uint64_t>(mi*10000U+gi*1000U+static_cast<unsigned>(side.side)*100U+(ground?1U:0U)),tall_commercial,spec.attachments.loading_shutters,m);
                 corner_facades(b,m,effective,y,count);
                 if(!ground) balcony(b,m,storey,y,count,record,frame);
-                if(storey.cornice || !ground) {
+                if(!storey.tower_facade && (storey.cornice || !ground)) {
                     const auto band=b.material(Semantic::Trim,"horizontal water table","",{.64F,.64F,.60F,1});
                     for(const auto& side:sides) wall_box(b,side,"[lod:mid] floor flashing",side.lo,side.hi,y+storey.height-.09F,y+storey.height-.03F,-.035F,.07F,band,count,storey.height);
                 }

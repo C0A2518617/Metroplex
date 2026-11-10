@@ -1,0 +1,69 @@
+{
+  "id": "off-high-jp-tower-compact-01",
+  "revision": 1,
+  "name": "off-high-jp-tower-compact-01",
+  "use": "office",
+  "density": "high",
+  "level": 3,
+  "lot_width": 26,
+  "lot_depth": 26,
+  "frontage": 26,
+  "seed": 413,
+  "variants_count": 4,
+  "ground": "lobby",
+  "site": {
+    "kind": "default",
+    "boundary": "none",
+    "life": "none"
+  },
+  "attachments": {
+    "entrance_canopy": true,
+    "rooftop_cooling": true,
+    "antenna": true,
+    "downpipes": 0,
+    "meters": 0
+  },
+  "masses": [
+    {
+      "width": 20,
+      "depth": 20,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "eave": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 3.8,
+          "finish": "precast",
+          "color": "#b8bcb7",
+          "window": "ribbon",
+          "window_height": 2.7,
+          "sill": 0.25,
+          "window_width": 4.0
+        },
+        {
+          "count": {
+            "min": 23,
+            "max": 28
+          },
+          "height": 3.8,
+          "finish": "curtain",
+          "color": "#304344",
+          "window": "ribbon",
+          "window_height": 2.4,
+          "sill": 0.3,
+          "tower_facade": true,
+          "slab_color": "#a8aaa5",
+          "guard_color": "#333e40",
+          "fin_spacing": 0,
+          "spandrel_color": "#b7a783",
+          "spandrel_every": 2
+        }
+      ],
+      "crown": "louvres",
+      "podium_storeys": 2
+    }
+  ],
+  "variants": 4
+}

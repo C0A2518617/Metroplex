@@ -1,6 +1,6 @@
 {
   "id": "off-high-jp-tower-ref-01",
-  "revision": 2,
+  "revision": 3,
   "name": "off-high-jp-tower-ref-01",
   "use": "office",
   "density": "high",
@@ -46,14 +46,14 @@
           "count": 27,
           "height": 4.2,
           "finish": "curtain",
-          "color": "#708e89",
+          "color": "#304344",
           "window": "ribbon",
           "window_height": 2.4,
           "sill": 0.3,
           "tower_facade": true,
           "slab_color": "#a8aaa5",
           "guard_color": "#333e40",
-          "fin_spacing": 5,
+          "fin_spacing": 0,
           "spandrel_color": "#b7a783",
           "spandrel_every": 2
         }
@@ -72,14 +72,14 @@
           "count": 17,
           "height": 4.2,
           "finish": "curtain",
-          "color": "#708e89",
+          "color": "#304344",
           "window": "ribbon",
           "window_height": 2.4,
           "sill": 0.3,
           "tower_facade": true,
           "slab_color": "#a8aaa5",
           "guard_color": "#333e40",
-          "fin_spacing": 5,
+          "fin_spacing": 0,
           "spandrel_color": "#b7a783",
           "spandrel_every": 2
         }

@@ -1,0 +1,69 @@
+{
+  "id": "res-high-jp-tower-compact-01",
+  "revision": 1,
+  "name": "res-high-jp-tower-compact-01",
+  "use": "residential",
+  "density": "high",
+  "level": 3,
+  "lot_width": 28,
+  "lot_depth": 24,
+  "frontage": 28,
+  "seed": 411,
+  "variants_count": 4,
+  "ground": "lobby",
+  "site": {
+    "kind": "default",
+    "boundary": "none",
+    "life": "none"
+  },
+  "attachments": {
+    "entrance_canopy": true,
+    "rooftop_cooling": true,
+    "antenna": true,
+    "downpipes": 0,
+    "meters": 0
+  },
+  "masses": [
+    {
+      "width": 22,
+      "depth": 18,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "eave": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 3.4,
+          "finish": "precast",
+          "color": "#c7c8c4",
+          "window": "ribbon",
+          "window_height": 2.7,
+          "sill": 0.25,
+          "window_width": 4.0
+        },
+        {
+          "count": {
+            "min": 25,
+            "max": 30
+          },
+          "height": 3.15,
+          "finish": "curtain",
+          "color": "#35474e",
+          "window": "ribbon",
+          "window_height": 2.4,
+          "sill": 0.3,
+          "tower_facade": true,
+          "slab_color": "#d2d3ce",
+          "guard_color": "#2b2f33",
+          "fin_spacing": 0,
+          "tower_balcony": true,
+          "balcony_depth": 1
+        }
+      ],
+      "crown": "louvres",
+      "podium_storeys": 3
+    }
+  ],
+  "variants": 4
+}
