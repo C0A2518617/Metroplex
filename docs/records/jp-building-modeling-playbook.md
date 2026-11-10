@@ -67,3 +67,14 @@
 ## 9. 参照写真の置き場
 
 `out/ref/`（コミットしない）。タワー: `towers_grid.png`, `office_tower_aerial.png`, `tokyo_aerial.png`, `tokyo_night.jpg`。中低層の集合住宅: `jp_apt_01〜06.png`。
+
+## 10. 中低層の集合住宅 6 棟（2026-11-11 追記）
+
+参照写真 `out/ref/jp_apt_01〜06.png`（京都風5F、11F 団地、白い5F 団地、古い5F、ベージュ6F、2F 木造アパート）から `res-*-jp-*-01` の 6 spec を作った（距離制限の見た目 `game40` で写真と並べて評価）。得た知見:
+
+- **色の校正が必須**: spec の色はゲームの照明・色調で**彩度が大きく落ち、明るい色は白飛び**する。例: 壁 #d9ccb6 は白に近いピンクに出る。実測した対応: 灰みのベージュ #cdb894、暖かいベージュ #cfae78、黄土 #c8a36a（出過ぎ）、白は #e0d8c4（#d8d8d2 は青灰、#ebebe6 は白飛び）。暗い色（スレート #55565a）も明るい青灰に出るので、屋根は瓦（kawara）にした。**色は必ず `game40` で撮って確認**し、1 棟ずつ決めない（候補を 8 色並べた校正シートを作ると速い。out/mv/cal2.jpg の方法）。
+- テクスチャ付きの仕上げ（タイル系）は色が乗算されて茶色く出る。**明示 hex の吹付け（テクスチャなし）**にすると spec の色が直接出る。
+- 連続バルコニー帯と、窓ごとの個別バルコニー箱は別形式（団地 03/昭和の個別箱、ベージュ 05/連続帯＋縦仕切り）。形式を取り違えると印象が大きく外れる。
+- 追加した生成器機能（README 参照）: gallery_front / pillars（色指定可）、balcony_boxes（幅・張り出し）、divider、outer_stair、ground open-gallery、屋上設備（water_tanks / perforated_screen / roof_sign_box / roof_fence）、metal-dark 屋根、site danchi-court（レンガ舗装・芝・屋根付き駐輪場・滑り台）、entrance_arch、window_sill_rail。**roof_ridge: long（切妻の棟を長辺方向）は未対応**。
+- 評価は 40m の距離（game40）と 80m（game80）。壁面の細部（縦格子の手すり、室外機）は 40m では見えにくい。大きな量感・色・屋根・廊下/階段室の構成を優先する。
+- 並列 Codex（生成器 1、spec 3、ビュー 1）で 1 周 30〜60 分。第 1 版 → 第 3 版で、色・庇・中庭・窓配置が写真に近づいた。
