@@ -292,7 +292,7 @@ std::optional<P> open_site(Kit& k,const BuildingSpec& spec,const BuildingFrame& 
     const float minz=-spec.lot_depth*.5F+size[2]*.5F+.10F, maxz=spec.lot_depth*.5F-size[2]*.5F-.10F;
     for(float z=minz;z<=maxz+.001F;z+=.55F) for(float x=minx;x<=maxx+.001F;x+=.55F) {
         const P p{x,size[1]*.5F+.05F,z};
-        if(f.mass && z+size[2]*.5F>f.mass->z+f.mass->depth*.5F &&
+        if(spec.site!=SiteKind::DanchiCourt && f.mass && z+size[2]*.5F>f.mass->z+f.mass->depth*.5F &&
             x+size[0]*.5F>f.mass->x-f.mass->width*.5F && x-size[0]*.5F<f.mass->x+f.mass->width*.5F) continue;
         if(inside_lot(spec,p,size) && outside_masses(spec,p,size) && !occupied(k.b.document(),p,size)) return p;
     }
@@ -304,6 +304,34 @@ void requested_site_and_industry(Kit& k,const BuildingSpec& spec,const BuildingF
     const bool home_garden=spec.use==Use::Residential && spec.density==Density::Low;
     if(spec.site==SiteKind::Default && !home_garden && !a.garden_trees && !a.garden_shed && !a.bicycle_shelter &&
         !a.tank && !a.silo && !a.cooling_tower && !a.pipe_rack && !a.external_stair && !a.outer_stair) return;
+    if(spec.site==SiteKind::DanchiCourt) {
+        if(spec.court_shelter && k.room(10)) {
+            const unsigned n=spec.court_bicycles;
+            const float width=std::max(3.F,n*.48F+1.F);
+            if(const auto p=open_site(k,spec,f,{width,2.4F,2.2F})) {
+                for(float x:{-width*.5F+.1F,width*.5F-.1F}) for(float z:{-.95F,.95F})
+                    k.box("court shelter post",{(*p)[0]+x,1.1F,(*p)[2]+z},{.08F,2.1F,.08F},m.metal,kLodMid);
+                const auto roof=k.b.material(Semantic::Trim,"translucent shelter roof","",{.78F,.82F,.80F,.65F},.4F,.05F);
+                k.box("court shelter roof",{(*p)[0],2.2F,(*p)[2]},{width,.10F,2.2F},roof,kLodMid);
+                if(n) {
+                    for(float z:{-.55F,.55F}) {
+                        auto* wheels=k.cylinder("court bicycle wheels",{(*p)[0]-(n-1U)*.24F,.36F,(*p)[2]+z},.33F,.045F,m.dark,kLodMid,{0,0,90});
+                        if(wheels) { wheels->array_count[0]=n; wheels->array_spacing[0]=.48F; }
+                    }
+                    auto* frames=k.box("court bicycle frames",{(*p)[0]-(n-1U)*.24F,.60F,(*p)[2]},{.06F,.45F,1.05F},m.metal,kLodMid);
+                    if(frames) { frames->array_count[0]=n; frames->array_spacing[0]=.48F; }
+                    auto* bars=k.box("court bicycle handlebars",{(*p)[0]-(n-1U)*.24F,.92F,(*p)[2]+.52F},{.30F,.05F,.06F},m.metal,kLodMid);
+                    if(bars) { bars->array_count[0]=n; bars->array_spacing[0]=.48F; }
+                }
+            }
+        }
+        if(spec.court_slide && k.room(5)) if(const auto p=open_site(k,spec,f,{1.4F,2.3F,3.8F})) {
+            const auto slide=k.b.material(Semantic::Trim,"play slide","",{.72F,.49F,.16F,1});
+            k.rod("play slide chute",{(*p)[0],.25F,(*p)[2]-1.6F},{(*p)[0],1.7F,(*p)[2]+.7F},.55F,slide,kLodMid);
+            for(float x:{-.45F,.45F}) k.box("play slide support",{(*p)[0]+x,.85F,(*p)[2]+.7F},{.08F,1.7F,.08F},m.metal,kLodMid);
+            k.box("play slide platform",{(*p)[0],1.65F,(*p)[2]+.95F},{1.F,.10F,.8F},m.metal,kLodMid);
+        }
+    }
     if(spec.site==SiteKind::Landscaped && k.room(2)) {
         if(const auto p=open_site(k,spec,f,{1.25F,.65F,.70F})) {
             k.box("landscape planted bed",{(*p)[0],.10F,(*p)[2]},{1.25F,.16F,.70F},m.pot,kLodMid);
@@ -335,26 +363,6 @@ void requested_site_and_industry(Kit& k,const BuildingSpec& spec,const BuildingF
         for(float x:{-1.05F,1.05F}) for(float z:{-.6F,.6F}) k.box("bicycle shelter post",{(*p)[0]+x,1.05F,(*p)[2]+z},{.07F,2.0F,.07F},m.metal,kLodMid);
         k.box("bicycle shelter roof",{(*p)[0],2.12F,(*p)[2]},{2.4F,.10F,1.5F},m.enamel,kLodMid);
     }
-    if(spec.use!=Use::Industrial) return;
-    if(a.tank && k.room(3)) if(const auto p=open_site(k,spec,f,{1.8F,2.8F,1.8F})) {
-        k.box("process tank plinth",{(*p)[0],.14F,(*p)[2]},{1.7F,.20F,1.7F},m.concrete,kLodMid);
-        k.cylinder("process tank",{(*p)[0],1.38F,(*p)[2]},.72F,2.3F,m.enamel,kLodMid,{});
-        k.cylinder("process tank cap",{(*p)[0],2.56F,(*p)[2]},.74F,.08F,m.metal,kLodMid,{});
-    }
-    if(a.silo && k.room(3)) if(const auto p=open_site(k,spec,f,{2.1F,4.5F,2.1F})) {
-        k.box("silo base",{(*p)[0],.17F,(*p)[2]},{1.8F,.26F,1.8F},m.concrete,kLodMid);
-        k.cylinder("industrial silo",{(*p)[0],2.14F,(*p)[2]},.85F,3.8F,m.enamel,kLodMid,{});
-        k.cylinder("silo cap",{(*p)[0],4.08F,(*p)[2]},.88F,.10F,m.metal,kLodMid,{});
-    }
-    if(a.cooling_tower && k.room(3)) if(const auto p=open_site(k,spec,f,{1.7F,2.4F,1.7F})) {
-        k.box("cooling tower footing",{(*p)[0],.15F,(*p)[2]},{1.6F,.22F,1.6F},m.concrete,kLodMid);
-        k.cylinder("industrial cooling tower",{(*p)[0],1.20F,(*p)[2]},.7F,1.9F,m.enamel,kLodMid,{});
-        k.cylinder("cooling tower fan",{(*p)[0],2.18F,(*p)[2]},.52F,.06F,m.dark,kLodMid,{});
-    }
-    if(a.pipe_rack && k.room(6)) if(const auto p=open_site(k,spec,f,{2.5F,2.4F,1.1F})) {
-        for(float x:{-1.05F,1.05F}) k.box("industrial pipe rack post",{(*p)[0]+x,1.15F,(*p)[2]},{.10F,2.2F,.10F},m.metal,kLodMid);
-        for(float z:{-.32F,0.F,.32F}) k.box("industrial pipe rack pipe",{(*p)[0],2.16F,(*p)[2]+z},{2.35F,.09F,.09F},m.metal,kLodMid);
-    }
     if (a.outer_stair && f.mass) {
         const auto& st=*a.outer_stair; const auto* fact=side(f,st.side);
         if (fact) {
@@ -381,6 +389,26 @@ void requested_site_and_industry(Kit& k,const BuildingSpec& spec,const BuildingF
                 }
             }
         }
+    }
+    if(spec.use!=Use::Industrial) return;
+    if(a.tank && k.room(3)) if(const auto p=open_site(k,spec,f,{1.8F,2.8F,1.8F})) {
+        k.box("process tank plinth",{(*p)[0],.14F,(*p)[2]},{1.7F,.20F,1.7F},m.concrete,kLodMid);
+        k.cylinder("process tank",{(*p)[0],1.38F,(*p)[2]},.72F,2.3F,m.enamel,kLodMid,{});
+        k.cylinder("process tank cap",{(*p)[0],2.56F,(*p)[2]},.74F,.08F,m.metal,kLodMid,{});
+    }
+    if(a.silo && k.room(3)) if(const auto p=open_site(k,spec,f,{2.1F,4.5F,2.1F})) {
+        k.box("silo base",{(*p)[0],.17F,(*p)[2]},{1.8F,.26F,1.8F},m.concrete,kLodMid);
+        k.cylinder("industrial silo",{(*p)[0],2.14F,(*p)[2]},.85F,3.8F,m.enamel,kLodMid,{});
+        k.cylinder("silo cap",{(*p)[0],4.08F,(*p)[2]},.88F,.10F,m.metal,kLodMid,{});
+    }
+    if(a.cooling_tower && k.room(3)) if(const auto p=open_site(k,spec,f,{1.7F,2.4F,1.7F})) {
+        k.box("cooling tower footing",{(*p)[0],.15F,(*p)[2]},{1.6F,.22F,1.6F},m.concrete,kLodMid);
+        k.cylinder("industrial cooling tower",{(*p)[0],1.20F,(*p)[2]},.7F,1.9F,m.enamel,kLodMid,{});
+        k.cylinder("cooling tower fan",{(*p)[0],2.18F,(*p)[2]},.52F,.06F,m.dark,kLodMid,{});
+    }
+    if(a.pipe_rack && k.room(6)) if(const auto p=open_site(k,spec,f,{2.5F,2.4F,1.1F})) {
+        for(float x:{-1.05F,1.05F}) k.box("industrial pipe rack post",{(*p)[0]+x,1.15F,(*p)[2]},{.10F,2.2F,.10F},m.metal,kLodMid);
+        for(float z:{-.32F,0.F,.32F}) k.box("industrial pipe rack pipe",{(*p)[0],2.16F,(*p)[2]+z},{2.35F,.09F,.09F},m.metal,kLodMid);
     }
     if(a.external_stair && f.mass && flat(*f.mass)) {
         const float base=c_detail::floor(f), rise=f.eave_height-base+.16F, run=rise*1.5F;
@@ -419,6 +447,7 @@ void append_attachments(DocumentBuilder& b,const BuildingSpec& spec,const Buildi
     const unsigned heaters=req.auto_water_heaters?std::min(4U,dwellings):static_cast<unsigned>(req.water_heaters);
     const unsigned meters=req.auto_meters && spec.use==Use::Residential?std::min(4U,dwellings):static_cast<unsigned>(req.meters);
     if (spec.use==Use::Industrial) { industrial(k,spec,f,m,places); requested_site_and_industry(k,spec,f,m); }
+    else if(spec.attachments.outer_stair || spec.site==SiteKind::DanchiCourt) requested_site_and_industry(k,spec,f,m);
     for (unsigned i=0;i<std::min(4U,static_cast<unsigned>(req.downpipes)) && k.room(3);++i) {
         const float bottom=.12F, pipe_top=f.eave_height-.20F;
         if (pipe_top-bottom<.6F) break;
@@ -525,7 +554,7 @@ void append_attachments(DocumentBuilder& b,const BuildingSpec& spec,const Buildi
     }
     antennas(k,spec,f,m);
     service_wire(k,spec,f,m);
-    if (spec.use!=Use::Industrial) requested_site_and_industry(k,spec,f,m);
+    if (spec.use!=Use::Industrial && !spec.attachments.outer_stair && spec.site!=SiteKind::DanchiCourt) requested_site_and_industry(k,spec,f,m);
     append_site(b,spec,f,diagnostics);
 }
 

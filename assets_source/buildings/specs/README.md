@@ -282,3 +282,29 @@ Roof equipment options under `attachments` are `water_tanks` (0?3 white cylindri
 ```
 
 Mass `roof_material: "metal-dark"` gives a dark untextured metal roof with a wood-colored soffit; use with `roof: "hip"` or `"shed"` and `eave` up to 2.5 m. The projection must fit inside the lot.
+
+### Gallery and balcony controls
+
+`balcony_boxes.width` specifies an individual balcony width in metres (1.6 to 3.4, no greater than `pitch`). Omit it for the previous automatic width. `depth` controls projection. For a continuous gallery, `divider_pitch` (1.6 to 4 m) and `divider_color` together add full-depth partitions. `gallery_pillar_color` and `gallery_guard_color` accept palette IDs or `#rrggbb`; omitted colors retain their previous defaults. Explicit `guard_material: "lattice"` keeps the uprights at mid LOD.
+
+```json
+{"storeys":[{"count":5,"balcony":"continuous","gallery_front":true,"balcony_depth":1.2,"guard_material":"lattice","gallery_pillar_spacing":3,"gallery_pillar_color":"#4a3a32","gallery_guard_color":"#aab0ad","divider_pitch":3.6,"divider_color":"#789c9a"}]}
+```
+
+```json
+{"storeys":[{"count":4,"balcony":"railing","guard_material":"lattice","balcony_boxes":{"pitch":3.6,"width":3.4,"depth":1.0}}]}
+```
+
+Dividers are one repeated object per storey group; lattice uprights use array instances and can increase the expanded-instance count. The standard 512-object / 4096-instance limits and facade reservations still apply. Validate each complete specification, especially long, high blocks.
+
+### Danchi court
+
+`site: "danchi-court"` selects brick-red paving, a lawn strip, a bicycle shelter and a slide. An object form allows `paving` (`brick-red`, `asphalt`, `paving-grey`), `grass_ratio` (0 to 1, proportion of the entire lot), `bicycles` (0 to 20), and boolean `shelter` and `slide`. Defaults are 0.25, 10, true and true. The lawn is a rectangular strip along the rear of the lot; buildings can cover it. Props require unobstructed space and available attachment budget and may be omitted. Use existing `boundary: "hedge"` and `attachments.garden_trees` for planting.
+
+```json
+{"site":{"kind":"danchi-court","paving":"brick-red","grass_ratio":0.3,"bicycles":10,"shelter":true,"slide":true,"boundary":"hedge"},"attachments":{"garden_trees":2}}
+```
+
+Storey `window_sill_rail: true` adds a shallow ledge and vertical rail below each upper front window when at least 0.36 m of setback is available. Use `window_width`, `window_height` and `sill` to set the opening dimensions, for example `"window_width":1.2, "window_height":1.6, "sill":0.8`. These rails consume three objects per opening group and repeated instances per floor.
+
+`attachments.entrance_arch: true` replaces the standard entrance canopy with a shallow segmented arch when there is sufficient frontage and setback. The standard small flat canopy remains available without the key. The arch adds up to seven objects.

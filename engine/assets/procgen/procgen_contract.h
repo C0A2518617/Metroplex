@@ -123,7 +123,7 @@ enum class WindowKind : std::uint8_t {
 enum class BalconyKind : std::uint8_t { None, Railing, SolidParapet, PerforatedPanel, Continuous /* 片廊下 */ };
 enum class GuardMaterial : std::uint8_t { Default, Glass, Perforated, Lattice, Solid };
 enum class CrownKind : std::uint8_t { Default, Parapet, Louvres, Penthouse };
-enum class SiteKind : std::uint8_t { Default, Landscaped };
+enum class SiteKind : std::uint8_t { Default, Landscaped, DanchiCourt };
 enum class RoofKind : std::uint8_t { Gable, Hip, Shed, Flat, FlatParapet, Sawtooth, Mansard, Butterfly };
 enum class RoofMaterial : std::uint8_t { Kawara, Slate, FoldedMetal, Corrugated, Membrane, MetalDark };
 
@@ -175,9 +175,10 @@ struct StoreySpec {             // one entry applies to `count` storeys
     bool cornice = false;        // horizontal band above these storeys
     bool pilasters = false, emphasized_mullions = false, side_tall_windows = false;
     bool gallery_solid = false, highside_ribbon = false, gallery_front = false;
-    bool balcony_boxes = false, box_slab = true;
-    float box_pitch = 2.4F, box_depth = 1.F, box_ac_probability = 0.F, box_laundry_probability = 0.F;
-    std::string box_divider_color;
+    bool balcony_boxes = false, box_slab = true, window_sill_rail = false;
+    float box_pitch = 2.4F, box_width = 0.F, box_depth = 1.F, box_ac_probability = 0.F, box_laundry_probability = 0.F;
+    std::string box_divider_color, gallery_pillar_color, gallery_guard_color, divider_color;
+    float divider_pitch = 0.F;
     float gallery_pillar_spacing = 0.F, gallery_pillar_width = .1F;
     GuardMaterial guard_material = GuardMaterial::Default;
     std::string spandrel_color;
@@ -231,7 +232,7 @@ struct AttachmentSpec {         // C; counts are "up to", placement is generator
     std::uint8_t loading_shutters = 0, garden_trees = 0;
     bool truck_yard = false, external_stair = false, tank = false, silo = false,
          cooling_tower = false, pipe_rack = false, garden_shed = false,
-         bicycle_shelter = false, entrance_canopy = false;
+         bicycle_shelter = false, entrance_canopy = false, entrance_arch = false;
     bool auto_ac_units = false, auto_water_heaters = false, auto_meters = false;
     std::optional<OuterStairSpec> outer_stair;
     unsigned water_tanks = 0;
@@ -263,6 +264,10 @@ struct BuildingSpec {
     AttachmentSpec attachments;
     std::uint8_t variants = 3;   // palette/appearance variants emitted
     SiteKind site = SiteKind::Default;
+    std::string court_paving = "brick-red";
+    float court_grass_ratio = .25F;
+    unsigned court_bicycles = 10;
+    bool court_shelter = true, court_slide = true;
     // Optional site-object overrides; absent values retain automatic selection.
     SiteBoundary site_boundary = SiteBoundary::Auto;
     std::optional<float> site_wall_height; // absent: seed-selected block courses

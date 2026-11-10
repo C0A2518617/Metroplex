@@ -74,6 +74,7 @@ void apartment_extension_checks() {
     require(parse_building_spec(options,spec,issues),"apartment options rejected");
     require(spec.ground==GroundFloorKind::OpenGallery && spec.attachments.outer_stair && !spec.masses[0].storeys[1].box_slab,"apartment options not parsed");
     doc=generate_building(spec);
+    require(std::any_of(doc.objects.begin(),doc.objects.end(),[](const auto& o){return o.name.find("outer steel stair tread")!=std::string::npos;}),"residential outer stair not generated");
     require(std::any_of(doc.materials.begin(),doc.materials.end(),[](const auto& m){return m.name.find("sprayed plaster")!=std::string::npos && m.texture.empty() && std::abs(m.base_color[0]-232.F/255.F)<.001F;}),"explicit plaster color must be untextured");
     issues.clear();
     constexpr auto roof=R"({"id":"roof-options","name":"Roof","lot_width":24,"lot_depth":20,"frontage":24,"masses":[{"width":12,"depth":10,"roof":"flat","eave":0,"storeys":[{"count":2}]}],"attachments":{"water_tanks":2,"perforated_screen":true,"roof_sign_box":true,"roof_fence":{"kind":"mesh","height":2}}})";
@@ -88,6 +89,15 @@ void apartment_extension_checks() {
     require(!parse_building_spec(R"({"id":"bad","name":"Bad","masses":[{"storeys":[{}]}],"attachments":{"outer_stair":{"side":"up"}}})",spec,issues),"invalid stair side accepted");
     issues.clear();
     require(!parse_building_spec(R"({"id":"bad","name":"Bad","masses":[{"storeys":[{"balcony":"railing","balcony_boxes":{"pitch":0}}]}]})",spec,issues),"invalid box pitch accepted");
+    issues.clear();
+    constexpr auto court=R"({"id":"court-test","name":"Court","density":"medium","lot_width":40,"lot_depth":40,"frontage":40,"site":{"kind":"danchi-court","paving":"brick-red","grass_ratio":0.3,"bicycles":10},"masses":[{"width":20,"depth":10,"roof":"flat","eave":0,"storeys":[{"count":1},{"count":3,"balcony":"continuous","gallery_front":true,"guard_material":"lattice","divider_pitch":3.6,"divider_color":"#789c9a","gallery_pillar_color":"#4a3a32","gallery_guard_color":"#aab0ad"}]}],"attachments":{"entrance_arch":true}})";
+    require(parse_building_spec(court,spec,issues),"court and gallery options rejected");
+    doc=generate_building(spec);
+    std::uint64_t court_instances=0; for(const auto& o:doc.objects) court_instances+=static_cast<std::uint64_t>(o.array_count[0])*o.array_count[1]*o.array_count[2];
+    require(doc.objects.size()<=512 && court_instances<=4096,"court exceeds budget");
+    issues.clear(); require(!parse_building_spec(R"({"id":"bad","name":"Bad","site":{"kind":"danchi-court","grass_ratio":1.1},"masses":[{"storeys":[{}]}]})",spec,issues),"invalid court ratio accepted");
+    issues.clear(); require(!parse_building_spec(R"({"id":"bad","name":"Bad","masses":[{"storeys":[{"balcony":"railing","balcony_boxes":{"pitch":2,"width":3}}]}]})",spec,issues),"box wider than pitch accepted");
+
 }
 void builder_checks() {
     AssetDocument doc; DocumentBuilder b(doc,42);

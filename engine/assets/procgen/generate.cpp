@@ -175,6 +175,7 @@ BuildingSpec prepare_building_site(const BuildingSpec& source) {
         }
     } else if (spec.use==Use::Residential && spec.density==Density::Low && spec.lot_width>=5.F && spec.lot_depth>=7.F) {
         float left=spec.lot_width*.5F, right=-left, side=.65F;
+        if(spec.attachments.outer_stair && spec.attachments.outer_stair->side>=2) side=std::max(side,spec.attachments.outer_stair->width+.18F);
         for(const auto& m:spec.masses) {
             left=std::min(left,m.x-m.width*.5F); right=std::max(right,m.x+m.width*.5F);
             side=std::max(side,m.eave+.05F);
@@ -198,8 +199,10 @@ BuildingSpec prepare_building_site(const BuildingSpec& source) {
         if(spec.masses.size()==1U && spec.masses.front().base==0.F) {
             auto& m=spec.masses.front();
             float back=std::max(.65F,m.eave+.05F);
+            if(spec.attachments.outer_stair && spec.attachments.outer_stair->side==1) back=std::max(back,spec.attachments.outer_stair->width+.18F);
             for(const auto& floor:m.storeys) if(floor.balcony==BalconyKind::Continuous && !floor.gallery_front) back=std::max(back,floor.balcony_depth+.10F);
             float front=std::max(1.5F,m.eave+.1F);
+            if(spec.attachments.outer_stair && spec.attachments.outer_stair->side==0) front=std::max(front,spec.attachments.outer_stair->width+.18F);
             for(const auto& floor:m.storeys) if(floor.balcony!=BalconyKind::None && (floor.balcony!=BalconyKind::Continuous || floor.gallery_front))
                 front=std::max(front,(floor.balcony_boxes?floor.box_depth:floor.balcony_depth)+.10F);
             if(spec.lot_depth>=m.depth+back+3.2F && (spec.site_carport.value_or(spec.seed%2U==0U))) front=std::max(front,3.2F);
