@@ -417,7 +417,8 @@ void append_roof(DocumentBuilder& b,const BuildingSpec& spec,const MassSpec& mas
         const auto core = spec.use==Use::Office
             ? b.material(Semantic::WindowGlass,"office crown glazing","",{.18F,.27F,.29F,1},.24F)
             : b.material(Semantic::WallConcrete,"crown concrete","",{.40F,.43F,.42F,1});
-        for (float sign : {-1.F, 1.F}) for (int axis=0; axis<2; ++axis) {
+        const unsigned variant=static_cast<unsigned>(b.random(0x7c01U)%3U);
+        if (variant==0U) for (float sign : {-1.F, 1.F}) for (int axis=0; axis<2; ++axis) {
             const P pos = axis==0 ? P{mass.x+sign*(mass.width*.5F+.20F),y-5.8F,mass.z}
                                   : P{mass.x,y-5.8F,mass.z+sign*(mass.depth*.5F+.20F)};
             const P size = axis==0 ? P{.28F,.10F,mass.depth} : P{mass.width,.10F,.28F};
@@ -430,8 +431,20 @@ void append_roof(DocumentBuilder& b,const BuildingSpec& spec,const MassSpec& mas
         if (spec.use==Use::Office) for (float x : {-w*.5F,w*.5F}) for(float z : {-d*.5F,d*.5F})
             b.box("[lod:mid] office crown corner frame",{mass.x+x,y+1.8F,mass.z+z},{.14F,3.6F,.14F},metal);
         b.box("[lod:mid] tower rooftop low equipment",{mass.x+w*.7F,y+.65F,mass.z},{2.F,1.3F,2.F},metal);
-        // Vary the roof silhouette deterministically without adding texture assets.
-        const unsigned variant=static_cast<unsigned>(b.random(0x7c01U)%3U);
+        // Alternate roof silhouettes retain the core, equipment and obstruction light.
+        if (variant==1U) {
+            const auto glass=b.material(Semantic::WindowGlass,"crown canopy glass","",{.30F,.43F,.46F,1},.24F);
+            const float cw=mass.width*.82F, cd=mass.depth*.82F;
+            b.box("[lod:mid] crown glass canopy",{mass.x,y+4.5F,mass.z},{cw,.12F,cd},glass);
+            for(float sign : {-1.F,1.F}) {
+                b.box("[lod:mid] crown canopy frame",{mass.x,y+4.5F,mass.z+sign*cd*.5F},{cw,.22F,.20F},metal);
+                b.box("[lod:mid] crown canopy frame",{mass.x+sign*cw*.5F,y+4.5F,mass.z},{.20F,.22F,cd},metal);
+            }
+        } else if (variant==2U) {
+            const auto glass=b.material(Semantic::WindowGlass,"crown shed glass","",{.30F,.43F,.46F,1},.24F);
+            b.oriented_box("[lod:mid] crown sloping glass",{mass.x,y+4.6F,mass.z},{mass.width*.70F,.16F,mass.depth*.70F},{0,0,8.F},glass);
+            b.oriented_box("[lod:mid] crown sloping edge",{mass.x,y+4.7F,mass.z+mass.depth*.35F},{mass.width*.70F,.24F,.22F},{0,0,8.F},metal);
+        }
         const auto equipment=b.material(Semantic::Trim,"tower equipment casing","",{.56F,.58F,.57F,1});
         const auto red=b.material(Semantic::Trim,"aviation obstruction light","",{.65F,.025F,.02F,1},.5F,.02F,.4F);
         const float ex=mass.x-w*.65F, ez=mass.z-d*.65F;

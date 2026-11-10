@@ -147,6 +147,14 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
             auto& corners=b.box("[lod:mid] tower corner frame",side.point(side.lo+.05F,base+storey.height*count*.5F,.03F),side.size(.10F,storey.height*count,.10F),corner_mat);
             corners.array_count[0]=2; corners.array_spacing[0]=width-.10F;
         }
+        // Opaque bands expose the configured wall texture between floor slabs.
+        if (!textures.wall.id.empty()) {
+            const auto wall_mat=textured(Semantic::WallConcrete,"tower facade wall",textures.wall,{1,1,1,1});
+            const float band_height=storey.tower_balcony ? .95F : .90F;
+            auto& wall_band=b.box("[lod:body] tower opaque wall band",side.point((side.lo+side.hi)*.5F,base+.36F+band_height*.5F,-.53F),side.size(width,band_height,.10F),wall_mat);
+            repeat(wall_band,count,storey.height);
+
+        }
         auto& edge=b.box("[lod:body] tower floor band",side.point((side.lo+side.hi)*.5F,base+.17F,.27F),side.size(width,.34F,.54F),frame_mat); repeat(edge,count,storey.height);
         if (!storey.spandrel_color.empty()) {
             auto tint=color(storey.spandrel_color,{.65F,.63F,.56F,1});
@@ -181,7 +189,7 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
             }
             // Glass posts remain legible at mid distance.
             if (side.side==0) {
-                const unsigned posts=std::max(2U,static_cast<unsigned>(width/1.8F)+1U);
+                const unsigned posts=std::max(2U,static_cast<unsigned>(width/4.F)+1U);
                 auto& post=b.box("[lod:mid] balcony glass posts",side.point(side.lo+.05F,base+.82F,depth-.02F),side.size(.06F,1.1F,.08F),frame_mat);
                 post.array_count[0]=posts; post.array_spacing[0]=(width-.10F)/(posts-1U); repeat(post,count,storey.height);
             }
@@ -515,6 +523,10 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
                 const bool tall_commercial=spec.density==Density::High && (spec.use==Use::Commercial || spec.use==Use::Office);
                 for(const auto& side:sides) facade_side(b,side,effective,y,count,m.span>0?m.span:3.F,ground,podium,spec.ground,record,frame,
                     static_cast<std::uint64_t>(mi*10000U+gi*1000U+static_cast<unsigned>(side.side)*100U+(ground?1U:0U)),tall_commercial,spec.attachments.loading_shutters,m);
+                if (podium && floor_index+count==m.podium_storeys && !m.tower_textures.podium.id.empty()) {
+                    const auto cap=b.material(Semantic::WallConcrete,"tower podium cap",m.tower_textures.podium.id,color(m.tower_textures.podium.tint,{1,1,1,1}),.8F,.02F,0.F,m.tower_textures.podium.scale_m);
+                    for(const auto& side:sides) wall_box(b,side,"[lod:body] podium stone band",side.lo,side.hi,y+storey.height*count-.32F,y+storey.height*count,-.01F,.12F,cap,1,storey.height);
+                }
                 corner_facades(b,m,effective,y,count);
                 if(!ground) balcony(b,m,storey,y,count,record,frame);
                 if(!storey.tower_facade && (storey.cornice || !ground)) {
