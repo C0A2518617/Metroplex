@@ -17,7 +17,7 @@ from contact_sheet import ROOT, build_sheet
 EXE = ROOT / "build/web-ui-release/bin/metroplex.exe"
 
 
-VIEWS = ("front", "rear", "top", "street", "fence", "entrance", "lowangle", "aerial", "eye", "corner")
+VIEWS = ("front", "rear", "top", "street", "fence", "entrance", "lowangle", "lowangle2", "facade", "podium", "crown", "aerial", "eye", "corner")
 
 
 def parse_views(value: str) -> list[str]:
@@ -85,7 +85,7 @@ def main() -> int:
             env = dict(os.environ, LOCALAPPDATA=str(profile), METROPLEX_BUILDING_SPECS_DIR=str(spec_dir),
                        METROPLEX_GENERATED_BUILDINGS="only", METROPLEX_DEBUG_CONDITION_BAND=str(args.band))
             command = [str(EXE), f"--asset-utility-capture={capture}", "--quality-kind=growable",
-                       "--quality-index=0", "--flat-terrain", f"--spec-shot-band={args.band}", f"--spec-shot-ids={','.join(ident for ident, _ in specs)}",
+                       "--quality-index=0", "--flat-terrain", "--weather=clear", f"--spec-shot-band={args.band}", f"--spec-shot-ids={','.join(ident for ident, _ in specs)}",
                        f"--time-of-day={args.hour:g}"]
             if args.view:
                 command.append(f"--spec-shot-view={','.join(args.view)}")

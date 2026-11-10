@@ -806,7 +806,9 @@
                     const auto end = requested_view.find(',', start);
                     const auto view = requested_view.substr(start, end == std::string::npos ? end : end - start);
                     if (view != "front" && view != "rear" && view != "top" && view != "street" &&
-                        view != "fence" && view != "entrance" && view != "lowangle" && view != "aerial" && view != "eye" && view != "corner") throw std::runtime_error("invalid spec shot view");
+                        view != "fence" && view != "entrance" && view != "lowangle" && view != "lowangle2" &&
+                        view != "facade" && view != "podium" && view != "crown" &&
+                        view != "aerial" && view != "eye" && view != "corner") throw std::runtime_error("invalid spec shot view");
                     if (std::find(requested_views.begin(), requested_views.end(), view) != requested_views.end())
                         throw std::runtime_error("duplicate spec shot view");
                     requested_views.push_back(view);
@@ -923,21 +925,27 @@
                 // Eye altitude 300 m, 35 degrees below the horizon.
                 camera.distance = (300.0 - camera.target_height) / std::cos(camera.pitch);
                 camera.world_height = 2.0 * camera.distance * std::tan(camera.vertical_fov * .5);
-            } else if (job.view == "lowangle" || job.view == "eye" || job.view == "corner") {
+            } else if (job.view == "lowangle" || job.view == "lowangle2" || job.view == "facade" ||
+                       job.view == "podium" || job.view == "crown" || job.view == "eye" || job.view == "corner") {
                 camera.allow_horizon = true;
                 camera.allow_capture_upward_pitch = true;
                 camera.projection = graphics::CameraProjection::Perspective;
                 camera.yaw = job.view == "corner" ? std::numbers::pi * .25 : 0.0;
-                const double elevation = job.view == "lowangle" ? 65.0 : job.view == "corner" ? 35.0 : 0.0;
+                const double elevation = job.view == "lowangle" ? 50.0 : job.view == "lowangle2" ? 35.0 :
+                    job.view == "facade" ? 20.0 : job.view == "podium" ? 10.0 : job.view == "corner" ? 35.0 : 0.0;
                 camera.pitch = (90.0 + elevation) * std::numbers::pi / 180.0;
-                // 90-degree horizontal field of view at the actual capture aspect.
-                camera.vertical_fov = 2.0 * std::atan(1.0 / aspect);
+                // Preserve the existing eye/corner lens; tower detail views use 75 degrees horizontally.
+                const double horizontal_fov = (job.view == "eye" || job.view == "corner" ? 90.0 : 75.0) * std::numbers::pi / 180.0;
+                camera.vertical_fov = 2.0 * std::atan(std::tan(horizontal_fov * .5) / aspect);
                 const double half_depth = (hi[2] - lo[2]) * .5;
                 const double half_width = (hi[0] - lo[0]) * .5;
                 const double radius = job.view == "corner" ? (half_depth + half_width) / std::sqrt(2.0) : half_depth;
-                const double horizontal = radius + 30.0;
+                const double setback = job.view == "lowangle" ? 50.0 : job.view == "lowangle2" ? 70.0 :
+                    job.view == "facade" ? 25.0 : job.view == "podium" ? 14.0 : job.view == "crown" ? 40.0 : 30.0;
+                const double horizontal = radius + setback;
                 camera.distance = horizontal / std::sin(camera.pitch);
-                camera.target_height = 1.6 - camera.distance * std::cos(camera.pitch);
+                const double eye_height = job.view == "crown" ? hi[1] : 1.6;
+                camera.target_height = eye_height - camera.distance * std::cos(camera.pitch);
                 camera.world_height = 2.0 * camera.distance * std::tan(camera.vertical_fov * .5);
             } else if (job.view == "street") {
                 // Level sightline from 1.6 m: an upward orbit is not supported
