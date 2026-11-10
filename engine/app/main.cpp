@@ -16,6 +16,7 @@
 #include "engine/app/fixed_renderer_fixture.h"
 #include "engine/game/simulation_clock.h"
 #include "engine/app/roads_zones_gate_runtime.h"
+#include "engine/app/building_stats.h"
 #include "engine/app/roads_zones_growth_policy.h"
 #include "engine/app/new_world_setup.h"
 #include "engine/app/launch_options.h"
@@ -278,6 +279,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
 #include "engine/app/main_parts/ui_controls.inc"
 #include "engine/app/main_parts/self_tests.inc"
 #include "engine/app/main_parts/acceptance_setup.inc"
+#include "engine/app/main_parts/building_stats_dump.inc"
 #include "engine/app/main_parts/benchmark_output.inc"
 #include "engine/app/main_parts/web_ui_messages.inc"
         bool perf_warmup_released = !perf_warmup_paused;

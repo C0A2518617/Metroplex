@@ -1,4 +1,6 @@
 #include "engine/graphics/growable_building_mesh.h"
+#include "engine/app/building_stats.h"
+#include <sstream>
 #include "engine/assets/metropolitan_buildings.h"
 #include "engine/terrain/terrain_edit.h"
 #include <algorithm>
@@ -71,6 +73,12 @@ void compare_body(const building::ParcelBuildingSystem& system,
 int main() {
     using namespace metroplex;
     try {
+        std::ostringstream stats;
+        app::write_building_stats_line(stats, 42, "residential", "low", 2, 4, 10, 7);
+        require(stats.str().find("\"width_m\":10,\"depth_m\":4,\"w\":10,\"d\":4,\"area_m2\":40") != std::string::npos,
+            "building stats dimensions or JSON fields incorrect");
+        require(stats.str().find("\"height_incl_attachments_m\":7") != std::string::npos && stats.str().back() == '\n',
+            "building stats height or JSONL terminator incorrect");
         const auto root = std::filesystem::temp_directory_path() /
             ("metroplex-physical-bounds-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         struct Cleanup { std::filesystem::path path; ~Cleanup() {

@@ -46,6 +46,9 @@
         };
         const app::LaunchArguments launch_arguments(command_line ? command_line : L"");
         const auto& arguments = launch_arguments.raw();
+        const auto building_stats_argument = launch_arguments.value(L"--dump-building-stats=");
+        if (arguments.find(L"--dump-building-stats=") != std::wstring::npos && building_stats_argument.empty())
+            throw std::runtime_error("--dump-building-stats requires a path");
         const auto mv_path_argument = launch_arguments.value(L"--mv-path=");
         if (arguments.find(L"--mv-path=") != std::wstring::npos && mv_path_argument.empty())
             throw std::runtime_error("MV: --mv-path requires a JSON path");
