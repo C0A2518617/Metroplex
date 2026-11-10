@@ -3490,10 +3490,20 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                 parcel.formation.land_use != building::BuildingUse::Industrial;
             const auto noise = mix(config.seed ^ static_cast<std::uint64_t>(f.center_x * 10) ^
                 (static_cast<std::uint64_t>(f.center_z * 10) << 24));
+            const auto* road = result.roads.find_segment(parcel.formation.road_id);
+            const bool major_frontage = road &&
+                (road->profile == transport::RoadProfile::Arterial ||
+                 road->profile == transport::RoadProfile::Collector);
+            const auto roll = (noise >> 16U) % 100U;
+            const bool urban = distance < .65 || (major_frontage && distance < 1.0);
+            // Only lots that can fit the high-density catalog may become
+            // towers. Medium-density bindings also bring larger building
+            // families to suitable urban frontages without changing the lot.
             const auto floors = static_cast<std::uint16_t>(tower_lot && distance < .24 ?
                 (index == 0 ? 28U + noise % 43U : 12U + noise % 19U) :
                 parcel.formation.land_use == building::BuildingUse::Industrial ? 1U + noise % 3U :
-                distance < .65 ? 4U + noise % 5U : 1U + noise % 3U);
+                tower_lot && urban && roll < (major_frontage ? 45U : 25U) ? 10U + noise % 7U :
+                urban && roll < 80U ? 4U + noise % 6U : 1U + noise % 3U);
             if (floors >= 10U) parcel.district = index == 0 ? CityDistrict::Cbd : CityDistrict::Subcenter;
             const double ratio = static_cast<double>(floors) / std::max<unsigned>(1, parcel.planned_floor_count);
             parcel.planned_floor_count = floors;
