@@ -1,0 +1,137 @@
+{
+  "id": "res-high-jp-danchi-slab-01",
+  "revision": 1,
+  "name": "Danchi Slab",
+  "extends": "slab-apartment",
+  "use": "residential",
+  "density": "high",
+  "level": 1,
+  "lot_width": 76,
+  "lot_depth": 56,
+  "frontage": 76,
+  "seed": 22002,
+  "variants_count": 3,
+  "variants": 3,
+  "ground": "residential",
+  "site": {
+    "kind": "landscaped",
+    "boundary": "none",
+    "life": "rich"
+  },
+  "masses": [
+    {
+      "width": 58,
+      "depth": 11,
+      "x": -5,
+      "z": -17,
+      "base": 0,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "eave": 0.1,
+      "span": 8,
+      "crown": "parapet",
+      "storeys": [
+        {
+          "count": 11,
+          "height": 2.9,
+          "finish": "sprayed-plaster",
+          "color": "#667576",
+          "window": "ribbon",
+          "window_width": 1.7,
+          "window_height": 1.8,
+          "sill": 0.3,
+          "balcony": "none",
+          "balcony_depth": 1.2,
+          "guard_material": "lattice",
+          "tower_facade": true,
+          "tower_balcony": true,
+          "slab_color": "#d1d2ce",
+          "guard_color": "#858b8b",
+          "fin_spacing": 0
+        }
+      ],
+      "tower_textures": {
+        "wall": {
+          "id": "jp_tower_concrete_v01",
+          "tint": "#d2d2ce",
+          "scale_m": 2
+        }
+      }
+    },
+    {
+      "width": 11,
+      "depth": 32,
+      "x": 29.5,
+      "z": 4.5,
+      "base": 0,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "eave": 0.1,
+      "span": 8,
+      "crown": "parapet",
+      "storeys": [
+        {
+          "count": 11,
+          "height": 2.9,
+          "finish": "sprayed-plaster",
+          "color": "#667576",
+          "window": "ribbon",
+          "window_width": 1.7,
+          "window_height": 1.8,
+          "sill": 0.3,
+          "balcony": "none",
+          "balcony_depth": 1.2,
+          "guard_material": "lattice",
+          "tower_facade": true,
+          "tower_balcony": true,
+          "slab_color": "#d1d2ce",
+          "guard_color": "#858b8b",
+          "fin_spacing": 0
+        }
+      ],
+      "tower_textures": {
+        "wall": {
+          "id": "jp_tower_concrete_v01",
+          "tint": "#d2d2ce",
+          "scale_m": 2
+        }
+      }
+    },
+    {
+      "width": 5,
+      "depth": 5,
+      "x": -20,
+      "z": -17,
+      "base": 31.9,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "eave": 0.05,
+      "crown": "default",
+      "span": 4,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3,
+          "finish": "precast",
+          "color": "#d1d2ce",
+          "window": "small",
+          "window_width": 0.6,
+          "window_height": 1.4,
+          "sill": 0.7,
+          "balcony": "none"
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": 2,
+    "water_heaters": 0,
+    "meters": 0,
+    "downpipes": 2,
+    "laundry_poles": true,
+    "rooftop_tank": true,
+    "bicycle_shelter": true,
+    "bicycle": true,
+    "garden_trees": 0
+  }
+}
