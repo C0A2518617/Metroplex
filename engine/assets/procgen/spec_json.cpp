@@ -185,7 +185,10 @@ void read_storey(Reader& r, const JsonValue& value, const std::string& path, Sto
     if (const auto* v=field(*o,"balcony_boxes")) {
         if (const auto* box=r.object(*v,path+".balcony_boxes")) {
             s.balcony_boxes=true;
-            r.keys(*box,path+".balcony_boxes",{"pitch","depth","ac_units","laundry_pole","divider_color"});
+            std::string slab="individual"; r.string(*box,"slab",path+".balcony_boxes",slab);
+            if (slab!="individual" && slab!="none") r.error(path+".balcony_boxes.slab","expected individual or none");
+            s.box_slab=slab!="none";
+            r.keys(*box,path+".balcony_boxes",{"pitch","depth","ac_units","laundry_pole","divider_color","slab"});
             r.number(*box,"pitch",path+".balcony_boxes",s.box_pitch);
             r.number(*box,"depth",path+".balcony_boxes",s.box_depth);
             r.number(*box,"ac_units",path+".balcony_boxes",s.box_ac_probability); r.number(*box,"laundry_pole",path+".balcony_boxes",s.box_laundry_probability);
@@ -214,7 +217,7 @@ void read_mass(Reader& r, const JsonValue& value, const std::string& path, MassS
     if(const auto* v=field(*o,"tower_textures")) read_tower_textures(r,*v,path+".tower_textures",m.tower_textures);
     r.number(*o,"width",path,m.width); r.number(*o,"depth",path,m.depth); r.number(*o,"x",path,m.x); r.number(*o,"z",path,m.z); r.number(*o,"base",path,m.base);
     r.enumeration(*o,"roof",path,m.roof,{{"gable",RoofKind::Gable},{"hip",RoofKind::Hip},{"shed",RoofKind::Shed},{"flat",RoofKind::Flat},{"flat-parapet",RoofKind::FlatParapet},{"sawtooth",RoofKind::Sawtooth},{"mansard",RoofKind::Mansard},{"butterfly",RoofKind::Butterfly}});
-    r.enumeration(*o,"roof_material",path,m.roof_material,{{"kawara",RoofMaterial::Kawara},{"slate",RoofMaterial::Slate},{"folded-metal",RoofMaterial::FoldedMetal},{"corrugated",RoofMaterial::Corrugated},{"membrane",RoofMaterial::Membrane}});
+    r.enumeration(*o,"roof_material",path,m.roof_material,{{"kawara",RoofMaterial::Kawara},{"slate",RoofMaterial::Slate},{"folded-metal",RoofMaterial::FoldedMetal},{"corrugated",RoofMaterial::Corrugated},{"membrane",RoofMaterial::Membrane},{"metal-dark",RoofMaterial::MetalDark}});
     r.number(*o,"roof_pitch_deg",path,m.roof_pitch_deg); r.number(*o,"eave",path,m.eave); r.number(*o,"span",path,m.span);
     if (field(*o,"podium_finish")) {
         WallFinish finish=WallFinish::Mortar;
@@ -256,9 +259,24 @@ void read_storefront(Reader& r, const JsonValue& value, const std::string& path,
 }
 void read_attachments(Reader& r,const JsonValue& value,const std::string& path,AttachmentSpec& a) {
     const auto* o=r.object(value,path); if (!o) return;
-    r.keys(*o,path,{"ac_units","water_heaters","meters","downpipes","laundry_poles","rooftop_tank","rooftop_cooling","ducts","ladder","antenna","satellite_dish","planters","bicycle","vending_machine","loading_shutters","garden_trees","truck_yard","external_stair","tank","silo","cooling_tower","pipe_rack","garden_shed","bicycle_shelter","entrance_canopy"});
+    r.keys(*o,path,{"ac_units","water_heaters","meters","downpipes","laundry_poles","rooftop_tank","rooftop_cooling","ducts","ladder","antenna","satellite_dish","planters","bicycle","vending_machine","loading_shutters","garden_trees","truck_yard","external_stair","tank","silo","cooling_tower","pipe_rack","garden_shed","bicycle_shelter","entrance_canopy","outer_stair","water_tanks","perforated_screen","roof_sign_box","roof_fence"});
     a.auto_ac_units=!field(*o,"ac_units"); a.auto_water_heaters=!field(*o,"water_heaters"); a.auto_meters=!field(*o,"meters");
     r.integer(*o,"ac_units",path,a.ac_units); r.integer(*o,"water_heaters",path,a.water_heaters); r.integer(*o,"meters",path,a.meters); r.integer(*o,"downpipes",path,a.downpipes);
+    r.integer(*o,"water_tanks",path,a.water_tanks); r.boolean(*o,"perforated_screen",path,a.perforated_screen); r.boolean(*o,"roof_sign_box",path,a.roof_sign_box);
+    if (const auto* v=field(*o,"roof_fence")) if (const auto* fence=r.object(*v,path+".roof_fence")) {
+        r.keys(*fence,path+".roof_fence",{"kind","height"});
+        a.roof_fence_kind="mesh"; r.string(*fence,"kind",path+".roof_fence",a.roof_fence_kind);
+        r.number(*fence,"height",path+".roof_fence",a.roof_fence_height);
+    }
+    if (const auto* v=field(*o,"outer_stair")) if (const auto* stair=r.object(*v,path+".outer_stair")) {
+        a.outer_stair.emplace(); auto& st=*a.outer_stair;
+        r.keys(*stair,path+".outer_stair",{"side","width","floors","material","rail_height"});
+        std::string side="left", material="steel";
+        r.string(*stair,"side",path+".outer_stair",side); r.string(*stair,"material",path+".outer_stair",material);
+        if (side=="front") st.side=0; else if (side=="back") st.side=1; else if (side=="left") st.side=2; else if (side=="right") st.side=3; else r.error(path+".outer_stair.side","expected front, back, left or right");
+        if (material!="steel") r.error(path+".outer_stair.material","expected steel");
+        r.number(*stair,"width",path+".outer_stair",st.width); r.number(*stair,"rail_height",path+".outer_stair",st.rail_height); r.integer(*stair,"floors",path+".outer_stair",st.floors);
+    }
     r.boolean(*o,"laundry_poles",path,a.laundry_poles); r.boolean(*o,"rooftop_tank",path,a.rooftop_tank); r.boolean(*o,"rooftop_cooling",path,a.rooftop_cooling); r.boolean(*o,"ducts",path,a.ducts); r.boolean(*o,"ladder",path,a.ladder); r.boolean(*o,"antenna",path,a.antenna); r.boolean(*o,"satellite_dish",path,a.satellite_dish); r.boolean(*o,"planters",path,a.planters); r.boolean(*o,"bicycle",path,a.bicycle); r.boolean(*o,"vending_machine",path,a.vending_machine);
     r.integer(*o,"loading_shutters",path,a.loading_shutters); r.integer(*o,"garden_trees",path,a.garden_trees);
     r.boolean(*o,"truck_yard",path,a.truck_yard); r.boolean(*o,"external_stair",path,a.external_stair); r.boolean(*o,"tank",path,a.tank); r.boolean(*o,"silo",path,a.silo); r.boolean(*o,"cooling_tower",path,a.cooling_tower); r.boolean(*o,"pipe_rack",path,a.pipe_rack); r.boolean(*o,"garden_shed",path,a.garden_shed); r.boolean(*o,"bicycle_shelter",path,a.bicycle_shelter); r.boolean(*o,"entrance_canopy",path,a.entrance_canopy);
@@ -296,7 +314,7 @@ bool one_of(std::string_view key, std::initializer_list<std::string_view> names)
 }
 bool valid_choice(std::string_view key, std::string_view value) {
     if(key=="roof") return one_of(value,{"gable","hip","shed","flat","flat-parapet","sawtooth","mansard","butterfly"});
-    if(key=="roof_material") return one_of(value,{"kawara","slate","folded-metal","corrugated","membrane"});
+    if(key=="roof_material") return one_of(value,{"kawara","slate","folded-metal","corrugated","membrane","metal-dark"});
     if(key=="finish" || key=="podium_finish") return one_of(value,{"mortar","sprayed-plaster","fibre-siding","metal-siding","board","ceramic-tile","brick","exposed-concrete","precast","curtain","standing-seam","cedar"});
     if(key=="window") return one_of(value,{"sliding","sliding-grille","fixed","ribbon","tall","small","louvre"});
     if(key=="balcony") return one_of(value,{"none","railing","solid-parapet","perforated-panel","continuous"});
@@ -383,7 +401,7 @@ static bool read_resolved(const JsonValue& root, BuildingSpec& out, std::vector<
     r.enumeration(*o,"use","$",spec.use,{{"residential",Use::Residential},{"commercial",Use::Commercial},{"office",Use::Office},{"industrial",Use::Industrial}});
     r.enumeration(*o,"density","$",spec.density,{{"low",Density::Low},{"medium",Density::Medium},{"high",Density::High}});
     r.integer(*o,"level","$",spec.level); r.number(*o,"lot_width","$",spec.lot_width); r.number(*o,"lot_depth","$",spec.lot_depth); r.number(*o,"frontage","$",spec.frontage); r.integer(*o,"seed","$",spec.seed);
-    r.enumeration(*o,"ground","$",spec.ground,{{"residential",GroundFloorKind::Residential},{"shop",GroundFloorKind::Shop},{"shop-house",GroundFloorKind::ShopHouse},{"lobby",GroundFloorKind::Lobby},{"pilotis",GroundFloorKind::Pilotis},{"loading",GroundFloorKind::Loading}});
+    r.enumeration(*o,"ground","$",spec.ground,{{"residential",GroundFloorKind::Residential},{"shop",GroundFloorKind::Shop},{"shop-house",GroundFloorKind::ShopHouse},{"lobby",GroundFloorKind::Lobby},{"pilotis",GroundFloorKind::Pilotis},{"loading",GroundFloorKind::Loading},{"open-gallery",GroundFloorKind::OpenGallery}});
     r.integer(*o,"variants","$",spec.variants);
     read_site(r,*o,spec);
     if (const auto* v=field(*o,"storefront")) read_storefront(r,*v,"$.storefront",spec.storefront);
@@ -454,7 +472,16 @@ bool validate_building_spec(const BuildingSpec& spec, std::vector<ValidationIssu
         if(!validate_building_spec(variant,found)) for(auto& v:found) { v.message+=" (variant "+std::to_string(variant.variant_index)+")"; issues.push_back(std::move(v)); }
     }
     if (spec.variants>16) issue("$.variants","use at most 16 appearance variants");
-    if (static_cast<unsigned>(spec.ground)>static_cast<unsigned>(GroundFloorKind::Loading)) issue("$.ground","invalid ground floor kind");
+    if (spec.attachments.water_tanks>3) issue("$.attachments.water_tanks","must be 0 to 3");
+    if (!spec.attachments.roof_fence_kind.empty() && spec.attachments.roof_fence_kind!="mesh" && spec.attachments.roof_fence_kind!="rail" && spec.attachments.roof_fence_kind!="parapet") issue("$.attachments.roof_fence.kind","expected mesh, rail or parapet");
+    if (spec.attachments.roof_fence_height<.5F || spec.attachments.roof_fence_height>3.F) issue("$.attachments.roof_fence.height","must be between 0.5 and 3 m");
+    if (spec.attachments.outer_stair) {
+        const auto& st=*spec.attachments.outer_stair;
+        if (st.width<.6F || st.width>2.F) issue("$.attachments.outer_stair.width","must be between 0.6 and 2 m");
+        if (st.rail_height<.7F || st.rail_height>1.5F) issue("$.attachments.outer_stair.rail_height","must be between 0.7 and 1.5 m");
+        if (st.floors!=2) issue("$.attachments.outer_stair.floors","must be 2");
+    }
+    if (static_cast<unsigned>(spec.ground)>static_cast<unsigned>(GroundFloorKind::OpenGallery)) issue("$.ground","invalid ground floor kind");
     if (spec.storefront.bays<1 || spec.storefront.bays>32) issue("$.storefront.bays","use 1 to 32 bays");
     if (spec.storefront.signs.size()>32) issue("$.storefront.signs","use at most 32 signs");
     const auto safe_text=[](const std::string& text) {
@@ -524,7 +551,7 @@ bool validate_building_spec(const BuildingSpec& spec, std::vector<ValidationIssu
             }
         }
         if (static_cast<unsigned>(m.roof)>static_cast<unsigned>(RoofKind::Butterfly)) issue(p+".roof","invalid roof kind");
-        if (static_cast<unsigned>(m.roof_material)>static_cast<unsigned>(RoofMaterial::Membrane)) issue(p+".roof_material","invalid roof material");
+        if (static_cast<unsigned>(m.roof_material)>static_cast<unsigned>(RoofMaterial::MetalDark)) issue(p+".roof_material","invalid roof material");
         if (std::isfinite(m.width) && std::isfinite(m.x) && std::isfinite(spec.lot_width) && std::abs(m.x)+m.width*.5F>spec.lot_width*.5F+.0001F)
             issue(p+".width","mass extends beyond the lot in X; reduce width or move x toward zero");
         if (std::isfinite(m.depth) && std::isfinite(m.z) && std::isfinite(spec.lot_depth) && std::abs(m.z)+m.depth*.5F>spec.lot_depth*.5F+.0001F)

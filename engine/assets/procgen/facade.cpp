@@ -205,7 +205,7 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
     const float texture_scale=storey.finish==WallFinish::FibreSiding?.91F:
         storey.finish==WallFinish::MetalSiding?1.82F:storey.finish==WallFinish::CeramicTile?1.F:2.F;
     const auto& texture=(podium && !textures.podium.id.empty())?textures.podium:textures.wall;
-    const auto wall=b.material(wall_style.semantic,wall_style.name,texture.id.empty()?wall_style.texture:texture.id,color(texture.tint,color(storey.color,wall_style.color)),.8F,.02F,0.F,texture.id.empty()?texture_scale:texture.scale_m);
+    const auto wall=b.material(wall_style.semantic,wall_style.name,texture.id.empty()?(storey.finish==WallFinish::SprayedPlaster && !storey.color.empty()?"":wall_style.texture):texture.id,color(texture.tint,color(storey.color,wall_style.color)),.8F,.02F,0.F,texture.id.empty()?texture_scale:texture.scale_m);
     const auto trim=b.material(Semantic::Trim,"sash and trim","",{.35F,.38F,.38F,1});
     const auto glass=b.material(Semantic::WindowGlass,"residential glazing","",{.19F,.27F,.30F,1},.24F);
     const auto dark=b.material(Semantic::Door,"dark opening","",{.08F,.09F,.09F,1});
@@ -352,7 +352,7 @@ void balcony(DocumentBuilder& b,const MassSpec& mass,const StoreySpec& storey,fl
         const auto metal=b.material(Semantic::Trim,"box balcony metal","",{.42F,.44F,.43F,1});
         const auto glass=b.material(Semantic::WindowGlass,"box balcony glass","",{.50F,.65F,.68F,1},.26F,.18F);
         auto row=[&](AssetObject& o) { o.array_count[0]=n; o.array_spacing[0]=pitch; repeat(o,count,storey.height); };
-        row(b.box("[lod:mid] box balcony slab",{x,floor-.08F,face+sign*d*.5F},{w,.16F,d},concrete));
+        if(storey.box_slab) row(b.box("[lod:mid] box balcony slab",{x,floor-.08F,face+sign*d*.5F},{w,.16F,d},concrete));
         const bool solid=storey.guard_material==GuardMaterial::Solid || (storey.guard_material==GuardMaterial::Default && storey.balcony==BalconyKind::SolidParapet);
         if(solid || storey.guard_material==GuardMaterial::Glass)
             row(b.box("[lod:mid] box balcony guard",{x,floor+.55F,outer-sign*.04F},{w,1.F,.08F},solid?concrete:glass));
@@ -384,7 +384,8 @@ void balcony(DocumentBuilder& b,const MassSpec& mass,const StoreySpec& storey,fl
     const auto trim=b.material(Semantic::Trim,"balcony metal","",{.42F,.44F,.43F,1});
     if(storey.balcony==BalconyKind::Continuous && storey.gallery_pillar_spacing>0.F) {
         const unsigned n=std::clamp(static_cast<unsigned>(std::floor(width/storey.gallery_pillar_spacing))+1U,2U,64U);
-        auto& pillars=b.box("[lod:mid] gallery pillars",{mass.x-width*.5F,floor+storey.height*count*.5F,outer-sign*.08F},{storey.gallery_pillar_width,storey.height*count,storey.gallery_pillar_width},trim);
+        const float extra=frame.spec && frame.spec->ground==GroundFloorKind::OpenGallery ? floor-mass.base : 0.F;
+        auto& pillars=b.box("[lod:mid] gallery pillars",{mass.x-width*.5F,floor+(storey.height*count-extra)*.5F,outer-sign*.08F},{storey.gallery_pillar_width,storey.height*count+extra,storey.gallery_pillar_width},trim);
         pillars.array_count[0]=n; pillars.array_spacing[0]=width/static_cast<float>(n-1U);
     }
     auto& slab=b.box("[lod:mid] balcony slab",{mass.x,floor-.08F,face+sign*depth*.5F},{width,.16F,depth},concrete); repeat(slab,count,storey.height);

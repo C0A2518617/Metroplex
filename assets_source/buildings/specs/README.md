@@ -257,3 +257,28 @@
 ```
 
 These options share the standard 512 object / 4096 instance budget. Facade validation reserves 128 objects and 512 instances for the other kits. Individual openings and rail upright groups cost objects; long facades with small pitch can exceed the budget and must be validated.
+
+### Additional apartment options
+
+- `ground: "open-gallery"` retains residential ground-floor walls and openings. When the upper continuous front gallery specifies `gallery_pillar_spacing`, its columns extend to the base of that mass. Provide enough lot depth for the gallery.
+- `balcony_boxes.slab: "none"` omits the individual floor slabs; the default `"individual"` retains the existing array of separate slabs. Guards remain separate per opening.
+- `finish: "sprayed-plaster"` with an explicit `color` uses an untextured material, so the specified color is not multiplied by the default plaster texture. Explicit `tower_textures.wall` still takes precedence. Omitting `color` preserves the previous material. Lighting and weathering still affect the rendered result.
+- `attachments.outer_stair` accepts `side` (`front`, `back`, `left`, `right`), `width` (0.6?2 m), `floors` (currently 2), `material` (`steel`), and `rail_height` (0.7?1.5 m). The straight flight uses the ground-floor height and is omitted when the facade or lot cannot accommodate it or the remaining object budget is insufficient.
+
+```json
+{"ground":"open-gallery", "attachments":{"outer_stair":{"side":"left","width":1.0,"floors":2,"material":"steel","rail_height":1.0}}}
+```
+
+```json
+{"storeys":[{"finish":"sprayed-plaster","color":"#e8e8e3","balcony":"railing","balcony_boxes":{"pitch":2.2,"depth":0.6,"slab":"none"}}]}
+```
+
+These options use the existing 512 object / 4096 instance limits. The stair consumes approximately 25 objects per flight at a 3 m floor height; its details use mid LOD.
+
+Roof equipment options under `attachments` are `water_tanks` (0?3 white cylindrical tanks on supports), `perforated_screen` (boolean stair penthouse with a perforated facade), `roof_sign_box` (boolean penthouse with a blank sign), and `roof_fence` (`kind`: `mesh`, `rail`, or `parapet`; `height`: 0.5?3 m). These apply to the highest eligible flat roof, use mid LOD, and require sufficient roof space and object budget. The screen and sign share one penthouse. Existing automatic equipment can overlap these requested elements; inspect the result when combining them.
+
+```json
+{"attachments":{"water_tanks":2,"perforated_screen":true,"roof_fence":{"kind":"mesh","height":2.0}}}
+```
+
+Mass `roof_material: "metal-dark"` gives a dark untextured metal roof with a wood-colored soffit; use with `roof: "hip"` or `"shed"` and `eave` up to 2.5 m. The projection must fit inside the lot.

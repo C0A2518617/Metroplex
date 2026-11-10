@@ -70,6 +70,23 @@ void apartment_extension_checks() {
     for(const auto& o:doc.objects) instances+=static_cast<std::uint64_t>(o.array_count[0])*o.array_count[1]*o.array_count[2];
     require(instances<=4096,"balcony boxes exceed instance budget");
     issues.clear();
+    constexpr auto options=R"({"id":"gallery-options","name":"Gallery","lot_width":24,"lot_depth":20,"frontage":24,"ground":"open-gallery","masses":[{"width":12,"depth":10,"roof":"flat","eave":0,"storeys":[{"count":1,"finish":"sprayed-plaster","color":"#e8e8e3"},{"count":1,"balcony":"railing","balcony_boxes":{"slab":"none"}}]}],"attachments":{"outer_stair":{"side":"left","width":1,"floors":2,"material":"steel","rail_height":1}}})";
+    require(parse_building_spec(options,spec,issues),"apartment options rejected");
+    require(spec.ground==GroundFloorKind::OpenGallery && spec.attachments.outer_stair && !spec.masses[0].storeys[1].box_slab,"apartment options not parsed");
+    doc=generate_building(spec);
+    require(std::any_of(doc.materials.begin(),doc.materials.end(),[](const auto& m){return m.name.find("sprayed plaster")!=std::string::npos && m.texture.empty() && std::abs(m.base_color[0]-232.F/255.F)<.001F;}),"explicit plaster color must be untextured");
+    issues.clear();
+    constexpr auto roof=R"({"id":"roof-options","name":"Roof","lot_width":24,"lot_depth":20,"frontage":24,"masses":[{"width":12,"depth":10,"roof":"flat","eave":0,"storeys":[{"count":2}]}],"attachments":{"water_tanks":2,"perforated_screen":true,"roof_sign_box":true,"roof_fence":{"kind":"mesh","height":2}}})";
+    require(parse_building_spec(roof,spec,issues),"roof options rejected");
+    require(spec.attachments.water_tanks==2 && spec.attachments.roof_fence_kind=="mesh","roof options not parsed");
+    doc=generate_building(spec);
+    std::uint64_t roof_instances=0; for(const auto& o:doc.objects) roof_instances+=static_cast<std::uint64_t>(o.array_count[0])*o.array_count[1]*o.array_count[2];
+    require(doc.objects.size()<=512 && roof_instances<=4096,"roof options exceed budget");
+    issues.clear();
+    require(!parse_building_spec(R"({"id":"bad","name":"Bad","masses":[{"storeys":[{}]}],"attachments":{"water_tanks":4}})",spec,issues),"invalid tank count accepted");
+    issues.clear();
+    require(!parse_building_spec(R"({"id":"bad","name":"Bad","masses":[{"storeys":[{}]}],"attachments":{"outer_stair":{"side":"up"}}})",spec,issues),"invalid stair side accepted");
+    issues.clear();
     require(!parse_building_spec(R"({"id":"bad","name":"Bad","masses":[{"storeys":[{"balcony":"railing","balcony_boxes":{"pitch":0}}]}]})",spec,issues),"invalid box pitch accepted");
 }
 void builder_checks() {

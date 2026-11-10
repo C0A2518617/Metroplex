@@ -303,7 +303,7 @@ void requested_site_and_industry(Kit& k,const BuildingSpec& spec,const BuildingF
     const auto& a=spec.attachments;
     const bool home_garden=spec.use==Use::Residential && spec.density==Density::Low;
     if(spec.site==SiteKind::Default && !home_garden && !a.garden_trees && !a.garden_shed && !a.bicycle_shelter &&
-        !a.tank && !a.silo && !a.cooling_tower && !a.pipe_rack && !a.external_stair) return;
+        !a.tank && !a.silo && !a.cooling_tower && !a.pipe_rack && !a.external_stair && !a.outer_stair) return;
     if(spec.site==SiteKind::Landscaped && k.room(2)) {
         if(const auto p=open_site(k,spec,f,{1.25F,.65F,.70F})) {
             k.box("landscape planted bed",{(*p)[0],.10F,(*p)[2]},{1.25F,.16F,.70F},m.pot,kLodMid);
@@ -354,6 +354,33 @@ void requested_site_and_industry(Kit& k,const BuildingSpec& spec,const BuildingF
     if(a.pipe_rack && k.room(6)) if(const auto p=open_site(k,spec,f,{2.5F,2.4F,1.1F})) {
         for(float x:{-1.05F,1.05F}) k.box("industrial pipe rack post",{(*p)[0]+x,1.15F,(*p)[2]},{.10F,2.2F,.10F},m.metal,kLodMid);
         for(float z:{-.32F,0.F,.32F}) k.box("industrial pipe rack pipe",{(*p)[0],2.16F,(*p)[2]+z},{2.35F,.09F,.09F},m.metal,kLodMid);
+    }
+    if (a.outer_stair && f.mass) {
+        const auto& st=*a.outer_stair; const auto* fact=side(f,st.side);
+        if (fact) {
+            const Surface surface{*fact};
+            const float rise=f.ground_floor_height, run=rise*1.4F, start=fact->u0+.15F, end=start+run;
+            const unsigned steps=static_cast<unsigned>(std::ceil(rise/.19F));
+            const float out=st.width*.5F+.08F;
+            const P centre=surface.point((start+end)*.5F,c_detail::floor(f)+rise*.5F,out), size=world_size(surface,{run,rise,st.width});
+            if (end+.5F<=fact->u1 && inside_lot(spec,centre,size) && k.room((steps+9U)*(st.floors-1U))) {
+                for (unsigned level=0;level<st.floors-1U;++level) {
+                    const float base=c_detail::floor(f)+level*rise;
+                    for (unsigned i=0;i<steps;++i) {
+                        const float t=(i+.5F)/steps;
+                        k.wall_box("outer steel stair tread",surface,start+run*t,base+rise*(i+1.F)/steps,out,{run/steps+.02F,.055F,st.width},m.metal,kLodMid);
+                    }
+                    for(float offset:{-st.width*.46F,st.width*.46F}) {
+                        const P lo=surface.point(start,base+.05F,out+offset), hi=surface.point(end,base+rise,out+offset);
+                        k.rod("outer stair stringer",lo,hi,.07F,m.metal,kLodMid);
+                        k.rod("outer stair handrail",plus(lo,{0,st.rail_height,0}),plus(hi,{0,st.rail_height,0}),.045F,m.metal,kLodMid);
+                        k.rod("outer stair rail post",lo,plus(lo,{0,st.rail_height,0}),.045F,m.metal,kLodMid);
+                        k.rod("outer stair rail post",hi,plus(hi,{0,st.rail_height,0}),.045F,m.metal,kLodMid);
+                    }
+                    k.wall_box("outer stair landing",surface,end+.25F,base+rise-.04F,out,{.5F,.08F,st.width},m.metal,kLodMid);
+                }
+            }
+        }
     }
     if(a.external_stair && f.mass && flat(*f.mass)) {
         const float base=c_detail::floor(f), rise=f.eave_height-base+.16F, run=rise*1.5F;

@@ -30,11 +30,13 @@ struct Roof {
             skin=b.material(Semantic::RoofMetal,"painted standing seam","roof_metal_folded_smallshop_02",{.41F,.47F,.45F,1},.72F,.09F,0,2.5F); break;
         case RoofMaterial::Corrugated:
             skin=b.material(Semantic::RoofMetal,"corrugated factory roof","roof_metal_folded_factory_01",{.56F,.59F,.56F,1},.78F,.08F,0,2.5F); break;
+        case RoofMaterial::MetalDark:
+            skin=b.material(Semantic::RoofMetal,"dark metal roof","",{.16F,.17F,.16F,1},.72F,.09F); break;
         case RoofMaterial::Membrane:
             skin=b.material(Semantic::RoofFlat,"waterproof membrane","roof_waterproof_japan_02",{.49F,.52F,.50F,1},.95F,.02F,0,3.F); break;
         }
         trim=b.material(Semantic::Trim,"roof fascia and coping","",{.42F,.43F,.39F,1});
-        soffit=b.material(Semantic::Trim,"eave soffit","",{.69F,.69F,.63F,1});
+        soffit=m.roof_material==RoofMaterial::MetalDark ? b.material(Semantic::WallWood,"wood eave soffit","",{.46F,.32F,.21F,1}) : b.material(Semantic::Trim,"eave soffit","",{.69F,.69F,.63F,1});
         dark=b.material(Semantic::RoofFlat,"missing tile shadow","",{.09F,.11F,.10F,1});
         tarp=b.material(Semantic::Fabric,"blue repair tarpaulin","",{.11F,.30F,.51F,1});
         flashing=b.material(Semantic::RoofMetal,"painted ridge flashing","",{.33F,.37F,.36F,1},.75F,.08F);
@@ -71,7 +73,7 @@ struct Roof {
         const P pos{(a+c)*.5F,(ha+hc)*.5F,z}, size{std::hypot(c-a,hc-ha)+.006F,.14F,width};
         panel("thick pitched roof",pos,size,{0,0,theta},damage);
         if (!details) return;
-        if (m.roof_material == RoofMaterial::FoldedMetal || m.roof_material == RoofMaterial::Corrugated) {
+        if (m.roof_material == RoofMaterial::FoldedMetal || m.roof_material == RoofMaterial::MetalDark || m.roof_material == RoofMaterial::Corrugated) {
             const unsigned count=std::clamp(static_cast<unsigned>(width/.45F),2U,32U);
             auto seam=pos; seam[1]+=.09F; seam[2]-=width*.5F+.04F;
             auto& o=box(m.roof_material==RoofMaterial::Corrugated?"corrugated rib":"standing metal seam",seam,
@@ -299,8 +301,44 @@ void rooftop_equipment(DocumentBuilder& b,const BuildingSpec& spec,const MassSpe
     auto free=[&](P centre,P size) {
         return inside_lot(spec,centre,size) && outside_masses(spec,centre,size) && !occupied(b.document(),centre,size);
     };
+    const auto& requested=spec.attachments;
+    if (!requested.roof_fence_kind.empty() && k.room(12)) {
+        const float h=requested.roof_fence_height;
+        for (float sign:{-1.F,1.F}) for (int axis=0;axis<2;++axis) {
+            const float length=axis==0?m.width-.4F:m.depth-.4F;
+            const float x=axis==0?0.F:sign*(m.width*.5F-.2F), z=axis==0?sign*(m.depth*.5F-.2F):0.F;
+            const P dims=axis==0?P{length,h,.06F}:P{.06F,h,length};
+            if (requested.roof_fence_kind=="parapet") k.box("requested roof parapet",p(x,y+h*.5F,z),dims,mat.concrete,kLodMid);
+            else {
+                const P rail=axis==0?P{length,.06F,.06F}:P{.06F,.06F,length};
+                k.box("requested roof fence top",p(x,y+h,z),rail,mat.metal,kLodMid);
+                k.box("requested roof fence bottom",p(x,y+.08F,z),rail,mat.metal,kLodMid);
+                const unsigned n=std::clamp(static_cast<unsigned>(length/(requested.roof_fence_kind=="mesh"?.25F:1.5F))+1U,2U,64U);
+                P post=p(x,y+h*.5F,z); post[axis==0?0:2]-=length*.5F;
+                auto* bars=k.box("requested roof fence posts",post,{.035F,h,.035F},mat.metal,kLodMid);
+                array(bars,axis==0?0:2,n,length/(n-1U));
+            }
+        }
+    }
+    if ((requested.perforated_screen || requested.roof_sign_box) && k.room(5) && m.width>=4.F && m.depth>=4.F) {
+        const float x=-m.width*.2F,z=-m.depth*.2F;
+        k.box("requested stair penthouse",p(x,y+1.25F,z),{2.F,2.5F,2.F},mat.concrete,kLodMid);
+        k.box("requested stair penthouse cap",p(x,y+2.55F,z),{2.1F,.1F,2.1F},mat.metal,kLodMid);
+        if (requested.perforated_screen) {
+            const auto dark=b.material(Semantic::Trim,"screen openings","",{.25F,.27F,.26F,1});
+            auto* holes=k.box("perforated screen openings",p(x-.84F,y+.35F,z+1.011F),{.12F,.12F,.025F},dark,kLodMid);
+            if (holes) { holes->array_count[0]=8; holes->array_spacing[0]=.24F; holes->array_count[1]=8; holes->array_spacing[1]=.24F; }
+        }
+        if (requested.roof_sign_box) k.box("blank roof sign panel",p(x,y+1.65F,z+1.025F),{1.7F,.7F,.05F},mat.enamel,kLodMid);
+    }
+    if (requested.water_tanks && m.width>=6.F && m.depth>=5.F && k.room(3)) {
+        const unsigned n=requested.water_tanks; const float x=-static_cast<float>(n-1U)*.75F,z=m.depth*.2F;
+        auto* support=k.box("water tank support",p(x,y+.35F,z),{1.2F,.7F,1.2F},mat.metal,kLodMid); array(support,0,n,1.5F);
+        auto* tank=k.cylinder("white cylindrical water tank",p(x,y+1.3F,z),.55F,1.2F,mat.enamel,kLodMid,{}); array(tank,0,n,1.5F);
+        auto* cap=k.cylinder("water tank lid",p(x,y+1.92F,z),.57F,.06F,mat.enamel,kLodMid,{}); array(cap,0,n,1.5F);
+    }
     const bool tall=y-m.base>9.F;
-    if (tall && k.room(5) && free(p(-m.width*.20F,y+1.05F,-m.depth*.18F),{2.04F,2.10F,2.24F})) {
+    if (tall && !requested.perforated_screen && !requested.roof_sign_box && k.room(5) && free(p(-m.width*.20F,y+1.05F,-m.depth*.18F),{2.04F,2.10F,2.24F})) {
         k.box("stair penthouse",p(-m.width*.20F,y+.95F,-m.depth*.18F),{1.9F,1.9F,2.1F},mat.concrete);
         k.box("penthouse cap",p(-m.width*.20F,y+1.94F,-m.depth*.18F),{2.04F,.10F,2.24F},mat.metal);
         k.box("rooftop service door",p(-m.width*.20F,y+.95F,-m.depth*.18F+1.06F),{.80F,1.78F,.04F},mat.enamel);

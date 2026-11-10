@@ -125,7 +125,7 @@ enum class GuardMaterial : std::uint8_t { Default, Glass, Perforated, Lattice, S
 enum class CrownKind : std::uint8_t { Default, Parapet, Louvres, Penthouse };
 enum class SiteKind : std::uint8_t { Default, Landscaped };
 enum class RoofKind : std::uint8_t { Gable, Hip, Shed, Flat, FlatParapet, Sawtooth, Mansard, Butterfly };
-enum class RoofMaterial : std::uint8_t { Kawara, Slate, FoldedMetal, Corrugated, Membrane };
+enum class RoofMaterial : std::uint8_t { Kawara, Slate, FoldedMetal, Corrugated, Membrane, MetalDark };
 
 enum class GroundFloorKind : std::uint8_t {
     Residential,    // entrance + windows, maybe parking bay
@@ -134,6 +134,7 @@ enum class GroundFloorKind : std::uint8_t {
     Lobby,          // office / mansion entrance hall
     Pilotis,        // open parking under building
     Loading,        // industrial shutters / loading dock
+    OpenGallery,   // residential wall with an external column-supported gallery
 };
 
 enum class SignKind : std::uint8_t {
@@ -174,7 +175,7 @@ struct StoreySpec {             // one entry applies to `count` storeys
     bool cornice = false;        // horizontal band above these storeys
     bool pilasters = false, emphasized_mullions = false, side_tall_windows = false;
     bool gallery_solid = false, highside_ribbon = false, gallery_front = false;
-    bool balcony_boxes = false;
+    bool balcony_boxes = false, box_slab = true;
     float box_pitch = 2.4F, box_depth = 1.F, box_ac_probability = 0.F, box_laundry_probability = 0.F;
     std::string box_divider_color;
     float gallery_pillar_spacing = 0.F, gallery_pillar_width = .1F;
@@ -216,6 +217,12 @@ struct MassSpec {               // one box volume; multiple masses allowed (setb
     std::uint8_t gallery_units = 0; // 0 retains legacy automatic layout
 };
 
+struct OuterStairSpec {
+    int side = 2;
+    float width = 1.F, rail_height = 1.F;
+    unsigned floors = 2;
+};
+
 struct AttachmentSpec {         // C; counts are "up to", placement is generator-chosen
     std::uint8_t ac_units = 0, water_heaters = 0, meters = 1, downpipes = 2;
     bool laundry_poles = false, rooftop_tank = false, rooftop_cooling = false,
@@ -226,6 +233,11 @@ struct AttachmentSpec {         // C; counts are "up to", placement is generator
          cooling_tower = false, pipe_rack = false, garden_shed = false,
          bicycle_shelter = false, entrance_canopy = false;
     bool auto_ac_units = false, auto_water_heaters = false, auto_meters = false;
+    std::optional<OuterStairSpec> outer_stair;
+    unsigned water_tanks = 0;
+    bool perforated_screen = false, roof_sign_box = false;
+    std::string roof_fence_kind;
+    float roof_fence_height = 1.2F;
 };
 
 enum class SiteBoundary : std::uint8_t { Auto, None, CbDecorative, SlatAluminium, Hedge, WeldedMesh };
