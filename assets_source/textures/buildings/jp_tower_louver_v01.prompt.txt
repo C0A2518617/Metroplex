@@ -1,0 +1,7 @@
+Use case: product-mockup
+Asset type: Japanese high-rise facade game base color, silver and dark gray horizontal aluminum louver slits, straight aligned flat facade.
+Primary request: Create a single 1024x1024 seamless repeatable game PBR base-color/albedo texture, orthographic flat-on: silver and dark gray horizontal aluminum louver slits, straight aligned flat facade. Realistic low saturation neutral daylight material color, even illumination, no baked directional shadows, no perspective, no text or watermark. Edges must tile seamlessly. Original interpretation, not a copy of any photograph.
+
+Generated via built-in image_gen 2026-11-10; no CLI. Original 1254x1254 generated PNG preserved in originals/jp_tower_louver_v01.png; the runtime source was resampled to 1024x1024. This is an original artistic interpretation, not a scan of an actual material or a copy of a reference photo.
+Research: https://www.ykkap.co.jp/business/products/exterior/winvisor
+Observed: recessed louvers contain baked tonal depth; use as a distant approximation, not a physically pure albedo.

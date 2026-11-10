@@ -1,0 +1,8 @@
+Use case: product-mockup
+Asset type: Japanese high-rise facade game base color, Japanese tower apartment exterior, small 45x95 mm porcelain tiles in subtly varied low-saturation greige, fine straight horizontal running bond grout.
+Primary request: Create a single 1024x1024 seamless repeatable game PBR base-color/albedo texture, orthographic flat-on: Japanese tower apartment exterior, small 45x95 mm porcelain tiles in subtly varied low-saturation greige, fine straight horizontal running bond grout. Realistic neutral daylight material color, no lighting or shadows, no perspective, no objects, no text. Edges must tile seamlessly. Original interpretation, not a copy of any photograph.
+
+Generated via built-in image_gen 2026-11-10; no CLI. Original 1254x1254 generated PNG preserved in originals/jp_tower_tile_greige_v01.png; the runtime source was resampled to 1024x1024. This is an original artistic interpretation, not a scan of an actual material or a copy of a reference photo.
+Research: https://www.lixil.co.jp/lineup/tile/designers_tile_lab/articles/20250715_02
+Research: LIXIL distinguishes 95x45 mm 50mm-nicho from larger nichogake and describes tile-in-PC construction: https://www.lixil.co.jp/lineup/tile/designers_tile_lab/articles/20250715_07
+Quality caveat: opposite edge comparison shows visible mismatch; seamless tiling is not yet certified.
