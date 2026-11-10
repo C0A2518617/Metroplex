@@ -1,0 +1,50 @@
+{
+  "id": "off-medium-curtain-midrise-01",
+  "revision": 1,
+  "name": "Curtain Midrise",
+  "extends": "podium-office",
+  "use": "office",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 18,
+  "lot_depth": 22,
+  "frontage": 18,
+  "seed": 21015,
+  "variants_count": 2,
+  "variants": 3,
+  "ground": "lobby",
+  "masses": [
+    {
+      "width": 16,
+      "depth": 17,
+      "x": 0,
+      "z": 0,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "crown": "parapet",
+      "storeys": [
+        {
+          "count": 7,
+          "height": 3.5,
+          "finish": "curtain",
+          "color": "#c0c5c6",
+          "window": "fixed",
+          "window_width": 2.6,
+          "window_height": 1.9,
+          "sill": 0.8,
+          "balcony": "none"
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "rooftop_tank": true,
+    "rooftop_cooling": true,
+    "ac_units": 3,
+    "entrance_canopy": false,
+    "bicycle": false,
+    "external_stair": false
+  }
+}
