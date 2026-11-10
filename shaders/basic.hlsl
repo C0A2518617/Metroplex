@@ -3295,6 +3295,12 @@ float4 shadeSurface(PixelInput input) {
                     tankMask*smoothstep(.43f,.76f,mottling)*.75f);
             }
         }
+        // Only authored wall classes: glass, trim, roofs and props stay untouched.
+        [branch] if (input.traffic == 254U && buildingClass >= 1U && buildingClass <= 5U &&
+            !parcelGroundSurface && !assetWindowGraphic && !analyticPane) {
+            assetAlbedo = facadeWeather(assetAlbedo, input.worldPosition, normal,
+                input.roadCoordinates, length(input.worldPosition.xz-cameraOriginXZ));
+        }
         const uint conditionBand=(input.authoredTextureId>>20U)&3U;
         const uint weatherSeed=(input.authoredTextureId>>26U)&63U;
         const bool legacyWeatherWall=buildingClass==0U && (input.authoredTextureId & 0xfff00000U)!=0U && !parcelGroundSurface &&

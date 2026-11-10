@@ -46,8 +46,8 @@ float buildingFacadeAO(uint materialClass, float3 normal, float2 uv) {
     return 1.0f-occlusion*daylight;
 }
 float3 buildingGlassEnvironment(float3 reflected, float3 worldPosition, bool panelVariation) {
-    // Strong mode uses the same analytic sky at every quality; the inexpensive
-    // distant fallback avoids panel hashing and directional gradient work.
+    // Strong mode retains the directional skyline at every quality. The
+    // distant fallback avoids panel hashing and sky gradient work.
     if (buildingGlassStrong()) {
         float elevation = saturate((reflected.y + .12f) * 1.5f);
         if (shadowQuality <= .5f || materialTuning.w > 1.0f) elevation = .40f;
@@ -57,6 +57,21 @@ float3 buildingGlassEnvironment(float3 reflected, float3 worldPosition, bool pan
         }
         float3 sky = lerp(float3(.78f,.83f,.84f), float3(.24f,.53f,.78f), elevation);
         sky = lerp(sky,float3(.48f,.53f,.55f),weatherWetness()*.55f);
+        // Blocky, deterministic panorama at the horizon. Direction, rather
+        // than camera position, anchors it as an infinitely distant skyline.
+        // The panel tilt above gives neighbouring panes distinct reflections.
+        {
+            float azimuth = atan2(reflected.z, reflected.x) * 5.093f;
+            float block = floor(azimuth);
+            float hash = frac(block * .1031f);
+            hash *= hash + 33.33f;
+            float height = .035f + .24f * frac(hash * (hash + hash));
+            float panelOffset = panelVariation && shadowQuality > .5f && materialTuning.w <= 1.0f ?
+                (elevation - saturate((reflected.y + .12f) * 1.5f)) * .45f : 0.0f;
+            float skyline = 1.0f - smoothstep(height - .025f, height + .025f, reflected.y + panelOffset);
+            float3 city = float3(.12f,.18f,.23f) * lerp(float3(1,1,1),sunColor,.65f);
+            sky = lerp(sky,city,skyline * .78f);
+        }
         // The scene's sun colour tracks sunset; night retains only a dim sky.
         return sky * lerp(float3(1,1,1),sunColor,.48f) * daylight +
             float3(.012f,.018f,.032f) * (1.0f-daylight);
