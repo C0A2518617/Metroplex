@@ -1,0 +1,7 @@
+Generator: OpenAI built-in image_gen
+Date: 2026-11-10
+Use: orange dusk skyline reflection; game facade reflection strip
+Prompt: Wide panoramic reflection texture: Tokyo-like anonymous high and mid rise skyline dark silhouettes with subtle window reflections in lower half, orange dusk sky in upper half. No signs, brands, letters, no perspective framing. Left and right edges must join seamlessly.
+Research: User-supplied tower photo montage, office aerial and tower_r6 reference; visual direction only. Prior material reference: https://www.lixil.co.jp/lineup/tile/designers_tile_lab/articles/20250715_07
+Source: Original generated image preserved as originals/jp_tower_skyline_strip_dusk_v01.png; no photograph was copied or scanned.
+Notes: Cropped water reflection below skyline and resized to 2048x256; 96 px horizontal edge blend. Only horizontal repeat is intended. The current BC7 compiler resizes to 1024x1024, so a consumer must correct aspect ratio or support rectangular textures.

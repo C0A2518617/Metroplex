@@ -1,0 +1,7 @@
+Generator: OpenAI built-in image_gen
+Date: 2026-11-10
+Use: parapet efflorescence and drainage deposits; game facade albedo multiply mask (white = clean)
+Prompt: Seamless square albedo multiply mask: subtle white efflorescence and gray drainage deposits for parapets and canopies, on nearly white ground, irregular sparse, flat unlit, tileable both axes.
+Research: User-supplied tower photo montage, office aerial and tower_r6 reference; visual direction only. Prior material reference: https://www.lixil.co.jp/lineup/tile/designers_tile_lab/articles/20250715_07
+Source: Original generated image preserved as originals/jp_tower_weather_efflorescence_v01.png; no photograph was copied or scanned.
+Notes: Resampled/cropped to 1024x1024 and blended opposite 64 px edges; boundary blending may soften or ghost joints. Verify repetition and mip behavior visually.

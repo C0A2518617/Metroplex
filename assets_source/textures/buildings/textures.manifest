@@ -328,3 +328,14 @@ texture|1356|jp_tower_interior_dark_v01|jp_tower_interior_dark_v01.png|BaseColor
 texture|1357|jp_tower_podium_sign_panel_v01|jp_tower_podium_sign_panel_v01.png|BaseColor|Metroplex|procedural; see jp_tower_podium_sign_panel_v01.prompt.txt|project-generated|1024
 texture|1358|jp_tower_roof_membrane_v01|jp_tower_roof_membrane_v01.png|BaseColor|Metroplex|procedural; see jp_tower_roof_membrane_v01.prompt.txt|project-generated|1024
 texture|1359|jp_tower_equipment_metal_v01|jp_tower_equipment_metal_v01.png|BaseColor|Metroplex|procedural; see jp_tower_equipment_metal_v01.prompt.txt|project-generated|1024
+texture|1360|jp_tower_weather_rain_v01|jp_tower_weather_rain_v01.png|BaseColor|Metroplex|built-in image_gen; see jp_tower_weather_rain_v01.prompt.txt|project-generated|1024
+texture|1361|jp_tower_weather_grime_v01|jp_tower_weather_grime_v01.png|BaseColor|Metroplex|built-in image_gen; see jp_tower_weather_grime_v01.prompt.txt|project-generated|1024
+texture|1362|jp_tower_weather_efflorescence_v01|jp_tower_weather_efflorescence_v01.png|BaseColor|Metroplex|built-in image_gen; see jp_tower_weather_efflorescence_v01.prompt.txt|project-generated|1024
+texture|1363|jp_tower_weather_concrete_repair_v01|jp_tower_weather_concrete_repair_v01.png|BaseColor|Metroplex|built-in image_gen; see jp_tower_weather_concrete_repair_v01.prompt.txt|project-generated|1024
+texture|1364|jp_tower_skyline_strip_v01|jp_tower_skyline_strip_v01.png|BaseColor|Metroplex|built-in image_gen; see jp_tower_skyline_strip_v01.prompt.txt|project-generated|1024
+texture|1365|jp_tower_skyline_strip_dusk_v01|jp_tower_skyline_strip_dusk_v01.png|BaseColor|Metroplex|built-in image_gen; see jp_tower_skyline_strip_dusk_v01.prompt.txt|project-generated|1024
+texture|1366|jp_tower_tile_ivory_v01|jp_tower_tile_ivory_v01.png|BaseColor|Metroplex|built-in image_gen; see jp_tower_tile_ivory_v01.prompt.txt|project-generated|1024
+texture|1367|jp_tower_tile_coolgray_v01|jp_tower_tile_coolgray_v01.png|BaseColor|Metroplex|built-in image_gen; see jp_tower_tile_coolgray_v01.prompt.txt|project-generated|1024
+texture|1368|jp_tower_tile_koguchi_brown_v01|jp_tower_tile_koguchi_brown_v01.png|BaseColor|Metroplex|built-in image_gen; see jp_tower_tile_koguchi_brown_v01.prompt.txt|project-generated|1024
+texture|1369|jp_tower_sprayed_ivory_v01|jp_tower_sprayed_ivory_v01.png|BaseColor|Metroplex|built-in image_gen; see jp_tower_sprayed_ivory_v01.prompt.txt|project-generated|1024
+texture|1370|jp_tower_sprayed_bluegray_v01|jp_tower_sprayed_bluegray_v01.png|BaseColor|Metroplex|built-in image_gen; see jp_tower_sprayed_bluegray_v01.prompt.txt|project-generated|1024

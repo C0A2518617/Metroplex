@@ -1,0 +1,7 @@
+Generator: OpenAI built-in image_gen
+Date: 2026-11-10
+Use: ivory rectangular porcelain tile and cool gray grout; game facade base color
+Prompt: Square seamless straight-on Japanese exterior porcelain rectangular nitchogake tiles, warm ivory, slight tile to tile color variations, fine cool gray grout, flat diffuse albedo, no lighting or shadows, aligned running bond.
+Research: User-supplied tower photo montage, office aerial and tower_r6 reference; visual direction only. Prior material reference: https://www.lixil.co.jp/lineup/tile/designers_tile_lab/articles/20250715_07
+Source: Original generated image preserved as originals/jp_tower_tile_ivory_v01.png; no photograph was copied or scanned.
+Notes: Resampled/cropped to 1024x1024 and blended opposite 64 px edges; boundary blending may soften or ghost joints. Verify repetition and mip behavior visually.
