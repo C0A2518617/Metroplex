@@ -6,7 +6,7 @@
   "use": "residential",
   "density": "high",
   "level": 3,
-  "lot_width": 64,
+  "lot_width": 65,
   "lot_depth": 56,
   "frontage": 64,
   "seed": 22002,
@@ -22,7 +22,7 @@
     {
       "width": 50,
       "depth": 11,
-      "x": -6,
+      "x": -5.5,
       "z": -17,
       "base": 0,
       "roof": "flat-parapet",
@@ -65,7 +65,7 @@
     {
       "width": 11,
       "depth": 32,
-      "x": 24.5,
+      "x": 24,
       "z": 4.5,
       "base": 0,
       "roof": "flat-parapet",
