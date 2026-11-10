@@ -308,3 +308,5 @@ Dividers are one repeated object per storey group; lattice uprights use array in
 Storey `window_sill_rail: true` adds a shallow ledge and vertical rail below each upper front window when at least 0.36 m of setback is available. Use `window_width`, `window_height` and `sill` to set the opening dimensions, for example `"window_width":1.2, "window_height":1.6, "sill":0.8`. These rails consume three objects per opening group and repeated instances per floor.
 
 `attachments.entrance_arch: true` replaces the standard entrance canopy with a shallow segmented arch when there is sufficient frontage and setback. The standard small flat canopy remains available without the key. The arch adds up to seven objects.
+
+`rail_frame_color` on a storey sets the metal rail and uprights of ordinary and box balconies to a palette ID or `#rrggbb`. It takes precedence over `gallery_guard_color` for ordinary balcony metal; omitted preserves the previous color. Tower facades use their separate guard path and do not use this key.

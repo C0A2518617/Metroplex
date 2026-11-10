@@ -54,7 +54,8 @@
           "sill": 0.3,
           "balcony": "railing",
           "balcony_depth": 1.0,
-          "guard_material": "lattice"
+          "guard_material": "lattice",
+          "rail_frame_color": "#252729"
         }
       ]
     }

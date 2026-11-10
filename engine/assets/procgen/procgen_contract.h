@@ -177,7 +177,7 @@ struct StoreySpec {             // one entry applies to `count` storeys
     bool gallery_solid = false, highside_ribbon = false, gallery_front = false;
     bool balcony_boxes = false, box_slab = true, window_sill_rail = false;
     float box_pitch = 2.4F, box_width = 0.F, box_depth = 1.F, box_ac_probability = 0.F, box_laundry_probability = 0.F;
-    std::string box_divider_color, gallery_pillar_color, gallery_guard_color, divider_color;
+    std::string box_divider_color, gallery_pillar_color, gallery_guard_color, divider_color, rail_frame_color;
     float divider_pitch = 0.F;
     float gallery_pillar_spacing = 0.F, gallery_pillar_width = .1F;
     GuardMaterial guard_material = GuardMaterial::Default;

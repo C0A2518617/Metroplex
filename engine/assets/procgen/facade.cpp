@@ -356,7 +356,7 @@ void balcony(DocumentBuilder& b,const MassSpec& mass,const StoreySpec& storey,fl
         const float pitch=(mass.width-.3F)/static_cast<float>(n), w=storey.box_width>0.F?std::min(storey.box_width,pitch):std::min(2.4F,pitch-.2F), d=storey.box_depth;
         const float x=mass.x-(pitch*static_cast<float>(n-1U))*.5F, outer=face+sign*d;
         const auto concrete=b.material(Semantic::Ground,"box balcony concrete","concrete001",{.67F,.68F,.65F,1});
-        const auto metal=b.material(Semantic::Trim,"box balcony metal","",{.42F,.44F,.43F,1});
+        const auto metal=b.material(Semantic::Trim,"box balcony metal","",color(storey.rail_frame_color,{.42F,.44F,.43F,1}));
         const auto glass=b.material(Semantic::WindowGlass,"box balcony glass","",{.50F,.65F,.68F,1},.26F,.18F);
         auto row=[&](AssetObject& o) { o.array_count[0]=n; o.array_spacing[0]=pitch; repeat(o,count,storey.height); };
         if(storey.box_slab) row(b.box("[lod:mid] box balcony slab",{x,floor-.08F,face+sign*d*.5F},{w,.16F,d},concrete));
@@ -388,7 +388,7 @@ void balcony(DocumentBuilder& b,const MassSpec& mass,const StoreySpec& storey,fl
     }
     const float width=mass.width-.3F, outer=face+sign*depth;
     const auto concrete=b.material(Semantic::Ground,"balcony concrete","concrete001",{.67F,.68F,.65F,1});
-    const auto trim=b.material(Semantic::Trim,"balcony metal","",color(storey.gallery_guard_color,{.42F,.44F,.43F,1}));
+    const auto trim=b.material(Semantic::Trim,"balcony metal","",color(storey.rail_frame_color,color(storey.gallery_guard_color,{.42F,.44F,.43F,1})));
     const auto pillar_material=storey.gallery_pillar_color.empty()?trim:b.material(Semantic::Trim,"gallery pillar metal","",color(storey.gallery_pillar_color,{.42F,.44F,.43F,1}));
     if(storey.balcony==BalconyKind::Continuous && storey.gallery_pillar_spacing>0.F) {
         const unsigned n=std::clamp(static_cast<unsigned>(std::floor(width/storey.gallery_pillar_spacing))+1U,2U,64U);

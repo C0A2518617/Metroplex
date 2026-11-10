@@ -167,7 +167,7 @@ struct Reader {
 
 void read_storey(Reader& r, const JsonValue& value, const std::string& path, StoreySpec& s) {
     const auto* o = r.object(value, path); if (!o) return;
-    r.keys(*o,path,{"count","height","finish","color","window","window_width","window_height","sill","balcony","balcony_depth","cornice","pilasters","emphasized_mullions","side_tall_windows","gallery_solid","highside_ribbon","gallery_front","gallery_pillar_spacing","gallery_pillar_width","gallery_pillar_color","gallery_guard_color","window_sill_rail","divider_color","divider_pitch","balcony_boxes","guard_material","spandrel_color","tenant_window_text","tenant_projecting_text","tenant_style","tower_facade","tower_balcony","slab_color","guard_color","fin_spacing","spandrel_every"});
+    r.keys(*o,path,{"count","height","finish","color","window","window_width","window_height","sill","balcony","balcony_depth","cornice","pilasters","emphasized_mullions","side_tall_windows","gallery_solid","highside_ribbon","gallery_front","gallery_pillar_spacing","gallery_pillar_width","gallery_pillar_color","gallery_guard_color","rail_frame_color","window_sill_rail","divider_color","divider_pitch","balcony_boxes","guard_material","spandrel_color","tenant_window_text","tenant_projecting_text","tenant_style","tower_facade","tower_balcony","slab_color","guard_color","fin_spacing","spandrel_every"});
     r.integer(*o,"count",path,s.count); r.number(*o,"height",path,s.height);
     r.enumeration(*o,"finish",path,s.finish,{{"mortar",WallFinish::Mortar},{"sprayed-plaster",WallFinish::SprayedPlaster},{"fibre-siding",WallFinish::FibreSiding},{"metal-siding",WallFinish::MetalSiding},{"board",WallFinish::Board},{"ceramic-tile",WallFinish::CeramicTile},{"brick",WallFinish::Brick},{"exposed-concrete",WallFinish::ExposedConcrete},{"precast",WallFinish::Precast},{"curtain",WallFinish::Curtain},{"standing-seam",WallFinish::StandingSeam},{"cedar",WallFinish::Cedar}});
     r.string(*o,"color",path,s.color);
@@ -181,6 +181,7 @@ void read_storey(Reader& r, const JsonValue& value, const std::string& path, Sto
     r.boolean(*o,"pilasters",path,s.pilasters); r.boolean(*o,"emphasized_mullions",path,s.emphasized_mullions);
     r.boolean(*o,"side_tall_windows",path,s.side_tall_windows); r.boolean(*o,"gallery_solid",path,s.gallery_solid);
     r.boolean(*o,"gallery_front",path,s.gallery_front); r.boolean(*o,"window_sill_rail",path,s.window_sill_rail);
+    r.string(*o,"rail_frame_color",path,s.rail_frame_color);
     r.string(*o,"gallery_pillar_color",path,s.gallery_pillar_color); r.string(*o,"gallery_guard_color",path,s.gallery_guard_color);
     r.string(*o,"divider_color",path,s.divider_color); r.number(*o,"divider_pitch",path,s.divider_pitch);
     r.number(*o,"gallery_pillar_spacing",path,s.gallery_pillar_spacing); r.number(*o,"gallery_pillar_width",path,s.gallery_pillar_width);
@@ -600,7 +601,7 @@ bool validate_building_spec(const BuildingSpec& spec, std::vector<ValidationIssu
                 issue(q+".color","hex colors must use #rrggbb");
             range(q+".gallery_pillar_spacing",s.gallery_pillar_spacing,0.F,20.F);
             range(q+".gallery_pillar_width",s.gallery_pillar_width,.04F,.5F);
-            if(!valid_color(s.gallery_pillar_color) || !valid_color(s.gallery_guard_color) || !valid_color(s.divider_color)) issue(q,"invalid gallery or divider color");
+            if(!valid_color(s.gallery_pillar_color) || !valid_color(s.gallery_guard_color) || !valid_color(s.divider_color) || !valid_color(s.rail_frame_color)) issue(q,"invalid gallery, rail frame or divider color");
             if(s.divider_pitch!=0.F) range(q+".divider_pitch",s.divider_pitch,1.6F,4.F);
             if((s.divider_pitch>0.F || !s.divider_color.empty()) && (s.balcony!=BalconyKind::Continuous || s.divider_pitch==0.F || s.divider_color.empty())) issue(q,"continuous divider requires divider_pitch and divider_color");
             if(s.gallery_pillar_spacing>0.F && (s.gallery_pillar_spacing<1.F || s.balcony!=BalconyKind::Continuous)) issue(q+".gallery_pillar_spacing","requires a continuous gallery and spacing of at least 1 metre");
