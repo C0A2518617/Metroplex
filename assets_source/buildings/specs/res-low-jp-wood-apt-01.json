@@ -20,14 +20,15 @@
       "roof": "gable", "roof_material": "slate", "roof_pitch_deg": 8, "eave": 0.45,
       "span": 3.6, "gallery_units": 4,
       "storeys": [
-        {"count": 1, "height": 2.8, "finish": "mortar",
-         "color": "#d6d2c6",
+        {"count": 1, "height": 2.8, "finish": "sprayed-plaster",
+         "color": "#e9e4da",
          "window": "sliding-grille", "window_width": 1.5, "window_height": 1.3, "sill": 0.8,
          "balcony": "none"},
-        {"count": 1, "height": 2.8, "finish": "mortar",
-         "color": "#d6d2c6",
+        {"count": 1, "height": 2.8, "finish": "sprayed-plaster",
+         "color": "#e9e4da",
          "window": "sliding-grille", "window_width": 1.5, "window_height": 1.3, "sill": 0.8,
-         "balcony": "continuous", "balcony_depth": 1.1, "guard_material": "lattice"}
+         "balcony": "continuous", "balcony_depth": 1.1, "gallery_front": true,
+         "gallery_pillar_spacing": 3.6, "guard_material": "lattice"}
       ]
     }
   ],
