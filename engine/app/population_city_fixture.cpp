@@ -2305,7 +2305,16 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
             const bool housing_lot = config.enable_megaregion && ordinary_housing_district &&
                 !reserve_rail_corridor && !reserve_open_space &&
                 (housing_superblock || housing_row || mix(side_random ^ 0x41504152544D454EULL) % 100U < 13U);
-            if (housing_lot) preferred_count = 1U;
+            const bool midrise_center_belt = config.enable_megaregion &&
+                std::any_of(terrain::hachiyo_settlements.begin(), terrain::hachiyo_settlements.end(),
+                    [&](const auto& c) { return std::hypot(center_x - c[0] * city_width,
+                        center_z - c[1] * city_depth) < 1200.0; });
+            const bool midrise_housing_lot = config.enable_megaregion && ordinary_housing_district &&
+                !reserve_rail_corridor && !reserve_open_space &&
+                (midrise_center_belt || housing_urban_block) &&
+                safe_width >= 16.0 && safe_depth >= 19.0 &&
+                mix(side_random ^ 0x4D4944484F555345ULL) % 100U < 35U;
+            if (housing_lot || midrise_housing_lot) preferred_count = 1U;
             if (reserve_rail_corridor) {
                 if (district == CityDistrict::Industrial && secondary_rail_side)
                     continue;
@@ -2359,7 +2368,7 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                 (ordinary_housing_district || two_sided_urban_block ||
                     metropolitan_two_sided_tower_block) &&
                 !forced_south_frontage && safe_depth >= 18.0 &&
-                !merge_central_frontage && !housing_lot;
+                !merge_central_frontage && !housing_lot && !midrise_housing_lot;
             const std::uint32_t count = frontage_columns *
                 (double_frontage_rows ? 2U : 1U);
             const double cell_width = safe_width /
@@ -2509,7 +2518,7 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                 // Keep skyline elements on the station/rail axis.  The middle
                 // slot may host one high-rise; side slots remain low-rise so
                 // three narrow parcels still fit without collisions.
-                const double slot_maximum_frontage = housing_lot ?
+                const double slot_maximum_frontage = (housing_lot || midrise_housing_lot) ?
                     std::min(config.maximum_frontage, std::max(0.0, cell_width - parcel_gap)) :
                     std::min(district_max_frontage, std::max(0.0, cell_width - parcel_gap));
                 if (slot_maximum_frontage + 1.0e-6 < district_min_frontage) continue;
@@ -2561,6 +2570,8 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                         std::max(district_min_frontage,
                             slot_maximum_frontage - party_wall_seam));
                 }
+                if (midrise_housing_lot)
+                    width = std::min(slot_maximum_frontage, 16.0 + (candidate_random >> 9U) % 10U);
                 if (merge_central_frontage)
                     width = std::min(slot_maximum_frontage,
                         15.0 + static_cast<double>((candidate_random >> 9U) % 9U));
@@ -2576,13 +2587,16 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                 const double maximum_depth = safe_depth - parcel_gap;
                 if (maximum_depth + 1.0e-6 < minimum_depth) continue;
                 depth = std::clamp(depth, minimum_depth, maximum_depth);
+                if (midrise_housing_lot)
+                    depth = std::clamp(18.0 + static_cast<double>((candidate_random >> 17U) % 9U),
+                        minimum_depth, maximum_depth);
                 if (merge_central_frontage)
                     depth = std::clamp(15.0 + static_cast<double>((candidate_random >> 17U) % 8U),
                         minimum_depth, maximum_depth);
                 if(metropolitan_site)
                     depth=std::max(depth,std::min(maximum_depth,28.0));
                 if (tower_superblock) depth = std::min(40.0, maximum_depth);
-                if (housing_lot) {
+                if (housing_lot && !midrise_housing_lot) {
                     // Small residential blocks host scattered low apartments;
                     // joined blocks accommodate medium apartment complexes.
                     width = std::max(width, slot_maximum_frontage - 1.0);
@@ -3668,9 +3682,28 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                 parcel.future_capacity_weight /= 0.30;
             }
             const bool large_tower_site = f.width >= 40.0 && f.depth >= 32.0 && tower_lot;
-            const auto floors = static_cast<std::uint16_t>(large_tower_site ? 30U + (noise >> 32U) % 25U :
+            auto floors = static_cast<std::uint16_t>(large_tower_site ? 30U + (noise >> 32U) % 25U :
                 high_site ? 10U + (noise >> 32U) % 7U :
                 medium_site ? 4U + (noise >> 32U) % 6U : baseline_floors);
+            double center_metres = std::numeric_limits<double>::max();
+            for (const auto& center : terrain::hachiyo_settlements)
+                center_metres = std::min(center_metres, std::hypot(
+                    f.center_x - center[0] * city_width, f.center_z - center[1] * city_depth));
+            const bool eligible_use = parcel.formation.land_use == building::BuildingUse::Residential ||
+                parcel.formation.land_use == building::BuildingUse::Commercial ||
+                parcel.formation.land_use == building::BuildingUse::Office;
+            const bool suitable_lot = f.width >= 10.0 && f.depth >= 10.0;
+            const auto height_roll = mix(noise ^ 0x4841434849594F34ULL) % 100U;
+            if (eligible_use && suitable_lot && !parcel.station_market && !parcel.street_infill &&
+                !large_tower_site && (center_metres < 1200.0 || major_frontage)) {
+                const unsigned high_chance = center_metres < 400.0 ? 65U :
+                    center_metres < 700.0 ? 50U : center_metres < 1000.0 ? 35U :
+                    center_metres < 1200.0 ? 25U : 15U;
+                if (tower_lot && height_roll < high_chance)
+                    floors = std::max<std::uint16_t>(floors, 10U + (noise >> 32U) % 11U);
+                else if (height_roll < high_chance + 35U)
+                    floors = std::max<std::uint16_t>(floors, 8U + (noise >> 32U) % 2U);
+            }
             if (floors >= 10U) parcel.district = index == 0 ? CityDistrict::Cbd : CityDistrict::Subcenter;
             const double ratio = static_cast<double>(floors) / std::max<unsigned>(1, parcel.planned_floor_count);
             parcel.planned_floor_count = floors;

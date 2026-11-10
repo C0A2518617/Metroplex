@@ -288,6 +288,8 @@ int main(int argc, char** argv) {
                 return 1;
             }
         }
+        struct FitSummary { std::size_t lots = 0, with_fit = 0, candidates = 0; };
+        std::map<std::pair<int, int>, FitSummary> fit_summary;
         std::size_t unresolved = 0;
         for (const auto& p : city.parcels) {
             if (!p.buildable) continue;
@@ -297,6 +299,26 @@ int main(int argc, char** argv) {
             body.floor_count = p.planned_floor_count;
             body.development_level = body.floor_count >= 10 ? building::DevelopmentDensity::High :
                 body.floor_count >= 4 ? building::DevelopmentDensity::Medium : building::DevelopmentDensity::Low;
+            auto& summary = fit_summary[{static_cast<int>(body.land_use),
+                static_cast<int>(body.development_level)}];
+            ++summary.lots;
+            std::size_t fits = 0;
+            for (const auto& asset : catalog.assets()) {
+                const auto& g = asset.document.growable;
+                const auto expected_use = body.land_use == building::BuildingUse::Residential ? assets::GrowableBuildingUse::Residential :
+                    body.land_use == building::BuildingUse::Commercial ? assets::GrowableBuildingUse::Commercial :
+                    body.land_use == building::BuildingUse::Industrial ? assets::GrowableBuildingUse::Industrial :
+                    body.land_use == building::BuildingUse::Office ? assets::GrowableBuildingUse::Office : assets::GrowableBuildingUse::None;
+                if (graphics::is_procedural_building(asset.document) &&
+                    g.use == expected_use &&
+                    static_cast<int>(g.density) == static_cast<int>(body.development_level) + 1 &&
+                    g.level == static_cast<int>(body.development_level) + 1 &&
+                    g.road_frontage * g.minimum_scale <= f.width &&
+                    std::min(f.width / g.footprint_width, f.depth / g.footprint_depth) >= g.minimum_scale)
+                    ++fits;
+            }
+            summary.candidates += fits;
+            if (fits) ++summary.with_fit;
             for (std::size_t i = 0; i < reference_ids.size(); ++i) {
                 const auto& g = *reference_metadata[i];
                 const auto density = static_cast<int>(body.development_level);
@@ -371,6 +393,10 @@ int main(int argc, char** argv) {
             const auto band = std::upper_bound(limits.begin(), limits.end(), height) - limits.begin();
             ++heights[band];
         }
+        std::cout << "Catalog fit by use and density: lots, lots with fit, fitting documents (variants included)\n";
+        for (const auto& [key, summary] : fit_summary)
+            std::cout << key.first << ' ' << key.second << ' ' << summary.lots << ' '
+                << summary.with_fit << ' ' << summary.candidates << '\n';
         std::cout << "Reference spec eligible lots and selected lots (normal catalog fit; selection may use rescue):\n";
         for (std::size_t i = 0; i < reference_ids.size(); ++i)
             std::cout << reference_ids[i] << ' ' << reference_fits[i] << ' ' << reference_selected[i] << '\n';
