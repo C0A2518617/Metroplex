@@ -9206,7 +9206,18 @@ void Dx12Renderer::render_frame() {
     light_constants[121] = visual_tuning_.get(VisualTuningId::SpecularAntiAliasing) * gpu_budget.material_scale;
     light_constants[122] = visual_tuning_.get(VisualTuningId::SoftShadowFilter);
     // Exact small integer flags in the previously reserved materialResponse.w.
-    light_constants[123] = 2.0F * visual_tuning_.get(VisualTuningId::GlassSceneReflection) +
+    static const bool building_glass_reflection = [] {
+        std::array<wchar_t, 3> value{};
+        const auto length = GetEnvironmentVariableW(L"METROPLEX_GLASS_REFLECTION", value.data(),
+            static_cast<DWORD>(value.size()));
+        const bool enabled = !(length == 1U && value[0] == L'0');
+        core::log_format(core::LogLevel::Info,
+            "Building glass: {} (METROPLEX_GLASS_REFLECTION=0 restores legacy); strength 0.34 + 0.60 grazing^5, quality 0 or distant band: constant sky; facade fill 0.18",
+            enabled ? "ON" : "legacy");
+        return enabled;
+    }();
+    light_constants[123] = (building_glass_reflection ? 0.0F : 8.0F) +
+        2.0F * visual_tuning_.get(VisualTuningId::GlassSceneReflection) +
         4.0F * visual_tuning_.get(VisualTuningId::GlassPhysicalTransmission) +
         .25F * visual_tuning_.get(VisualTuningId::InteriorSkyOcclusion);
     light_constants[124] = cinematic_ ? 1.F : effective_tuning.get(VisualTuningId::ShadowFarResolution);

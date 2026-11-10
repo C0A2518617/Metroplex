@@ -20,7 +20,10 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
     const float roughness=float((input.roadFlags>>8U)&255U)/255.0f;
     const float reflectivity=float(input.roadFlags&255U)/255.0f;
     const float emission=authored?float((input.roadFlags>>16U)&255U)/255.0f:0.0f;
-    const bool analyticPane=authored&&!ground&&textureId==0U&&roughness<.34f&&reflectivity>=.23f&&emission>.05f;
+    const uint facadeClass=(input.authoredTextureId>>22U)&15U;
+    const bool analyticPane=authored&&!ground&&textureId==0U&&
+        ((buildingGlassEnabled() && (facadeClass==7U||facadeClass==8U))||
+            (roughness<.34f&&reflectivity>=.23f&&emission>.05f));
     float3 albedo=input.color.rgb;
     float3 emissionColor=albedo;
     if(ground) {
@@ -112,14 +115,25 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
     const float sky=smoothstep(-.10f,.45f,reflected.y);
     const float3 environment=lerp(float3(.12f,.13f,.135f),float3(.28f,.39f,.53f),sky)*
         daylight+float3(.008f,.012f,.025f)*nightFactor;
-    if(clearPane) lit=environment;
-    else if(window||analyticPane) lit+=environment*(.30f+.40f*fresnel);
+    const float3 glassEnvironment=buildingGlassEnabled() ?
+        buildingGlassEnvironment(reflected,input.worldPosition,false) : environment;
+    const bool legacyFacade=facadeClass==0U && (input.authoredTextureId&0xfff00000U)!=0U &&
+        ((textureId>=31U&&textureId<=39U)||textureId==44U||textureId==45U||
+            textureId==2U||textureId==3U||textureId==6U||textureId==12U||textureId==13U);
+    if(authored&&!ground&&!clearPane&&!window&&!analyticPane &&
+        (input.assetMaterial&(1U<<22U))!=0U && !hedgeFoliage &&
+        ((facadeClass>=1U&&facadeClass<=6U)||facadeClass==10U||facadeClass==15U||legacyFacade))
+        lit+=buildingFacadeBounce(albedo,normal);
+    if(clearPane) lit=glassEnvironment;
+    else if(window||analyticPane) lit+=buildingGlassEnabled() ?
+        glassEnvironment*(buildingGlassBase+buildingGlassGrazing*pow(1-cosine,5)) :
+        environment*(.30f+.40f*fresnel);
     else lit+=sunColor*pow(saturate(dot(reflect(-sun,normal),view)),16.0f)*
         reflectivity*.12f*daylight*shadow;
     if(facadeOpening>.001f) {
         const float occupancy=water_hash01(facadeCell,seedLo^seedHi,1.0f);
         const float litRoom=step(.68f,occupancy);
-        lit+=facadeOpening*(environment*.22f+
+        lit+=facadeOpening*((buildingGlassEnabled()?glassEnvironment:environment)*.22f+
             float3(.65f,.43f,.22f)*litRoom*nightFactor*.54f*disasterTuning.w);
     }
     [branch] if(!ground&&!clearPane&&nightFactor>.001f) {
