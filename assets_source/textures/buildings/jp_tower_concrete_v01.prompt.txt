@@ -1,0 +1,7 @@
+Use case: product-mockup
+Asset type: Japanese high-rise facade game base color, pale gray exposed cast-in-place concrete with restrained formwork joints and regularly spaced small form tie holes.
+Primary request: Create a single 1024x1024 seamless repeatable game PBR base-color/albedo texture, orthographic flat-on: pale gray exposed cast-in-place concrete with restrained formwork joints and regularly spaced small form tie holes. Realistic low saturation neutral daylight material color, even illumination, no baked directional shadows, no perspective, no text or watermark. Edges must tile seamlessly. Original interpretation, not a copy of any photograph.
+
+Generated via built-in image_gen 2026-11-10; no CLI. Original 1254x1254 generated PNG preserved in originals/jp_tower_concrete_v01.png; the runtime source was resampled to 1024x1024. This is an original artistic interpretation, not a scan of an actual material or a copy of a reference photo.
+Research: https://www.takenaka.co.jp/solution/needs/ecosystem/service12/index.html
+Quality caveat: opposite edge comparison shows visible mismatch; seamless tiling is not yet certified.
