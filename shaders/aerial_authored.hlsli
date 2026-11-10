@@ -126,7 +126,8 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
         lit+=buildingFacadeBounce(albedo,normal);
     if(clearPane) lit=glassEnvironment;
     else if(window||analyticPane) lit+=buildingGlassEnabled() ?
-        glassEnvironment*(buildingGlassBase+buildingGlassGrazing*pow(1-cosine,5)) :
+        buildingGlassRadiance(reflected,input.worldPosition,cosine,false)*
+            (analyticPane ? buildingGlassMaterialScale(input.color.rgb,roughness,reflectivity) : 1.0f) :
         environment*(.30f+.40f*fresnel);
     else lit+=sunColor*pow(saturate(dot(reflect(-sun,normal),view)),16.0f)*
         reflectivity*.12f*daylight*shadow;

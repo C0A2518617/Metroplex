@@ -16,6 +16,7 @@ static const float facadeUndersideOcclusion = .28f;
 static const float facadeEdgeWidth = .10f;
 static const float buildingGlassBase = .34f;
 static const float buildingGlassGrazing = .60f;
+bool buildingGlassStrong() { return (uint(materialResponse.w + .5f) & 32U) != 0U; }
 bool buildingGlassEnabled() { return (uint(materialResponse.w + .5f) & 8U) == 0U; }
 bool buildingFacadeContrastEnabled() { return (uint(materialResponse.w + .5f) & 16U) == 0U; }
 float3 buildingFacadeBounce(float3 albedo, float3 normal) {
@@ -45,6 +46,21 @@ float buildingFacadeAO(uint materialClass, float3 normal, float2 uv) {
     return 1.0f-occlusion*daylight;
 }
 float3 buildingGlassEnvironment(float3 reflected, float3 worldPosition, bool panelVariation) {
+    // Strong mode uses the same analytic sky at every quality; the inexpensive
+    // distant fallback avoids panel hashing and directional gradient work.
+    if (buildingGlassStrong()) {
+        float elevation = saturate((reflected.y + .12f) * 1.5f);
+        if (shadowQuality <= .5f || materialTuning.w > 1.0f) elevation = .40f;
+        else if (panelVariation) {
+            float3 cell = floor(worldPosition / 3.2f);
+            elevation = saturate(elevation + (frac(dot(cell,float3(.1031f,.11369f,.13787f)))*2.0f-1.0f)*.09f);
+        }
+        float3 sky = lerp(float3(.78f,.83f,.84f), float3(.24f,.53f,.78f), elevation);
+        sky = lerp(sky,float3(.48f,.53f,.55f),weatherWetness()*.55f);
+        // The scene's sun colour tracks sunset; night retains only a dim sky.
+        return sky * lerp(float3(1,1,1),sunColor,.48f) * daylight +
+            float3(.012f,.018f,.032f) * (1.0f-daylight);
+    }
     // Constant-colour fallback on low quality or distant detail bands.
     [branch] if (shadowQuality <= .5f || materialTuning.w > 1.0f)
         return float3(.34f,.40f,.46f)*lerp(float3(1,1,1),sunColor,.35f)*daylight+
@@ -67,7 +83,17 @@ float3 buildingGlassEnvironment(float3 reflected, float3 worldPosition, bool pan
 }
 float3 buildingGlassRadiance(float3 reflected, float3 worldPosition, float faceView, bool panelVariation) {
     float grazing=pow(1.0f-saturate(abs(faceView)),5.0f);
-    return buildingGlassEnvironment(reflected,worldPosition,panelVariation)*
-        (buildingGlassBase+buildingGlassGrazing*grazing);
+    float strength = buildingGlassStrong() ? .62f + .38f*grazing :
+        buildingGlassBase + buildingGlassGrazing*grazing;
+    return buildingGlassEnvironment(reflected,worldPosition,panelVariation)*strength;
+}
+// Use the original authored tint, before room and lighting darken it. Roughness
+// and reflectivity retain their influence even when two panes have the same tint.
+float buildingGlassMaterialScale(float3 tint, float roughness, float reflectivity) {
+    if (!buildingGlassStrong()) return 1.0f;
+    float luma = dot(tint,float3(.2126f,.7152f,.0722f));
+    float clearGlass = smoothstep(.16f,.28f,luma);
+    return lerp(.55f,1.05f,clearGlass) *
+        lerp(1.12f,.82f,saturate(roughness)) * lerp(.85f,1.15f,saturate(reflectivity));
 }
 #endif
