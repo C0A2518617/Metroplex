@@ -1,0 +1,108 @@
+{
+  "id": "res-medium-jp-kyoto-condo-01",
+  "revision": 1,
+  "name": "Kyoto Courtyard Condominium",
+  "extends": "rc-apartment",
+  "use": "residential",
+  "density": "medium",
+  "level": 3,
+  "lot_width": 35,
+  "lot_depth": 26,
+  "frontage": 35,
+  "seed": 81201,
+  "variants_count": 3,
+  "variants": 3,
+  "ground": "lobby",
+  "site": {
+    "kind": "landscaped",
+    "boundary": "cb-decorative",
+    "gate": "centre",
+    "carport": false,
+    "life": "none"
+  },
+  "masses": [
+    {
+      "width": 21,
+      "depth": 9,
+      "x": -4.5,
+      "z": -2,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": 4.2,
+      "crown": "parapet",
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.0,
+          "finish": "sprayed-plaster",
+          "color": "#d8d7cf",
+          "window": "sliding",
+          "window_width": 1.7,
+          "window_height": 1.9,
+          "sill": 0.3,
+          "balcony": "none"
+        },
+        {
+          "count": 4,
+          "height": 3.0,
+          "finish": "metal-siding",
+          "color": "#454948",
+          "window": "sliding",
+          "window_width": 1.7,
+          "window_height": 1.9,
+          "sill": 0.3,
+          "balcony": "railing",
+          "balcony_depth": 1.1,
+          "guard_material": "glass"
+        }
+      ]
+    },
+    {
+      "width": 9,
+      "depth": 17,
+      "x": 10.5,
+      "z": 2,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.45,
+      "span": 5.0,
+      "crown": "parapet",
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.0,
+          "finish": "sprayed-plaster",
+          "color": "#e2e0d7",
+          "window": "sliding",
+          "window_width": 1.7,
+          "window_height": 1.9,
+          "sill": 0.3,
+          "balcony": "none"
+        },
+        {
+          "count": 4,
+          "height": 3.0,
+          "finish": "metal-siding",
+          "color": "#393e3e",
+          "window": "sliding",
+          "window_width": 1.7,
+          "window_height": 1.9,
+          "sill": 0.3,
+          "balcony": "none"
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": 2,
+    "water_heaters": 0,
+    "meters": 0,
+    "downpipes": 2,
+    "garden_trees": 2,
+    "entrance_canopy": true,
+    "bicycle": false
+  }
+}
