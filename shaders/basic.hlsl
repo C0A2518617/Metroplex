@@ -2814,8 +2814,11 @@ float4 shadeSurface(PixelInput input) {
         // The catalogue also contains untextured blue-grey window panes.
         // Only smooth, reflective, emissive pane materials qualify; concrete,
         // metal equipment and ground patches must not inherit glass radiance.
+        const uint buildingClass=(input.authoredTextureId>>22U)&15U;
+        const bool semanticPane=buildingGlassEnabled() && (buildingClass==7U || buildingClass==8U);
         const bool analyticPane = encodedTexture == 0U && !parcelGroundSurface &&
-            !clearAssetGlass && roughness < 0.34f && reflectivity >= 0.23f && (emission > 0.05f || publicGlazing);
+            !clearAssetGlass && (semanticPane ||
+                (roughness < 0.34f && reflectivity >= 0.23f && (emission > 0.05f || publicGlazing)));
         diagnosticAnalyticPane=analyticPane;
         // Window tint is not opaque blue paint. Keep its authored night
         // emission above, but let reflected sky dominate daytime glass.
@@ -3292,7 +3295,6 @@ float4 shadeSurface(PixelInput input) {
                     tankMask*smoothstep(.43f,.76f,mottling)*.75f);
             }
         }
-        const uint buildingClass=(input.authoredTextureId>>22U)&15U;
         const uint conditionBand=(input.authoredTextureId>>20U)&3U;
         const uint weatherSeed=(input.authoredTextureId>>26U)&63U;
         const bool legacyWeatherWall=buildingClass==0U && (input.authoredTextureId & 0xfff00000U)!=0U && !parcelGroundSurface &&
@@ -3546,6 +3548,12 @@ float4 shadeSurface(PixelInput input) {
             if ((assetWindowGraphic || analyticPane) && input.color.a >= .999f)
                 reflectionGuide=(.32f+reflectivity*.28f)*glazingPaneMask;
         }
+        if(!parcelGroundSurface && !hedgeFoliage && !clearAssetGlass &&
+            !assetWindowGraphic && !analyticPane && !photographicInterior &&
+            (input.assetMaterial & (1U<<22U)) != 0U &&
+            ((buildingClass>=1U && buildingClass<=6U) || buildingClass==10U ||
+                buildingClass==15U || legacyWeatherWall))
+            reflectedLight+=buildingFacadeBounce(assetAlbedo,normal)*floorSkyScale;
         if(photographicInterior)
             reflectedLight=photographicRoom*lerp(.72f,
                 referenceRetail?(.008f+.027f*retailLighting):.035f,nightFactor);
@@ -3555,7 +3563,10 @@ float4 shadeSurface(PixelInput input) {
             // and bright photographic mullions stay opaque rather than chrome.
             const float coating=.76f+.30f*water_hash01(input.worldPosition.xz,
                 uint(floor(input.worldPosition.y/3.0f))+913U,3.1f);
-            diagnosticGlazingRadiance=cinemaArchitecturalGlazing(reflectedView,
+            [branch] if(buildingGlassEnabled())
+                diagnosticGlazingRadiance=buildingGlassRadiance(reflectedView,input.worldPosition,
+                    dot(normal,viewToEye),analyticPane)*glazingPaneMask*coating;
+            else diagnosticGlazingRadiance=cinemaArchitecturalGlazing(reflectedView,
                 normalize(sunDirection),sunColor,daylight,wetness,
                 lerp(clamp(roughness,.12f,.32f),.18f,
                     wetness*saturate(normal.y)*.6f),dot(normal,viewToEye))*
@@ -3764,7 +3775,11 @@ float4 shadeSurface(PixelInput input) {
                 conditionBand,daylight,nightFactor,emissionSchedule,emissionTint,interiorCoverage);
             const float interiorFade=(1-smoothstep(.06f,.12f,max(length(ddx(input.roadCoordinates)),length(ddy(input.roadCoordinates)))))*
                 (1-smoothstep(200.0f,300.0f,cameraWorldHeight));
-            lit=lerp(lit,room,interiorCoverage*interiorFade);
+            // Interior mapping replaces the base radiance, but the pane still
+            // reflects the sky in front of that room.
+            const float3 roomWithReflection=room+(buildingGlassEnabled() && analyticPane ?
+                diagnosticGlazingRadiance : 0.0f.xxx);
+            lit=lerp(lit,roomWithReflection,interiorCoverage*interiorFade);
             if (interiorCoverage*interiorFade>.99f && !clearAssetGlass) input.color.a=1.0f;
         }
 #endif
@@ -3782,6 +3797,8 @@ float4 shadeSurface(PixelInput input) {
             const float3 reflected=reflect(-glassView,normal);
             lit=cinemaGlazingEnvironment(reflected,
                 normalize(sunDirection),sunColor,daylight,wetness);
+            if(buildingGlassEnabled())
+                lit=buildingGlassEnvironment(reflected,input.worldPosition,true);
             [branch] if(sceneReflection) {
                 const float3 facingNormal=dot(normal,glassView)>=0 ? normal : -normal;
                 lit=glass_scene_reflection(input.cameraRelativePosition+facingNormal*.04f,

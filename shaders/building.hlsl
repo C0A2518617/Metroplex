@@ -237,23 +237,31 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
             // The window atlas supplies restrained pane variation, while the
             // analytic environment supplies readable glazing.  Do not use a
             // darkness mask: it made dark atlas texels remain black stickers.
-            const float3 glazing=cinemaArchitecturalGlazing(reflected,lightDirection,
+            float3 chosen;
+            [branch] if(buildingGlassEnabled())
+                chosen=buildingGlassRadiance(reflected,worldPosition,dot(n,v),true);
+            else chosen=cinemaArchitecturalGlazing(reflected,lightDirection,
                 sunColor,daylight,wet,roughness,dot(n,v));
-            if(debugMode==19U) return glazing;
-            result+=glazing;
+            if(debugMode==19U) return chosen;
+            result+=chosen;
         }
         else result+=cinemaSurfaceEnvironment(n,v,lightDirection,sunColor,
             daylight,wet,roughness,.04f);
+        if(surface==SurfaceWall) result+=buildingFacadeBounce(color,n);
         return result;
     }
     float3 lit=saturate(color * (lighting + moonColor * moonDiffuse * 0.34f) +
         broadSpec * 0.72f * sunColor * daylight * shadow +
         moonSpec * 0.34f * moonColor);
-    if(surface==SurfaceWindow)
-        lit+=cinemaArchitecturalGlazing(reflect(-viewToEye,pseudoNormal),lightDirection,
+    if(surface==SurfaceWindow) {
+        const float3 reflected=reflect(-viewToEye,pseudoNormal);
+        lit+=buildingGlassEnabled() ? buildingGlassRadiance(reflected,worldPosition,
+            dot(pseudoNormal,viewToEye),true) : cinemaArchitecturalGlazing(reflected,lightDirection,
             sunColor,daylight,weatherWetness(),roughness,dot(pseudoNormal,viewToEye));
+    }
     else lit+=cinemaSurfaceEnvironment(pseudoNormal,viewToEye,lightDirection,sunColor,
         daylight,weatherWetness(),roughness,.04f);
+    if(surface==SurfaceWall) lit+=buildingFacadeBounce(color,pseudoNormal);
     return lit;
 }
 
