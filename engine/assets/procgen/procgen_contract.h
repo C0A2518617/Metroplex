@@ -326,6 +326,9 @@ void append_decay_overlays(DocumentBuilder&, const BuildingSpec&, const Building
 [[nodiscard]] bool validate_building_spec(const BuildingSpec&, std::vector<ValidationIssue>& issues);
 [[nodiscard]] BuildingSpec prepare_building_site(const BuildingSpec&);
 [[nodiscard]] AssetDocument generate_building(const BuildingSpec&, SiteDiagnostics* = nullptr);
+// Presentation-only floor count; zero means use the original specification.
+[[nodiscard]] std::uint8_t presentation_storey_bucket(std::uint16_t floors) noexcept;
+[[nodiscard]] BuildingSpec presentation_storeys(const BuildingSpec&, std::uint16_t floors);
 // All specs embedded at build time (plus METROPLEX_BUILDING_SPECS_DIR override in dev).
 [[nodiscard]] std::vector<BuildingSpec> load_builtin_specs(std::vector<ValidationIssue>* issues = nullptr);
 

@@ -57,6 +57,29 @@ void builder_checks() {
     AssetDocument other; DocumentBuilder b2(other,43);
     require(b.random(3)!=b2.random(3),"seed does not affect random stream");
 }
+void presentation_storey_checks() {
+    BuildingSpec spec; spec.id="presentation-height"; spec.name="Presentation height";
+    spec.lot_width=12; spec.lot_depth=12; spec.frontage=12;
+    MassSpec mass; mass.width=10; mass.depth=10; mass.eave=0;
+    mass.roof=RoofKind::Flat; mass.storeys.push_back(StoreySpec{});
+    spec.masses.push_back(mass);
+    float previous=0.F;
+    for (std::uint16_t floors=4; floors<=9; ++floors) {
+        const auto adjusted=presentation_storeys(spec,floors);
+        const auto doc=generate_building(adjusted);
+        float height=0.F;
+        for (const auto& object:doc.objects)
+            height=std::max(height,object.position[1]+object.dimensions[1]*.5F+
+                std::max(0.F,object.array_spacing[1]*static_cast<float>(object.array_count[1]-1U)));
+        std::cout << spec.id << " floors=" << floors << " height=" << height << " m\n";
+        require(height>previous,"presentation height must increase with floors 4 through 9");
+        previous=height;
+    }
+    require(presentation_storeys(spec,2).masses[0].storeys.size()==1U,
+        "low-rise presentation must retain its original storeys");
+    require(presentation_storeys(spec,40).masses[0].storeys.size()==1U,
+        "tower presentation must retain its original storeys");
+}
 void set_environment(const char* name,const std::string& value) {
 #ifdef _MSC_VER
     if(_putenv_s(name,value.c_str())!=0) throw std::runtime_error("cannot set test environment");
@@ -573,7 +596,7 @@ void generated_checks() {
 }
 }
 int main() {
-    try { parser_checks(); builder_checks(); facade_checks(); vocabulary_checks(); extended_spec_checks(); site_checks(); shape_variant_checks(); archetype_checks(); generated_checks(); }
+    try { parser_checks(); builder_checks(); presentation_storey_checks(); facade_checks(); vocabulary_checks(); extended_spec_checks(); site_checks(); shape_variant_checks(); archetype_checks(); generated_checks(); }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
     return 0;
 }
