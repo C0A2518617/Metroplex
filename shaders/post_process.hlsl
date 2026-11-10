@@ -1801,6 +1801,10 @@ float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
         }
         color = lerp(color, float3(.78f,.84f,.91f), saturate(flakes * heightFade * snowTuning.y));
     }
+    // MV chroma key: no scene geometry at this pixel -> flat key colour (set only by the MV renderer).
+    if (sceneClearColor.w > .5f &&
+        sceneDepth.Load(int3(int2(input.uv / inverseFullResolution),0)) >= .999999f)
+        return float4(0.0f, 1.0f, 0.0f, 1.0f);
     // lighting above operate before display encoding; encode exactly once.
     return float4(linear_to_display(color.r), linear_to_display(color.g),
         linear_to_display(color.b), 1.0f);

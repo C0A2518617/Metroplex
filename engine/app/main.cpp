@@ -511,7 +511,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     // The first frame waits for the scene to converge. Later frames reuse the
                     // already-resident scene: a short wait lets terrain/LOD catch up with the
                     // small camera step without paying the full gate every output frame.
-                    const unsigned mv_wait_limit = mv_frame == 0U ? 600U : 6U;
+                    const unsigned mv_wait_limit = mv_path->preview != app::MvPreview::Off ? (mv_frame == 0U ? 600U : 2U) : (mv_frame == 0U ? 600U : 6U);
                     if (!perf_ready_scene_frame && ++mv_wait_frames >= mv_wait_limit) {
                         if (!mv_ready_timeout && mv_frame == 0U)
                             core::log_format(core::LogLevel::Warning, "MV frame {} readiness timed out after {} frames", mv_frame, mv_wait_limit);

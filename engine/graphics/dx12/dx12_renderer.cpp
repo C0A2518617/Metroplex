@@ -8617,8 +8617,9 @@ void Dx12Renderer::render_frame() {
     auto backbuffer_rtv = rtv_heap_->GetCPUDescriptorHandleForHeapStart();
     backbuffer_rtv.ptr += static_cast<SIZE_T>(frame_index_) * rtv_descriptor_size_;
     const auto solar_lighting = evaluate_solar_lighting(time_of_day_hours_, visual_season());
-    const float clear_color[] = {solar_lighting.sky_color[0], solar_lighting.sky_color[1],
-        solar_lighting.sky_color[2], 0.0F};
+    const float clear_color[] = {mv_override_clear_ ? mv_clear_color_[0] : solar_lighting.sky_color[0],
+        mv_override_clear_ ? mv_clear_color_[1] : solar_lighting.sky_color[1],
+        mv_override_clear_ ? mv_clear_color_[2] : solar_lighting.sky_color[2], 0.0F};
     const auto dsv = dsv_heap_->GetCPUDescriptorHandleForHeapStart();
     command_list_->OMSetRenderTargets(1U, &scene_rtv, FALSE, &dsv);
     command_list_->ClearRenderTargetView(scene_rtv, clear_color, 0U, nullptr);
@@ -12283,6 +12284,7 @@ void Dx12Renderer::render_frame() {
     post_constants[340] = clear_color[0];
     post_constants[341] = clear_color[1];
     post_constants[342] = clear_color[2];
+    post_constants[343] = mv_override_clear_ ? 1.0F : 0.0F; // MV chroma key: pixels with no scene depth become pure green
     post_constants[344] = visual_tuning_.get(VisualTuningId::BloomStrength);
     post_constants[345] = visual_tuning_.get(VisualTuningId::CloudCoverage);
     post_constants[346] = visual_tuning_.get(VisualTuningId::WaterReflection);
@@ -13024,6 +13026,7 @@ void Dx12Renderer::render_frame() {
         vehicle_order_v1_metrics_.renderer_serial=rendered_frame_serial;
         vehicle_order_v1_metrics_.submitted_fence=submitted_value;
         vehicle_order_v1_metrics_.enabled=vehicle_order_v1_enabled_;
+        if (!mv_quiet_logs_) {
         core::log_format(core::LogLevel::Info,
             "VehicleBatchOrder frame={} fence={} enabled={} batches={} changed={} scope=same_template_only pass=compact_color_transparent purpose={} history={} interpolation={}",
             rendered_frame_serial,submitted_value,vehicle_order_v1_enabled_,vehicle_order_v1_batches_seen_,vehicle_order_v1_batches_changed_,
@@ -13067,6 +13070,7 @@ void Dx12Renderer::render_frame() {
                 core::log_format(core::LogLevel::Info,
                     "VehicleBatchOrder issued frame={} fence={} template={} id={} local={} rank={}",
                     rendered_frame_serial,submitted_value,issue.template_key,issue.stable_id,issue.local_index,issue.rank);
+        }
         }
     }
     surfaces_proof.source_serial=rendered_frame_serial;surfaces_proof.submitted_fence=submitted_value;surfaces_proof.submitted=true;

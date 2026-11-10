@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory=$true)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Cut,
     [Parameter(Mandatory=$true)][string]$Json,
     [switch]$Overwrite,
-    [Nullable[uint32]]$StartFrame
+    [Nullable[uint32]]$StartFrame,
+    [ValidateSet('off', 'fast')][string]$Preview
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
@@ -20,6 +21,7 @@ Push-Location $root
 try {
     $env:LOCALAPPDATA = $profile
     $launchArgs = @('--play-city=hachiyo', ('--mv-path="' + $jsonPath + '"'), ('--perf-profile="' + $profile + '"'))
+    if ($Preview) { $launchArgs += "--mv-preview=$Preview" }
     if ($Overwrite) { $launchArgs += '--mv-overwrite' }
     if ($null -ne $StartFrame) { $launchArgs += "--mv-start-frame=$StartFrame" }
     $process = Start-Process -FilePath $exe -ArgumentList $launchArgs -WorkingDirectory $root -PassThru

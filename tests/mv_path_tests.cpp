@@ -23,6 +23,23 @@ int main() {
     if (!rejects("{\"output_dir\":\"out/mv/cut01\",\"keys\":[]}")) return 4;
     const std::string decreasing = R"("keys":[{"t":0,"x":1,"z":2,"height":100,"pitch":1,"yaw":0,"target_height":0,"fov":0.7},{"t":0,"x":2,"z":3,"height":100,"pitch":1,"yaw":0,"target_height":0,"fov":0.7}])";
     if (!rejects("{\"output_dir\":\"out/mv/cut01\"," + decreasing + "}")) return 5;
+    using namespace metroplex::app;
+    if (config.layer != MvLayer::All || config.background != MvBackground::Scene || config.preview != MvPreview::Off) return 6;
+    for (const auto& layer : {"train", "road", "building"}) {
+        write("{\"output_dir\":\"out/mv/cut01\",\"layer\":\"" + std::string(layer) + "\"," + keys + "}");
+        const auto parsed = read_mv_path(path);
+        if (parsed.layer == MvLayer::All || parsed.background != MvBackground::Green) return 7;
+    }
+    write("{\"output_dir\":\"out/mv/cut01\",\"background\":\"transparent\",\"preview\":\"fast\"," + keys + "}");
+    const auto options = read_mv_path(path);
+    if (options.background != MvBackground::Transparent || options.preview != MvPreview::Fast) return 8;
+    write("{\"output_dir\":\"out/mv/cut01\",\"layer\":\"road\",\"background\":\"scene\",\"preview\":\"fast\"," + keys + "}");
+    const auto overrides = read_mv_path(path);
+    if (overrides.layer != MvLayer::Road || overrides.background != MvBackground::Scene || overrides.preview != MvPreview::Fast) return 9;
+    for (const auto& name : {"layer", "background", "preview"}) {
+        if (!rejects("{\"output_dir\":\"out/mv/cut01\",\"" + std::string(name) + "\":\"invalid\"," + keys + "}")) return 10;
+        if (!rejects("{\"output_dir\":\"out/mv/cut01\",\"" + std::string(name) + "\":42," + keys + "}")) return 11;
+    }
     fs::remove(path);
     fs::remove(directory);
     return 0;

@@ -9,7 +9,13 @@
 #include <string>
 
 namespace metroplex::app {
+enum class MvLayer { All, Train, Road, Building };
+enum class MvBackground { Scene, Green, Transparent };
+enum class MvPreview { Off, Fast };
 struct MvPath {
+    MvLayer layer = MvLayer::All;
+    MvBackground background = MvBackground::Scene;
+    MvPreview preview = MvPreview::Off;
     unsigned fps = 60, width = 2560, height = 1440, settle_frames = 90;
     double start_hour = 17, hour_per_second = 0, sim_speed = 1;
     bool hide_ui = true, ease = false;
@@ -43,6 +49,24 @@ inline MvPath read_mv_path(const std::filesystem::path& path) {
         return static_cast<unsigned>(value);
     };
     MvPath result;
+    const auto choice = [&](const char* name, const char* fallback) {
+        const auto* value = field(root, name);
+        if (!value) return std::string(fallback);
+        if (!value->string()) throw std::runtime_error(std::string("MV: expected string for ") + name);
+        return *value->string();
+    };
+    const auto layer = choice("layer", "all");
+    if (layer == "train") result.layer = MvLayer::Train;
+    else if (layer == "road") result.layer = MvLayer::Road;
+    else if (layer == "building") result.layer = MvLayer::Building;
+    else if (layer != "all") throw std::runtime_error("MV: invalid layer");
+    const auto background = choice("background", result.layer == MvLayer::All ? "scene" : "green");
+    if (background == "green") result.background = MvBackground::Green;
+    else if (background == "transparent") result.background = MvBackground::Transparent;
+    else if (background != "scene") throw std::runtime_error("MV: invalid background");
+    const auto preview = choice("preview", "off");
+    if (preview == "fast") result.preview = MvPreview::Fast;
+    else if (preview != "off") throw std::runtime_error("MV: invalid preview");
     result.fps = integer("fps", 60, 1, 240);
     result.width = integer("width", 2560, 64, 8192);
     result.height = integer("height", 1440, 64, 8192);

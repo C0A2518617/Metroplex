@@ -49,8 +49,17 @@
         const auto mv_path_argument = launch_arguments.value(L"--mv-path=");
         if (arguments.find(L"--mv-path=") != std::wstring::npos && mv_path_argument.empty())
             throw std::runtime_error("MV: --mv-path requires a JSON path");
-        [[maybe_unused]] const auto mv_path = mv_path_argument.empty() ? std::optional<app::MvPath>{} :
+        [[maybe_unused]] auto mv_path = mv_path_argument.empty() ? std::optional<app::MvPath>{} :
             std::optional<app::MvPath>{app::read_mv_path(std::filesystem::path(mv_path_argument))};
+        const auto mv_preview_argument = launch_arguments.value(L"--mv-preview=");
+        if (arguments.find(L"--mv-preview=") != std::wstring::npos) {
+            if (!mv_path) throw std::runtime_error("MV: --mv-preview requires --mv-path");
+            if (mv_preview_argument == L"off") mv_path->preview = app::MvPreview::Off;
+            else if (mv_preview_argument == L"fast") mv_path->preview = app::MvPreview::Fast;
+            else throw std::runtime_error("MV: invalid --mv-preview");
+        }
+        if (mv_path && mv_path->background == app::MvBackground::Transparent)
+            throw std::runtime_error("MV: transparent background is not supported yet; use background=green");
         // Steam is opt-in; standalone Standard games still record local intent.
         // Diagnostic and generated-city launches cannot submit remote unlocks.
         platform::steam::Runtime steam_runtime;
@@ -1164,6 +1173,28 @@
         startup_stage(.02F, L"描画エンジンを準備しています", L"Preparing graphics");
         window.set_message_diagnostics_enabled(!perf_capture_path.empty());
         graphics::dx12::Dx12Renderer renderer;
+        if (mv_path) {
+            using Pass = graphics::dx12::Dx12Renderer::DrawPass;
+            const auto bit = [](Pass pass) { return 1U << static_cast<unsigned>(pass); };
+            const auto shadows = bit(Pass::ShadowStatic) | bit(Pass::ShadowLive) | bit(Pass::ShadowCopy);
+            const auto building = bit(Pass::BuildingMesh) | bit(Pass::BuildingTiles) | bit(Pass::BuildingWind);
+            const auto transport = bit(Pass::TransportBase) | bit(Pass::TransportOpaque) | bit(Pass::TransportTransparent);
+            const auto common = bit(Pass::Post) | bit(Pass::Ui) | bit(Pass::Other);
+            std::uint32_t mask = ~0U;
+            bool override_clear = false;
+            std::array<float, 3> clear{0.0F, 1.0F, 0.0F};
+            if (mv_path->layer == app::MvLayer::Building) mask = common | building | bit(Pass::Glass) | bit(Pass::Details) | bit(Pass::Instances);
+            else if (mv_path->layer == app::MvLayer::Road) mask = common | bit(Pass::Roads);
+            else if (mv_path->layer == app::MvLayer::Train) mask = common | transport | bit(Pass::Glass);
+            if (mv_path->layer != app::MvLayer::All) {
+                mask &= ~shadows;            // no ground shadows on a keyed layer
+                override_clear = mv_path->background == app::MvBackground::Green;
+            }
+            if (mv_path->preview == app::MvPreview::Fast) {
+                mask &= ~shadows;
+            }
+            renderer.set_mv_draw_mask(mask, override_clear, clear);
+        }
         const bool native_glass_legacy_only = launch_arguments.has_exact_flag(L"--native-glass-toolbar");
         const bool native_glass_toolbar_opt_in = !launch_arguments.has_exact_flag(L"--native-glass-off");
         // v2 metadata remains enabled in OFF diagnostics, so comparisons use

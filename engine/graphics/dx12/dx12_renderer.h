@@ -731,6 +731,12 @@ public:
     void set_information_view_strength(float strength) noexcept {
         information_view_strength_ = std::clamp(strength, 0.0F, 1.0F);
     }
+    // MV-only: restrict which draw passes are submitted (bit = DrawPass index) and override the clear colour.
+    // Defaults reproduce normal rendering exactly.
+    void set_mv_draw_mask(std::uint32_t pass_mask, bool override_clear, std::array<float,3> clear) noexcept {
+        mv_pass_mask_ = pass_mask; mv_override_clear_ = override_clear; mv_clear_color_ = clear;
+        mv_quiet_logs_ = true; // per-frame vehicle-order debug dumps cost ~7 s/frame on dense cities
+    }
     void set_photo_effects(std::array<float,3> parameters) noexcept { photo_effects_ = parameters; }
     [[nodiscard]] std::uint64_t photo_target_bytes() const noexcept {
         if (!photo_prepared_target_) return 0;
@@ -1058,12 +1064,18 @@ public:
     [[nodiscard]] std::uint64_t adapter_dedicated_video_memory() const noexcept { return adapter_dedicated_video_memory_; }
 
 private:
+    bool mv_quiet_logs_ = false;
+    std::uint32_t mv_pass_mask_ = ~0U;
+    bool mv_override_clear_ = false;
+    std::array<float,3> mv_clear_color_{0.0F, 1.0F, 0.0F};
     void counted_draw_indexed(DrawPass pass, UINT indices, UINT instances, UINT first, INT base, UINT first_instance) {
+        if ((mv_pass_mask_ & (1U << static_cast<unsigned>(pass))) == 0U) return;
         ++frame_metrics_.api_draw_calls;
         ++frame_metrics_.api_draw_passes[static_cast<std::size_t>(pass)];
         command_list_->DrawIndexedInstanced(indices, instances, first, base, first_instance);
     }
     void counted_draw(DrawPass pass, UINT vertices, UINT instances, UINT first, UINT first_instance) {
+        if ((mv_pass_mask_ & (1U << static_cast<unsigned>(pass))) == 0U) return;
         ++frame_metrics_.api_draw_calls;
         ++frame_metrics_.api_draw_passes[static_cast<std::size_t>(pass)];
         command_list_->DrawInstanced(vertices, instances, first, first_instance);
