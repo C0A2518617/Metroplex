@@ -230,7 +230,7 @@ AssetDocument generate_building(const BuildingSpec& source, SiteDiagnostics* dia
         BuildingFrame roof_frame=frame; roof_frame.mass=&mass;
         roof_frame.eave_height=mass.base+(mass.base==0.F?(spec.use==Use::Residential && spec.density==Density::Low?.4F:.15F):0.F);
         for(const auto& storey:mass.storeys) roof_frame.eave_height+=storey.height*static_cast<float>(storey.count);
-        roof_frame.roof_top=roof_frame.eave_height+((mass.roof==RoofKind::Flat || mass.roof==RoofKind::FlatParapet)?(mass.roof==RoofKind::FlatParapet?.6F:.15F):std::tan(mass.roof_pitch_deg*.01745329252F)*mass.width*.5F);
+        roof_frame.roof_top=roof_frame.eave_height+((mass.roof==RoofKind::Flat || mass.roof==RoofKind::FlatParapet)?(mass.roof==RoofKind::FlatParapet?.6F:.15F):std::tan(mass.roof_pitch_deg*.01745329252F)*(mass.roof==RoofKind::Gable && !mass.roof_ridge.empty() && ((mass.roof_ridge=="long") == (mass.width>mass.depth))?mass.depth:mass.width)*.5F);
         roof_frame.sides={{{0,mass.x-mass.width*.5F,mass.x+mass.width*.5F,mass.z+mass.depth*.5F},{1,mass.x-mass.width*.5F,mass.x+mass.width*.5F,mass.z-mass.depth*.5F},{2,mass.z-mass.depth*.5F,mass.z+mass.depth*.5F,mass.x-mass.width*.5F},{3,mass.z-mass.depth*.5F,mass.z+mass.depth*.5F,mass.x+mass.width*.5F}}};
         append_roof(builder,spec,mass,roof_frame);
     }

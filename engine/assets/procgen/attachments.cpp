@@ -367,6 +367,7 @@ void requested_site_and_industry(Kit& k,const BuildingSpec& spec,const BuildingF
         const auto& st=*a.outer_stair; const auto* fact=side(f,st.side);
         if (fact) {
             const Surface surface{*fact};
+            const auto stair_metal=k.b.material(Semantic::Trim,"dark brown stair steel","",{.227F,.165F,.133F,1});
             const float rise=f.ground_floor_height, run=rise*1.4F, start=fact->u0+.15F, end=start+run;
             const unsigned steps=static_cast<unsigned>(std::ceil(rise/.19F));
             const float out=st.width*.5F+.08F;
@@ -376,16 +377,16 @@ void requested_site_and_industry(Kit& k,const BuildingSpec& spec,const BuildingF
                     const float base=c_detail::floor(f)+level*rise;
                     for (unsigned i=0;i<steps;++i) {
                         const float t=(i+.5F)/steps;
-                        k.wall_box("outer steel stair tread",surface,start+run*t,base+rise*(i+1.F)/steps,out,{run/steps+.02F,.055F,st.width},m.metal,kLodMid);
+                        k.wall_box("outer steel stair tread",surface,start+run*t,base+rise*(i+1.F)/steps,out,{run/steps+.02F,.09F,st.width},stair_metal,kLodMid);
                     }
                     for(float offset:{-st.width*.46F,st.width*.46F}) {
                         const P lo=surface.point(start,base+.05F,out+offset), hi=surface.point(end,base+rise,out+offset);
-                        k.rod("outer stair stringer",lo,hi,.07F,m.metal,kLodMid);
-                        k.rod("outer stair handrail",plus(lo,{0,st.rail_height,0}),plus(hi,{0,st.rail_height,0}),.045F,m.metal,kLodMid);
-                        k.rod("outer stair rail post",lo,plus(lo,{0,st.rail_height,0}),.045F,m.metal,kLodMid);
-                        k.rod("outer stair rail post",hi,plus(hi,{0,st.rail_height,0}),.045F,m.metal,kLodMid);
+                        k.rod("outer stair stringer",lo,hi,.12F,stair_metal,kLodMid);
+                        k.rod("outer stair handrail",plus(lo,{0,st.rail_height,0}),plus(hi,{0,st.rail_height,0}),.08F,stair_metal,kLodMid);
+                        k.rod("outer stair rail post",lo,plus(lo,{0,st.rail_height,0}),.08F,stair_metal,kLodMid);
+                        k.rod("outer stair rail post",hi,plus(hi,{0,st.rail_height,0}),.08F,stair_metal,kLodMid);
                     }
-                    k.wall_box("outer stair landing",surface,end+.25F,base+rise-.04F,out,{.5F,.08F,st.width},m.metal,kLodMid);
+                    k.wall_box("outer stair landing",surface,end+.25F,base+rise-.04F,out,{.5F,.08F,st.width},stair_metal,kLodMid);
                 }
             }
         }

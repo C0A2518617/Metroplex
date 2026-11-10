@@ -171,6 +171,9 @@ struct StoreySpec {             // one entry applies to `count` storeys
     WindowKind window = WindowKind::Sliding;
     float window_width = 1.6F, window_height = 1.1F, sill = 0.9F;
     bool window_frame = false, window_surround = false, window_grille = false, window_shutter = false, window_header = false;
+    bool window_sill_wall = false;
+    float sill_wall_width_extra = .12F, sill_wall_depth = .15F;
+    std::string sill_wall_color;
     float frame_width = .05F, frame_depth = .11F, surround_width = .08F;
     float grille_spacing = .25F, grille_width = .04F, shutter_open = 1.F, header_depth = .2F;
     std::string frame_color, surround_color, grille_color, grille_kind = "bars", shutter_color, shutter_kind = "storm", header_color;
@@ -182,7 +185,7 @@ struct StoreySpec {             // one entry applies to `count` storeys
     bool balcony_boxes = false, box_slab = true, window_sill_rail = false;
     float box_pitch = 2.4F, box_width = 0.F, box_depth = 1.F, box_ac_probability = 0.F, box_laundry_probability = 0.F;
     std::string box_divider_color, gallery_pillar_color, gallery_guard_color, divider_color, rail_frame_color;
-    float divider_pitch = 0.F;
+    float divider_pitch = 0.F, standing_seam_width = 0.F;
     float gallery_pillar_spacing = 0.F, gallery_pillar_width = .1F;
     GuardMaterial guard_material = GuardMaterial::Default;
     std::string spandrel_color;
@@ -211,6 +214,8 @@ struct MassSpec {               // one box volume; multiple masses allowed (setb
     RoofKind roof = RoofKind::Gable;
     RoofMaterial roof_material = RoofMaterial::Kawara;
     float roof_pitch_deg = 25, eave = 0.45F;
+    std::string roof_ridge, roof_edge_color, wall_sign_side, wall_sign_color;
+    float roof_edge_depth = 0.F, wall_sign_width = 1.2F, wall_sign_height = 8.F;
     float span = 0;               // window bay width; 0 = generator picks (~3.0 m)
     std::optional<WallFinish> podium_finish;
     std::string podium_color;

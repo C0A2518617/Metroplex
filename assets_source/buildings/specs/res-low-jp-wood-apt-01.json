@@ -26,6 +26,7 @@
       "x": 0,
       "z": -0.8,
       "roof": "gable",
+      "roof_ridge": "long",
       "roof_material": "kawara",
       "roof_pitch_deg": 22,
       "eave": 0.5,

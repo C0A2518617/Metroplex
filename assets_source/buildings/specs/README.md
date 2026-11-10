@@ -314,3 +314,9 @@ Storey `window_sill_rail: true` adds a shallow ledge and vertical rail below eac
 ### Window details
 
 Storey options are opt-in objects. `window_frame` accepts `width` (0.05–0.14 m, default 0.05), `color`, and `depth` (0.08–0.20 m, default 0.11). It recesses the glass and makes the frame visible at mid LOD. `window_surround` accepts `width` (0.02–0.30 m, default 0.08) and `color`; it adds four surface bands. `window_grille` accepts `kind` (`bars` or `lattice`), `spacing` (0.1–1 m), `width` (0.03–0.05 m), and `color`. `window_shutter` accepts `kind` (`louver` or `storm`), `color`, and `open` (0–1 probability, default 1); its selection is deterministic per opening group. `window_header` accepts `depth` (0.05–0.5 m) and `color`. Colors accept palette IDs or `#rrggbb`. These details use mid LOD and consume the existing object and expanded-instance budgets. Legacy windows are unchanged when options are omitted. Tower facades currently support frames and vertical bars on their long faces; their other options are not applied.
+
+### Apartment roof and wall details
+
+Mass `roof_ridge` accepts `long` or `short` for a gable roof; hip roofs support `long` only. Omission retains the legacy orientation. `roof_edge_band` on a flat roof accepts `color` and `depth` (0.05 to 1 m), with a 0.15 m high perimeter band. `wall_sign` accepts `side` (`front`, `back`, `left`, `right`), `width`, `height`, and `color` for a blank surface panel. Storey `window_sill_wall` accepts `width_extra` (0 to 1 m), `depth` (0.05 to 0.5 m), and `color`, adding a wall below upper front windows. Colors use `#rrggbb`. These details consume the existing object and instance budgets.
+
+Storey `standing_seam_width` (0.025 to 0.1 m) opts into thicker standing-seam ribs on the window-height wall piers, to conserve objects. Omission preserves the previous ribs.
