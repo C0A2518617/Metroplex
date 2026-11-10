@@ -1,6 +1,6 @@
 {
   "id": "res-medium-jp-mansion-beige-01",
-  "revision": 1,
+  "revision": 2,
   "name": "Beige Slab Mansion",
   "extends": "slab-apartment",
   "use": "residential",
@@ -35,8 +35,8 @@
         {
           "count": 1,
           "height": 3.0,
-          "finish": "ceramic-tile",
-          "color": "#c9c0b0",
+          "finish": "sprayed-plaster",
+          "color": "#d9ccb6",
           "window": "sliding",
           "window_width": 1.7,
           "window_height": 1.9,
@@ -46,15 +46,22 @@
         {
           "count": 5,
           "height": 3.0,
-          "finish": "ceramic-tile",
-          "color": "#cfc6b7",
+          "finish": "sprayed-plaster",
+          "color": "#d9ccb6",
           "window": "sliding",
           "window_width": 1.7,
           "window_height": 1.9,
           "sill": 0.3,
           "balcony": "railing",
           "balcony_depth": 1.2,
-          "guard_material": "lattice"
+          "guard_material": "lattice",
+          "balcony_boxes": {
+            "pitch": 3.6,
+            "depth": 1.2,
+            "ac_units": 0.7,
+            "laundry_pole": 0.2,
+            "divider_color": "#7fb8b0"
+          }
         }
       ]
     }
