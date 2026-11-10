@@ -14,7 +14,7 @@
   "variants": 3,
   "ground": "residential",
   "site": {
-    "kind": "landscaped",
+    "kind": "danchi-court",
     "boundary": "none",
     "life": "rich"
   },
@@ -35,7 +35,7 @@
           "count": 11,
           "height": 2.9,
           "finish": "sprayed-plaster",
-          "color": "#667576",
+          "color": "#d2d2cc",
           "window": "ribbon",
           "window_width": 1.7,
           "window_height": 1.8,
@@ -43,20 +43,13 @@
           "balcony": "none",
           "balcony_depth": 1.2,
           "guard_material": "lattice",
+          "guard_color": "#9aa0a4",
           "tower_facade": true,
           "tower_balcony": true,
-          "slab_color": "#d1d2ce",
-          "guard_color": "#858b8b",
+          "slab_color": "#d2d2cc",
           "fin_spacing": 0
         }
-      ],
-      "tower_textures": {
-        "wall": {
-          "id": "jp_tower_concrete_v01",
-          "tint": "#d2d2ce",
-          "scale_m": 2
-        }
-      }
+      ]
     },
     {
       "width": 11,
@@ -74,7 +67,7 @@
           "count": 11,
           "height": 2.9,
           "finish": "sprayed-plaster",
-          "color": "#667576",
+          "color": "#d2d2cc",
           "window": "ribbon",
           "window_width": 1.7,
           "window_height": 1.8,
@@ -82,43 +75,11 @@
           "balcony": "none",
           "balcony_depth": 1.2,
           "guard_material": "lattice",
+          "guard_color": "#9aa0a4",
           "tower_facade": true,
           "tower_balcony": true,
-          "slab_color": "#d1d2ce",
-          "guard_color": "#858b8b",
+          "slab_color": "#d2d2cc",
           "fin_spacing": 0
-        }
-      ],
-      "tower_textures": {
-        "wall": {
-          "id": "jp_tower_concrete_v01",
-          "tint": "#d2d2ce",
-          "scale_m": 2
-        }
-      }
-    },
-    {
-      "width": 5,
-      "depth": 5,
-      "x": -20,
-      "z": -17,
-      "base": 31.9,
-      "roof": "flat",
-      "roof_material": "membrane",
-      "eave": 0.05,
-      "crown": "default",
-      "span": 4,
-      "storeys": [
-        {
-          "count": 1,
-          "height": 3,
-          "finish": "precast",
-          "color": "#d1d2ce",
-          "window": "small",
-          "window_width": 0.6,
-          "window_height": 1.4,
-          "sill": 0.7,
-          "balcony": "none"
         }
       ]
     }
@@ -129,9 +90,15 @@
     "meters": 0,
     "downpipes": 2,
     "laundry_poles": true,
-    "rooftop_tank": true,
+    "rooftop_tank": false,
     "bicycle_shelter": true,
     "bicycle": true,
-    "garden_trees": 0
+    "garden_trees": 0,
+    "water_tanks": 2,
+    "perforated_screen": true,
+    "roof_fence": {
+      "kind": "mesh",
+      "height": 2.0
+    }
   }
 }
