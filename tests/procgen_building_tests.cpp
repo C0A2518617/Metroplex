@@ -128,6 +128,38 @@ void apartment_extension_checks() {
     issues.clear(); require(!parse_building_spec(R"({"id":"bad","name":"Bad","masses":[{"storeys":[{"balcony":"railing","balcony_boxes":{"pitch":2,"width":3}}]}]})",spec,issues),"box wider than pitch accepted");
 
 }
+void balcony_side_geometry_checks() {
+    BuildingSpec spec; std::vector<ValidationIssue> issues;
+    const auto fixture=R"({"id":"side-geometry","name":"Side","lot_width":20,"lot_depth":20,"frontage":20,"masses":[{"width":12,"depth":10,"roof":"flat","eave":0,"storeys":[{"count":1},{"count":2,"balcony":"railing","balcony_side":{"kind":"wall","height":1.2,"color":"#cccccc"},"balcony_boxes":{"pitch":3,"width":2.4,"depth":1,"rail_kind":"lattice"}}]}]})";
+    require(parse_building_spec(fixture,spec,issues),"box side fixture rejected");
+    auto doc=generate_building(spec); unsigned walls=0;
+    auto slab=std::find_if(doc.objects.begin(),doc.objects.end(),[](const auto& o){return o.name.find("box balcony slab")!=std::string::npos;});
+    require(slab!=doc.objects.end(),"box slab missing");
+    for(const auto& o:doc.objects) if(o.name.find("box balcony side wall")!=std::string::npos) {
+        ++walls; require(o.array_count[0]>1 && o.array_count[1]==2,"box sides not repeated");
+        require(o.position[2]-o.dimensions[2]*.5F>=slab->position[2]-slab->dimensions[2]*.5F-.001F && o.position[2]+o.dimensions[2]*.5F<=slab->position[2]+slab->dimensions[2]*.5F+.001F,"box side outside balcony depth");
+        const float last=o.position[0]+(o.array_count[0]-1)*o.array_spacing[0];
+        require(o.position[0]-o.dimensions[0]*.5F>=slab->position[0]-slab->dimensions[0]*.5F-.001F && last+o.dimensions[0]*.5F<=slab->position[0]+(slab->array_count[0]-1)*slab->array_spacing[0]+slab->dimensions[0]*.5F+.001F,"box side outside facade");
+    }
+    require(walls==2,"both box sides required");
+    issues.clear();
+    const auto gallery=R"({"id":"gallery-geometry","name":"Gallery","lot_width":20,"lot_depth":20,"frontage":20,"masses":[{"width":12,"depth":10,"roof":"flat","eave":0,"storeys":[{"count":1},{"count":2,"balcony":"continuous","gallery_front":true,"balcony_depth":1.2,"balcony_side":{"kind":"wall","height":1.8},"divider_pitch":3,"divider_height":1.8,"divider_color":"#778899"}]}]})";
+    require(parse_building_spec(gallery,spec,issues),"gallery side fixture rejected");
+    doc=generate_building(spec); unsigned ends=0, dividers=0;
+    slab=std::find_if(doc.objects.begin(),doc.objects.end(),[](const auto& o){return o.name.find("[lod:mid] balcony slab")!=std::string::npos;});
+    require(slab!=doc.objects.end(),"gallery slab missing");
+    for(const auto& o:doc.objects) {
+        if(o.name.find("gallery end wall")!=std::string::npos || o.name.find("gallery dividers")!=std::string::npos) {
+            if(o.name.find("gallery end wall")!=std::string::npos) ++ends; else ++dividers;
+            require(std::abs(o.dimensions[1]-1.8F)<.001F && std::abs(o.position[1]-o.dimensions[1]*.5F-(slab->position[1]+slab->dimensions[1]*.5F))<.001F,"partition must rise from floor");
+            require(o.position[2]-o.dimensions[2]*.5F>=slab->position[2]-slab->dimensions[2]*.5F-.001F && o.position[2]+o.dimensions[2]*.5F<=slab->position[2]+slab->dimensions[2]*.5F+.001F,"gallery partition outside balcony depth");
+            const float last=o.position[0]+(o.array_count[0]-1)*o.array_spacing[0];
+            require(o.position[0]-o.dimensions[0]*.5F>=slab->position[0]-slab->dimensions[0]*.5F-.001F && last+o.dimensions[0]*.5F<=slab->position[0]+slab->dimensions[0]*.5F+.001F,"gallery partition outside balcony width");
+        }
+    }
+    require(ends==2 && dividers==1,"gallery ends or partitions missing");
+    issues.clear(); require(!parse_building_spec(R"({"id":"bad","name":"Bad","masses":[{"storeys":[{"balcony":"railing","balcony_side":{"kind":"invalid"}}]}]})",spec,issues),"invalid side kind accepted");
+}
 void builder_checks() {
     AssetDocument doc; DocumentBuilder b(doc,42);
     auto color=std::array<float,4>{.7F,.6F,.5F,1.F};
@@ -697,7 +729,7 @@ void generated_checks() {
 }
 }
 int main() {
-    try { gable_geometry_checks(); parser_checks(); apartment_extension_checks(); builder_checks(); presentation_storey_checks(); facade_checks(); vocabulary_checks(); extended_spec_checks(); site_checks(); shape_variant_checks(); archetype_checks(); generated_checks(); }
+    try { gable_geometry_checks(); parser_checks(); apartment_extension_checks(); balcony_side_geometry_checks(); builder_checks(); presentation_storey_checks(); facade_checks(); vocabulary_checks(); extended_spec_checks(); site_checks(); shape_variant_checks(); archetype_checks(); generated_checks(); }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
     return 0;
 }

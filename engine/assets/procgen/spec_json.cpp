@@ -167,7 +167,7 @@ struct Reader {
 
 void read_storey(Reader& r, const JsonValue& value, const std::string& path, StoreySpec& s) {
     const auto* o = r.object(value, path); if (!o) return;
-    r.keys(*o,path,{"count","height","finish","color","window","window_width","window_height","sill","balcony","balcony_depth","cornice","pilasters","emphasized_mullions","side_tall_windows","gallery_solid","highside_ribbon","gallery_front","gallery_pillar_spacing","gallery_pillar_width","gallery_pillar_color","gallery_guard_color","rail_frame_color","window_sill_rail","window_sill_wall","window_frame","window_surround","window_grille","window_shutter","window_header","divider_color","divider_pitch","standing_seam_width","balcony_boxes","guard_material","spandrel_color","tenant_window_text","tenant_projecting_text","tenant_style","tower_facade","tower_balcony","slab_color","guard_color","fin_spacing","spandrel_every"});
+    r.keys(*o,path,{"count","height","finish","color","window","window_width","window_height","sill","balcony","balcony_depth","cornice","pilasters","emphasized_mullions","side_tall_windows","gallery_solid","highside_ribbon","gallery_front","gallery_pillar_spacing","gallery_pillar_width","gallery_pillar_color","gallery_guard_color","rail_frame_color","window_sill_rail","window_sill_wall","window_frame","window_surround","window_grille","window_shutter","window_header","divider_color","divider_pitch","divider_height","balcony_side","standing_seam_width","balcony_boxes","guard_material","spandrel_color","tenant_window_text","tenant_projecting_text","tenant_style","tower_facade","tower_balcony","slab_color","guard_color","fin_spacing","spandrel_every"});
     r.integer(*o,"count",path,s.count); r.number(*o,"height",path,s.height);
     r.enumeration(*o,"finish",path,s.finish,{{"mortar",WallFinish::Mortar},{"sprayed-plaster",WallFinish::SprayedPlaster},{"fibre-siding",WallFinish::FibreSiding},{"metal-siding",WallFinish::MetalSiding},{"board",WallFinish::Board},{"ceramic-tile",WallFinish::CeramicTile},{"brick",WallFinish::Brick},{"exposed-concrete",WallFinish::ExposedConcrete},{"precast",WallFinish::Precast},{"curtain",WallFinish::Curtain},{"standing-seam",WallFinish::StandingSeam},{"cedar",WallFinish::Cedar}});
     r.string(*o,"color",path,s.color);
@@ -196,18 +196,28 @@ void read_storey(Reader& r, const JsonValue& value, const std::string& path, Sto
     r.string(*o,"gallery_pillar_color",path,s.gallery_pillar_color); r.string(*o,"gallery_guard_color",path,s.gallery_guard_color);
     r.string(*o,"divider_color",path,s.divider_color); r.number(*o,"divider_pitch",path,s.divider_pitch); r.number(*o,"standing_seam_width",path,s.standing_seam_width);
     r.number(*o,"gallery_pillar_spacing",path,s.gallery_pillar_spacing); r.number(*o,"gallery_pillar_width",path,s.gallery_pillar_width);
+    r.number(*o,"divider_height",path,s.divider_height);
+    if (const auto* v=field(*o,"balcony_side")) {
+        if (const auto* side=r.object(*v,path+".balcony_side")) {
+            r.keys(*side,path+".balcony_side",{"kind","height","color"});
+            r.string(*side,"kind",path+".balcony_side",s.balcony_side_kind);
+            r.number(*side,"height",path+".balcony_side",s.balcony_side_height);
+            r.string(*side,"color",path+".balcony_side",s.balcony_side_color);
+        }
+    }
     if (const auto* v=field(*o,"balcony_boxes")) {
         if (const auto* box=r.object(*v,path+".balcony_boxes")) {
             s.balcony_boxes=true;
             std::string slab="individual"; r.string(*box,"slab",path+".balcony_boxes",slab);
             if (slab!="individual" && slab!="none") r.error(path+".balcony_boxes.slab","expected individual or none");
             s.box_slab=slab!="none";
-            r.keys(*box,path+".balcony_boxes",{"pitch","width","depth","ac_units","laundry_pole","divider_color","slab"});
+            r.keys(*box,path+".balcony_boxes",{"pitch","width","depth","ac_units","laundry_pole","divider_color","slab","rail_kind"});
             r.number(*box,"pitch",path+".balcony_boxes",s.box_pitch);
             r.number(*box,"width",path+".balcony_boxes",s.box_width);
             r.number(*box,"depth",path+".balcony_boxes",s.box_depth);
             r.number(*box,"ac_units",path+".balcony_boxes",s.box_ac_probability); r.number(*box,"laundry_pole",path+".balcony_boxes",s.box_laundry_probability);
             r.string(*box,"divider_color",path+".balcony_boxes",s.box_divider_color);
+            r.string(*box,"rail_kind",path+".balcony_boxes",s.box_rail_kind);
         }
     }
     r.boolean(*o,"highside_ribbon",path,s.highside_ribbon); r.string(*o,"spandrel_color",path,s.spandrel_color);
@@ -632,6 +642,12 @@ bool validate_building_spec(const BuildingSpec& spec, std::vector<ValidationIssu
             if(!valid_color(s.frame_color) || !valid_color(s.surround_color) || !valid_color(s.grille_color) || !valid_color(s.shutter_color) || !valid_color(s.header_color)) issue(q,"invalid window detail color");
             if(!valid_color(s.gallery_pillar_color) || !valid_color(s.gallery_guard_color) || !valid_color(s.divider_color) || !valid_color(s.rail_frame_color)) issue(q,"invalid gallery, rail frame or divider color");
             if(s.standing_seam_width!=0.F) range(q+".standing_seam_width",s.standing_seam_width,.025F,.1F);
+            if(s.balcony_side_kind!="none" && s.balcony_side_kind!="wall" && s.balcony_side_kind!="rail") issue(q+".balcony_side.kind","expected wall, rail or none");
+            range(q+".balcony_side.height",s.balcony_side_height,1.1F,2.4F);
+            if(!valid_color(s.balcony_side_color)) issue(q+".balcony_side.color","invalid color");
+            if(s.balcony_side_kind!="none" && s.balcony==BalconyKind::None && !s.tower_balcony) issue(q+".balcony_side","requires a balcony");
+            range(q+".divider_height",s.divider_height,1.1F,2.2F);
+            if(!s.box_rail_kind.empty() && s.box_rail_kind!="solid" && s.box_rail_kind!="lattice" && s.box_rail_kind!="glass") issue(q+".balcony_boxes.rail_kind","expected solid, lattice or glass");
             if(s.divider_pitch!=0.F) range(q+".divider_pitch",s.divider_pitch,1.6F,4.F);
             if((s.divider_pitch>0.F || !s.divider_color.empty()) && (s.balcony!=BalconyKind::Continuous || s.divider_pitch==0.F || s.divider_color.empty())) issue(q,"continuous divider requires divider_pitch and divider_color");
             if(s.gallery_pillar_spacing>0.F && (s.gallery_pillar_spacing<1.F || s.balcony!=BalconyKind::Continuous)) issue(q+".gallery_pillar_spacing","requires a continuous gallery and spacing of at least 1 metre");

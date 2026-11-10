@@ -199,14 +199,17 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
             auto& rail=b.box("[lod:mid] tower balcony guard",side.point((side.lo+side.hi)*.5F,base+.82F,depth-.04F),side.size(width,1.1F,.08F),guard); repeat(rail,count,storey.height);
             // Return the front and rear guards at offset upper-mass ends.
             if (side.side<2) for(float u : {side.lo,side.hi}) {
-                auto& end=b.box("[lod:mid] balcony end guard",side.point(u,base+.82F,depth*.5F),side.size(.08F,1.1F,depth),guard); repeat(end,count,storey.height);
+                const bool end_wall=storey.balcony_side_kind=="wall";
+                const auto end_material=end_wall?b.material(Semantic::Trim,"tower balcony end wall","",color(storey.balcony_side_color,{.67F,.68F,.65F,1})):guard;
+                const float end_height=end_wall?storey.balcony_side_height:1.1F;
+                auto& end=b.box(end_wall?"[lod:near] tower balcony end wall":"[lod:mid] balcony end guard",side.point(end_wall?u+(u==side.lo?.04F:-.04F):u,base+.27F+end_height*.5F,depth*.5F),side.size(.08F,end_height,depth),end_material); repeat(end,count,storey.height);
                 auto& rim=b.box("[lod:mid] balcony end slab edge",side.point(u,base+.12F,depth*.5F),side.size(.10F,.30F,depth),frame_mat); repeat(rim,count,storey.height);
             }
             // Apartment dividers break up the long guard into individual homes.
             if (side.side<2) {
                 const unsigned bays=std::max(1U,static_cast<unsigned>(width/5.F));
                 if (bays>1U) {
-                    auto& partition=b.box("[lod:mid] balcony apartment partitions",side.point(side.lo+width/bays,base+.95F,depth*.48F),side.size(.08F,1.6F,depth*.82F),frame_mat);
+                    auto& partition=b.box("[lod:mid] balcony apartment partitions",side.point(side.lo+width/bays,storey.balcony_side_kind=="wall"?base+1.07F:base+.95F,storey.balcony_side_kind=="wall"?depth*.5F:depth*.48F),side.size(.08F,1.6F,storey.balcony_side_kind=="wall"?depth:depth*.82F),frame_mat);
                     partition.array_count[0]=bays-1U; partition.array_spacing[0]=width/bays; repeat(partition,count,storey.height);
                 }
             }
@@ -427,18 +430,33 @@ void balcony(DocumentBuilder& b,const MassSpec& mass,const StoreySpec& storey,fl
         const auto glass=b.material(Semantic::WindowGlass,"box balcony glass","",{.50F,.65F,.68F,1},.26F,.18F);
         auto row=[&](AssetObject& o) { o.array_count[0]=n; o.array_spacing[0]=pitch; repeat(o,count,storey.height); };
         if(storey.box_slab) row(b.box("[lod:mid] box balcony slab",{x,floor-.08F,face+sign*d*.5F},{w,.16F,d},concrete));
-        const bool solid=storey.guard_material==GuardMaterial::Solid || (storey.guard_material==GuardMaterial::Default && storey.balcony==BalconyKind::SolidParapet);
-        if(solid || storey.guard_material==GuardMaterial::Glass)
+        const bool solid=storey.box_rail_kind=="solid" || (storey.box_rail_kind.empty() && (storey.guard_material==GuardMaterial::Solid || (storey.guard_material==GuardMaterial::Default && storey.balcony==BalconyKind::SolidParapet)));
+        const bool glass_guard=storey.box_rail_kind=="glass" || (storey.box_rail_kind.empty() && storey.guard_material==GuardMaterial::Glass);
+        if(storey.box_rail_kind=="lattice") row(b.box("[lod:mid] box balcony front parapet",{x,floor+.32F,outer-sign*.06F},{w,.64F,.12F},concrete));
+        if(solid || glass_guard)
             row(b.box("[lod:mid] box balcony guard",{x,floor+.55F,outer-sign*.04F},{w,1.F,.08F},solid?concrete:glass));
         else {
             row(b.box("[lod:mid] box balcony handrail",{x,floor+1.08F,outer-sign*.04F},{w,.06F,.06F},metal));
             // Separate repeated rows avoid a third array dimension for the uprights.
             for(unsigned i=0;i<n;++i) {
-                auto& bars=b.box(storey.guard_material==GuardMaterial::Lattice?"[lod:mid] box balcony uprights":"[lod:near] box balcony uprights",{x+pitch*i-w*.5F+.08F,floor+.58F,outer-sign*.04F},{.035F,.95F,.04F},metal);
+                auto& bars=b.box((storey.guard_material==GuardMaterial::Lattice || storey.box_rail_kind=="lattice")?"[lod:mid] box balcony uprights":"[lod:near] box balcony uprights",{x+pitch*i-w*.5F+.08F,floor+.58F,outer-sign*.04F},{.035F,.95F,.04F},metal);
                 bars.array_count[0]=static_cast<unsigned>(std::max(2.F,std::floor((w-.16F)/.18F))); bars.array_spacing[0]=(w-.16F)/(bars.array_count[0]-1U); repeat(bars,count,storey.height);
             }
         }
-        for(float edge:{-1.F,1.F}) row(b.box("[lod:mid] box balcony return",{x+edge*(w*.5F-.04F),floor+.55F,face+sign*d*.5F},{.08F,1.F,d},solid?concrete:metal));
+        if(storey.balcony_side_kind=="none") {
+            for(float edge:{-1.F,1.F}) row(b.box("[lod:mid] box balcony return",{x+edge*(w*.5F-.04F),floor+.55F,face+sign*d*.5F},{.08F,1.F,d},solid?concrete:metal));
+        } else {
+            const auto side_mat=b.material(Semantic::Trim,"balcony side","",color(storey.balcony_side_color,{.67F,.68F,.65F,1}));
+            for(float edge:{-1.F,1.F}) {
+                const float sx=x+edge*(w*.5F-.04F), h=storey.balcony_side_height;
+                if(storey.balcony_side_kind=="wall") row(b.box("[lod:near] box balcony side wall",{sx,floor+h*.5F,face+sign*d*.5F},{.08F,h,d},side_mat));
+                else {
+                    row(b.box("[lod:near] box balcony side rail",{sx,floor+h-.03F,face+sign*d*.5F},{.06F,.06F,d},side_mat));
+                    auto& bars=b.box("[lod:near] box balcony side posts",{sx,floor+h*.5F,face+sign*.04F},{.04F,h,.04F},side_mat);
+                    bars.array_count[2]=std::max(2U,static_cast<unsigned>(d/.18F)+1U); bars.array_spacing[2]=sign*(d-.08F)/(bars.array_count[2]-1U); row(bars);
+                }
+            }
+        }
         if(!storey.box_divider_color.empty()) {
             const auto divider=b.material(Semantic::Trim,"balcony divider","",color(storey.box_divider_color,{.5F,.6F,.6F,1}));
             row(b.box("[lod:mid] balcony divider",{x+w*.5F-.04F,floor+.75F,face+sign*d*.5F},{.07F,1.5F,d},divider));
@@ -467,8 +485,20 @@ void balcony(DocumentBuilder& b,const MassSpec& mass,const StoreySpec& storey,fl
         const unsigned n=static_cast<unsigned>(std::floor(width/storey.divider_pitch));
         if(n>1U) {
             const auto mat=b.material(Semantic::Trim,"gallery divider","",color(storey.divider_color,{.5F,.6F,.6F,1}));
-            auto& div=b.box("[lod:mid] gallery dividers",{mass.x-width*.5F+storey.divider_pitch,floor+.55F,face+sign*depth*.5F},{.1F,1.1F,depth},mat);
+            auto& div=b.box("[lod:near] gallery dividers",{mass.x-width*.5F+storey.divider_pitch,floor+storey.divider_height*.5F,face+sign*depth*.5F},{.1F,storey.divider_height,depth},mat);
             div.array_count[0]=n-1U; div.array_spacing[0]=storey.divider_pitch; repeat(div,count,storey.height);
+        }
+    }
+    if(storey.balcony==BalconyKind::Continuous && storey.balcony_side_kind!="none") {
+        const auto mat=b.material(Semantic::Trim,"gallery end","",color(storey.balcony_side_color,{.67F,.68F,.65F,1}));
+        for(float direction:{-1.F,1.F}) {
+            const float x=mass.x+direction*(width*.5F-.04F), h=storey.balcony_side_height;
+            if(storey.balcony_side_kind=="wall") { auto& end=b.box("[lod:near] gallery end wall",{x,floor+h*.5F,face+sign*depth*.5F},{.08F,h,depth},mat); repeat(end,count,storey.height); }
+            else {
+                auto& rail=b.box("[lod:near] gallery end rail",{x,floor+h-.03F,face+sign*depth*.5F},{.06F,.06F,depth},mat); repeat(rail,count,storey.height);
+                auto& post=b.box("[lod:near] gallery end posts",{x,floor+h*.5F,face+sign*.04F},{.04F,h,.04F},mat);
+                post.array_count[2]=std::max(2U,static_cast<unsigned>(depth/.18F)+1U); post.array_spacing[2]=sign*(depth-.08F)/(post.array_count[2]-1U); repeat(post,count,storey.height);
+            }
         }
     }
     auto& slab=b.box("[lod:mid] balcony slab",{mass.x,floor-.08F,face+sign*depth*.5F},{width,.16F,depth},concrete); repeat(slab,count,storey.height);

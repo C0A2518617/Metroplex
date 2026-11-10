@@ -46,6 +46,7 @@
           "guard_color": "#9aa0a4",
           "tower_facade": true,
           "tower_balcony": true,
+          "balcony_side": {"kind": "wall", "height": 1.8, "color": "#d2d2cc"},
           "slab_color": "#d2d2cc",
           "fin_spacing": 0,
           "window_frame": {
@@ -89,6 +90,7 @@
           "guard_color": "#9aa0a4",
           "tower_facade": true,
           "tower_balcony": true,
+          "balcony_side": {"kind": "wall", "height": 1.8, "color": "#d2d2cc"},
           "slab_color": "#d2d2cc",
           "fin_spacing": 0,
           "window_frame": {

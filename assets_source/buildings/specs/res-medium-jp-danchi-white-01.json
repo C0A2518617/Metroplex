@@ -43,7 +43,9 @@
           "balcony": "railing",
           "guard_material": "lattice",
           "window_sill_wall": {"width_extra":0.2, "depth":0.15, "color":"#d8d8d2"},
+          "balcony_side": {"kind": "wall", "height": 1.1, "color": "#d8d8d2"},
           "balcony_boxes": {
+            "rail_kind": "lattice",
             "pitch": 3.4,
             "depth": 0.4
           },

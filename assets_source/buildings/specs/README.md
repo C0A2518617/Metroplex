@@ -322,3 +322,10 @@ Mass `roof_ridge` accepts `long` or `short` for a gable roof; hip roofs support 
 Storey `standing_seam_width` (0.025 to 0.1 m) opts into thicker standing-seam ribs on the window-height wall piers, to conserve objects. Omission preserves the previous ribs.
 
 For a gable with `roof_ridge`, `eave_gable` optionally sets the overhang at the gable ends (0 to 2.5 m); it defaults to `eave`, which controls the sloping eaves. The roof must fit inside the lot.
+
+
+### Balcony side enclosure
+
+Storey `balcony_side` is opt-in: `kind` is `none` (default, preserving legacy geometry), `wall`, or `rail`; `height` is 1.1?2.4 m (default 1.1), and `color` accepts a palette ID or `#rrggbb`. It encloses both sides of each box balcony or both ends of a continuous gallery. The panels and rail returns use near LOD. Continuous `divider_height` sets the floor-to-top height of the rectangular full-depth divider (1.1?2.2 m, default 1.5); `divider_pitch` and `divider_color` remain required together. Dividers use near LOD. Tower balconies also accept `kind: "wall"` for end walls; their existing guard returns and partitions otherwise use the tower facade path.
+
+`balcony_boxes.rail_kind` may be `solid`, `glass`, or `lattice`. Lattice adds a 0.64 m front parapet below the metal railing; omitting the key preserves the existing `guard_material` behavior. New sides are repeated across balconies and floors within the existing object and instance limits.

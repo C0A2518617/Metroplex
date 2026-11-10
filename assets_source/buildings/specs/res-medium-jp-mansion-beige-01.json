@@ -58,6 +58,8 @@
           "window_height": 1.9,
           "sill": 0.3,
           "balcony": "continuous",
+          "divider_height": 1.8,
+          "balcony_side": {"kind": "wall", "height": 1.8, "color": "#cdb894"},
           "gallery_front": true,
           "divider_pitch": 3.6,
           "divider_color": "#7fb8b0",
