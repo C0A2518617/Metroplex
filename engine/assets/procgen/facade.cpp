@@ -112,12 +112,28 @@ void wall_box(DocumentBuilder& b,const Surface& side,std::string name,float u0,f
     repeat(o,count,height);
 }
 void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey,float base,unsigned count,
-    float span,bool ground,GroundFloorKind ground_kind,bool record,BuildingFrame& frame,std::uint64_t salt,bool tall_commercial,unsigned shutters,const MassSpec& mass) {
+    float span,bool ground,bool podium,GroundFloorKind ground_kind,bool record,BuildingFrame& frame,std::uint64_t salt,bool tall_commercial,unsigned shutters,const MassSpec& mass) {
+    const auto& textures=mass.tower_textures;
+    const auto textured=[&](Semantic sem,const char* name,const TowerTexture& t,std::array<float,4> fallback) {
+        return b.material(sem,name,t.id,color(t.tint,fallback),.8F,.02F,0.F,t.scale_m);
+    };
     if (storey.tower_facade && !ground) {
         const float width=side.hi-side.lo;
         const auto glass=b.material(Semantic::WindowGlass,"tower glazing","",color(storey.color,{.42F,.52F,.53F,1}),.24F);
-        const auto frame_mat=b.material(Semantic::Trim,"tower frame","",color(storey.slab_color,{.82F,.83F,.81F,1}));
+        const auto frame_mat=textured(Semantic::Trim,"tower frame",textures.slab,color(storey.slab_color,{.82F,.83F,.81F,1}));
         const auto guard=b.material(Semantic::WindowGlass,"tower guard glass","",color(storey.guard_color,{.22F,.28F,.29F,1}),.24F);
+        if (storey.tower_balcony && side.side<2 && !textures.interior.id.empty()) {
+            const unsigned bays=std::max(1U,static_cast<unsigned>(width/5.F));
+            for(unsigned phase=0;phase<2 && phase<bays;++phase) {
+                auto tint=color(textures.interior.tint,{1,1,1,1});
+                const float light=phase==0?.72F:1.F; for(unsigned c=0;c<3;++c) tint[c]*=light;
+                const auto mat=b.material(Semantic::WallConcrete,"tower interior",textures.interior.id,tint,.8F,.02F,0.F,textures.interior.scale_m);
+                auto& room=b.pane("[lod:near] balcony room",side.point(side.lo+width*(phase+.5F)/bays,base+storey.height*.5F,-.9F),width/bays-.15F,storey.height-.45F,side.yaw(),mat);
+                room.array_count[0]=(bays+1U-phase)/2U; room.array_spacing[0]=2.F*width/bays; repeat(room,count,storey.height);
+            }
+            const auto ac=b.material(Semantic::Trim,"balcony equipment","",{.72F,.73F,.70F,1});
+            auto& unit=b.box("[lod:near] balcony outdoor unit",side.point(side.lo+width*.25F,base+.53F,.13F),side.size(.65F,.48F,.30F),ac); repeat(unit,count,storey.height);
+        }
         auto& pane=b.pane("[lod:body] tower glazing",side.point((side.lo+side.hi)*.5F,base+storey.height*.5F,-.65F),width,storey.height-.3F,side.yaw(),glass);
         repeat(pane,count,storey.height);
         if (!storey.tower_balcony) {
@@ -127,12 +143,15 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
             mullion.array_count[side.side<2?0:2]=n; mullion.array_spacing[side.side<2?0:2]=width/n;
         }
         if (side.side<2) {
-            auto& corners=b.box("[lod:mid] tower corner frame",side.point(side.lo+.05F,base+storey.height*count*.5F,.03F),side.size(.10F,storey.height*count,.10F),frame_mat);
+            const auto corner_mat=textures.wall.id.empty()?frame_mat:textured(Semantic::WallConcrete,"tower exterior",textures.wall,{1,1,1,1});
+            auto& corners=b.box("[lod:mid] tower corner frame",side.point(side.lo+.05F,base+storey.height*count*.5F,.03F),side.size(.10F,storey.height*count,.10F),corner_mat);
             corners.array_count[0]=2; corners.array_spacing[0]=width-.10F;
         }
         auto& edge=b.box("[lod:body] tower floor band",side.point((side.lo+side.hi)*.5F,base+.17F,.27F),side.size(width,.34F,.54F),frame_mat); repeat(edge,count,storey.height);
         if (!storey.spandrel_color.empty()) {
-            const auto band=b.material(Semantic::Trim,"tower spandrel","",color(storey.spandrel_color,{.65F,.63F,.56F,1}));
+            auto tint=color(storey.spandrel_color,{.65F,.63F,.56F,1});
+            if(!textures.spandrel.id.empty()) { tint=color(textures.spandrel.tint,{1,1,1,1}); const float shade=1.F+.012F*static_cast<float>(side.side-1); tint[0]=std::min(1.F,tint[0]*shade); tint[1]=std::min(1.F,tint[1]*(2.F-shade)); }
+            const auto band=b.material(Semantic::Trim,"tower spandrel",textures.spandrel.id,tint,.8F,.02F,0.F,textures.spandrel.scale_m);
             auto& o=b.box("[lod:mid] tower spandrel",side.point((side.lo+side.hi)*.5F,base+.50F,.02F),side.size(width,.32F,.05F),band);
             repeat(o,(count+storey.spandrel_every-1U)/storey.spandrel_every,storey.height*storey.spandrel_every);
         }
@@ -144,6 +163,8 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
         if (storey.tower_balcony) {
             const float depth=storey.balcony_depth;
             auto& slab=b.box("[lod:mid] tower balcony slab",side.point((side.lo+side.hi)*.5F,base+.12F,depth*.5F),side.size(width,.30F,depth),frame_mat); repeat(slab,count,storey.height);
+            if(!textures.balcony_floor.id.empty()) { const auto mat=textured(Semantic::Ground,"tower balcony floor",textures.balcony_floor,{1,1,1,1}); auto& o=b.box("[lod:mid] tower balcony coating",side.point((side.lo+side.hi)*.5F,base+.276F,depth*.5F),side.size(width,.012F,depth),mat); repeat(o,count,storey.height); }
+            if(!textures.balcony_ceiling.id.empty()) { const auto mat=textured(Semantic::Trim,"tower balcony ceiling",textures.balcony_ceiling,{1,1,1,1}); auto& o=b.box("[lod:mid] tower balcony soffit",side.point((side.lo+side.hi)*.5F,base+storey.height-.036F,depth*.5F),side.size(width,.012F,depth),mat); repeat(o,count,storey.height); }
             auto& rail=b.box("[lod:mid] tower balcony guard",side.point((side.lo+side.hi)*.5F,base+.82F,depth-.04F),side.size(width,1.1F,.08F),guard); repeat(rail,count,storey.height);
             // Return the front and rear guards at offset upper-mass ends.
             if (side.side<2) for(float u : {side.lo,side.hi}) {
@@ -170,7 +191,8 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
     const auto wall_style=style(storey.finish);
     const float texture_scale=storey.finish==WallFinish::FibreSiding?.91F:
         storey.finish==WallFinish::MetalSiding?1.82F:storey.finish==WallFinish::CeramicTile?1.F:2.F;
-    const auto wall=b.material(wall_style.semantic,wall_style.name,wall_style.texture,color(storey.color,wall_style.color),.8F,.02F,0.F,texture_scale);
+    const auto& texture=(podium && !textures.podium.id.empty())?textures.podium:textures.wall;
+    const auto wall=b.material(wall_style.semantic,wall_style.name,texture.id.empty()?wall_style.texture:texture.id,color(texture.tint,color(storey.color,wall_style.color)),.8F,.02F,0.F,texture.id.empty()?texture_scale:texture.scale_m);
     const auto trim=b.material(Semantic::Trim,"sash and trim","",{.35F,.38F,.38F,1});
     const auto glass=b.material(Semantic::WindowGlass,"residential glazing","",{.19F,.27F,.30F,1},.24F);
     const auto dark=b.material(Semantic::Door,"dark opening","",{.08F,.09F,.09F,1});
@@ -491,7 +513,7 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
                 auto effective=storey;
                 if(podium) { if(m.podium_finish) effective.finish=*m.podium_finish; if(!m.podium_color.empty()) effective.color=m.podium_color; }
                 const bool tall_commercial=spec.density==Density::High && (spec.use==Use::Commercial || spec.use==Use::Office);
-                for(const auto& side:sides) facade_side(b,side,effective,y,count,m.span>0?m.span:3.F,ground,spec.ground,record,frame,
+                for(const auto& side:sides) facade_side(b,side,effective,y,count,m.span>0?m.span:3.F,ground,podium,spec.ground,record,frame,
                     static_cast<std::uint64_t>(mi*10000U+gi*1000U+static_cast<unsigned>(side.side)*100U+(ground?1U:0U)),tall_commercial,spec.attachments.loading_shutters,m);
                 corner_facades(b,m,effective,y,count);
                 if(!ground) balcony(b,m,storey,y,count,record,frame);
@@ -517,6 +539,18 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
             const float available=spec.lot_depth*.5F-(m.z+m.depth*.5F);
             const bool tower_lobby=spec.ground==GroundFloorKind::Lobby && spec.attachments.entrance_canopy &&
                 std::any_of(m.storeys.begin(),m.storeys.end(),[](const auto& floor){ return floor.tower_facade; });
+            if (tower_lobby && available>3.F) {
+                const auto paving=b.material(Semantic::Ground,"tower forecourt paving","",{.57F,.58F,.56F,1});
+                const float forecourt_front=m.z+m.depth*.5F;
+                b.box("[lod:mid] tower setback sidewalk",{m.x,.035F,forecourt_front+available-.65F},{std::min(m.width,spec.lot_width-1.F),.07F,1.3F},paving);
+                const float forecourt=available-1.3F;
+                b.box("[lod:mid] tower drop off",{m.x,.025F,forecourt_front+forecourt*.5F},{std::min(m.width*.6F,spec.lot_width-1.F),.05F,forecourt},paving);
+                for(float sign:{-1.F,1.F}) {
+                    const float px=m.x+sign*m.width*.4F;
+                    b.box("[lod:mid] tower planted strip",{px,.12F,forecourt_front+forecourt*.5F},{m.width*.14F,.24F,std::max(.5F,forecourt-.4F)},leaf);
+                    b.box("[lod:near] tower bollard",{m.x+sign*3.F,.38F,forecourt_front+forecourt-.35F},{.18F,.76F,.18F},trim);
+                }
+            }
             const float projection=std::min(available,tower_lobby?2.5F:.75F);
             if(projection>.12F) {
                 const float x=spec.ground==GroundFloorKind::Residential?m.x+m.width*.5F-1.15F:m.x;

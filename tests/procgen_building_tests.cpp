@@ -37,6 +37,14 @@ void parser_checks() {
     require(!parse_building_spec(R"({"id":"a","name":"A","masses":[{"width":12,"storeys":[{}]}]})",spec,issues) && has_issue(issues,"$.masses[0].width"),"out-of-lot mass must be reported");
     issues.clear();
     require(!parse_building_spec(R"({"id":"a","name":"A","masses":[{"storeys":[{"window":"sliding_grille"}]}]})",spec,issues) && has_issue(issues,"$.masses[0].storeys[0].window"),"invalid enum must be reported");
+    issues.clear();
+    require(!parse_building_spec(R"({"id":"a","name":"A","masses":[{"tower_textures":{"wall":{"id":"unknown"}},"storeys":[{}]}]})",spec,issues) && has_issue(issues,"$.masses[0].tower_textures.wall.id"),"unknown tower texture must be rejected");
+    issues.clear();
+    require(!parse_building_spec(R"({"id":"a","name":"A","masses":[{"tower_textures":{"wall":{"id":"jp_tower_concrete_v01","scale_m":0}},"storeys":[{}]}]})",spec,issues) && has_issue(issues,"$.masses[0].tower_textures.wall.scale_m"),"invalid texture scale must be rejected");
+    issues.clear();
+    require(parse_building_spec(R"({"id":"a","name":"A","masses":[{"tower_textures":{"wall":{"id":"jp_tower_concrete_v01","tint":"#808080","scale_m":1.2}},"storeys":[{}]}]})",spec,issues),"valid tower texture rejected");
+    const auto textured=generate_building(spec);
+    require(std::any_of(textured.materials.begin(),textured.materials.end(),[](const auto& m) { return m.texture=="jp_tower_concrete_v01" && std::abs(m.texture_scale_m-1.2F)<.001F && std::abs(m.base_color[0]-128.F/255.F)<.001F; }),"texture id, tint and scale must reach generated materials");
     BuildingSpec too_large; too_large.id="budget"; too_large.name="Budget";
     MassSpec mass; mass.storeys.push_back(StoreySpec{}); too_large.masses.assign(8,mass);
     issues.clear();

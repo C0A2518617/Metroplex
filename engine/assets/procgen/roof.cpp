@@ -364,6 +364,19 @@ void rooftop_equipment(DocumentBuilder& b,const BuildingSpec& spec,const MassSpe
 }
 } // namespace
 
+static std::array<float,4> tower_louver_tint(const std::string& value) {
+    if(value=="ivory") return {.91F,.89F,.82F,1}; if(value=="cream") return {.87F,.82F,.71F,1};
+    if(value=="warm-gray") return {.69F,.68F,.64F,1}; if(value=="blue-gray") return {.61F,.68F,.70F,1};
+    if(value=="charcoal") return {.32F,.34F,.33F,1}; if(value=="brick") return {.59F,.42F,.33F,1};
+    if(value=="white") return {.92F,.92F,.89F,1}; if(value=="sand") return {.76F,.70F,.59F,1};
+    std::array<float,4> out{1,1,1,1};
+    if(value.size()==7 && value[0]=='#') {
+        const auto digit=[](char c) { return c>='0'&&c<='9'?c-'0':c>='a'&&c<='f'?c-'a'+10:c>='A'&&c<='F'?c-'A'+10:0; };
+        for(unsigned i=0;i<3;++i) out[i]=static_cast<float>(digit(value[1+i*2])*16+digit(value[2+i*2]))/255.F;
+    }
+    return out;
+}
+
 void append_roof(DocumentBuilder& b,const BuildingSpec& spec,const MassSpec& mass,const BuildingFrame& frame) {
     if (!(mass.width>0 && mass.depth>0)) return;
     const auto first=b.document().objects.size();
@@ -400,7 +413,7 @@ void append_roof(DocumentBuilder& b,const BuildingSpec& spec,const MassSpec& mas
         [](const auto& storey) { return storey.tower_facade; });
     if (tower && mass.crown == CrownKind::Louvres) {
         const float y = eave(mass,frame) + .16F;
-        const auto metal = b.material(Semantic::Trim,"crown painted metal","",{.23F,.26F,.27F,1});
+        const auto metal = b.material(Semantic::Trim,"tower crown louver",mass.tower_textures.louver.id,mass.tower_textures.louver.id.empty()?std::array<float,4>{.23F,.26F,.27F,1}:tower_louver_tint(mass.tower_textures.louver.tint),.8F,.02F,0.F,mass.tower_textures.louver.scale_m);
         const auto core = spec.use==Use::Office
             ? b.material(Semantic::WindowGlass,"office crown glazing","",{.18F,.27F,.29F,1},.24F)
             : b.material(Semantic::WallConcrete,"crown concrete","",{.40F,.43F,.42F,1});
