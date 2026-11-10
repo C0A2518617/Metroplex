@@ -2241,6 +2241,15 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                 else if (district == CityDistrict::Suburban)
                     preferred_count = 1U;
             }
+            // Combine neighbouring columns on one street in selected Hachiyo
+            // centres. Keep rail splits and existing skyline sites unchanged.
+            const auto original_columns = preferred_count;
+            const bool merge_central_frontage = config.enable_megaregion &&
+                skyline_district && !reserve_rail_corridor &&
+                !consolidated_skyline_block && original_columns >= 2U &&
+                safe_width >= 15.0 && safe_depth >= 18.0 &&
+                mix(side_random ^ 0x4D455247454C4F54ULL) % 100U < 50U;
+            if (merge_central_frontage) preferred_count = 1U;
             constexpr double parcel_gap = 0.55;
             if (safe_width < config.minimum_frontage || safe_depth < 6.0) continue;
             const auto fitting_count = static_cast<std::uint32_t>(std::max(1.0,
@@ -2269,7 +2278,8 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
             const bool double_frontage_rows =
                 (ordinary_housing_district || two_sided_urban_block ||
                     metropolitan_two_sided_tower_block) &&
-                !forced_south_frontage && safe_depth >= 18.0;
+                !forced_south_frontage && safe_depth >= 18.0 &&
+                !merge_central_frontage;
             const std::uint32_t count = frontage_columns *
                 (double_frontage_rows ? 2U : 1U);
             const double cell_width = safe_width /
@@ -2277,8 +2287,25 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
             for (std::uint32_t slot = 0U; slot < count; ++slot) {
                 const auto candidate_random = mix(side_random ^
                     (static_cast<std::uint64_t>(slot) * 0x9E3779B9ULL));
-                const auto use = use_for(district, candidate_random,
+                auto use = use_for(district, candidate_random,
                     center_x / city_width, center_z / city_depth);
+                if (merge_central_frontage) {
+                    // Vote over the original same-side columns; ties retain
+                    // the first column's use. No extra random state is consumed.
+                    std::array<building::BuildingUse, 3U> uses{};
+                    for (std::uint32_t column = 0U; column < original_columns; ++column) {
+                        const auto old_random = mix(side_random ^
+                            (static_cast<std::uint64_t>(column * 2U) * 0x9E3779B9ULL));
+                        uses[column] = use_for(district, old_random, nx, nz);
+                    }
+                    unsigned best = 0U;
+                    for (std::uint32_t column = 0U; column < original_columns; ++column) {
+                        unsigned votes = 0U;
+                        for (std::uint32_t other = 0U; other < original_columns; ++other)
+                            if (uses[column] == uses[other]) ++votes;
+                        if (votes > best) { best = votes; use = uses[column]; }
+                    }
+                }
                 const auto stage = stage_for(district, candidate_random >> 7U);
                 auto floors = floors_for(district, candidate_random >> 13U,
                     regional_scale && !(tamagawa_scale && ordinary_housing_district),
@@ -2443,6 +2470,9 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                         std::max(district_min_frontage,
                             slot_maximum_frontage - party_wall_seam));
                 }
+                if (merge_central_frontage)
+                    width = std::min(slot_maximum_frontage,
+                        15.0 + static_cast<double>((candidate_random >> 9U) % 9U));
                 double depth = district == CityDistrict::Industrial ?
                     14.0 + static_cast<double>((candidate_random >> 17U) % 7U) :
                     double_frontage_rows ?
@@ -2454,6 +2484,9 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                 const double maximum_depth = safe_depth - parcel_gap;
                 if (maximum_depth + 1.0e-6 < minimum_depth) continue;
                 depth = std::clamp(depth, minimum_depth, maximum_depth);
+                if (merge_central_frontage)
+                    depth = std::clamp(15.0 + static_cast<double>((candidate_random >> 17U) % 8U),
+                        minimum_depth, maximum_depth);
                 if(metropolitan_site)
                     depth=std::max(depth,std::min(maximum_depth,28.0));
                 if (floors >= 10U && (width < 13.0 || depth < 10.0)) {

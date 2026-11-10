@@ -248,6 +248,18 @@ int main() {
         }
     }
     auto city = app::make_population_city_blueprint(config);
+    const auto city_repeat = app::make_population_city_blueprint(config);
+    if (city.parcels.size() != city_repeat.parcels.size()) return 36;
+    for (std::size_t i = 0; i < city.parcels.size(); ++i) {
+        const auto& a = city.parcels[i];
+        const auto& b = city_repeat.parcels[i];
+        const auto& af = a.formation.footprint;
+        const auto& bf = b.formation.footprint;
+        if (a.buildable != b.buildable || a.formation.land_use != b.formation.land_use ||
+            a.formation.road_id != b.formation.road_id || a.planned_floor_count != b.planned_floor_count ||
+            af.center_x != bf.center_x || af.center_z != bf.center_z || af.width != bf.width ||
+            af.depth != bf.depth || af.rotation != bf.rotation) return 36;
+    }
     std::string error;
     if (!app::validate_population_city_blueprint(city, &error)) {
         std::cerr << error << '\n'; return 1;
