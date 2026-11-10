@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory=$true)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Cut,
     [Parameter(Mandatory=$true)][string]$Json,
+    [ValidateSet('hachiyo', 'blank', 'empty')][string]$World = 'hachiyo',
     [switch]$Overwrite,
     [Nullable[uint32]]$StartFrame,
     [ValidateSet('off', 'fast')][string]$Preview
@@ -10,6 +11,11 @@ $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $exe = Join-Path $root 'build/web-ui-release/bin/metroplex.exe'
 if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Build the executable first: $exe" }
 $jsonPath = (Resolve-Path -LiteralPath $Json).Path
+$cutConfig = Get-Content -LiteralPath $jsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($null -ne $cutConfig.world) {
+    if ($cutConfig.world -cnotin @('hachiyo', 'blank', 'empty')) { throw 'world must be hachiyo, blank or empty' }
+    $World = $cutConfig.world
+}
 $profile = Join-Path $root "out/mv/profiles/$Cut"
 New-Item -ItemType Directory -Force -Path $profile | Out-Null
 $watcherPath = Join-Path $root 'scripts/watch_error_dialogs.ps1'
@@ -20,7 +26,17 @@ $previousLocal = $env:LOCALAPPDATA
 Push-Location $root
 try {
     $env:LOCALAPPDATA = $profile
-    $launchArgs = @('--play-city=hachiyo', ('--mv-path="' + $jsonPath + '"'), ('--perf-profile="' + $profile + '"'))
+    $launchArgs = if ($World -eq 'blank') { @('--play-city=1000', '--terrain=natural', '--seed=1000', '--perf-ui-soak') } else { @('--play-city=hachiyo') }
+    if ($World -eq 'empty') {
+        $seed = if ($null -ne $cutConfig.seed) { $cutConfig.seed } else { 1000 }
+        if ($seed -isnot [long] -and $seed -isnot [int]) { throw 'seed must be a nonnegative integer' }
+        if ($seed -lt 0) { throw 'seed must be a nonnegative integer' }
+        $terrain = if ($null -ne $cutConfig.terrain) { $cutConfig.terrain } else { 'natural' }
+        if ($terrain -cnotin @('natural', 'flat')) { throw 'terrain must be natural or flat' }
+        $launchArgs = @('--mv-new-game', "--seed=$seed", '--perf-ui-soak')
+        if ($terrain -eq 'flat') { $launchArgs += '--flat-terrain' }
+    }
+    $launchArgs += @(('--mv-path="' + $jsonPath + '"'), ('--perf-profile="' + $profile + '"'))
     if ($Preview) { $launchArgs += "--mv-preview=$Preview" }
     if ($Overwrite) { $launchArgs += '--mv-overwrite' }
     if ($null -ne $StartFrame) { $launchArgs += "--mv-start-frame=$StartFrame" }

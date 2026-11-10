@@ -40,6 +40,11 @@ int main() {
         if (!rejects("{\"output_dir\":\"out/mv/cut01\",\"" + std::string(name) + "\":\"invalid\"," + keys + "}")) return 10;
         if (!rejects("{\"output_dir\":\"out/mv/cut01\",\"" + std::string(name) + "\":42," + keys + "}")) return 11;
     }
+    write("{\"output_dir\":\"out/mv/cut01\",\"build_script\":\"scripts/build_scripts/mv_growth_demo.txt\",\"sim_speed\":1000," + keys + "}");
+    const auto growth = read_mv_path(path);
+    if (growth.build_script.generic_string() != "scripts/build_scripts/mv_growth_demo.txt" || growth.sim_speed != 1000) return 12;
+    if (!rejects("{\"output_dir\":\"out/mv/cut01\",\"build_script\":42," + keys + "}")) return 13;
+    if (!rejects("{\"output_dir\":\"out/mv/cut01\",\"sim_speed\":1001," + keys + "}")) return 14;
     fs::remove(path);
     fs::remove(directory);
     return 0;

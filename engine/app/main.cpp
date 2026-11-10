@@ -327,6 +327,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::uint64_t audit_migration_in=0,audit_migration_out=0;
         ui_screenshot_armed_at = city_startup_test_started;
 #endif
+        if (mv_new_game) {
+            pending_infinite_funds = true;
+            pending_unlock_all = true;
+            pending_tutorial_enabled = false;
+            pending_rail_ready_start = false;
+            start_new_game();
+        }
         startup_stage(.80F, L"街をグラフィックメモリへ転送しています", L"Uploading city to graphics memory");
         // Bootstrap and deterministic acceptance modes stay synchronous. Large
         // interactive worlds pipeline immutable transport jobs across one
@@ -366,8 +373,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         // one fixed simulation step at a time; waiting never advances it.
         std::uint64_t mv_frame = 0U, mv_start_frame = 0U;
         bool mv_step = false, mv_capture_request = false, mv_capture_pending = false;
-        bool mv_done = false, mv_ready_timeout = false;
+        bool mv_done = false, mv_ready_timeout = false, mv_initial_script_started = false;
         unsigned mv_wait_frames = 0U, mv_settled = 0U;
+        std::uint64_t mv_growth_logged_frame = std::numeric_limits<std::uint64_t>::max();
         std::filesystem::path mv_temporary_file, mv_final_file;
         auto mv_frame_started = std::chrono::steady_clock::now();
         const bool mv_overwrite = launch_arguments.has_exact_flag(L"--mv-overwrite");
@@ -523,18 +531,59 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (mv_settled < mv_path->settle_frames) perf_ready_scene_frame.reset();
                     }
                     if (perf_ready_scene_frame) {
-                        if (mv_frame < mv_start_frame) {
-                            ++mv_frame;
+                        if (!mv_initial_script_started && !perf_build_script_path.empty()) {
+                            mv_initial_script_started = true;
                             mv_step = true;
-                            mv_wait_frames = 0U;
-                            mv_ready_timeout = false;
                             perf_ready_scene_frame.reset();
-                            mv_frame_started = std::chrono::steady_clock::now();
                         } else {
-                            mv_final_file = mv_path->output_dir / std::format("frame_{:06}.png", mv_frame);
-                            mv_temporary_file = mv_path->output_dir / std::format(".mv-{}-{:06}.png", GetCurrentProcessId(), mv_frame);
-                            if (std::filesystem::exists(mv_temporary_file)) throw std::runtime_error("MV: temporary output already exists");
-                            mv_capture_request = true;
+                            if (mv_growth_logged_frame != mv_frame &&
+                                (mv_frame % 30U == 0U || mv_frame + 1U == mv_path->frame_count)) {
+                                mv_growth_logged_frame = mv_frame;
+                                std::array<double, 3> demand{}, supply{};
+                                for (const auto& district : utility_diagnostic_districts)
+                                    for (std::size_t kind = 0; kind < 3; ++kind) {
+                                        demand[kind] += district.demand[kind];
+                                        supply[kind] += district.supplied[kind];
+                                    }
+                                const auto ratio = [&](std::size_t kind) {
+                                    return demand[kind] > 0.0 ? std::clamp(supply[kind] / demand[kind], 0.0, 1.0) : 1.0;
+                                };
+                                const auto& metrics = parcel_buildings.metrics();
+                                const auto& external = visual_economy.external_economy();
+                                const double import_headroom = visual_goods.construction_import_headroom(utility_tick, routing);
+                                std::size_t reachable_chunks = 0;
+                                if (import_headroom > 0.0)
+                                    for (std::uint32_t chunk = 0; chunk < utility_world.chunks().size(); ++chunk)
+                                        if (visual_goods.construction_gateway_reachable(utility_tick, chunk, routing, city_transport_mapping()))
+                                            ++reachable_chunks;
+                                std::string rejections;
+                                for (const auto count : metrics.rejected_reasons) {
+                                    if (!rejections.empty()) rejections += ',';
+                                    rejections += std::to_string(count);
+                                }
+                                core::log_format(core::LogLevel::Info,
+                                    "MVGrowth: frame={} utility_tick={} population={} buildings={} zone_cells={} frontage_cells={} formed_parcels={} attempts={} rejections=[{}] construction_starts={} residential_demand={} residential_pressure={} power_ratio={} water_ratio={} sewage_ratio={} private_budget={} external_capital={} external_import={} import_headroom={} import_reachable_chunks={}",
+                                    mv_frame, utility_tick, utility_world.total_population(), metrics.building_count,
+                                    zoned_parcel_metrics.zoning_cells, zoned_parcel_metrics.frontage_cells,
+                                    zoned_parcel_metrics.formed_parcels, metrics.development_attempts, rejections,
+                                    metrics.construction_starts, current_city_demand[0], current_development_pressure_by_use[0],
+                                    ratio(0), ratio(1), ratio(2), parcel_buildings.remaining_private_construction_budget(),
+                                    external.capital_availability, external.import_capacity,
+                                    import_headroom, reachable_chunks);
+                            }
+                            if (mv_frame < mv_start_frame) {
+                                ++mv_frame;
+                                mv_step = true;
+                                mv_wait_frames = 0U;
+                                mv_ready_timeout = false;
+                                perf_ready_scene_frame.reset();
+                                mv_frame_started = std::chrono::steady_clock::now();
+                            } else {
+                                mv_final_file = mv_path->output_dir / std::format("frame_{:06}.png", mv_frame);
+                                mv_temporary_file = mv_path->output_dir / std::format(".mv-{}-{:06}.png", GetCurrentProcessId(), mv_frame);
+                                if (std::filesystem::exists(mv_temporary_file)) throw std::runtime_error("MV: temporary output already exists");
+                                mv_capture_request = true;
+                            }
                         }
                     }
                 }

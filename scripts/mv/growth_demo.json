@@ -1,0 +1,13 @@
+{
+  "world": "empty",
+  "build_script": "scripts/build_scripts/mv_growth_demo.txt",
+  "fps": 30, "width": 1920, "height": 1080,
+  "output_dir": "out/mv/growth_demo",
+  "start_hour": 14, "hour_per_second": 0, "sim_speed": 1000,
+  "hide_ui": true, "settle_frames": 90,
+  "interp": "smoothstep", "ease": "none",
+  "keys": [
+    {"t": 0, "x": -380, "z": 240, "height": 900, "pitch": 1.15, "yaw": 0.25, "target_height": 10, "fov": 0.73},
+    {"t": 30, "x": -380, "z": 240, "height": 550, "pitch": 1.15, "yaw": 0.35, "target_height": 10, "fov": 0.73}
+  ]
+}

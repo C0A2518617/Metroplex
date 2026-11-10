@@ -1,0 +1,11 @@
+# Times are MV output seconds. Prepare the empty-world site before building.
+# The grid and utility coordinates are verified on the existing growth layout.
+# Zone residential first, then commercial; industrial is optional.
+0 terrain_level -300 300 350 10
+1 roadgrid -500 80 6 8 48
+3 facility WaterPlant -194 120
+4 facility SewagePlant -183 200
+5 facility OilPowerPlant -187 280
+7 zone -492 88 -260 216 residential 2
+9 zone -492 232 -260 312 commercial 2
+11 zone -492 328 -260 408 industrial 2

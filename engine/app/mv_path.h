@@ -19,7 +19,7 @@ struct MvPath {
     unsigned fps = 60, width = 2560, height = 1440, settle_frames = 90;
     double start_hour = 17, hour_per_second = 0, sim_speed = 1;
     bool hide_ui = true, ease = false;
-    std::filesystem::path output_dir;
+    std::filesystem::path output_dir, build_script;
     MvInterpolation interpolation = MvInterpolation::CatmullRom;
     std::vector<MvCameraKey> keys;
     std::uint64_t frame_count = 0;
@@ -74,12 +74,17 @@ inline MvPath read_mv_path(const std::filesystem::path& path) {
     result.start_hour = number(root, "start_hour", 17);
     result.hour_per_second = number(root, "hour_per_second", 0);
     result.sim_speed = number(root, "sim_speed", 1);
-    if (result.start_hour < 0 || result.start_hour >= 24 || result.hour_per_second < 0 || result.hour_per_second > 24 || result.sim_speed < 0 || result.sim_speed > 100)
+    if (result.start_hour < 0 || result.start_hour >= 24 || result.hour_per_second < 0 || result.hour_per_second > 24 || result.sim_speed < 0 || result.sim_speed > 1000)
         throw std::runtime_error("MV: invalid start_hour, hour_per_second or sim_speed");
     if (const auto* value = field(root, "hide_ui")) {
         const auto* boolean = std::get_if<bool>(&value->value);
         if (!boolean) throw std::runtime_error("MV: hide_ui must be boolean");
         result.hide_ui = *boolean;
+    }
+    if (const auto* script = field(root, "build_script")) {
+        if (!script->string() || script->string()->empty()) throw std::runtime_error("MV: build_script must be a nonempty string");
+        const auto& utf8 = *script->string();
+        result.build_script = std::filesystem::path(std::u8string(utf8.begin(), utf8.end()));
     }
     const auto* output = field(root, "output_dir");
     if (!output || !output->string() || output->string()->empty()) throw std::runtime_error("MV: output_dir must be a nonempty string");

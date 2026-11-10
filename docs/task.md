@@ -278,3 +278,24 @@ CS2の産業特化エリアのように、囲んだ多角形に役割を持た�
 - [ ] 仕様の改訂担当が挙げた不足: 住戸ごとの玄関配置の細かさ、工業の大型設備（冷却塔・タンク）の専用形状、階ごとのテナント看板の文字の種類（看板カタログは48組）。
 - [ ] 従来の手作り建物（94棟、`engine/assets/` の各ビルダー）とテストの旧カタログ明示（`GeneratedBuildingMode::Off`）を、いつ整理するか決める。
 - [ ] 並列作業用の worktree（`../Metroplex-wt/a`〜`e`）と作業ブランチ（`pg/*`、`pg2/*`、`fix/shutdown-hang`）は残してある。不要なら削除する。
+
+## 付録: MV 成長タイムラプスの保留（2026-11-10）
+
+目的は「空の新規都市に道路・ゾーンを置き、建物が自動で生える様子を MV タイムラプスで撮る」こと。**未達のため中止し、ここに記録する。**
+
+実装済み（`feat/mv-render`、いずれも通常プレイには影響しない）:
+- MV JSON: `build_script`（ステップ時刻＝出力時間）、`world`: `hachiyo|blank|empty`、`seed`/`terrain`、`sim_speed` 最大 1000、`preview: fast`、`layer`/`background: green`。
+- `world: empty` は新規ゲームを1回開始（人口0・建物0、無限資金、全アンロック）。`MVGrowth:` 診断ログを30出力フレームごとに出す。
+
+実機で分かったこと:
+- 施設は道路端から約3m以内に置く必要がある。`WaterPlant` は roadgrid（`-500 80 6 8 48`）の東側で x=-193〜-195 が成功、-192 は NotConnected、-196 は RoadOccupied。下水 -183、発電 -187（battery/growth.txt の差分から換算、成功確認済み）。
+- 空の新規都市で、道路・施設・ゾーン（住宅/商業/工業）はすべて success、電力・水・下水の比率は 1、tick は進む（約 24万 tick）。
+- それでも `zone_cells=2〜3 / frontage_cells=0 / formed_parcels=0 / attempts=0 / construction_starts=0`、人口0・建物0のまま。**ゾーンから沿道区画（frontage）が形成されていない**ことが未解決の原因。`private_budget=0`、`import_reachable_chunks=0` も気になる。
+
+次に確認する候補（未検証）:
+1. `zone` ではなく `zone_frontage`（道路沿いの帯状指定）を使う。roadgrid の線上・内側のセル配置と指定矩形の関係（`zoned_parcel_bridge.cpp:350` 付近の連続間口条件）。
+2. 道路を建設完了まで待ってからゾーンを置く（今は 2 秒後）。
+3. 区画形成が走る周期・チャンク単位の更新（ゲーム内で同じ操作をして frontage_cells が増えるか、UI/Web UI スナップショットの `formedParcels`/`frontageCells` で比較）。
+4. `import_reachable_chunks=0`（搬入経路）と民間建設資金。
+
+再開手順: `powershell -NoProfile -File scripts/mv/render_cut.ps1 -Cut growth -Json scripts/mv/growth_demo.json -Preview fast`、ログは `out/mv/profiles/growth/Metroplex/logs/metroplex.log` の `MVGrowth:`。

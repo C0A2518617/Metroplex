@@ -11,6 +11,9 @@
 namespace {
 void require(bool value, const char* message) { if (!value) throw std::runtime_error(message); }
 void rejects(const std::string& source) {
+    const auto demo = metroplex::app::read_build_script("../../scripts/build_scripts/mv_growth_demo.txt");
+    require(demo.size() == 10 && demo.front().at == 0 && demo.back().at == 14,
+        "MV growth demo parsing");
     std::istringstream input(source);
     try { (void)metroplex::app::parse_build_script(input); }
     catch (const std::runtime_error&) { return; }

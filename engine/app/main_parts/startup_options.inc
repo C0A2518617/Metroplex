@@ -51,6 +51,8 @@
             throw std::runtime_error("MV: --mv-path requires a JSON path");
         [[maybe_unused]] auto mv_path = mv_path_argument.empty() ? std::optional<app::MvPath>{} :
             std::optional<app::MvPath>{app::read_mv_path(std::filesystem::path(mv_path_argument))};
+        const bool mv_new_game = launch_arguments.has_exact_flag(L"--mv-new-game");
+        if (mv_new_game && !mv_path) throw std::runtime_error("MV: --mv-new-game requires --mv-path");
         const auto mv_preview_argument = launch_arguments.value(L"--mv-preview=");
         if (arguments.find(L"--mv-preview=") != std::wstring::npos) {
             if (!mv_path) throw std::runtime_error("MV: --mv-preview requires --mv-path");
@@ -682,7 +684,11 @@
                 throw std::runtime_error("hitch-threshold-ms must be finite and positive");
             core::hitch_threshold_ms.store(threshold, std::memory_order_relaxed);
         }
-        const auto perf_build_script_path = launch_arguments.value(L"--perf-build-script=");
+        auto perf_build_script_path = launch_arguments.value(L"--perf-build-script=");
+        if (mv_path && !mv_path->build_script.empty()) {
+            if (!perf_build_script_path.empty()) throw std::runtime_error("MV: build_script conflicts with --perf-build-script");
+            perf_build_script_path = mv_path->build_script.wstring();
+        }
         if (arguments.find(L"--perf-build-script=") != std::wstring::npos && perf_build_script_path.empty())
             throw std::runtime_error("perf-build-script requires a path");
         if (!perf_build_script_path.empty() && !perf_ui_soak)

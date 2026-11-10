@@ -4,9 +4,10 @@
                 const auto commands_started = std::chrono::steady_clock::now();
                 visual_finance.set_infinite_funds(game_session.rules().infinite_funds ||
                     (!perf_build_script_path.empty() && !perf_build_script_city_funds));
-                if (!perf_build_script_path.empty() && (game_active || build_script_terrain_only) && perf_ready_scene_frame &&
-                    rendered_frames >= *perf_ready_scene_frame + perf_warmup_frames &&
-                    (!perf_warmup_paused || (perf_release_frame && rendered_frames > *perf_release_frame + 1U))) {
+                if (!perf_build_script_path.empty() && (game_active || build_script_terrain_only) &&
+                    (mv_path ? (mv_step && !startup_loading_active && game_active) :
+                    (perf_ready_scene_frame && rendered_frames >= *perf_ready_scene_frame + perf_warmup_frames &&
+                    (!perf_warmup_paused || (perf_release_frame && rendered_frames > *perf_release_frame + 1U))))) {
                     const auto now = std::chrono::steady_clock::now();
                     if (!build_script_start) build_script_start = now;
                     struct ScriptTerrainProfile {
@@ -19,10 +20,11 @@
                     };
                     while (build_script_next < build_script_steps.size()) {
                         std::optional<ScriptTerrainProfile> terrain_profile;
-                        const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - *build_script_start).count();
+                        const double elapsed = mv_path ? app::mv_frame_time(mv_frame, mv_path->fps) :
+                            std::chrono::duration<double>(std::chrono::steady_clock::now() - *build_script_start).count();
                         auto& step = build_script_steps[build_script_next];
                         if (step.at > elapsed) break;
-                        step.frame=rendered_frames + 1U; step.seconds=elapsed; step.executed=true;
+                        step.frame=mv_path ? mv_frame : rendered_frames + 1U; step.seconds=elapsed; step.executed=true;
                         core::log_format(core::LogLevel::Info, "BuildScript: step {} begin frame={} t={:.6f} cmd={}",
                             build_script_next + 1U, step.frame, step.seconds, step.line);
                         step.result = "rejected";
@@ -216,6 +218,8 @@
                         }
                         core::log_format(core::LogLevel::Info, "BuildScript: step {} exec frame={} t={:.6f} cmd={} result={} reason={}",
                             build_script_next + 1U, step.frame, step.seconds, step.line, step.result, step.reason);
+                        if (mv_path && step.result == "rejected")
+                            core::log_format(core::LogLevel::Warning, "MV BuildScript: step {} rejected: {}", build_script_next + 1U, step.reason);
                         if (terrain_profile) {
                             const auto& p = *terrain_profile;
                             const auto& loads = p.brush.residency;
@@ -1950,7 +1954,7 @@
                 // legacy OFF controls and HDR ON, without changing render purpose.
                 if (wind_hdr_fixture_target_height)
                     camera.target_height = *wind_hdr_fixture_target_height;
-                if (mv_path) {
+                if (mv_path && (!mv_new_game || (!startup_loading_active && game_active))) {
                     const auto pose = app::mv_camera_at(mv_path->keys,
                         app::mv_frame_time(mv_frame, mv_path->fps), mv_path->interpolation, mv_path->ease);
                     camera.center_x = pose[0]; camera.center_y = pose[1];
@@ -2803,7 +2807,7 @@
                 if (mv_path && !startup_loading_active && game_active) speed = mv_path->sim_speed > 0.0 ? 1U : 0U;
                 perf_frame_requested_speed = speed;
                 if (mv_path) {
-                    if (mv_step && !startup_loading_active && game_active)
+                    if (mv_step && mv_frame != 0U && !startup_loading_active && game_active)
                         simulation_accumulator += mv_path->sim_speed / mv_path->fps;
                 } else if (speed == 0U) {
                     simulation_accumulator = 0.0;
