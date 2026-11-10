@@ -21,11 +21,11 @@
       "span": 5.5, "gallery_units": 4,
       "storeys": [
         {"count": 5, "height": 2.9, "finish": "sprayed-plaster",
-         "color": "#cfc6b2",
+         "color": "#bfb399",
          "window": "sliding", "window_width": 1.6, "window_height": 1.5, "sill": 0.65,
          "balcony": "continuous", "balcony_depth": 1.2, "gallery_front": true,
          "gallery_pillar_spacing": 5.5, "guard_material": "lattice",
-         "spandrel_color": "#9cc0b4"}
+         "spandrel_color": "#8fb8ac"}
       ]
     },
     {
@@ -34,7 +34,7 @@
       "span": 3.5,
       "storeys": [
         {"count": 5, "height": 2.9, "finish": "sprayed-plaster",
-         "color": "#cfc6b2", "window": "small", "window_width": 0.8,
+         "color": "#bfb399", "window": "small", "window_width": 0.8,
          "window_height": 1.2, "sill": 1.0, "balcony": "none"}
       ]
     }

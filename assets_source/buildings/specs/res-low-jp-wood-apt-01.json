@@ -12,25 +12,25 @@
   "seed": 41006,
   "variants_count": 4,
   "variants": 3,
-  "ground": "residential",
+  "ground": "open-gallery",
   "site": {"kind": "default", "boundary": "none", "carport": false, "life": "rich"},
   "masses": [
     {
       "width": 14.4, "depth": 6.8, "x": 0, "z": -0.8,
-      "roof": "gable", "roof_material": "slate", "roof_pitch_deg": 8, "eave": 0.45,
+      "roof": "gable", "roof_material": "slate", "roof_pitch_deg": 8, "eave": 0.5,
       "span": 3.6, "gallery_units": 4,
       "storeys": [
         {"count": 1, "height": 2.8, "finish": "sprayed-plaster",
-         "color": "#e9e4da",
+         "color": "#dcd6c8",
          "window": "sliding-grille", "window_width": 1.5, "window_height": 1.3, "sill": 0.8,
          "balcony": "none"},
         {"count": 1, "height": 2.8, "finish": "sprayed-plaster",
-         "color": "#e9e4da",
+         "color": "#dcd6c8",
          "window": "sliding-grille", "window_width": 1.5, "window_height": 1.3, "sill": 0.8,
          "balcony": "continuous", "balcony_depth": 1.1, "gallery_front": true,
          "gallery_pillar_spacing": 3.6, "guard_material": "lattice"}
       ]
     }
   ],
-  "attachments": {"ac_units": 2, "water_heaters": 2, "meters": 2, "downpipes": 2, "bicycle": true, "laundry_poles": false, "bicycle_shelter": false, "external_stair": false}
+  "attachments": {"ac_units": 2, "water_heaters": 2, "meters": 2, "downpipes": 2, "bicycle": true, "laundry_poles": false, "bicycle_shelter": false, "outer_stair": {"side": "left", "width": 1.0, "floors": 2, "material": "steel", "rail_height": 1.0}}
 }
