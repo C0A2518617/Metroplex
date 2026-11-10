@@ -176,6 +176,10 @@ struct StoreySpec {             // one entry applies to `count` storeys
     bool gallery_solid = false, highside_ribbon = false;
     GuardMaterial guard_material = GuardMaterial::Default;
     std::string spandrel_color;
+    bool tower_facade = false, tower_balcony = false;
+    std::string slab_color, guard_color;
+    float fin_spacing = 0.F;
+    std::uint8_t spandrel_every = 1;
     std::string tenant_window_text, tenant_projecting_text, tenant_style;
 };
 

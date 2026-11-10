@@ -17,7 +17,7 @@ from contact_sheet import ROOT, build_sheet
 EXE = ROOT / "build/web-ui-release/bin/metroplex.exe"
 
 
-VIEWS = ("front", "rear", "top", "street", "fence", "entrance")
+VIEWS = ("front", "rear", "top", "street", "fence", "entrance", "lowangle", "aerial")
 
 
 def parse_views(value: str) -> list[str]:

@@ -806,7 +806,7 @@
                     const auto end = requested_view.find(',', start);
                     const auto view = requested_view.substr(start, end == std::string::npos ? end : end - start);
                     if (view != "front" && view != "rear" && view != "top" && view != "street" &&
-                        view != "fence" && view != "entrance") throw std::runtime_error("invalid spec shot view");
+                        view != "fence" && view != "entrance" && view != "lowangle" && view != "aerial") throw std::runtime_error("invalid spec shot view");
                     if (std::find(requested_views.begin(), requested_views.end(), view) != requested_views.end())
                         throw std::runtime_error("duplicate spec shot view");
                     requested_views.push_back(view);
@@ -913,6 +913,25 @@
                     camera.distance = std::max(2.0, static_cast<double>(document.growable.footprint_width) * .5);
                     camera.vertical_fov = 50.0 * std::numbers::pi / 180.0;
                 }
+                camera.world_height = 2.0 * camera.distance * std::tan(camera.vertical_fov * .5);
+            } else if (job.view == "aerial") {
+                camera.allow_horizon = true;
+                camera.projection = graphics::CameraProjection::Perspective;
+                camera.pitch = 55.0 * std::numbers::pi / 180.0;
+                camera.vertical_fov = 50.0 * std::numbers::pi / 180.0;
+                camera.distance = (350.0 - camera.target_height) / std::cos(camera.pitch);
+                camera.world_height = 2.0 * camera.distance * std::tan(camera.vertical_fov * .5);
+            } else if (job.view == "lowangle") {
+                // RoadCamera cannot look above the horizon. Fit the tower in
+                // the upper half of a level eye-height, wide-angle frame.
+                camera.allow_horizon = true;
+                camera.projection = graphics::CameraProjection::Perspective;
+                camera.yaw = 0.0;
+                camera.pitch = std::numbers::pi * .5;
+                camera.target_height = 1.6;
+                camera.vertical_fov = 80.0 * std::numbers::pi / 180.0;
+                camera.distance = std::max(25.0 + (camera.center_y - lo[2]),
+                    (hi[1] - 1.6) / (std::tan(camera.vertical_fov * .5) * .85) + (camera.center_y - lo[2]));
                 camera.world_height = 2.0 * camera.distance * std::tan(camera.vertical_fov * .5);
             } else if (job.view == "street") {
                 // Level sightline from 1.6 m: an upward orbit is not supported

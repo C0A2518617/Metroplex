@@ -167,13 +167,16 @@ struct Reader {
 
 void read_storey(Reader& r, const JsonValue& value, const std::string& path, StoreySpec& s) {
     const auto* o = r.object(value, path); if (!o) return;
-    r.keys(*o,path,{"count","height","finish","color","window","window_width","window_height","sill","balcony","balcony_depth","cornice","pilasters","emphasized_mullions","side_tall_windows","gallery_solid","highside_ribbon","guard_material","spandrel_color","tenant_window_text","tenant_projecting_text","tenant_style"});
+    r.keys(*o,path,{"count","height","finish","color","window","window_width","window_height","sill","balcony","balcony_depth","cornice","pilasters","emphasized_mullions","side_tall_windows","gallery_solid","highside_ribbon","guard_material","spandrel_color","tenant_window_text","tenant_projecting_text","tenant_style","tower_facade","tower_balcony","slab_color","guard_color","fin_spacing","spandrel_every"});
     r.integer(*o,"count",path,s.count); r.number(*o,"height",path,s.height);
     r.enumeration(*o,"finish",path,s.finish,{{"mortar",WallFinish::Mortar},{"sprayed-plaster",WallFinish::SprayedPlaster},{"fibre-siding",WallFinish::FibreSiding},{"metal-siding",WallFinish::MetalSiding},{"board",WallFinish::Board},{"ceramic-tile",WallFinish::CeramicTile},{"brick",WallFinish::Brick},{"exposed-concrete",WallFinish::ExposedConcrete},{"precast",WallFinish::Precast},{"curtain",WallFinish::Curtain}});
     r.string(*o,"color",path,s.color);
     r.enumeration(*o,"window",path,s.window,{{"sliding",WindowKind::Sliding},{"sliding-grille",WindowKind::SlidingGrille},{"fixed",WindowKind::Fixed},{"ribbon",WindowKind::Ribbon},{"tall",WindowKind::Tall},{"small",WindowKind::Small},{"louvre",WindowKind::Louvre}});
     r.number(*o,"window_width",path,s.window_width); r.number(*o,"window_height",path,s.window_height); r.number(*o,"sill",path,s.sill);
     r.enumeration(*o,"balcony",path,s.balcony,{{"none",BalconyKind::None},{"railing",BalconyKind::Railing},{"solid-parapet",BalconyKind::SolidParapet},{"perforated-panel",BalconyKind::PerforatedPanel},{"continuous",BalconyKind::Continuous}});
+    r.boolean(*o,"tower_facade",path,s.tower_facade); r.boolean(*o,"tower_balcony",path,s.tower_balcony);
+    r.string(*o,"slab_color",path,s.slab_color); r.string(*o,"guard_color",path,s.guard_color);
+    r.number(*o,"fin_spacing",path,s.fin_spacing); r.integer(*o,"spandrel_every",path,s.spandrel_every);
     r.number(*o,"balcony_depth",path,s.balcony_depth); r.boolean(*o,"cornice",path,s.cornice);
     r.boolean(*o,"pilasters",path,s.pilasters); r.boolean(*o,"emphasized_mullions",path,s.emphasized_mullions);
     r.boolean(*o,"side_tall_windows",path,s.side_tall_windows); r.boolean(*o,"gallery_solid",path,s.gallery_solid);
@@ -275,7 +278,7 @@ bool valid_choice(std::string_view key, std::string_view value) {
     if(key=="guard_material") return one_of(value,{"default","glass","perforated","lattice","solid"});
     if(key=="crown") return one_of(value,{"default","parapet","louvres","penthouse"});
     if(key=="kind") return one_of(value,{"none","fascia","projecting","rooftop","noren","awning","standing","enamel","wall-lettering","lit-box"});
-    if(key=="color" || key=="spandrel_color" || key=="podium_color") {
+    if(key=="color" || key=="spandrel_color" || key=="podium_color" || key=="slab_color" || key=="guard_color") {
         if(one_of(value,{"","ivory","cream","warm-gray","blue-gray","charcoal","brick","white","sand"})) return true;
         return value.size()==7 && value[0]=='#' && std::all_of(value.begin()+1,value.end(),[](unsigned char c){return (c>='0' && c<='9') || (c>='a' && c<='f') || (c>='A' && c<='F');});
     }
@@ -294,9 +297,9 @@ void resolve_widths(JsonValue& node, const std::string& path, std::uint64_t seed
         const bool storey=path.find(".storeys[")!=std::string::npos;
         const bool attachment=path=="$.attachments", sign=path.starts_with("$.storefront.signs[");
         const bool site=path=="$.site";
-        const bool integer=(storey && key=="count") || (attachment && one_of(key,{"ac_units","water_heaters","meters","downpipes","loading_shutters","garden_trees"})) || (path=="$.storefront" && key=="bays") || (mass && one_of(key,{"podium_storeys","gallery_units"}));
-        const bool numeric=integer || (mass && one_of(key,{"width","depth","x","z","base","roof_pitch_deg","eave","span","corner_cut"})) || (storey && one_of(key,{"height","window_width","window_height","sill","balcony_depth"}));
-        const bool color=(storey && one_of(key,{"color","spandrel_color"})) || (mass && key=="podium_color");
+        const bool integer=(storey && one_of(key,{"count","spandrel_every"})) || (attachment && one_of(key,{"ac_units","water_heaters","meters","downpipes","loading_shutters","garden_trees"})) || (path=="$.storefront" && key=="bays") || (mass && one_of(key,{"podium_storeys","gallery_units"}));
+        const bool numeric=integer || (mass && one_of(key,{"width","depth","x","z","base","roof_pitch_deg","eave","span","corner_cut"})) || (storey && one_of(key,{"height","window_width","window_height","sill","balcony_depth","fin_spacing"}));
+        const bool color=(storey && one_of(key,{"color","spandrel_color","slab_color","guard_color"})) || (mass && key=="podium_color");
         const bool choice=color || (mass && one_of(key,{"roof","roof_material","podium_finish","crown"})) || (storey && one_of(key,{"finish","window","balcony","guard_material","tenant_style"})) || (sign && one_of(key,{"kind","style"})) || (path=="$.storefront" && key=="type") || (site && one_of(key,{"kind","boundary","gate","life"}));
         auto fail=[&](const char* msg){issues.push_back({p,msg});};
         const auto random=variant_random(seed,index,p);
@@ -454,7 +457,7 @@ bool validate_building_spec(const BuildingSpec& spec, std::vector<ValidationIssu
         range(p+".corner_cut",m.corner_cut,0.F,std::min(m.width,m.depth)*.24F);
         if (m.corner_cut>0.F && m.corner_cut<.2F) issue(p+".corner_cut","use 0 or at least 0.2 metres");
         if (m.corner_windows && m.corner_cut<.4F) issue(p+".corner_windows","corner windows require corner_cut of at least 0.4 metres");
-        if (m.podium_storeys>2U) issue(p+".podium_storeys","use 0, 1 or 2 storeys");
+        if (m.podium_storeys>5U) issue(p+".podium_storeys","use 0 to 5 storeys");
         if (m.podium_finish && static_cast<unsigned>(*m.podium_finish)>static_cast<unsigned>(WallFinish::Curtain)) issue(p+".podium_finish","invalid finish");
         if (!valid_color(m.podium_color)) issue(p+".podium_color","use #rrggbb or a documented palette id");
         if (static_cast<unsigned>(m.crown)>static_cast<unsigned>(CrownKind::Penthouse)) issue(p+".crown","invalid crown kind");
@@ -503,6 +506,10 @@ bool validate_building_spec(const BuildingSpec& spec, std::vector<ValidationIssu
             if (static_cast<unsigned>(s.window)>static_cast<unsigned>(WindowKind::Louvre)) issue(q+".window","invalid window kind");
             if (static_cast<unsigned>(s.balcony)>static_cast<unsigned>(BalconyKind::Continuous)) issue(q+".balcony","invalid balcony kind");
             if (static_cast<unsigned>(s.guard_material)>static_cast<unsigned>(GuardMaterial::Solid)) issue(q+".guard_material","invalid guard material");
+            if (!valid_color(s.slab_color) || !valid_color(s.guard_color)) issue(q,"invalid tower facade color");
+            if (s.fin_spacing != 0.F && (s.fin_spacing < 3.F || s.fin_spacing > 7.F)) issue(q+".fin_spacing","use 0 or 3 to 7 metres");
+            if (s.spandrel_every < 1 || s.spandrel_every > 16) issue(q+".spandrel_every","use 1 to 16");
+            if (s.tower_balcony && (!s.tower_facade || std::abs(m.z)+m.depth*.5F+s.balcony_depth>spec.lot_depth*.5F)) issue(q+".tower_balcony","requires tower_facade and space on both long faces");
             if (!valid_color(s.spandrel_color)) issue(q+".spandrel_color","use #rrggbb or a documented palette id");
             if (!safe_text(s.color)) issue(q+".color","use at most 256 bytes without control characters");
             if(!safe_text(s.tenant_window_text) || !safe_text(s.tenant_projecting_text) || !safe_text(s.tenant_style)) issue(q,"tenant text and style must contain at most 256 bytes without control characters");

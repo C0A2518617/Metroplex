@@ -75,12 +75,20 @@ void appearance_variants(AssetDocument& doc,unsigned count) {
         AssetAppearanceVariant variant; variant.id="palette-"+std::to_string(i+1U); variant.name="Palette "+std::to_string(i+1U);
         for(std::size_t slot=0;slot<doc.materials.size();++slot) {
             const auto& original=doc.materials[slot];
-            if(!(original.name.starts_with("[pg:wall-") || original.name.starts_with("[pg:trim]") || original.name.starts_with("[pg:roof-"))) continue;
+            const bool tower_frame=original.name.find("tower frame")!=std::string::npos;
+            const bool tower_guard=original.name.find("tower guard glass")!=std::string::npos;
+            if(!(original.name.starts_with("[pg:wall-") || original.name.starts_with("[pg:trim]") || original.name.starts_with("[pg:roof-") || tower_guard)) continue;
             auto changed=original;
             constexpr std::array<std::array<float,3>,4> palette{{{{1.F,1.F,1.F}},{{1.03F,.98F,.92F}},{{.91F,.96F,1.02F}},{{1.02F,1.00F,.94F}}}};
             const auto& tint=palette[i%palette.size()];
             const float shade=1.F-.035F*static_cast<float>(i/4U);
             for(unsigned c=0;c<3;++c) changed.base_color[c]=std::clamp(original.base_color[c]*tint[c]*shade,0.F,1.F);
+            if (tower_frame || tower_guard) {
+                constexpr std::array<std::array<float,3>,3> frames{{{{.74F,.72F,.68F}},{{.24F,.26F,.26F}},{{.89F,.89F,.87F}}}};
+                constexpr std::array<std::array<float,3>,3> guards{{{{.39F,.42F,.40F}},{{.14F,.17F,.18F}},{{.20F,.24F,.25F}}}};
+                const auto& chosen=tower_frame?frames[i%3U]:guards[i%3U];
+                for (unsigned c=0;c<3;++c) changed.base_color[c]=chosen[c];
+            }
             variant.overrides.push_back({static_cast<std::uint16_t>(slot),std::move(changed)});
         }
         if(!variant.overrides.empty()) doc.appearances.push_back(std::move(variant));

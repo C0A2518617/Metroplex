@@ -1,0 +1,90 @@
+{
+  "id": "off-high-jp-tower-ref-01",
+  "revision": 1,
+  "name": "off-high-jp-tower-ref-01",
+  "use": "office",
+  "density": "high",
+  "level": 3,
+  "lot_width": 50,
+  "lot_depth": 40,
+  "frontage": 50,
+  "seed": 314,
+  "variants_count": 1,
+  "ground": "lobby",
+  "site": {
+    "kind": "default",
+    "boundary": "none",
+    "life": "none"
+  },
+  "attachments": {
+    "entrance_canopy": true,
+    "rooftop_cooling": true,
+    "antenna": true,
+    "downpipes": 0,
+    "meters": 0
+  },
+  "masses": [
+    {
+      "width": 36,
+      "depth": 28,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "eave": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 4.2,
+          "finish": "precast",
+          "color": "#b8bcb7",
+          "window": "ribbon",
+          "window_height": 2.8,
+          "sill": 0.4
+        },
+        {
+          "count": 27,
+          "height": 4.2,
+          "finish": "curtain",
+          "color": "#708e89",
+          "window": "ribbon",
+          "window_height": 2.4,
+          "sill": 0.3,
+          "tower_facade": true,
+          "slab_color": "#a8aaa5",
+          "guard_color": "#333e40",
+          "fin_spacing": 5,
+          "spandrel_color": "#b7a783",
+          "spandrel_every": 2
+        }
+      ],
+      "crown": "default"
+    },
+    {
+      "width": 30,
+      "depth": 24,
+      "base": 117.9,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "eave": 0,
+      "storeys": [
+        {
+          "count": 17,
+          "height": 4.2,
+          "finish": "curtain",
+          "color": "#708e89",
+          "window": "ribbon",
+          "window_height": 2.4,
+          "sill": 0.3,
+          "tower_facade": true,
+          "slab_color": "#a8aaa5",
+          "guard_color": "#333e40",
+          "fin_spacing": 5,
+          "spandrel_color": "#b7a783",
+          "spandrel_every": 2
+        }
+      ],
+      "crown": "louvres"
+    }
+  ],
+  "variants": 3
+}
