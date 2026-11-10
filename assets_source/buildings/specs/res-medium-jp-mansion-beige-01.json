@@ -57,8 +57,11 @@
           "window_width": 1.7,
           "window_height": 1.9,
           "sill": 0.3,
-          "balcony": "railing",
-          "balcony_depth": 1.0,
+          "balcony": "continuous",
+          "gallery_front": true,
+          "divider_pitch": 3.6,
+          "divider_color": "#7fb8b0",
+          "balcony_depth": 1.2,
           "guard_material": "lattice",
           "rail_frame_color": "#252729",
           "window_frame": {

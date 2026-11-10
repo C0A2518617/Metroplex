@@ -14,11 +14,14 @@ struct Roof {
     std::uint16_t skin, trim, soffit, dark, tarp, flashing;
     std::uint64_t salt;
     bool damaged = false;
+    bool rotated = false;
 
     Roof(DocumentBuilder& builder, const BuildingSpec& s, const MassSpec& mass, const BuildingFrame& f)
         : b(builder), spec(s), m(mass), frame(f), y(eave(mass,f)),
           w(mass.width+2*std::max(0.F,mass.eave)), d(mass.depth+2*std::max(0.F,mass.eave)),
           pitch(std::clamp(mass.roof_pitch_deg, 1.F, 65.F)), salt(0xC1000000ULL) {
+        rotated=m.roof==RoofKind::Gable && !m.roof_ridge.empty() && ((m.roof_ridge=="long") == (m.width>m.depth));
+        if(rotated) std::swap(w,d);
         for (std::size_t i=0; i<s.masses.size(); ++i)
             if (&s.masses[i] == &mass) salt += static_cast<std::uint64_t>(i)*4099U;
         switch (m.roof_material) {
@@ -44,6 +47,7 @@ struct Roof {
     P point(float x, float h, float z) const { return {m.x+x,h,m.z+z}; }
     AssetObject& box(std::string_view name, P p, P size, std::uint16_t mat,
         P rotation={}, std::string_view tags=kLodBody) {
+        if(rotated) { p={-p[2],p[1],p[0]}; rotation[1]+=90.F; }
         return b.oriented_box(std::string(tags)+" C roof "+std::string(name),point(p[0],p[1],p[2]),size,rotation,mat);
     }
     void rod(std::string_view name, P a, P z, float thick, std::uint16_t mat,
@@ -78,7 +82,7 @@ struct Roof {
             auto seam=pos; seam[1]+=.09F; seam[2]-=width*.5F+.04F;
             auto& o=box(m.roof_material==RoofMaterial::Corrugated?"corrugated rib":"standing metal seam",seam,
                 {size[0],.032F,.025F},skin,{0,0,theta},kLodNear);
-            o.array_count[2]=count; o.array_spacing[2]=(width-.08F)/static_cast<float>(count-1U);
+            o.array_count[rotated?0:2]=count; o.array_spacing[rotated?0:2]=(rotated?-1.F:1.F)*(width-.08F)/static_cast<float>(count-1U);
         }
         if (band(frame,2) && m.roof_material==RoofMaterial::Kawara && b.random(salt+31)%3==0) {
             auto q=pos; q[1]+=.081F;
@@ -117,7 +121,7 @@ struct Roof {
             const float x=-width*.5F+(static_cast<float>(i)+.5F)*step;
             const float h=std::max(.015F,rise-(std::abs(x)+step*.5F)*2.F*rise/w);
             auto& o=box("closed gable infill",{x,base+h*.5F,-depth*.5F},{step+.003F,h,.09F},soffit);
-            o.array_count[2]=2; o.array_spacing[2]=depth;
+            o.array_count[rotated?0:2]=2; o.array_spacing[rotated?0:2]=rotated?-depth:depth;
         }
         for (float z:{-d*.5F,d*.5F}) {
             rod("gable bargeboard",{-w*.5F,base-.02F,z},{0,base+rise,z},.16F,trim);
@@ -210,7 +214,7 @@ struct Roof {
         case RoofKind::Gable:
             slope_x(-w*.5F,y,0,0,y+rise,d,true,true);
             slope_x(0,y+rise,0,w*.5F,y,d,true);
-            gable_ends(y,rise,m.width,m.depth); ridge({0,y+rise+.12F,-d*.5F},{0,y+rise+.12F,d*.5F});
+            gable_ends(y,rise,rotated?m.depth:m.width,rotated?m.width:m.depth); ridge({0,y+rise+.12F,-d*.5F},{0,y+rise+.12F,d*.5F});
             eaves(y,y,false); break;
         case RoofKind::Hip: {
             const float run=std::min(w,d)*.5F;
@@ -419,6 +423,19 @@ void append_roof(DocumentBuilder& b,const BuildingSpec& spec,const MassSpec& mas
     if (!(mass.width>0 && mass.depth>0)) return;
     const auto first=b.document().objects.size();
     Roof roof(b,spec,mass,frame);
+    auto tint=[](const std::string& c) { std::array<float,4> v{.7F,.7F,.7F,1}; if(c.size()==7 && c[0]=='#') { try { const auto n=std::stoul(c.substr(1),nullptr,16); v={float((n>>16)&255)/255.F,float((n>>8)&255)/255.F,float(n&255)/255.F,1}; } catch(...) {} } return v; };
+    if(!mass.roof_edge_color.empty() && flat(mass)) {
+        const auto mat=b.material(Semantic::Trim,"roof edge band","",tint(mass.roof_edge_color));
+        const float dep=mass.roof_edge_depth, y=eave(mass,frame)+.08F;
+        for(float sign:{-1.F,1.F}) { b.box("[lod:mid] roof edge band",{mass.x, y, mass.z+sign*(mass.depth*.5F+dep*.5F)},{mass.width+2*dep,.15F,dep},mat); b.box("[lod:mid] roof edge band",{mass.x+sign*(mass.width*.5F+dep*.5F),y,mass.z},{dep,.15F,mass.depth},mat); }
+    }
+    if(!mass.wall_sign_side.empty()) {
+        const auto mat=b.material(Semantic::Trim,"blank wall sign","",tint(mass.wall_sign_color));
+        const bool x=mass.wall_sign_side=="front" || mass.wall_sign_side=="back"; const float sign=(mass.wall_sign_side=="front" || mass.wall_sign_side=="right")?1.F:-1.F;
+        const float height=std::min(mass.wall_sign_height,eave(mass,frame)-mass.base);
+        const P pos=x?P{mass.x,eave(mass,frame)-height*.5F,mass.z+sign*(mass.depth*.5F+.025F)}:P{mass.x+sign*(mass.width*.5F+.025F),eave(mass,frame)-height*.5F,mass.z};
+        b.box("[lod:mid] blank wall sign",pos,x?P{mass.wall_sign_width,height,.05F}:P{.05F,height,mass.wall_sign_width},mat);
+    }
     roof.make();
     if (flat(mass) && mass.crown!=CrownKind::Default) {
         const float y=eave(mass,frame)+.16F;

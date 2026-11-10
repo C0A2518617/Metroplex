@@ -5,7 +5,7 @@
   "revision": 1,
   "use": "residential",
   "density": "medium",
-  "level": 1,
+  "level": 2,
   "lot_width": 32,
   "lot_depth": 19,
   "frontage": 32,
@@ -26,6 +26,7 @@
       "z": -1,
       "roof": "flat-parapet",
       "roof_material": "membrane",
+      "roof_edge_band": {"color":"#8fb8ac", "depth":0.3},
       "eave": 0.15,
       "span": 5.5,
       "gallery_units": 4,
@@ -45,6 +46,7 @@
           "gallery_pillar_spacing": 5.5,
           "guard_material": "lattice",
           "spandrel_color": "#8fb8ac",
+          "gallery_guard_color": "#8fb8ac",
           "window_frame": {
             "width": 0.1,
             "color": "#292b2c",
@@ -54,6 +56,7 @@
       ]
     },
     {
+      "wall_sign": {"side":"front", "width":1.2, "height":8, "color":"#d8d8d2"},
       "width": 4.2,
       "depth": 10.3,
       "x": 11.3,

@@ -35,7 +35,7 @@ inline float roof_surface(const MassSpec& m,const BuildingFrame& f,float x,float
     const float y=eave(m,f);
     switch (m.roof) {
     case RoofKind::Flat: case RoofKind::FlatParapet: return y+.16F;
-    case RoofKind::Gable: return y+(w*.5F-std::abs(x))*slope;
+    case RoofKind::Gable: { const bool rot=!m.roof_ridge.empty() && ((m.roof_ridge=="long") == (m.width>m.depth)); return y+(rot?(d*.5F-std::abs(z)):(w*.5F-std::abs(x)))*slope; }
     case RoofKind::Hip: return y+edge*slope;
     case RoofKind::Shed: return y+(x+w*.5F)*slope;
     case RoofKind::Butterfly: return y+std::abs(x)*slope;
