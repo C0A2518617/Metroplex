@@ -3783,6 +3783,13 @@ float4 shadeSurface(PixelInput input) {
             if (interiorCoverage*interiorFade>.99f && !clearAssetGlass) input.color.a=1.0f;
         }
 #endif
+        // Generated building classes only; leave signs, ground and props alone.
+        if (buildingFacadeContrastEnabled() && (input.assetMaterial & (1U<<22U)) != 0U &&
+            !parcelGroundSurface && !clearAssetGlass &&
+            ((buildingClass>=1U && buildingClass<=8U) || buildingClass==10U || buildingClass==15U)) {
+            lit*=buildingFacadeContrast(assetAlbedo,normal)*
+                buildingFacadeAO(buildingClass,normal,input.roadCoordinates);
+        }
         if(clearAssetGlass) {
             const uint responseFlags=uint(materialResponse.w+.5f);
             const bool physicalGlass=METROPLEX_COLOURED_GLAZING && cinemaEnabled() && (responseFlags&4U)!=0U;

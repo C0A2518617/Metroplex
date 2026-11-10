@@ -6,12 +6,43 @@ float3 sceneAmbientColor() {
 }
 
 // Building-only controls: bit 3 selects the legacy glazing for A/B capture.
-static const float buildingFacadeFill = .18f;
+static const float buildingFacadeFill = .18f; // legacy A/B
+static const float facadeDarkScale = .72f;
+static const float facadeLightScale = 1.0f;
+static const float facadeLumaLow = .08f;
+static const float facadeLumaHigh = .72f;
+static const float facadeWindowEdgeOcclusion = .22f;
+static const float facadeUndersideOcclusion = .28f;
+static const float facadeEdgeWidth = .10f;
 static const float buildingGlassBase = .34f;
 static const float buildingGlassGrazing = .60f;
 bool buildingGlassEnabled() { return (uint(materialResponse.w + .5f) & 8U) == 0U; }
+bool buildingFacadeContrastEnabled() { return (uint(materialResponse.w + .5f) & 16U) == 0U; }
 float3 buildingFacadeBounce(float3 albedo, float3 normal) {
-    return albedo * buildingFacadeFill * daylight * saturate(1.0f-abs(normal.y));
+    // Preserve the old path for A/B comparison; the new response scales the
+    // existing illumination instead of adding an independent daylight floor.
+    return buildingFacadeContrastEnabled() ? 0.0f.xxx :
+        albedo * buildingFacadeFill * daylight * saturate(1.0f-abs(normal.y));
+}
+float buildingFacadeContrast(float3 albedo, float3 normal) {
+    float luma=dot(albedo,float3(.2126f,.7152f,.0722f));
+    float scale=lerp(facadeDarkScale,facadeLightScale,
+        smoothstep(facadeLumaLow,facadeLumaHigh,luma));
+    return lerp(1.0f,scale,daylight*saturate(1.0f-abs(normal.y)));
+}
+float buildingFacadeAO(uint materialClass, float3 normal, float2 uv) {
+    // No neighbourhood or depth data is available here. WindowGlass planes
+    // have 0..1 UVs; their upper and side edges approximate the reveal.
+    // Down-facing wall/trim/metal surfaces approximate slab undersides.
+    if (shadowQuality <= .5f || materialTuning.w > 1.0f) return 1.0f;
+    float occlusion=0.0f;
+    if (materialClass==7U || materialClass==8U) {
+        float edge=min(min(uv.x,1.0f-uv.x),uv.y);
+        occlusion=facadeWindowEdgeOcclusion*(1.0f-smoothstep(0.0f,facadeEdgeWidth,edge));
+    } else if ((materialClass>=1U && materialClass<=6U) || materialClass==10U || materialClass==15U) {
+        occlusion=facadeUndersideOcclusion*saturate(-normal.y);
+    }
+    return 1.0f-occlusion*daylight;
 }
 float3 buildingGlassEnvironment(float3 reflected, float3 worldPosition, bool panelVariation) {
     // Constant-colour fallback on low quality or distant detail bands.
