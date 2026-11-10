@@ -299,3 +299,10 @@ CS2の産業特化エリアのように、囲んだ多角形に役割を持た�
 4. `import_reachable_chunks=0`（搬入経路）と民間建設資金。
 
 再開手順: `powershell -NoProfile -File scripts/mv/render_cut.ps1 -Cut growth -Json scripts/mv/growth_demo.json -Preview fast`、ログは `out/mv/profiles/growth/Metroplex/logs/metroplex.log` の `MVGrowth:`。
+
+## 付録: 日本の物件に寄せる作業の現状（2026-11-10）
+
+- PLATEAU（東京23区2022）の実測と、ゲームの建物を `--dump-building-stats` + `scripts/plateau/compare.py` で比較できる（結果: docs/records/plateau-comparison-2026-11-10.md）。
+- 実装済み: 階高が縮まない補正、Hachiyo fixture の階数調整（人口8000万を維持）、中心部の区画統合、中層 spec 16 本（res/com/off medium level2、敷地幅7〜20m向け）。
+- 最新の実測（hachiyo4）: 6〜10m が 73%、15〜45m が 約8%（PLATEAU 30%）。**住宅 medium の 3,360 棟は面積 p50 49㎡の小区画のまま**で、追加 spec が選ばれていない（中心部の大区画は主に high/商業/業務）。
+- 次の候補: (1) 中心・駅周辺・幹線沿いの住宅/商業/業務区画の density/level を medium level2 の大区画向けに再配分、(2) 通常成長側の階数→見た目の高さ追従（procgen の階数を sim 階数から決める: 占有判定・キャッシュ・LOD の整合が必要）、(3) 屋根・壁色の取得（dump は null）、(4) 外形のばらつき（長短比 p95 3.3）。
