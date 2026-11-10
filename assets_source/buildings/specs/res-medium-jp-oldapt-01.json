@@ -1,0 +1,42 @@
+{
+  "id": "res-medium-jp-oldapt-01",
+  "name": "Japanese Old Rental Apartment",
+  "extends": "rc-apartment",
+  "revision": 1,
+  "use": "residential",
+  "density": "medium",
+  "level": 1,
+  "lot_width": 32,
+  "lot_depth": 19,
+  "frontage": 32,
+  "seed": 41004,
+  "variants_count": 4,
+  "variants": 3,
+  "ground": "residential",
+  "site": {"kind": "default", "boundary": "none", "carport": false},
+  "masses": [
+    {
+      "width": 23.4, "depth": 9.5, "x": -2.5, "z": -1,
+      "roof": "flat-parapet", "roof_material": "membrane", "eave": 0.15,
+      "span": 5.5, "gallery_units": 4,
+      "storeys": [
+        {"count": 5, "height": 2.9, "finish": "sprayed-plaster",
+         "color": {"any": ["#bdb7a6", "#c5bfae", "#b9b7aa"]},
+         "window": "sliding", "window_width": 1.6, "window_height": 1.5, "sill": 0.65,
+         "balcony": "continuous", "balcony_depth": 1.2, "guard_material": "lattice",
+         "spandrel_color": "#83958c"}
+      ]
+    },
+    {
+      "width": 4.2, "depth": 10.3, "x": 11.3, "z": -0.6,
+      "roof": "flat-parapet", "roof_material": "membrane", "eave": 0.1,
+      "span": 3.5,
+      "storeys": [
+        {"count": 5, "height": 2.9, "finish": "sprayed-plaster",
+         "color": "#b6b2a5", "window": "small", "window_width": 0.8,
+         "window_height": 1.2, "sill": 1.0, "balcony": "none"}
+      ]
+    }
+  ],
+  "attachments": {"ac_units": 3, "water_heaters": 2, "meters": 2, "downpipes": 3, "antenna": true, "laundry_poles": false, "bicycle": false, "entrance_canopy": false, "bicycle_shelter": false}
+}
