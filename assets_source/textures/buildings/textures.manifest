@@ -318,3 +318,13 @@ texture|1346|jp_tower_balcony_coating_v01|jp_tower_balcony_coating_v01.png|BaseC
 texture|1347|jp_tower_louver_v01|jp_tower_louver_v01.png|BaseColor|Metroplex|built-in image_gen; see jp_tower_louver_v01.prompt.txt|project-generated|1024
 texture|1349|jp_tower_podium_granite_v01|jp_tower_podium_granite_v01.png|BaseColor|Metroplex|built-in image_gen; see jp_tower_podium_granite_v01.prompt.txt|project-generated|1024
 texture|1348|jp_tower_interior_v01|jp_tower_interior_v01.png|BaseColor|Metroplex|built-in image_gen; see jp_tower_interior_v01.prompt.txt|project-generated|1024
+texture|1350|jp_tower_spandrel_charcoal_v01|jp_tower_spandrel_charcoal_v01.png|BaseColor|Metroplex|procedural; see jp_tower_spandrel_charcoal_v01.prompt.txt|project-generated|1024
+texture|1351|jp_tower_spandrel_champagne_v01|jp_tower_spandrel_champagne_v01.png|BaseColor|Metroplex|procedural; see jp_tower_spandrel_champagne_v01.prompt.txt|project-generated|1024
+texture|1352|jp_tower_spandrel_lightgray_v01|jp_tower_spandrel_lightgray_v01.png|BaseColor|Metroplex|procedural; see jp_tower_spandrel_lightgray_v01.prompt.txt|project-generated|1024
+texture|1353|jp_tower_sprayed_greige_v01|jp_tower_sprayed_greige_v01.png|BaseColor|Metroplex|procedural; see jp_tower_sprayed_greige_v01.prompt.txt|project-generated|1024
+texture|1354|jp_tower_interior_curtain_v01|jp_tower_interior_curtain_v01.png|BaseColor|Metroplex|procedural; see jp_tower_interior_curtain_v01.prompt.txt|project-generated|1024
+texture|1355|jp_tower_interior_dim_v01|jp_tower_interior_dim_v01.png|BaseColor|Metroplex|procedural; see jp_tower_interior_dim_v01.prompt.txt|project-generated|1024
+texture|1356|jp_tower_interior_dark_v01|jp_tower_interior_dark_v01.png|BaseColor|Metroplex|procedural; see jp_tower_interior_dark_v01.prompt.txt|project-generated|1024
+texture|1357|jp_tower_podium_sign_panel_v01|jp_tower_podium_sign_panel_v01.png|BaseColor|Metroplex|procedural; see jp_tower_podium_sign_panel_v01.prompt.txt|project-generated|1024
+texture|1358|jp_tower_roof_membrane_v01|jp_tower_roof_membrane_v01.png|BaseColor|Metroplex|procedural; see jp_tower_roof_membrane_v01.prompt.txt|project-generated|1024
+texture|1359|jp_tower_equipment_metal_v01|jp_tower_equipment_metal_v01.png|BaseColor|Metroplex|procedural; see jp_tower_equipment_metal_v01.prompt.txt|project-generated|1024
