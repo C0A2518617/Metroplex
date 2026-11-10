@@ -37,13 +37,12 @@ inline float growable_authored_vertical_scale(std::uint16_t floors,
     if (fixed_storeys && std::isfinite(height_variation) && height_variation > 0.F)
         return 1.F / height_variation;
     // Procedural facades have explicit metre-authored storeys. Lot fitting is
-    // horizontal, so avoid shrinking their doors and floor spacing with the
-    // lot; retain a small deterministic variation in the final height.
+    // horizontal, so preserve their authored doors and floor spacing despite
+    // both lot fitting and the generic height variation.
     if (procedural_storeys && std::isfinite(fitted_scale) && fitted_scale > 0.F &&
         std::isfinite(height_variation) && height_variation > 0.F) {
         const auto combined = fitted_scale * height_variation;
-        return growable_skyline_vertical_scale(floors) *
-            std::clamp(combined, 0.90F, 1.10F) / combined;
+        return growable_skyline_vertical_scale(floors) / combined;
     }
     const auto legacy=growable_skyline_vertical_scale(floors);
     // Metre-authored towers already contain their occupied storeys, doors and
