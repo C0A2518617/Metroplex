@@ -1,6 +1,6 @@
 {
   "id": "off-high-jp-tower-ref-01",
-  "revision": 1,
+  "revision": 2,
   "name": "off-high-jp-tower-ref-01",
   "use": "office",
   "density": "high",
@@ -38,8 +38,9 @@
           "finish": "precast",
           "color": "#b8bcb7",
           "window": "ribbon",
-          "window_height": 2.8,
-          "sill": 0.4
+          "window_height": 2.7,
+          "sill": 0.25,
+          "window_width": 4.0
         },
         {
           "count": 27,

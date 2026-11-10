@@ -395,6 +395,29 @@ void append_roof(DocumentBuilder& b,const BuildingSpec& spec,const MassSpec& mas
             b.box("[lod:mid] C detail crown penthouse cap",{mass.x,y+1.53F,mass.z},{w+.12F,.08F,d+.12F},metal);
         }
     }
+    // Tower crowns screen the upper floors and conceal a taller rooftop core.
+    const bool tower = std::any_of(mass.storeys.begin(), mass.storeys.end(),
+        [](const auto& storey) { return storey.tower_facade; });
+    if (tower && mass.crown == CrownKind::Louvres) {
+        const float y = eave(mass,frame) + .16F;
+        const auto metal = b.material(Semantic::Trim,"crown painted metal","",{.23F,.26F,.27F,1});
+        const auto core = spec.use==Use::Office
+            ? b.material(Semantic::WindowGlass,"office crown glazing","",{.18F,.27F,.29F,1},.24F)
+            : b.material(Semantic::WallConcrete,"crown concrete","",{.40F,.43F,.42F,1});
+        for (float sign : {-1.F, 1.F}) for (int axis=0; axis<2; ++axis) {
+            const P pos = axis==0 ? P{mass.x+sign*(mass.width*.5F+.20F),y-5.8F,mass.z}
+                                  : P{mass.x,y-5.8F,mass.z+sign*(mass.depth*.5F+.20F)};
+            const P size = axis==0 ? P{.28F,.10F,mass.depth} : P{mass.width,.10F,.28F};
+            auto& slats=b.box("[lod:mid] tower crown screen",pos,size,metal);
+            slats.array_count[1]=18; slats.array_spacing[1]=.32F;
+        }
+        const float w=std::min(7.F,mass.width*.38F), d=std::min(6.F,mass.depth*.38F);
+        b.box("[lod:mid] tower rooftop core",{mass.x,y+1.8F,mass.z},{w,3.6F,d},core);
+        b.box("[lod:mid] tower rooftop core cap",{mass.x,y+3.65F,mass.z},{w+.2F,.10F,d+.2F},metal);
+        if (spec.use==Use::Office) for (float x : {-w*.5F,w*.5F}) for(float z : {-d*.5F,d*.5F})
+            b.box("[lod:mid] office crown corner frame",{mass.x+x,y+1.8F,mass.z+z},{.14F,3.6F,.14F},metal);
+        b.box("[lod:mid] tower rooftop low equipment",{mass.x+w*.7F,y+.65F,mass.z},{2.F,1.3F,2.F},metal);
+    }
     rooftop_equipment(b,spec,mass,frame);
     if (spec.use==Use::Residential && spec.density==Density::Low && mass.roof==RoofKind::Gable &&
         mass.width>=5.F && mass.depth>=5.F && b.random(0x7021)%3U==0U) {

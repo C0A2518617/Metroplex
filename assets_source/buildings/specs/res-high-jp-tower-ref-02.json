@@ -1,6 +1,6 @@
 {
   "id": "res-high-jp-tower-ref-02",
-  "revision": 1,
+  "revision": 2,
   "name": "res-high-jp-tower-ref-02",
   "use": "residential",
   "density": "high",
@@ -38,26 +38,28 @@
           "finish": "precast",
           "color": "#c7c8c4",
           "window": "ribbon",
-          "window_height": 2.1,
-          "sill": 0.6
+          "window_height": 2.7,
+          "sill": 0.25,
+          "window_width": 4.0
         },
         {
           "count": 12,
           "height": 3.15,
           "finish": "curtain",
-          "color": "#708687",
+          "color": "#35474e",
           "window": "ribbon",
           "window_height": 2.4,
           "sill": 0.3,
           "tower_facade": true,
-          "slab_color": "#deded9",
-          "guard_color": "#333e40",
+          "slab_color": "#d2d3ce",
+          "guard_color": "#2b2f33",
           "fin_spacing": 5,
           "tower_balcony": true,
           "balcony_depth": 1
         }
       ],
-      "crown": "default"
+      "crown": "default",
+      "podium_storeys": 3
     },
     {
       "width": 28,
@@ -68,16 +70,16 @@
       "eave": 0,
       "storeys": [
         {
-          "count": 15,
+          "count": 10,
           "height": 3.15,
           "finish": "curtain",
-          "color": "#708687",
+          "color": "#35474e",
           "window": "ribbon",
           "window_height": 2.4,
           "sill": 0.3,
           "tower_facade": true,
-          "slab_color": "#deded9",
-          "guard_color": "#333e40",
+          "slab_color": "#d2d3ce",
+          "guard_color": "#2b2f33",
           "fin_spacing": 5,
           "tower_balcony": true,
           "balcony_depth": 1
@@ -88,28 +90,55 @@
     {
       "width": 26,
       "depth": 20,
-      "base": 95.4,
+      "base": 79.65,
       "roof": "flat",
       "roof_material": "membrane",
       "eave": 0,
       "storeys": [
         {
-          "count": 15,
+          "count": 10,
           "height": 3.15,
           "finish": "curtain",
-          "color": "#708687",
+          "color": "#35474e",
           "window": "ribbon",
           "window_height": 2.4,
           "sill": 0.3,
           "tower_facade": true,
-          "slab_color": "#deded9",
-          "guard_color": "#333e40",
+          "slab_color": "#d2d3ce",
+          "guard_color": "#2b2f33",
           "fin_spacing": 5,
           "tower_balcony": true,
           "balcony_depth": 1
         }
       ],
-      "crown": "louvres"
+      "crown": "default"
+    },
+    {
+      "width": 24,
+      "depth": 18,
+      "base": 111.15,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "eave": 0,
+      "storeys": [
+        {
+          "count": 10,
+          "height": 3.15,
+          "finish": "curtain",
+          "color": "#35474e",
+          "window": "ribbon",
+          "window_height": 2.4,
+          "sill": 0.3,
+          "tower_facade": true,
+          "slab_color": "#d2d3ce",
+          "guard_color": "#2b2f33",
+          "fin_spacing": 5,
+          "tower_balcony": true,
+          "balcony_depth": 1
+        }
+      ],
+      "crown": "louvres",
+      "corner_cut": 1.0
     }
   ],
   "variants": 3

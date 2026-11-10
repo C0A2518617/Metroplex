@@ -84,8 +84,8 @@ void appearance_variants(AssetDocument& doc,unsigned count) {
             const float shade=1.F-.035F*static_cast<float>(i/4U);
             for(unsigned c=0;c<3;++c) changed.base_color[c]=std::clamp(original.base_color[c]*tint[c]*shade,0.F,1.F);
             if (tower_frame || tower_guard) {
-                constexpr std::array<std::array<float,3>,3> frames{{{{.74F,.72F,.68F}},{{.24F,.26F,.26F}},{{.89F,.89F,.87F}}}};
-                constexpr std::array<std::array<float,3>,3> guards{{{{.39F,.42F,.40F}},{{.14F,.17F,.18F}},{{.20F,.24F,.25F}}}};
+                constexpr std::array<std::array<float,3>,3> frames{{{{.62F,.57F,.48F}},{{.11F,.12F,.13F}},{{.72F,.76F,.78F}}}};
+                constexpr std::array<std::array<float,3>,3> guards{{{{.25F,.22F,.18F}},{{.055F,.065F,.075F}},{{.10F,.16F,.20F}}}};
                 const auto& chosen=tower_frame?frames[i%3U]:guards[i%3U];
                 for (unsigned c=0;c<3;++c) changed.base_color[c]=chosen[c];
             }

@@ -1,6 +1,6 @@
 {
   "id": "res-high-jp-tower-ref-01",
-  "revision": 1,
+  "revision": 2,
   "name": "res-high-jp-tower-ref-01",
   "use": "residential",
   "density": "high",
@@ -38,42 +38,81 @@
           "finish": "precast",
           "color": "#c7c8c4",
           "window": "ribbon",
-          "window_height": 2.1,
-          "sill": 0.6
+          "window_height": 2.7,
+          "sill": 0.25,
+          "window_width": 4.0
         },
         {
-          "count": 32,
+          "count": 24,
           "height": 3.15,
           "finish": "curtain",
-          "color": "#708687",
+          "color": "#35474e",
           "window": "ribbon",
           "window_height": 2.4,
           "sill": 0.3,
           "tower_facade": true,
-          "slab_color": "#deded9",
-          "guard_color": "#333e40",
+          "slab_color": "#d2d3ce",
+          "guard_color": "#2b2f33",
           "fin_spacing": 5,
           "tower_balcony": true,
           "balcony_depth": 1
-        },
+        }
+      ],
+      "crown": "default",
+      "podium_storeys": 3
+    },
+    {
+      "width": 28,
+      "depth": 20,
+      "base": 85.95,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "eave": 0,
+      "storeys": [
         {
-          "count": 3,
+          "count": 7,
           "height": 3.15,
           "finish": "curtain",
-          "color": "#708687",
+          "color": "#35474e",
           "window": "ribbon",
           "window_height": 2.4,
           "sill": 0.3,
           "tower_facade": true,
-          "slab_color": "#deded9",
-          "guard_color": "#333e40",
+          "slab_color": "#d2d3ce",
+          "guard_color": "#2b2f33",
+          "fin_spacing": 5,
+          "tower_balcony": true,
+          "balcony_depth": 1
+        }
+      ],
+      "crown": "default"
+    },
+    {
+      "width": 26,
+      "depth": 18,
+      "base": 108.0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "eave": 0,
+      "storeys": [
+        {
+          "count": 4,
+          "height": 3.15,
+          "finish": "curtain",
+          "color": "#35474e",
+          "window": "ribbon",
+          "window_height": 2.4,
+          "sill": 0.3,
+          "tower_facade": true,
+          "slab_color": "#d2d3ce",
+          "guard_color": "#2b2f33",
           "fin_spacing": 5,
           "tower_balcony": true,
           "balcony_depth": 1
         }
       ],
       "crown": "louvres",
-      "podium_storeys": 3
+      "corner_cut": 1.0
     }
   ],
   "variants": 3
