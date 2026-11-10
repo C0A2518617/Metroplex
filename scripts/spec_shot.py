@@ -17,7 +17,10 @@ from contact_sheet import ROOT, build_sheet
 EXE = ROOT / "build/web-ui-release/bin/metroplex.exe"
 
 
-VIEWS = ("front", "rear", "top", "street", "fence", "entrance", "lowangle", "lowangle2", "facade", "podium", "crown", "aerial", "eye", "corner")
+VIEWS = ("front", "rear", "top", "street", "fence", "entrance", "lowangle", "lowangle2", "facade", "podium", "crown", "aerial", "eye", "corner") + tuple(
+    f"{view}-{direction}" for view in ("game40", "game40hi", "game80", "game40n")
+    for direction in ("front", "corner")
+)
 
 
 def parse_views(value: str) -> list[str]:
@@ -35,7 +38,7 @@ def main() -> int:
     parser.add_argument("--view", type=parse_views, help="comma-separated views: " + ", ".join(VIEWS))
     parser.add_argument("--shape", type=int, help="zero-based shape variant index")
     parser.add_argument("--variants", action="store_true", help="also capture each generated appearance")
-    parser.add_argument("--timeout", type=int, default=300, help="maximum seconds for the renderer session")
+    parser.add_argument("--timeout", type=int, default=600, help="maximum seconds for the renderer session")
     args = parser.parse_args()
     if not math.isfinite(args.hour) or not 0 <= args.hour < 24:
         parser.error("--hour must be in [0, 24)")
@@ -111,7 +114,7 @@ def main() -> int:
                 destination = output / ident
                 destination.mkdir(exist_ok=True)
                 # Remove only files owned by this command, including stale variants/views.
-                for name in VIEWS:
+                for name in views:
                     for old in destination.glob(name + "*.png"):
                         old.unlink()
                 for image in folder.glob("*.png"):

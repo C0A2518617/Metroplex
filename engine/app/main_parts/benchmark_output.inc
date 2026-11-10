@@ -808,7 +808,11 @@
                     if (view != "front" && view != "rear" && view != "top" && view != "street" &&
                         view != "fence" && view != "entrance" && view != "lowangle" && view != "lowangle2" &&
                         view != "facade" && view != "podium" && view != "crown" &&
-                        view != "aerial" && view != "eye" && view != "corner") throw std::runtime_error("invalid spec shot view");
+                        view != "aerial" && view != "eye" && view != "corner" &&
+                        view != "game40-front" && view != "game40-corner" &&
+                        view != "game40hi-front" && view != "game40hi-corner" &&
+                        view != "game80-front" && view != "game80-corner" &&
+                        view != "game40n-front" && view != "game40n-corner") throw std::runtime_error("invalid spec shot view");
                     if (std::find(requested_views.begin(), requested_views.end(), view) != requested_views.end())
                         throw std::runtime_error("duplicate spec shot view");
                     requested_views.push_back(view);
@@ -840,32 +844,44 @@
             }
             if (spec_shot_jobs.empty()) throw std::runtime_error("no spec shot jobs");
         }
+        const auto spec_shot_base_hour = forced_time_of_day;
+        std::size_t spec_shot_cached_asset = std::numeric_limits<std::size_t>::max();
+        std::string spec_shot_cached_appearance;
+        std::array<double, 3> lo{}, hi{};
         const auto prepare_spec_shot = [&](const SpecShotJob& job) {
-            graphics::GrowableBuildingGalleryLayout layout{};
-            std::string error;
-            if (!graphics::build_growable_building_gallery_page_mesh(growable_building_catalog,
-                runtime_paths.asset_root, job.asset, 1U, authored_building_mesh, &layout, &error,
-                false, job.appearance)) throw std::runtime_error("spec shot: " + error);
-            authored_building_metrics = {};
-            authored_building_metrics.authored_buildings = 1U;
-            authored_building_upload_required = true;
-            // The gallery rotates each single specimen by pi: the authored +Z
-            // frontage therefore faces world -Z. Measure the building itself,
-            // not the lot dressing or the gallery's conservative lot bounds.
-            graphics::RoadRenderMesh body;
-            graphics::AssetPreviewLimits limits;
-            limits.condition_band = spec_shot_band;
-            const auto& document = growable_building_catalog.assets()[job.asset].document;
-            if (!graphics::build_asset_preview_mesh(runtime_paths.asset_root, document, body, &error, limits) ||
-                body.vertices.empty()) throw std::runtime_error("spec shot bounds: " + error);
-            std::array<double, 3> lo{1e30, 1e30, 1e30}, hi{-1e30, -1e30, -1e30};
-            for (const auto& vertex : body.vertices) {
-                const std::array<double, 3> point{-vertex.position[0], vertex.position[1], -vertex.position[2]};
-                for (std::size_t axis = 0; axis < 3U; ++axis) {
-                    lo[axis] = std::min(lo[axis], point[axis]);
-                    hi[axis] = std::max(hi[axis], point[axis]);
+            forced_time_of_day = job.view.starts_with("game40n-") ?
+                std::optional<float>{17.5F} : spec_shot_base_hour;
+            if (job.asset != spec_shot_cached_asset || job.appearance != spec_shot_cached_appearance) {
+                graphics::GrowableBuildingGalleryLayout layout{};
+                std::string error;
+                if (!graphics::build_growable_building_gallery_page_mesh(growable_building_catalog,
+                    runtime_paths.asset_root, job.asset, 1U, authored_building_mesh, &layout, &error,
+                    false, job.appearance)) throw std::runtime_error("spec shot: " + error);
+                authored_building_metrics = {};
+                authored_building_metrics.authored_buildings = 1U;
+                authored_building_upload_required = true;
+                // The gallery rotates each single specimen by pi: the authored +Z
+                // frontage therefore faces world -Z. Measure the building itself,
+                // not the lot dressing or the gallery's conservative lot bounds.
+                graphics::RoadRenderMesh body;
+                graphics::AssetPreviewLimits limits;
+                limits.condition_band = spec_shot_band;
+                const auto& document = growable_building_catalog.assets()[job.asset].document;
+                if (!graphics::build_asset_preview_mesh(runtime_paths.asset_root, document, body, &error, limits) ||
+                    body.vertices.empty()) throw std::runtime_error("spec shot bounds: " + error);
+                lo = {1e30, 1e30, 1e30};
+                hi = {-1e30, -1e30, -1e30};
+                for (const auto& vertex : body.vertices) {
+                    const std::array<double, 3> point{-vertex.position[0], vertex.position[1], -vertex.position[2]};
+                    for (std::size_t axis = 0; axis < 3U; ++axis) {
+                        lo[axis] = std::min(lo[axis], point[axis]);
+                        hi[axis] = std::max(hi[axis], point[axis]);
+                    }
                 }
+                spec_shot_cached_asset = job.asset;
+                spec_shot_cached_appearance = job.appearance;
             }
+            const auto& document = growable_building_catalog.assets()[job.asset].document;
             const double aspect = window.height() == 0U ? 16.0 / 9.0 :
                 static_cast<double>(window.width()) / static_cast<double>(window.height());
             camera.center_x = (lo[0] + hi[0]) * .5;
@@ -878,7 +894,21 @@
             camera.projection = graphics::CameraProjection::Orthographic;
             if (job.view == "rear") camera.yaw += std::numbers::pi;
             if (job.view == "top") camera.pitch = 0.0;
-            if (job.view == "fence" || job.view == "entrance") {
+            if (job.view.starts_with("game40-") || job.view.starts_with("game40hi-") ||
+                job.view.starts_with("game80-") || job.view.starts_with("game40n-")) {
+                // The normal camera currently clamps pitch to 58.4 degrees from vertical;
+                // opt in only for capture so the requested 20-degree depression survives.
+                camera.allow_horizon = true;
+                camera.projection = graphics::CameraProjection::Perspective;
+                camera.vertical_fov = graphics::road_camera_default_vertical_fov;
+                camera.world_height = job.view.starts_with("game80-") ? 80.0 : 40.0;
+                camera.distance = camera.world_height / (2.0 * std::tan(camera.vertical_fov * .5));
+                camera.yaw = job.view.ends_with("-corner") ? std::numbers::pi * .25 : 0.0;
+                const double depression = job.view.starts_with("game40hi-") ||
+                    job.view.starts_with("game80-") ? 35.0 : 20.0;
+                camera.pitch = (90.0 - depression) * std::numbers::pi / 180.0;
+                camera.target_height = lo[1] + (hi[1] - lo[1]) / 3.0;
+            } else if (job.view == "fence" || job.view == "entrance") {
                 // Site objects are authored in local coordinates; the gallery turns them by pi.
                 const double front = document.growable.footprint_depth * .5;
                 const assets::AssetObject* fence = nullptr;
