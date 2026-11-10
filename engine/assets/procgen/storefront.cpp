@@ -151,7 +151,7 @@ void append_storefront(DocumentBuilder& b, const BuildingSpec& spec, const Build
         [](const SignSpec& s){return s.kind==SignKind::Awning;});
     if (entrance) {
         // A owns every Lobby/Loading wall, opening, and door.
-        if (!has_awning) signs::canopy(b,x,height-.72F,front,width-.08F,false);
+        if (!has_awning && !spec.attachments.entrance_canopy) signs::canopy(b,x,height-.72F,front,width-.08F,false);
         signs::append(b,spec,frame);
         return;
     }
