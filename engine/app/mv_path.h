@@ -16,7 +16,7 @@ struct MvPath {
     MvLayer layer = MvLayer::All;
     MvBackground background = MvBackground::Scene;
     MvPreview preview = MvPreview::Off;
-    unsigned fps = 60, width = 2560, height = 1440, settle_frames = 90;
+    unsigned fps = 60, width = 2560, height = 1440, settle_frames = 90, frame_step = 1;
     double start_hour = 17, hour_per_second = 0, sim_speed = 1;
     bool hide_ui = true, ease = false;
     std::filesystem::path output_dir, build_script;
@@ -71,6 +71,7 @@ inline MvPath read_mv_path(const std::filesystem::path& path) {
     result.width = integer("width", 2560, 64, 8192);
     result.height = integer("height", 1440, 64, 8192);
     result.settle_frames = integer("settle_frames", 90, 0, 100000);
+    result.frame_step = integer("frame_step", 1, 1, 999999);
     result.start_hour = number(root, "start_hour", 17);
     result.hour_per_second = number(root, "hour_per_second", 0);
     result.sim_speed = number(root, "sim_speed", 1);

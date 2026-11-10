@@ -394,7 +394,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::filesystem::create_directories(mv_path->output_dir);
             if (!mv_overwrite) {
                 for (auto index = mv_start_frame; index < mv_path->frame_count; ++index) {
-                    if (std::filesystem::exists(mv_path->output_dir / std::format("frame_{:06}.png", index)))
+                    if (index % mv_path->frame_step == 0U && std::filesystem::exists(mv_path->output_dir / std::format("frame_{:06}.png", index)))
                         throw std::runtime_error("MV: output frame already exists; use --mv-overwrite or --mv-start-frame");
                 }
             }
@@ -573,8 +573,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                     external.capital_availability, external.import_capacity,
                                     import_headroom, reachable_chunks);
                             }
-                            if (mv_frame < mv_start_frame) {
+                            if (mv_frame < mv_start_frame || mv_frame % mv_path->frame_step != 0U) {
                                 ++mv_frame;
+                                if (mv_frame == mv_path->frame_count) { mv_done = true; break; }
                                 mv_step = true;
                                 mv_wait_frames = 0U;
                                 mv_ready_timeout = false;
