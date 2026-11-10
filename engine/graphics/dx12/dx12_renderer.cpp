@@ -9235,7 +9235,23 @@ void Dx12Renderer::render_frame() {
         core::log_format(core::LogLevel::Info, "Facade weathering mode: {} (0 off, 1 default, 2 strong)", mode);
         return mode;
     }();
+    static const unsigned night_windows = [] {
+        std::array<wchar_t, 3> value{};
+        const auto length = GetEnvironmentVariableW(L"METROPLEX_NIGHT_WINDOWS", value.data(), static_cast<DWORD>(value.size()));
+        const unsigned mode = length == 1U && value[0] >= L'0' && value[0] <= L'2' ? static_cast<unsigned>(value[0] - L'0') : 2U;
+        core::log_format(core::LogLevel::Info, "Night windows: {} (0 legacy, 1 simplified, 2 detailed)", mode);
+        return mode;
+    }();
+    static const bool aviation_lights = [] {
+        std::array<wchar_t, 3> value{};
+        const auto length = GetEnvironmentVariableW(L"METROPLEX_AVIATION_LIGHTS", value.data(), static_cast<DWORD>(value.size()));
+        const bool enabled = !(length == 1U && value[0] == L'0');
+        core::log_format(core::LogLevel::Info, "Aviation lights: {}", enabled ? "ON" : "OFF");
+        return enabled;
+    }();
     light_constants[123] = (facade_contrast ? 0.0F : 16.0F) +
+        (night_windows == 0U ? 256.0F : night_windows == 1U ? 512.0F : 0.0F) +
+        (aviation_lights ? 0.0F : 1024.0F) +
         (facade_weathering == 0U ? 64.0F : facade_weathering == 2U ? 128.0F : 0.0F) +
         (building_glass_reflection == 0U ? 8.0F : 0.0F) +
         (building_glass_reflection == 2U ? 32.0F : 0.0F) +

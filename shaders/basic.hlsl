@@ -3443,6 +3443,32 @@ float4 shadeSurface(PixelInput input) {
             emissionSchedule = smoothstep(roomRandom - 0.035f,
                 roomRandom + 0.035f, occupancy) * lerp(0.52f, 0.92f, roomVariation);
         }
+        // Generated glazing has no authored emission. Its semantic identifies
+        // real openings; guards and crown glazing deliberately use Trim.
+        if (nightWindowMode()!=0U && semanticPane && !architecturalLighting && abs(normal.y)<.45f) {
+            const uint use=(input.assetMaterial>>16U)&3U;
+            uint room=windowRoomHash(input,normal);
+            if (use==3U) {
+                // Office occupancy is shared across the entire floor.
+                const float paneHeight=(abs(ddx(input.worldPosition.y))+abs(ddy(input.worldPosition.y)))/
+                    max(abs(ddx(input.roadCoordinates.y))+abs(ddy(input.roadCoordinates.y)),.0001f);
+                const float floorCenter=input.worldPosition.y+(input.roadCoordinates.y-.5f)*paneHeight;
+                const uint floorId=asuint(int(floor(floorCenter*2.0f+.5f)));
+                room=hash_u32(floorId*0x27d4eb2fU ^ ((input.assetMaterial>>18U)&15U)*0x9e3779b9U);
+            }
+            const float random=float(room&65535U)/65535.0f;
+            const float variation=float((room>>16U)&255U)/255.0f;
+            const float hour=lightPadding0*24.0f;
+            const float home=.18f+.36f*smoothstep(16.0f,19.0f,hour)*(1.0f-smoothstep(22.0f,25.0f,hour));
+            const float office=.06f+.22f*smoothstep(16.0f,19.0f,hour)*(1.0f-smoothstep(21.0f,24.0f,hour));
+            const float chance=(use==3U?office:home)*nightNearDensity(use);
+            emissionSchedule=step(random,saturate(chance));
+            emissionTint=use==3U ? float3(.94f,.96f,1.0f) :
+                (variation<.07f ? float3(.68f,.80f,1.0f) :
+                 variation<.42f ? float3(1.0f,.94f,.82f) : float3(1.0f,.72f,.46f));
+            if(use!=3U) emissionSchedule*=lerp(.55f,1.0f,variation);
+            authoredEmissionColor=1.0f.xxx;
+        }
         if(referenceHouse && assetWindowGraphic) {
             emissionSchedule=houseRoomOccupancy(houseRoom(input.foliageNormal),
                 (input.assetMaterial>>18U)&15U,lightPadding0*24.0f);
@@ -3736,8 +3762,15 @@ float4 shadeSurface(PixelInput input) {
         }
         // Keep emissive energy in HDR.  Clamping it here made a bright office
         // window look merely white and left the tone-map pass nothing to bloom.
+        const bool aviationLamp=buildingClass==12U && emission>.7f && input.color.r>.55f && input.color.g<.04f && input.color.b<.04f;
+        if (aviationLamp) {
+            const float phase=dot(floor(input.worldPosition.xz/30.0f),float2(1.71f,2.31f));
+            emissionSchedule=aviationLightsEnabled() ? step(.1f,sin(waterAnimationTime*4.4f+phase)) : 0.0f;
+            authoredEmissionColor=float3(2.5f,.025f,.008f);
+        }
+        const float semanticEmission=(nightWindowMode()!=0U && semanticPane && abs(normal.y)<.45f) ? .28f : 0.0f;
         const float3 emittedLight = authoredEmissionColor * emissionTint *
-            authoredEmissionMask * emission * emissionSchedule *
+            authoredEmissionMask * max(emission,semanticEmission) * emissionSchedule *
             ((referenceCafe?max(nightFactor,.16f):nightFactor) * disasterTuning.w * 3.10f);
         // Authored windows become sub-pixel before their building bodies hand
         // off to the metro overview. Carry the integrated room energy on broad
@@ -3774,7 +3807,8 @@ float4 shadeSurface(PixelInput input) {
 #if !METROPLEX_AUTHORED_LIGHT
         // Only individually authored glass planes carry these semantics.
         // Derivative footprint and distance gate the box trace before its work.
-        [branch] if ((buildingClass==7U || buildingClass==8U) && input.traffic==254U &&
+        [branch] if ((buildingClass==7U || buildingClass==8U) &&
+            !(nightWindowMode()!=0U && ((input.assetMaterial>>16U)&3U)==3U && nightFactor>.001f) && input.traffic==254U &&
             cameraWorldHeight<300.0f && max(length(ddx(input.roadCoordinates)),length(ddy(input.roadCoordinates)))<.12f) {
             float interiorCoverage;
             const float3 room=buildingInterior(input.roadCoordinates,input.cameraRelativePosition,

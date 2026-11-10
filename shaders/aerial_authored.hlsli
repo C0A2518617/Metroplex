@@ -142,7 +142,30 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
         const uint use=(input.assetMaterial>>16U)&3U;
         const float density=(input.assetMaterial&(1U<<22U))!=0U?nightNearDensity(use):nightDensity1.y;
         const float occupied=float(room&65535U)/65535.0f;
-        lit+=emissionColor*emission*nightFactor*disasterTuning.w*
+        if(nightWindowMode()!=0U && analyticPane && abs(normal.y)<.45f) {
+            const float hour=lightPadding0*24.0f;
+            const float chance=use==3U ? .06f+.22f*smoothstep(16.0f,19.0f,hour)*(1.0f-smoothstep(21.0f,24.0f,hour)) :
+                .18f+.36f*smoothstep(16.0f,19.0f,hour)*(1.0f-smoothstep(22.0f,25.0f,hour));
+            uint cell=room;
+            if(use==3U) {
+                const float paneHeight=(abs(ddx(input.worldPosition.y))+abs(ddy(input.worldPosition.y)))/
+                    max(abs(ddx(input.roadCoordinates.y))+abs(ddy(input.roadCoordinates.y)),.0001f);
+                const float center=input.worldPosition.y+(input.roadCoordinates.y-.5f)*paneHeight;
+                cell=hash_u32(asuint(int(floor(center*2.0f+.5f)))*0x27d4eb2fU ^ ((input.assetMaterial>>18U)&15U)*0x9e3779b9U);
+            }
+            const float selected=step(float(cell&65535U)/65535.0f,saturate(chance*density));
+            const float variation=float((cell>>16U)&255U)/255.0f;
+            const float3 tint=use==3U?float3(.94f,.96f,1.0f):
+                (variation<.07f?float3(.68f,.80f,1.0f):variation<.42f?float3(1.0f,.94f,.82f):float3(1.0f,.72f,.46f));
+            lit+=tint*selected*.55f*nightFactor*disasterTuning.w;
+        }
+        const bool aviationLamp=facadeClass==12U && emission>.7f && input.color.r>.55f && input.color.g<.04f && input.color.b<.04f;
+        const float phase=dot(floor(input.worldPosition.xz/30.0f),float2(1.71f,2.31f));
+        if(aviationLamp) {
+            lit+=float3(5.0f,.04f,.01f)*nightFactor*disasterTuning.w*
+                (aviationLightsEnabled()?step(.1f,sin(waterAnimationTime*4.4f+phase)):0.0f);
+        }
+        lit+=emissionColor*emission*nightFactor*disasterTuning.w*(aviationLamp?0.0f:1.0f)*
             (occupied<saturate(density)?1.0f:0.0f);
         // FarBase retains broad facades instead of individual window quads.
         // Carry their integrated occupied-room light just as the full shader

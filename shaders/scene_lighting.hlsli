@@ -17,6 +17,8 @@ static const float facadeEdgeWidth = .10f;
 static const float buildingGlassBase = .34f;
 static const float buildingGlassGrazing = .60f;
 bool buildingGlassStrong() { return (uint(materialResponse.w + .5f) & 32U) != 0U; }
+uint nightWindowMode() { uint flags=uint(materialResponse.w+.5f); return (flags&256U)!=0U ? 0U : (flags&512U)!=0U ? 1U : 2U; }
+bool aviationLightsEnabled() { return (uint(materialResponse.w+.5f)&1024U)==0U; }
 bool buildingGlassEnabled() { return (uint(materialResponse.w + .5f) & 8U) == 0U; }
 bool buildingFacadeContrastEnabled() { return (uint(materialResponse.w + .5f) & 16U) == 0U; }
 float3 buildingFacadeBounce(float3 albedo, float3 normal) {
@@ -74,7 +76,7 @@ float3 buildingGlassEnvironment(float3 reflected, float3 worldPosition, bool pan
         }
         // The scene's sun colour tracks sunset; night retains only a dim sky.
         return sky * lerp(float3(1,1,1),sunColor,.48f) * daylight +
-            float3(.012f,.018f,.032f) * (1.0f-daylight);
+            (float3(.012f,.018f,.032f)+float3(.045f,.024f,.010f)*(1.0f-smoothstep(.02f,.22f,abs(reflected.y)))) * (1.0f-daylight);
     }
     // Constant-colour fallback on low quality or distant detail bands.
     [branch] if (shadowQuality <= .5f || materialTuning.w > 1.0f)
@@ -93,7 +95,8 @@ float3 buildingGlassEnvironment(float3 reflected, float3 worldPosition, bool pan
     sky=lerp(sky,float3(.42f,.44f,.46f),weatherWetness()*.55f);
     // Sun colour carries the scene's warm dusk tint; ambient supplies night.
     float3 daySky=sky*lerp(float3(1,1,1),sunColor,.35f);
-    float3 nightSky=sceneAmbientColor()*.12f;
+    float horizon=1.0f-smoothstep(.02f,.22f,abs(reflected.y));
+    float3 nightSky=float3(.012f,.018f,.030f)+float3(.045f,.024f,.010f)*horizon;
     return (daySky*daylight+nightSky*(1.0f-daylight))*obstruction;
 }
 float3 buildingGlassRadiance(float3 reflected, float3 worldPosition, float faceView, bool panelVariation) {

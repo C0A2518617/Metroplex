@@ -415,7 +415,7 @@ void append_roof(DocumentBuilder& b,const BuildingSpec& spec,const MassSpec& mas
         const float y = eave(mass,frame) + .16F;
         const auto metal = b.material(Semantic::Trim,"tower crown louver",mass.tower_textures.louver.id,mass.tower_textures.louver.id.empty()?std::array<float,4>{.23F,.26F,.27F,1}:tower_louver_tint(mass.tower_textures.louver.tint),.8F,.02F,0.F,mass.tower_textures.louver.scale_m);
         const auto core = spec.use==Use::Office
-            ? b.material(Semantic::WindowGlass,"office crown glazing","",{.18F,.27F,.29F,1},.24F)
+            ? b.material(Semantic::Trim,"office crown glazing","",{.18F,.27F,.29F,1},.30F,.18F)
             : b.material(Semantic::WallConcrete,"crown concrete","",{.40F,.43F,.42F,1});
         const unsigned variant=static_cast<unsigned>(b.random(0x7c01U)%3U);
         if (variant==0U) for (float sign : {-1.F, 1.F}) for (int axis=0; axis<2; ++axis) {
@@ -433,7 +433,7 @@ void append_roof(DocumentBuilder& b,const BuildingSpec& spec,const MassSpec& mas
         b.box("[lod:mid] tower rooftop low equipment",{mass.x+w*.7F,y+.65F,mass.z},{2.F,1.3F,2.F},metal);
         // Alternate roof silhouettes retain the core, equipment and obstruction light.
         if (variant==1U) {
-            const auto glass=b.material(Semantic::WindowGlass,"crown canopy glass","",{.30F,.43F,.46F,1},.24F);
+            const auto glass=b.material(Semantic::Trim,"crown canopy glass","",{.30F,.43F,.46F,1},.30F,.18F);
             const float cw=mass.width*.82F, cd=mass.depth*.82F;
             b.box("[lod:mid] crown glass canopy",{mass.x,y+4.5F,mass.z},{cw,.12F,cd},glass);
             for(float sign : {-1.F,1.F}) {
@@ -441,17 +441,15 @@ void append_roof(DocumentBuilder& b,const BuildingSpec& spec,const MassSpec& mas
                 b.box("[lod:mid] crown canopy frame",{mass.x+sign*cw*.5F,y+4.5F,mass.z},{.20F,.22F,cd},metal);
             }
         } else if (variant==2U) {
-            const auto glass=b.material(Semantic::WindowGlass,"crown shed glass","",{.30F,.43F,.46F,1},.24F);
+            const auto glass=b.material(Semantic::Trim,"crown shed glass","",{.30F,.43F,.46F,1},.30F,.18F);
             b.oriented_box("[lod:mid] crown sloping glass",{mass.x,y+4.6F,mass.z},{mass.width*.70F,.16F,mass.depth*.70F},{0,0,8.F},glass);
             b.oriented_box("[lod:mid] crown sloping edge",{mass.x,y+4.7F,mass.z+mass.depth*.35F},{mass.width*.70F,.24F,.22F},{0,0,8.F},metal);
         }
         const auto equipment=b.material(Semantic::Trim,"tower equipment casing","",{.56F,.58F,.57F,1});
-        const auto red=b.material(Semantic::Trim,"aviation obstruction light","",{.65F,.025F,.02F,1},.5F,.02F,.4F);
         const float ex=mass.x-w*.65F, ez=mass.z-d*.65F;
         auto& units=b.box("[lod:mid] tower rooftop cooling units",{ex,y+.55F,ez},{1.15F,1.1F,1.15F},equipment);
         units.array_count[0]=3U+variant; units.array_spacing[0]=1.35F;
         b.box("[lod:mid] tower lightning rod",{mass.x,y+5.0F,mass.z},{.08F,2.7F,.08F},metal);
-        b.box("[lod:mid] tower aviation light",{mass.x,y+6.4F,mass.z},{.18F,.18F,.18F},red);
         if (spec.use==Use::Office) {
             for (float z : {-d*.5F,d*.5F}) {
                 auto& frames=b.box("[lod:mid] office crown glazing frames",{mass.x-w*.5F+.8F,y+1.8F,mass.z+z},{.08F,3.6F,.08F},metal);
@@ -459,6 +457,21 @@ void append_roof(DocumentBuilder& b,const BuildingSpec& spec,const MassSpec& mas
             }
         }
 
+    }
+    // Place lights on the highest mass, including towers with a default crown.
+    const auto mass_top=[](const MassSpec& m) {
+        float top=m.base;
+        for (const auto& storey : m.storeys) top+=storey.height*storey.count;
+        return top;
+    };
+    const float top=mass_top(mass);
+    const bool highest=std::none_of(spec.masses.begin(),spec.masses.end(),
+        [&](const MassSpec& other) { return mass_top(other)>top+.01F; });
+    if (tower && highest && top>=60.F) {
+        const auto red=b.material(Semantic::Emissive,"aviation obstruction light","",{.65F,.025F,.02F,1},.5F,.02F,.8F);
+        const float y=eave(mass,frame)+.35F;
+        for (float x : {-mass.width*.45F,mass.width*.45F}) for (float z : {-mass.depth*.45F,mass.depth*.45F})
+            b.box("[lod:body] tower aviation light",{mass.x+x,y,mass.z+z},{.25F,.25F,.25F},red);
     }
     rooftop_equipment(b,spec,mass,frame);
     if (spec.use==Use::Residential && spec.density==Density::Low && mass.roof==RoofKind::Gable &&

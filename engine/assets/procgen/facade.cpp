@@ -121,7 +121,7 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
         const float width=side.hi-side.lo;
         const auto glass=b.material(Semantic::WindowGlass,"tower glazing","",color(storey.color,{.42F,.52F,.53F,1}),.24F);
         const auto frame_mat=textured(Semantic::Trim,"tower frame",textures.slab,color(storey.slab_color,{.82F,.83F,.81F,1}));
-        const auto guard=b.material(Semantic::WindowGlass,"tower guard glass","",color(storey.guard_color,{.22F,.28F,.29F,1}),.24F);
+        const auto guard=b.material(Semantic::Trim,"tower guard glass","",color(storey.guard_color,{.22F,.28F,.29F,1}),.30F,.18F);
         if (storey.tower_balcony && side.side<2 && !textures.interior.id.empty()) {
             const unsigned bays=std::max(1U,static_cast<unsigned>(width/5.F));
             for(unsigned phase=0;phase<2 && phase<bays;++phase) {
@@ -134,7 +134,10 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
             const auto ac=b.material(Semantic::Trim,"balcony equipment","",{.72F,.73F,.70F,1});
             auto& unit=b.box("[lod:near] balcony outdoor unit",side.point(side.lo+width*.25F,base+.53F,.13F),side.size(.65F,.48F,.30F),ac); repeat(unit,count,storey.height);
         }
-        auto& pane=b.pane("[lod:body] tower glazing",side.point((side.lo+side.hi)*.5F,base+storey.height*.5F,-.65F),width,storey.height-.3F,side.yaw(),glass);
+        const unsigned glazing_bays=std::max(1U,static_cast<unsigned>(width/5.F));
+        auto& pane=b.pane("[lod:body] tower glazing",side.point(side.lo+width/(2.F*glazing_bays),base+storey.height*.5F,-.65F),width/glazing_bays-.08F,storey.height-.3F,side.yaw(),glass);
+        pane.array_count[side.side<2?0:2]=glazing_bays;
+        pane.array_spacing[side.side<2?0:2]=width/glazing_bays;
         repeat(pane,count,storey.height);
         if (!storey.tower_balcony) {
             const unsigned n=std::max(1U,static_cast<unsigned>(width/5.F));
