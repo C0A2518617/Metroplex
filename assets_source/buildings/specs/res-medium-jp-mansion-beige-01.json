@@ -1,0 +1,71 @@
+{
+  "id": "res-medium-jp-mansion-beige-01",
+  "revision": 1,
+  "name": "Beige Slab Mansion",
+  "extends": "slab-apartment",
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 44,
+  "lot_depth": 19,
+  "frontage": 44,
+  "seed": 81205,
+  "variants_count": 3,
+  "variants": 3,
+  "ground": "lobby",
+  "site": {
+    "kind": "landscaped",
+    "boundary": "none",
+    "carport": false,
+    "life": "light"
+  },
+  "masses": [
+    {
+      "width": 40,
+      "depth": 10,
+      "x": 0,
+      "z": -1,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.3,
+      "span": 3.6,
+      "crown": "penthouse",
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.0,
+          "finish": "ceramic-tile",
+          "color": "#c9c0b0",
+          "window": "sliding",
+          "window_width": 1.7,
+          "window_height": 1.9,
+          "sill": 0.3,
+          "balcony": "none"
+        },
+        {
+          "count": 5,
+          "height": 3.0,
+          "finish": "ceramic-tile",
+          "color": "#cfc6b7",
+          "window": "sliding",
+          "window_width": 1.7,
+          "window_height": 1.9,
+          "sill": 0.3,
+          "balcony": "railing",
+          "balcony_depth": 1.2,
+          "guard_material": "lattice"
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": 12,
+    "water_heaters": 0,
+    "meters": 0,
+    "downpipes": 2,
+    "rooftop_tank": false,
+    "entrance_canopy": true,
+    "bicycle": false
+  }
+}
