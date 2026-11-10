@@ -1302,6 +1302,14 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
             std::pow((u-105.0)/105.0,2.0)+std::pow((v+150.0)/95.0,2.0),
             std::pow((u-290.0)/105.0,2.0)+std::pow((v+200.0)/120.0,2.0))<1.0;
     };
+    const auto near_hachiyo_center = [&](double px, double pz) {
+        if (!config.enable_megaregion) return false;
+        return std::any_of(terrain::hachiyo_settlements.begin(),
+            terrain::hachiyo_settlements.end(), [&](const auto& center) {
+                return std::hypot(px - center[0] * city_width,
+                    pz - center[1] * city_depth) <= 500.0;
+            });
+    };
     const auto central_station_forecourt =
         central_station_forecourt_footprint(central_station_layout);
     const auto corridor_capture_reserve = config.enable_corridor_station_capture ?
@@ -2216,6 +2224,20 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
             // road setbacks. Mix single broad parcels, paired street walls and
             // three fine-grained columns within the same centre districts.
             const auto frontage_roll = mix(side_random ^ 0x42524F4144535452ULL) % 100U;
+            const auto major_edge = [&](transport::RoadSegmentId id) {
+                const auto* road = result.roads.find_segment(id);
+                return road && (road->profile == transport::RoadProfile::Collector ||
+                    road->profile == transport::RoadProfile::Arterial);
+            };
+            const bool housing_urban_block = config.enable_megaregion &&
+                ordinary_housing_district && !reserve_rail_corridor &&
+                (near_hachiyo_center(center_x, center_z) ||
+                 major_edge(horizontal[z][x]) || major_edge(horizontal[z + 1U][x]) ||
+                 major_edge(vertical[z][x]) || major_edge(vertical[z][x + 1U]));
+            // Pair small frontage columns while retaining both street rows.
+            // The cap below keeps the resulting lot at 9--16 m.
+            // Blocks inside the residential fabric keep their small lots.
+            if (housing_urban_block) preferred_count = 2U;
             const bool wide_urban_block = config.enable_megaregion &&
                 !reserve_rail_corridor &&
                 ((district == CityDistrict::Subcenter && frontage_roll < 38U) ||
@@ -2289,6 +2311,13 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                     (static_cast<std::uint64_t>(slot) * 0x9E3779B9ULL));
                 auto use = use_for(district, candidate_random,
                     center_x / city_width, center_z / city_depth);
+                if (housing_urban_block && use == building::BuildingUse::Residential) {
+                    // A station/major-road belt mixes daily shops and offices
+                    // into the predominantly residential apartment stock.
+                    const auto mix_roll = mix(candidate_random ^ 0x42454C54555345ULL) % 100U;
+                    if (mix_roll < 18U) use = building::BuildingUse::Commercial;
+                    else if (mix_roll < 28U) use = building::BuildingUse::Office;
+                }
                 if (merge_central_frontage) {
                     // Vote over the original same-side columns; ties retain
                     // the first column's use. No extra random state is consumed.
@@ -2316,6 +2345,7 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                     std::min(config.maximum_frontage, 16.0) :
                     ordinary_housing_district ?
                         std::min(config.maximum_frontage,
+                            housing_urban_block ? 16.0 :
                             district == CityDistrict::Suburban ? 9.0 : 7.25) :
                     dense_frontage ? std::min(config.maximum_frontage, 7.5) :
                     (config.enable_metropolitan_redevelopment || config.enable_megaregion) &&
@@ -2325,6 +2355,7 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                     std::min(district_max_frontage, 10.0) :
                     ordinary_housing_district ?
                         std::min(district_max_frontage,
+                            housing_urban_block ? 9.0 :
                             district == CityDistrict::Residential ? 5.0 : 6.0) :
                     config.minimum_frontage;
                 if ((district == CityDistrict::Residential || district == CityDistrict::Suburban) &&
@@ -3528,7 +3559,8 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                 (road->profile == transport::RoadProfile::Arterial ||
                  road->profile == transport::RoadProfile::Collector);
             const auto roll = (noise >> 16U) % 100U;
-            const bool urban = distance < .65 || (major_frontage && distance < 1.0);
+            const bool urban = distance < .65 || major_frontage ||
+                near_hachiyo_center(f.center_x, f.center_z);
             // Only lots that can fit the high-density catalog may become
             // towers. Medium-density bindings also bring larger building
             // families to suitable urban frontages without changing the lot.
@@ -3551,7 +3583,8 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                 parcel.formation.land_use != building::BuildingUse::Residential &&
                 mix(noise ^ 0x54414C4C46524F4EULL) % 100U < 30U;
             const bool medium_site = medium_lot && !high_site && medium_roll <
-                (distance < .24 ? 70U : major_frontage ? 80U : 70U);
+                (near_hachiyo_center(f.center_x, f.center_z) || major_frontage ?
+                    90U : 70U);
             // Mixed-use centres also need larger residential sites; preserve
             // the existing commercial and office majority on these frontages.
             if (medium_site && baseline_floors < 4U &&
