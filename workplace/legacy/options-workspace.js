@@ -119,11 +119,11 @@
     node.dataset.description=description;panels.get(category).append(node);return node;
   }
   const cameraDistance=document.createElement('select');cameraDistance.id='optionsCameraDistance';cameraDistance.className='system-select';
-  cameraDistance.add(new Option(text('??','Standard'),'standard'));
-  cameraDistance.add(new Option(text('??','Free'),'free'));
+  cameraDistance.add(new Option(text('標準','Standard'),'standard'));
+  cameraDistance.add(new Option(text('自由','Free'),'free'));
   cameraDistance.addEventListener('change',()=>post({type:'cameraDistanceLimit',enabled:cameraDistance.value==='standard'}));
-  row(text('???????','Camera distance limit'),cameraDistance,
-    text('???????????????????????????????????','Limits close zoom during normal play. Photo mode remains free.'),'camera');
+  row(text('カメラ距離制限','Camera distance limit'),cameraDistance,
+    text('通常プレイでは近すぎるズームを制限します。フォトモードは制限されません。','Limits close zoom during normal play. Photo mode remains free.'),'camera');
   const preset=document.createElement('select');preset.className='system-select';preset.id='optionsRenderPreset';
   for(const [value,ja,en] of [[-1,'カスタム','Custom'],[1,'Low','Low'],[0,'Mid（標準）','Mid (Default)'],[2,'High','High'],[4,'XHigh','XHigh'],[5,'Max','Max']])
     preset.add(new Option(text(ja,en),String(value)));
