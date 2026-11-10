@@ -226,7 +226,7 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
     const float texture_scale=storey.finish==WallFinish::FibreSiding?.91F:
         storey.finish==WallFinish::MetalSiding?1.82F:storey.finish==WallFinish::CeramicTile?1.F:2.F;
     const auto& texture=(podium && !textures.podium.id.empty())?textures.podium:textures.wall;
-    const auto wall=b.material(wall_style.semantic,wall_style.name,texture.id.empty()?(storey.finish==WallFinish::SprayedPlaster && !storey.color.empty()?"":wall_style.texture):texture.id,color(texture.tint,color(storey.color,wall_style.color)),.8F,.02F,0.F,texture.id.empty()?texture_scale:texture.scale_m);
+    const auto wall=b.material(wall_style.semantic,wall_style.name,texture.id.empty()?((storey.finish==WallFinish::SprayedPlaster && !storey.color.empty()) || (storey.finish==WallFinish::FibreSiding && storey.siding_seams)?"":wall_style.texture):texture.id,color(texture.tint,color(storey.color,wall_style.color)),.8F,.02F,0.F,texture.id.empty()?texture_scale:texture.scale_m);
     const auto trim=b.material(Semantic::Trim,"sash and trim","",{.35F,.38F,.38F,1});
     const auto glass=b.material(Semantic::WindowGlass,"residential glazing","",{.19F,.27F,.30F,1},.24F);
     const auto dark=b.material(Semantic::Door,"dark opening","",{.08F,.09F,.09F,1});
@@ -242,6 +242,20 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
     std::sort(cuts.begin(),cuts.end()); cuts.erase(std::unique(cuts.begin(),cuts.end()),cuts.end());
     const auto wall_part=[&](float lo,float hi,float y0,float y1) {
         wall_box(b,side,"[lod:body] aperture wall",lo,hi,base+y0,base+y1,-.1F,.20F,wall,count,storey.height);
+        if(storey.siding_seams && storey.finish==WallFinish::FibreSiding && hi-lo>.08F) {
+            constexpr float pitch=.45F;
+            const float first=std::ceil((y0+.02F)/pitch)*pitch;
+            const int n=static_cast<int>(std::floor((y1-.02F-first)/pitch))+1;
+            if(n>0) {
+                auto seam_color=color(storey.color,{.7F,.7F,.7F,1});
+                for(unsigned c=0;c<3;++c) seam_color[c]*=.75F;
+                const auto seam=b.material(Semantic::Trim,"siding joint","",seam_color);
+                for(int i=0;i<n;++i) {
+                    auto& line=b.box("[lod:mid] horizontal siding joint",side.point((lo+hi)*.5F,base+first+pitch*i,.012F),side.size(hi-lo,.018F,.018F),seam);
+                    repeat(line,count,storey.height);
+                }
+            }
+        }
         if(storey.finish==WallFinish::StandingSeam && hi-lo>.16F && y1-y0>(storey.standing_seam_width>0.F?storey.window_height*.8F:.02F)) {
             const unsigned n=static_cast<unsigned>(std::floor((hi-lo)/.16F));
             for(unsigned start=0;start<n;start+=64U) {
@@ -775,6 +789,10 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
                     }
                 } else b.box("[lod:mid] entrance canopy",{x,foundation+std::min(2.45F,m.storeys.front().height-.12F),m.z+m.depth*.5F+projection*.5F},{w,.09F,projection},trim);
                 b.box("[lod:mid] entrance landing",{x,foundation*.5F,m.z+m.depth*.5F+projection*.5F},{w,std::max(.05F,foundation),projection},concrete);
+                if(spec.attachments.porch_column && spec.ground==GroundFloorKind::Residential && w>.5F && projection>.3F) {
+                    const float h=foundation+std::min(2.45F,m.storeys.front().height-.12F);
+                    b.box("[lod:mid] porch column",{x-w*.5F+.08F,h*.5F,m.z+m.depth*.5F+projection-.08F},{.1F,h,.1F},trim);
+                }
                 const auto lamp=b.material(Semantic::Emissive,"entrance lamp","",{1.F,.80F,.53F,1.F},.6F,.02F,.65F);
                 b.box("[lod:mid][cond<2] entrance lamp",{x,foundation+std::min(2.37F,m.storeys.front().height-.20F),m.z+m.depth*.5F+projection*.35F},{tower_lobby?w*.85F:.32F,.035F,.12F},lamp);
                 if(spec.ground==GroundFloorKind::Residential) {

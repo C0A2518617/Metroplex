@@ -171,7 +171,7 @@ struct StoreySpec {             // one entry applies to `count` storeys
     WindowKind window = WindowKind::Sliding;
     float window_width = 1.6F, window_height = 1.1F, sill = 0.9F;
     bool window_frame = false, window_surround = false, window_grille = false, window_shutter = false, window_header = false;
-    bool window_sill_wall = false;
+    bool window_sill_wall = false, siding_seams = false;
     float sill_wall_width_extra = .12F, sill_wall_depth = .15F;
     std::string sill_wall_color;
     float frame_width = .05F, frame_depth = .11F, surround_width = .08F;
@@ -244,7 +244,7 @@ struct AttachmentSpec {         // C; counts are "up to", placement is generator
     std::uint8_t loading_shutters = 0, garden_trees = 0;
     bool truck_yard = false, external_stair = false, tank = false, silo = false,
          cooling_tower = false, pipe_rack = false, garden_shed = false,
-         bicycle_shelter = false, entrance_canopy = false, entrance_arch = false;
+         bicycle_shelter = false, entrance_canopy = false, entrance_arch = false, porch_column = false;
     bool auto_ac_units = false, auto_water_heaters = false, auto_meters = false;
     std::optional<OuterStairSpec> outer_stair;
     unsigned water_tanks = 0;

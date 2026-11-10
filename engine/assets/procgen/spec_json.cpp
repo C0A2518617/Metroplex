@@ -167,7 +167,7 @@ struct Reader {
 
 void read_storey(Reader& r, const JsonValue& value, const std::string& path, StoreySpec& s) {
     const auto* o = r.object(value, path); if (!o) return;
-    r.keys(*o,path,{"count","height","finish","color","window","window_width","window_height","sill","balcony","balcony_depth","cornice","pilasters","emphasized_mullions","side_tall_windows","gallery_solid","highside_ribbon","gallery_front","gallery_pillar_spacing","gallery_pillar_width","gallery_pillar_color","gallery_guard_color","rail_frame_color","window_sill_rail","window_sill_wall","window_frame","window_surround","window_grille","window_shutter","window_header","divider_color","divider_pitch","divider_height","balcony_side","standing_seam_width","balcony_boxes","guard_material","spandrel_color","tenant_window_text","tenant_projecting_text","tenant_style","tower_facade","tower_balcony","slab_color","guard_color","fin_spacing","spandrel_every"});
+    r.keys(*o,path,{"count","height","finish","color","window","window_width","window_height","sill","balcony","balcony_depth","cornice","pilasters","emphasized_mullions","side_tall_windows","gallery_solid","highside_ribbon","gallery_front","gallery_pillar_spacing","gallery_pillar_width","gallery_pillar_color","gallery_guard_color","rail_frame_color","window_sill_rail","siding_seams","window_sill_wall","window_frame","window_surround","window_grille","window_shutter","window_header","divider_color","divider_pitch","divider_height","balcony_side","standing_seam_width","balcony_boxes","guard_material","spandrel_color","tenant_window_text","tenant_projecting_text","tenant_style","tower_facade","tower_balcony","slab_color","guard_color","fin_spacing","spandrel_every"});
     r.integer(*o,"count",path,s.count); r.number(*o,"height",path,s.height);
     r.enumeration(*o,"finish",path,s.finish,{{"mortar",WallFinish::Mortar},{"sprayed-plaster",WallFinish::SprayedPlaster},{"fibre-siding",WallFinish::FibreSiding},{"metal-siding",WallFinish::MetalSiding},{"board",WallFinish::Board},{"ceramic-tile",WallFinish::CeramicTile},{"brick",WallFinish::Brick},{"exposed-concrete",WallFinish::ExposedConcrete},{"precast",WallFinish::Precast},{"curtain",WallFinish::Curtain},{"standing-seam",WallFinish::StandingSeam},{"cedar",WallFinish::Cedar}});
     r.string(*o,"color",path,s.color);
@@ -191,7 +191,7 @@ void read_storey(Reader& r, const JsonValue& value, const std::string& path, Sto
     r.number(*o,"balcony_depth",path,s.balcony_depth); r.boolean(*o,"cornice",path,s.cornice);
     r.boolean(*o,"pilasters",path,s.pilasters); r.boolean(*o,"emphasized_mullions",path,s.emphasized_mullions);
     r.boolean(*o,"side_tall_windows",path,s.side_tall_windows); r.boolean(*o,"gallery_solid",path,s.gallery_solid);
-    r.boolean(*o,"gallery_front",path,s.gallery_front); r.boolean(*o,"window_sill_rail",path,s.window_sill_rail);
+    r.boolean(*o,"gallery_front",path,s.gallery_front); r.boolean(*o,"window_sill_rail",path,s.window_sill_rail); r.boolean(*o,"siding_seams",path,s.siding_seams);
     r.string(*o,"rail_frame_color",path,s.rail_frame_color);
     r.string(*o,"gallery_pillar_color",path,s.gallery_pillar_color); r.string(*o,"gallery_guard_color",path,s.gallery_guard_color);
     r.string(*o,"divider_color",path,s.divider_color); r.number(*o,"divider_pitch",path,s.divider_pitch); r.number(*o,"standing_seam_width",path,s.standing_seam_width);
@@ -288,7 +288,7 @@ void read_storefront(Reader& r, const JsonValue& value, const std::string& path,
 }
 void read_attachments(Reader& r,const JsonValue& value,const std::string& path,AttachmentSpec& a) {
     const auto* o=r.object(value,path); if (!o) return;
-    r.keys(*o,path,{"ac_units","water_heaters","meters","downpipes","laundry_poles","rooftop_tank","rooftop_cooling","ducts","ladder","antenna","satellite_dish","planters","bicycle","vending_machine","loading_shutters","garden_trees","truck_yard","external_stair","tank","silo","cooling_tower","pipe_rack","garden_shed","bicycle_shelter","entrance_canopy","entrance_arch","outer_stair","water_tanks","perforated_screen","roof_sign_box","roof_fence"});
+    r.keys(*o,path,{"ac_units","water_heaters","meters","downpipes","laundry_poles","rooftop_tank","rooftop_cooling","ducts","ladder","antenna","satellite_dish","planters","bicycle","vending_machine","loading_shutters","garden_trees","truck_yard","external_stair","tank","silo","cooling_tower","pipe_rack","garden_shed","bicycle_shelter","entrance_canopy","entrance_arch","porch_column","outer_stair","water_tanks","perforated_screen","roof_sign_box","roof_fence"});
     a.auto_ac_units=!field(*o,"ac_units"); a.auto_water_heaters=!field(*o,"water_heaters"); a.auto_meters=!field(*o,"meters");
     r.integer(*o,"ac_units",path,a.ac_units); r.integer(*o,"water_heaters",path,a.water_heaters); r.integer(*o,"meters",path,a.meters); r.integer(*o,"downpipes",path,a.downpipes);
     r.integer(*o,"water_tanks",path,a.water_tanks); r.boolean(*o,"perforated_screen",path,a.perforated_screen); r.boolean(*o,"roof_sign_box",path,a.roof_sign_box);
@@ -308,7 +308,7 @@ void read_attachments(Reader& r,const JsonValue& value,const std::string& path,A
     }
     r.boolean(*o,"laundry_poles",path,a.laundry_poles); r.boolean(*o,"rooftop_tank",path,a.rooftop_tank); r.boolean(*o,"rooftop_cooling",path,a.rooftop_cooling); r.boolean(*o,"ducts",path,a.ducts); r.boolean(*o,"ladder",path,a.ladder); r.boolean(*o,"antenna",path,a.antenna); r.boolean(*o,"satellite_dish",path,a.satellite_dish); r.boolean(*o,"planters",path,a.planters); r.boolean(*o,"bicycle",path,a.bicycle); r.boolean(*o,"vending_machine",path,a.vending_machine);
     r.integer(*o,"loading_shutters",path,a.loading_shutters); r.integer(*o,"garden_trees",path,a.garden_trees);
-    r.boolean(*o,"truck_yard",path,a.truck_yard); r.boolean(*o,"external_stair",path,a.external_stair); r.boolean(*o,"tank",path,a.tank); r.boolean(*o,"silo",path,a.silo); r.boolean(*o,"cooling_tower",path,a.cooling_tower); r.boolean(*o,"pipe_rack",path,a.pipe_rack); r.boolean(*o,"garden_shed",path,a.garden_shed); r.boolean(*o,"bicycle_shelter",path,a.bicycle_shelter); r.boolean(*o,"entrance_canopy",path,a.entrance_canopy); r.boolean(*o,"entrance_arch",path,a.entrance_arch);
+    r.boolean(*o,"truck_yard",path,a.truck_yard); r.boolean(*o,"external_stair",path,a.external_stair); r.boolean(*o,"tank",path,a.tank); r.boolean(*o,"silo",path,a.silo); r.boolean(*o,"cooling_tower",path,a.cooling_tower); r.boolean(*o,"pipe_rack",path,a.pipe_rack); r.boolean(*o,"garden_shed",path,a.garden_shed); r.boolean(*o,"bicycle_shelter",path,a.bicycle_shelter); r.boolean(*o,"entrance_canopy",path,a.entrance_canopy); r.boolean(*o,"entrance_arch",path,a.entrance_arch); r.boolean(*o,"porch_column",path,a.porch_column);
 }
 void read_site(Reader& r, const JsonValue::Object& root, BuildingSpec& spec) {
     const auto* value=field(root,"site"); if (!value) return;
@@ -456,10 +456,29 @@ bool parse_building_spec(std::string_view json, BuildingSpec& out, std::vector<V
     Reader r{issues}; std::uint16_t count=1; std::uint64_t seed=1;
     r.integer(*obj,"variants_count","$",count); r.integer(*obj,"seed","$",seed);
     if(count<1 || count>64) issues.push_back({"$.variants_count","use 1 to 64 shape variants"});
+    const JsonValue* shapes_value=field(*obj,"shapes");
+    JsonValue::Array shapes;
+    if(shapes_value) {
+        if(!shapes_value->array() || shapes_value->array()->size()!=count) issues.push_back({"$.shapes","provide one object per shape variant"});
+        else {
+            shapes=*shapes_value->array();
+            for(const auto& shape:shapes) {
+                if(!shape.object()) { issues.push_back({"$.shapes","each shape must be an object"}); continue; }
+                for(const auto& [key,value]:*shape.object()) {
+                    (void)value;
+                    if(!one_of(key,{"lot_width","lot_depth","frontage","masses","site"})) issues.push_back({"$.shapes","only lot dimensions, frontage, masses and site may be overridden"});
+                }
+            }
+        }
+    }
     if(issues.size()!=initial) { annotate_origins(issues,initial,origins); return false; }
     BuildingSpec result;
     for(unsigned i=0;i<count;++i) {
-        JsonValue resolved=root; resolve_widths(resolved,"$",seed,i,issues);
+        JsonValue resolved=root;
+        auto& fields=std::get<JsonValue::Object>(resolved.value);
+        fields.erase(std::remove_if(fields.begin(),fields.end(),[](const auto& p){return p.first=="shapes";}),fields.end());
+        if(!shapes.empty()) merge_json(resolved,shapes[i],"$","shape",origins);
+        resolve_widths(resolved,"$",seed,i,issues);
         if(issues.size()!=initial) { annotate_origins(issues,initial,origins); return false; }
         BuildingSpec variant;
         if(!read_resolved(resolved,variant,issues)) { for(std::size_t j=initial;j<issues.size();++j) issues[j].message+=" (variant "+std::to_string(i)+")"; annotate_origins(issues,initial,origins); return false; }

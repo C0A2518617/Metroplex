@@ -329,3 +329,13 @@ For a gable with `roof_ridge`, `eave_gable` optionally sets the overhang at the 
 Storey `balcony_side` is opt-in: `kind` is `none` (default, preserving legacy geometry), `wall`, or `rail`; `height` is 1.1?2.4 m (default 1.1), and `color` accepts a palette ID or `#rrggbb`. It encloses both sides of each box balcony or both ends of a continuous gallery. The panels and rail returns use near LOD. Continuous `divider_height` sets the floor-to-top height of the rectangular full-depth divider (1.1?2.2 m, default 1.5); `divider_pitch` and `divider_color` remain required together. Dividers use near LOD. Tower balconies also accept `kind: "wall"` for end walls; their existing guard returns and partitions otherwise use the tower facade path.
 
 `balcony_boxes.rail_kind` may be `solid`, `glass`, or `lattice`. Lattice adds a 0.64 m front parapet below the metal railing; omitting the key preserves the existing `guard_material` behavior. New sides are repeated across balconies and floors within the existing object and instance limits.
+
+### Explicit shape variants
+
+`shapes` optionally provides one override object per `variants_count`, in variant order. Each object may override `lot_width`, `lot_depth`, `frontage`, `masses`, and `site`; arrays such as `masses` replace the shared array, while site fields merge with the shared site. All resolved shapes are validated and generated independently. This allows different lot sizes without changing a specification's use, density, or identity.
+
+```json
+{"variants_count":2,"lot_width":8,"lot_depth":12,"frontage":8,"masses":[{"width":6,"depth":6,"storeys":[{}]}],"shapes":[{}, {"lot_width":11,"lot_depth":15,"frontage":11,"masses":[{"width":8,"depth":7,"storeys":[{}]}]}]}
+```
+
+Storey `siding_seams: true` opts fibre siding into untextured explicit wall color and horizontal joints at 0.45 m spacing, clipped around openings. Joints use mid LOD and consume objects per wall section. `attachments.porch_column: true` adds a mid-LOD column beneath a residential entrance canopy when space permits. Both default to false.

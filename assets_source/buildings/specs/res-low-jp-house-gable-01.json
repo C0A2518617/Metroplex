@@ -1,0 +1,234 @@
+{
+  "id": "res-low-jp-house-gable-01",
+  "revision": 1,
+  "name": "Japanese Gable House",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 8,
+  "lot_depth": 12,
+  "frontage": 8,
+  "seed": 91101,
+  "variants_count": 2,
+  "variants": 4,
+  "ground": "residential",
+  "masses": [
+    {
+      "width": 7,
+      "depth": 6,
+      "x": 0,
+      "z": -1,
+      "roof": "gable",
+      "roof_ridge": "long",
+      "roof_material": "metal-dark",
+      "roof_pitch_deg": 23,
+      "eave": 0.5,
+      "span": 3.4,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.9,
+          "finish": "fibre-siding",
+          "color": "#a29c90",
+          "window": "sliding",
+          "window_width": 1.7,
+          "window_height": 1.2,
+          "sill": 0.8,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.07,
+            "color": "#252728",
+            "depth": 0.12
+          },
+          "window_header": {
+            "depth": 0.12,
+            "color": "#343536"
+          },
+          "siding_seams": true
+        },
+        {
+          "count": 1,
+          "height": 2.9,
+          "finish": "fibre-siding",
+          "color": "#e0d8c4",
+          "window": "sliding",
+          "window_width": 1.7,
+          "window_height": 1.2,
+          "sill": 0.8,
+          "balcony": "railing",
+          "balcony_depth": 0.6,
+          "guard_material": "lattice",
+          "rail_frame_color": "#292c2e",
+          "balcony_boxes": {
+            "pitch": 3.4,
+            "width": 2.2,
+            "depth": 0.6,
+            "rail_kind": "lattice"
+          },
+          "window_frame": {
+            "width": 0.07,
+            "color": "#252728",
+            "depth": 0.12
+          },
+          "siding_seams": true
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": 1,
+    "water_heaters": 1,
+    "meters": 1,
+    "downpipes": 2,
+    "entrance_canopy": true,
+    "garden_trees": 1,
+    "planters": true,
+    "porch_column": true
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": "cb-decorative",
+    "gate": "right",
+    "carport": true,
+    "street_wall": false,
+    "life": "light"
+  },
+  "shapes": [
+    {
+      "lot_width": 8,
+      "lot_depth": 12,
+      "frontage": 8,
+      "masses": [
+        {
+          "width": 7,
+          "depth": 6,
+          "x": 0,
+          "z": -1,
+          "roof": "gable",
+          "roof_ridge": "long",
+          "roof_material": "metal-dark",
+          "roof_pitch_deg": 23,
+          "eave": 0.5,
+          "span": 3.4,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.9,
+              "finish": "fibre-siding",
+              "color": "#a29c90",
+              "window": "sliding",
+              "window_width": 1.7,
+              "window_height": 1.2,
+              "sill": 0.8,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.07,
+                "color": "#252728",
+                "depth": 0.12
+              },
+              "window_header": {
+                "depth": 0.12,
+                "color": "#343536"
+              },
+              "siding_seams": true
+            },
+            {
+              "count": 1,
+              "height": 2.9,
+              "finish": "fibre-siding",
+              "color": "#e0d8c4",
+              "window": "sliding",
+              "window_width": 1.7,
+              "window_height": 1.2,
+              "sill": 0.8,
+              "balcony": "railing",
+              "balcony_depth": 0.6,
+              "guard_material": "lattice",
+              "rail_frame_color": "#292c2e",
+              "balcony_boxes": {
+                "pitch": 3.4,
+                "width": 2.2,
+                "depth": 0.6,
+                "rail_kind": "lattice"
+              },
+              "window_frame": {
+                "width": 0.07,
+                "color": "#252728",
+                "depth": 0.12
+              },
+              "siding_seams": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lot_width": 11,
+      "lot_depth": 15,
+      "frontage": 11,
+      "masses": [
+        {
+          "width": 8.4,
+          "depth": 7,
+          "x": 0,
+          "z": -1,
+          "roof": "gable",
+          "roof_ridge": "long",
+          "roof_material": "metal-dark",
+          "roof_pitch_deg": 23,
+          "eave": 0.5,
+          "span": 3.4,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.9,
+              "finish": "fibre-siding",
+              "color": "#a29c90",
+              "window": "sliding",
+              "window_width": 1.7,
+              "window_height": 1.2,
+              "sill": 0.8,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.07,
+                "color": "#252728",
+                "depth": 0.12
+              },
+              "window_header": {
+                "depth": 0.12,
+                "color": "#343536"
+              },
+              "siding_seams": true
+            },
+            {
+              "count": 1,
+              "height": 2.9,
+              "finish": "fibre-siding",
+              "color": "#e0d8c4",
+              "window": "sliding",
+              "window_width": 1.7,
+              "window_height": 1.2,
+              "sill": 0.8,
+              "balcony": "railing",
+              "balcony_depth": 0.6,
+              "guard_material": "lattice",
+              "rail_frame_color": "#292c2e",
+              "balcony_boxes": {
+                "pitch": 3.4,
+                "width": 2.2,
+                "depth": 0.6,
+                "rail_kind": "lattice"
+              },
+              "window_frame": {
+                "width": 0.07,
+                "color": "#252728",
+                "depth": 0.12
+              },
+              "siding_seams": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

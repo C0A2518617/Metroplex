@@ -553,6 +553,11 @@ void shape_variant_checks() {
     require(parse_building_spec(text,a,issues),"variant specification rejected");
     issues.clear(); require(parse_building_spec(text,b,issues),"repeated variant parse failed");
     require(a.variants_count==12 && a.resolved_variants.size()==11,"shape variant count incorrect");
+    { BuildingSpec s; std::vector<ValidationIssue> errors;
+      require(parse_building_spec(R"({"id":"lot-shapes","name":"Lot shapes","variants_count":2,"lot_width":8,"lot_depth":12,"frontage":8,"masses":[{"width":6,"depth":6,"storeys":[{}]}],"shapes":[{}, {"lot_width":11,"lot_depth":15,"frontage":11,"masses":[{"width":8,"depth":7,"storeys":[{}]}]}]})",s,errors),"explicit shapes rejected");
+      require(s.lot_width==8.F && s.resolved_variants.size()==1 && s.resolved_variants[0].lot_width==11.F && s.resolved_variants[0].masses[0].width==8.F,"shape overrides lost");
+      errors.clear(); require(!parse_building_spec(R"({"id":"bad","name":"Bad","variants_count":2,"masses":[{"storeys":[{}]}],"shapes":[{}]})",s,errors),"incorrect shape count accepted");
+      errors.clear(); require(!parse_building_spec(R"({"id":"bad","name":"Bad","masses":[{"storeys":[{}]}],"shapes":[{"use":"office"}]})",s,errors),"shape identity override accepted"); }
     std::vector<AssetUuid> ids;
     for(unsigned i=0;i<a.variants_count;++i) {
         const auto& x=i==0?a:a.resolved_variants[i-1]; const auto& y=i==0?b:b.resolved_variants[i-1];
