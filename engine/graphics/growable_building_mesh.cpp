@@ -2087,7 +2087,8 @@ bool capture_growable_building_physical_bounds(
             local->authored_height,scale,variation.height_factor,
             document->provenance.starts_with("Metroplex metropolitan architecture "),
             (document->provenance.ends_with("Japanese large facilities") || assets::piloti_house::owns_lot(*document) ||
-                assets::photo_building_sites::owns_lot(*document)));
+                assets::photo_building_sites::owns_lot(*document)),
+            is_procedural_building(*document));
         const auto ground = grounding.placement_height;
         float bottom = std::numeric_limits<float>::infinity(), top = -bottom;
         if (std::isfinite(local->min_y)) {
@@ -2399,7 +2400,8 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
             building_visual_variation(visual_seed,document->growable.use).height_factor,
             document->provenance.starts_with("Metroplex metropolitan architecture "),
             (document->provenance.ends_with("Japanese large facilities") || assets::piloti_house::owns_lot(*document) ||
-                assets::photo_building_sites::owns_lot(*document)));
+                assets::photo_building_sites::owns_lot(*document)),
+            is_procedural_building(*document));
         const auto vertex_budget = growable_combined_body_vertex_budget(
             building_count, detail_focus.enabled);
         const auto append_body=[&]() {
@@ -2639,7 +2641,8 @@ bool build_growable_building_data_overlay_mesh(
             building_visual_variation(visual_seed,document->growable.use).height_factor,
             document->provenance.starts_with("Metroplex metropolitan architecture "),
             (document->provenance.ends_with("Japanese large facilities") || assets::piloti_house::owns_lot(*document) ||
-                assets::photo_building_sites::owns_lot(*document)));
+                assets::photo_building_sites::owns_lot(*document)),
+            is_procedural_building(*document));
         const auto use = use_override.value_or(parcel->land_use);
         const auto use_index = std::min<std::size_t>(
             static_cast<std::size_t>(use), building::BuildingUseCount - 1U);

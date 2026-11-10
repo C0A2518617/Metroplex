@@ -29,12 +29,22 @@ inline float growable_skyline_vertical_scale(std::uint16_t floors) noexcept {
 
 inline float growable_authored_vertical_scale(std::uint16_t floors,
     float authored_height,float fitted_scale,float height_variation,
-    bool metropolitan_authored, bool fixed_storeys = false) noexcept {
+    bool metropolitan_authored, bool fixed_storeys = false,
+    bool procedural_storeys = false) noexcept {
     // Large public facilities contain metre-authored entrances and storeys.
     // Preserve their proportions even when an old save fits the new asset to
     // a smaller parcel or carries an unrelated simulation floor count.
     if (fixed_storeys && std::isfinite(height_variation) && height_variation > 0.F)
         return 1.F / height_variation;
+    // Procedural facades have explicit metre-authored storeys. Lot fitting is
+    // horizontal, so avoid shrinking their doors and floor spacing with the
+    // lot; retain a small deterministic variation in the final height.
+    if (procedural_storeys && std::isfinite(fitted_scale) && fitted_scale > 0.F &&
+        std::isfinite(height_variation) && height_variation > 0.F) {
+        const auto combined = fitted_scale * height_variation;
+        return growable_skyline_vertical_scale(floors) *
+            std::clamp(combined, 0.90F, 1.10F) / combined;
+    }
     const auto legacy=growable_skyline_vertical_scale(floors);
     // Metre-authored towers already contain their occupied storeys, doors and
     // crowns. A 72-floor simulation binding must not stretch a 46m tenant
