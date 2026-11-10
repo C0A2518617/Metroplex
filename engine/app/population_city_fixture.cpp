@@ -2187,6 +2187,37 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                 vertical[z][x + 1U] == 0U && vertical[z + 1U][x + 1U] == 0U &&
                 horizontal[z + 1U][x] == 0U && horizontal[z + 1U][x + 1U] == 0U &&
                 horizontal[z][x] != 0U && horizontal[z][x + 1U] != 0U;
+            // Join only cells without internal roads. The collision index and
+            // frontage fitting below still validate the complete resulting lot.
+            const bool housing_superblock = config.enable_megaregion &&
+                !reserve_open_space && !reserve_rail_corridor && !tower_superblock &&
+                (district == CityDistrict::Residential || district == CityDistrict::Suburban) &&
+                x % 2U == 0U && z % 2U == 0U && x + 1U < config.blocks_x &&
+                z + 1U < config.blocks_z &&
+                mix(random ^ 0x484F5553494E4742ULL) % 100U < 35U &&
+                active_block(x + 1U, z) && active_block(x, z + 1U) &&
+                active_block(x + 1U, z + 1U) &&
+                !rail_intersects_block(x + 1U, z) && !rail_intersects_block(x, z + 1U) &&
+                !rail_intersects_block(x + 1U, z + 1U) &&
+                vertical[z][x + 1U] == 0U && vertical[z + 1U][x + 1U] == 0U &&
+                horizontal[z + 1U][x] == 0U && horizontal[z + 1U][x + 1U] == 0U &&
+                horizontal[z][x] != 0U && horizontal[z][x + 1U] != 0U;
+            const bool housing_row = config.enable_megaregion && !reserve_open_space &&
+                !reserve_rail_corridor && !housing_superblock &&
+                (district == CityDistrict::Residential || district == CityDistrict::Suburban) &&
+                x % 2U == 0U && x + 1U < config.blocks_x && active_block(x + 1U, z) &&
+                !rail_intersects_block(x + 1U, z) && vertical[z][x + 1U] == 0U &&
+                horizontal[z][x] != 0U && horizontal[z][x + 1U] != 0U &&
+                mix(random ^ 0x484F5553494E4752ULL) % 100U < 25U;
+            if (housing_row) {
+                const auto far = block_envelope(x + 1U, z);
+                envelope.maximum_x = far.maximum_x;
+            }
+            if (housing_superblock) {
+                const auto far = block_envelope(x + 1U, z + 1U);
+                envelope.maximum_x = far.maximum_x;
+                envelope.maximum_z = far.maximum_z;
+            }
             if (tower_superblock) {
                 const auto far = block_envelope(x + 1U, z + 1U);
                 envelope.maximum_x = far.maximum_x;
@@ -2271,6 +2302,10 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
             if (wide_urban_block) preferred_count = 1U;
             if (consolidated_skyline_block) preferred_count = 1U;
             if (tower_superblock) preferred_count = 1U;
+            const bool housing_lot = config.enable_megaregion && ordinary_housing_district &&
+                !reserve_rail_corridor && !reserve_open_space &&
+                (housing_superblock || housing_row || mix(side_random ^ 0x41504152544D454EULL) % 100U < 13U);
+            if (housing_lot) preferred_count = 1U;
             if (reserve_rail_corridor) {
                 if (district == CityDistrict::Industrial && secondary_rail_side)
                     continue;
@@ -2324,7 +2359,7 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                 (ordinary_housing_district || two_sided_urban_block ||
                     metropolitan_two_sided_tower_block) &&
                 !forced_south_frontage && safe_depth >= 18.0 &&
-                !merge_central_frontage;
+                !merge_central_frontage && !housing_lot;
             const std::uint32_t count = frontage_columns *
                 (double_frontage_rows ? 2U : 1U);
             const double cell_width = safe_width /
@@ -2358,6 +2393,7 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                         if (votes > best) { best = votes; use = uses[column]; }
                     }
                 }
+                if (housing_lot) use = building::BuildingUse::Residential;
                 const auto stage = stage_for(district, candidate_random >> 7U);
                 auto floors = floors_for(district, candidate_random >> 13U,
                     regional_scale && !(tamagawa_scale && ordinary_housing_district),
@@ -2473,8 +2509,9 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                 // Keep skyline elements on the station/rail axis.  The middle
                 // slot may host one high-rise; side slots remain low-rise so
                 // three narrow parcels still fit without collisions.
-                const double slot_maximum_frontage = std::min(district_max_frontage,
-                    std::max(0.0, cell_width - parcel_gap));
+                const double slot_maximum_frontage = housing_lot ?
+                    std::min(config.maximum_frontage, std::max(0.0, cell_width - parcel_gap)) :
+                    std::min(district_max_frontage, std::max(0.0, cell_width - parcel_gap));
                 if (slot_maximum_frontage + 1.0e-6 < district_min_frontage) continue;
                 if (floors >= 10U && (!skyline_tower_candidate ||
                     slot_maximum_frontage < 13.0))
@@ -2545,6 +2582,16 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                 if(metropolitan_site)
                     depth=std::max(depth,std::min(maximum_depth,28.0));
                 if (tower_superblock) depth = std::min(40.0, maximum_depth);
+                if (housing_lot) {
+                    // Small residential blocks host scattered low apartments;
+                    // joined blocks accommodate medium apartment complexes.
+                    width = std::max(width, slot_maximum_frontage - 1.0);
+                    depth = std::min(maximum_depth - 2.5,
+                        housing_superblock ? 27.0 : housing_row ? 19.0 : 15.0);
+                    floors = (housing_superblock || housing_row) ?
+                        static_cast<std::uint16_t>(5U + (candidate_random >> 31U) % 4U) :
+                        static_cast<std::uint16_t>(2U + (candidate_random >> 31U) % 2U);
+                }
                 if (floors >= 10U && (width < 13.0 || depth < 10.0)) {
                     // The rail split can create a valid but shallow frontage.
                     // Keep it urban without asking the high-rise mesh to fit a

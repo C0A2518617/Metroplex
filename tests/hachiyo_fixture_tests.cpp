@@ -275,7 +275,7 @@ int main(int argc, char** argv) {
             "res-medium-jp-kyoto-condo-01", "res-high-jp-danchi-slab-01",
             "res-medium-jp-danchi-white-01", "res-medium-jp-oldapt-01",
             "res-medium-jp-mansion-beige-01", "res-low-jp-wood-apt-01"}};
-        std::array<std::size_t, 6> reference_fits{};
+        std::array<std::size_t, 6> reference_fits{}, reference_selected{};
         std::array<const assets::GrowableBuildingMetadata*, 6> reference_metadata{};
         for (const auto& item : catalog.assets()) {
             for (std::size_t i = 0; i < reference_ids.size(); ++i)
@@ -337,6 +337,9 @@ int main(int argc, char** argv) {
             site.footprint = f;
             const auto binding = graphics::resolve_presentation_binding(catalog, body, site, nullptr, true);
             const auto* doc = binding ? catalog.resolve(binding->revision) : nullptr;
+            if (doc) for (std::size_t i = 0; i < reference_ids.size(); ++i)
+                if (doc->provenance == "Metroplex procedural building: " + reference_ids[i])
+                    ++reference_selected[i];
             const int width = f.width < 9 ? 0 : f.width < 13 ? 1 : f.width < 20 ? 2 : 3;
             const int depth = f.depth < 10 ? 0 : f.depth < 16 ? 1 : f.depth < 22 ? 2 : 3;
             const int density = static_cast<int>(body.development_level);
@@ -368,9 +371,9 @@ int main(int argc, char** argv) {
             const auto band = std::upper_bound(limits.begin(), limits.end(), height) - limits.begin();
             ++heights[band];
         }
-        std::cout << "Reference spec eligible lots (normal catalog fit, not selected count):\n";
+        std::cout << "Reference spec eligible lots and selected lots (normal catalog fit; selection may use rescue):\n";
         for (std::size_t i = 0; i < reference_ids.size(); ++i)
-            std::cout << reference_ids[i] << ' ' << reference_fits[i] << '\n';
+            std::cout << reference_ids[i] << ' ' << reference_fits[i] << ' ' << reference_selected[i] << '\n';
         std::cout << "Estimated procedural selection; preview mesh bounds, before placement.\n"
             << "use density level width_bin depth_bin sim_floors count selected mean_height_m\n";
         for (const auto& [key, c] : counts) {
