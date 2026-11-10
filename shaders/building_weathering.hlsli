@@ -11,6 +11,37 @@ bool buildingWeatherSurface(uint cls, bool legacyWall) {
     return (cls>=1U && cls<=5U) || cls==9U || cls==10U || cls==11U || cls==15U ||
         (cls==0U && legacyWall);
 }
+// Additional facade-only weathering. Heights and facade intervals are world
+// aligned approximations; geometry does not expose sill or roof-edge positions.
+float3 facadeWeather(float3 color, float3 p, float3 n, float2 uv, float distanceToEye) {
+    uint flags = uint(materialResponse.w + .5f);
+    if ((flags & 64U) != 0U || materialTuning.w > 1.0f || shadowQuality <= .5f) return color;
+    float fade = 1.0f - smoothstep(75.0f, 260.0f, distanceToEye);
+    if (fade <= .001f) return color;
+    float strength = (flags & 128U) != 0U ? 2.0f : 1.0f;
+    float horizontal = abs(n.x) > abs(n.z) ? p.z : p.x;
+    float2 cell = floor(float2(horizontal / 1.6f, p.y / 3.2f));
+    float3 h = frac(float3(cell.x, cell.y, cell.x) * .1031f);
+    h += dot(h, h.yzx + 33.33f);
+    float r = frac((h.x + h.y) * h.z);
+    float panel = (r - .5f) * .10f;
+    float x = frac(horizontal / 1.6f);
+    float width = lerp(.025f, .075f, r);
+    float streak = (1.0f - smoothstep(width * .5f, width, abs(x - .5f))) * step(.72f, r);
+    float run = frac(-p.y / 3.2f);
+    streak *= 1.0f - smoothstep(.25f, lerp(.35f, 1.0f, r), run);
+    float vertical = 1.0f - smoothstep(.3f, .8f, abs(n.y));
+    // Authored wall V is measured from the building ground plane. Recover
+    // metres after placement scaling, including on elevated terrain.
+    float2 uvx = ddx(uv), uvy = ddy(uv);
+    float det = uvx.x * uvy.y - uvx.y * uvy.x;
+    float height = abs(det) > 1.e-9f ? max(0.0f, uv.y *
+        (-ddx(p.y) * uvy.x + ddy(p.y) * uvx.x) / det) : 20.0f;
+    float ground = 1.0f - smoothstep(0.0f, 20.0f, height);
+    float topDeposit = saturate(n.y) * (.025f + .025f * r);
+    float gain = 1.0f + strength * fade * (panel * vertical - .055f * ground * vertical - .12f * streak * vertical + topDeposit);
+    return color * gain;
+}
 float3 buildingWeatherAerial(float3 color, uint band) {
     float grey=dot(color,float3(.2126f,.7152f,.0722f));
     return lerp(color,grey.xxx,band>=2U?.12f+.08f*float(band-2U):0.0f)*

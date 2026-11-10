@@ -9226,7 +9226,17 @@ void Dx12Renderer::render_frame() {
             enabled ? "ON" : "legacy");
         return enabled;
     }();
+    static const unsigned facade_weathering = [] {
+        std::array<wchar_t, 3> value{};
+        const auto length = GetEnvironmentVariableW(L"METROPLEX_FACADE_WEATHERING", value.data(),
+            static_cast<DWORD>(value.size()));
+        const unsigned mode = length == 1U && value[0] >= L'0' && value[0] <= L'2' ?
+            static_cast<unsigned>(value[0] - L'0') : 1U;
+        core::log_format(core::LogLevel::Info, "Facade weathering mode: {} (0 off, 1 default, 2 strong)", mode);
+        return mode;
+    }();
     light_constants[123] = (facade_contrast ? 0.0F : 16.0F) +
+        (facade_weathering == 0U ? 64.0F : facade_weathering == 2U ? 128.0F : 0.0F) +
         (building_glass_reflection == 0U ? 8.0F : 0.0F) +
         (building_glass_reflection == 2U ? 32.0F : 0.0F) +
         2.0F * visual_tuning_.get(VisualTuningId::GlassSceneReflection) +
