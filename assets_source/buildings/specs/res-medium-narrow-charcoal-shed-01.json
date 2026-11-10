@@ -45,9 +45,9 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#484d50",
-              "#333c41",
-              "#4f585d"
+              "#4a4c4e",
+              "#383b3d",
+              "#545759"
             ]
           },
           "window": "sliding",

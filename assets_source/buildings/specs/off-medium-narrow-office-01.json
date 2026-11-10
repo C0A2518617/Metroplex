@@ -72,9 +72,9 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#8b7862",
-              "#727f7e",
-              "#6d7e91"
+              "#76787a",
+              "#737b81",
+              "#757e88"
             ]
           },
           "window": "ribbon",

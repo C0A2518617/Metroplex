@@ -40,9 +40,9 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#484c4a",
-              "#3c474b",
-              "#565653"
+              "#494a4b",
+              "#424547",
+              "#545556"
             ]
           },
           "window": "fixed",

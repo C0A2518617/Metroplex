@@ -33,9 +33,9 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#867b79",
-              "#4f6366",
-              "#665b53"
+              "#7a7d84",
+              "#565e63",
+              "#5a5c5f"
             ]
           },
           "window": "small",

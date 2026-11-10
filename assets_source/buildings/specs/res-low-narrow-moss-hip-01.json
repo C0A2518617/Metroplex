@@ -45,9 +45,9 @@
           "finish": "mortar",
           "color": {
             "any": [
-              "#7c8267",
-              "#70776b",
-              "#8c8b69"
+              "#767977",
+              "#6e7172",
+              "#80827f"
             ]
           },
           "window": "sliding-grille",
