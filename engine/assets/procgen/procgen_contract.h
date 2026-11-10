@@ -214,6 +214,7 @@ struct MassSpec {               // one box volume; multiple masses allowed (setb
     RoofKind roof = RoofKind::Gable;
     RoofMaterial roof_material = RoofMaterial::Kawara;
     float roof_pitch_deg = 25, eave = 0.45F;
+    std::optional<float> eave_gable;
     std::string roof_ridge, roof_edge_color, wall_sign_side, wall_sign_color;
     float roof_edge_depth = 0.F, wall_sign_width = 1.2F, wall_sign_height = 8.F;
     float span = 0;               // window bay width; 0 = generator picks (~3.0 m)

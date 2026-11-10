@@ -228,11 +228,12 @@ void read_tower_textures(Reader& r,const JsonValue& value,const std::string& pat
 }
 void read_mass(Reader& r, const JsonValue& value, const std::string& path, MassSpec& m) {
     const auto* o = r.object(value,path); if (!o) return;
-    r.keys(*o,path,{"width","depth","x","z","base","storeys","roof","roof_material","roof_pitch_deg","roof_ridge","roof_edge_band","wall_sign","eave","span","podium_finish","podium_color","podium_storeys","crown","corner_cut","corner_windows","terrace_rail","loading_entrances","gallery_units","tower_textures"});
+    r.keys(*o,path,{"width","depth","x","z","base","storeys","roof","roof_material","roof_pitch_deg","roof_ridge","roof_edge_band","wall_sign","eave","eave_gable","span","podium_finish","podium_color","podium_storeys","crown","corner_cut","corner_windows","terrace_rail","loading_entrances","gallery_units","tower_textures"});
     if(const auto* v=field(*o,"tower_textures")) read_tower_textures(r,*v,path+".tower_textures",m.tower_textures);
     r.number(*o,"width",path,m.width); r.number(*o,"depth",path,m.depth); r.number(*o,"x",path,m.x); r.number(*o,"z",path,m.z); r.number(*o,"base",path,m.base);
     r.enumeration(*o,"roof",path,m.roof,{{"gable",RoofKind::Gable},{"hip",RoofKind::Hip},{"shed",RoofKind::Shed},{"flat",RoofKind::Flat},{"flat-parapet",RoofKind::FlatParapet},{"sawtooth",RoofKind::Sawtooth},{"mansard",RoofKind::Mansard},{"butterfly",RoofKind::Butterfly}});
     r.enumeration(*o,"roof_material",path,m.roof_material,{{"kawara",RoofMaterial::Kawara},{"slate",RoofMaterial::Slate},{"folded-metal",RoofMaterial::FoldedMetal},{"corrugated",RoofMaterial::Corrugated},{"membrane",RoofMaterial::Membrane},{"metal-dark",RoofMaterial::MetalDark}});
+    if (field(*o,"eave_gable")) { float overhang=0.F; r.number(*o,"eave_gable",path,overhang); m.eave_gable=overhang; }
     r.number(*o,"roof_pitch_deg",path,m.roof_pitch_deg); r.number(*o,"eave",path,m.eave); r.number(*o,"span",path,m.span);
     r.string(*o,"roof_ridge",path,m.roof_ridge);
     if(const auto* v=field(*o,"roof_edge_band")) if(const auto* a=r.object(*v,path+".roof_edge_band")) { r.keys(*a,path+".roof_edge_band",{"color","depth"}); r.string(*a,"color",path+".roof_edge_band",m.roof_edge_color,true); r.number(*a,"depth",path+".roof_edge_band",m.roof_edge_depth); }
@@ -361,7 +362,7 @@ void resolve_widths(JsonValue& node, const std::string& path, std::uint64_t seed
         const bool attachment=path=="$.attachments", sign=path.starts_with("$.storefront.signs[");
         const bool site=path=="$.site";
         const bool integer=(storey && one_of(key,{"count","spandrel_every"})) || (attachment && one_of(key,{"ac_units","water_heaters","meters","downpipes","loading_shutters","garden_trees"})) || (path=="$.storefront" && key=="bays") || (mass && one_of(key,{"podium_storeys","gallery_units"}));
-        const bool numeric=integer || (mass && one_of(key,{"width","depth","x","z","base","roof_pitch_deg","eave","span","corner_cut"})) || (storey && one_of(key,{"height","window_width","window_height","sill","balcony_depth","fin_spacing"}));
+        const bool numeric=integer || (mass && one_of(key,{"width","depth","x","z","base","roof_pitch_deg","eave","eave_gable","span","corner_cut"})) || (storey && one_of(key,{"height","window_width","window_height","sill","balcony_depth","fin_spacing"}));
         const bool color=(storey && one_of(key,{"color","spandrel_color","slab_color","guard_color"})) || (mass && key=="podium_color");
         const bool choice=color || (mass && one_of(key,{"roof","roof_material","podium_finish","crown"})) || (storey && one_of(key,{"finish","window","balcony","guard_material","tenant_style"})) || (sign && one_of(key,{"kind","style"})) || (path=="$.storefront" && key=="type") || (site && one_of(key,{"kind","boundary","gate","life"}));
         auto fail=[&](const char* msg){issues.push_back({p,msg});};
@@ -551,7 +552,7 @@ bool validate_building_spec(const BuildingSpec& spec, std::vector<ValidationIssu
         if(m.roof==RoofKind::Hip && m.roof_ridge=="short" && m.width!=m.depth) issue(p+".roof_ridge","short ridge is not supported for hip roofs");
         if(!m.roof_edge_color.empty()) range(p+".roof_edge_band.depth",m.roof_edge_depth,.05F,1.F);
         if(!m.wall_sign_side.empty()) { if(m.wall_sign_side!="front" && m.wall_sign_side!="back" && m.wall_sign_side!="left" && m.wall_sign_side!="right") issue(p+".wall_sign.side","expected front, back, left or right"); range(p+".wall_sign.width",m.wall_sign_width,.1F,10.F); range(p+".wall_sign.height",m.wall_sign_height,.1F,30.F); }
-        range(p+".eave",m.eave,0.F,2.5F); range(p+".roof_pitch_deg",m.roof_pitch_deg,0.F,60.F); range(p+".span",m.span,0.F,20.F);
+        range(p+".eave",m.eave,0.F,2.5F); if (m.eave_gable) { range(p+".eave_gable",*m.eave_gable,0.F,2.5F); if (m.roof!=RoofKind::Gable || m.roof_ridge.empty()) issue(p+".eave_gable","requires gable roof with roof_ridge"); } range(p+".roof_pitch_deg",m.roof_pitch_deg,0.F,60.F); range(p+".span",m.span,0.F,20.F);
         range(p+".corner_cut",m.corner_cut,0.F,std::min(m.width,m.depth)*.24F);
         if (m.corner_cut>0.F && m.corner_cut<.2F) issue(p+".corner_cut","use 0 or at least 0.2 metres");
         if (m.corner_windows && m.corner_cut<.4F) issue(p+".corner_windows","corner windows require corner_cut of at least 0.4 metres");
@@ -586,11 +587,13 @@ bool validate_building_spec(const BuildingSpec& spec, std::vector<ValidationIssu
             issue(p+".width","mass extends beyond the lot in X; reduce width or move x toward zero");
         if (std::isfinite(m.depth) && std::isfinite(m.z) && std::isfinite(spec.lot_depth) && std::abs(m.z)+m.depth*.5F>spec.lot_depth*.5F+.0001F)
             issue(p+".depth","mass extends beyond the lot in Z; reduce depth or move z toward zero");
-        if (std::isfinite(m.eave) && m.eave>=0.F && std::isfinite(m.width) && std::isfinite(m.x) && std::isfinite(spec.lot_width) &&
-            std::abs(m.x)+m.width*.5F+m.eave>spec.lot_width*.5F+.0001F)
+        const bool ridge_x=m.roof==RoofKind::Gable && !m.roof_ridge.empty() && ((m.roof_ridge=="long") == (m.width>m.depth));
+        const float ex=ridge_x?m.eave_gable.value_or(m.eave):m.eave, ez=!m.roof_ridge.empty() && !ridge_x?m.eave_gable.value_or(m.eave):m.eave;
+        if (std::isfinite(ex) && ex>=0.F && std::isfinite(m.width) && std::isfinite(m.x) && std::isfinite(spec.lot_width) &&
+            std::abs(m.x)+m.width*.5F+ex>spec.lot_width*.5F+.0001F)
             issue(p+".eave","roof overhang extends beyond the lot in X; reduce eave or mass width");
-        if (std::isfinite(m.eave) && m.eave>=0.F && std::isfinite(m.depth) && std::isfinite(m.z) && std::isfinite(spec.lot_depth) &&
-            std::abs(m.z)+m.depth*.5F+m.eave>spec.lot_depth*.5F+.0001F)
+        if (std::isfinite(ez) && ez>=0.F && std::isfinite(m.depth) && std::isfinite(m.z) && std::isfinite(spec.lot_depth) &&
+            std::abs(m.z)+m.depth*.5F+ez>spec.lot_depth*.5F+.0001F)
             issue(p+".eave","roof overhang extends beyond the lot in Z; reduce eave or move the mass");
         if (m.storeys.empty() || m.storeys.size()>16) issue(p+".storeys","provide 1 to 16 storey groups");
         float top=m.base;

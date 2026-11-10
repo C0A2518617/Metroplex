@@ -22,6 +22,7 @@ struct Roof {
           pitch(std::clamp(mass.roof_pitch_deg, 1.F, 65.F)), salt(0xC1000000ULL) {
         rotated=m.roof==RoofKind::Gable && !m.roof_ridge.empty() && ((m.roof_ridge=="long") == (m.width>m.depth));
         if(rotated) std::swap(w,d);
+        if (m.roof==RoofKind::Gable && !m.roof_ridge.empty()) d=(rotated?m.width:m.depth)+2.F*m.eave_gable.value_or(m.eave);
         for (std::size_t i=0; i<s.masses.size(); ++i)
             if (&s.masses[i] == &mass) salt += static_cast<std::uint64_t>(i)*4099U;
         switch (m.roof_material) {
@@ -47,7 +48,15 @@ struct Roof {
     P point(float x, float h, float z) const { return {m.x+x,h,m.z+z}; }
     AssetObject& box(std::string_view name, P p, P size, std::uint16_t mat,
         P rotation={}, std::string_view tags=kLodBody) {
-        if(rotated) { p={-p[2],p[1],p[0]}; rotation[1]+=90.F; }
+        if(rotated) {
+            p={-p[2],p[1],p[0]};
+            // Compose the local box rotation with a -90 degree world yaw.
+            const auto transform=[&](P v) { const auto q=rotate(v,rotation); return P{-q[2],q[1],q[0]}; };
+            const P x=transform({1,0,0}), z=transform({0,0,1}), yy=transform({0,1,0});
+            const float sy=std::clamp(-x[2],-1.F,1.F), cy=std::sqrt(std::max(0.F,1.F-sy*sy));
+            if (cy>1e-5F) rotation={std::atan2(yy[2],z[2])*degrees,std::asin(sy)*degrees,std::atan2(x[1],x[0])*degrees};
+            else rotation={0.F,std::asin(sy)*degrees,std::atan2(-yy[0],yy[1])*degrees};
+        }
         return b.oriented_box(std::string(tags)+" C roof "+std::string(name),point(p[0],p[1],p[2]),size,rotation,mat);
     }
     void rod(std::string_view name, P a, P z, float thick, std::uint16_t mat,
@@ -119,13 +128,14 @@ struct Roof {
         const float step=width/static_cast<float>(strips);
         for (int i=0;i<strips;++i) {
             const float x=-width*.5F+(static_cast<float>(i)+.5F)*step;
-            const float h=std::max(.015F,rise-(std::abs(x)+step*.5F)*2.F*rise/w);
+            const float h=std::max(.015F,rise-(std::abs(x)+step*.5F)*2.F*rise/(m.roof_ridge.empty()?w:width));
             auto& o=box("closed gable infill",{x,base+h*.5F,-depth*.5F},{step+.003F,h,.09F},soffit);
             o.array_count[rotated?0:2]=2; o.array_spacing[rotated?0:2]=rotated?-depth:depth;
         }
+        const float edge=m.roof_ridge.empty()?base:base-m.eave*std::tan(pitch*radians);
         for (float z:{-d*.5F,d*.5F}) {
-            rod("gable bargeboard",{-w*.5F,base-.02F,z},{0,base+rise,z},.16F,trim);
-            rod("gable bargeboard",{0,base+rise,z},{w*.5F,base-.02F,z},.16F,trim);
+            rod("gable bargeboard",{-w*.5F,edge-.02F,z},{0,base+rise,z},.16F,trim);
+            rod("gable bargeboard",{0,base+rise,z},{w*.5F,edge-.02F,z},.16F,trim);
         }
     }
     void gutter_x(float x,float h) {
@@ -208,14 +218,16 @@ struct Roof {
             box("flat roof blue repair sheet",{-.15F,y+.21F,.2F},{std::min(1.5F,w*.5F),.03F,std::min(2.F,d*.5F)},tarp,{},"[lod:near][cond>=2]");
     }
     void make() {
-        const float slope=std::tan(pitch*radians), rise=w*.5F*slope;
+        const float slope=std::tan(pitch*radians);
+        const float edge_y=m.roof==RoofKind::Gable && !m.roof_ridge.empty()?y-m.eave*slope:y;
+        const float rise=w*.5F*slope;
         switch (m.roof) {
         case RoofKind::Flat: case RoofKind::FlatParapet: flat_roof(); break;
         case RoofKind::Gable:
-            slope_x(-w*.5F,y,0,0,y+rise,d,true,true);
-            slope_x(0,y+rise,0,w*.5F,y,d,true);
-            gable_ends(y,rise,rotated?m.depth:m.width,rotated?m.width:m.depth); ridge({0,y+rise+.12F,-d*.5F},{0,y+rise+.12F,d*.5F});
-            eaves(y,y,false); break;
+            slope_x(-w*.5F,edge_y,0,0,edge_y+rise,d,true,true);
+            slope_x(0,edge_y+rise,0,w*.5F,edge_y,d,true);
+            gable_ends(y,m.roof_ridge.empty()?rise:edge_y+rise-y,rotated?m.depth:m.width,rotated?m.width:m.depth); ridge({0,edge_y+rise+.12F,-d*.5F},{0,edge_y+rise+.12F,d*.5F});
+            eaves(edge_y,edge_y,false); break;
         case RoofKind::Hip: {
             const float run=std::min(w,d)*.5F;
             hip_ring(w,d,run,run*slope,y,8);
@@ -532,13 +544,14 @@ void append_roof(DocumentBuilder& b,const BuildingSpec& spec,const MassSpec& mas
     if (spec.use==Use::Residential && spec.density==Density::Low && mass.roof==RoofKind::Gable &&
         mass.width>=5.F && mass.depth>=5.F && b.random(0x7021)%3U==0U) {
         Kit k(b); DetailMaterials mat(b);
-        const float x=-mass.width*.25F, z=0.F;
+        const bool rotated=!mass.roof_ridge.empty() && ((mass.roof_ridge=="long") == (mass.width>mass.depth));
+        const float x=rotated?0.F:-mass.width*.25F, z=rotated?-mass.depth*.25F:0.F;
         const float pitch=std::clamp(mass.roof_pitch_deg,1.F,60.F);
         const float y=roof_surface(mass,frame,x,z)+.10F;
         const float width=std::min(1.4F,mass.width*.27F), depth=std::min(3.F,mass.depth-.8F);
         if (k.room(2)) {
-            k.box("residential solar panel",{mass.x+x,y,mass.z+z},{width,.06F,depth},mat.glass,kLodMid,{0,0,pitch});
-            k.box("solar panel division",{mass.x+x,y+.04F,mass.z+z},{width,.025F,.025F},mat.metal,kLodNear,{0,0,pitch});
+            k.box("residential solar panel",{mass.x+x,y,mass.z+z},{width,.06F,depth},mat.glass,kLodMid,rotated?P{-pitch,0,0}:P{0,0,pitch});
+            k.box("solar panel division",{mass.x+x,y+.04F,mass.z+z},{width,.025F,.025F},mat.metal,kLodNear,rotated?P{-pitch,0,0}:P{0,0,pitch});
         }
     }
     // Fit actual rotated geometry, including arrays and the thickness of

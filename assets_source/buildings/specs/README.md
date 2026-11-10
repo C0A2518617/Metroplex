@@ -320,3 +320,5 @@ Storey options are opt-in objects. `window_frame` accepts `width` (0.05–0.14 m
 Mass `roof_ridge` accepts `long` or `short` for a gable roof; hip roofs support `long` only. Omission retains the legacy orientation. `roof_edge_band` on a flat roof accepts `color` and `depth` (0.05 to 1 m), with a 0.15 m high perimeter band. `wall_sign` accepts `side` (`front`, `back`, `left`, `right`), `width`, `height`, and `color` for a blank surface panel. Storey `window_sill_wall` accepts `width_extra` (0 to 1 m), `depth` (0.05 to 0.5 m), and `color`, adding a wall below upper front windows. Colors use `#rrggbb`. These details consume the existing object and instance budgets.
 
 Storey `standing_seam_width` (0.025 to 0.1 m) opts into thicker standing-seam ribs on the window-height wall piers, to conserve objects. Omission preserves the previous ribs.
+
+For a gable with `roof_ridge`, `eave_gable` optionally sets the overhang at the gable ends (0 to 2.5 m); it defaults to `eave`, which controls the sloping eaves. The roof must fit inside the lot.

@@ -1,5 +1,6 @@
 ﻿#include "engine/assets/procgen/procgen_contract.h"
 #include "engine/assets/procgen/signs_kit.h"
+#include "engine/assets/procgen/c_detail.h"
 #include "engine/assets/growable_buildings.h"
 #include "engine/assets/material_runtime.h"
 #include <algorithm>
@@ -19,6 +20,34 @@ namespace {
 void require(bool ok, const char* message) { if (!ok) throw std::runtime_error(message); }
 bool has_issue(const std::vector<ValidationIssue>& issues, std::string_view path) {
     return std::any_of(issues.begin(), issues.end(), [path](const auto& i) { return i.path == path && !i.message.empty(); });
+}
+void gable_geometry_checks() {
+    using namespace metroplex::assets::procgen::c_detail;
+    for (const bool wide : {false,true}) for (const std::string ridge : {"long","short"}) {
+        BuildingSpec spec; std::vector<ValidationIssue> issues;
+        require(parse_building_spec(R"({"id":"gable-geometry","name":"Gable","density":"medium","lot_width":40,"lot_depth":40,"frontage":40,"masses":[{"width":12,"depth":6,"x":2,"z":-3,"roof":"gable","roof_ridge":"long","eave":0.5,"eave_gable":0.2,"roof_pitch_deg":22,"storeys":[{"count":2,"height":3}]}]})",spec,issues),"gable fixture rejected");
+        auto& m=spec.masses[0]; if (!wide) std::swap(m.width,m.depth); m.roof_ridge=ridge;
+        const bool rotated=(ridge=="long") == (m.width>m.depth);
+        const float across=rotated?m.depth:m.width, along=rotated?m.width:m.depth;
+        const float wall=6.15F, slope=std::tan(22.F*radians), peak=wall+across*.5F*slope;
+        const auto doc=generate_building(spec); unsigned panels=0, infills=0;
+        for (const auto& o:doc.objects) {
+            if (o.name.find("thick pitched roof")!=std::string::npos) {
+                ++panels;
+                for (float a : {-1.F,1.F}) for (float b : {-1.F,1.F}) for (float c : {-1.F,1.F}) {
+                    const P v=rotate({a*o.dimensions[0]*.5F,b*o.dimensions[1]*.5F,c*o.dimensions[2]*.5F},o.rotation_degrees);
+                    const float x=o.position[0]+v[0]-m.x, z=o.position[2]+v[2]-m.z;
+                    require(std::abs(rotated?z:x)<=across*.5F+m.eave+.08F && std::abs(rotated?x:z)<=along*.5F+*m.eave_gable+.08F,"gable roof vertex outside overhang");
+                }
+                const P end=rotate({o.dimensions[0]*.5F,0,0},o.rotation_degrees);
+                const float h1=o.position[1]+end[1], h2=o.position[1]-end[1];
+                require(std::abs(std::max(h1,h2)-peak)<.01F,"gable ridge height incorrect");
+                require(std::abs(std::min(h1,h2)-(wall-m.eave*slope))<.01F,"gable does not meet wall top at pitch");
+            }
+            if (o.name.find("closed gable infill")!=std::string::npos) ++infills;
+        }
+        require(panels==2 && infills==12,"gable planes or infill missing");
+    }
 }
 void parser_checks() {
     constexpr auto valid=R"({"id":"test-home","name":"Home","lot_width":10,"lot_depth":15,"frontage":10,"masses":[{"width":8,"depth":10,"storeys":[{"count":2,"window":"sliding-grille"}]}]})";
@@ -668,7 +697,7 @@ void generated_checks() {
 }
 }
 int main() {
-    try { parser_checks(); apartment_extension_checks(); builder_checks(); presentation_storey_checks(); facade_checks(); vocabulary_checks(); extended_spec_checks(); site_checks(); shape_variant_checks(); archetype_checks(); generated_checks(); }
+    try { gable_geometry_checks(); parser_checks(); apartment_extension_checks(); builder_checks(); presentation_storey_checks(); facade_checks(); vocabulary_checks(); extended_spec_checks(); site_checks(); shape_variant_checks(); archetype_checks(); generated_checks(); }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
     return 0;
 }
