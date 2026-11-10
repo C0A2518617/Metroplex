@@ -1,7 +1,7 @@
 {
   "extends": "medium-factory",
   "id": "ind-medium-small-workshop-01",
-  "revision": 2,
+  "revision": 3,
   "name": "小さな区画の町工場",
   "use": "industrial",
   "density": "medium",
@@ -60,7 +60,7 @@
           "color": {
             "any": [
               "blue-gray",
-              "#455e70",
+              "#656b70",
               "#58716a"
             ]
           },

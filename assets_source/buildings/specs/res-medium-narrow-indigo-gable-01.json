@@ -1,6 +1,6 @@
 {
   "id": "res-medium-narrow-indigo-gable-01",
-  "revision": 2,
+  "revision": 3,
   "name": "藍色サイディングの三階アパート",
   "extends": "timber-apartment",
   "use": "residential",
@@ -45,9 +45,9 @@
           "finish": "fibre-siding",
           "color": {
             "any": [
-              "#586d80",
-              "#495e71",
-              "#657a8d"
+              "#737a80",
+              "#666c71",
+              "#7f868d"
             ]
           },
           "window": "sliding",
@@ -68,9 +68,9 @@
           "finish": "fibre-siding",
           "color": {
             "any": [
-              "#354b64",
-              "#263c55",
-              "#425871"
+              "#5a5f64",
+              "#4c5055",
+              "#666b71"
             ]
           },
           "window": "sliding",

@@ -1,6 +1,6 @@
 {
   "id": "res-high-pilotis-06",
-  "revision": 3,
+  "revision": 4,
   "name": "薄灰外壁とガラス手すりの十四階ピロティ住宅",
   "extends": "pilotis-apartment",
   "use": "residential",
@@ -60,7 +60,7 @@
           "finish": "precast",
           "color": {
             "any": [
-              "#718a96",
+              "#879196",
               "#617987",
               "#879990"
             ]

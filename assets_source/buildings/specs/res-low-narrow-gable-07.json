@@ -1,6 +1,6 @@
 {
   "id": "res-low-narrow-gable-07",
-  "revision": 3,
+  "revision": 4,
   "name": "赤茶レンガと急勾配切妻の狭小住宅",
   "extends": "wood-kawara",
   "use": "residential",
@@ -34,9 +34,9 @@
           "finish": "brick",
           "color": {
             "any": [
-              "#95634f",
-              "#805644",
-              "#a27559"
+              "#958a86",
+              "#807773",
+              "#a29892"
             ]
           },
           "window": "sliding-grille",

@@ -1,7 +1,7 @@
 {
   "extends": "medium-factory",
   "id": "ind-medium-narrow-brick-workshop-01",
-  "revision": 2,
+  "revision": 3,
   "name": "煉瓦腰壁と灰板の三階作業場",
   "use": "industrial",
   "density": "medium",
@@ -63,9 +63,9 @@
           "finish": "brick",
           "color": {
             "any": [
-              "#885746",
-              "#704739",
-              "#906455"
+              "#887e7a",
+              "#706865",
+              "#908582"
             ]
           },
           "window": "fixed",

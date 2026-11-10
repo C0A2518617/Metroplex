@@ -1,7 +1,7 @@
 {
   "extends": "medium-factory",
   "id": "ind-medium-narrow-olive-print-01",
-  "revision": 2,
+  "revision": 3,
   "name": "オリーブ色陸屋根の三階印刷作業場",
   "use": "industrial",
   "density": "medium",
@@ -78,9 +78,9 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#737f56",
-              "#5e6847",
-              "#7e8863"
+              "#7b7f72",
+              "#65685e",
+              "#84887a"
             ]
           },
           "window": "ribbon",

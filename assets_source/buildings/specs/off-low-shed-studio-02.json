@@ -1,7 +1,7 @@
 {
   "extends": "small-office",
   "id": "off-low-shed-studio-02",
-  "revision": 3,
+  "revision": 4,
   "name": "緑灰の金属壁と片流れ屋根の設計事務所",
   "use": "office",
   "density": "low",
@@ -84,7 +84,7 @@
             "any": [
               "#607164",
               "#526c68",
-              "#6a705b"
+              "#6d7065"
             ]
           },
           "window": "fixed",

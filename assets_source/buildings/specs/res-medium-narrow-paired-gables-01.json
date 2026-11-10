@@ -1,6 +1,6 @@
 {
   "id": "res-medium-narrow-paired-gables-01",
-  "revision": 2,
+  "revision": 3,
   "name": "紺と杉色の三階二戸長屋",
   "extends": "timber-apartment",
   "use": "residential",
@@ -42,9 +42,9 @@
           "finish": "fibre-siding",
           "color": {
             "any": [
-              "#40566a",
-              "#31475b",
-              "#4d6377"
+              "#5f656a",
+              "#52575b",
+              "#6b7177"
             ]
           },
           "window": "sliding",
@@ -88,9 +88,9 @@
           "finish": "board",
           "color": {
             "any": [
-              "#96704e",
-              "#87613f",
-              "#a37d5b"
+              "#968e87",
+              "#87807a",
+              "#a39a93"
             ]
           },
           "window": "sliding",

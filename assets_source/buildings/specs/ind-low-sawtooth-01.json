@@ -1,7 +1,7 @@
 {
   "extends": "sawtooth-workshop",
   "id": "ind-low-sawtooth-01",
-  "revision": 3,
+  "revision": 4,
   "name": "こがね煉瓦工房",
   "use": "industrial",
   "density": "low",
@@ -51,9 +51,9 @@
           "finish": "brick",
           "color": {
             "any": [
-              "#9b613d",
-              "#7f5032",
-              "#a26d4d"
+              "#9b918b",
+              "#7f7772",
+              "#a29892"
             ]
           },
           "window": "fixed",

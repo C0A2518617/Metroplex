@@ -1,6 +1,6 @@
 {
   "id": "res-high-gallery-02",
-  "revision": 3,
+  "revision": 4,
   "name": "セージ色プレキャストと手すり壁片廊下の十階住宅",
   "extends": "slab-apartment",
   "use": "residential",
@@ -61,8 +61,8 @@
           "finish": "precast",
           "color": {
             "any": [
-              "#425f50",
-              "#4a6b60",
+              "#565f5a",
+              "#606b67",
               "#536e5e"
             ]
           },

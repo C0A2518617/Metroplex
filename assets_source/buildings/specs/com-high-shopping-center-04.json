@@ -1,7 +1,7 @@
 {
   "id": "com-high-shopping-center-04",
   "extends": "station-retail",
-  "revision": 3,
+  "revision": 4,
   "name": "くすみ緑のL字上階をもつ大型商業施設",
   "use": "commercial",
   "density": "high",
@@ -30,7 +30,7 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#746853",
+              "#747068",
               "#4f6366",
               "#665b53"
             ]
@@ -53,7 +53,7 @@
           "finish": "precast",
           "color": {
             "any": [
-              "#b6b09a",
+              "#b6b2a4",
               "#667f74",
               "#8e9171"
             ]
@@ -105,7 +105,7 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#7a886a",
+              "#82887a",
               "#667f74",
               "#8e9171"
             ]
@@ -166,7 +166,7 @@
           "finish": "precast",
           "color": {
             "any": [
-              "#a5aa8b",
+              "#a7aa99",
               "#667f74",
               "#8e9171"
             ]

@@ -1,6 +1,6 @@
 {
   "id": "res-low-setback-11",
-  "revision": 3,
+  "revision": 4,
   "name": "墨色の下階と木色の上階の狭小テラス住宅",
   "extends": "narrow-three",
   "use": "residential",
@@ -33,7 +33,7 @@
           "color": {
             "any": [
               "#505c61",
-              "#455851",
+              "#4f5855",
               "#5d535a"
             ]
           },
@@ -79,9 +79,9 @@
           "finish": "board",
           "color": {
             "any": [
-              "#aa8c68",
-              "#9b7d59",
-              "#b79975"
+              "#aaa299",
+              "#9b948b",
+              "#b7afa5"
             ]
           },
           "window": "sliding",

@@ -1,6 +1,6 @@
 {
   "id": "res-medium-narrow-green-setback-01",
-  "revision": 2,
+  "revision": 3,
   "name": "深緑タイルと段状上階の四階住宅",
   "extends": "rc-apartment",
   "use": "residential",
@@ -40,7 +40,7 @@
           "color": {
             "any": [
               "#526f64",
-              "#436055",
+              "#56605c",
               "#5f7c71"
             ]
           },

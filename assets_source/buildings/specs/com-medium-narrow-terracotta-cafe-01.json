@@ -1,7 +1,7 @@
 {
   "id": "com-medium-narrow-terracotta-cafe-01",
   "extends": "pencil-building",
-  "revision": 2,
+  "revision": 3,
   "name": "赤土色の片流れ三階喫茶店",
   "use": "commercial",
   "density": "medium",
@@ -49,9 +49,9 @@
           "finish": "brick",
           "color": {
             "any": [
-              "#8d5140",
-              "#785344",
-              "#86634f"
+              "#8d827f",
+              "#786f6c",
+              "#867d79"
             ]
           },
           "window": "fixed",
@@ -80,9 +80,9 @@
           },
           "color": {
             "any": [
-              "#b67a60",
-              "#9e6d58",
-              "#bd8d70"
+              "#b6a9a4",
+              "#9e938e",
+              "#bdb1aa"
             ]
           },
           "window": {

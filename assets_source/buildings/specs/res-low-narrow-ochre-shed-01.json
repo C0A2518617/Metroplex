@@ -1,6 +1,6 @@
 {
   "id": "res-low-narrow-ochre-shed-01",
-  "revision": 2,
+  "revision": 3,
   "name": "黄土色サイディングの三階家",
   "extends": "narrow-three",
   "use": "residential",
@@ -69,9 +69,9 @@
           "finish": "fibre-siding",
           "color": {
             "any": [
-              "#b19358",
-              "#a17c47",
-              "#a99268"
+              "#b1ab9f",
+              "#a19a91",
+              "#a9a398"
             ]
           },
           "window": "tall",

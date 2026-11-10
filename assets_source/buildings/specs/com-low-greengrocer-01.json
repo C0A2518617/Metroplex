@@ -1,7 +1,7 @@
 {
   "id": "com-low-greengrocer-01",
   "extends": "shop-house",
-  "revision": 3,
+  "revision": 4,
   "name": "黄土塗壁と瓦屋根の青果店住宅",
   "use": "commercial",
   "density": "low",
@@ -35,7 +35,7 @@
             "any": [
               "#777f62",
               "#4f6366",
-              "#665b53"
+              "#66605c"
             ]
           },
           "window": "small",
@@ -64,9 +64,9 @@
           },
           "color": {
             "any": [
-              "#c3ad78",
+              "#c3bdb0",
               "#8f986c",
-              "#a57b59"
+              "#a59c94"
             ]
           },
           "window": {

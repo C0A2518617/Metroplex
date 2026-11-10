@@ -1,7 +1,7 @@
 {
   "id": "com-medium-clinic-shops-06",
   "extends": "pencil-building",
-  "revision": 3,
+  "revision": 4,
   "name": "淡い白タイルと緑腰帯の角窓クリニック",
   "use": "commercial",
   "density": "medium",
@@ -33,7 +33,7 @@
           "finish": "precast",
           "color": {
             "any": [
-              "#75908a",
+              "#82908d",
               "#8c9c93",
               "#a49c88"
             ]
@@ -113,7 +113,7 @@
         "any": [
           "#75908a",
           "#8c9c93",
-          "#a49c88"
+          "#a49f94"
         ]
       },
       "crown": {

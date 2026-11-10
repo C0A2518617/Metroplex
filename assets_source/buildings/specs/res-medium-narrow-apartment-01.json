@@ -1,6 +1,6 @@
 {
   "id": "res-medium-narrow-apartment-01",
-  "revision": 2,
+  "revision": 3,
   "name": "細い敷地の三階アパート",
   "extends": "steel-apartment",
   "use": "residential",
@@ -37,7 +37,7 @@
           "color": {
             "any": [
               "#778c83",
-              "#a08c6e",
+              "#a09a90",
               "#6c8192"
             ]
           },

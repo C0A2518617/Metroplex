@@ -1,7 +1,7 @@
 {
   "extends": "logistics",
   "id": "ind-high-logistics-01",
-  "revision": 3,
+  "revision": 4,
   "name": "濃紺の三層物流倉庫",
   "use": "industrial",
   "density": "high",
@@ -50,9 +50,9 @@
           "finish": "precast",
           "color": {
             "any": [
-              "#3f536c",
-              "#344459",
-              "#4f6177"
+              "#61666c",
+              "#505459",
+              "#6b7077"
             ]
           },
           "window": "small",

@@ -1,6 +1,6 @@
 {
   "id": "res-medium-steel-02",
-  "revision": 3,
+  "revision": 4,
   "name": "青緑金属外壁とパンチング片廊下の三階住宅",
   "extends": "steel-apartment",
   "use": "residential",
@@ -34,8 +34,8 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#547c7b",
-              "#456d6c",
+              "#707c7c",
+              "#626d6d",
               "#618988"
             ]
           },

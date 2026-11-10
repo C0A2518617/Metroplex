@@ -1,7 +1,7 @@
 {
   "id": "com-high-slender-retail-05",
   "extends": "pencil-building",
-  "revision": 3,
+  "revision": 4,
   "name": "紺の縦長壁と角窓の飲食タワー",
   "use": "commercial",
   "density": "high",
@@ -33,7 +33,7 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#726456",
+              "#726c67",
               "#4f6366",
               "#665b53"
             ]
@@ -62,9 +62,9 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#3d5269",
-              "#3c6575",
-              "#525e77"
+              "#5e6469",
+              "#697275",
+              "#6b6f77"
             ]
           },
           "window": "tall",
@@ -109,7 +109,7 @@
       "podium_finish": "ceramic-tile",
       "podium_color": {
         "any": [
-          "#726456",
+          "#726c67",
           "#4f6366",
           "#665b53"
         ]

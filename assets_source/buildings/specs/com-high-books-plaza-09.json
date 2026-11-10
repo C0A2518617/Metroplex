@@ -1,7 +1,7 @@
 {
   "id": "com-high-books-plaza-09",
   "extends": "station-retail",
-  "revision": 3,
+  "revision": 4,
   "name": "麦色壁と濃茶付け柱の街角書房館",
   "use": "commercial",
   "density": "high",
@@ -30,9 +30,9 @@
           "finish": "brick",
           "color": {
             "any": [
-              "#74523c",
-              "#785344",
-              "#86634f"
+              "#746d68",
+              "#786f6c",
+              "#867d79"
             ]
           },
           "window": "fixed",
@@ -53,8 +53,8 @@
           "finish": "precast",
           "color": {
             "any": [
-              "#b49b70",
-              "#9e9876",
+              "#b4ada2",
+              "#9e9c8e",
               "#9e8371"
             ]
           },
@@ -115,9 +115,9 @@
           "finish": "precast",
           "color": {
             "any": [
-              "#c4af85",
+              "#c4bdb0",
               "#9e9876",
-              "#9e8371"
+              "#9e958e"
             ]
           },
           "window": "tall",

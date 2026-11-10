@@ -1,0 +1,36 @@
+{
+  "id": "off-medium-large-jp-03",
+  "name": "Japanese off large 03",
+  "extends": "podium-office",
+  "use": "office",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 44,
+  "lot_depth": 28,
+  "frontage": 44,
+  "seed": 91202,
+  "masses": [
+    {
+      "width": 40,
+      "depth": 22,
+      "storeys": [
+        {
+          "count": 10,
+          "height": 3.2,
+          "finish": "precast",
+          "color": "#c8b9a8",
+          "window": "ribbon",
+          "window_width": 1.6,
+          "window_height": 1.6,
+          "sill": 0.8,
+          "balcony": "none"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": 5.5
+    }
+  ]
+}

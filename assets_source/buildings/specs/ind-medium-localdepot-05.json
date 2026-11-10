@@ -1,7 +1,7 @@
 {
   "extends": "warehouse",
   "id": "ind-medium-localdepot-05",
-  "revision": 3,
+  "revision": 4,
   "name": "黄土色の谷屋根集配倉庫",
   "use": "industrial",
   "density": "medium",
@@ -51,9 +51,9 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#b09a69",
-              "#907e56",
-              "#b4a174"
+              "#b0ab9e",
+              "#908c82",
+              "#b4afa2"
             ]
           },
           "window": "small",
@@ -86,8 +86,8 @@
       "podium_finish": "brick",
       "podium_color": {
         "any": [
-          "#615343",
-          "#504437",
+          "#615c57",
+          "#504c48",
           "#6d6152"
         ]
       }

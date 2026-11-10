@@ -1,7 +1,7 @@
 {
   "extends": "logistics",
   "id": "ind-medium-narrow-concrete-store-01",
-  "revision": 2,
+  "revision": 3,
   "name": "青灰色コンクリートの四階部材倉庫",
   "use": "industrial",
   "density": "medium",
@@ -78,7 +78,7 @@
           "finish": "precast",
           "color": {
             "any": [
-              "#647a8a",
+              "#7c848a",
               "#526471",
               "#708492"
             ]

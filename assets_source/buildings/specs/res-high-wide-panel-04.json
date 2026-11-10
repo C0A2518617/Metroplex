@@ -1,6 +1,6 @@
 {
   "id": "res-high-wide-panel-04",
-  "revision": 3,
+  "revision": 4,
   "name": "紺鼠壁と太い方立の横長十二階住宅",
   "extends": "slab-apartment",
   "use": "residential",
@@ -60,8 +60,8 @@
           "finish": "precast",
           "color": {
             "any": [
-              "#667e91",
-              "#576f82",
+              "#828b91",
+              "#757c82",
               "#738b9e"
             ]
           },

@@ -1,6 +1,6 @@
 {
   "id": "res-medium-narrow-ochre-nagaya-01",
-  "revision": 2,
+  "revision": 3,
   "name": "黄土色塗壁と瓦屋根の二戸長屋",
   "extends": "timber-apartment",
   "use": "residential",
@@ -42,9 +42,9 @@
           "finish": "mortar",
           "color": {
             "any": [
-              "#ab8851",
-              "#9c7942",
-              "#b8955e"
+              "#aba49a",
+              "#9c968c",
+              "#b8b1a6"
             ]
           },
           "window": "sliding-grille",
@@ -90,7 +90,7 @@
             "any": [
               "#6b6651",
               "#5c5742",
-              "#78735e"
+              "#78766c"
             ]
           },
           "window": "sliding-grille",

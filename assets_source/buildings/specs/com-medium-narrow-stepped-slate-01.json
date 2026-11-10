@@ -1,7 +1,7 @@
 {
   "id": "com-medium-narrow-stepped-slate-01",
   "extends": "pencil-building",
-  "revision": 2,
+  "revision": 3,
   "name": "青灰色の後退する四階店舗ビル",
   "use": "commercial",
   "density": "medium",
@@ -45,7 +45,7 @@
             "any": [
               "#3e484d",
               "#4f6366",
-              "#665b53"
+              "#66605c"
             ]
           },
           "window": "fixed",
@@ -72,7 +72,7 @@
           "color": {
             "any": [
               "#a5a6a0",
-              "#436572",
+              "#676f72",
               "#677b7a"
             ]
           },
@@ -130,8 +130,8 @@
           "color": {
             "any": [
               "#526875",
-              "#436572",
-              "#677b7a"
+              "#676f72",
+              "#6f7b7a"
             ]
           },
           "window": {

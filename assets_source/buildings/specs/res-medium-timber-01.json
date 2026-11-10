@@ -1,6 +1,6 @@
 {
   "id": "res-medium-timber-01",
-  "revision": 3,
+  "revision": 4,
   "name": "焦茶板張りと格子片廊下の二階アパート",
   "extends": "timber-apartment",
   "use": "residential",
@@ -34,8 +34,8 @@
           "finish": "board",
           "color": {
             "any": [
-              "#655345",
-              "#564436",
+              "#655f5b",
+              "#56514d",
               "#726052"
             ]
           },

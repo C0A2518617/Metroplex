@@ -1,7 +1,7 @@
 {
   "id": "com-low-tobacco-06",
   "extends": "kanban-shop",
-  "revision": 3,
+  "revision": 4,
   "name": "赤茶の腰帯と小窓のたばこ店住宅",
   "use": "commercial",
   "density": "low",
@@ -33,7 +33,7 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#864e40",
+              "#867b79",
               "#4f6366",
               "#665b53"
             ]
@@ -64,9 +64,9 @@
           },
           "color": {
             "any": [
-              "#cbb78d",
+              "#cbc4b7",
               "#91a09a",
-              "#ad8e77"
+              "#ada39c"
             ]
           },
           "window": "small",

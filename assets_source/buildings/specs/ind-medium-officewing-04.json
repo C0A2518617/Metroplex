@@ -1,7 +1,7 @@
 {
   "extends": "medium-factory",
   "id": "ind-medium-officewing-04",
-  "revision": 3,
+  "revision": 4,
   "name": "青灰の切妻工場とレンガ事務所",
   "use": "industrial",
   "density": "medium",
@@ -41,9 +41,9 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#576e86",
-              "#475a6e",
-              "#64798f"
+              "#797f86",
+              "#63686e",
+              "#81888f"
             ]
           },
           "window": "louvre",
@@ -96,9 +96,9 @@
           "finish": "brick",
           "color": {
             "any": [
-              "#a57957",
-              "#876347",
-              "#aa8364"
+              "#a59c94",
+              "#877f7a",
+              "#aaa199"
             ]
           },
           "window": "ribbon",

@@ -1,6 +1,6 @@
 {
   "id": "res-low-narrow-plum-box-01",
-  "revision": 2,
+  "revision": 3,
   "name": "葡萄色タイルと陸屋根の三階家",
   "extends": "narrow-three",
   "use": "residential",
@@ -67,7 +67,7 @@
           "color": {
             "any": [
               "#705866",
-              "#66515f",
+              "#665c63",
               "#846a75"
             ]
           },

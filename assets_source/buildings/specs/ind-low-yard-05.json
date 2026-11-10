@@ -1,7 +1,7 @@
 {
   "extends": "warehouse",
   "id": "ind-low-yard-05",
-  "revision": 3,
+  "revision": 4,
   "name": "赤錆色作業棟と外階段のある事務所",
   "use": "industrial",
   "density": "low",
@@ -40,9 +40,9 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#9b624c",
-              "#7f503e",
-              "#a26e5a"
+              "#9b908b",
+              "#7f7672",
+              "#a29692"
             ]
           },
           "window": "louvre",
@@ -95,7 +95,7 @@
           "color": {
             "any": [
               "#bdb298",
-              "#9b927d",
+              "#9b968b",
               "#c0b69f"
             ]
           },

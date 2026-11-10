@@ -1,6 +1,6 @@
 {
   "id": "res-low-narrow-concrete-step-01",
-  "revision": 2,
+  "revision": 3,
   "name": "打放し下階と緑の上階の三階家",
   "extends": "narrow-three",
   "use": "residential",
@@ -92,7 +92,7 @@
             "any": [
               "#53685f",
               "#445950",
-              "#60756c"
+              "#697570"
             ]
           },
           "window": "sliding",

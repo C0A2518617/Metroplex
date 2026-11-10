@@ -1,7 +1,7 @@
 {
   "extends": "ribbon-office",
   "id": "off-medium-concrete-grid-04",
-  "revision": 3,
+  "revision": 4,
   "name": "打放し縦窓棟と低い緑灰翼のL字事務所",
   "use": "office",
   "density": "medium",
@@ -137,7 +137,7 @@
             "any": [
               "#677a6d",
               "#707e6b",
-              "#607d74"
+              "#707d79"
             ]
           },
           "window": "ribbon",

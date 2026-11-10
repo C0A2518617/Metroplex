@@ -1,6 +1,6 @@
 {
   "id": "res-low-narrow-graphite-terrace-01",
-  "revision": 2,
+  "revision": 3,
   "name": "墨色外壁と杉色上階の三階住宅",
   "extends": "narrow-three",
   "use": "residential",
@@ -87,9 +87,9 @@
           "finish": "board",
           "color": {
             "any": [
-              "#9c7954",
-              "#8d6a45",
-              "#a98661"
+              "#9c948c",
+              "#8d867f",
+              "#a9a198"
             ]
           },
           "window": "sliding",

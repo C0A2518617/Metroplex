@@ -8,5 +8,52 @@
   "lot_depth": 24,
   "frontage": 28,
   "seed": 10015,
-  "extends": "supermarket"
+  "extends": "supermarket",
+  "masses": [
+    {
+      "width": {
+        "min": 21.34,
+        "max": 22
+      },
+      "depth": {
+        "min": 14.55,
+        "max": 15
+      },
+      "x": 0,
+      "z": -1.8,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.75,
+            "max": 3.85
+          },
+          "finish": "brick",
+          "color": {
+            "any": [
+              "#89817b",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "small",
+          "window_width": 1,
+          "window_height": 0.8,
+          "sill": 1.8,
+          "balcony": "none"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 5.5,
+      "podium_storeys": 1,
+      "podium_finish": "brick",
+      "podium_color": "#89817b",
+      "crown": "louvres"
+    }
+  ],
+  "revision": 2
 }

@@ -1,6 +1,6 @@
 {
   "id": "res-low-board-12",
-  "revision": 3,
+  "revision": 4,
   "name": "飴色板張りとバタフライ屋根の横長住宅",
   "extends": "siding-house",
   "use": "residential",
@@ -35,9 +35,9 @@
           "finish": "board",
           "color": {
             "any": [
-              "#947048",
-              "#775b43",
-              "#8d7959"
+              "#948d85",
+              "#77716b",
+              "#8d887f"
             ]
           },
           "window": "tall",

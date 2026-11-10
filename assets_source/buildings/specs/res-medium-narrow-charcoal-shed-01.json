@@ -1,6 +1,6 @@
 {
   "id": "res-medium-narrow-charcoal-shed-01",
-  "revision": 2,
+  "revision": 3,
   "name": "墨色金属張りの二階アパート",
   "extends": "steel-apartment",
   "use": "residential",
@@ -45,7 +45,7 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#424b50",
+              "#484d50",
               "#333c41",
               "#4f585d"
             ]

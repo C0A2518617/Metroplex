@@ -1,7 +1,7 @@
 {
   "extends": "small-office",
   "id": "off-low-narrow-plum-school-01",
-  "revision": 2,
+  "revision": 3,
   "name": "葡萄色の小型学習塾",
   "use": "office",
   "density": "low",
@@ -51,7 +51,7 @@
           "color": {
             "any": [
               "#73636e",
-              "#7c676c",
+              "#7c7073",
               "#6c6675"
             ]
           },
@@ -78,7 +78,7 @@
             "any": [
               "#806475",
               "#6a657d",
-              "#8a6b78"
+              "#8a7c82"
             ]
           },
           "window": "sliding",

@@ -1,7 +1,7 @@
 {
   "id": "com-low-cleaners-11",
   "extends": "shop-house",
-  "revision": 3,
+  "revision": 4,
   "name": "青灰金属壁と手すり壁の洗濯取次店住宅",
   "use": "commercial",
   "density": "low",
@@ -35,7 +35,7 @@
             "any": [
               "#d0c9b7",
               "#4f6366",
-              "#665b53"
+              "#66605c"
             ]
           },
           "window": "small",
@@ -60,7 +60,7 @@
           "color": {
             "any": [
               "#7f969e",
-              "#526b83",
+              "#767d83",
               "#758e87"
             ]
           },

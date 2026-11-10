@@ -1,7 +1,7 @@
 {
   "extends": "logistics",
   "id": "ind-medium-distribution-02",
-  "revision": 3,
+  "revision": 4,
   "name": "紺の腰壁帯を持つ配送センター",
   "use": "industrial",
   "density": "medium",
@@ -77,7 +77,7 @@
           "color": {
             "any": [
               "#768999",
-              "#61707d",
+              "#70777d",
               "#8091a0"
             ]
           },

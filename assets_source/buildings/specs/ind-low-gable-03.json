@@ -1,7 +1,7 @@
 {
   "extends": "warehouse",
   "id": "ind-low-gable-03",
-  "revision": 3,
+  "revision": 4,
   "name": "砂色の切妻資材倉庫",
   "use": "industrial",
   "density": "low",
@@ -51,9 +51,9 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#b39058",
-              "#937648",
-              "#b79865"
+              "#b3aca1",
+              "#938d84",
+              "#b7b0a5"
             ]
           },
           "window": "small",

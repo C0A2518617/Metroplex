@@ -1,7 +1,7 @@
 {
   "id": "com-medium-drugstore-07",
   "extends": "roadside-shop",
-  "revision": 3,
+  "revision": 4,
   "name": "淡灰パネルと青緑連窓の三階薬店",
   "use": "commercial",
   "density": "medium",
@@ -33,7 +33,7 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#607a76",
+              "#6e7a78",
               "#4f6366",
               "#665b53"
             ]
@@ -61,7 +61,7 @@
             "any": [
               "#b5bdb4",
               "#8fa5a0",
-              "#8a9da9"
+              "#98a2a9"
             ]
           },
           "window": "ribbon",

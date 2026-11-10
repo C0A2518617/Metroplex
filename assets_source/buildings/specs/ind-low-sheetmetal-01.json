@@ -1,7 +1,7 @@
 {
   "extends": "warehouse",
   "id": "ind-low-sheetmetal-01",
-  "revision": 3,
+  "revision": 4,
   "name": "紺鼠の片流れ板金工場",
   "use": "industrial",
   "density": "low",
@@ -51,9 +51,9 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#354b5b",
-              "#2b3d4b",
-              "#465a68"
+              "#52575b",
+              "#44484b",
+              "#5e6468"
             ]
           },
           "window": "louvre",

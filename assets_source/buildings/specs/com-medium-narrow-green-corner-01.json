@@ -1,7 +1,7 @@
 {
   "id": "com-medium-narrow-green-corner-01",
   "extends": "pencil-building",
-  "revision": 2,
+  "revision": 3,
   "name": "深緑の隅切り三階商店",
   "use": "commercial",
   "density": "medium",
@@ -50,7 +50,7 @@
           "color": {
             "any": [
               "#394e45",
-              "#4f6366",
+              "#5c6566",
               "#665b53"
             ]
           },
@@ -76,8 +76,8 @@
           "color": {
             "any": [
               "#58766a",
-              "#426b62",
-              "#6d7c66"
+              "#606b69",
+              "#747c70"
             ]
           },
           "window": {

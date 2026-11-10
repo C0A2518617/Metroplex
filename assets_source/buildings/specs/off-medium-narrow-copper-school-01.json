@@ -1,7 +1,7 @@
 {
   "extends": "small-office",
   "id": "off-medium-narrow-copper-school-01",
-  "revision": 2,
+  "revision": 3,
   "name": "銅褐色タイルの学習事務所",
   "use": "office",
   "density": "medium",
@@ -76,9 +76,9 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#96614d",
-              "#855747",
-              "#a77958"
+              "#968b87",
+              "#857b78",
+              "#a79d96"
             ]
           },
           "window": "sliding",

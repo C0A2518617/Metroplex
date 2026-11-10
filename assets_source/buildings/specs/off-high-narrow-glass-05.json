@@ -1,7 +1,7 @@
 {
   "extends": "podium-office",
   "id": "off-high-narrow-glass-05",
-  "revision": 3,
+  "revision": 4,
   "name": "緑灰の細身ガラスと角窓・ルーバー冠の塔",
   "use": "office",
   "density": "high",
@@ -47,8 +47,8 @@
           "finish": "curtain",
           "color": {
             "any": [
-              "#566f69",
-              "#466c73",
+              "#646f6c",
+              "#687173",
               "#5c7782"
             ]
           },
@@ -77,8 +77,8 @@
           "color": {
             "any": [
               "#566f69",
-              "#466c73",
-              "#5c7782"
+              "#687173",
+              "#757e82"
             ]
           },
           "window": "tall",

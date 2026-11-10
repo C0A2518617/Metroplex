@@ -8,5 +8,48 @@
   "lot_depth": 22,
   "frontage": 18,
   "seed": 10017,
-  "extends": "family-restaurant"
+  "extends": "family-restaurant",
+  "masses": [
+    {
+      "width": {
+        "min": 12.61,
+        "max": 13
+      },
+      "depth": {
+        "min": 13.58,
+        "max": 14
+      },
+      "x": 0,
+      "z": -0.5,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.55,
+            "max": 3.65
+          },
+          "finish": "board",
+          "color": {
+            "any": [
+              "#726c67",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "fixed",
+          "window_width": 1.5,
+          "window_height": 1.5,
+          "sill": 0.8,
+          "balcony": "none"
+        }
+      ],
+      "roof": "hip",
+      "roof_material": "slate",
+      "roof_pitch_deg": 25,
+      "eave": 0.55,
+      "span": 3.5
+    }
+  ],
+  "revision": 2
 }

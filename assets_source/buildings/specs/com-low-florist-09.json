@@ -1,7 +1,7 @@
 {
   "id": "com-low-florist-09",
   "extends": "shop-house",
-  "revision": 3,
+  "revision": 4,
   "name": "若草色と折板屋根の花店住宅",
   "use": "commercial",
   "density": "low",
@@ -33,9 +33,9 @@
           "finish": "board",
           "color": {
             "any": [
-              "#657563",
-              "#594c3e",
-              "#675041"
+              "#6b7569",
+              "#595550",
+              "#67615d"
             ]
           },
           "window": "small",
@@ -61,7 +61,7 @@
             "any": [
               "#9cab85",
               "#74896a",
-              "#557669"
+              "#6a7671"
             ]
           },
           "window": "tall",

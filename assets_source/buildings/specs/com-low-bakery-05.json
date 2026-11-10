@@ -1,7 +1,7 @@
 {
   "id": "com-low-bakery-05",
   "extends": "shop-house",
-  "revision": 3,
+  "revision": 4,
   "name": "赤煉瓦とマンサード屋根の横長パン店",
   "use": "commercial",
   "density": "low",
@@ -33,9 +33,9 @@
           "finish": "brick",
           "color": {
             "any": [
-              "#97624b",
-              "#785344",
-              "#86634f"
+              "#978c88",
+              "#786f6c",
+              "#867d79"
             ]
           },
           "window": "small",
@@ -59,9 +59,9 @@
           "finish": "brick",
           "color": {
             "any": [
-              "#ab7354",
-              "#805847",
-              "#ad8064"
+              "#aba09a",
+              "#807773",
+              "#ada29c"
             ]
           },
           "window": "tall",

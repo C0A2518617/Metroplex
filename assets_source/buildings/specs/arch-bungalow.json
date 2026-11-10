@@ -8,5 +8,48 @@
   "lot_depth": 13,
   "frontage": 15,
   "seed": 10003,
-  "extends": "bungalow"
+  "extends": "bungalow",
+  "masses": [
+    {
+      "width": {
+        "min": 11.058,
+        "max": 11.4
+      },
+      "depth": {
+        "min": 8.342,
+        "max": 8.6
+      },
+      "x": 0,
+      "z": -0.6,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 2.95,
+            "max": 3.05
+          },
+          "finish": "board",
+          "color": {
+            "any": [
+              "#595450",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "sliding-grille",
+          "window_width": 2.2,
+          "window_height": 1.35,
+          "sill": 0.6,
+          "balcony": "none"
+        }
+      ],
+      "roof": "hip",
+      "roof_material": "kawara",
+      "roof_pitch_deg": 18,
+      "eave": 0.8,
+      "span": 3.6
+    }
+  ],
+  "revision": 2
 }

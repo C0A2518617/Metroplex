@@ -1,7 +1,7 @@
 {
   "extends": "warehouse",
   "id": "ind-medium-narrow-ochre-store-01",
-  "revision": 2,
+  "revision": 3,
   "name": "黄土色切妻の二階小型倉庫",
   "use": "industrial",
   "density": "medium",
@@ -63,9 +63,9 @@
           "finish": "fibre-siding",
           "color": {
             "any": [
-              "#a1844f",
-              "#846c41",
-              "#a78d5d"
+              "#a19b91",
+              "#847f77",
+              "#a7a196"
             ]
           },
           "window": "small",

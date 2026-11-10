@@ -2,7 +2,7 @@
   "id": "com-medium-narrow-shop-01",
   "extends": "pencil-building",
   "name": "細い敷地の店舗付き雑居ビル",
-  "revision": 2,
+  "revision": 3,
   "use": "commercial",
   "density": "medium",
   "level": 2,
@@ -44,7 +44,7 @@
           "color": {
             "any": [
               "warm-gray",
-              "#4f6366",
+              "#5c6566",
               "#665b53"
             ]
           },
@@ -78,7 +78,7 @@
             "any": [
               "#829391",
               "#9a8a7a",
-              "#6e7f8d"
+              "#7f878d"
             ]
           },
           "window": {

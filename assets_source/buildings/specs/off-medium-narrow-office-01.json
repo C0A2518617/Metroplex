@@ -2,7 +2,7 @@
   "extends": "small-office",
   "id": "off-medium-narrow-office-01",
   "name": "細い敷地の小さな事務所ビル",
-  "revision": 2,
+  "revision": 3,
   "use": "office",
   "density": "medium",
   "level": 2,
@@ -73,7 +73,7 @@
           "color": {
             "any": [
               "#8b7862",
-              "#657f7c",
+              "#727f7e",
               "#6d7e91"
             ]
           },

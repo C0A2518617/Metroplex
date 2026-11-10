@@ -1,6 +1,6 @@
 {
   "id": "res-low-narrow-cedar-shed-01",
-  "revision": 2,
+  "revision": 3,
   "name": "赤杉板張りと片流れ屋根の二階家",
   "extends": "siding-house",
   "use": "residential",
@@ -46,9 +46,9 @@
           "finish": "board",
           "color": {
             "any": [
-              "#8d6048",
-              "#77563e",
-              "#9e7655"
+              "#8d847f",
+              "#77706b",
+              "#9e958e"
             ]
           },
           "window": "sliding",

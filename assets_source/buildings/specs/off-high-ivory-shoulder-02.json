@@ -1,7 +1,7 @@
 {
   "extends": "podium-office",
   "id": "off-high-ivory-shoulder-02",
-  "revision": 3,
+  "revision": 4,
   "name": "赤茶の三層肩と象牙色縦窓のオフィス",
   "use": "office",
   "density": "high",
@@ -39,9 +39,9 @@
           "finish": "brick",
           "color": {
             "any": [
-              "#8e604a",
-              "#976448",
-              "#876351"
+              "#8e8480",
+              "#978d88",
+              "#877e7a"
             ]
           },
           "window": "fixed",

@@ -1,7 +1,7 @@
 {
   "extends": "ribbon-office",
   "id": "off-medium-wide-brick-08",
-  "revision": 3,
+  "revision": 4,
   "name": "赤褐色レンガと寄棟金属屋根の横長事務所",
   "use": "office",
   "density": "medium",
@@ -50,9 +50,9 @@
           "finish": "brick",
           "color": {
             "any": [
-              "#8c5846",
-              "#9c6850",
-              "#795247"
+              "#8c827e",
+              "#9c918c",
+              "#79706d"
             ]
           },
           "window": "fixed",
@@ -79,9 +79,9 @@
           "finish": "brick",
           "color": {
             "any": [
-              "#8c5846",
-              "#9c6850",
-              "#795247"
+              "#8c827e",
+              "#9c918c",
+              "#79706d"
             ]
           },
           "window": "tall",

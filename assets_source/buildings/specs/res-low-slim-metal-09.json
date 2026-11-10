@@ -1,6 +1,6 @@
 {
   "id": "res-low-slim-metal-09",
-  "revision": 3,
+  "revision": 4,
   "name": "紺鼠金属外壁と縦長FIX窓の三階家",
   "extends": "narrow-three",
   "use": "residential",
@@ -35,8 +35,8 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#3f5362",
-              "#405d5c",
+              "#585e62",
+              "#545d5d",
               "#555960"
             ]
           },

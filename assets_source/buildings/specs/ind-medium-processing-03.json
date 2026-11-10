@@ -1,7 +1,7 @@
 {
   "extends": "medium-factory",
   "id": "ind-medium-processing-03",
-  "revision": 3,
+  "revision": 4,
   "name": "オリーブ色のサイロ付き加工工場",
   "use": "industrial",
   "density": "medium",
@@ -50,8 +50,8 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#7c8055",
-              "#666946",
+              "#7f8073",
+              "#68695e",
               "#868962"
             ]
           },

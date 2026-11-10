@@ -1,7 +1,7 @@
 {
   "id": "com-medium-narrow-indigo-pencil-01",
   "extends": "pencil-building",
-  "revision": 2,
+  "revision": 3,
   "name": "藍色タイルの三階ペンシル店舗",
   "use": "commercial",
   "density": "medium",
@@ -46,7 +46,7 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#354557",
+              "#4e5257",
               "#4f6366",
               "#665b53"
             ]
@@ -72,9 +72,9 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#334d65",
-              "#425e70",
-              "#3c5660"
+              "#5b6065",
+              "#656c70",
+              "#565d60"
             ]
           },
           "window": "tall",

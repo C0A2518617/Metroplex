@@ -1,6 +1,6 @@
 {
   "id": "res-high-compact-03",
-  "revision": 3,
+  "revision": 4,
   "name": "焦茶タイルと隅切りガラス窓の七階住宅",
   "extends": "midrise-apartment",
   "use": "residential",
@@ -60,9 +60,9 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#65483e",
-              "#56392f",
-              "#72554b"
+              "#655d5b",
+              "#56504d",
+              "#726a67"
             ]
           },
           "window": "tall",

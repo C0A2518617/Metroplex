@@ -1,7 +1,7 @@
 {
   "id": "com-low-liquor-03",
   "extends": "shop-house",
-  "revision": 3,
+  "revision": 4,
   "name": "麦色上階と格子手すりの酒店住宅",
   "use": "commercial",
   "density": "low",
@@ -30,9 +30,9 @@
           "finish": "board",
           "color": {
             "any": [
-              "#594538",
-              "#594c3e",
-              "#675041"
+              "#595450",
+              "#595550",
+              "#67615d"
             ]
           },
           "window": "small",
@@ -64,9 +64,9 @@
       "podium_finish": "board",
       "podium_color": {
         "any": [
-          "#594538",
-          "#594c3e",
-          "#675041"
+          "#595450",
+          "#595550",
+          "#67615d"
         ]
       }
     },
@@ -97,8 +97,8 @@
           },
           "color": {
             "any": [
-              "#bba17b",
-              "#958768",
+              "#bbb3a8",
+              "#959086",
               "#a48b73"
             ]
           },

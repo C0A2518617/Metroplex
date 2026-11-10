@@ -1,7 +1,7 @@
 {
   "id": "com-medium-slender-tenants-03",
   "extends": "pencil-building",
-  "revision": 3,
+  "revision": 4,
   "name": "紺鼠金属壁と上階後退の細身テナント",
   "use": "commercial",
   "density": "medium",
@@ -53,8 +53,8 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#3f5365",
-              "#3b6572",
+              "#5b6065",
+              "#676f72",
               "#586574"
             ]
           },
@@ -107,8 +107,8 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#6b8089",
-              "#3b6572",
+              "#7b8589",
+              "#676f72",
               "#586574"
             ]
           },

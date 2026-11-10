@@ -2,7 +2,7 @@
   "extends": "small-office",
   "id": "off-low-narrow-office-01",
   "name": "細い敷地の事務所",
-  "revision": 2,
+  "revision": 3,
   "use": "office",
   "density": "low",
   "level": 1,
@@ -46,7 +46,7 @@
             "any": [
               "#687e87",
               "#7b8974",
-              "#a17b61"
+              "#a19791"
             ]
           },
           "window": "ribbon",

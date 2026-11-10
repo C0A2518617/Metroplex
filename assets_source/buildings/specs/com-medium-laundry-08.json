@@ -1,7 +1,7 @@
 {
   "id": "com-medium-laundry-08",
   "extends": "roadside-shop",
-  "revision": 3,
+  "revision": 4,
   "name": "青灰サイディングと折板屋根のランドリー",
   "use": "commercial",
   "density": "medium",
@@ -35,7 +35,7 @@
             "any": [
               "#677c83",
               "#4f6366",
-              "#665b53"
+              "#66605c"
             ]
           },
           "window": "fixed",
@@ -61,7 +61,7 @@
             "any": [
               "#90a8ac",
               "#718e96",
-              "#7f9b8b"
+              "#8b9b92"
             ]
           },
           "window": "ribbon",

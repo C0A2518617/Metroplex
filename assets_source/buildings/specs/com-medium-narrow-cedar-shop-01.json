@@ -1,7 +1,7 @@
 {
   "id": "com-medium-narrow-cedar-shop-01",
   "extends": "shop-house",
-  "revision": 2,
+  "revision": 3,
   "name": "杉板の二階店舗併用住宅",
   "use": "commercial",
   "density": "medium",
@@ -52,7 +52,7 @@
           "finish": "mortar",
           "color": {
             "any": [
-              "#655746",
+              "#65605b",
               "#776957",
               "#76837a"
             ]
@@ -78,9 +78,9 @@
           "finish": "board",
           "color": {
             "any": [
-              "#79513a",
-              "#69523e",
-              "#8c654b"
+              "#79716d",
+              "#69635e",
+              "#8c847e"
             ]
           },
           "window": {

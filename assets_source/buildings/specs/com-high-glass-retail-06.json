@@ -1,7 +1,7 @@
 {
   "id": "com-high-glass-retail-06",
   "extends": "station-retail",
-  "revision": 3,
+  "revision": 4,
   "name": "青緑カーテンウォールと袖看板の商業館",
   "use": "commercial",
   "density": "high",
@@ -53,9 +53,9 @@
           "finish": "curtain",
           "color": {
             "any": [
-              "#6d9897",
-              "#467783",
-              "#527e73"
+              "#899898",
+              "#768083",
+              "#717e7b"
             ]
           },
           "window": "ribbon",
@@ -110,9 +110,9 @@
           "finish": "curtain",
           "color": {
             "any": [
-              "#4f8588",
-              "#467783",
-              "#527e73"
+              "#7a8788",
+              "#768083",
+              "#717e7b"
             ]
           },
           "window": "ribbon",

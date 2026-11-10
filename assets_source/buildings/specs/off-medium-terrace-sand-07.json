@@ -1,7 +1,7 @@
 {
   "extends": "ribbon-office",
   "id": "off-medium-terrace-sand-07",
-  "revision": 3,
+  "revision": 4,
   "name": "砂色タイルとガラス手すりの後退ビル",
   "use": "office",
   "density": "medium",
@@ -38,8 +38,8 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#b29a76",
-              "#bb9e74",
+              "#b2aba0",
+              "#bbb3a8",
               "#ab9d7d"
             ]
           },
@@ -61,8 +61,8 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#b29a76",
-              "#bb9e74",
+              "#b2aba0",
+              "#bbb3a8",
               "#ab9d7d"
             ]
           },
@@ -123,7 +123,7 @@
           "finish": "precast",
           "color": {
             "any": [
-              "#b9ab90",
+              "#b9b3a6",
               "#a2b1a5",
               "#a7b5bc"
             ]

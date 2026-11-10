@@ -1,6 +1,6 @@
 {
   "id": "res-medium-gallery-01",
-  "revision": 3,
+  "revision": 4,
   "name": "薄赤土壁と手すり壁片廊下の三階住宅",
   "extends": "steel-apartment",
   "use": "residential",
@@ -32,9 +32,9 @@
           "finish": "sprayed-plaster",
           "color": {
             "any": [
-              "#be957e",
-              "#af866f",
-              "#cba28b"
+              "#beb2ab",
+              "#afa49e",
+              "#cbbeb7"
             ]
           },
           "window": "tall",
@@ -69,9 +69,9 @@
       "podium_finish": "brick",
       "podium_color": {
         "any": [
-          "#785746",
-          "#694837",
-          "#856453"
+          "#78706c",
+          "#69625e",
+          "#857c78"
         ]
       },
       "roof_pitch_deg": 0,

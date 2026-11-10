@@ -1,6 +1,6 @@
 {
   "id": "res-low-micro-10",
-  "revision": 3,
+  "revision": 4,
   "name": "赤銅色外壁と隅切り窓の極小三階家",
   "extends": "narrow-three",
   "use": "residential",
@@ -34,9 +34,9 @@
           "finish": "fibre-siding",
           "color": {
             "any": [
-              "#ad795e",
-              "#976551",
-              "#8d7861"
+              "#ada29c",
+              "#978c88",
+              "#8d867f"
             ]
           },
           "window": "small",

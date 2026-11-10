@@ -1,7 +1,7 @@
 {
   "id": "com-medium-narrow-brick-tenants-01",
   "extends": "pencil-building",
-  "revision": 2,
+  "revision": 3,
   "name": "赤煉瓦の細長いテナント",
   "use": "commercial",
   "density": "medium",
@@ -75,9 +75,9 @@
           "finish": "brick",
           "color": {
             "any": [
-              "#884e40",
-              "#765249",
-              "#995f4a"
+              "#887d7a",
+              "#766d6a",
+              "#998e8a"
             ]
           },
           "window": "ribbon",

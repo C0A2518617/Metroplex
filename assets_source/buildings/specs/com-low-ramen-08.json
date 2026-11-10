@@ -1,7 +1,7 @@
 {
   "id": "com-low-ramen-08",
   "extends": "shop-house",
-  "revision": 3,
+  "revision": 4,
   "name": "飴色塗壁と縦長格子窓の麺店住宅",
   "use": "commercial",
   "density": "low",
@@ -33,9 +33,9 @@
           "finish": "board",
           "color": {
             "any": [
-              "#654c37",
-              "#594c3e",
-              "#675041"
+              "#65605b",
+              "#595550",
+              "#67615d"
             ]
           },
           "window": "small",
@@ -64,9 +64,9 @@
           },
           "color": {
             "any": [
-              "#b79662",
-              "#a28359",
-              "#8d725e"
+              "#b7b0a5",
+              "#a29b92",
+              "#8d857f"
             ]
           },
           "window": {

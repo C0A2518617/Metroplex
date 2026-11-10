@@ -1,6 +1,6 @@
 {
   "id": "res-medium-balcony-01",
-  "revision": 3,
+  "revision": 4,
   "name": "赤茶タイルとガラスバルコニーの六階住宅",
   "extends": "rc-apartment",
   "use": "residential",
@@ -32,9 +32,9 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#93664f",
-              "#845740",
-              "#a0735c"
+              "#938984",
+              "#847b77",
+              "#a09590"
             ]
           },
           "window": "tall",

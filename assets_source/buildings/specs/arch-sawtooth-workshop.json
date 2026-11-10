@@ -8,5 +8,49 @@
   "lot_depth": 18,
   "frontage": 18,
   "seed": 10021,
-  "extends": "sawtooth-workshop"
+  "extends": "sawtooth-workshop",
+  "masses": [
+    {
+      "width": {
+        "min": 12.61,
+        "max": 13
+      },
+      "depth": {
+        "min": 10.185,
+        "max": 10.5
+      },
+      "x": 0,
+      "z": -2,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 4.15,
+            "max": 4.25
+          },
+          "finish": "brick",
+          "color": {
+            "any": [
+              "#9b918b",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "fixed",
+          "window_width": 1.4,
+          "window_height": 1.25,
+          "sill": 2.3,
+          "balcony": "none",
+          "pilasters": true
+        }
+      ],
+      "roof": "sawtooth",
+      "roof_material": "corrugated",
+      "roof_pitch_deg": 25,
+      "eave": 0.25,
+      "span": 4.3
+    }
+  ],
+  "revision": 2
 }

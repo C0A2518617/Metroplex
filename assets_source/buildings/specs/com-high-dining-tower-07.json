@@ -1,7 +1,7 @@
 {
   "id": "com-high-dining-tower-07",
   "extends": "station-retail",
-  "revision": 3,
+  "revision": 4,
   "name": "赤褐タイルとガラス縁の飲食館",
   "use": "commercial",
   "density": "high",
@@ -30,9 +30,9 @@
           "finish": "board",
           "color": {
             "any": [
-              "#544338",
-              "#594c3e",
-              "#675041"
+              "#544f4c",
+              "#595550",
+              "#67615d"
             ]
           },
           "window": "fixed",
@@ -53,9 +53,9 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#ac805c",
+              "#aca39b",
               "#69564d",
-              "#95684f"
+              "#958b86"
             ]
           },
           "window": "ribbon",
@@ -109,9 +109,9 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#7d5142",
-              "#69564d",
-              "#95684f"
+              "#7d7470",
+              "#69625e",
+              "#958b86"
             ]
           },
           "window": "tall",

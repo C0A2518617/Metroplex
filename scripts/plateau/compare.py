@@ -36,10 +36,10 @@ def texture_means(ids):
         fields = line.split('|')
         if len(fields) < 4 or fields[0] != 'texture':
             continue
-        if int(fields[1]) not in ids:
+        if int(fields[1]) not in ids and fields[2] not in ids:
             continue
         path = TEXTURES / fields[3]
-        if path.suffix.lower() != '.png' or not path.is_file():
+        if path.suffix.lower() not in ('.png', '.jpg', '.jpeg', '.webp') or not path.is_file():
             continue
         with Image.open(path) as im:
             rgba = im.convert('RGBA')
@@ -52,6 +52,7 @@ def texture_means(ids):
                     hist = channel.histogram(mask)
                     rgb.append(sum(i * n for i, n in enumerate(hist)) / count)
                 result[int(fields[1])] = rgb
+                result[fields[2]] = rgb
     return result
 
 
@@ -85,7 +86,11 @@ def game_colours(records, means):
     colours = []
     for x in records:
         facade = x.get('facade') or {}
-        colour = means.get(facade.get('texture_id'))
+        colour = facade.get('mean_rgb')
+        if not (isinstance(colour, list) and len(colour) >= 3 and all(isinstance(v, (int, float)) and math.isfinite(v) and 0 <= v <= 255 for v in colour[:3])):
+            colour = means.get(facade.get('texture_id', facade.get('texture')))
+        if colour is None and facade.get('texture') == '':
+            colour = [255, 255, 255]
         if colour is None:
             continue
         tint = facade.get('tint')
@@ -125,19 +130,19 @@ def main():
     print('\n## Footprint: p5, p25, p50, p75, p95\n\n| metric | Game | PLATEAU |\n|---|---|---|')
     for label, g, p in [('Long side (m)', [x[0] for x in gd], [x[0] for x in pd]), ('Short side (m)', [x[1] for x in gd], [x[1] for x in pd]), ('Long / short', [a/b for a,b in gd], [a/b for a,b in pd]), ('Area (m²)', ga, pa)]:
         print(f'| {label} | {quantiles(g)} | {quantiles(p)} |')
-    gr = [x['roof'] for x in game if isinstance(x.get('roof'), str) and x['roof'].lower() not in ('unknown', 'other', 'その他')]
+    gr = [x['roof'] for x in game if isinstance(x.get('roof'), str) and x['roof'].lower() in ('flat', 'gable', 'hip', 'other')]
     pr = [x['flat'] for x in plateau if isinstance(x.get('flat'), (int, float)) and not isinstance(x['flat'], bool) and math.isfinite(x['flat']) and 0 <= x['flat'] <= 1]
     print('\n## Flat roofs\n\n| metric | Game | PLATEAU |\n|---|---:|---:|')
     print(f'| Flat share | {percent(sum(v.lower() in ("flat", "フラット") for v in gr), len(gr))} | {percent(sum(v >= .9 for v in pr), len(pr))} |')
     print('\nPLATEAU flat means at least 90% of measured roof area is flat; only buildings with measured roof surfaces are included.')
-    ids = {x.get('facade', {}).get('texture_id') for x in game if isinstance(x.get('facade'), dict)}
+    ids = {x['facade'].get('texture_id', x['facade'].get('texture')) for x in game if isinstance(x.get('facade'), dict)}
     gc = game_colours(game, texture_means(ids))
     pc = [x['mean'] for x in textures if x.get('kind') == 'WallSurface' and len(x.get('size', [])) >= 2 and min(x['size']) >= 8 and isinstance(x.get('mean'), list) and len(x['mean']) >= 3]
     gs, ps = list(map(saturation, gc)), list(map(saturation, pc))
     print('\n## Wall colour saturation\n\n| HSV saturation | Game | PLATEAU |\n|---|---:|---:|')
     for label, lo, hi in [('<0.15', 0, .15), ('0.15–<0.30', .15, .30), ('≥0.30', .30, 1.01)]:
         print(f'| {label} | {percent(sum(lo <= s < hi for s in gs), len(gs))} | {percent(sum(lo <= s < hi for s in ps), len(ps))} |')
-    print('\nGame: per building, source PNG mean over pixels with alpha > 200, multiplied by tint when provided; missing/non-PNG texture IDs excluded. PLATEAU: per WallSurface texture (at least 8×8 pixels), not per building. Lighting and shader effects are excluded.')
+    print(f'\nGame: {len(game)-len(gr)} roof and {len(game)-len(gc)} facade records unavailable. Facade uses the procedural wall material with the largest estimated object-face area and its source texture mean (alpha > 200), multiplied by tint; an untextured material uses tint alone. PLATEAU: per WallSurface texture (at least 8×8 pixels), not per building. Lighting and shader effects are excluded.')
 
 
 if __name__ == '__main__':
