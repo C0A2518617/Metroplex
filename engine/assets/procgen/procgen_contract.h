@@ -225,7 +225,11 @@ enum class SiteBoundary : std::uint8_t { Auto, None, CbDecorative, SlatAluminium
 enum class SiteLife : std::uint8_t { None, Light, Normal, Rich };
 enum class SiteGate : std::uint8_t { Auto, Left, Centre, Right };
 
+constexpr std::size_t kStandardObjectLimit = 512U;
+constexpr std::size_t kTowerObjectLimit = 768U;
+
 struct BuildingSpec {
+    bool tower_budget = false; // opt-in, high density level 3 towers only
     std::string id;              // stable slug, e.g. "res-low-mokuzo-01"
     std::uint32_t revision = 1;  // bump when the generated result changes for saves
     std::string name;
@@ -259,7 +263,8 @@ struct ValidationIssue { std::string path, message; };
 class DocumentBuilder {
 public:
     explicit DocumentBuilder(AssetDocument& document);
-    DocumentBuilder(AssetDocument& document, std::uint64_t seed);
+    DocumentBuilder(AssetDocument& document, std::uint64_t seed, std::size_t object_limit = kStandardObjectLimit);
+    [[nodiscard]] std::size_t object_limit() const noexcept { return object_limit_; }
     // Returns a material slot index, deduplicated by (semantic, name, texture, color).
     std::uint16_t material(Semantic semantic, std::string_view name, std::string_view texture,
         std::array<float, 4> color, float roughness = .8F, float reflectivity = .02F,
@@ -280,6 +285,7 @@ public:
 private:
     AssetDocument& document_;
     std::uint64_t seed_ = 0;
+    std::size_t object_limit_ = kStandardObjectLimit;
 };
 
 // Facade facts produced by A and consumed by B/C, so kits never re-derive geometry.

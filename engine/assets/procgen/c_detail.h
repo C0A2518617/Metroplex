@@ -150,7 +150,7 @@ public:
             if (o.name.find("C detail ") != std::string::npos) ++used_;
     }
     [[nodiscard]] bool room(std::size_t n = 1) const {
-        return used_+n <= limit_ && b.document().objects.size()+n <= 512;
+        return used_+n <= limit_ && b.document().objects.size()+n <= b.object_limit();
     }
     AssetObject* box(std::string_view name, P p, P size, std::uint16_t mat,
         std::string_view tags = kLodNear, P rotation = {}) {

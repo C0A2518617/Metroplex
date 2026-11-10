@@ -350,7 +350,10 @@ static bool read_resolved(const JsonValue& root, BuildingSpec& out, std::vector<
     Reader r{issues}; const auto* o=r.object(root,"$"); if (!o) return false;
     BuildingSpec spec;
     spec.attachments.auto_ac_units=true; spec.attachments.auto_water_heaters=true; spec.attachments.auto_meters=true;
-    r.keys(*o,"$",{"id","revision","name","use","density","level","lot_width","lot_depth","frontage","seed","masses","ground","storefront","attachments","variants","site","variants_count"});
+    r.keys(*o,"$",{"id","revision","name","use","density","level","lot_width","lot_depth","frontage","seed","masses","ground","storefront","attachments","variants","site","variants_count","budget"});
+    std::string budget="standard"; r.string(*o,"budget","$",budget);
+    if (budget!="standard" && budget!="tower") r.error("$.budget","expected standard or tower");
+    spec.tower_budget=budget=="tower";
     r.string(*o,"id","$",spec.id,true); r.integer(*o,"revision","$",spec.revision); r.string(*o,"name","$",spec.name,true);
     r.enumeration(*o,"use","$",spec.use,{{"residential",Use::Residential},{"commercial",Use::Commercial},{"office",Use::Office},{"industrial",Use::Industrial}});
     r.enumeration(*o,"density","$",spec.density,{{"low",Density::Low},{"medium",Density::Medium},{"high",Density::High}});
@@ -412,6 +415,11 @@ bool validate_building_spec(const BuildingSpec& spec, std::vector<ValidationIssu
     if (static_cast<unsigned>(spec.use)>static_cast<unsigned>(Use::Industrial)) issue("$.use","invalid use");
     if (static_cast<unsigned>(spec.density)>static_cast<unsigned>(Density::High)) issue("$.density","invalid density");
     if (spec.level<1 || spec.level>3) issue("$.level","level must be 1, 2 or 3");
+    if (spec.tower_budget && (spec.density!=Density::High || spec.level!=3 ||
+        (spec.use!=Use::Residential && spec.use!=Use::Office) ||
+        !std::any_of(spec.masses.begin(),spec.masses.end(),[](const auto& m) {
+            return std::any_of(m.storeys.begin(),m.storeys.end(),[](const auto& floor) { return floor.tower_facade; });
+        }))) issue("$.budget","tower requires a high-density level 3 residential or office tower facade");
     range("$.lot_width",spec.lot_width,2.F,256.F); range("$.lot_depth",spec.lot_depth,2.F,256.F);
     range("$.frontage",spec.frontage,.1F,spec.lot_width);
     if (spec.variants_count<1 || spec.variants_count>64) issue("$.variants_count","use 1 to 64 shape variants");
@@ -539,13 +547,13 @@ bool validate_building_spec(const BuildingSpec& spec, std::vector<ValidationIssu
     // Reserve capacity for the independently integrated storefront/roof kits.
     if (issues.size()==initial) {
         try {
-            AssetDocument trial; DocumentBuilder builder(trial,spec.seed); BuildingFrame frame;
+            AssetDocument trial; DocumentBuilder builder(trial,spec.seed,spec.tower_budget ? kTowerObjectLimit : kStandardObjectLimit); BuildingFrame frame;
             append_massing_and_facade(builder,spec,frame);
             signs::append_tenant_signs(builder,spec);
             std::uint64_t instances=0;
             for(const auto& object:trial.objects)
                 instances+=static_cast<std::uint64_t>(object.array_count[0])*object.array_count[1]*object.array_count[2];
-            if(trial.objects.size()>384U || instances>3584U)
+            if(trial.objects.size()>(spec.tower_budget ? kTowerObjectLimit : kStandardObjectLimit)-128U || instances>3584U)
                 issue("$.masses","facade exceeds the object or instance budget after reserving 128 objects and 512 instances for kits; reduce masses, openings or storey groups");
         } catch(const std::exception&) {
             issue("$.masses","facade exceeds the object or material limit; reduce masses, openings or storey groups");

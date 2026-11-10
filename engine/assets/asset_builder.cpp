@@ -17,7 +17,7 @@ namespace {
 
 constexpr std::uintmax_t maximum_asset_document_bytes = 16ULL * 1024ULL * 1024ULL;
 constexpr std::size_t maximum_materials = 256U;
-constexpr std::size_t maximum_objects = 512U;
+constexpr std::size_t maximum_objects = 768U;
 constexpr std::size_t maximum_appearances = 16U;
 constexpr std::uint64_t maximum_instances = 4096U;
 

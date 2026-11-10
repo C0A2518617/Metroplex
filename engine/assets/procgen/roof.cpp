@@ -417,6 +417,22 @@ void append_roof(DocumentBuilder& b,const BuildingSpec& spec,const MassSpec& mas
         if (spec.use==Use::Office) for (float x : {-w*.5F,w*.5F}) for(float z : {-d*.5F,d*.5F})
             b.box("[lod:mid] office crown corner frame",{mass.x+x,y+1.8F,mass.z+z},{.14F,3.6F,.14F},metal);
         b.box("[lod:mid] tower rooftop low equipment",{mass.x+w*.7F,y+.65F,mass.z},{2.F,1.3F,2.F},metal);
+        // Vary the roof silhouette deterministically without adding texture assets.
+        const unsigned variant=static_cast<unsigned>(b.random(0x7c01U)%3U);
+        const auto equipment=b.material(Semantic::Trim,"tower equipment casing","",{.56F,.58F,.57F,1});
+        const auto red=b.material(Semantic::Trim,"aviation obstruction light","",{.65F,.025F,.02F,1},.5F,.02F,.4F);
+        const float ex=mass.x-w*.65F, ez=mass.z-d*.65F;
+        auto& units=b.box("[lod:mid] tower rooftop cooling units",{ex,y+.55F,ez},{1.15F,1.1F,1.15F},equipment);
+        units.array_count[0]=3U+variant; units.array_spacing[0]=1.35F;
+        b.box("[lod:mid] tower lightning rod",{mass.x,y+5.0F,mass.z},{.08F,2.7F,.08F},metal);
+        b.box("[lod:mid] tower aviation light",{mass.x,y+6.4F,mass.z},{.18F,.18F,.18F},red);
+        if (spec.use==Use::Office) {
+            for (float z : {-d*.5F,d*.5F}) {
+                auto& frames=b.box("[lod:mid] office crown glazing frames",{mass.x-w*.5F+.8F,y+1.8F,mass.z+z},{.08F,3.6F,.08F},metal);
+                frames.array_count[0]=static_cast<unsigned>(w/1.6F); frames.array_spacing[0]=1.6F;
+            }
+        }
+
     }
     rooftop_equipment(b,spec,mass,frame);
     if (spec.use==Use::Residential && spec.density==Density::Low && mass.roof==RoofKind::Gable &&

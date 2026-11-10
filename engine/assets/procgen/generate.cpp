@@ -218,7 +218,7 @@ AssetDocument generate_building(const BuildingSpec& source, SiteDiagnostics* dia
     AssetDocument doc; doc.id=identity(spec.variant_index==0 ? spec.id : spec.id+"/variant/"+std::to_string(spec.variant_index)); doc.name=spec.name; doc.provenance="Metroplex procedural building: "+spec.id;
     doc.growable={true,use(spec.use),density(spec.density),spec.level,spec.lot_width,spec.lot_depth,spec.frontage,.85F,1.15F,"japan"};
     const auto generation_seed=spec.variant_index==0 ? spec.seed : hash_id(std::to_string(spec.variant_index),spec.seed);
-    DocumentBuilder builder(doc,generation_seed); BuildingFrame frame; append_massing_and_facade(builder,spec,frame,diagnostics);
+    DocumentBuilder builder(doc,generation_seed,spec.tower_budget ? kTowerObjectLimit : kStandardObjectLimit); BuildingFrame frame; append_massing_and_facade(builder,spec,frame,diagnostics);
     if(spec.ground==GroundFloorKind::Shop || spec.ground==GroundFloorKind::ShopHouse || spec.ground==GroundFloorKind::Lobby || spec.ground==GroundFloorKind::Loading) {
         const auto first=doc.objects.size(); append_storefront(builder,spec,frame);
         if(spec.street_wall) fit_street_objects(doc,first,spec);

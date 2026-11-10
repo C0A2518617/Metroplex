@@ -1,10 +1,11 @@
 {
   "id": "res-high-jp-tower-ref-02",
-  "revision": 4,
+  "revision": 5,
   "name": "res-high-jp-tower-ref-02",
   "use": "residential",
   "density": "high",
   "level": 3,
+  "budget": "tower",
   "lot_width": 50,
   "lot_depth": 40,
   "frontage": 50,

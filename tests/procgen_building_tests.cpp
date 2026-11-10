@@ -460,7 +460,22 @@ void shape_variant_checks() {
     issues.clear(); require(!parse_building_spec(R"({"id":"bad","name":"Bad","masses":[{"roof":{"any":["gable","invalid"]},"storeys":[{}]}]})",b,issues),"unselected invalid option accepted");
     issues.clear(); require(!parse_building_spec(R"({"id":"bad","name":"Bad","masses":[{"storeys":[{"count":{"min":3,"max":2}}]}]})",b,issues),"reversed range accepted");
 }
+void budget_class_checks() {
+    BuildingSpec spec; std::vector<ValidationIssue> issues;
+    require(!parse_building_spec(R"({"id":"bad","name":"Bad","budget":"tower","masses":[{"storeys":[{}]}]})",spec,issues),"ordinary building accepted tower budget");
+    issues.clear();
+    require(!parse_building_spec(R"({"id":"bad","name":"Bad","budget":"unknown","masses":[{"storeys":[{}]}]})",spec,issues),"unknown budget accepted");
+    AssetDocument doc; DocumentBuilder standard(doc,1U);
+    for (std::size_t i=0; i<kStandardObjectLimit; ++i) standard.box("budget",{0,0,0},{1,1,1},0);
+    bool rejected=false; try { standard.box("overflow",{0,0,0},{1,1,1},0); } catch (const std::length_error&) { rejected=true; }
+    require(rejected,"standard builder exceeded its limit");
+    DocumentBuilder tower(doc,1U,kTowerObjectLimit);
+    for (std::size_t i=kStandardObjectLimit; i<kTowerObjectLimit; ++i) tower.box("budget",{0,0,0},{1,1,1},0);
+    rejected=false; try { tower.box("overflow",{0,0,0},{1,1,1},0); } catch (const std::length_error&) { rejected=true; }
+    require(rejected,"tower builder exceeded its limit");
+}
 void generated_checks() {
+    budget_class_checks();
     EnvironmentGuard guard; set_environment("METROPLEX_BUILDING_SPECS_DIR","");
     std::vector<ValidationIssue> issues; const auto specs=load_builtin_specs(&issues);
     if (!issues.empty()) throw std::runtime_error(issues.front().path+": "+issues.front().message);
@@ -473,7 +488,7 @@ void generated_checks() {
             const auto doc=generate_building(variant,&diagnostics);
             if (!diagnostics.early_return && diagnostics.boundary==SiteBoundary::Hedge)
                 require(diagnostics.fence,"resolved hedge has no boundary");
-            require(doc.objects.size()<=512U,"built-in specification exceeds object budget");
+            require(doc.objects.size()<=(variant.tower_budget ? kTowerObjectLimit : kStandardObjectLimit),"built-in specification exceeds object budget");
         }
     }
 

@@ -9,7 +9,7 @@
 namespace metroplex::assets::procgen {
 
 DocumentBuilder::DocumentBuilder(AssetDocument& document) : document_(document) {}
-DocumentBuilder::DocumentBuilder(AssetDocument& document, std::uint64_t seed) : document_(document), seed_(seed) {}
+DocumentBuilder::DocumentBuilder(AssetDocument& document, std::uint64_t seed, std::size_t object_limit) : document_(document), seed_(seed), object_limit_(object_limit) {}
 
 std::uint16_t DocumentBuilder::material(Semantic semantic, std::string_view name,
     std::string_view texture, std::array<float, 4> color, float roughness,
@@ -39,7 +39,7 @@ std::uint16_t DocumentBuilder::material(Semantic semantic, std::string_view name
 
 AssetObject& DocumentBuilder::box(std::string name, std::array<float, 3> centre,
     std::array<float, 3> size, std::uint16_t material_slot) {
-    if (document_.objects.size() >= 512U) throw std::length_error("object limit exceeded");
+    if (document_.objects.size() >= object_limit_) throw std::length_error("object limit exceeded");
     std::uint32_t id = 1;
     for (const auto& object : document_.objects) {
         if (object.id == std::numeric_limits<std::uint32_t>::max())

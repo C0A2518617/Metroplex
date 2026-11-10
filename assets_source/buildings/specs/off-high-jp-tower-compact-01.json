@@ -1,10 +1,11 @@
 {
   "id": "off-high-jp-tower-compact-01",
-  "revision": 2,
+  "revision": 3,
   "name": "off-high-jp-tower-compact-01",
   "use": "office",
   "density": "high",
   "level": 3,
+  "budget": "tower",
   "lot_width": 26,
   "lot_depth": 26,
   "frontage": 26,

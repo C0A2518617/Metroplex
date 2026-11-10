@@ -146,14 +146,22 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
             auto& slab=b.box("[lod:mid] tower balcony slab",side.point((side.lo+side.hi)*.5F,base+.12F,depth*.5F),side.size(width,.30F,depth),frame_mat); repeat(slab,count,storey.height);
             auto& rail=b.box("[lod:mid] tower balcony guard",side.point((side.lo+side.hi)*.5F,base+.82F,depth-.04F),side.size(width,1.1F,.08F),guard); repeat(rail,count,storey.height);
             // Return the front and rear guards at offset upper-mass ends.
-            if (mass.base>0.F && std::abs(mass.x)>0.01F && side.side<2) for(float u : {side.lo,side.hi}) {
+            if (side.side<2) for(float u : {side.lo,side.hi}) {
                 auto& end=b.box("[lod:mid] balcony end guard",side.point(u,base+.82F,depth*.5F),side.size(.08F,1.1F,depth),guard); repeat(end,count,storey.height);
                 auto& rim=b.box("[lod:mid] balcony end slab edge",side.point(u,base+.12F,depth*.5F),side.size(.10F,.30F,depth),frame_mat); repeat(rim,count,storey.height);
             }
-            // Front glass posts are near-only and arrayed across floors.
+            // Apartment dividers break up the long guard into individual homes.
+            if (side.side<2) {
+                const unsigned bays=std::max(1U,static_cast<unsigned>(width/5.F));
+                if (bays>1U) {
+                    auto& partition=b.box("[lod:mid] balcony apartment partitions",side.point(side.lo+width/bays,base+.95F,depth*.48F),side.size(.08F,1.6F,depth*.82F),frame_mat);
+                    partition.array_count[0]=bays-1U; partition.array_spacing[0]=width/bays; repeat(partition,count,storey.height);
+                }
+            }
+            // Glass posts remain legible at mid distance.
             if (side.side==0) {
                 const unsigned posts=std::max(2U,static_cast<unsigned>(width/1.8F)+1U);
-                auto& post=b.box("[lod:near] balcony glass posts",side.point(side.lo+.05F,base+.82F,depth-.02F),side.size(.06F,1.1F,.08F),frame_mat);
+                auto& post=b.box("[lod:mid] balcony glass posts",side.point(side.lo+.05F,base+.82F,depth-.02F),side.size(.06F,1.1F,.08F),frame_mat);
                 post.array_count[0]=posts; post.array_spacing[0]=(width-.10F)/(posts-1U); repeat(post,count,storey.height);
             }
         }

@@ -235,3 +235,7 @@
 ### Site life details
 
 `site.life` accepts `none`, `light`, `normal` (default), or `rich`. Houses target 0, 1-2, 3-4, or 4-5 kinds respectively; details are omitted when space or budget is insufficient. Apartments use bicycles and refuse bins. Weighted choices such as `{"any":[["normal",3],["rich",1],["light",2]]}` are supported. `none` adds no life details.
+
+## Object budget classes
+
+`budget` defaults to `standard` (512 objects). `tower` allows 768 objects and is restricted to high-density, level 3 residential or office specifications with a tower facade. Both classes retain the 4096 expanded-instance limit and reserve 128 objects and 512 instances for kits. Existing specifications without `budget` remain standard.
