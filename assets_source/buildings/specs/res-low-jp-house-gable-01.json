@@ -1,34 +1,34 @@
 {
   "id": "res-low-jp-house-gable-01",
-  "revision": 2,
+  "revision": 3,
   "name": "Japanese Gable House",
   "use": "residential",
   "density": "low",
   "level": 1,
-  "lot_width": 9.7,
-  "lot_depth": 9.35,
-  "frontage": 9.7,
+  "lot_width": 11,
+  "lot_depth": 15,
+  "frontage": 11,
   "seed": 91101,
   "variants_count": 4,
   "variants": 0,
   "ground": "residential",
   "masses": [
     {
-      "width": 8.4,
+      "width": 7.2,
       "depth": 7.2,
-      "x": 0,
-      "z": -0.7,
+      "x": 1.55,
+      "z": -1,
       "roof": "gable",
       "roof_ridge": "long",
       "roof_material": "metal-dark",
       "roof_pitch_deg": 23,
       "eave": 0.3,
-      "span": 3.4,
+      "span": 2.1,
       "storeys": [
         {
           "count": 1,
           "height": 2.9,
-          "finish": "fibre-siding",
+          "finish": "sprayed-plaster",
           "color": "#e0d8c4",
           "window": "sliding",
           "window_width": 1.7,
@@ -36,24 +36,19 @@
           "sill": 0.15,
           "balcony": "none",
           "window_frame": {
-            "width": 0.07,
+            "width": 0.08,
             "color": "#1e2022",
             "depth": 0.12
           },
           "window_header": {
-            "depth": 0.12,
+            "depth": 0.22,
             "color": "#343536"
-          },
-          "siding_seams": true,
-          "window_surround": {
-            "width": 0.08,
-            "color": "#1e2022"
           }
         },
         {
           "count": 1,
           "height": 2.9,
-          "finish": "fibre-siding",
+          "finish": "sprayed-plaster",
           "color": "#e0d8c4",
           "window": "sliding",
           "window_width": 1.7,
@@ -64,23 +59,18 @@
           "guard_material": "lattice",
           "rail_frame_color": "#292c2e",
           "balcony_boxes": {
-            "pitch": 3.4,
-            "width": 2.2,
+            "pitch": 2.1,
+            "width": 1.9,
             "depth": 0.6,
             "rail_kind": "lattice"
           },
           "window_frame": {
-            "width": 0.07,
+            "width": 0.08,
             "color": "#1e2022",
             "depth": 0.12
           },
-          "siding_seams": true,
-          "window_surround": {
-            "width": 0.08,
-            "color": "#1e2022"
-          },
           "window_header": {
-            "depth": 0.15,
+            "depth": 0.22,
             "color": "#1e2022"
           }
         }
@@ -96,7 +86,8 @@
     "entrance_canopy": true,
     "garden_trees": 1,
     "planters": true,
-    "porch_column": true
+    "porch_column": true,
+    "house_details": true
   },
   "site": {
     "kind": "landscaped",
@@ -108,26 +99,26 @@
   },
   "shapes": [
     {
-      "lot_width": 9.700000000000001,
-      "lot_depth": 9.35,
-      "frontage": 9.700000000000001,
+      "lot_width": 11,
+      "lot_depth": 15,
+      "frontage": 11,
       "masses": [
         {
-          "width": 8.4,
+          "width": 7.2,
           "depth": 7.2,
-          "x": 0,
-          "z": -0.7,
+          "x": 1.55,
+          "z": -1,
           "roof": "gable",
           "roof_ridge": "long",
           "roof_material": "metal-dark",
           "roof_pitch_deg": 23,
           "eave": 0.3,
-          "span": 3.4,
+          "span": 2.1,
           "storeys": [
             {
               "count": 1,
               "height": 2.9,
-              "finish": "fibre-siding",
+              "finish": "sprayed-plaster",
               "color": "#e0d8c4",
               "window": "sliding",
               "window_width": 1.7,
@@ -135,24 +126,19 @@
               "sill": 0.15,
               "balcony": "none",
               "window_frame": {
-                "width": 0.07,
+                "width": 0.08,
                 "color": "#1e2022",
                 "depth": 0.12
               },
               "window_header": {
-                "depth": 0.12,
+                "depth": 0.22,
                 "color": "#343536"
-              },
-              "siding_seams": true,
-              "window_surround": {
-                "width": 0.08,
-                "color": "#1e2022"
               }
             },
             {
               "count": 1,
               "height": 2.9,
-              "finish": "fibre-siding",
+              "finish": "sprayed-plaster",
               "color": "#e0d8c4",
               "window": "sliding",
               "window_width": 1.7,
@@ -163,23 +149,18 @@
               "guard_material": "lattice",
               "rail_frame_color": "#292c2e",
               "balcony_boxes": {
-                "pitch": 3.4,
-                "width": 2.2,
+                "pitch": 2.1,
+                "width": 1.9,
                 "depth": 0.6,
                 "rail_kind": "lattice"
               },
               "window_frame": {
-                "width": 0.07,
+                "width": 0.08,
                 "color": "#1e2022",
                 "depth": 0.12
               },
-              "siding_seams": true,
-              "window_surround": {
-                "width": 0.08,
-                "color": "#1e2022"
-              },
               "window_header": {
-                "depth": 0.15,
+                "depth": 0.22,
                 "color": "#1e2022"
               }
             }
@@ -189,26 +170,26 @@
       ]
     },
     {
-      "lot_width": 9.700000000000001,
-      "lot_depth": 9.35,
-      "frontage": 9.700000000000001,
+      "lot_width": 11,
+      "lot_depth": 15,
+      "frontage": 11,
       "masses": [
         {
-          "width": 8.4,
+          "width": 7.2,
           "depth": 7.2,
-          "x": 0,
-          "z": -0.7,
+          "x": 1.55,
+          "z": -1,
           "roof": "gable",
           "roof_ridge": "long",
           "roof_material": "metal-dark",
           "roof_pitch_deg": 23,
           "eave": 0.3,
-          "span": 3.4,
+          "span": 2.1,
           "storeys": [
             {
               "count": 1,
               "height": 2.9,
-              "finish": "fibre-siding",
+              "finish": "sprayed-plaster",
               "color": "#c5c6c3",
               "window": "sliding",
               "window_width": 1.7,
@@ -216,24 +197,19 @@
               "sill": 0.15,
               "balcony": "none",
               "window_frame": {
-                "width": 0.07,
+                "width": 0.08,
                 "color": "#1e2022",
                 "depth": 0.12
               },
               "window_header": {
-                "depth": 0.12,
+                "depth": 0.22,
                 "color": "#343536"
-              },
-              "siding_seams": true,
-              "window_surround": {
-                "width": 0.08,
-                "color": "#1e2022"
               }
             },
             {
               "count": 1,
               "height": 2.9,
-              "finish": "fibre-siding",
+              "finish": "sprayed-plaster",
               "color": "#c5c6c3",
               "window": "sliding",
               "window_width": 1.7,
@@ -244,23 +220,18 @@
               "guard_material": "lattice",
               "rail_frame_color": "#292c2e",
               "balcony_boxes": {
-                "pitch": 3.4,
-                "width": 2.2,
+                "pitch": 2.1,
+                "width": 1.9,
                 "depth": 0.6,
                 "rail_kind": "lattice"
               },
               "window_frame": {
-                "width": 0.07,
+                "width": 0.08,
                 "color": "#1e2022",
                 "depth": 0.12
               },
-              "siding_seams": true,
-              "window_surround": {
-                "width": 0.08,
-                "color": "#1e2022"
-              },
               "window_header": {
-                "depth": 0.15,
+                "depth": 0.22,
                 "color": "#1e2022"
               }
             }
@@ -284,38 +255,33 @@
           "roof_material": "metal-dark",
           "roof_pitch_deg": 23,
           "eave": 0.3,
-          "span": 3.4,
+          "span": 2.1,
           "storeys": [
             {
               "count": 1,
               "height": 2.9,
-              "finish": "fibre-siding",
-              "color": "#55565a",
+              "finish": "sprayed-plaster",
+              "color": "#6a6b6e",
               "window": "sliding",
               "window_width": 1.7,
               "window_height": 2.0,
               "sill": 0.15,
               "balcony": "none",
               "window_frame": {
-                "width": 0.07,
+                "width": 0.08,
                 "color": "#1e2022",
                 "depth": 0.12
               },
               "window_header": {
-                "depth": 0.12,
+                "depth": 0.22,
                 "color": "#343536"
-              },
-              "siding_seams": true,
-              "window_surround": {
-                "width": 0.08,
-                "color": "#1e2022"
               }
             },
             {
               "count": 1,
               "height": 2.9,
-              "finish": "fibre-siding",
-              "color": "#55565a",
+              "finish": "sprayed-plaster",
+              "color": "#6a6b6e",
               "window": "sliding",
               "window_width": 1.7,
               "window_height": 1.1,
@@ -325,23 +291,18 @@
               "guard_material": "lattice",
               "rail_frame_color": "#292c2e",
               "balcony_boxes": {
-                "pitch": 3.4,
-                "width": 2.2,
+                "pitch": 2.1,
+                "width": 1.9,
                 "depth": 0.6,
                 "rail_kind": "lattice"
               },
               "window_frame": {
-                "width": 0.07,
+                "width": 0.08,
                 "color": "#1e2022",
                 "depth": 0.12
               },
-              "siding_seams": true,
-              "window_surround": {
-                "width": 0.08,
-                "color": "#1e2022"
-              },
               "window_header": {
-                "depth": 0.15,
+                "depth": 0.22,
                 "color": "#1e2022"
               }
             }
@@ -365,38 +326,33 @@
           "roof_material": "metal-dark",
           "roof_pitch_deg": 23,
           "eave": 0.3,
-          "span": 3.4,
+          "span": 2.1,
           "storeys": [
             {
               "count": 1,
               "height": 2.9,
-              "finish": "fibre-siding",
-              "color": "#cdb894",
+              "finish": "sprayed-plaster",
+              "color": "#cfae78",
               "window": "sliding",
               "window_width": 1.7,
               "window_height": 2.0,
               "sill": 0.15,
               "balcony": "none",
               "window_frame": {
-                "width": 0.07,
+                "width": 0.08,
                 "color": "#1e2022",
                 "depth": 0.12
               },
               "window_header": {
-                "depth": 0.12,
+                "depth": 0.22,
                 "color": "#343536"
-              },
-              "siding_seams": true,
-              "window_surround": {
-                "width": 0.08,
-                "color": "#1e2022"
               }
             },
             {
               "count": 1,
               "height": 2.9,
-              "finish": "fibre-siding",
-              "color": "#cdb894",
+              "finish": "sprayed-plaster",
+              "color": "#cfae78",
               "window": "sliding",
               "window_width": 1.7,
               "window_height": 1.1,
@@ -406,23 +362,18 @@
               "guard_material": "lattice",
               "rail_frame_color": "#292c2e",
               "balcony_boxes": {
-                "pitch": 3.4,
-                "width": 2.2,
+                "pitch": 2.1,
+                "width": 1.9,
                 "depth": 0.6,
                 "rail_kind": "lattice"
               },
               "window_frame": {
-                "width": 0.07,
+                "width": 0.08,
                 "color": "#1e2022",
                 "depth": 0.12
               },
-              "siding_seams": true,
-              "window_surround": {
-                "width": 0.08,
-                "color": "#1e2022"
-              },
               "window_header": {
-                "depth": 0.15,
+                "depth": 0.22,
                 "color": "#1e2022"
               }
             }

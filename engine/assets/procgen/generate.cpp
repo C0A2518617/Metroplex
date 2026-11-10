@@ -173,7 +173,7 @@ BuildingSpec prepare_building_site(const BuildingSpec& source) {
                 m.z+m.depth*.5F+floor.balcony_depth>spec.lot_depth*.5F)
                 floor.balcony=BalconyKind::None;
         }
-    } else if (spec.use==Use::Residential && spec.density==Density::Low && spec.lot_width>=5.F && spec.lot_depth>=7.F) {
+    } else if (!spec.attachments.house_details && spec.use==Use::Residential && spec.density==Density::Low && spec.lot_width>=5.F && spec.lot_depth>=7.F) {
         float left=spec.lot_width*.5F, right=-left, side=.65F;
         if(spec.attachments.outer_stair && spec.attachments.outer_stair->side>=2) side=std::max(side,spec.attachments.outer_stair->width+.18F);
         for(const auto& m:spec.masses) {

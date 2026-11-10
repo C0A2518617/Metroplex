@@ -35,7 +35,7 @@ struct Roof {
         case RoofMaterial::Corrugated:
             skin=b.material(Semantic::RoofMetal,"corrugated factory roof","roof_metal_folded_factory_01",{.56F,.59F,.56F,1},.78F,.08F,0,2.5F); break;
         case RoofMaterial::MetalDark:
-            skin=b.material(Semantic::RoofMetal,"dark metal roof","",{38.F/255.F,41.F/255.F,44.F/255.F,1},.72F,.09F); break;
+            skin=b.material(Semantic::RoofMetal,"dark metal roof","",s.attachments.house_details ? std::array<float,4>{30.F/255.F,33.F/255.F,36.F/255.F,1} : std::array<float,4>{38.F/255.F,41.F/255.F,44.F/255.F,1},.72F,.09F); break;
         case RoofMaterial::Membrane:
             skin=b.material(Semantic::RoofFlat,"waterproof membrane","roof_waterproof_japan_02",{.49F,.52F,.50F,1},.95F,.02F,0,3.F); break;
         }

@@ -1,4 +1,4 @@
-﻿#include "engine/assets/procgen/procgen_contract.h"
+#include "engine/assets/procgen/procgen_contract.h"
 #include "engine/assets/procgen/signs_kit.h"
 #include "engine/assets/procgen/c_detail.h"
 #include "engine/assets/growable_buildings.h"
@@ -363,6 +363,19 @@ void extended_spec_checks() {
     require(!validate_building_spec(spec,issues),"out-of-face loading entrance accepted");
     spec.masses[0].loading_entrances[0].position=0.F; spec.storefront.signs[0].roof_mass=std::uint8_t{7}; issues.clear();
     require(!validate_building_spec(spec,issues),"invalid roof mass accepted");
+}
+void house_side_parking_checks() {
+    constexpr auto json=R"({"id":"house-side-test","name":"House","lot_width":11,"lot_depth":15,"frontage":11,"attachments":{"house_details":true},"site":{"carport":true},"masses":[{"width":7.2,"depth":7.2,"x":1.55,"z":-1,"eave":0.3,"storeys":[{"count":2}]}]})";
+    BuildingSpec spec; std::vector<ValidationIssue> issues;
+    require(parse_building_spec(json,spec,issues),"side parking fixture rejected");
+    SiteDiagnostics diag; const auto doc=generate_building(spec,&diag);
+    require(diag.parking && diag.carport,"side parking not selected");
+    const auto roof=std::find_if(doc.objects.begin(),doc.objects.end(),[](const auto& o){return o.name.find("carport polycarbonate roof")!=std::string::npos;});
+    require(roof!=doc.objects.end(),"side carport omitted");
+    require(std::abs(roof->dimensions[0]-2.7F)<.001F && std::abs(roof->dimensions[2]-5.4F)<.001F,"side carport dimensions wrong");
+    require(std::count_if(doc.objects.begin(),doc.objects.end(),[](const auto& o){return o.name.find("carport aluminium post")!=std::string::npos;})==2,"side carport needs two posts");
+    spec.site_carport=false; const auto no_carport=generate_building(spec);
+    require(std::none_of(no_carport.objects.begin(),no_carport.objects.end(),[](const auto& o){return o.name.find("carport polycarbonate roof")!=std::string::npos;}),"disabled carport generated");
 }
 void site_checks() {
     constexpr auto json=R"({"id":"site-test","name":"Site","lot_width":12,"lot_depth":16,"frontage":12,"site":{"kind":"landscaped","boundary":"cb-decorative","gate":"right","carport":true},"masses":[{"width":7,"depth":8,"z":-2,"storeys":[{"count":2}]}]})";
@@ -734,8 +747,7 @@ void generated_checks() {
 }
 }
 int main() {
-    try { gable_geometry_checks(); parser_checks(); apartment_extension_checks(); balcony_side_geometry_checks(); builder_checks(); presentation_storey_checks(); facade_checks(); vocabulary_checks(); extended_spec_checks(); site_checks(); shape_variant_checks(); archetype_checks(); generated_checks(); }
+    try { gable_geometry_checks(); parser_checks(); apartment_extension_checks(); balcony_side_geometry_checks(); builder_checks(); presentation_storey_checks(); facade_checks(); vocabulary_checks(); extended_spec_checks(); house_side_parking_checks(); site_checks(); shape_variant_checks(); archetype_checks(); generated_checks(); }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
     return 0;
 }
-

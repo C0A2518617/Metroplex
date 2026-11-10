@@ -339,3 +339,6 @@ Storey `balcony_side` is opt-in: `kind` is `none` (default, preserving legacy ge
 ```
 
 Storey `siding_seams: true` opts fibre siding into untextured explicit wall color and horizontal joints 0.03 m high at 0.45 m spacing, clipped around openings. Joints use mid LOD and consume objects per wall section. `attachments.porch_column: true` adds a 0.15 m column and a 1.2 m deep, 0.15 m thick residential entrance canopy, with steps when space permits. Both default to false.
+
+
+`attachments.house_details: true` opts a low-density house into fixed spec mass placement, a 3 m by 1.2 m pitched porch, clipped entrance and balcony wall accents, and a white gate pillar. When `site.carport` is true, a 2.7 m by 5.4 m side carport is placed on the left if the mass leaves at least 2.9 m to the left lot edge and lot depth is at least 5.5 m; otherwise the ordinary front parking conditions apply. Provide roof and porch setbacks within the lot. The option uses the standard object budget.

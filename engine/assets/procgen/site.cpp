@@ -44,7 +44,9 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
     const float gz=front-.18F;
     // Split the street boundary around the pedestrian opening. A car opening
     // is also kept clear when a parking bay can actually fit in the setback.
-    const bool parking=home && gap>=2.8F && spec.lot_width>=5.5F;
+    const bool side_parking=home && spec.attachments.house_details && spec.site_carport.value_or(false) &&
+        mass.x-mass.width*.5F>=-half+2.9F && spec.lot_depth>=5.5F;
+    const bool parking=side_parking || (home && gap>=2.8F && spec.lot_width>=5.5F);
     const bool carport=parking && spec.site_carport.value_or(b.random(0x5192)%2U==0U);
     if (diagnostics) { diagnostics->boundary=boundary; diagnostics->gate=spec.site_gate; diagnostics->gate_x=gx; diagnostics->parking=parking; diagnostics->carport=carport; }
     const float px=std::clamp(-half+1.45F,-half+1.35F,half-1.35F);
@@ -220,8 +222,10 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
     if (home && boundary!=SiteBoundary::None && k.room(6)) {
         const float postx=std::clamp(gx+gate_width*.5F+.12F,-half+.15F,half-.15F);
         const bool tall_pillar=boundary==SiteBoundary::CbDecorative && wall_height>=1.4F;
-        const float pillar_height=tall_pillar?wall_height+.1F:1.25F;
-        k.box("gate pillar",{postx,tall_pillar?pillar_height*.5F:.66F,gz},{.24F,pillar_height,.24F},gate_wall,kLodMid);
+        const float pillar_height=spec.attachments.house_details?1.3F:(tall_pillar?wall_height+.1F:1.25F);
+        const float pillar_width=spec.attachments.house_details?.35F:.24F;
+        const auto pillar_mat=spec.attachments.house_details?b.material(Semantic::WallConcrete,"white gate pillar","",{.88F,.88F,.85F,1}):gate_wall;
+        k.box("gate pillar",{postx,pillar_height*.5F,gz},{pillar_width,pillar_height,.24F},pillar_mat,kLodMid);
         k.box("gate nameplate",{postx,1.02F,gz+.126F},{.18F,.10F,.015F},m.enamel);
         k.box("gate post box",{postx,.72F,gz+.13F},{.17F,.22F,.035F},m.dark);
         k.box("gate intercom",{postx,.45F,gz+.13F},{.10F,.14F,.035F},m.metal);
@@ -234,17 +238,19 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
     }
     if (diagnostics && parking && !k.room(6)) diagnostics->budget_omissions.push_back("parking");
     if (parking && k.room(6)) {
-        const float depth=std::min(gap-.1F,4.8F), z=front-depth*.5F-.05F;
+        const float depth=side_parking?5.4F:std::min(gap-.1F,4.8F), z=front-depth*.5F-.05F;
+        const float parking_width=side_parking?2.7F:2.5F;
         if (k.room(2)) {
             const auto aged=b.material(Semantic::Ground,"aged parking","pg_ground_concrete_aged",{1,1,1,1});
-            k.box("home concrete parking",{px,.09F,z},{2.5F,.045F,depth},m.concrete,"[lod:mid][cond<2]");
-            k.box("home concrete parking",{px,.09F,z},{2.5F,.045F,depth},aged,"[lod:mid][cond>=2]");
-        } else k.box("home concrete parking",{px,.09F,z},{2.5F,.045F,depth},m.concrete,kLodMid);
+            k.box("home concrete parking",{px,.09F,z},{parking_width,.045F,depth},m.concrete,"[lod:mid][cond<2]");
+            k.box("home concrete parking",{px,.09F,z},{parking_width,.045F,depth},aged,"[lod:mid][cond>=2]");
+        } else k.box("home concrete parking",{px,.09F,z},{parking_width,.045F,depth},m.concrete,kLodMid);
         if (diagnostics && carport && depth>=3.F && !k.room(5)) diagnostics->budget_omissions.push_back("carport");
         if (carport && depth>=3.F && k.room(5)) {
-            for (float x:{px-1.17F,px+1.17F}) for (float zz:{z-depth*.5F+.12F,z+depth*.5F-.12F})
+            for (float x:side_parking?std::initializer_list<float>{px-1.17F}:std::initializer_list<float>{px-1.17F,px+1.17F}) for (float zz:{z-depth*.5F+.12F,z+depth*.5F-.12F})
                 k.box("carport aluminium post",{x,1.16F,zz},{.08F,2.2F,.08F},m.metal,kLodMid);
-            k.box("carport polycarbonate roof",{px,2.30F,z},{2.5F,.07F,depth},m.glass,"[lod:mid][cond<3]");
+            if (side_parking) b.oriented_box("[lod:mid][cond<3] carport polycarbonate roof",{px,2.30F,z},{parking_width,.07F,depth},{0,0,3.F},m.glass);
+            else k.box("carport polycarbonate roof",{px,2.30F,z},{parking_width,.07F,depth},m.glass,"[lod:mid][cond<3]");
             if (diagnostics && !k.room()) diagnostics->budget_omissions.push_back("broken_carport_roof");
             k.box("broken carport roof",{px-.55F,2.30F,z},{1.3F,.07F,depth},m.glass,"[lod:mid][cond>=3]");
         }

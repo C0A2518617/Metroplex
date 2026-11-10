@@ -244,7 +244,7 @@ struct AttachmentSpec {         // C; counts are "up to", placement is generator
     std::uint8_t loading_shutters = 0, garden_trees = 0;
     bool truck_yard = false, external_stair = false, tank = false, silo = false,
          cooling_tower = false, pipe_rack = false, garden_shed = false,
-         bicycle_shelter = false, entrance_canopy = false, entrance_arch = false, porch_column = false;
+         bicycle_shelter = false, entrance_canopy = false, entrance_arch = false, porch_column = false, house_details = false;
     bool auto_ac_units = false, auto_water_heaters = false, auto_meters = false;
     std::optional<OuterStairSpec> outer_stair;
     unsigned water_tanks = 0;
