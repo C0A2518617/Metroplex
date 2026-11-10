@@ -5,7 +5,7 @@
   "extends": "slab-apartment",
   "use": "residential",
   "density": "high",
-  "level": 1,
+  "level": 3,
   "lot_width": 76,
   "lot_depth": 56,
   "frontage": 76,

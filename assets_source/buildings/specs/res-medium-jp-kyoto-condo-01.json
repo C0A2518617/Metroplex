@@ -5,7 +5,7 @@
   "extends": "rc-apartment",
   "use": "residential",
   "density": "medium",
-  "level": 3,
+  "level": 2,
   "lot_width": 35,
   "lot_depth": 26,
   "frontage": 35,

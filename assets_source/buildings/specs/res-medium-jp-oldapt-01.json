@@ -5,7 +5,7 @@
   "revision": 1,
   "use": "residential",
   "density": "medium",
-  "level": 1,
+  "level": 2,
   "lot_width": 32,
   "lot_depth": 19,
   "frontage": 32,
