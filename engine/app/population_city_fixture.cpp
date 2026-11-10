@@ -1021,7 +1021,7 @@ PopulationCityConfig hachiyo_city_config() {
     config.enable_megaregion = true;
     // The 32 m lattice can hold a complete corner podium when its central
     // frontage is assigned to one building instead of several narrow lots.
-    config.maximum_frontage = 28.0;
+    config.maximum_frontage = 56.0;
     return config;
 }
 
@@ -2170,6 +2170,28 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                 safe_depth = envelope.maximum_z - envelope.minimum_z;
             }
             std::array<BuildSide, 2U> build_sides{};
+            // A 64 m superblock with no internal streets can host one large
+            // serviced site. Start at its south-west cell so later cells see
+            // the accepted parcel in the normal overlap index.
+            const bool tower_superblock = config.enable_megaregion &&
+                !reserve_open_space && !reserve_rail_corridor && x % 2U == 0U &&
+                z % 2U == 0U && x + 1U < config.blocks_x && z + 1U < config.blocks_z &&
+                (district == CityDistrict::Cbd || district == CityDistrict::StationFront ||
+                    district == CityDistrict::Subcenter) &&
+                megaregion_center_distance < .65 &&
+                mix(random ^ 0x544F5745524C4F54ULL) % 100U < 35U &&
+                active_block(x + 1U, z) && active_block(x, z + 1U) &&
+                active_block(x + 1U, z + 1U) &&
+                !rail_intersects_block(x + 1U, z) && !rail_intersects_block(x, z + 1U) &&
+                !rail_intersects_block(x + 1U, z + 1U) &&
+                vertical[z][x + 1U] == 0U && vertical[z + 1U][x + 1U] == 0U &&
+                horizontal[z + 1U][x] == 0U && horizontal[z + 1U][x + 1U] == 0U &&
+                horizontal[z][x] != 0U && horizontal[z][x + 1U] != 0U;
+            if (tower_superblock) {
+                const auto far = block_envelope(x + 1U, z + 1U);
+                envelope.maximum_x = far.maximum_x;
+                envelope.maximum_z = far.maximum_z;
+            }
             std::size_t build_side_count = 1U;
             build_sides[0] = BuildSide{envelope, forced_south_frontage, false};
             if (opposite_rail_side) {
@@ -2248,6 +2270,7 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
             if (broad_subcenter_block) preferred_count = 2U;
             if (wide_urban_block) preferred_count = 1U;
             if (consolidated_skyline_block) preferred_count = 1U;
+            if (tower_superblock) preferred_count = 1U;
             if (reserve_rail_corridor) {
                 if (district == CityDistrict::Industrial && secondary_rail_side)
                     continue;
@@ -2267,7 +2290,7 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
             // centres. Keep rail splits and existing skyline sites unchanged.
             const auto original_columns = preferred_count;
             const bool merge_central_frontage = config.enable_megaregion &&
-                skyline_district && !reserve_rail_corridor &&
+                skyline_district && !reserve_rail_corridor && !tower_superblock &&
                 !consolidated_skyline_block && original_columns >= 2U &&
                 safe_width >= 15.0 && safe_depth >= 18.0 &&
                 mix(side_random ^ 0x4D455247454C4F54ULL) % 100U < 50U;
@@ -2291,7 +2314,7 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                 (district == CityDistrict::StationFront ||
                     district == CityDistrict::Cbd ||
                     district == CityDistrict::Subcenter) &&
-                !consolidated_skyline_block;
+                !consolidated_skyline_block && !tower_superblock;
             const bool metropolitan_two_sided_tower_block =
                 (metropolitan_scale || regional_scale) && !tamagawa_scale &&
                 consolidated_skyline_block && !reserve_rail_corridor &&
@@ -2350,7 +2373,7 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                     dense_frontage ? std::min(config.maximum_frontage, 7.5) :
                     (config.enable_metropolitan_redevelopment || config.enable_megaregion) &&
                         !consolidated_skyline_block ?
-                        std::min(config.maximum_frontage,18.0) : config.maximum_frontage;
+                        std::min(config.maximum_frontage,18.0) : std::min(config.maximum_frontage, 28.0);
                 const double district_min_frontage = district == CityDistrict::Industrial ?
                     std::min(district_max_frontage, 10.0) :
                     ordinary_housing_district ?
@@ -2504,6 +2527,7 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                 if (merge_central_frontage)
                     width = std::min(slot_maximum_frontage,
                         15.0 + static_cast<double>((candidate_random >> 9U) % 9U));
+                if (tower_superblock) width = std::min(50.0, cell_width - parcel_gap);
                 double depth = district == CityDistrict::Industrial ?
                     14.0 + static_cast<double>((candidate_random >> 17U) % 7U) :
                     double_frontage_rows ?
@@ -2520,6 +2544,7 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                         minimum_depth, maximum_depth);
                 if(metropolitan_site)
                     depth=std::max(depth,std::min(maximum_depth,28.0));
+                if (tower_superblock) depth = std::min(40.0, maximum_depth);
                 if (floors >= 10U && (width < 13.0 || depth < 10.0)) {
                     // The rail split can create a valid but shallow frontage.
                     // Keep it urban without asking the high-rise mesh to fit a
@@ -2695,7 +2720,7 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                 // for the missing-horizontal-street fallback below; applying
                 // them randomly to otherwise valid station blocks scatters
                 // isolated towers across large lots.
-                const bool vertical_candidate = use != building::BuildingUse::Residential &&
+                const bool vertical_candidate = !tower_superblock && use != building::BuildingUse::Residential &&
                     frontage_columns == 1U && !double_frontage_rows &&
                     !forced_south_frontage &&
                     ((candidate_random >> 53U) % 100U < 42U);
@@ -3595,7 +3620,9 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                 parcel.initial_capacity_weight /= 0.30;
                 parcel.future_capacity_weight /= 0.30;
             }
-            const auto floors = static_cast<std::uint16_t>(high_site ? 10U + (noise >> 32U) % 7U :
+            const bool large_tower_site = f.width >= 40.0 && f.depth >= 32.0 && tower_lot;
+            const auto floors = static_cast<std::uint16_t>(large_tower_site ? 30U + (noise >> 32U) % 25U :
+                high_site ? 10U + (noise >> 32U) % 7U :
                 medium_site ? 4U + (noise >> 32U) % 6U : baseline_floors);
             if (floors >= 10U) parcel.district = index == 0 ? CityDistrict::Cbd : CityDistrict::Subcenter;
             const double ratio = static_cast<double>(floors) / std::max<unsigned>(1, parcel.planned_floor_count);

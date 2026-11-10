@@ -3,6 +3,7 @@
 #include "engine/graphics/asset_preview.h"
 #include "engine/app/population_city_fixture.h"
 #include "engine/assets/growable_buildings.h"
+#include "engine/assets/procgen/procgen_contract.h"
 #include "engine/building/parcel_building.h"
 #include "engine/graphics/metro_view.h"
 #include "engine/graphics/hachiyo_surface_mesh.h"
@@ -266,6 +267,9 @@ int main(int argc, char** argv) {
         struct Count { std::size_t total = 0, selected = 0; double height = 0; };
         std::map<Key, Count> counts;
         std::array<std::size_t, 7> heights{};
+        const auto specs = assets::procgen::load_builtin_specs();
+        struct TowerFit { std::size_t lots = 0, fit = 0; double height = 0; };
+        std::map<std::tuple<int, int, int>, TowerFit> tower_fits;
         std::size_t unresolved = 0;
         for (const auto& p : city.parcels) {
             if (!p.buildable) continue;
@@ -275,6 +279,30 @@ int main(int argc, char** argv) {
             body.floor_count = p.planned_floor_count;
             body.development_level = body.floor_count >= 10 ? building::DevelopmentDensity::High :
                 body.floor_count >= 4 ? building::DevelopmentDensity::Medium : building::DevelopmentDensity::Low;
+            if (body.development_level == building::DevelopmentDensity::High) {
+                const int wb = f.width < 24 ? 0 : f.width < 30 ? 1 : f.width < 40 ? 2 : f.width < 50 ? 3 : 4;
+                const int db = f.depth < 24 ? 0 : f.depth < 32 ? 1 : f.depth < 40 ? 2 : 3;
+                auto& fit = tower_fits[{static_cast<int>(body.land_use), wb, db}];
+                ++fit.lots;
+                double tallest = 0;
+                for (const auto& spec : specs) {
+                    if (spec.density != assets::procgen::Density::High || spec.level != 3 ||
+                        (spec.id.find("-jp-tower-ref-0") == std::string::npos &&
+                         spec.id.find("-compact-") == std::string::npos) ||
+                        body.land_use == building::BuildingUse::Mixed ||
+                        static_cast<int>(spec.use) != (body.land_use == building::BuildingUse::Office ? 2 :
+                            body.land_use == building::BuildingUse::Industrial ? 3 : static_cast<int>(body.land_use)) ||
+                        spec.lot_width > f.width + 1.e-6 || spec.lot_depth > f.depth + 1.e-6) continue;
+                    double height = 0;
+                    for (const auto& mass : spec.masses) {
+                        double top = mass.base;
+                        for (const auto& storey : mass.storeys) top += storey.count * storey.height;
+                        height = std::max(height, top);
+                    }
+                    if (height >= 90.0) tallest = std::max(tallest, height);
+                }
+                if (tallest > 0) { ++fit.fit; fit.height += tallest; }
+            }
             body.variation_seed = config.seed ^ static_cast<std::uint64_t>(f.center_x * 10) ^
                 (static_cast<std::uint64_t>(f.center_z * 10) << 24);
             building::ParcelRecord site{};
@@ -326,6 +354,19 @@ int main(int argc, char** argv) {
             << "height bands <6, 6-10, 10-15, 15-25, 25-45, 45-100, 100+: ";
         for (auto n : heights) std::cout << n << ' ';
         std::cout << "unresolved=" << unresolved << '\n';
+        std::cout << "High/level3 tower spec fit (unscaled dimensions; tallest matching spec's storey height, not selection):\n"
+            << "use width_bin depth_bin lots fitting mean_max_spec_height_m\n";
+        for (const auto& [key, fit] : tower_fits) {
+            const auto [use, width, depth] = key;
+            std::cout << use << ' ' << width << ' ' << depth << ' ' << fit.lots << ' '
+                << fit.fit << ' ' << (fit.fit ? fit.height / fit.fit : 0) << '\n';
+        }
+        std::cout << "width bins: <24, 24-30, 30-40, 40-50, 50+ m; "
+            << "depth bins: <24, 24-32, 32-40, 40+ m; matching names loaded="
+            << std::count_if(specs.begin(), specs.end(), [](const auto& spec) {
+                return spec.id.find("-jp-tower-ref-0") != std::string::npos ||
+                    spec.id.find("-compact-") != std::string::npos;
+            }) << '\n';
         return 0;
     }
     const auto city_repeat = app::make_population_city_blueprint(config);
@@ -354,6 +395,7 @@ int main(int argc, char** argv) {
     std::size_t narrow_subcenter_frontages = 0U;
     std::size_t central_core_buildings = 0U, central_shoulder_buildings = 0U;
     std::size_t central_core_towers = 0U, central_core_broad_towers = 0U;
+    std::size_t large_tower_sites = 0U, compact_tower_sites = 0U;
     std::uint64_t central_core_floors = 0U, central_shoulder_floors = 0U;
     for (std::size_t i = 0; i < city.parcels.size(); ++i) {
         const auto& p = city.parcels[i];
@@ -366,6 +408,16 @@ int main(int argc, char** argv) {
         towers[index] += p.planned_floor_count >= 10;
         if (p.formation.land_use == building::BuildingUse::Residential) people[index] += s.occupied;
         const auto& f = p.formation.footprint;
+        if (p.planned_floor_count >= 10U) {
+            if (f.width >= 50.0 && f.depth >= 40.0 &&
+                (p.formation.land_use == building::BuildingUse::Residential ||
+                 p.formation.land_use == building::BuildingUse::Office)) {
+                if (!city.roads.find_segment(p.formation.road_id)) return 37;
+                ++large_tower_sites;
+            }
+            if (f.width >= 24.0 && f.width < 30.0 && f.depth >= 24.0)
+                ++compact_tower_sites;
+        }
         const auto [nearest_centre, centre_distance] =
             terrain::hachiyo_nearest_settlement(
                 f.center_x / (config.blocks_x * config.block_spacing),
@@ -387,6 +439,11 @@ int main(int argc, char** argv) {
             narrow_subcenter_frontages += f.width <= 8.0;
         }
         if (!terrain::hachiyo_buildable_land(f.center_x,f.center_z,std::hypot(f.width,f.depth)*.5)) return 5;
+    }
+    if (large_tower_sites < 20U || compact_tower_sites < 20U) {
+        std::cerr << "Hachiyo tower sites: large=" << large_tower_sites
+            << " compact=" << compact_tower_sites << '\n';
+        return 38;
     }
     if (broad_subcenter_frontages < 20U || narrow_subcenter_frontages < 20U) {
         std::cerr << "Hachiyo subcenter frontage variety: broad="
