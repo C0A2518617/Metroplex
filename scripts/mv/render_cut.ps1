@@ -26,7 +26,7 @@ $previousLocal = $env:LOCALAPPDATA
 Push-Location $root
 try {
     $env:LOCALAPPDATA = $profile
-    $launchArgs = if ($World -eq 'blank') { @('--play-city=1000', '--terrain=natural', '--seed=1000', '--perf-ui-soak') } else { @('--play-city=hachiyo') }
+    $launchArgs = @(if ($World -eq 'blank') { '--play-city=1000'; '--terrain=natural'; '--seed=1000'; '--perf-ui-soak' } else { '--play-city=hachiyo' })
     if ($World -eq 'empty') {
         $seed = if ($null -ne $cutConfig.seed) { $cutConfig.seed } else { 1000 }
         if ($seed -isnot [long] -and $seed -isnot [int]) { throw 'seed must be a nonnegative integer' }
