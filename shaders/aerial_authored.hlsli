@@ -169,7 +169,9 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
         const float phase=dot(floor(input.worldPosition.xz/30.0f),float2(1.71f,2.31f));
         if(aviationLamp) {
             lit+=float3(5.0f,.04f,.01f)*nightFactor*disasterTuning.w*
-                (aviationLightsEnabled()?step(.1f,sin(waterAnimationTime*4.4f+phase)):0.0f);
+                (aviationLightsEnabled()?(nightWindowMode()==2U ?
+                    1.0f-step(.4f,frac(waterAnimationTime/1.4f)*1.4f) :
+                    step(.1f,sin(waterAnimationTime*4.4f+phase))):0.0f);
         }
         lit+=emissionColor*emission*nightFactor*disasterTuning.w*(aviationLamp?0.0f:1.0f)*
             (occupied<saturate(density)?1.0f:0.0f);

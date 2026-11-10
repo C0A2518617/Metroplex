@@ -1537,7 +1537,12 @@ void detailedNightWindow(PixelInput input, float3 normal, uint use, out float sc
     const float horizontal=abs(normal.x)>abs(normal.z)?input.worldPosition.z:input.worldPosition.x;
     const uint floorId=asuint(int(floor(center*2.0f+.5f)));
     const uint group=asuint(int(floor(center/21.0f)));
-    uint room=use==3U ? hash_u32(floorId*0x27d4eb2fU ^ asuint(int(floor(horizontal/4.0f)))*0xc2b2ae35U ^ pattern*0x9e3779b9U ^ face*0x85ebca6bU) : windowRoomHash(input,normal);
+    // Low quality and distant panes retain the cheaper coarse occupancy.
+    const bool detail=materialTuning.w<=1.0f && length(input.worldPosition.xz-cameraOriginXZ)<320.0f;
+    const float bay=detail ? 1.75f : 4.0f;
+    const int unit=int(floor(horizontal/bay));
+    const uint base=floorId*0x27d4eb2fU ^ pattern*0x9e3779b9U ^ face*0x85ebca6bU;
+    uint room=use==3U ? hash_u32(base ^ asuint(unit)*0xc2b2ae35U) : windowRoomHash(input,normal);
     const float random=float(room&65535U)/65535.0f;
     const float colour=float((room>>16U)&255U)/255.0f;
     const float brightness=lerp(.75f,1.25f,float((room>>24U)&255U)/255.0f);
@@ -1555,7 +1560,35 @@ void detailedNightWindow(PixelInput input, float3 normal, uint use, out float sc
             hour<23.0f?lerp(.55f,.30f,(hour-19.0f)/4.0f):lerp(.30f,.12f,saturate(hour-23.0f));
         tint=colour<.55f?float3(1.0f,.72f,.47f):colour<.90f?float3(1.0f,.96f,.87f):float3(.75f,.86f,1.0f);
     }
-    schedule=step(random,saturate(chance*nightNearDensity(use)))*brightness;
+    float selection=random;
+    if(use==3U && detail) {
+        // A shared three-unit circuit produces contiguous runs while retaining
+        // the same marginal occupancy as the independent units.
+        const uint circuit=hash_u32(base ^ asuint(int(floor(float(unit)/3.0f)))*0x165667b1U);
+        if(float(hash_u32(room ^ 0xa511e9b3U)&65535U)/65535.0f<.70f)
+            selection=float(circuit&65535U)/65535.0f;
+    }
+    schedule=step(selection,saturate(chance*nightNearDensity(use)))*brightness;
+}
+
+// Analytic room radiance: the ceiling fixture can exceed the bloom threshold,
+// while wall, floor and curtains remain distinct after tone mapping.
+float detailedWindowRadiance(PixelInput input, float3 normal, uint use) {
+    const float distance=length(input.worldPosition.xz-cameraOriginXZ);
+    if(materialTuning.w>1.0f || distance>=320.0f) return .62f;
+    const float horizontal=abs(normal.x)>abs(normal.z)?input.worldPosition.z:input.worldPosition.x;
+    const float2 uv=frac(input.roadCoordinates);
+    const float x=use==3U ? frac(horizontal/1.75f) : uv.x;
+    const float aa=max(fwidth(x),.005f);
+    const float mullion=smoothstep(.025f-aa,.025f+aa,min(x,1.0f-x));
+    // Authored V=0 at the top of a pane.
+    const float ceiling=1.0f-smoothstep(.08f,.18f,uv.y);
+    const float wall=lerp(.48f,.18f,smoothstep(.35f,1.0f,uv.y));
+    const float curtain=1.0f-.38f*(1.0f-smoothstep(.025f,.10f,abs(x-.24f)));
+    const float lamp=use==3U ? ceiling*(.55f+.45f*(1.0f-smoothstep(.20f,.42f,abs(x-.5f)))) :
+        (1.0f-smoothstep(.05f,.20f,length(float2((x-.53f)*1.5f,uv.y-.25f))));
+    const float radiance=(wall*curtain+lamp*(use==3U?1.35f:1.0f))*mullion;
+    return lerp(radiance,.62f,smoothstep(220.0f,320.0f,distance));
 }
 
 #include "reference_house_lighting.hlsli"
@@ -3502,10 +3535,8 @@ float4 shadeSurface(PixelInput input) {
                  variation<.42f ? float3(1.0f,.94f,.82f) : float3(1.0f,.72f,.46f));
             if(use!=3U) emissionSchedule*=lerp(.55f,1.0f,variation);
             }
-            if(nightWindowMode()==2U && buildingClass==8U) {
-                emissionSchedule=.9f;
-                emissionTint=float3(1.0f,.74f,.48f);
-            }
+            if(nightWindowMode()==2U)
+                authoredEmissionMask *= detailedWindowRadiance(input,normal,use);
             authoredEmissionColor=1.0f.xxx;
         }
         if(referenceHouse && assetWindowGraphic) {
@@ -3804,7 +3835,9 @@ float4 shadeSurface(PixelInput input) {
         const bool aviationLamp=buildingClass==12U && emission>.7f && input.color.r>.55f && input.color.g<.04f && input.color.b<.04f;
         if (aviationLamp) {
             const float phase=dot(floor(input.worldPosition.xz/30.0f),float2(1.71f,2.31f));
-            emissionSchedule=aviationLightsEnabled() ? step(.1f,sin(waterAnimationTime*4.4f+phase)) : 0.0f;
+            emissionSchedule=aviationLightsEnabled() ? (nightWindowMode()==2U ?
+                1.0f-step(.4f,frac(waterAnimationTime/1.4f)*1.4f) :
+                step(.1f,sin(waterAnimationTime*4.4f+phase))) : 0.0f;
             authoredEmissionColor=float3(2.5f,.025f,.008f);
         }
         const float semanticEmission=(nightWindowMode()!=0U && semanticPane && abs(normal.y)<.45f) ? .28f : 0.0f;
