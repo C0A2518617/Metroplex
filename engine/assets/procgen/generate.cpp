@@ -87,6 +87,67 @@ void appearance_variants(AssetDocument& doc,unsigned count) {
     }
 }
 } // namespace
+std::uint8_t presentation_storey_bucket(std::uint16_t floors) noexcept {
+    if (floors <= 2U || floors >= 40U) return 0U;
+    if (floors <= 8U) return static_cast<std::uint8_t>(floors);
+    if (floors <= 10U) return 9U;
+    if (floors <= 13U) return 12U;
+    if (floors <= 20U) return 17U;
+    if (floors <= 30U) return 25U;
+    return 35U;
+}
+
+BuildingSpec presentation_storeys(const BuildingSpec& source, std::uint16_t floors) {
+    auto result = source;
+    const auto bucket = presentation_storey_bucket(floors);
+    if (!bucket || result.masses.empty()) return result;
+    // Select the tallest mass in the unmodified, fitted site. Other masses are
+    // left intact: changing their base would move setbacks and site geometry.
+    const auto fitted = prepare_building_site(source);
+    const auto top = [](const MassSpec& mass) {
+        float height = mass.base;
+        for (const auto& s : mass.storeys) height += s.height * s.count;
+        return height;
+    };
+    const auto tallest = std::max_element(fitted.masses.begin(), fitted.masses.end(),
+        [&](const auto& a, const auto& b) { return top(a) < top(b); });
+    const auto index = static_cast<std::size_t>(tallest - fitted.masses.begin());
+    auto& mass = result.masses[index];
+    if (mass.storeys.empty()) return result;
+    // A single group includes the ground floor. Split it before changing the
+    // repeating upper floors, retaining the original ground-floor treatment.
+    if (mass.storeys.size() == 1U || mass.storeys.front().count > 1U) {
+        auto upper = mass.storeys.front();
+        mass.storeys.front().count = 1U;
+        upper.count = std::max<std::uint8_t>(1U, static_cast<std::uint8_t>(upper.count - 1U));
+        mass.storeys.insert(mass.storeys.begin() + 1, std::move(upper));
+    }
+    // A separate last group can be a crown or roof floor. Prefer interior
+    // groups where available; two-group specs use the upper group as usual.
+    const auto repeat_end = mass.storeys.size() > 2U ? mass.storeys.end() - 1 : mass.storeys.end();
+    auto repeat = std::max_element(mass.storeys.begin() + 1, repeat_end,
+        [](const auto& a, const auto& b) { return a.count < b.count; });
+    unsigned fixed = 0U;
+    float fixed_height = mass.base;
+    for (auto it = mass.storeys.begin(); it != mass.storeys.end(); ++it) {
+        if (it == repeat) continue;
+        fixed += it->count;
+        fixed_height += it->height * it->count;
+    }
+    repeat->height = std::max(3.0F, repeat->height);
+    const float roof_rise = (mass.roof == RoofKind::Flat || mass.roof == RoofKind::FlatParapet)
+        ? (mass.roof == RoofKind::FlatParapet ? .6F : .15F)
+        : std::tan(mass.roof_pitch_deg * .01745329252F) * tallest->width * .5F;
+    const float foundation = mass.base == 0.F ?
+        (source.use == Use::Residential && source.density == Density::Low ? .4F : .15F) : 0.F;
+    const float height_limit = 8.F * std::min(tallest->width, tallest->depth) - roof_rise - foundation;
+    const auto allowed = static_cast<unsigned>(std::max(1.F,
+        std::floor((height_limit - fixed_height) / repeat->height)));
+    const auto wanted = bucket > fixed ? static_cast<unsigned>(bucket) - fixed : 1U;
+    repeat->count = static_cast<std::uint8_t>(std::min({wanted, allowed, 32U}));
+    return result;
+}
+
 BuildingSpec prepare_building_site(const BuildingSpec& source) {
     BuildingSpec spec=source;
     if(spec.masses.empty()) return spec;
