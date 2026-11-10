@@ -9212,11 +9212,22 @@ void Dx12Renderer::render_frame() {
             static_cast<DWORD>(value.size()));
         const bool enabled = !(length == 1U && value[0] == L'0');
         core::log_format(core::LogLevel::Info,
-            "Building glass: {} (METROPLEX_GLASS_REFLECTION=0 restores legacy); strength 0.34 + 0.60 grazing^5, quality 0 or distant band: constant sky; facade fill 0.18",
+            "Building glass: {} (METROPLEX_GLASS_REFLECTION=0 restores legacy); strength 0.34 + 0.60 grazing^5, quality 0 or distant band: constant sky",
             enabled ? "ON" : "legacy");
         return enabled;
     }();
-    light_constants[123] = (building_glass_reflection ? 0.0F : 8.0F) +
+    static const bool facade_contrast = [] {
+        std::array<wchar_t, 3> value{};
+        const auto length = GetEnvironmentVariableW(L"METROPLEX_FACADE_CONTRAST", value.data(),
+            static_cast<DWORD>(value.size()));
+        const bool enabled = !(length == 1U && value[0] == L'0');
+        core::log_format(core::LogLevel::Info,
+            "Building facade contrast: {} (METROPLEX_FACADE_CONTRAST=0 restores legacy fill)",
+            enabled ? "ON" : "legacy");
+        return enabled;
+    }();
+    light_constants[123] = (facade_contrast ? 0.0F : 16.0F) +
+        (building_glass_reflection ? 0.0F : 8.0F) +
         2.0F * visual_tuning_.get(VisualTuningId::GlassSceneReflection) +
         4.0F * visual_tuning_.get(VisualTuningId::GlassPhysicalTransmission) +
         .25F * visual_tuning_.get(VisualTuningId::InteriorSkyOcclusion);

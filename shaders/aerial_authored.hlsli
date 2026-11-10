@@ -160,6 +160,10 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
                 smoothstep(420.0f,1100.0f,cameraWorldHeight)*nightFactor*disasterTuning.w*saturate(farDensity);
         }
     }
+    if (buildingFacadeContrastEnabled() && authored && !ground && !clearPane &&
+        (input.assetMaterial&(1U<<22U))!=0U &&
+        ((facadeClass>=1U&&facadeClass<=8U)||facadeClass==10U||facadeClass==15U))
+        lit*=buildingFacadeContrast(albedo,normal)*buildingFacadeAO(facadeClass,normal,input.roadCoordinates);
     const uint fire=(input.assetMaterial>>27U)&7U;
     if(authored&&!ground&&(fire==2U||fire==4U||fire==6U||fire==7U)) {
         const float damage=fire==7U?1.0f:float(fire>>1U)/3.0f;

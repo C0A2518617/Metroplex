@@ -247,7 +247,10 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
         }
         else result+=cinemaSurfaceEnvironment(n,v,lightDirection,sunColor,
             daylight,wet,roughness,.04f);
-        if(surface==SurfaceWall) result+=buildingFacadeBounce(color,n);
+        if(surface==SurfaceWall) {
+            result+=buildingFacadeBounce(color,n);
+            if(buildingFacadeContrastEnabled()) result*=buildingFacadeContrast(color,n);
+        }
         return result;
     }
     float3 lit=saturate(color * (lighting + moonColor * moonDiffuse * 0.34f) +
@@ -261,7 +264,10 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
     }
     else lit+=cinemaSurfaceEnvironment(pseudoNormal,viewToEye,lightDirection,sunColor,
         daylight,weatherWetness(),roughness,.04f);
-    if(surface==SurfaceWall) lit+=buildingFacadeBounce(color,pseudoNormal);
+    if(surface==SurfaceWall) {
+        lit+=buildingFacadeBounce(color,pseudoNormal);
+        if(buildingFacadeContrastEnabled()) lit*=buildingFacadeContrast(color,pseudoNormal);
+    }
     return lit;
 }
 
