@@ -1,0 +1,89 @@
+{
+  "id": "res-medium-jp-danchi-white-01",
+  "revision": 1,
+  "name": "White Danchi",
+  "extends": "rc-apartment",
+  "use": "residential",
+  "density": "medium",
+  "level": 1,
+  "lot_width": 54,
+  "lot_depth": 22,
+  "frontage": 54,
+  "seed": 22003,
+  "variants_count": 3,
+  "variants": 3,
+  "ground": "residential",
+  "site": {
+    "kind": "landscaped",
+    "boundary": "hedge",
+    "life": "light"
+  },
+  "masses": [
+    {
+      "width": 48,
+      "depth": 10,
+      "x": 0,
+      "z": -1,
+      "base": 0,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "eave": 0.1,
+      "span": 4.0,
+      "crown": "parapet",
+      "storeys": [
+        {
+          "count": 5,
+          "height": 2.85,
+          "finish": "sprayed-plaster",
+          "color": {
+            "any": [
+              "#e0e0db",
+              "#d6d8d4",
+              "#e6e5df"
+            ]
+          },
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.3,
+          "sill": 0.8,
+          "balcony": "railing",
+          "balcony_depth": 0.65,
+          "guard_material": "lattice"
+        }
+      ]
+    },
+    {
+      "width": 4,
+      "depth": 4,
+      "x": -15,
+      "z": -2,
+      "base": 14.25,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "eave": 0.05,
+      "crown": "default",
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.0,
+          "finish": "sprayed-plaster",
+          "color": "#dedfda",
+          "window": "small",
+          "window_width": 0.6,
+          "window_height": 1.3,
+          "sill": 0.8,
+          "balcony": "none"
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": 2,
+    "water_heaters": 0,
+    "meters": 0,
+    "downpipes": 2,
+    "entrance_canopy": true,
+    "garden_trees": 1,
+    "bicycle": true
+  }
+}
