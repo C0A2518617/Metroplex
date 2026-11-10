@@ -5,3 +5,5 @@ Primary request: Create a single 1024x1024 seamless repeatable game PBR base-col
 Generated via built-in image_gen 2026-11-10; no CLI. Original 1254x1254 generated PNG preserved in originals/jp_tower_louver_v01.png; the runtime source was resampled to 1024x1024. This is an original artistic interpretation, not a scan of an actual material or a copy of a reference photo.
 Research: https://www.ykkap.co.jp/business/products/exterior/winvisor
 Observed: recessed louvers contain baked tonal depth; use as a distant approximation, not a physically pure albedo.
+
+2026-11-10: the 1024px pre-seam image is preserved as originals/jp_tower_louver_v01_pre_seam.png. A 48px-radius high-pass removes broad illumination variation, then 64px boundary blending makes the edges match. Narrow dark/light bands remain and may still include baked slit shading; this is an approximation, not a purely illumination-free albedo.
