@@ -145,6 +145,17 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
             const float depth=storey.balcony_depth;
             auto& slab=b.box("[lod:mid] tower balcony slab",side.point((side.lo+side.hi)*.5F,base+.12F,depth*.5F),side.size(width,.30F,depth),frame_mat); repeat(slab,count,storey.height);
             auto& rail=b.box("[lod:mid] tower balcony guard",side.point((side.lo+side.hi)*.5F,base+.82F,depth-.04F),side.size(width,1.1F,.08F),guard); repeat(rail,count,storey.height);
+            // Return the front and rear guards at offset upper-mass ends.
+            if (mass.base>0.F && std::abs(mass.x)>0.01F && side.side<2) for(float u : {side.lo,side.hi}) {
+                auto& end=b.box("[lod:mid] balcony end guard",side.point(u,base+.82F,depth*.5F),side.size(.08F,1.1F,depth),guard); repeat(end,count,storey.height);
+                auto& rim=b.box("[lod:mid] balcony end slab edge",side.point(u,base+.12F,depth*.5F),side.size(.10F,.30F,depth),frame_mat); repeat(rim,count,storey.height);
+            }
+            // Front glass posts are near-only and arrayed across floors.
+            if (side.side==0) {
+                const unsigned posts=std::max(2U,static_cast<unsigned>(width/1.8F)+1U);
+                auto& post=b.box("[lod:near] balcony glass posts",side.point(side.lo+.05F,base+.82F,depth-.02F),side.size(.06F,1.1F,.08F),frame_mat);
+                post.array_count[0]=posts; post.array_spacing[0]=(width-.10F)/(posts-1U); repeat(post,count,storey.height);
+            }
         }
         return;
     }
@@ -496,10 +507,12 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
         }
         if(record && m.base==0.F && (spec.ground==GroundFloorKind::Residential || spec.ground==GroundFloorKind::Lobby || spec.ground==GroundFloorKind::Loading)) {
             const float available=spec.lot_depth*.5F-(m.z+m.depth*.5F);
-            const float projection=std::min(available,.75F);
+            const bool tower_lobby=spec.ground==GroundFloorKind::Lobby && spec.attachments.entrance_canopy &&
+                std::any_of(m.storeys.begin(),m.storeys.end(),[](const auto& floor){ return floor.tower_facade; });
+            const float projection=std::min(available,tower_lobby?2.5F:.75F);
             if(projection>.12F) {
                 const float x=spec.ground==GroundFloorKind::Residential?m.x+m.width*.5F-1.15F:m.x;
-                float w=std::min(spec.ground==GroundFloorKind::Loading?3.F:spec.attachments.entrance_canopy?2.4F:1.4F,m.width-.4F);
+                float w=std::min(spec.ground==GroundFloorKind::Loading?3.F:spec.attachments.entrance_canopy?(tower_lobby?5.F:2.4F):1.4F,m.width-.4F);
                 if(spec.attachments.entrance_canopy) w=std::min(w,2.F*std::min(spec.lot_width*.5F-x,spec.lot_width*.5F+x));
                 b.box("[lod:mid] entrance canopy",{x,foundation+std::min(2.45F,m.storeys.front().height-.12F),m.z+m.depth*.5F+projection*.5F},{w,.09F,projection},trim);
                 b.box("[lod:mid] entrance landing",{x,foundation*.5F,m.z+m.depth*.5F+projection*.5F},{w,std::max(.05F,foundation),projection},concrete);

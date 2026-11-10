@@ -1,6 +1,6 @@
 {
   "id": "res-high-jp-tower-ref-02",
-  "revision": 3,
+  "revision": 4,
   "name": "res-high-jp-tower-ref-02",
   "use": "residential",
   "density": "high",
@@ -25,8 +25,8 @@
   },
   "masses": [
     {
-      "width": 30,
-      "depth": 24,
+      "width": 30.0,
+      "depth": 24.0,
       "base": 0,
       "roof": "flat",
       "roof_material": "membrane",
@@ -43,7 +43,7 @@
           "window_width": 4.0
         },
         {
-          "count": 30,
+          "count": 9,
           "height": 3.15,
           "finish": "curtain",
           "color": "#35474e",
@@ -64,13 +64,13 @@
     {
       "width": 29.2,
       "depth": 23.2,
-      "base": 104.85,
+      "base": 38.55,
       "roof": "flat",
       "roof_material": "membrane",
       "eave": 0,
       "storeys": [
         {
-          "count": 2,
+          "count": 9,
           "height": 3.15,
           "finish": "curtain",
           "color": "#35474e",
@@ -90,13 +90,13 @@
     {
       "width": 28.4,
       "depth": 22.4,
-      "base": 111.15,
+      "base": 66.9,
       "roof": "flat",
       "roof_material": "membrane",
       "eave": 0,
       "storeys": [
         {
-          "count": 2,
+          "count": 9,
           "height": 3.15,
           "finish": "curtain",
           "color": "#35474e",
@@ -116,13 +116,13 @@
     {
       "width": 27.6,
       "depth": 21.6,
-      "base": 117.45,
+      "base": 95.25,
       "roof": "flat",
       "roof_material": "membrane",
       "eave": 0,
       "storeys": [
         {
-          "count": 2,
+          "count": 9,
           "height": 3.15,
           "finish": "curtain",
           "color": "#35474e",
