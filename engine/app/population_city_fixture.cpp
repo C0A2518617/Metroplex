@@ -3532,11 +3532,38 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
             // Only lots that can fit the high-density catalog may become
             // towers. Medium-density bindings also bring larger building
             // families to suitable urban frontages without changing the lot.
-            const auto floors = static_cast<std::uint16_t>(tower_lot && distance < .24 ?
+            const auto baseline_floors = static_cast<std::uint16_t>(tower_lot && distance < .24 ?
                 (index == 0 ? 28U + noise % 43U : 12U + noise % 19U) :
                 parcel.formation.land_use == building::BuildingUse::Industrial ? 1U + noise % 3U :
                 tower_lot && urban && roll < (major_frontage ? 45U : 25U) ? 10U + noise % 7U :
                 urban && roll < 80U ? 4U + noise % 6U : 1U + noise % 3U);
+            // Preserve existing towers while giving suitable urban lots to
+            // medium / level 2 buildings (derived from 4--9 sim floors).
+            const bool medium_lot = urban && f.width >= 9.0 && f.depth >= 10.0 &&
+                baseline_floors < 10U &&
+                (parcel.formation.land_use == building::BuildingUse::Residential ||
+                 parcel.formation.land_use == building::BuildingUse::Commercial ||
+                 parcel.formation.land_use == building::BuildingUse::Office);
+            const auto medium_roll = mix(noise ^ 0x4D494452495345ULL) % 100U;
+            // A minority of broad commercial/office sites retain a taller
+            // street wall, rather than concentrating all towers in the core.
+            const bool high_site = medium_lot && tower_lot && baseline_floors < 4U &&
+                parcel.formation.land_use != building::BuildingUse::Residential &&
+                mix(noise ^ 0x54414C4C46524F4EULL) % 100U < 30U;
+            const bool medium_site = medium_lot && !high_site && medium_roll <
+                (distance < .24 ? 70U : major_frontage ? 80U : 70U);
+            // Mixed-use centres also need larger residential sites; preserve
+            // the existing commercial and office majority on these frontages.
+            if (medium_site && baseline_floors < 4U &&
+                parcel.formation.land_use != building::BuildingUse::Residential &&
+                mix(noise ^ 0x5245534944454E54ULL) % 100U < 28U) {
+                parcel.formation.land_use = building::BuildingUse::Residential;
+                // The original use weight is 0.30 versus 1.0 for housing.
+                parcel.initial_capacity_weight /= 0.30;
+                parcel.future_capacity_weight /= 0.30;
+            }
+            const auto floors = static_cast<std::uint16_t>(high_site ? 10U + (noise >> 32U) % 7U :
+                medium_site ? 4U + (noise >> 32U) % 6U : baseline_floors);
             if (floors >= 10U) parcel.district = index == 0 ? CityDistrict::Cbd : CityDistrict::Subcenter;
             const double ratio = static_cast<double>(floors) / std::max<unsigned>(1, parcel.planned_floor_count);
             parcel.planned_floor_count = floors;

@@ -219,7 +219,7 @@ bool check_regional_ground(const metroplex::graphics::MetroOverviewMesh& mesh,
 }
 }
 
-int main() {
+int main(int argc, char** argv) {
     using namespace metroplex;
     if (!graphics::metro_draw_buildings(graphics::MetroZoomBand::City, false) ||
         graphics::metro_draw_buildings(graphics::MetroZoomBand::City, true)) return 10;
@@ -248,6 +248,63 @@ int main() {
         }
     }
     auto city = app::make_population_city_blueprint(config);
+    if (argc == 2 && std::string(argv[1]) == "--density-diagnostic") {
+        assets::GrowableBuildingCatalog catalog;
+        catalog.reset_to_builtins(assets::BuiltinBuildingRevisions::Current,
+            assets::GeneratedBuildingMode::Only);
+        // Height is an estimate from unrotated object bounds, not a renderer dump.
+        // The selection itself uses the same presentation fallback as the game.
+        using Key = std::tuple<int, int, int, int, int, int>;
+        struct Count { std::size_t total = 0, selected = 0; double height = 0; };
+        std::map<Key, Count> counts;
+        std::array<std::size_t, 7> heights{};
+        std::size_t unresolved = 0;
+        for (const auto& p : city.parcels) {
+            if (!p.buildable) continue;
+            const auto& f = p.formation.footprint;
+            building::BuildingEntity body{};
+            body.land_use = p.formation.land_use;
+            body.floor_count = p.planned_floor_count;
+            body.development_level = body.floor_count >= 10 ? building::DevelopmentDensity::High :
+                body.floor_count >= 4 ? building::DevelopmentDensity::Medium : building::DevelopmentDensity::Low;
+            body.variation_seed = config.seed ^ static_cast<std::uint64_t>(f.center_x * 10) ^
+                (static_cast<std::uint64_t>(f.center_z * 10) << 24);
+            building::ParcelRecord site{};
+            site.footprint = f;
+            const auto binding = graphics::resolve_presentation_binding(catalog, body, site, nullptr, true);
+            const auto* doc = binding ? catalog.resolve(binding->revision) : nullptr;
+            const int width = f.width < 9 ? 0 : f.width < 13 ? 1 : f.width < 20 ? 2 : 3;
+            const int depth = f.depth < 10 ? 0 : f.depth < 16 ? 1 : f.depth < 22 ? 2 : 3;
+            const int density = static_cast<int>(body.development_level);
+            auto& count = counts[{static_cast<int>(body.land_use), density, density + 1,
+                width, depth, static_cast<int>(body.floor_count)}];
+            ++count.total;
+            if (!doc) { ++unresolved; continue; }
+            double height = 0;
+            for (const auto& object : doc->objects)
+                height = std::max(height, static_cast<double>(object.position[1] + object.dimensions[1] * .5F));
+            height *= doc->transform.size;
+            ++count.selected; count.height += height;
+            const std::array<double, 6> limits{6, 10, 15, 25, 45, 100};
+            const auto band = std::upper_bound(limits.begin(), limits.end(), height) - limits.begin();
+            ++heights[band];
+        }
+        std::cout << "Estimated procedural selection; unrotated object bounds, before rendering.\n"
+            << "use density level width_bin depth_bin sim_floors count selected mean_height_m\n";
+        for (const auto& [key, c] : counts) {
+            const auto [use, density, level, width, depth, floors] = key;
+            std::cout << use << ' ' << density << ' ' << level << ' ' << width << ' ' << depth
+                << ' ' << floors << ' ' << c.total << ' ' << c.selected << ' '
+                << (c.selected ? c.height / static_cast<double>(c.selected) : 0) << '\n';
+        }
+        std::cout << "use: 0=residential, 1=commercial, 2=industrial, 3=mixed, 4=office; "
+            << "density: 0=low, 1=medium, 2=high\n"
+            << "width bins: <9, 9-13, 13-20, 20+ m; depth bins: <10, 10-16, 16-22, 22+ m\n"
+            << "height bands <6, 6-10, 10-15, 15-25, 25-45, 45-100, 100+: ";
+        for (auto n : heights) std::cout << n << ' ';
+        std::cout << "unresolved=" << unresolved << '\n';
+        return 0;
+    }
     const auto city_repeat = app::make_population_city_blueprint(config);
     if (city.parcels.size() != city_repeat.parcels.size()) return 36;
     for (std::size_t i = 0; i < city.parcels.size(); ++i) {
