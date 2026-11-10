@@ -170,6 +170,10 @@ struct StoreySpec {             // one entry applies to `count` storeys
     std::string color;          // palette id (A) or "#rrggbb"
     WindowKind window = WindowKind::Sliding;
     float window_width = 1.6F, window_height = 1.1F, sill = 0.9F;
+    bool window_frame = false, window_surround = false, window_grille = false, window_shutter = false, window_header = false;
+    float frame_width = .05F, frame_depth = .11F, surround_width = .08F;
+    float grille_spacing = .25F, grille_width = .04F, shutter_open = 1.F, header_depth = .2F;
+    std::string frame_color, surround_color, grille_color, grille_kind = "bars", shutter_color, shutter_kind = "storm", header_color;
     BalconyKind balcony = BalconyKind::None;
     float balcony_depth = 0.9F;
     bool cornice = false;        // horizontal band above these storeys

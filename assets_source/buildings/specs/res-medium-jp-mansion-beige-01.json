@@ -41,7 +41,12 @@
           "window_width": 1.7,
           "window_height": 1.9,
           "sill": 0.3,
-          "balcony": "none"
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.08,
+            "color": "#3a3d40",
+            "depth": 0.15
+          }
         },
         {
           "count": 5,
@@ -55,7 +60,12 @@
           "balcony": "railing",
           "balcony_depth": 1.0,
           "guard_material": "lattice",
-          "rail_frame_color": "#252729"
+          "rail_frame_color": "#252729",
+          "window_frame": {
+            "width": 0.08,
+            "color": "#3a3d40",
+            "depth": 0.15
+          }
         }
       ]
     }

@@ -167,12 +167,22 @@ struct Reader {
 
 void read_storey(Reader& r, const JsonValue& value, const std::string& path, StoreySpec& s) {
     const auto* o = r.object(value, path); if (!o) return;
-    r.keys(*o,path,{"count","height","finish","color","window","window_width","window_height","sill","balcony","balcony_depth","cornice","pilasters","emphasized_mullions","side_tall_windows","gallery_solid","highside_ribbon","gallery_front","gallery_pillar_spacing","gallery_pillar_width","gallery_pillar_color","gallery_guard_color","rail_frame_color","window_sill_rail","divider_color","divider_pitch","balcony_boxes","guard_material","spandrel_color","tenant_window_text","tenant_projecting_text","tenant_style","tower_facade","tower_balcony","slab_color","guard_color","fin_spacing","spandrel_every"});
+    r.keys(*o,path,{"count","height","finish","color","window","window_width","window_height","sill","balcony","balcony_depth","cornice","pilasters","emphasized_mullions","side_tall_windows","gallery_solid","highside_ribbon","gallery_front","gallery_pillar_spacing","gallery_pillar_width","gallery_pillar_color","gallery_guard_color","rail_frame_color","window_sill_rail","window_frame","window_surround","window_grille","window_shutter","window_header","divider_color","divider_pitch","balcony_boxes","guard_material","spandrel_color","tenant_window_text","tenant_projecting_text","tenant_style","tower_facade","tower_balcony","slab_color","guard_color","fin_spacing","spandrel_every"});
     r.integer(*o,"count",path,s.count); r.number(*o,"height",path,s.height);
     r.enumeration(*o,"finish",path,s.finish,{{"mortar",WallFinish::Mortar},{"sprayed-plaster",WallFinish::SprayedPlaster},{"fibre-siding",WallFinish::FibreSiding},{"metal-siding",WallFinish::MetalSiding},{"board",WallFinish::Board},{"ceramic-tile",WallFinish::CeramicTile},{"brick",WallFinish::Brick},{"exposed-concrete",WallFinish::ExposedConcrete},{"precast",WallFinish::Precast},{"curtain",WallFinish::Curtain},{"standing-seam",WallFinish::StandingSeam},{"cedar",WallFinish::Cedar}});
     r.string(*o,"color",path,s.color);
     r.enumeration(*o,"window",path,s.window,{{"sliding",WindowKind::Sliding},{"sliding-grille",WindowKind::SlidingGrille},{"fixed",WindowKind::Fixed},{"ribbon",WindowKind::Ribbon},{"tall",WindowKind::Tall},{"small",WindowKind::Small},{"louvre",WindowKind::Louvre}});
     r.number(*o,"window_width",path,s.window_width); r.number(*o,"window_height",path,s.window_height); r.number(*o,"sill",path,s.sill);
+    const auto read_window_option=[&](const char* key, bool& enabled, std::initializer_list<std::string_view> keys, auto read) {
+        if(const auto* v=field(*o,key)) if(const auto* obj=r.object(*v,path+"."+key)) {
+            enabled=true; const auto p=path+"."+key; r.keys(*obj,p,keys); read(*obj,p);
+        }
+    };
+    read_window_option("window_frame",s.window_frame,{"width","color","depth"},[&](const auto& a,const auto& p){r.number(a,"width",p,s.frame_width); r.string(a,"color",p,s.frame_color); r.number(a,"depth",p,s.frame_depth);});
+    read_window_option("window_surround",s.window_surround,{"width","color"},[&](const auto& a,const auto& p){r.number(a,"width",p,s.surround_width); r.string(a,"color",p,s.surround_color);});
+    read_window_option("window_grille",s.window_grille,{"kind","spacing","color","width"},[&](const auto& a,const auto& p){r.string(a,"kind",p,s.grille_kind); r.number(a,"spacing",p,s.grille_spacing); r.string(a,"color",p,s.grille_color); r.number(a,"width",p,s.grille_width);});
+    read_window_option("window_shutter",s.window_shutter,{"kind","color","open"},[&](const auto& a,const auto& p){r.string(a,"kind",p,s.shutter_kind); r.string(a,"color",p,s.shutter_color); r.number(a,"open",p,s.shutter_open);});
+    read_window_option("window_header",s.window_header,{"depth","color"},[&](const auto& a,const auto& p){r.number(a,"depth",p,s.header_depth); r.string(a,"color",p,s.header_color);});
     r.enumeration(*o,"balcony",path,s.balcony,{{"none",BalconyKind::None},{"railing",BalconyKind::Railing},{"solid-parapet",BalconyKind::SolidParapet},{"perforated-panel",BalconyKind::PerforatedPanel},{"continuous",BalconyKind::Continuous}});
     r.boolean(*o,"tower_facade",path,s.tower_facade); r.boolean(*o,"tower_balcony",path,s.tower_balcony);
     r.string(*o,"slab_color",path,s.slab_color); r.string(*o,"guard_color",path,s.guard_color);
@@ -601,6 +611,12 @@ bool validate_building_spec(const BuildingSpec& spec, std::vector<ValidationIssu
                 issue(q+".color","hex colors must use #rrggbb");
             range(q+".gallery_pillar_spacing",s.gallery_pillar_spacing,0.F,20.F);
             range(q+".gallery_pillar_width",s.gallery_pillar_width,.04F,.5F);
+            if(s.window_frame) { range(q+".window_frame.width",s.frame_width,.05F,.14F); range(q+".window_frame.depth",s.frame_depth,.08F,.2F); }
+            if(s.window_surround) range(q+".window_surround.width",s.surround_width,.02F,.3F);
+            if(s.window_grille) { range(q+".window_grille.spacing",s.grille_spacing,.1F,1.F); range(q+".window_grille.width",s.grille_width,.03F,.05F); if(s.grille_kind!="bars" && s.grille_kind!="lattice") issue(q+".window_grille.kind","use bars or lattice"); }
+            if(s.window_shutter) { range(q+".window_shutter.open",s.shutter_open,0.F,1.F); if(s.shutter_kind!="louver" && s.shutter_kind!="storm") issue(q+".window_shutter.kind","use louver or storm"); }
+            if(s.window_header) range(q+".window_header.depth",s.header_depth,.05F,.5F);
+            if(!valid_color(s.frame_color) || !valid_color(s.surround_color) || !valid_color(s.grille_color) || !valid_color(s.shutter_color) || !valid_color(s.header_color)) issue(q,"invalid window detail color");
             if(!valid_color(s.gallery_pillar_color) || !valid_color(s.gallery_guard_color) || !valid_color(s.divider_color) || !valid_color(s.rail_frame_color)) issue(q,"invalid gallery, rail frame or divider color");
             if(s.divider_pitch!=0.F) range(q+".divider_pitch",s.divider_pitch,1.6F,4.F);
             if((s.divider_pitch>0.F || !s.divider_color.empty()) && (s.balcony!=BalconyKind::Continuous || s.divider_pitch==0.F || s.divider_color.empty())) issue(q,"continuous divider requires divider_pitch and divider_color");

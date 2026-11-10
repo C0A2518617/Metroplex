@@ -47,7 +47,18 @@
           "tower_facade": true,
           "tower_balcony": true,
           "slab_color": "#d2d2cc",
-          "fin_spacing": 0
+          "fin_spacing": 0,
+          "window_frame": {
+            "width": 0.08,
+            "color": "#3a3d40",
+            "depth": 0.15
+          },
+          "window_grille": {
+            "kind": "bars",
+            "spacing": 1.0,
+            "width": 0.04,
+            "color": "#3a3d40"
+          }
         }
       ]
     },
@@ -79,7 +90,18 @@
           "tower_facade": true,
           "tower_balcony": true,
           "slab_color": "#d2d2cc",
-          "fin_spacing": 0
+          "fin_spacing": 0,
+          "window_frame": {
+            "width": 0.08,
+            "color": "#3a3d40",
+            "depth": 0.15
+          },
+          "window_grille": {
+            "kind": "bars",
+            "spacing": 1.0,
+            "width": 0.04,
+            "color": "#3a3d40"
+          }
         }
       ]
     }

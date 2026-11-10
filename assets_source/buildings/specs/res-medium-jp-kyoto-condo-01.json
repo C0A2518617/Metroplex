@@ -58,7 +58,12 @@
           "guard_material": "glass",
           "gallery_front": true,
           "gallery_pillar_spacing": 3.0,
-          "gallery_pillar_width": 0.1
+          "gallery_pillar_width": 0.1,
+          "window_frame": {
+            "width": 0.1,
+            "color": "#1e2022",
+            "depth": 0.16
+          }
         }
       ]
     },
@@ -95,7 +100,16 @@
           "window_height": 1.65,
           "sill": 0.65,
           "balcony": "none",
-          "spandrel_color": "#b88a5c"
+          "spandrel_color": "#b88a5c",
+          "window_frame": {
+            "width": 0.1,
+            "color": "#1e2022",
+            "depth": 0.16
+          },
+          "window_surround": {
+            "width": 0.08,
+            "color": "#1e2022"
+          }
         }
       ]
     }

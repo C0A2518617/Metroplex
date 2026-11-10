@@ -141,6 +141,19 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
         pane.array_count[side.side<2?0:2]=glazing_bays;
         pane.array_spacing[side.side<2?0:2]=width/glazing_bays;
         repeat(pane,count,storey.height);
+        if(storey.window_frame) {
+            const auto m=b.material(Semantic::Trim,"tower window frame","",color(storey.frame_color,{.35F,.38F,.38F,1}));
+            auto& frame_line=b.box("[lod:mid] tower window frame uprights",side.point(side.lo,base+storey.height*.5F,-.60F),side.size(storey.frame_width,storey.height-.3F,.1F),m);
+            frame_line.array_count[side.side<2?0:2]=glazing_bays+1U; frame_line.array_spacing[side.side<2?0:2]=width/glazing_bays; repeat(frame_line,count,storey.height);
+        }
+        if(storey.window_grille && side.side<2) {
+            const auto m=b.material(Semantic::Trim,"tower window grille","",color(storey.grille_color,{.35F,.38F,.38F,1}));
+            const unsigned n=std::max(2U,static_cast<unsigned>(width/storey.grille_spacing));
+            for(unsigned start=0;start<n;start+=64U) {
+                auto& bars=b.box("[lod:mid] tower window grille bars",side.point(side.lo+width*(start+.5F)/n,base+storey.height*.5F,-.56F),side.size(storey.grille_width,storey.height-.3F,.05F),m);
+                bars.array_count[0]=std::min(64U,n-start); bars.array_spacing[0]=width/n; repeat(bars,count,storey.height);
+            }
+        }
         if (!storey.tower_balcony) {
             const unsigned n=std::max(1U,static_cast<unsigned>(width/5.F));
             const auto mullion_mat=b.material(Semantic::Trim,"tower glazing mullion","",{.24F,.30F,.30F,1});
@@ -245,13 +258,13 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
             ?b.material(Semantic::ShopGlass,"lobby entrance glazing","",{.24F,.33F,.35F,1},.24F)
             :h.door?door:glass;
         const std::string condition=board?" [cond<2]":broken?" [cond<3]":"";
-        auto& pane=b.pane(std::string("[lod:body] ")+(h.door?"entrance door":"recessed window")+condition,side.point(u,y,-.11F),width-.05F,hh-.05F,side.yaw(),mat); repeat(pane,count,storey.height);
+        auto& pane=b.pane(std::string("[lod:body] ")+(h.door?"entrance door":"recessed window")+condition,side.point(u,y,h.door || !storey.window_frame?-.11F:-storey.frame_depth),width-.05F,hh-.05F,side.yaw(),mat); repeat(pane,count,storey.height);
         if(board) { auto& o=b.box("[lod:body] [cond>=2] boarded opening",side.point(u,y,-.08F),side.size(width-.03F,hh-.03F,.035F),boards); repeat(o,count,storey.height); }
         if(broken) {
             auto& o=b.pane("[lod:body] [cond>=3] dark broken opening",side.point(u,y,-.13F),width-.05F,hh-.05F,side.yaw(),dark); repeat(o,count,storey.height);
             auto& shard=b.pane("[lod:near] [cond>=3] remaining glass fragment",side.point(h.u0+width*.12F,base+h.y1-hh*.15F,-.105F),width*.20F,hh*.23F,side.yaw(),glass); repeat(shard,count,storey.height);
         }
-        if(!h.door && side.side==0 && storey.finish==WallFinish::Mortar && b.random(salt+300U+i)%3U==0U) {
+        if(!h.door && !storey.window_shutter && side.side==0 && storey.finish==WallFinish::Mortar && b.random(salt+300U+i)%3U==0U) {
             auto& shutter=b.box("[lod:near] rain shutter pocket",side.point(h.u1+.06F,y,-.035F),side.size(.10F,hh,.07F),trim); repeat(shutter,count,storey.height);
         }
         // Shallow rain hoods on the street facade remain within the available
@@ -263,7 +276,7 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
             auto& hood=b.box("[lod:mid] window rain hood",side.point(u,base+h.y1+.055F,projection*.5F),
                 side.size(width,.07F,projection),trim); repeat(hood,count,storey.height);
         }
-        if (!h.door && frame.spec && frame.spec->use==Use::Residential && frame.spec->density==Density::Low &&
+        if (!h.door && !storey.window_shutter && frame.spec && frame.spec->use==Use::Residential && frame.spec->density==Density::Low &&
             side.side==0 && setback>.42F && b.document().objects.size()<145U && h.kind!=WindowKind::Ribbon) {
             if (b.random(salt+600U+i)%3U==0U && h.u1+.30F<side.hi) {
                 auto& pocket=b.box("[lod:mid] shutter storage pocket",side.point(h.u1+.14F,y,.065F),side.size(.24F,hh,.13F),trim);
@@ -285,8 +298,52 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
             auto& bars=b.box("[lod:mid] window sill rail uprights",side.point(h.u0+.03F,base+h.y0+.30F,.32F),side.size(.035F,.60F,.04F),rail);
             bars.array_count[0]=std::max(2U,static_cast<unsigned>(width/.18F)); bars.array_spacing[0]=(width-.06F)/(bars.array_count[0]-1U); repeat(bars,count,storey.height);
         }
-        for(float edge:{h.u0+.025F,h.u1-.025F}) { auto& o=b.box("[lod:near] window jamb",side.point(edge,y,-.055F),side.size(.05F,hh,.11F),trim); repeat(o,count,storey.height); }
-        for(float edge:{h.y0+.025F,h.y1-.025F}) { auto& o=b.box("[lod:near] window head or sill",side.point(u,base+edge,-.065F),side.size(width,.05F,.13F),trim); repeat(o,count,storey.height); }
+        if(!h.door && storey.window_frame) {
+            const auto fm=b.material(Semantic::Trim,"window frame","",color(storey.frame_color,{.35F,.38F,.38F,1}));
+            const float w=storey.frame_width, d=storey.frame_depth;
+            auto& jamb=b.box("[lod:mid] window jambs",side.point(h.u0+w*.5F,y,-d*.5F),side.size(w,hh,d),fm);
+            jamb.array_count[side.side<2?0:2]=2; jamb.array_spacing[side.side<2?0:2]=width-w; repeat(jamb,count,storey.height);
+            for(float edge:{h.y0+w*.5F,h.y1-w*.5F}) { auto& o=b.box("[lod:mid] window head or sill",side.point(u,base+edge,-d*.5F),side.size(width,w,d),fm); repeat(o,count,storey.height); }
+        } else {
+            for(float edge:{h.u0+.025F,h.u1-.025F}) { auto& o=b.box("[lod:near] window jamb",side.point(edge,y,-.055F),side.size(.05F,hh,.11F),trim); repeat(o,count,storey.height); }
+            for(float edge:{h.y0+.025F,h.y1-.025F}) { auto& o=b.box("[lod:near] window head or sill",side.point(u,base+edge,-.065F),side.size(width,.05F,.13F),trim); repeat(o,count,storey.height); }
+        }
+        if(!h.door && storey.window_surround) {
+            const float w=storey.surround_width; const auto m=b.material(Semantic::Trim,"window surround","",color(storey.surround_color,{.35F,.38F,.38F,1}));
+            auto& sides=b.box("[lod:mid] window surround sides",side.point(h.u0-w*.5F,y,.012F),side.size(w,hh,.024F),m);
+            sides.array_count[side.side<2?0:2]=2; sides.array_spacing[side.side<2?0:2]=width+w; repeat(sides,count,storey.height);
+            for(float edge:{h.y0-w*.5F,h.y1+w*.5F}) { auto& o=b.box("[lod:mid] window surround horizontal",side.point(u,base+edge,.012F),side.size(width+2*w,w,.024F),m); repeat(o,count,storey.height); }
+        }
+        if(!h.door && storey.window_header) {
+            const auto m=b.material(Semantic::Trim,"window header","",color(storey.header_color,{.35F,.38F,.38F,1}));
+            auto& o=b.box("[lod:mid] window header",side.point(u,base+h.y1+.04F,storey.header_depth*.5F),side.size(width+.12F,.08F,storey.header_depth),m); repeat(o,count,storey.height);
+        }
+        if(!h.door && storey.window_shutter && h.u1+.26F<side.hi) {
+            const auto m=b.material(Semantic::Trim,"window shutter","",color(storey.shutter_color,{.25F,.20F,.17F,1}));
+            auto& pocket=b.box("[lod:mid] shutter pocket",side.point(h.u1+.13F,y,.06F),side.size(.24F,hh,.12F),m); repeat(pocket,count,storey.height);
+            const bool open=static_cast<float>(b.random(salt+1700U+i)%10000U)/10000.F<storey.shutter_open;
+            if(!open) { auto& o=b.box("[lod:mid] closed window shutter",side.point(u,y,.025F),side.size(width,hh,.05F),m); repeat(o,count,storey.height); }
+            if(storey.shutter_kind=="louver") for(unsigned floor=0;floor<count;++floor) {
+                auto& slats=b.box("[lod:mid] shutter pocket louvers",side.point(h.u1+.13F,base+h.y0+.08F+floor*storey.height,.13F),side.size(.22F,.035F,.025F),m);
+                slats.array_count[1]=std::max(1U,static_cast<unsigned>((hh-.1F)/.15F)); slats.array_spacing[1]=.15F;
+            }
+        }
+        if(!h.door && storey.window_grille) {
+            const auto m=b.material(Semantic::Trim,"window grille","",color(storey.grille_color,{.35F,.38F,.38F,1}));
+            const unsigned n=std::max(2U,static_cast<unsigned>(width/storey.grille_spacing)+1U);
+            const float step=(width-storey.grille_width)/(n-1U);
+            for(unsigned start=0;start<n;start+=64U) {
+                auto& bars=b.box("[lod:mid] window grille bars",side.point(h.u0+storey.grille_width*.5F+start*step,y,.025F),side.size(storey.grille_width,hh,.05F),m);
+                bars.array_count[side.side<2?0:2]=std::min(64U,n-start); bars.array_spacing[side.side<2?0:2]=step; repeat(bars,count,storey.height);
+            }
+            if(storey.grille_kind=="lattice") for(unsigned floor=0;floor<count;++floor) {
+                const unsigned rows=std::max(2U,static_cast<unsigned>(hh/storey.grille_spacing)+1U); const float step_y=(hh-storey.grille_width)/(rows-1U);
+                for(unsigned start=0;start<rows;start+=64U) {
+                    auto& bars_h=b.box("[lod:mid] window grille crossbars",side.point(u,base+h.y0+storey.grille_width*.5F+floor*storey.height+start*step_y,.03F),side.size(width,storey.grille_width,.05F),m);
+                    bars_h.array_count[1]=std::min(64U,rows-start); bars_h.array_spacing[1]=step_y;
+                }
+            }
+        }
         if(!h.door && (h.kind==WindowKind::Sliding || h.kind==WindowKind::SlidingGrille || h.kind==WindowKind::Tall)) {
             auto& o=b.box("[lod:near] sliding sash meeting stile",side.point(u,y,-.035F),side.size(.035F,hh-.08F,.05F),trim); repeat(o,count,storey.height);
         }
@@ -316,7 +373,7 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
             auto& plate=b.box("[lod:near] gallery dwelling nameplate",side.point(h.u1+.08F,base+1.6F,.035F),side.size(.12F,.08F,.04F),trim); repeat(plate,count,storey.height);
             auto& meter=b.box("[lod:near] gallery dwelling meter box",side.point(h.u1+.11F,base+1.05F,.06F),side.size(.18F,.30F,.10F),trim); repeat(meter,count,storey.height);
         }
-        if(!h.door && h.kind==WindowKind::SlidingGrille) {
+        if(!h.door && !storey.window_grille && h.kind==WindowKind::SlidingGrille) {
             auto& o=b.box("[lod:near] window grille bars",side.point(h.u0+.1F,y,-.02F),side.size(.025F,hh-.1F,.035F),trim);
             o.array_count[side.side<2?0:2]=4; o.array_spacing[side.side<2?0:2]=(width-.2F)/3.F; repeat(o,count,storey.height);
         }
