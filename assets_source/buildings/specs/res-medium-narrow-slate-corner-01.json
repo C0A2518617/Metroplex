@@ -1,6 +1,6 @@
 {
   "id": "res-medium-narrow-slate-corner-01",
-  "revision": 2,
+  "revision": 3,
   "name": "青灰コンクリートの隅切り四階住宅",
   "extends": "rc-apartment",
   "use": "residential",
@@ -43,7 +43,7 @@
           "color": {
             "any": [
               "#626e77",
-              "#535f68",
+              "#5e6468",
               "#6f7b84"
             ]
           },

@@ -1,7 +1,7 @@
 {
   "extends": "sawtooth-workshop",
   "id": "ind-medium-clerestory-01",
-  "revision": 3,
+  "revision": 4,
   "name": "青緑の高窓組立工場",
   "use": "industrial",
   "density": "medium",
@@ -51,9 +51,9 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#54847e",
-              "#456c67",
-              "#628d87"
+              "#778482",
+              "#616c6b",
+              "#7f8d8b"
             ]
           },
           "window": "fixed",

@@ -1,7 +1,7 @@
 {
   "extends": "small-office",
   "id": "off-medium-narrow-charcoal-pencil-01",
-  "revision": 2,
+  "revision": 3,
   "name": "炭色タイルの事務所",
   "use": "office",
   "density": "medium",
@@ -74,7 +74,7 @@
           "color": {
             "any": [
               "#3e4249",
-              "#414d56",
+              "#4d5256",
               "#4f4e56"
             ]
           },

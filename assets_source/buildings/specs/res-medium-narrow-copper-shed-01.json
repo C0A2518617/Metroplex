@@ -1,6 +1,6 @@
 {
   "id": "res-medium-narrow-copper-shed-01",
-  "revision": 2,
+  "revision": 3,
   "name": "赤銅色と濃灰の三階アパート",
   "extends": "steel-apartment",
   "use": "residential",
@@ -46,7 +46,7 @@
           "color": {
             "any": [
               "#50595d",
-              "#414a4e",
+              "#464c4e",
               "#5d666a"
             ]
           },
@@ -75,9 +75,9 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#a57456",
-              "#966547",
-              "#b28163"
+              "#a59b94",
+              "#968d87",
+              "#b2a7a0"
             ]
           },
           "window": "sliding",

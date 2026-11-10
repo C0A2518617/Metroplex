@@ -1,6 +1,6 @@
 {
   "id": "res-low-dual-family-08",
-  "revision": 3,
+  "revision": 4,
   "name": "焦茶タイルと淡砂壁のテラス付き二世帯住宅",
   "extends": "dual-family",
   "use": "residential",
@@ -31,8 +31,8 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#665046",
-              "#75594c",
+              "#665f5c",
+              "#756d69",
               "#535f61"
             ]
           },
@@ -59,9 +59,9 @@
       "podium_finish": "ceramic-tile",
       "podium_color": {
         "any": [
-          "#665046",
-          "#574137",
-          "#735d53"
+          "#665f5c",
+          "#57514e",
+          "#736b68"
         ]
       }
     },

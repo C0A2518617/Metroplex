@@ -1,6 +1,6 @@
 {
   "id": "res-low-narrow-teal-corner-01",
-  "revision": 2,
+  "revision": 3,
   "name": "青緑タイルと隅切り窓の三階家",
   "extends": "narrow-three",
   "use": "residential",
@@ -66,8 +66,8 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#4c777a",
-              "#41696b",
+              "#6e797a",
+              "#606a6b",
               "#618183"
             ]
           },

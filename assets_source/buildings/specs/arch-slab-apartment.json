@@ -8,5 +8,76 @@
   "lot_depth": 18,
   "frontage": 20,
   "seed": 10008,
-  "extends": "slab-apartment"
+  "extends": "slab-apartment",
+  "masses": [
+    {
+      "width": {
+        "min": 15.908,
+        "max": 16.4
+      },
+      "depth": {
+        "min": 10.864,
+        "max": 11.2
+      },
+      "x": 0,
+      "z": -1,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.25,
+            "max": 3.35
+          },
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#69635e",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "none"
+        },
+        {
+          "count": 7,
+          "height": {
+            "min": 2.9,
+            "max": 3.0
+          },
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#b6afa4",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "tall",
+          "window_width": 1.6,
+          "window_height": 2,
+          "sill": 0.2,
+          "balcony": "solid-parapet",
+          "balcony_depth": 1.25,
+          "guard_material": "solid",
+          "side_tall_windows": true,
+          "spandrel_color": "#887249"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": 4.2,
+      "crown": "parapet",
+      "podium_storeys": 1,
+      "podium_finish": "ceramic-tile",
+      "podium_color": "#69635e"
+    }
+  ],
+  "revision": 2
 }

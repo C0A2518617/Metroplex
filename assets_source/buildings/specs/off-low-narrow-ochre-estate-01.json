@@ -1,7 +1,7 @@
 {
   "extends": "small-office",
   "id": "off-low-narrow-ochre-estate-01",
-  "revision": 2,
+  "revision": 3,
   "name": "黄土色の不動産事務所",
   "use": "office",
   "density": "low",
@@ -47,9 +47,9 @@
           "finish": "brick",
           "color": {
             "any": [
-              "#795441",
-              "#82583f",
-              "#725748"
+              "#79716d",
+              "#827a75",
+              "#726b67"
             ]
           },
           "window": "fixed",
@@ -73,9 +73,9 @@
           "finish": "sprayed-plaster",
           "color": {
             "any": [
-              "#b09356",
-              "#a07c4d",
-              "#aa915f"
+              "#b0aa9e",
+              "#a09990",
+              "#aaa499"
             ]
           },
           "window": "ribbon",

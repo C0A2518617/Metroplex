@@ -1,7 +1,7 @@
 {
   "extends": "sawtooth-workshop",
   "id": "ind-medium-narrow-teal-sawtooth-01",
-  "revision": 2,
+  "revision": 3,
   "name": "青緑鋸屋根の二階町工場",
   "use": "industrial",
   "density": "medium",
@@ -63,9 +63,9 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#4f7d7e",
-              "#416667",
-              "#5d8687"
+              "#717e7e",
+              "#5d6767",
+              "#7a8787"
             ]
           },
           "window": "ribbon",

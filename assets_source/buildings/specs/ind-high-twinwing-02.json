@@ -1,7 +1,7 @@
 {
   "extends": "logistics",
   "id": "ind-high-twinwing-02",
-  "revision": 3,
+  "revision": 4,
   "name": "緑の製造棟と赤茶の管理棟",
   "use": "industrial",
   "density": "high",
@@ -41,7 +41,7 @@
             "any": [
               "#587365",
               "#485e53",
-              "#657e71"
+              "#717e77"
             ]
           },
           "window": "louvre",
@@ -94,9 +94,9 @@
           "finish": "precast",
           "color": {
             "any": [
-              "#9a6e5c",
-              "#7e5a4b",
-              "#a17969"
+              "#9a8f8b",
+              "#7e7571",
+              "#a19691"
             ]
           },
           "window": "fixed",

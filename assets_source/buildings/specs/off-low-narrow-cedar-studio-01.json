@@ -1,7 +1,7 @@
 {
   "extends": "small-office",
   "id": "off-low-narrow-cedar-studio-01",
-  "revision": 2,
+  "revision": 3,
   "name": "濃茶板張りの設計事務所",
   "use": "office",
   "density": "low",
@@ -56,8 +56,8 @@
           "finish": "board",
           "color": {
             "any": [
-              "#574337",
-              "#715a43",
+              "#57524e",
+              "#716b66",
               "#49594e"
             ]
           },

@@ -1,6 +1,6 @@
 {
   "id": "res-high-lwing-05",
-  "revision": 3,
+  "revision": 4,
   "name": "赤レンガ八階棟と灰緑六階棟のL字住宅",
   "extends": "slab-apartment",
   "use": "residential",
@@ -28,9 +28,9 @@
           "finish": "brick",
           "color": {
             "any": [
-              "#986b57",
-              "#895c48",
-              "#a57864"
+              "#988d89",
+              "#89807b",
+              "#a59a94"
             ]
           },
           "window": "tall",

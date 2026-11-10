@@ -1,6 +1,6 @@
 {
   "id": "res-medium-narrow-timber-maisonette-01",
-  "revision": 2,
+  "revision": 3,
   "name": "焦茶板張りの二階メゾネット",
   "extends": "timber-apartment",
   "use": "residential",
@@ -45,9 +45,9 @@
           "finish": "board",
           "color": {
             "any": [
-              "#67503c",
-              "#58412d",
-              "#745d49"
+              "#67615d",
+              "#58534f",
+              "#746e68"
             ]
           },
           "window": "sliding-grille",

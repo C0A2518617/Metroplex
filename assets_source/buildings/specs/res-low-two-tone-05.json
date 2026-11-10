@@ -1,6 +1,6 @@
 {
   "id": "res-low-two-tone-05",
-  "revision": 3,
+  "revision": 4,
   "name": "レンガ基壇と砂色外壁のマンサード住宅",
   "extends": "siding-house",
   "use": "residential",
@@ -35,9 +35,9 @@
           "finish": "brick",
           "color": {
             "any": [
-              "#875446",
-              "#784537",
-              "#946153"
+              "#877c7a",
+              "#786f6c",
+              "#948885"
             ]
           },
           "window": "fixed",
@@ -58,9 +58,9 @@
           "finish": "fibre-siding",
           "color": {
             "any": [
-              "#875446",
-              "#795449",
-              "#936651"
+              "#877c7a",
+              "#79706d",
+              "#938984"
             ]
           },
           "window": "tall",
@@ -96,9 +96,9 @@
       "podium_finish": "brick",
       "podium_color": {
         "any": [
-          "#875446",
-          "#784537",
-          "#946153"
+          "#877c7a",
+          "#786f6c",
+          "#948885"
         ]
       }
     }

@@ -1,6 +1,6 @@
 {
   "id": "res-low-narrow-timber-wing-01",
-  "revision": 2,
+  "revision": 3,
   "name": "茶色板張りと低い玄関棟の二階家",
   "extends": "wood-kawara",
   "use": "residential",
@@ -42,9 +42,9 @@
           "finish": "board",
           "color": {
             "any": [
-              "#705340",
-              "#5b4939",
-              "#80634c"
+              "#706965",
+              "#5b5652",
+              "#807973"
             ]
           },
           "window": "sliding-grille",
@@ -88,7 +88,7 @@
           "finish": "sprayed-plaster",
           "color": {
             "any": [
-              "#a09b88",
+              "#a09d90",
               "#918c79",
               "#ada895"
             ]

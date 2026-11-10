@@ -1,7 +1,7 @@
 {
   "extends": "ribbon-office",
   "id": "off-medium-narrow-stepped-blue-01",
-  "revision": 2,
+  "revision": 3,
   "name": "青い上階が後退する事務所",
   "use": "office",
   "density": "medium",
@@ -38,9 +38,9 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#3b505b",
+              "#52585b",
               "#445459",
-              "#345362"
+              "#585f62"
             ]
           },
           "window": "fixed",
@@ -116,9 +116,9 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#456171",
-              "#4e656f",
-              "#3e6478"
+              "#666d71",
+              "#646c6f",
+              "#6c7478"
             ]
           },
           "window": "fixed",

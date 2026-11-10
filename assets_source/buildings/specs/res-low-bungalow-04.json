@@ -1,6 +1,6 @@
 {
   "id": "res-low-bungalow-04",
-  "revision": 3,
+  "revision": 4,
   "name": "濃茶板張りと深い瓦軒の平屋",
   "extends": "bungalow",
   "use": "residential",
@@ -34,8 +34,8 @@
           "finish": "board",
           "color": {
             "any": [
-              "#594638",
-              "#6b513c",
+              "#595450",
+              "#6b6560",
               "#4f5e53"
             ]
           },

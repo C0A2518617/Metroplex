@@ -1,7 +1,7 @@
 {
   "extends": "podium-office",
   "id": "off-high-slim-setback-08",
-  "revision": 3,
+  "revision": 4,
   "name": "青鼠金属の細塔と二段後退のオフィス",
   "use": "office",
   "density": "high",
@@ -40,7 +40,7 @@
           "color": {
             "any": [
               "#75645e",
-              "#7e685c",
+              "#7e7671",
               "#6e6765"
             ]
           },

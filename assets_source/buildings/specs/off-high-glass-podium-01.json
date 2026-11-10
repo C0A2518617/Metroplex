@@ -1,7 +1,7 @@
 {
   "extends": "podium-office",
   "id": "off-high-glass-podium-01",
-  "revision": 3,
+  "revision": 4,
   "name": "炭色タイル基壇と隅切り青ガラスの塔",
   "use": "office",
   "density": "high",
@@ -96,8 +96,8 @@
           "finish": "curtain",
           "color": {
             "any": [
-              "#617f8a",
-              "#507383",
+              "#7c868a",
+              "#767f83",
               "#6b8c8e"
             ]
           },

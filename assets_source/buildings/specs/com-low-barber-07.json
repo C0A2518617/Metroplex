@@ -1,7 +1,7 @@
 {
   "id": "com-low-barber-07",
   "extends": "shop-house",
-  "revision": 3,
+  "revision": 4,
   "name": "青磁タイルと角窓の陸屋根理容住宅",
   "use": "commercial",
   "density": "low",
@@ -34,7 +34,7 @@
           "color": {
             "any": [
               "#475b5d",
-              "#4f6366",
+              "#5c6566",
               "#665b53"
             ]
           },
@@ -60,7 +60,7 @@
           "color": {
             "any": [
               "#8ba39e",
-              "#537c80",
+              "#737f80",
               "#718875"
             ]
           },

@@ -1,7 +1,7 @@
 {
   "extends": "logistics",
   "id": "ind-high-setback-04",
-  "revision": 3,
+  "revision": 4,
   "name": "砂岩色倉庫と紺鼠の屋上管理棟",
   "use": "industrial",
   "density": "high",
@@ -38,7 +38,7 @@
           "finish": "precast",
           "color": {
             "any": [
-              "#b4a388",
+              "#b4ada2",
               "#948670",
               "#b8a990"
             ]
@@ -95,9 +95,9 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#3e5961",
-              "#334950",
-              "#4e666d"
+              "#575f61",
+              "#484e50",
+              "#626b6d"
             ]
           },
           "window": "ribbon",

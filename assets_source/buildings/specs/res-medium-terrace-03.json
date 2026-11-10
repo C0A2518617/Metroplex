@@ -1,6 +1,6 @@
 {
   "id": "res-medium-terrace-03",
-  "revision": 3,
+  "revision": 4,
   "name": "赤レンガ切妻棟と緑壁片流れ棟の連棟住宅",
   "extends": "timber-apartment",
   "use": "residential",
@@ -34,9 +34,9 @@
           "finish": "brick",
           "color": {
             "any": [
-              "#9b6654",
-              "#8c5745",
-              "#a87361"
+              "#9b8f8b",
+              "#8c827e",
+              "#a89b97"
             ]
           },
           "window": "tall",
@@ -89,7 +89,7 @@
           "finish": "fibre-siding",
           "color": {
             "any": [
-              "#8b997e",
+              "#91998a",
               "#7c8a6f",
               "#98a68b"
             ]

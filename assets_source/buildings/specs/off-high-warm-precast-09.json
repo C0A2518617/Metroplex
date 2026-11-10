@@ -1,7 +1,7 @@
 {
   "extends": "podium-office",
   "id": "off-high-warm-precast-09",
-  "revision": 3,
+  "revision": 4,
   "name": "グレージュの深い窓割りと隅切りのビル",
   "use": "office",
   "density": "high",
@@ -47,7 +47,7 @@
           "finish": "precast",
           "color": {
             "any": [
-              "#a89b87",
+              "#a8a197",
               "#928f7d",
               "#9d9f92"
             ]

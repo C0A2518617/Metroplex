@@ -1,7 +1,7 @@
 {
   "id": "com-high-tile-plaza-10",
   "extends": "station-retail",
-  "revision": 3,
+  "revision": 4,
   "name": "焦茶タイル基壇とグレージュ塔の角地商業",
   "use": "commercial",
   "density": "high",
@@ -30,9 +30,9 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#5c483b",
+              "#5c5653",
               "#4f6366",
-              "#665b53"
+              "#66605c"
             ]
           },
           "window": "fixed",
@@ -110,7 +110,7 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#a28e7a",
+              "#a29a92",
               "#827264",
               "#6c7b78"
             ]

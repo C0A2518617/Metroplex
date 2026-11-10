@@ -1,7 +1,7 @@
 {
   "extends": "podium-office",
   "id": "off-high-blue-crown-10",
-  "revision": 3,
+  "revision": 4,
   "name": "濃紺金属の縦窓塔と赤錆基壇のビル",
   "use": "office",
   "density": "high",
@@ -38,9 +38,9 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#775543",
-              "#805941",
-              "#70584a"
+              "#776f6b",
+              "#807873",
+              "#706965"
             ]
           },
           "window": "fixed",
@@ -96,9 +96,9 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#46596a",
-              "#3e6474",
-              "#536478"
+              "#5f656a",
+              "#687174",
+              "#6c7278"
             ]
           },
           "window": "tall",

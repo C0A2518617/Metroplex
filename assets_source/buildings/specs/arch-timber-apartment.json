@@ -8,5 +8,51 @@
   "lot_depth": 14,
   "frontage": 9,
   "seed": 10005,
-  "extends": "timber-apartment"
+  "extends": "timber-apartment",
+  "masses": [
+    {
+      "width": {
+        "min": 6.208,
+        "max": 6.4
+      },
+      "depth": {
+        "min": 8.245,
+        "max": 8.5
+      },
+      "x": 0,
+      "z": 0.3,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": {
+            "min": 2.75,
+            "max": 2.85
+          },
+          "finish": "board",
+          "color": {
+            "any": [
+              "#655f5b",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "tall",
+          "window_width": 1.6,
+          "window_height": 1.95,
+          "sill": 0.2,
+          "balcony": "continuous",
+          "balcony_depth": 0.95,
+          "guard_material": "lattice",
+          "side_tall_windows": true
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "slate",
+      "roof_pitch_deg": 28,
+      "eave": 0.3,
+      "span": 3
+    }
+  ],
+  "revision": 2
 }

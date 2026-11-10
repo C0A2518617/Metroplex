@@ -1,7 +1,7 @@
 {
   "id": "com-low-fishmonger-02",
   "extends": "shop-house",
-  "revision": 3,
+  "revision": 4,
   "name": "紺鼠金属壁と片流れ屋根の鮮魚店住宅",
   "use": "commercial",
   "density": "low",
@@ -34,7 +34,7 @@
           "color": {
             "any": [
               "#83948d",
-              "#4f6366",
+              "#5c6566",
               "#665b53"
             ]
           },
@@ -59,8 +59,8 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#465e70",
-              "#496e77",
+              "#656b70",
+              "#6b7577",
               "#697f83"
             ]
           },

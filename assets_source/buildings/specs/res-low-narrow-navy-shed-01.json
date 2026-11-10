@@ -1,6 +1,6 @@
 {
   "id": "res-low-narrow-navy-shed-01",
-  "revision": 2,
+  "revision": 3,
   "name": "濃紺金属張りの三階狭小住宅",
   "extends": "narrow-three",
   "use": "residential",
@@ -69,9 +69,9 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#334756",
-              "#294252",
-              "#405766"
+              "#4d5256",
+              "#4a4f52",
+              "#5c6266"
             ]
           },
           "window": "fixed",

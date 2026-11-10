@@ -1,6 +1,6 @@
 {
   "id": "res-low-hip-03",
-  "revision": 3,
+  "revision": 4,
   "name": "グレージュ壁と縦長窓の寄棟住宅",
   "extends": "siding-house",
   "use": "residential",
@@ -37,7 +37,7 @@
             "any": [
               "#9b9985",
               "#7b8b7d",
-              "#9a8276"
+              "#9a908b"
             ]
           },
           "window": "tall",

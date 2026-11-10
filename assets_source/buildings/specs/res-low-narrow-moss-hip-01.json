@@ -1,6 +1,6 @@
 {
   "id": "res-low-narrow-moss-hip-01",
-  "revision": 2,
+  "revision": 3,
   "name": "苔色塗壁と瓦寄棟の二階家",
   "extends": "wood-kawara",
   "use": "residential",
@@ -46,7 +46,7 @@
           "color": {
             "any": [
               "#7c8267",
-              "#68775f",
+              "#70776b",
               "#8c8b69"
             ]
           },

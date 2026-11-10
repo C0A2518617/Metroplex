@@ -1,7 +1,7 @@
 {
   "extends": "sawtooth-workshop",
   "id": "ind-low-sawtooth-02",
-  "revision": 3,
+  "revision": 4,
   "name": "セージ色の高窓町工場",
   "use": "industrial",
   "density": "low",
@@ -52,7 +52,7 @@
           "color": {
             "any": [
               "#75886b",
-              "#607058",
+              "#697065",
               "#7f9076"
             ]
           },

@@ -2,7 +2,7 @@
   "id": "com-high-shallow-tenant-01",
   "extends": "pencil-building",
   "name": "浅い区画の駅前テナントビル",
-  "revision": 2,
+  "revision": 3,
   "use": "commercial",
   "density": "high",
   "level": 3,
@@ -45,7 +45,7 @@
             "any": [
               "warm-gray",
               "#4f6366",
-              "#665b53"
+              "#66605c"
             ]
           },
           "window": "fixed",

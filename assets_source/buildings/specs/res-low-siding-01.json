@@ -1,6 +1,6 @@
 {
   "id": "res-low-siding-01",
-  "revision": 3,
+  "revision": 4,
   "name": "苔色サイディングと格子バルコニーの家",
   "extends": "siding-house",
   "use": "residential",
@@ -33,7 +33,7 @@
             "any": [
               "#8b9671",
               "#687e74",
-              "#768791"
+              "#828c91"
             ]
           },
           "window": "tall",
@@ -82,8 +82,8 @@
       "podium_finish": "board",
       "podium_color": {
         "any": [
-          "#665b46",
-          "#574c37",
+          "#66625c",
+          "#57544e",
           "#736853"
         ]
       }

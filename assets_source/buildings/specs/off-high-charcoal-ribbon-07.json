@@ -1,7 +1,7 @@
 {
   "extends": "podium-office",
   "id": "off-high-charcoal-ribbon-07",
-  "revision": 3,
+  "revision": 4,
   "name": "紺鼠の太い腰壁帯と赤茶基壇の塔",
   "use": "office",
   "density": "high",
@@ -47,8 +47,8 @@
           "finish": "precast",
           "color": {
             "any": [
-              "#515d65",
-              "#465b65",
+              "#5b6165",
+              "#5b6265",
               "#5c6269"
             ]
           },
@@ -77,7 +77,7 @@
           "color": {
             "any": [
               "#515d65",
-              "#465b65",
+              "#5b6265",
               "#5c6269"
             ]
           },
@@ -106,9 +106,9 @@
       "podium_finish": "brick",
       "podium_color": {
         "any": [
-          "#865e49",
-          "#8f6247",
-          "#7f6150"
+          "#867d79",
+          "#8f8681",
+          "#7f7772"
         ]
       },
       "crown": {

@@ -1,7 +1,7 @@
 {
   "extends": "medium-factory",
   "id": "ind-low-printing-04",
-  "revision": 3,
+  "revision": 4,
   "name": "焦茶タイルと連窓の印刷所",
   "use": "industrial",
   "density": "low",
@@ -75,9 +75,9 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#604536",
-              "#4f392c",
-              "#6c5447"
+              "#605a56",
+              "#4f4a47",
+              "#6c6561"
             ]
           },
           "window": "ribbon",
@@ -111,7 +111,7 @@
       "podium_finish": "precast",
       "podium_color": {
         "any": [
-          "#a59c8b",
+          "#a59f94",
           "#878072",
           "#aaa293"
         ]

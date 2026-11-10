@@ -1,7 +1,7 @@
 {
   "extends": "small-office",
   "id": "off-low-gable-school-04",
-  "revision": 3,
+  "revision": 4,
   "name": "赤茶レンガと切妻屋根・外廊下の学習事務所",
   "use": "office",
   "density": "low",
@@ -49,9 +49,9 @@
           "finish": "brick",
           "color": {
             "any": [
-              "#a16c50",
-              "#8e604f",
-              "#9a795b"
+              "#a19691",
+              "#8e8480",
+              "#9a928b"
             ]
           },
           "window": "fixed",
@@ -75,9 +75,9 @@
           "finish": "brick",
           "color": {
             "any": [
-              "#a16c50",
-              "#8e604f",
-              "#9a795b"
+              "#a19691",
+              "#8e8480",
+              "#9a928b"
             ]
           },
           "window": "sliding",
@@ -101,9 +101,9 @@
       "podium_finish": "mortar",
       "podium_color": {
         "any": [
-          "#b59d77",
-          "#bea175",
-          "#aea07e"
+          "#b5aea3",
+          "#beb6ab",
+          "#aea99d"
         ]
       }
     }

@@ -1,7 +1,7 @@
 {
   "id": "com-medium-stucco-tenants-10",
   "extends": "pencil-building",
-  "revision": 3,
+  "revision": 4,
   "name": "麦色塗壁と手すり壁の裏廊下付き雑居",
   "use": "commercial",
   "density": "medium",
@@ -33,9 +33,9 @@
           "finish": "board",
           "color": {
             "any": [
-              "#6f5040",
-              "#594c3e",
-              "#675041"
+              "#6f6864",
+              "#595550",
+              "#67615d"
             ]
           },
           "window": "fixed",
@@ -65,8 +65,8 @@
           "color": {
             "any": [
               "#c9b78d",
-              "#a98c67",
-              "#969979"
+              "#a9a298",
+              "#98998a"
             ]
           },
           "window": {

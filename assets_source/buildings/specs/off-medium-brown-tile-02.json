@@ -1,7 +1,7 @@
 {
   "extends": "ribbon-office",
   "id": "off-medium-brown-tile-02",
-  "revision": 3,
+  "revision": 4,
   "name": "こげ茶タイルの縦窓とマンサード屋根のビル",
   "use": "office",
   "density": "medium",
@@ -56,9 +56,9 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#674937",
-              "#78513e",
-              "#695a48"
+              "#67615d",
+              "#78706c",
+              "#69645e"
             ]
           },
           "window": "fixed",
@@ -85,9 +85,9 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#674937",
-              "#78513e",
-              "#695a48"
+              "#67615d",
+              "#78706c",
+              "#69645e"
             ]
           },
           "window": "tall",
@@ -109,8 +109,8 @@
       "podium_color": {
         "any": [
           "#bda98b",
-          "#c6ad89",
-          "#b6ac92"
+          "#c6beb2",
+          "#b6b1a4"
         ]
       }
     }

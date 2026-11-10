@@ -1,6 +1,6 @@
 {
   "id": "res-medium-panel-05",
-  "revision": 3,
+  "revision": 4,
   "name": "青灰壁とパンチング手すりの隅切り五階住宅",
   "extends": "rc-apartment",
   "use": "residential",
@@ -59,7 +59,7 @@
           "color": {
             "any": [
               "#8295a1",
-              "#738692",
+              "#838c92",
               "#8fa2ae"
             ]
           },

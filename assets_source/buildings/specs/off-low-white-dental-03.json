@@ -1,7 +1,7 @@
 {
   "extends": "small-office",
   "id": "off-low-white-dental-03",
-  "revision": 3,
+  "revision": 4,
   "name": "白い後退診療棟とセージ色基壇の歯科",
   "use": "office",
   "density": "low",
@@ -40,7 +40,7 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#7b9389",
+              "#84938d",
               "#849787",
               "#749690"
             ]

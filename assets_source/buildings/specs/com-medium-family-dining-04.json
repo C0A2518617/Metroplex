@@ -1,7 +1,7 @@
 {
   "id": "com-medium-family-dining-04",
   "extends": "family-restaurant",
-  "revision": 3,
+  "revision": 4,
   "name": "麦色塗壁と木腰壁の食堂ビル",
   "use": "commercial",
   "density": "medium",
@@ -33,9 +33,9 @@
           "finish": "board",
           "color": {
             "any": [
-              "#72533a",
-              "#594c3e",
-              "#675041"
+              "#726c67",
+              "#595550",
+              "#67615d"
             ]
           },
           "window": "fixed",
@@ -64,9 +64,9 @@
           },
           "color": {
             "any": [
-              "#c7ab76",
-              "#aa8c62",
-              "#ba937d"
+              "#c7c0b3",
+              "#aaa399",
+              "#baaea7"
             ]
           },
           "window": "tall",

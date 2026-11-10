@@ -1,0 +1,36 @@
+{
+  "id": "ind-low-large-jp-01",
+  "name": "Japanese ind large 01",
+  "extends": "warehouse",
+  "use": "industrial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 44,
+  "lot_depth": 26,
+  "frontage": 44,
+  "seed": 91300,
+  "masses": [
+    {
+      "width": 40,
+      "depth": 20,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 4.0,
+          "finish": "metal-siding",
+          "color": "#c8b9a8",
+          "window": "small",
+          "window_width": 1.6,
+          "window_height": 1.6,
+          "sill": 0.8,
+          "balcony": "none"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": 5.5
+    }
+  ]
+}

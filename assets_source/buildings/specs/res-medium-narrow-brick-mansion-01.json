@@ -1,6 +1,6 @@
 {
   "id": "res-medium-narrow-brick-mansion-01",
-  "revision": 2,
+  "revision": 3,
   "name": "煉瓦色タイルと太い帯の四階住宅",
   "extends": "rc-apartment",
   "use": "residential",
@@ -65,9 +65,9 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#8f5a4b",
-              "#804b3c",
-              "#9c6758"
+              "#8f8481",
+              "#807673",
+              "#9c908c"
             ]
           },
           "window": "tall",

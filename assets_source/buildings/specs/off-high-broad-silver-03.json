@@ -1,7 +1,7 @@
 {
   "extends": "podium-office",
   "id": "off-high-broad-silver-03",
-  "revision": 3,
+  "revision": 4,
   "name": "銀灰スラブと太い横帯・隅切りのビル",
   "use": "office",
   "density": "high",
@@ -47,7 +47,7 @@
           "color": {
             "any": [
               "#9ca9aa",
-              "#899fa9",
+              "#98a4a9",
               "#a4ada0"
             ]
           },

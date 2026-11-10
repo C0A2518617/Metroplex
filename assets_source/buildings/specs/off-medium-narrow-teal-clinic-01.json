@@ -1,7 +1,7 @@
 {
   "extends": "small-office",
   "id": "off-medium-narrow-teal-clinic-01",
-  "revision": 2,
+  "revision": 3,
   "name": "青緑の片流れ医院",
   "use": "office",
   "density": "medium",
@@ -56,9 +56,9 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#487e80",
-              "#426b7a",
-              "#568576"
+              "#738080",
+              "#6e777a",
+              "#788581"
             ]
           },
           "window": "fixed",

@@ -1,7 +1,7 @@
 {
   "extends": "podium-office",
   "id": "off-high-wide-tile-04",
-  "revision": 3,
+  "revision": 4,
   "name": "褐色タイルの棟と低い砂色翼のL字ビル",
   "use": "office",
   "density": "high",
@@ -44,9 +44,9 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#865d45",
-              "#97674d",
-              "#785849"
+              "#867e79",
+              "#978d88",
+              "#78706c"
             ]
           },
           "window": "fixed",
@@ -73,9 +73,9 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#865d45",
-              "#97674d",
-              "#785849"
+              "#867e79",
+              "#978d88",
+              "#78706c"
             ]
           },
           "window": "tall",
@@ -104,7 +104,7 @@
       "podium_color": {
         "any": [
           "#9e927b",
-          "#a79679",
+          "#a7a196",
           "#979582"
         ]
       }
@@ -145,7 +145,7 @@
           "color": {
             "any": [
               "#c5ae8d",
-              "#ceb28b",
+              "#cec5b9",
               "#beb194"
             ]
           },

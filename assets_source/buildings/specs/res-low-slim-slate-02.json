@@ -1,6 +1,6 @@
 {
   "id": "res-low-slim-slate-02",
-  "revision": 3,
+  "revision": 4,
   "name": "淡灰外壁と青灰ガラス手すりの細間口住宅",
   "extends": "siding-house",
   "use": "residential",
@@ -36,7 +36,7 @@
           "color": {
             "any": [
               "#7c8c9c",
-              "#8d8f78",
+              "#8e8f81",
               "#a3aaa6"
             ]
           },

@@ -1,7 +1,7 @@
 {
   "extends": "small-office",
   "id": "off-low-narrow-stepped-studio-01",
-  "revision": 2,
+  "revision": 3,
   "name": "後退した青屋根の事務所",
   "use": "office",
   "density": "low",
@@ -103,8 +103,8 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#3e596a",
-              "#476b70",
+              "#5f666a",
+              "#656f70",
               "#556078"
             ]
           },

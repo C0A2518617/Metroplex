@@ -1,7 +1,7 @@
 {
   "extends": "ribbon-office",
   "id": "off-medium-cream-crown-09",
-  "revision": 3,
+  "revision": 4,
   "name": "オリーブ基壇とクリーム色の冠・上階バルコニーの",
   "use": "office",
   "density": "medium",
@@ -40,7 +40,7 @@
             "any": [
               "#69705a",
               "#727458",
-              "#627361"
+              "#687368"
             ]
           },
           "window": "ribbon",
@@ -94,7 +94,7 @@
           "finish": "precast",
           "color": {
             "any": [
-              "#b7a37e",
+              "#b7b1a5",
               "#9ea58e",
               "#a6b4ad"
             ]
@@ -127,7 +127,7 @@
           "finish": "precast",
           "color": {
             "any": [
-              "#a79573",
+              "#a7a196",
               "#88988d",
               "#9ca59c"
             ]

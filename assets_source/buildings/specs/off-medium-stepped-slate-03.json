@@ -1,7 +1,7 @@
 {
   "extends": "ribbon-office",
   "id": "off-medium-stepped-slate-03",
-  "revision": 3,
+  "revision": 4,
   "name": "青灰の棟と緑灰のペントハウス",
   "use": "office",
   "density": "medium",
@@ -61,7 +61,7 @@
           "finish": "precast",
           "color": {
             "any": [
-              "#758a92",
+              "#838e92",
               "#637e8d",
               "#7c918c"
             ]
@@ -126,7 +126,7 @@
             "any": [
               "#6b796c",
               "#747d6a",
-              "#647c73"
+              "#707c77"
             ]
           },
           "window": "tall",

@@ -1,7 +1,7 @@
 {
   "extends": "small-office",
   "id": "off-low-tile-estate-01",
-  "revision": 3,
+  "revision": 4,
   "name": "こげ茶タイルと砂色基壇の不動産事務所",
   "use": "office",
   "density": "low",
@@ -46,9 +46,9 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#73523e",
-              "#855c47",
-              "#655343"
+              "#736c68",
+              "#857c78",
+              "#65605b"
             ]
           },
           "window": "fixed",
@@ -72,9 +72,9 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#73523e",
-              "#855c47",
-              "#655343"
+              "#736c68",
+              "#857c78",
+              "#65605b"
             ]
           },
           "window": "tall",
@@ -102,7 +102,7 @@
       "podium_color": {
         "any": [
           "#b7a387",
-          "#c0a785",
+          "#c0b8ad",
           "#b0a68e"
         ]
       }

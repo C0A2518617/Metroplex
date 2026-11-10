@@ -1,7 +1,7 @@
 {
   "id": "com-medium-zakkyo-01",
   "extends": "pencil-building",
-  "revision": 3,
+  "revision": 4,
   "name": "青灰タイルと砂色塔屋のあおば雑居ビル",
   "use": "commercial",
   "density": "medium",
@@ -54,7 +54,7 @@
           "color": {
             "any": [
               "#6f8188",
-              "#4d6e7b",
+              "#6f787b",
               "#7c8e80"
             ]
           },
@@ -119,8 +119,8 @@
           },
           "color": {
             "any": [
-              "#b39f7d",
-              "#4d6e7b",
+              "#b3aca1",
+              "#6f787b",
               "#7c8e80"
             ]
           },

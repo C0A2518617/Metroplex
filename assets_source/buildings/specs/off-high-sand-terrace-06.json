@@ -1,7 +1,7 @@
 {
   "extends": "podium-office",
   "id": "off-high-sand-terrace-06",
-  "revision": 3,
+  "revision": 4,
   "name": "砂岩色の三段テラスと緑灰冠のビル",
   "use": "office",
   "density": "high",
@@ -38,9 +38,9 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#967758",
-              "#9f7b56",
-              "#8f7a5f"
+              "#968e87",
+              "#9f978f",
+              "#8f8981"
             ]
           },
           "window": "ribbon",
@@ -85,9 +85,9 @@
           "finish": "precast",
           "color": {
             "any": [
-              "#b09a76",
+              "#b0a99e",
               "#a18d71",
-              "#b3a58c"
+              "#b3ada1"
             ]
           },
           "window": "fixed",

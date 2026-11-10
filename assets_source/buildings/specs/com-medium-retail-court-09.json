@@ -1,7 +1,7 @@
 {
   "id": "com-medium-retail-court-09",
   "extends": "pencil-building",
-  "revision": 3,
+  "revision": 4,
   "name": "砂色基壇と緑タイルの段状テラス店舗",
   "use": "commercial",
   "density": "medium",
@@ -30,7 +30,7 @@
           "finish": "precast",
           "color": {
             "any": [
-              "#bca67f",
+              "#bcb5a9",
               "#8c9c93",
               "#a49c88"
             ]
@@ -81,7 +81,7 @@
           "color": {
             "any": [
               "#76866f",
-              "#56736b",
+              "#687370",
               "#8a9174"
             ]
           },
@@ -135,7 +135,7 @@
           "color": {
             "any": [
               "#665b48",
-              "#56736b",
+              "#687370",
               "#8a9174"
             ]
           },

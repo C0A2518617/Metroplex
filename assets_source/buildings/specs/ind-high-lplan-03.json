@@ -1,7 +1,7 @@
 {
   "extends": "logistics",
   "id": "ind-high-lplan-03",
-  "revision": 3,
+  "revision": 4,
   "name": "灰色鋸屋根と赤茶前棟のＬ字工場",
   "use": "industrial",
   "density": "high",
@@ -88,9 +88,9 @@
           "finish": "brick",
           "color": {
             "any": [
-              "#865444",
-              "#6e4538",
-              "#8f6253"
+              "#867c79",
+              "#6e6663",
+              "#8f8481"
             ]
           },
           "window": "fixed",

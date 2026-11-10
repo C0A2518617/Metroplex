@@ -1,7 +1,7 @@
 {
   "id": "com-medium-market-02",
   "extends": "supermarket",
-  "revision": 3,
+  "revision": 4,
   "name": "くすみ緑の横長パネル食品スーパー",
   "use": "commercial",
   "density": "medium",
@@ -33,9 +33,9 @@
           "finish": "brick",
           "color": {
             "any": [
-              "#896951",
-              "#785344",
-              "#86634f"
+              "#89817b",
+              "#786f6c",
+              "#867d79"
             ]
           },
           "window": "small",
@@ -61,7 +61,7 @@
             "any": [
               "#8a9871",
               "#70836b",
-              "#9c916e"
+              "#9c988c"
             ]
           },
           "window": "ribbon",
@@ -99,9 +99,9 @@
       "podium_finish": "brick",
       "podium_color": {
         "any": [
-          "#896951",
-          "#785344",
-          "#86634f"
+          "#89817b",
+          "#786f6c",
+          "#867d79"
         ]
       },
       "crown": {

@@ -1,6 +1,6 @@
 {
   "id": "res-low-narrow-vermilion-gable-01",
-  "revision": 2,
+  "revision": 3,
   "name": "弁柄色塗壁の二階狭小住宅",
   "extends": "wood-kawara",
   "use": "residential",
@@ -45,9 +45,9 @@
           "finish": "sprayed-plaster",
           "color": {
             "any": [
-              "#995747",
-              "#864e40",
-              "#a56952"
+              "#998d8a",
+              "#867b79",
+              "#a59994"
             ]
           },
           "window": "sliding-grille",

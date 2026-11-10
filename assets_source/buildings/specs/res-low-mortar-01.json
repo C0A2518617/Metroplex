@@ -1,6 +1,6 @@
 {
   "id": "res-low-mortar-01",
-  "revision": 3,
+  "revision": 4,
   "name": "赤土モルタルと板張り下屋の家",
   "extends": "wood-kawara",
   "use": "residential",
@@ -29,8 +29,8 @@
           "finish": "mortar",
           "color": {
             "any": [
-              "#b88772",
-              "#a56e5e",
+              "#b8aba6",
+              "#a59894",
               "#8e9280"
             ]
           },
@@ -90,7 +90,7 @@
             "any": [
               "#615449",
               "#52453a",
-              "#6e6156"
+              "#6e6863"
             ]
           },
           "window": "small",

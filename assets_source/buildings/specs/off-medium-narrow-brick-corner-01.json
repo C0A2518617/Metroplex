@@ -1,7 +1,7 @@
 {
   "extends": "small-office",
   "id": "off-medium-narrow-brick-corner-01",
-  "revision": 2,
+  "revision": 3,
   "name": "煉瓦と隅切りの事務所",
   "use": "office",
   "density": "medium",
@@ -46,7 +46,7 @@
           "color": {
             "any": [
               "#4b4644",
-              "#544a42",
+              "#544f4c",
               "#44494b"
             ]
           },
@@ -71,9 +71,9 @@
           "finish": "brick",
           "color": {
             "any": [
-              "#975946",
-              "#845343",
-              "#a16b53"
+              "#978b88",
+              "#847a77",
+              "#a19691"
             ]
           },
           "window": "fixed",

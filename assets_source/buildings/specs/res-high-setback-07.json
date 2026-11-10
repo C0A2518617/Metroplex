@@ -1,6 +1,6 @@
 {
   "id": "res-high-setback-07",
-  "revision": 3,
+  "revision": 4,
   "name": "グレージュ下層と焦茶上層の十一階テラス住宅",
   "extends": "slab-apartment",
   "use": "residential",
@@ -32,7 +32,7 @@
           "color": {
             "any": [
               "#aaa28f",
-              "#9b9380",
+              "#9b968b",
               "#b7af9c"
             ]
           },
@@ -65,9 +65,9 @@
       "podium_finish": "brick",
       "podium_color": {
         "any": [
-          "#76604d",
-          "#67513e",
-          "#836d5a"
+          "#76706a",
+          "#67615d",
+          "#837c76"
         ]
       }
     },
@@ -94,7 +94,7 @@
           "color": {
             "any": [
               "#69544b",
-              "#5a453c",
+              "#5a5451",
               "#766158"
             ]
           },

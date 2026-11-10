@@ -1,7 +1,7 @@
 {
   "extends": "small-office",
   "id": "off-low-narrow-white-dental-01",
-  "revision": 2,
+  "revision": 3,
   "name": "白い隅切りの歯科事務所",
   "use": "office",
   "density": "low",
@@ -48,8 +48,8 @@
           "color": {
             "any": [
               "#607b84",
-              "#697f82",
-              "#597e8b"
+              "#758082",
+              "#7d878b"
             ]
           },
           "window": "fixed",

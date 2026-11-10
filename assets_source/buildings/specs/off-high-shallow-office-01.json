@@ -2,7 +2,7 @@
   "extends": "podium-office",
   "id": "off-high-shallow-office-01",
   "name": "浅い区画の事務所ビル",
-  "revision": 2,
+  "revision": 3,
   "use": "office",
   "density": "high",
   "level": 3,
@@ -73,7 +73,7 @@
           "color": {
             "any": [
               "#8b7862",
-              "#657f7c",
+              "#727f7e",
               "#6d7e91"
             ]
           },

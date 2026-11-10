@@ -1,6 +1,6 @@
 {
   "id": "res-low-narrow-blue-gable-01",
-  "revision": 2,
+  "revision": 3,
   "name": "群青外壁と高い切妻の二階家",
   "extends": "siding-house",
   "use": "residential",
@@ -80,9 +80,9 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#465f7c",
-              "#3d586c",
-              "#586b85"
+              "#70757c",
+              "#61676c",
+              "#787d85"
             ]
           },
           "window": "fixed",

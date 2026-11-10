@@ -1,6 +1,6 @@
 {
   "id": "res-low-kawara-01",
-  "revision": 3,
+  "revision": 4,
   "name": "黄土壁と焦茶腰板の瓦屋根住宅",
   "extends": "wood-kawara",
   "use": "residential",
@@ -34,9 +34,9 @@
           "finish": "mortar",
           "color": {
             "any": [
-              "#b29862",
-              "#879078",
-              "#a37e60"
+              "#b2aca0",
+              "#8b9082",
+              "#a39a93"
             ]
           },
           "window": "sliding-grille",
@@ -64,9 +64,9 @@
       "podium_finish": "board",
       "podium_color": {
         "any": [
-          "#554335",
-          "#463426",
-          "#625042"
+          "#55504c",
+          "#46423f",
+          "#625c58"
         ]
       }
     }

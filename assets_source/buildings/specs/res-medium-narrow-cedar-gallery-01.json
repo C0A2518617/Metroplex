@@ -1,6 +1,6 @@
 {
   "id": "res-medium-narrow-cedar-gallery-01",
-  "revision": 2,
+  "revision": 3,
   "name": "杉板外壁と切妻の二階アパート",
   "extends": "timber-apartment",
   "use": "residential",
@@ -45,9 +45,9 @@
           "finish": "board",
           "color": {
             "any": [
-              "#8c6245",
-              "#7d5336",
-              "#996f52"
+              "#8c847e",
+              "#7d7670",
+              "#99908a"
             ]
           },
           "window": "sliding",

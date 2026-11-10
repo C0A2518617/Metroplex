@@ -1,7 +1,7 @@
 {
   "id": "com-low-cafe-04",
   "extends": "shop-house",
-  "revision": 3,
+  "revision": 4,
   "name": "青緑の片流れ棟とガラス縁の喫茶住宅",
   "use": "commercial",
   "density": "low",
@@ -30,9 +30,9 @@
           "finish": "brick",
           "color": {
             "any": [
-              "#816655",
-              "#785344",
-              "#86634f"
+              "#817974",
+              "#786f6c",
+              "#867d79"
             ]
           },
           "window": "small",
@@ -83,8 +83,8 @@
           "finish": "fibre-siding",
           "color": {
             "any": [
-              "#71958e",
-              "#507b79",
+              "#869592",
+              "#6f7b7a",
               "#789080"
             ]
           },

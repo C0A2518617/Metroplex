@@ -1,7 +1,7 @@
 {
   "id": "com-high-station-retail-02",
   "extends": "station-retail",
-  "revision": 3,
+  "revision": 4,
   "name": "青灰連窓と切欠き角の駅前商館",
   "use": "commercial",
   "density": "high",
@@ -30,8 +30,8 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#435e67",
-              "#4f6366",
+              "#5d6467",
+              "#5c6566",
               "#665b53"
             ]
           },
@@ -54,7 +54,7 @@
           "color": {
             "any": [
               "#9caaa6",
-              "#577d88",
+              "#7a8588",
               "#728d82"
             ]
           },
@@ -110,8 +110,8 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#718e99",
-              "#577d88",
+              "#8a9599",
+              "#7a8588",
               "#728d82"
             ]
           },

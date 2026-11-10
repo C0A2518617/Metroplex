@@ -1,7 +1,7 @@
 {
   "id": "com-high-brick-retail-03",
   "extends": "station-retail",
-  "revision": 3,
+  "revision": 4,
   "name": "赤煉瓦の後退上階をもつ商業館",
   "use": "commercial",
   "density": "high",
@@ -30,7 +30,7 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#6a5347",
+              "#6a635f",
               "#4f6366",
               "#665b53"
             ]
@@ -53,9 +53,9 @@
           "finish": "brick",
           "color": {
             "any": [
-              "#98563f",
-              "#84574b",
-              "#a66b52"
+              "#988d89",
+              "#847a77",
+              "#a69a95"
             ]
           },
           "window": "tall",
@@ -107,9 +107,9 @@
           "finish": "brick",
           "color": {
             "any": [
-              "#ac7250",
-              "#84574b",
-              "#a66b52"
+              "#aca19b",
+              "#847a77",
+              "#a69a95"
             ]
           },
           "window": "ribbon",

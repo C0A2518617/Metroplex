@@ -1,6 +1,6 @@
 {
   "id": "res-medium-narrow-russet-rc-01",
-  "revision": 2,
+  "revision": 3,
   "name": "赤錆タイルの四階小型マンション",
   "extends": "rc-apartment",
   "use": "residential",
@@ -65,9 +65,9 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#935746",
-              "#844837",
-              "#a06453"
+              "#938884",
+              "#847a77",
+              "#a09490"
             ]
           },
           "window": "tall",
