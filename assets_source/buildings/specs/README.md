@@ -338,4 +338,4 @@ Storey `balcony_side` is opt-in: `kind` is `none` (default, preserving legacy ge
 {"variants_count":2,"lot_width":8,"lot_depth":12,"frontage":8,"masses":[{"width":6,"depth":6,"storeys":[{}]}],"shapes":[{}, {"lot_width":11,"lot_depth":15,"frontage":11,"masses":[{"width":8,"depth":7,"storeys":[{}]}]}]}
 ```
 
-Storey `siding_seams: true` opts fibre siding into untextured explicit wall color and horizontal joints at 0.45 m spacing, clipped around openings. Joints use mid LOD and consume objects per wall section. `attachments.porch_column: true` adds a mid-LOD column beneath a residential entrance canopy when space permits. Both default to false.
+Storey `siding_seams: true` opts fibre siding into untextured explicit wall color and horizontal joints 0.03 m high at 0.45 m spacing, clipped around openings. Joints use mid LOD and consume objects per wall section. `attachments.porch_column: true` adds a 0.15 m column and a 1.2 m deep, 0.15 m thick residential entrance canopy, with steps when space permits. Both default to false.

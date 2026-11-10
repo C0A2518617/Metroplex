@@ -35,15 +35,15 @@ struct Roof {
         case RoofMaterial::Corrugated:
             skin=b.material(Semantic::RoofMetal,"corrugated factory roof","roof_metal_folded_factory_01",{.56F,.59F,.56F,1},.78F,.08F,0,2.5F); break;
         case RoofMaterial::MetalDark:
-            skin=b.material(Semantic::RoofMetal,"dark metal roof","",{.16F,.17F,.16F,1},.72F,.09F); break;
+            skin=b.material(Semantic::RoofMetal,"dark metal roof","",{38.F/255.F,41.F/255.F,44.F/255.F,1},.72F,.09F); break;
         case RoofMaterial::Membrane:
             skin=b.material(Semantic::RoofFlat,"waterproof membrane","roof_waterproof_japan_02",{.49F,.52F,.50F,1},.95F,.02F,0,3.F); break;
         }
-        trim=b.material(Semantic::Trim,"roof fascia and coping","",{.42F,.43F,.39F,1});
+        trim=b.material(Semantic::Trim,"roof fascia and coping","",m.roof_material==RoofMaterial::MetalDark ? std::array<float,4>{.12F,.13F,.14F,1} : std::array<float,4>{.42F,.43F,.39F,1});
         soffit=m.roof_material==RoofMaterial::MetalDark ? b.material(Semantic::WallWood,"wood eave soffit","",{.46F,.32F,.21F,1}) : b.material(Semantic::Trim,"eave soffit","",{.69F,.69F,.63F,1});
         dark=b.material(Semantic::RoofFlat,"missing tile shadow","",{.09F,.11F,.10F,1});
         tarp=b.material(Semantic::Fabric,"blue repair tarpaulin","",{.11F,.30F,.51F,1});
-        flashing=b.material(Semantic::RoofMetal,"painted ridge flashing","",{.33F,.37F,.36F,1},.75F,.08F);
+        flashing=b.material(Semantic::RoofMetal,"painted ridge flashing","",m.roof_material==RoofMaterial::MetalDark ? std::array<float,4>{.12F,.13F,.14F,1} : std::array<float,4>{.33F,.37F,.36F,1},.75F,.08F);
     }
     P point(float x, float h, float z) const { return {m.x+x,h,m.z+z}; }
     AssetObject& box(std::string_view name, P p, P size, std::uint16_t mat,
@@ -141,7 +141,7 @@ struct Roof {
     void gutter_x(float x,float h) {
         // 70 mm eaves trough, split once so an abandoned end can come loose.
         if (!band(frame,2) || x>0 || b.random(salt+43)%3U!=0U) {
-            box("continuous eaves trough",{x,h,0},{.07F,.07F,d},trim,{},kLodMid);
+            box("continuous eaves trough",{x,h,0},{m.roof_material==RoofMaterial::MetalDark?.12F:.07F,m.roof_material==RoofMaterial::MetalDark?.12F:.07F,d},trim,{},kLodMid);
             box("gutter collector",{x,h-.06F,-d*.5F+.10F},{.15F,.16F,.17F},trim,{},kLodMid);
             return;
         }

@@ -251,7 +251,7 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
                 for(unsigned c=0;c<3;++c) seam_color[c]*=.75F;
                 const auto seam=b.material(Semantic::Trim,"siding joint","",seam_color);
                 for(int i=0;i<n;++i) {
-                    auto& line=b.box("[lod:mid] horizontal siding joint",side.point((lo+hi)*.5F,base+first+pitch*i,.012F),side.size(hi-lo,.018F,.018F),seam);
+                    auto& line=b.box("[lod:mid] horizontal siding joint",side.point((lo+hi)*.5F,base+first+pitch*i,.012F),side.size(hi-lo,.03F,.03F),seam);
                     repeat(line,count,storey.height);
                 }
             }
@@ -773,7 +773,7 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
                     b.box("[lod:near] tower bollard",{m.x+sign*3.F,.38F,forecourt_front+forecourt-.35F},{.18F,.76F,.18F},trim);
                 }
             }
-            const float projection=std::min(available,tower_lobby?2.5F:.75F);
+            const float projection=std::min(available,tower_lobby?2.5F:spec.attachments.porch_column?1.2F:.75F);
             if(projection>.12F) {
                 const float x=spec.ground==GroundFloorKind::Residential?m.x+m.width*.5F-1.15F:m.x;
                 float w=std::min(spec.ground==GroundFloorKind::Loading?3.F:(spec.attachments.entrance_canopy || spec.attachments.entrance_arch)?(tower_lobby?5.F:2.4F):1.4F,m.width-.4F);
@@ -787,11 +787,15 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
                         const float dx=w/segments, dy=y1-y0;
                         b.oriented_box("[lod:mid] entrance arch canopy",{x+w*(a+c)*.25F,(y0+y1)*.5F,m.z+m.depth*.5F+projection*.5F},{std::sqrt(dx*dx+dy*dy)+.02F,.10F,projection},{0,0,std::atan2(dy,dx)*180.F/3.14159265F},trim);
                     }
-                } else b.box("[lod:mid] entrance canopy",{x,foundation+std::min(2.45F,m.storeys.front().height-.12F),m.z+m.depth*.5F+projection*.5F},{w,.09F,projection},trim);
+                } else b.box("[lod:mid] entrance canopy",{x,foundation+std::min(2.45F,m.storeys.front().height-.12F),m.z+m.depth*.5F+projection*.5F},{w,spec.attachments.porch_column?.15F:.09F,projection},trim);
                 b.box("[lod:mid] entrance landing",{x,foundation*.5F,m.z+m.depth*.5F+projection*.5F},{w,std::max(.05F,foundation),projection},concrete);
                 if(spec.attachments.porch_column && spec.ground==GroundFloorKind::Residential && w>.5F && projection>.3F) {
                     const float h=foundation+std::min(2.45F,m.storeys.front().height-.12F);
-                    b.box("[lod:mid] porch column",{x-w*.5F+.08F,h*.5F,m.z+m.depth*.5F+projection-.08F},{.1F,h,.1F},trim);
+                    b.box("[lod:mid] porch column",{x-w*.5F+.08F,h*.5F,m.z+m.depth*.5F+projection-.08F},{.15F,h,.15F},trim);
+                    if (foundation>.2F && available>projection+.25F) {
+                        b.box("[lod:mid] porch lower step",{x,foundation*.25F,m.z+m.depth*.5F+projection+.15F},{w,.5F*foundation,.3F},concrete);
+                        b.box("[lod:mid] porch upper step",{x,foundation*.375F,m.z+m.depth*.5F+projection+.075F},{w,.75F*foundation,.15F},concrete);
+                    }
                 }
                 const auto lamp=b.material(Semantic::Emissive,"entrance lamp","",{1.F,.80F,.53F,1.F},.6F,.02F,.65F);
                 b.box("[lod:mid][cond<2] entrance lamp",{x,foundation+std::min(2.37F,m.storeys.front().height-.20F),m.z+m.depth*.5F+projection*.35F},{tower_lobby?w*.85F:.32F,.035F,.12F},lamp);
