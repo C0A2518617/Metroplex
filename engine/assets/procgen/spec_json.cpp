@@ -184,9 +184,22 @@ void read_storey(Reader& r, const JsonValue& value, const std::string& path, Sto
     r.string(*o,"tenant_window_text",path,s.tenant_window_text); r.string(*o,"tenant_projecting_text",path,s.tenant_projecting_text); r.string(*o,"tenant_style",path,s.tenant_style);
     r.enumeration(*o,"guard_material",path,s.guard_material,{{"default",GuardMaterial::Default},{"glass",GuardMaterial::Glass},{"perforated",GuardMaterial::Perforated},{"lattice",GuardMaterial::Lattice},{"solid",GuardMaterial::Solid}});
 }
+void read_tower_textures(Reader& r,const JsonValue& value,const std::string& path,TowerTextures& t) {
+    const auto* o=r.object(value,path); if(!o) return;
+    r.keys(*o,path,{"wall","slab","spandrel","balcony_floor","balcony_ceiling","louver","interior","podium"});
+    const auto read=[&](const char* key,TowerTexture& v) {
+        const auto* item=field(*o,key); if(!item) return; const auto p=path+"."+key;
+        const auto* obj=r.object(*item,p); if(!obj) return;
+        r.keys(*obj,p,{"id","tint","scale_m"}); r.string(*obj,"id",p,v.id,true); if(v.id.empty()) r.error(p+".id","texture id must be nonempty");
+        r.string(*obj,"tint",p,v.tint); r.number(*obj,"scale_m",p,v.scale_m);
+    };
+    read("wall",t.wall); read("slab",t.slab); read("spandrel",t.spandrel); read("balcony_floor",t.balcony_floor);
+    read("balcony_ceiling",t.balcony_ceiling); read("louver",t.louver); read("interior",t.interior); read("podium",t.podium);
+}
 void read_mass(Reader& r, const JsonValue& value, const std::string& path, MassSpec& m) {
     const auto* o = r.object(value,path); if (!o) return;
-    r.keys(*o,path,{"width","depth","x","z","base","storeys","roof","roof_material","roof_pitch_deg","eave","span","podium_finish","podium_color","podium_storeys","crown","corner_cut","corner_windows","terrace_rail","loading_entrances","gallery_units"});
+    r.keys(*o,path,{"width","depth","x","z","base","storeys","roof","roof_material","roof_pitch_deg","eave","span","podium_finish","podium_color","podium_storeys","crown","corner_cut","corner_windows","terrace_rail","loading_entrances","gallery_units","tower_textures"});
+    if(const auto* v=field(*o,"tower_textures")) read_tower_textures(r,*v,path+".tower_textures",m.tower_textures);
     r.number(*o,"width",path,m.width); r.number(*o,"depth",path,m.depth); r.number(*o,"x",path,m.x); r.number(*o,"z",path,m.z); r.number(*o,"base",path,m.base);
     r.enumeration(*o,"roof",path,m.roof,{{"gable",RoofKind::Gable},{"hip",RoofKind::Hip},{"shed",RoofKind::Shed},{"flat",RoofKind::Flat},{"flat-parapet",RoofKind::FlatParapet},{"sawtooth",RoofKind::Sawtooth},{"mansard",RoofKind::Mansard},{"butterfly",RoofKind::Butterfly}});
     r.enumeration(*o,"roof_material",path,m.roof_material,{{"kawara",RoofMaterial::Kawara},{"slate",RoofMaterial::Slate},{"folded-metal",RoofMaterial::FoldedMetal},{"corrugated",RoofMaterial::Corrugated},{"membrane",RoofMaterial::Membrane}});
@@ -459,6 +472,14 @@ bool validate_building_spec(const BuildingSpec& spec, std::vector<ValidationIssu
 
     for (std::size_t i=0;i<spec.masses.size();++i) {
         const auto& m=spec.masses[i]; const auto p="$.masses["+std::to_string(i)+"]";
+        const auto check_texture=[&](const char* name,const TowerTexture& t) {
+            const auto q=p+".tower_textures."+name;
+            static constexpr std::string_view ids[]={"jp_tower_tile_beige_v01","jp_tower_tile_greige_v01","jp_tower_tile_charcoal_v01","jp_tower_concrete_v01","jp_tower_cement_panel_v01","jp_tower_spandrel_v01","jp_tower_balcony_coating_v01","jp_tower_louver_v01","jp_tower_interior_v01","jp_tower_podium_granite_v01"};
+            if(!t.id.empty() && std::find(std::begin(ids),std::end(ids),t.id)==std::end(ids)) issue(q+".id","unknown tower texture id");
+            if(!valid_color(t.tint)) issue(q+".tint","use #rrggbb or a documented palette id");
+            range(q+".scale_m",t.scale_m,.05F,100.F);
+        };
+        check_texture("wall",m.tower_textures.wall); check_texture("slab",m.tower_textures.slab); check_texture("spandrel",m.tower_textures.spandrel); check_texture("balcony_floor",m.tower_textures.balcony_floor); check_texture("balcony_ceiling",m.tower_textures.balcony_ceiling); check_texture("louver",m.tower_textures.louver); check_texture("interior",m.tower_textures.interior); check_texture("podium",m.tower_textures.podium);
         range(p+".width",m.width,2.F,256.F); range(p+".depth",m.depth,2.F,256.F);
         range(p+".x",m.x,-256.F,256.F); range(p+".z",m.z,-256.F,256.F); range(p+".base",m.base,0.F,256.F);
         range(p+".eave",m.eave,0.F,2.F); range(p+".roof_pitch_deg",m.roof_pitch_deg,0.F,60.F); range(p+".span",m.span,0.F,20.F);

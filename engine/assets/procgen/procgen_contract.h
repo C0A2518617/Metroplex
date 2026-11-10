@@ -190,7 +190,10 @@ struct LoadingEntranceSpec {
     float width = 2.5F;
 };
 
+struct TowerTexture { std::string id, tint; float scale_m = 2.F; };
+struct TowerTextures { TowerTexture wall, slab, spandrel, balcony_floor, balcony_ceiling, louver, interior, podium; };
 struct MassSpec {               // one box volume; multiple masses allowed (setbacks, wings)
+    TowerTextures tower_textures;
     float width = 8, depth = 10;  // metres; must fit the lot
     float x = 0, z = 0;           // centre offset inside the lot
     float base = 0;               // start height (setback masses sit on lower ones)

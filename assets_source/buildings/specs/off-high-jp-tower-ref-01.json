@@ -1,6 +1,6 @@
 {
   "id": "off-high-jp-tower-ref-01",
-  "revision": 5,
+  "revision": 6,
   "name": "off-high-jp-tower-ref-01",
   "use": "office",
   "density": "high",
@@ -59,7 +59,49 @@
           "spandrel_every": 2
         }
       ],
-      "crown": "default"
+      "crown": "default",
+      "tower_textures": {
+        "wall": {
+          "id": "jp_tower_cement_panel_v01",
+          "tint": "#ffffff",
+          "scale_m": 1.2
+        },
+        "slab": {
+          "id": "jp_tower_cement_panel_v01",
+          "tint": "#ffffff",
+          "scale_m": 1.2
+        },
+        "spandrel": {
+          "id": "jp_tower_spandrel_v01",
+          "tint": "#ffffff",
+          "scale_m": 2.4
+        },
+        "balcony_floor": {
+          "id": "jp_tower_balcony_coating_v01",
+          "tint": "#ffffff",
+          "scale_m": 2
+        },
+        "balcony_ceiling": {
+          "id": "jp_tower_concrete_v01",
+          "tint": "#ffffff",
+          "scale_m": 2
+        },
+        "louver": {
+          "id": "jp_tower_louver_v01",
+          "tint": "#ffffff",
+          "scale_m": 2
+        },
+        "interior": {
+          "id": "jp_tower_interior_v01",
+          "tint": "#ffffff",
+          "scale_m": 4
+        },
+        "podium": {
+          "id": "jp_tower_podium_granite_v01",
+          "tint": "#ffffff",
+          "scale_m": 1.2
+        }
+      }
     },
     {
       "width": 30,
@@ -85,7 +127,49 @@
           "spandrel_every": 2
         }
       ],
-      "crown": "louvres"
+      "crown": "louvres",
+      "tower_textures": {
+        "wall": {
+          "id": "jp_tower_cement_panel_v01",
+          "tint": "#ffffff",
+          "scale_m": 1.2
+        },
+        "slab": {
+          "id": "jp_tower_cement_panel_v01",
+          "tint": "#ffffff",
+          "scale_m": 1.2
+        },
+        "spandrel": {
+          "id": "jp_tower_spandrel_v01",
+          "tint": "#ffffff",
+          "scale_m": 2.4
+        },
+        "balcony_floor": {
+          "id": "jp_tower_balcony_coating_v01",
+          "tint": "#ffffff",
+          "scale_m": 2
+        },
+        "balcony_ceiling": {
+          "id": "jp_tower_concrete_v01",
+          "tint": "#ffffff",
+          "scale_m": 2
+        },
+        "louver": {
+          "id": "jp_tower_louver_v01",
+          "tint": "#ffffff",
+          "scale_m": 2
+        },
+        "interior": {
+          "id": "jp_tower_interior_v01",
+          "tint": "#ffffff",
+          "scale_m": 4
+        },
+        "podium": {
+          "id": "jp_tower_podium_granite_v01",
+          "tint": "#ffffff",
+          "scale_m": 1.2
+        }
+      }
     }
   ],
   "variants": 3
