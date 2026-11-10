@@ -239,3 +239,21 @@
 ## Object budget classes
 
 `budget` defaults to `standard` (512 objects). `tower` allows 768 objects and is restricted to high-density, level 3 residential or office specifications with a tower facade. Both classes retain the 4096 expanded-instance limit and reserve 128 objects and 512 instances for kits. Existing specifications without `budget` remain standard.
+
+
+### Apartment extensions
+
+- Storey `gallery_front` (boolean, default `false`) moves a `continuous` gallery to the front (+Z); `gallery_units` places its doors on that side. `guard_material` selects the existing glass, lattice, or solid guard. `gallery_pillar_spacing` (0 to disable, otherwise 1?20 m) and `gallery_pillar_width` (0.04?0.5 m, default 0.1) add steel columns along the gallery. The ground floor remains governed by `ground`.
+- Storey `balcony_boxes` is an opt-in object with `pitch` (1.6?4 m, default 2.4) and `depth` (0.2?2 m, default 1). It requires a non-continuous `balcony`; front openings and projecting slabs repeat across the facade. Use `guard_material` for glass or solid panels; other settings use metal rails. `ac_units` and `laundry_pole` are probabilities from 0 to 1 (default 0) for deterministic near-LOD details; `divider_color` adds a colored partition. The slab and guard arrays are visible at mid LOD and rail uprights at near LOD. The lot must include the projection.
+- Storey `finish` and mass `podium_finish` also accept `standing-seam` (arrayed vertical metal ribs) and `cedar` (wood-colored wall material). `color` can override either tint.
+- Mass `eave` accepts 0?2.5 m; the roof must still fit within the lot.
+
+```json
+{"gallery_units":4, "storeys":[{"count":1}, {"count":2, "balcony":"continuous", "gallery_front":true, "gallery_pillar_spacing":3, "gallery_pillar_width":0.1, "guard_material":"glass"}]}
+```
+
+```json
+{"storeys":[{"count":1}, {"count":4, "balcony":"railing", "guard_material":"lattice", "balcony_boxes":{"pitch":2.4, "depth":1.0, "ac_units":0.7, "laundry_pole":0.4, "divider_color":"blue-gray"}}]}
+```
+
+These options share the standard 512 object / 4096 instance budget. Facade validation reserves 128 objects and 512 instances for the other kits. Individual openings and rail upright groups cost objects; long facades with small pitch can exceed the budget and must be validated.

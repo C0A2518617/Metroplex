@@ -50,6 +50,28 @@ void parser_checks() {
     issues.clear();
     require(!validate_building_spec(too_large,issues) && has_issue(issues,"$.masses"),"object budget must reject oversized specifications");
 }
+void apartment_extension_checks() {
+    BuildingSpec spec; std::vector<ValidationIssue> issues;
+    constexpr auto json=R"({"id":"apartment-test","name":"Apartment","lot_width":18,"lot_depth":18,"frontage":18,"masses":[{"width":12,"depth":10,"roof":"flat","eave":2.5,"gallery_units":4,"storeys":[{"count":1},{"count":2,"balcony":"continuous","gallery_front":true,"gallery_pillar_spacing":3,"guard_material":"glass"}]}]})";
+    require(parse_building_spec(json,spec,issues),"front gallery rejected");
+    auto doc=generate_building(spec);
+    require(std::any_of(doc.objects.begin(),doc.objects.end(),[](const auto& o){return o.name.find("balcony slab")!=std::string::npos && o.position[2]>5.F;}),"front gallery slab missing");
+    require(std::any_of(doc.objects.begin(),doc.objects.end(),[](const auto& o){return o.name.find("gallery pillars")!=std::string::npos;}),"gallery pillars missing");
+    require(doc.objects.size()<=512,"front gallery exceeds object budget");
+    issues.clear();
+    constexpr auto boxes=R"({"id":"boxes-test","name":"Boxes","lot_width":18,"lot_depth":18,"frontage":18,"masses":[{"width":12,"depth":10,"roof":"flat","eave":0,"storeys":[{"count":1},{"count":2,"finish":"standing-seam","balcony":"railing","balcony_boxes":{"pitch":2.4,"depth":1,"ac_units":1,"laundry_pole":1,"divider_color":"blue-gray"}}]}]})";
+    if(!parse_building_spec(boxes,spec,issues)) { for(const auto& issue:issues) std::cerr << issue.path << ": " << issue.message << "\n"; throw std::runtime_error("balcony boxes rejected"); }
+    doc=generate_building(spec);
+    require(std::any_of(doc.objects.begin(),doc.objects.end(),[](const auto& o){return o.name.find("box balcony slab")!=std::string::npos && o.array_count[0]>1;}),"arrayed balcony boxes missing");
+    require(std::any_of(doc.objects.begin(),doc.objects.end(),[](const auto& o){return o.name.find("standing seam ribs")!=std::string::npos;}),"standing seam ribs missing");
+    require(std::any_of(doc.objects.begin(),doc.objects.end(),[](const auto& o){return o.name.find("balcony AC unit")!=std::string::npos;}),"balcony equipment missing");
+    require(doc.objects.size()<=512,"balcony boxes exceed object budget");
+    std::uint64_t instances=0;
+    for(const auto& o:doc.objects) instances+=static_cast<std::uint64_t>(o.array_count[0])*o.array_count[1]*o.array_count[2];
+    require(instances<=4096,"balcony boxes exceed instance budget");
+    issues.clear();
+    require(!parse_building_spec(R"({"id":"bad","name":"Bad","masses":[{"storeys":[{"balcony":"railing","balcony_boxes":{"pitch":0}}]}]})",spec,issues),"invalid box pitch accepted");
+}
 void builder_checks() {
     AssetDocument doc; DocumentBuilder b(doc,42);
     auto color=std::array<float,4>{.7F,.6F,.5F,1.F};
@@ -619,7 +641,7 @@ void generated_checks() {
 }
 }
 int main() {
-    try { parser_checks(); builder_checks(); presentation_storey_checks(); facade_checks(); vocabulary_checks(); extended_spec_checks(); site_checks(); shape_variant_checks(); archetype_checks(); generated_checks(); }
+    try { parser_checks(); apartment_extension_checks(); builder_checks(); presentation_storey_checks(); facade_checks(); vocabulary_checks(); extended_spec_checks(); site_checks(); shape_variant_checks(); archetype_checks(); generated_checks(); }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
     return 0;
 }

@@ -108,7 +108,7 @@ enum class Use : std::uint8_t { Residential, Commercial, Office, Industrial };
 enum class Density : std::uint8_t { Low, Medium, High };
 
 enum class WallFinish : std::uint8_t { Mortar, SprayedPlaster, FibreSiding, MetalSiding, Board,
-    CeramicTile, Brick, ExposedConcrete, Precast, Curtain /* office curtain wall */ };
+    CeramicTile, Brick, ExposedConcrete, Precast, Curtain /* office curtain wall */, StandingSeam, Cedar };
 
 enum class WindowKind : std::uint8_t {
     Sliding,        // 引き違い (aluminium two-leaf)
@@ -173,7 +173,11 @@ struct StoreySpec {             // one entry applies to `count` storeys
     float balcony_depth = 0.9F;
     bool cornice = false;        // horizontal band above these storeys
     bool pilasters = false, emphasized_mullions = false, side_tall_windows = false;
-    bool gallery_solid = false, highside_ribbon = false;
+    bool gallery_solid = false, highside_ribbon = false, gallery_front = false;
+    bool balcony_boxes = false;
+    float box_pitch = 2.4F, box_depth = 1.F, box_ac_probability = 0.F, box_laundry_probability = 0.F;
+    std::string box_divider_color;
+    float gallery_pillar_spacing = 0.F, gallery_pillar_width = .1F;
     GuardMaterial guard_material = GuardMaterial::Default;
     std::string spandrel_color;
     bool tower_facade = false, tower_balcony = false;

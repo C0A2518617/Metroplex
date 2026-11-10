@@ -198,10 +198,10 @@ BuildingSpec prepare_building_site(const BuildingSpec& source) {
         if(spec.masses.size()==1U && spec.masses.front().base==0.F) {
             auto& m=spec.masses.front();
             float back=std::max(.65F,m.eave+.05F);
-            for(const auto& floor:m.storeys) if(floor.balcony==BalconyKind::Continuous) back=std::max(back,floor.balcony_depth+.10F);
+            for(const auto& floor:m.storeys) if(floor.balcony==BalconyKind::Continuous && !floor.gallery_front) back=std::max(back,floor.balcony_depth+.10F);
             float front=std::max(1.5F,m.eave+.1F);
-            for(const auto& floor:m.storeys) if(floor.balcony!=BalconyKind::None && floor.balcony!=BalconyKind::Continuous)
-                front=std::max(front,floor.balcony_depth+.10F);
+            for(const auto& floor:m.storeys) if(floor.balcony!=BalconyKind::None && (floor.balcony!=BalconyKind::Continuous || floor.gallery_front))
+                front=std::max(front,(floor.balcony_boxes?floor.box_depth:floor.balcony_depth)+.10F);
             if(spec.lot_depth>=m.depth+back+3.2F && (spec.site_carport.value_or(spec.seed%2U==0U))) front=std::max(front,3.2F);
             const float available_depth=spec.lot_depth-front-back;
             if (available_depth>m.depth) m.depth=std::min(available_depth,m.depth*1.25F);

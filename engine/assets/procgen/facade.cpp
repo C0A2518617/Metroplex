@@ -47,6 +47,8 @@ WallStyle style(WallFinish finish) {
     case WallFinish::Brick: return {Semantic::WallTile,"brick","",{.58F,.40F,.31F,1}};
     case WallFinish::ExposedConcrete: return {Semantic::WallConcrete,"concrete","concrete001",{.68F,.69F,.67F,1}};
     case WallFinish::Precast: return {Semantic::WallConcrete,"precast","concrete001",{.77F,.78F,.75F,1}};
+    case WallFinish::StandingSeam: return {Semantic::WallSiding,"standing seam","",{.25F,.27F,.27F,1}};
+    case WallFinish::Cedar: return {Semantic::WallWood,"cedar","",{.55F,.39F,.27F,1}};
     case WallFinish::Curtain: return {Semantic::WindowGlass,"curtain wall","",{.19F,.27F,.30F,1}};
     }
     return {Semantic::WallPlaster,"mortar","",{.8F,.8F,.8F,1}};
@@ -78,21 +80,21 @@ std::vector<Hole> holes_for(const Surface& side,const StoreySpec& storey,float s
         return holes;
     }
     if (!ground && storey.window==WindowKind::Ribbon && !(storey.side_tall_windows && side.side>=2) &&
-        !(side.side==1 && storey.balcony==BalconyKind::Continuous && mass.gallery_units)) {
+        !(side.side==(storey.gallery_front?0:1) && storey.balcony==BalconyKind::Continuous && mass.gallery_units)) {
         const float h=std::min(storey.window_height,storey.height-storey.sill-.1F);
         if (width>.8F && h>.15F)
             holes.push_back({side.lo+.35F,side.hi-.35F,storey.sill,storey.sill+h,false,WindowKind::Ribbon});
         return holes;
     }
     const int max_bays=tall_commercial && !ground ? 6 : side.side==0?5:side.side==1?3:2;
-    const int count=!ground && side.side==1 && storey.balcony==BalconyKind::Continuous && mass.gallery_units ? mass.gallery_units : std::clamp(static_cast<int>(std::floor((width-.7F)/span)),1,max_bays);
+    const int count=!ground && side.side==0 && storey.balcony_boxes ? std::max(1,static_cast<int>(std::floor((mass.width-.3F)/storey.box_pitch))) : !ground && side.side==(storey.gallery_front?0:1) && storey.balcony==BalconyKind::Continuous && mass.gallery_units ? mass.gallery_units : std::clamp(static_cast<int>(std::floor((width-.7F)/span)),1,max_bays);
     const float step=(width-.7F)/static_cast<float>(count);
     for(int i=0;i<count;++i) {
         const float center=side.lo+.35F+step*(static_cast<float>(i)+.5F);
         const bool tall_side=storey.side_tall_windows && side.side>=2 && !ground;
-        const bool corridor_door=!ground && side.side==1 && storey.balcony==BalconyKind::Continuous && (mass.gallery_units || i%2==0);
+        const bool corridor_door=!ground && side.side==(storey.gallery_front?0:1) && storey.balcony==BalconyKind::Continuous && (mass.gallery_units || i%2==0);
         const bool small=!(corridor_door && mass.gallery_units) && !tall_side && (storey.window==WindowKind::Small || (!tall_commercial && side.side==1 && i%2==0));
-        const bool balcony_window=!ground && side.side==0 && storey.balcony!=BalconyKind::None;
+        const bool balcony_window=!ground && side.side==0 && storey.balcony!=BalconyKind::None && !corridor_door;
         const float w=corridor_door && mass.gallery_units ? std::min(.9F,step-.3F) : std::min({balcony_window?std::max(storey.window_width,1.8F):storey.window_width,step-.2F,small?.72F:side.side>=2 && !tall_commercial?1.25F:std::max(storey.window_width,balcony_window?1.8F:storey.window_width)});
         const float h=std::min(tall_side?std::max(storey.window_height,1.8F):balcony_window?std::max(storey.window_height,2.F):storey.window_height,small?.65F:storey.height-.3F);
         const float y=tall_side?.25F:small?std::max(storey.sill,storey.height-h-.35F):balcony_window?.12F:storey.sill;
@@ -217,13 +219,23 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
     std::vector<float> cuts{0.F,storey.height};
     for(const auto& hole:holes) { cuts.push_back(hole.y0); cuts.push_back(hole.y1); }
     std::sort(cuts.begin(),cuts.end()); cuts.erase(std::unique(cuts.begin(),cuts.end()),cuts.end());
+    const auto wall_part=[&](float lo,float hi,float y0,float y1) {
+        wall_box(b,side,"[lod:body] aperture wall",lo,hi,base+y0,base+y1,-.1F,.20F,wall,count,storey.height);
+        if(storey.finish==WallFinish::StandingSeam && hi-lo>.16F && y1-y0>.02F) {
+            const unsigned n=static_cast<unsigned>(std::floor((hi-lo)/.16F));
+            for(unsigned start=0;start<n;start+=64U) {
+                auto& ribs=b.box("[lod:mid] standing seam ribs",side.point(lo+.08F+.16F*start,base+(y0+y1)*.5F,.012F),side.size(.025F,y1-y0,.025F),wall);
+                ribs.array_count[side.side<2?0:2]=std::min(64U,n-start); ribs.array_spacing[side.side<2?0:2]=.16F; repeat(ribs,count,storey.height);
+            }
+        }
+    };
     for(std::size_t j=1;j<cuts.size();++j) {
         const float y0=cuts[j-1],y1=cuts[j],mid=(y0+y1)*.5F; float cursor=side.lo;
         for(const auto& hole:holes) if(mid>hole.y0 && mid<hole.y1) {
-            wall_box(b,side,"[lod:body] aperture wall",cursor,hole.u0,base+y0,base+y1,-.1F,.20F,wall,count,storey.height);
+            wall_part(cursor,hole.u0,y0,y1);
             cursor=hole.u1;
         }
-        wall_box(b,side,"[lod:body] aperture wall",cursor,side.hi,base+y0,base+y1,-.1F,.20F,wall,count,storey.height);
+        wall_part(cursor,side.hi,y0,y1);
     }
     for(std::size_t i=0;i<holes.size();++i) {
         const auto& h=holes[i]; const float width=h.u1-h.u0, hh=h.y1-h.y0, u=(h.u0+h.u1)*.5F, y=base+(h.y0+h.y1)*.5F;
@@ -293,7 +305,7 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
             auto& slats=b.box("[lod:near] loading shutter slats",side.point(u,base+h.y0+.18F,-.035F),side.size(width-.08F,.025F,.04F),trim);
             slats.array_count[1]=static_cast<unsigned>(std::clamp(static_cast<int>(hh/.22F),2,32)); slats.array_spacing[1]=(hh-.3F)/static_cast<float>(slats.array_count[1]-1U);
         }
-        if(!ground && h.door && side.side==1 && mass.gallery_units) {
+        if(!ground && h.door && side.side==(storey.gallery_front?0:1) && mass.gallery_units) {
             auto& plate=b.box("[lod:near] gallery dwelling nameplate",side.point(h.u1+.08F,base+1.6F,.035F),side.size(.12F,.08F,.04F),trim); repeat(plate,count,storey.height);
             auto& meter=b.box("[lod:near] gallery dwelling meter box",side.point(h.u1+.11F,base+1.05F,.06F),side.size(.18F,.30F,.10F),trim); repeat(meter,count,storey.height);
         }
@@ -329,12 +341,52 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
 void balcony(DocumentBuilder& b,const MassSpec& mass,const StoreySpec& storey,float floor,unsigned count,
     bool record,BuildingFrame& frame) {
     if(storey.balcony==BalconyKind::None) return;
-    const int side=storey.balcony==BalconyKind::Continuous?1:0;
+    const int side=storey.balcony==BalconyKind::Continuous && !storey.gallery_front?1:0;
     const float sign=side==0?1.F:-1.F;
     const float face=mass.z+sign*mass.depth*.5F, depth=storey.balcony_depth;
+    if(storey.balcony_boxes) {
+        const unsigned n=std::max(1U,static_cast<unsigned>(std::floor((mass.width-.3F)/storey.box_pitch)));
+        const float pitch=(mass.width-.3F)/static_cast<float>(n), w=std::min(2.4F,pitch-.2F), d=storey.box_depth;
+        const float x=mass.x-(pitch*static_cast<float>(n-1U))*.5F, outer=face+sign*d;
+        const auto concrete=b.material(Semantic::Ground,"box balcony concrete","concrete001",{.67F,.68F,.65F,1});
+        const auto metal=b.material(Semantic::Trim,"box balcony metal","",{.42F,.44F,.43F,1});
+        const auto glass=b.material(Semantic::WindowGlass,"box balcony glass","",{.50F,.65F,.68F,1},.26F,.18F);
+        auto row=[&](AssetObject& o) { o.array_count[0]=n; o.array_spacing[0]=pitch; repeat(o,count,storey.height); };
+        row(b.box("[lod:mid] box balcony slab",{x,floor-.08F,face+sign*d*.5F},{w,.16F,d},concrete));
+        const bool solid=storey.guard_material==GuardMaterial::Solid || (storey.guard_material==GuardMaterial::Default && storey.balcony==BalconyKind::SolidParapet);
+        if(solid || storey.guard_material==GuardMaterial::Glass)
+            row(b.box("[lod:mid] box balcony guard",{x,floor+.55F,outer-sign*.04F},{w,1.F,.08F},solid?concrete:glass));
+        else {
+            row(b.box("[lod:mid] box balcony handrail",{x,floor+1.08F,outer-sign*.04F},{w,.06F,.06F},metal));
+            // Separate repeated rows avoid a third array dimension for the uprights.
+            for(unsigned i=0;i<n;++i) {
+                auto& bars=b.box("[lod:near] box balcony uprights",{x+pitch*i-w*.5F+.08F,floor+.58F,outer-sign*.04F},{.035F,.95F,.04F},metal);
+                bars.array_count[0]=static_cast<unsigned>(std::max(2.F,std::floor((w-.16F)/.18F))); bars.array_spacing[0]=(w-.16F)/(bars.array_count[0]-1U); repeat(bars,count,storey.height);
+            }
+        }
+        for(float edge:{-1.F,1.F}) row(b.box("[lod:mid] box balcony return",{x+edge*(w*.5F-.04F),floor+.55F,face+sign*d*.5F},{.08F,1.F,d},solid?concrete:metal));
+        if(!storey.box_divider_color.empty()) {
+            const auto divider=b.material(Semantic::Trim,"balcony divider","",color(storey.box_divider_color,{.5F,.6F,.6F,1}));
+            row(b.box("[lod:mid] balcony divider",{x+w*.5F-.04F,floor+.75F,face+sign*d*.5F},{.07F,1.5F,d},divider));
+        }
+        for(unsigned level=0;level<count;++level) for(unsigned i=0;i<n;++i) {
+            const auto salt=static_cast<std::uint64_t>(i)*131U+static_cast<std::uint64_t>(level)*8191U+static_cast<std::uint64_t>(std::abs(floor)*100.F)+410000U;
+            const auto chosen=[&](std::uint64_t seed,float probability) { return static_cast<double>(b.random(seed)%1000000U)<static_cast<double>(probability)*1000000.; };
+            const float cx=x+pitch*i, cy=floor+level*storey.height;
+            if(chosen(salt,storey.box_ac_probability)) b.box("[lod:near] balcony AC unit",{cx-w*.3F,cy+.29F,face+sign*.24F},{.62F,.52F,.38F},concrete);
+            if(chosen(salt+1U,storey.box_laundry_probability)) b.box("[lod:near] balcony laundry pole",{cx,cy+1.45F,face+sign*d*.65F},{w*.8F,.035F,.035F},metal);
+        }
+        if(record) for(unsigned i=0;i<count;++i) frame.balconies.push_back({side,mass.x-mass.width*.5F,mass.x+mass.width*.5F,floor+i*storey.height,outer});
+        return;
+    }
     const float width=mass.width-.3F, outer=face+sign*depth;
     const auto concrete=b.material(Semantic::Ground,"balcony concrete","concrete001",{.67F,.68F,.65F,1});
     const auto trim=b.material(Semantic::Trim,"balcony metal","",{.42F,.44F,.43F,1});
+    if(storey.balcony==BalconyKind::Continuous && storey.gallery_pillar_spacing>0.F) {
+        const unsigned n=std::clamp(static_cast<unsigned>(std::floor(width/storey.gallery_pillar_spacing))+1U,2U,64U);
+        auto& pillars=b.box("[lod:mid] gallery pillars",{mass.x-width*.5F,floor+storey.height*count*.5F,outer-sign*.08F},{storey.gallery_pillar_width,storey.height*count,storey.gallery_pillar_width},trim);
+        pillars.array_count[0]=n; pillars.array_spacing[0]=width/static_cast<float>(n-1U);
+    }
     auto& slab=b.box("[lod:mid] balcony slab",{mass.x,floor-.08F,face+sign*depth*.5F},{width,.16F,depth},concrete); repeat(slab,count,storey.height);
     auto& edge=b.box("[lod:mid] balcony slab edge",{mass.x,floor-.05F,outer-sign*.045F},{width,.2F,.09F},concrete); repeat(edge,count,storey.height);
     auto& drain=b.box("[lod:near] balcony drainage channel",{mass.x,floor+.012F,face+sign*.13F},{width-.1F,.024F,.06F},trim); repeat(drain,count,storey.height);
