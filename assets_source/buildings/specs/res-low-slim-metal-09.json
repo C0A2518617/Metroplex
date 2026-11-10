@@ -35,9 +35,9 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#585e62",
-              "#545d5d",
-              "#555960"
+              "#5b5d60",
+              "#585a5c",
+              "#58595d"
             ]
           },
           "window": "fixed",

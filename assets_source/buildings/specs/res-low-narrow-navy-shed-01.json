@@ -46,9 +46,9 @@
           "finish": "fibre-siding",
           "color": {
             "any": [
-              "#797c7a",
-              "#6a6d6b",
-              "#868987"
+              "#777a7e",
+              "#686b6f",
+              "#84878c"
             ]
           },
           "window": "small",
@@ -69,9 +69,9 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#4d5256",
-              "#4a4f52",
-              "#5c6266"
+              "#505154",
+              "#4c4e50",
+              "#5f6164"
             ]
           },
           "window": "fixed",

@@ -34,9 +34,9 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#69635e",
-              "#5a5551",
-              "#766f6a"
+              "#606367",
+              "#535559",
+              "#6c6f74"
             ]
           },
           "window": "sliding",
@@ -60,9 +60,9 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#b6afa4",
-              "#a7a096",
-              "#c3bbb0"
+              "#a8aeb5",
+              "#9a9fa6",
+              "#b4bac2"
             ]
           },
           "window": "tall",

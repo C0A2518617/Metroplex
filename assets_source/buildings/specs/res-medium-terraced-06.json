@@ -31,9 +31,9 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#b6aea4",
-              "#a7a096",
-              "#c3bbb0"
+              "#a8adb5",
+              "#9a9fa6",
+              "#b4bac2"
             ]
           },
           "window": "tall",
@@ -92,9 +92,9 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#71877c",
-              "#62786d",
-              "#7e9489"
+              "#787e7e",
+              "#696f6f",
+              "#858b8b"
             ]
           },
           "window": "tall",

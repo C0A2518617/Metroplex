@@ -60,9 +60,9 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#655d5b",
-              "#56504d",
-              "#726a67"
+              "#5c5f63",
+              "#4f5154",
+              "#686b70"
             ]
           },
           "window": "tall",

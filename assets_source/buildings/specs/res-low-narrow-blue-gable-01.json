@@ -57,9 +57,9 @@
           "finish": "fibre-siding",
           "color": {
             "any": [
-              "#b1b6b5",
-              "#a2a7a6",
-              "#bec3c2"
+              "#afb4ba",
+              "#a0a5aa",
+              "#bcc0c7"
             ]
           },
           "window": "sliding",
@@ -80,9 +80,9 @@
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#70757c",
-              "#61676c",
-              "#787d85"
+              "#737579",
+              "#64666a",
+              "#7b7d82"
             ]
           },
           "window": "fixed",
