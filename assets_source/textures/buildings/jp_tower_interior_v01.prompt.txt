@@ -1,0 +1,6 @@
+Use case: product-mockup
+Asset type: dark window interior approximation for Japanese residential towers.
+Primary request: Seamless 1024 square base-color texture for the glass surface of a 3D high-rise balcony window. Straight-on flat rectangular surface entirely filled with very dark subdued grey curtains, soft barely-visible vertical fabric pleats and faint vague warm interior haze. NO balcony, NO railings, NO frames, NO furniture, NO window grid, NO walls, NO exterior, NO scene or perspective, NO lettering. Muted realistic diffuse tone, no directional shadows. Tileable edges, original invented material.
+
+Generated via built-in image_gen 2026-11-10; no CLI. Original 1254x1254 generated PNG preserved in originals/jp_tower_interior_v01.png; runtime source resampled to 1024x1024. Original artistic interpretation, not an actual scan or photograph. The image approximates curtains, not physically accurate glass or illumination.
+Research: https://www.ykkap.co.jp/consumer/reform/columns/5251 (curtains and window privacy).

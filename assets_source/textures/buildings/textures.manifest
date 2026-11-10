@@ -307,3 +307,14 @@ texture|1333|pot_terracotta|pot_terracotta.png|BaseColor|Metroplex|scripts/gener
 texture|1334|foliage_hedge|foliage_hedge.png|BaseColor|Metroplex|scripts/generate_procgen_ground.py|project-generated
 texture|1335|foliage_hedge_dry|foliage_hedge_dry.png|BaseColor|Metroplex|scripts/generate_procgen_ground.py|project-generated
 texture|1336|foliage_hedge_leaf|foliage_hedge_leaf.png|BaseColor|Metroplex|scripts/generate_procgen_ground.py|project-generated
+
+texture|1340|jp_tower_tile_beige_v01|jp_tower_tile_beige_v01.png|BaseColor|Metroplex|built-in image_gen; see jp_tower_tile_beige_v01.prompt.txt|project-generated|1024
+texture|1341|jp_tower_tile_greige_v01|jp_tower_tile_greige_v01.png|BaseColor|Metroplex|built-in image_gen; see jp_tower_tile_greige_v01.prompt.txt|project-generated|1024
+texture|1342|jp_tower_tile_charcoal_v01|jp_tower_tile_charcoal_v01.png|BaseColor|Metroplex|built-in image_gen; see jp_tower_tile_charcoal_v01.prompt.txt|project-generated|1024
+texture|1343|jp_tower_concrete_v01|jp_tower_concrete_v01.png|BaseColor|Metroplex|built-in image_gen; see jp_tower_concrete_v01.prompt.txt|project-generated|1024
+texture|1344|jp_tower_cement_panel_v01|jp_tower_cement_panel_v01.png|BaseColor|Metroplex|built-in image_gen; see jp_tower_cement_panel_v01.prompt.txt|project-generated|1024
+texture|1345|jp_tower_spandrel_v01|jp_tower_spandrel_v01.png|BaseColor|Metroplex|built-in image_gen; see jp_tower_spandrel_v01.prompt.txt|project-generated|1024
+texture|1346|jp_tower_balcony_coating_v01|jp_tower_balcony_coating_v01.png|BaseColor|Metroplex|built-in image_gen; see jp_tower_balcony_coating_v01.prompt.txt|project-generated|1024
+texture|1347|jp_tower_louver_v01|jp_tower_louver_v01.png|BaseColor|Metroplex|built-in image_gen; see jp_tower_louver_v01.prompt.txt|project-generated|1024
+texture|1349|jp_tower_podium_granite_v01|jp_tower_podium_granite_v01.png|BaseColor|Metroplex|built-in image_gen; see jp_tower_podium_granite_v01.prompt.txt|project-generated|1024
+texture|1348|jp_tower_interior_v01|jp_tower_interior_v01.png|BaseColor|Metroplex|built-in image_gen; see jp_tower_interior_v01.prompt.txt|project-generated|1024
