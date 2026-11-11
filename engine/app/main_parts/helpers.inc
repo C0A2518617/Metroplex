@@ -44,7 +44,9 @@ bool is_utility_visual_capture_mode(std::wstring_view mode) noexcept {
         mode == L"utility-solar" || mode == L"utility-nuclear" ||
         mode == L"utility-wind" || mode == L"utility-wind-large" ||
         mode == L"utility-water" || mode == L"utility-sewage" ||
-        mode == L"utility-landfill" || mode == L"utility-incinerator";
+        mode == L"utility-landfill" || mode == L"utility-incinerator" ||
+        mode == L"utility-park" || mode == L"utility-plaza" || mode == L"utility-radio" ||
+        mode == L"utility-telecom" || mode == L"utility-serverfarm";
 }
 
 metroplex::ui::UtilityFacilityKind utility_visual_capture_kind(
@@ -65,6 +67,11 @@ metroplex::ui::UtilityFacilityKind utility_visual_capture_kind(
         return metroplex::ui::UtilityFacilityKind::NuclearPowerPlant;
     if (mode == L"utility-wind-large")
         return metroplex::ui::UtilityFacilityKind::LargeWindTurbine;
+    if (mode == L"utility-park") return metroplex::ui::UtilityFacilityKind::PocketPark;
+    if (mode == L"utility-plaza") return metroplex::ui::UtilityFacilityKind::StationPlaza;
+    if (mode == L"utility-radio") return metroplex::ui::UtilityFacilityKind::RadioMast;
+    if (mode == L"utility-telecom") return metroplex::ui::UtilityFacilityKind::TelecomTower;
+    if (mode == L"utility-serverfarm") return metroplex::ui::UtilityFacilityKind::ServerFarm;
     return metroplex::ui::UtilityFacilityKind::OilPowerPlant;
 }
 enum class TerrainToolMode : std::uint8_t {

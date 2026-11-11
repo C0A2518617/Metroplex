@@ -1259,6 +1259,13 @@
                 case ui::UtilityFacilityKind::PocketPark:
                 case ui::UtilityFacilityKind::StationPlaza:
                     break;
+                case ui::UtilityFacilityKind::RadioMast:
+                case ui::UtilityFacilityKind::TelecomTower:
+                    camera.world_height = std::max(camera.world_height, 110.0);
+                    break;
+                case ui::UtilityFacilityKind::ServerFarm:
+                    camera.world_height = std::max(camera.world_height, 76.0);
+                    break;
                 }
                 camera.yaw = 0.72;
                 camera.pitch = 0.70;
