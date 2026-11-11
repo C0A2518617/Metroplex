@@ -256,7 +256,7 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
         const float hi=std::min(gx-.95F,mass.x+mass.width*.5F-.4F);
         if(hi-lo>1.2F) {
             const auto bed=b.material(Semantic::Ground,"detached planting soil","",{.40F,.36F,.29F,1});
-            const auto leaf=b.material(Semantic::Vegetation,"detached shrubs","",{.20F,.32F,.15F,1});
+            const auto leaf=b.material(Semantic::Vegetation,"detached shrubs","",{.12F,.18F,.055F,1});
             const float z=face+.42F;
             k.box("detached wall planting bed",{(lo+hi)*.5F,.07F,z},{hi-lo,.04F,.7F},bed,kLodMid);
             auto* bushes=k.box("detached shrubs",{lo+.35F,.36F,z},{.7F,.58F,.65F},leaf,kLodMid);

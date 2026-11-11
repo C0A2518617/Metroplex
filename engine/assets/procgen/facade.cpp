@@ -670,7 +670,7 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
     // parks, only a little lighter and dustier.
     const auto asphalt=b.material(Semantic::Ground,"parking asphalt","",
         truck_yard?std::array<float,4>{.36F,.36F,.35F,1}:std::array<float,4>{.31F,.32F,.31F,1});
-    const auto leaf=b.material(Semantic::Vegetation,"garden shrubs","",{.27F,.38F,.21F,1});
+    const auto leaf=b.material(Semantic::Vegetation,"garden shrubs","",{.20F,.27F,.08F,1});
     const auto aged=b.material(Semantic::Ground,"aged ground concrete","pg_ground_concrete_aged",{1,1,1,1});
     const auto weedy_gravel=b.material(Semantic::Ground,"weedy lot gravel","pg_ground_gravel_mixed_weeds",{1,1,1,1});
     // Add optional aged copies only after the complete facade is known, so
@@ -690,7 +690,7 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
             b.box("[lod:body] court lawn",{0,.052F,-spec.lot_depth*.5F+depth*.5F+.02F},{spec.lot_width-.04F,.012F,depth},grass);
         }
     } else if(spec.attachments.house_details && spec.site_yard=="detached") {
-        const auto earth=b.material(Semantic::Ground,"detached yard earth","",{185.F/255.F,178.F/255.F,160.F/255.F,1});
+        const auto earth=b.material(Semantic::Ground,"detached yard earth","",{152.F/255.F,141.F/255.F,118.F/255.F,1});
         b.box("[lod:mid] detached yard earth",{0,.025F,0},{spec.lot_width-.04F,.05F,spec.lot_depth-.04F},earth);
         const auto& m=*frame.mass;
         const float lot_front=spec.lot_depth*.5F, face=m.z+m.depth*.5F;
