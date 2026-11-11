@@ -17,6 +17,7 @@
             std::unordered_map<building::BuildingId, const building::BuildingEntity*> entities;
             for (const auto& entity : parcel_buildings.buildings()) entities.emplace(entity.id, &entity);
             std::size_t written = 0, roof_missing = 0, facade_missing = 0;
+            std::map<std::string,std::size_t> asset_counts;
             double min_x = 0, max_x = 0, min_z = 0, max_z = 0;
             constexpr std::size_t limit = 50'000;
             constexpr std::array<const char*, 5> uses{"residential", "commercial", "industrial", "mixed", "office"};
@@ -39,6 +40,7 @@
                     const auto binding = graphics::resolve_presentation_binding(growable_building_catalog, entity,
                         *parcel, parcel_buildings.asset_binding(entity.id), graphics::generated_buildings_only());
                     const auto* doc = binding ? growable_building_catalog.resolve(binding->revision) : nullptr;
+                    if (doc) ++asset_counts[doc->name];
                     if (doc && graphics::is_procedural_building(*doc)) {
                         const auto seed = entity.variation_seed == 0U ? entity.id : entity.variation_seed;
                         const auto resolved = assets::resolve_asset_appearance(*doc, seed);
@@ -91,6 +93,8 @@
                 "Building stats: parcel_entities={} bounds={} written={} roof_missing={} facade_missing={} limit={} center_range_x=[{},{}] center_range_z=[{},{}] metres; excludes other render paths and unresolved bounds; path={}",
                 parcel_buildings.buildings().size(), captured.size(), written, roof_missing, facade_missing, limit,
                 min_x, max_x, min_z, max_z, path.string());
+            for (const auto& [asset_name, count] : asset_counts)
+                core::log_format(core::LogLevel::Info, "Building stats asset: {} = {}", asset_name, count);
             core::shutdown_logging();
             return 0;
         }
