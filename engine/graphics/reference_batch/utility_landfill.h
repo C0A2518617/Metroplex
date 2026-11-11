@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 namespace batch_landfill_site {
 inline Material color(const batch_water_sites::Site& s, float r,float g,float b) {
     return make_material({r,g,b,1},.03F,.92F,0,0,s.preview,s.valid);
@@ -8,7 +8,10 @@ inline void texture_since(const batch_water_sites::Site& s, std::size_t first, s
     for (auto i=first; i<s.mesh.vertices.size(); ++i) s.mesh.vertices[i].authored_texture_id=id;
 }
 inline void textured_box(const batch_water_sites::Site& s,double x,double z,double w,double d,double y,double h,const Material& m,std::uint32_t id) {
-    const auto first=s.mesh.vertices.size(); s.box(x,z,w,d,y,h,m); texture_since(s,first,id);
+    const auto first=s.mesh.vertices.size(); auto material=m;
+    const float scale=(id>=1402U && id<=1405U) ? 1.F : (id==1413U || id==1416U || id==1417U || id==1418U || id==1420U) ? 2.F :
+        (id==1407U || id==1408U || id==1386U || id==1414U) ? 4.F : 3.F;
+    material.uv_scale=1.F/scale; s.box(x,z,w,d,y,h,material); texture_since(s,first,id);
 }
 inline void mound(const batch_water_sites::Site& s,double x,double z,double rx,double rz,double y,double h,const Material& mat) {
     constexpr double pi=3.141592653589793;
@@ -16,7 +19,7 @@ inline void mound(const batch_water_sites::Site& s,double x,double z,double rx,d
         const auto point=[&](int a,int b)->Point { double t=2*pi*a/24., p=pi*.5*b/8.;
             double irregular=1.+.10*std::sin(3*t+x)+.07*std::cos(5*t+z);
             return {x+rx*std::cos(p)*std::cos(t)*irregular,s.g+y+h*std::sin(p)*(1.+.07*std::sin(3*t)),z+rz*std::cos(p)*std::sin(t)*irregular}; };
-        append_quad(s.mesh,s.x,s.z,s.r,{point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1)},mat,1,1);
+        append_quad(s.mesh,s.x,s.z,s.r,{point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1)},mat,static_cast<float>(rx*6.283185307179586/24./4.),static_cast<float>((rz+h)*1.5707963267948966/8./4.));
     }
 }
 // Deterministic small boxes are appended into the shared mesh; each heap surface is sampled directly.
@@ -45,11 +48,11 @@ inline void build(const batch_water_sites::Site& s) {
     textured_box(s,0,38,194,70,.16,.06,s.m.yard,1386U);
     textured_box(s,-5,62,188,18,.23,.06,s.pavement(),1374U);
     textured_box(s,-25,-18,120,75,.16,.06,s.concrete(),1371U);
-    textured_box(s,-20,-20,92,48,.23,.04,s.m.soil,1387U);
-    const auto green=color(s,.22F,.38F,.27F), earth=color(s,.40F,.37F,.30F), waste=color(s,.20F,.17F,.13F);
+    textured_box(s,-20,-20,92,48,.23,.04,s.m.soil,1386U);
+    const auto green=color(s,.22F,.38F,.27F), earth=color(s,.40F,.37F,.30F), waste=color(s,.34F,.30F,.24F);
     // Concrete bays contain irregular heaps, with covered earth at the rear.
     for(double x:{-62.,-20.,22.}) {
-        textured_box(s,x,-14,1,65,.2,5,s.concrete(),1371U);
+        textured_box(s,x,-14,1,65,.2,5,s.concrete(),1419U);
         s.box(x,-14,1.5,65,5.2,.25,s.m.white);
         s.box(x+1.,15,1.8,.12,3,1.2,s.m.window);
         // Seven-segment bay numbers on the working face.
@@ -61,14 +64,18 @@ inline void build(const batch_water_sites::Site& s) {
         for(int n=0;n<4;++n) if(mask&(1U<<(n+3)))
             s.box(x+1.+(n%2 ? .36 : -.36),15.12,.1,.08,3.25+(n/2)*.4,.35,s.m.white);
     }
-    textured_box(s,-20,-46,85,1,.2,5,s.concrete(),1371U);
+    textured_box(s,-20,-46,85,1,.2,5,s.concrete(),1419U);
     s.box(-20,-46,85,1.5,5.2,.25,s.m.white);
     for(int i=0;i<8;++i) {
         double x=-51+i*11., z=-21+(i%3)*7., rx=11+(i%2)*2., rz=13+(i%3), h=4.2+(i%4);
-        mound(s,x,z,rx,rz,.23,h,waste); bags(s,x,z,rx,rz,.23,h,250);
+        const auto first=s.mesh.vertices.size(); mound(s,x,z,rx,rz,.23,h,waste);
+        const unsigned heap_ids[]={1391U,1392U,1395U,1396U,1397U,1391U,1392U,1395U}; texture_since(s,first,heap_ids[i]); bags(s,x,z,rx,rz,.23,h,150);
     }
     for(int i=0;i<5;++i) mound(s,-53+i*13.,-5+(i%2)*5.,8,6,.22,2.2,waste);
     for(int i=0;i<4;++i) mound(s,45+i*10.,-39+(i%2)*5.,18,16,.2,4+i%2,earth);
+    // Windbreak fabric is backed by the existing tall post and strand frame.
+    textured_box(s,0,-75,192,.04,2.5,2.5,green,1418U);
+    textured_box(s,96,0,.04,144,2.5,2.5,green,1418U);
     // Perimeter windbreak: green mesh strands between tall posts.
     for(double z:{-75.,75.}) {
         for(int i=0;i<97;++i) s.box(-96+i*2.,z,.06,.06,.2,5,green);
@@ -82,7 +89,7 @@ inline void build(const batch_water_sites::Site& s) {
     for(double x:{6.,34.}) s.box(x,62,.2,8,.45,.08,s.m.warning);
     // Three stacked prefab office modules, each with windows and roof lip.
     for(int floor=0;floor<3;++floor) { double y=.3+floor*3.;
-        textured_box(s,72,60,12,6,y,2.8,s.m.white,1383U);
+        textured_box(s,72,60,12,6,y,2.8,s.m.white,1423U);
         for(int i=0;i<3;++i) s.box(68+i*4.,56.95,2.5,.12,y+.8,1.2,s.m.window);
         s.box(72,60,12.3,6.3,y+2.8,.15,s.m.steel);
     }
@@ -106,6 +113,7 @@ inline void build(const batch_water_sites::Site& s) {
     s.box(-5,29,4,2.5,.6,1.5,s.m.warning); s.box(-6,29,2,2,2,1.8,s.m.window);
     for(double z:{27.8,30.2}) { s.box(-2.5,z,.2,.2,.5,3.8,s.m.steel); s.box(-1.4,z,2.2,.2,.5,.2,s.m.steel); }
     for(double x:{-6.,-3.}) for(double z:{27.6,30.4}) s.box(x,z,.8,.5,.3,.8,s.m.steel);
+    for(int i=0;i<4;++i) batch_facility_props::collection_truck(s,-76+i*12.,49);
     for(int i=0;i<6;++i) s.tree(-88+i*35.,73,401U+i);
     const batch_facility_props::Rect occupied[]={
         {-20,-22,92,65},{61,-39,55,35},{-32,24,14,7},{39,10,15,9},

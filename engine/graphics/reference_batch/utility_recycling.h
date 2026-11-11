@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 namespace batch_recycling_site {
 inline void build(const batch_water_sites::Site& s) {
     const auto metal=batch_landfill_site::color(s,.32F,.43F,.43F);
@@ -11,7 +11,7 @@ inline void build(const batch_water_sites::Site& s) {
     using batch_landfill_site::textured_box;
     textured_box(s,0,0,99,79,.05,.1,s.pavement(),1375U);
     // 80 by 40 metre metal shed, gabled roof and clerestory strips.
-    textured_box(s,0,-17,80,40,.2,16,metal,1381U);
+    textured_box(s,0,-17,80,40,.2,16,metal,1421U);
     for(int i=0;i<27;++i) s.box(-39+i*3.,3.04,.12,.12,.3,15.8,silver);
     s.box(0,3.1,76,.15,12,2,s.m.window);
     const auto roof=s.concrete();
@@ -19,6 +19,7 @@ inline void build(const batch_water_sites::Site& s) {
     append_quad(s.mesh,s.x,s.z,s.r,{{{-40,s.g+16.2,-37},{0,s.g+20,-37},{0,s.g+20,3},{-40,s.g+16.2,3}}},roof,1,1);
     append_quad(s.mesh,s.x,s.z,s.r,{{{0,s.g+20,-37},{40,s.g+16.2,-37},{40,s.g+16.2,3},{0,s.g+20,3}}},roof,1,1);
     batch_landfill_site::texture_since(s,roof_first,1378U);
+    textured_box(s,0,3.06,80,.08,.2,1.4,s.m.white,1411U);
     // Four loading shutters with projecting canopy and side clerestory glazing.
     for(double x:{-30.,-20.,-10.,0.}) {
         s.box(x,3.15,4,.18,.3,5.2,silver);
@@ -27,18 +28,18 @@ inline void build(const batch_water_sites::Site& s) {
     textured_box(s,-15,4.3,44,3,5.7,.25,silver,1378U);
     for(double x:{-40.08,40.08}) s.box(x,-17,.16,34,12,1.5,s.m.window);
     for(double x:{-22.,15.}) {
-        textured_box(s,x,-17,7,8,20,2,metal,1381U);
+        textured_box(s,x,-17,7,8,20,2,metal,1415U);
         textured_box(s,x,-17,8,9,22,.3,silver,1378U);
     }
     for(double x:{25.,29.,33.}) { s.box(x,3.22,.65,.65,.3,13,s.m.pipe); s.box(x,-1,.65,8,13,.65,s.m.pipe); }
     // Individual 1.2 m bales in twelve stacks, three or four layers high.
     for(int k=0;k<12;++k) for(int row=0;row<2;++row) for(int col=0;col<2;++col)
         for(int layer=0;layer<3+k%2;++layer)
-            s.box(-37+(k%6)*5.5+col*1.22,10+(k/6)*4+row*1.02,1.2,1.,.25+layer,1.,mats[k%5]);
+            textured_box(s,-37+(k%6)*5.5+col*1.22,10+(k/6)*4+row*1.02,1.2,1.,.25+layer,1.,mats[k%5],1402U+k%4);
     // Shipping containers, six metres long, with ribs and end doors.
     const Material containers[]={s.m.safety_red,blue,green};
     for(int i=0;i<3;++i) { double x=29+i*7.;
-        s.box(x,12,6,2.5,.25,2.5,containers[i]);
+        for(int layer=0;layer<2+(i==1);++layer) textured_box(s,x,12,6,2.4,.25+layer*2.6,2.6,containers[i],layer==2 ? 1427U : 1424U+i);
         for(int j=-2;j<=2;++j) s.box(x+j,13.27,.06,.05,.3,2.4,silver);
         s.box(x+3.03,12,.06,2.4,.3,2.4,silver);
     }
