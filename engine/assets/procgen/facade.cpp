@@ -685,12 +685,12 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
         const auto paving=b.material(Semantic::Ground,"court paving","",spec.court_paving=="brick-red"?std::array<float,4>{.49F,.28F,.22F,1}:spec.court_paving=="asphalt"?std::array<float,4>{.31F,.32F,.31F,1}:std::array<float,4>{.53F,.53F,.50F,1});
         b.box("[lod:body] court paving",{0,.025F,0},{spec.lot_width-.04F,.05F,spec.lot_depth-.04F},paving);
         if(spec.court_grass_ratio>0.F) {
-            const auto grass=b.material(Semantic::Ground,"court grass","",{.29F,.42F,.22F,1});
+            const auto grass=b.material(Semantic::Ground,"court grass","",{.31F,.33F,.11F,1});
             const float depth=(spec.lot_depth-.04F)*spec.court_grass_ratio;
             b.box("[lod:body] court lawn",{0,.052F,-spec.lot_depth*.5F+depth*.5F+.02F},{spec.lot_width-.04F,.012F,depth},grass);
         }
     } else if(spec.attachments.house_details) {
-        const auto lawn=b.material(Semantic::Ground,"house lawn","",{.29F,.42F,.22F,1});
+        const auto lawn=b.material(Semantic::Ground,"house lawn","",{.31F,.33F,.11F,1});
         b.box("[lod:body] house lawn",{0,.025F,0},{spec.lot_width-.04F,.05F,spec.lot_depth-.04F},lawn);
     } else b.box("[lod:body] lot gravel",{0,.025F,0},{spec.lot_width-.04F,.05F,spec.lot_depth-.04F},soil);
     for (const auto& mass:spec.masses) if (mass.base==0.F) {
