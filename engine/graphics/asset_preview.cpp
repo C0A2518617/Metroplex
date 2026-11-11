@@ -355,6 +355,7 @@ bool append_quad(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     // The runtime frontage basis reads +X right-to-left from outside +Z.
     // Photographic repeats hid that convention; lettering must face readers.
     if (material && (material->texture.starts_with("sign_") ||
+        material->texture.starts_with("pg_sign_") ||
         material->texture.starts_with("industrial_rooms_") ||
         assets::grocery_hybrid::interior_column(*material).has_value()))
         for (auto& coordinate:uv) coordinate[0]=1.0F-coordinate[0];
