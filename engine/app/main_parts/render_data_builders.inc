@@ -139,7 +139,7 @@
             if(kind==0)draw_edges(power_network.lines());else if(kind==1)draw_edges(water_network.pipes());else draw_edges(sewage_network.pipes());
             for(std::size_t facility_index=0;facility_index<utility_facility_placements.size();++facility_index) {
                 const auto& facility=utility_facility_placements[facility_index];
-                const auto k=facility.kind==ui::UtilityFacilityKind::WaterPlant?1U:facility.kind==ui::UtilityFacilityKind::SewagePlant?2U:0U;
+                const auto k=water::water_facility(facility.kind)?1U:water::sewage_facility(facility.kind)?2U:0U;
                 if(k!=kind || !utility_facility_gameplay_spec(facility.kind).utility_network || !visible(facility.x,facility.z))continue;
                 const bool cached=facility_index<utility_mesh_cache.size() && utility_mesh_cache[facility_index].valid &&
                     utility_mesh_cache[facility_index].revision==facility_visual_revision(facility);
@@ -1695,6 +1695,14 @@
                 if (facility.kind==ui::UtilityFacilityKind::WasteIncinerator) {
                     costs[0]=std::max(0.0,costs[0]-2.0); costs[3]+=spec.upkeep;
                 } else if (facility.kind==ui::UtilityFacilityKind::Landfill || facility.kind==ui::UtilityFacilityKind::RecyclingCenter) costs[3]+=spec.upkeep;
+                else if(water::water_facility(facility.kind)) {
+                    const auto records=std::count_if(water_network.sources().begin(),water_network.sources().end(),[&](const auto& s){return s.node==facility.id;})+
+                        std::count_if(water_network.treatments().begin(),water_network.treatments().end(),[&](const auto& t){return t.node==facility.id;});
+                    costs[1]+=spec.upkeep*(facility.kind==ui::UtilityFacilityKind::WaterPlant?water_network.metrics().treatment_cost_multiplier:1.0)-static_cast<double>(records)*2;
+                } else if(water::sewage_facility(facility.kind)) {
+                    const auto records=std::count_if(sewage_network.treatments().begin(),sewage_network.treatments().end(),[&](const auto& t){return t.node==facility.id;});
+                    costs[2]+=spec.upkeep-static_cast<double>(records)*2;
+                }
                 else if (!spec.utility_network) costs[4]+=spec.upkeep;
                 else if (facility.kind!=ui::UtilityFacilityKind::WaterPlant &&
                     facility.kind!=ui::UtilityFacilityKind::SewagePlant) costs[0]+=std::max(0.0,spec.upkeep-2.0);
@@ -1764,10 +1772,10 @@
                 if(shown>=128)break;
                 if(shown++)out<<',';
                 const auto spec=utility_facility_gameplay_spec(f.kind);
-                const auto k=f.kind==ui::UtilityFacilityKind::WaterPlant?1U:f.kind==ui::UtilityFacilityKind::SewagePlant?2U:
+                const auto k=water::water_facility(f.kind)?1U:water::sewage_facility(f.kind)?2U:
                     f.kind==ui::UtilityFacilityKind::Landfill||f.kind==ui::UtilityFacilityKind::WasteIncinerator||f.kind==ui::UtilityFacilityKind::RecyclingCenter?3U:
                     !spec.utility_network?4U:0U;
-                const auto label=f.kind==ui::UtilityFacilityKind::WaterPlant?"Water Plant":f.kind==ui::UtilityFacilityKind::SewagePlant?"Sewage Plant":
+                const auto label=f.kind==ui::UtilityFacilityKind::WaterIntakePump?"Water Intake Pump":f.kind==ui::UtilityFacilityKind::WellPump?"Well Pump":f.kind==ui::UtilityFacilityKind::SewageOutfall?"Sewage Outfall":f.kind==ui::UtilityFacilityKind::SewageLiftStation?"Sewage Lift Station":water::water_facility(f.kind)?"Water Plant":water::sewage_facility(f.kind)?"Sewage Plant":
                     f.kind==ui::UtilityFacilityKind::RecyclingCenter?"Recycling Center":f.kind==ui::UtilityFacilityKind::Landfill?"Waste Collection Yard":f.kind==ui::UtilityFacilityKind::WasteIncinerator?"Incinerator":
                     f.kind==ui::UtilityFacilityKind::MegaSolar?"Mega Solar":f.kind==ui::UtilityFacilityKind::WindTurbine?"Wind Turbine":
                     f.kind==ui::UtilityFacilityKind::LargeWindTurbine?"Large Wind Turbine":f.kind==ui::UtilityFacilityKind::PocketPark?"Pocket Park":
@@ -1777,7 +1785,7 @@
                     f.kind==ui::UtilityFacilityKind::NuclearPowerPlant?"Nuclear Power Plant":"Oil Power Plant";
                 out<<"{\"id\":"<<f.id<<",\"name\":\""<<label<<"\",\"kind\":"<<k<<",\"capacity\":"
                     <<(k<3?by_node[f.id][k]:k==3?spec.capacity:0.0)<<",\"generation\":"<<by_node[f.id][3]
-                    <<",\"monthlyCost\":"<<spec.upkeep*game_session.difficulty_config().maintenance_cost_multiplier<<"}";
+                    <<",\"monthlyCost\":"<<spec.upkeep*(f.kind==ui::UtilityFacilityKind::WaterPlant?water_network.metrics().treatment_cost_multiplier:1.0)*game_session.difficulty_config().maintenance_cost_multiplier<<"}";
             }
             out<<"]}";
             return out.str();

@@ -1626,7 +1626,9 @@
                 const double utility_preview_rate = utility_mode == UtilityMode::Power ?
                     4.0 : 2.5;
                 [[maybe_unused]] const double utility_preview_cost = scaled_construction_cost(
-                    utility_preview_distance * utility_preview_rate);
+                    utility_preview_distance * utility_preview_rate * (pending_utility_start ?
+                        water::sewage_pipe_cost_factor(utility_preview_network,pending_utility_start->x,pending_utility_start->y,
+                            utility_cursor_position.x,utility_cursor_position.y,utility_facility_placements):1.0));
                 [[maybe_unused]] const bool utility_preview_valid = !pending_utility_start ||
                     utility_preview_distance > 0.25;
                 frame_phases.hud_model_ms = std::chrono::duration<double, std::milli>(

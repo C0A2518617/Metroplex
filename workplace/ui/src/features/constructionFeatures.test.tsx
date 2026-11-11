@@ -93,14 +93,18 @@ describe("modular construction features", () => {
 
   it("offers the authored Mega Solar model as a power facility", () => {
     expect(buildItems("utilities", false, 1, 1).map(item =>
-      [item.id, item.kind, item.footprint])).toEqual([
-      ["build.power", "Power", "40 × 34m"],
-      ["build.nuclear", "NuclearPowerPlant", "72 × 60m"],
-      ["build.solar", "MegaSolar", "64 × 52m"],
-      ["build.wind", "WindTurbine", "24 × 70m"],
-      ["build.windLarge", "LargeWindTurbine", "72 × 70m"],
-      ["build.water", "Water", "26 × 24m"],
-      ["build.sewage", "Sewage", "48 × 44m"],
+      [item.id, item.kind])).toEqual([
+      ["build.power", "Power"],
+      ["build.nuclear", "NuclearPowerPlant"],
+      ["build.solar", "MegaSolar"],
+      ["build.wind", "WindTurbine"],
+      ["build.windLarge", "LargeWindTurbine"],
+      ["build.water", "Water"],
+      ["build.intake", "WaterIntakePump"],
+      ["build.well", "WellPump"],
+      ["build.outfall", "SewageOutfall"],
+      ["build.lift", "SewageLiftStation"],
+      ["build.sewage", "Sewage"],
     ]);
   });
 

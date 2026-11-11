@@ -2128,7 +2128,18 @@
                 });
         };
         const auto utility_facility_dimensions = [](ui::UtilityFacilityKind kind) {
+            if(water::shore_facility(kind)) return std::pair{30.0,25.0};
+            if(kind==ui::UtilityFacilityKind::WellPump) return std::pair{12.0,12.0};
+            if(kind==ui::UtilityFacilityKind::SewageLiftStation) return std::pair{14.0,12.0};
             return graphics::utility_facility_render_dimensions(kind);
+        };
+        const auto utility_facility_ground_supported = [&](ui::UtilityFacilityKind kind,double x,double z,
+            double rotation,const terrain::TerrainHeightfield& ground) {
+            if(water::shore_facility(kind) || water::ground_facility(kind)) {
+                const auto [width,depth]=utility_facility_dimensions(kind);
+                return terrain_supports_parcel_facility(ground,{x,z,width,depth,rotation});
+            }
+            return graphics::utility_facility_terrain_supported(kind,x,z,rotation,ground);
         };
         const auto asset_key = [](assets::AssetRevision ref) {
             return assets::to_string(ref.id) + ":" + std::to_string(ref.revision);
@@ -2515,6 +2526,10 @@
         };
         [[maybe_unused]] std::uint64_t full_building_overlay_builds = 0U;
         environment::Runtime city_environment;
+        water::RiverQuality river_quality;
+        std::unordered_map<std::uint64_t,std::pair<double,double>> water_polluters;
+        std::string polluted_intake_message;
+        std::uint64_t water_overlay_tick=std::numeric_limits<std::uint64_t>::max();
         std::uint64_t environment_tick=std::numeric_limits<std::uint64_t>::max();
         std::array<bool,3> environment_warnings{};
         const auto rebuild_environment = [&] {
@@ -2536,11 +2551,10 @@
                 if(air+noise+water>0) sources.push_back({f.x,f.z,air,noise,water});
             }
             city_environment.update(utility_world,parcel_buildings,routing,road_source,rail_network,utility_loop,terrain_heightfield,sources);
-            for(const auto& f:utility_facility_placements) if(f.kind==ui::UtilityFacilityKind::WaterPlant)
-                for(const auto& s:water_network.sources()) if(s.node==f.id)
-                    (void)water_network.set_source_quality(s.id,1.0-city_environment.field.sample(f.x,f.z).water);
+#include "engine/app/main_parts/water_quality_update.inc"
             environment_tick=utility_tick;
             std::array<double,3> worst{};
+            worst[2]=worst_intake/(1.0+worst_intake);
             for(std::size_t i=0;i<city_environment.exposure.size();++i) {
                 if(utility_world.chunks()[i].aggregate().population==0) continue;
                 worst[0]=std::max(worst[0],city_environment.exposure[i].air);
@@ -2554,7 +2568,7 @@
             for(std::size_t i=0;i<worst.size();++i) {
                 const double threshold=i==2?.15:.65;
                 if(worst[i]>threshold&&!environment_warnings[i]) {
-                    notification_feed.push(warnings[i],ui::NotificationSeverity::Warning,utility_tick);
+                    notification_feed.push(i==2 && !polluted_intake_message.empty()?polluted_intake_message:warnings[i],ui::NotificationSeverity::Warning,utility_tick);
                     environment_warnings[i]=true;
                 } else if(worst[i]<threshold*.65) environment_warnings[i]=false;
             }

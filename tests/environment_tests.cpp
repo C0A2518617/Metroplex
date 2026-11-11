@@ -45,7 +45,7 @@ int main() {
 
     water::WaterNetwork water;
     CHECK(water.add_node({1,0,0}) && water.add_node({2,10,0}) && water.add_node({3,20,0}));
-    CHECK(water.add_source({1,1,water::WaterSourceType::RiverIntake,50,.2}));
+    CHECK(water.add_source({1,1,water::WaterSourceType::Groundwater,50,.2}));
     CHECK(water.add_source({2,2,water::WaterSourceType::Reservoir,50,1}));
     CHECK(water.add_pipe({1,1,3,100}) && water.add_pipe({2,2,3,100}));
     CHECK(water.add_demand({1,3,100,100}));
@@ -65,7 +65,7 @@ int main() {
     world::ChunkWorld world({1000,1,123});water::WaterNetwork drinking;water::SewageNetwork sewer;
     const auto node=water::chunk_utility_node_id(world.chunks()[0].coord());
     CHECK(drinking.add_node({node,0,0}) && sewer.add_node({node,0,0}));
-    CHECK(drinking.add_source({1,node,water::WaterSourceType::RiverIntake,10000,1}));
+    CHECK(drinking.add_source({1,node,water::WaterSourceType::Groundwater,10000,1}));
     CHECK(sewer.add_treatment({1,node,10000}));
     water::PopulationUtilityLoop loop(world,drinking,sewer,{.water_per_person=1,.solve_period_ticks=4});
     CHECK(loop.update_if_needed(0));const auto clean_stress=loop.health_stress()[0];

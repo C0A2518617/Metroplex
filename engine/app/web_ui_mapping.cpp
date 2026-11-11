@@ -83,6 +83,10 @@ std::optional<metroplex::ui::UiControlId> web_ui_control(std::string_view name) 
     if (name == "CivicHealthcare") return CivicHealthcare;
     if (name == "CivicEducation") return CivicEducation;
     if (name == "UtilityWater") return UtilityWater;
+    if (name == "UtilityWaterIntakePump") return UtilityWaterIntakePump;
+    if (name == "UtilityWellPump") return UtilityWellPump;
+    if (name == "UtilitySewageOutfall") return UtilitySewageOutfall;
+    if (name == "UtilitySewageLiftStation") return UtilitySewageLiftStation;
     if (name == "UtilitySewage") return UtilitySewage;
     if (name == "UtilityPower") return UtilityPower;
     if (name == "SaveCity" || name == "QuickSave") return QuickSave;

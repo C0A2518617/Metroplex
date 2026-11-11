@@ -1,4 +1,6 @@
 include_guard(GLOBAL)
+metroplex_add_test(water_quality LABELS "cpu;water;utility;determinism;regression")
+metroplex_add_test(water_facility_save LABELS "cpu;water;utility;persistence;save;regression")
 
 # Plain CPU regression tests: tests/<name>_tests.cpp linked to the engine.
 # Defaults are TIMEOUT 30 and LABELS cpu;regression; see metroplex_add_test.

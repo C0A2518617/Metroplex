@@ -79,6 +79,10 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::ZoneOffice: return "Office";
     case UiControlId::ZoneMixed: return "MixedUse";
     case UiControlId::ZoneClear: return "ClearZone";
+    case UiControlId::UtilityWaterIntakePump: return "Water Intake Pump";
+    case UiControlId::UtilityWellPump: return "Well Pump";
+    case UiControlId::UtilitySewageOutfall: return "Sewage Outfall";
+    case UiControlId::UtilitySewageLiftStation: return "Sewage Lift Station";
     case UiControlId::UtilityWater: return "Water";
     case UiControlId::UtilitySewage: return "Sewage";
     case UiControlId::UtilityPower: return "Power";
@@ -207,6 +211,10 @@ std::string_view ui_control_tooltip(UiControlId control) noexcept {
     case UiControlId::ZoneOffice: return "Office Zoning";
     case UiControlId::ZoneMixed: return "Mixed-use Zoning";
     case UiControlId::ZoneClear: return "Clear Zoning";
+    case UiControlId::UtilityWaterIntakePump: return "Water Intake Pump";
+    case UiControlId::UtilityWellPump: return "Well Pump";
+    case UiControlId::UtilitySewageOutfall: return "Sewage Outfall";
+    case UiControlId::UtilitySewageLiftStation: return "Sewage Lift Station";
     case UiControlId::UtilityWater: return "Water";
     case UiControlId::UtilitySewage: return "Sewage";
     case UiControlId::UtilityPower: return "Electricity";
@@ -316,6 +324,8 @@ UiIcon ui_control_icon(UiControlId control) noexcept {
     case UiControlId::ZoneCommercial: return UiIcon::Commercial;
     case UiControlId::ZoneIndustrial: return UiIcon::Industrial;
     case UiControlId::ZoneOffice: return UiIcon::Office;
+    case UiControlId::UtilityWaterIntakePump: case UiControlId::UtilityWellPump:
+    case UiControlId::UtilitySewageOutfall: case UiControlId::UtilitySewageLiftStation:
     case UiControlId::UtilityWater: case UiControlId::DataWater: return UiIcon::Water;
     case UiControlId::UtilityPower: case UiControlId::DataPower: return UiIcon::Electricity;
     case UiControlId::CivicFireSmall: case UiControlId::CivicFireMajor: case UiControlId::CivicFire: return UiIcon::Fire;
@@ -438,6 +448,10 @@ PlayerCommandResult validate_command(const PlayerCommand& command) {
             }
         } else if constexpr (std::is_same_v<T, PlaceUtilityFacilityCommand>) {
             const bool playable_kind = payload.kind == UtilityFacilityKind::WaterPlant ||
+                payload.kind == UtilityFacilityKind::WaterIntakePump ||
+                payload.kind == UtilityFacilityKind::WellPump ||
+                payload.kind == UtilityFacilityKind::SewageOutfall ||
+                payload.kind == UtilityFacilityKind::SewageLiftStation ||
                 payload.kind == UtilityFacilityKind::SewagePlant ||
                 payload.kind == UtilityFacilityKind::OilPowerPlant ||
                 payload.kind == UtilityFacilityKind::Landfill ||

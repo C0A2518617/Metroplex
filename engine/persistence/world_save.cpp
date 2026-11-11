@@ -2369,11 +2369,17 @@ bool validate_utility_facilities(const WorldSaveState& state,
         }
         bool has_operating_record = false;
         switch (placement.kind) {
-        case UtilityFacilitySaveKind::WaterPlant:
+        case UtilityFacilitySaveKind::WaterIntakePump:
+        case UtilityFacilitySaveKind::WellPump:
             has_operating_record = std::any_of(state.water.sources.begin(),
                 state.water.sources.end(), [&](const auto& source) {
-                    return source.node == placement.utility_node_id;
+                    return source.node == placement.utility_node_id && source.type==
+                        (placement.kind==UtilityFacilitySaveKind::WellPump?water::WaterSourceType::Groundwater:water::WaterSourceType::RiverIntake);
                 });
+            break;
+        case UtilityFacilitySaveKind::WaterPlant:
+            has_operating_record=std::any_of(state.water.treatments.begin(),state.water.treatments.end(),[&](const auto& t){return t.node==placement.utility_node_id;}) ||
+                std::any_of(state.water.sources.begin(),state.water.sources.end(),[&](const auto& s){return s.node==placement.utility_node_id && s.type==water::WaterSourceType::Reservoir;});
             break;
         case UtilityFacilitySaveKind::SewagePlant:
             has_operating_record = std::any_of(state.sewage.treatments.begin(),
@@ -2398,6 +2404,11 @@ bool validate_utility_facilities(const WorldSaveState& state,
                         generator.type == power::PowerGeneratorType::Nuclear;
                 });
             break;
+        case UtilityFacilitySaveKind::SewageOutfall:
+            has_operating_record=std::any_of(state.sewage.nodes.begin(),state.sewage.nodes.end(),[&](const auto& n){
+                return n.id==placement.utility_node_id && n.type==water::UtilityNodeType::Outfall;});
+            break;
+        case UtilityFacilitySaveKind::SewageLiftStation:
         case UtilityFacilitySaveKind::RecyclingCenter:
         case UtilityFacilitySaveKind::Landfill:
         case UtilityFacilitySaveKind::RadioMast:

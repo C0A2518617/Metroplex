@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <numeric>
 #include <queue>
 #include <stdexcept>
 #include <unordered_map>
@@ -188,6 +189,11 @@ bool equal_population_utility_demand_inputs(std::span<const PopulationUtilityDem
 
 } // namespace
 
+bool WaterNetwork::set_node_type(std::uint64_t id, UtilityNodeType type) {
+    for(auto& n:nodes_) if(n.id==id) {n.type=type;++network_generation_;return true;}
+    return false;
+}
+
 bool WaterNetwork::add_node(UtilityNode node) {
     if (node.id == 0 || !std::isfinite(node.x) || !std::isfinite(node.z)) return false;
     if (!node_ids_.insert(node.id).second) return false;
@@ -249,12 +255,16 @@ bool WaterNetwork::remove_node(std::uint64_t node_id) {
 
 bool WaterNetwork::set_source_capacity(std::uint64_t source_id, double capacity) {
     if (!finite_positive(capacity)) return false;
-    for (auto& source : sources_) if (source.id == source_id) { source.capacity = capacity; ++network_generation_; return true; }
+    for (auto& source : sources_) if (source.id == source_id) {
+        if(source.capacity!=capacity) {source.capacity=capacity;++network_generation_;} return true;
+    }
     return false;
 }
 
 bool WaterNetwork::set_source_active(std::uint64_t source_id, bool active) {
-    for (auto& source : sources_) if (source.id == source_id) { source.active = active; ++network_generation_; return true; }
+    for (auto& source : sources_) if (source.id == source_id) {
+        if(source.active!=active) {source.active=active;++network_generation_;} return true;
+    }
     return false;
 }
 bool WaterNetwork::set_source_quality(std::uint64_t source_id, double quality) {
@@ -304,7 +314,29 @@ WaterServiceMetrics WaterNetwork::solve() {
     const auto source_factor = raw_supply > 0.0 ? treatment_limited_supply / raw_supply : 0.0;
     metrics_.raw_source_capacity = raw_supply;
     metrics_.treatment_capacity = treatments_.empty() ? raw_supply : treatment_capacity;
-    for (const auto& source : sources_) if (source.active) { const auto amount = source.capacity * source_factor; metrics_.available_supply += amount; sources.push_back({source.id, source.node, amount}); source_quality.push_back(std::clamp(source.quality,0.0,1.0)); }
+    auto distribution_pipes=pipes_;
+    std::vector<Amount> raw_intakes,treatment_sinks;
+    std::vector<double> raw_quality;
+    double contamination=0;
+    for(const auto& s:sources_) if(s.active && s.type==WaterSourceType::RiverIntake) {
+        raw_intakes.push_back({s.id,s.node,s.capacity});raw_quality.push_back(s.quality);
+        contamination+=s.capacity*(1.0-s.quality);
+    }
+    const double burden=raw_supply>0?contamination/raw_supply:0;
+    metrics_.treatment_cost_multiplier=1.0+3.0*burden;
+    for(const auto& t:treatments_) if(t.active) treatment_sinks.push_back({t.id,t.node,t.capacity/(1.0+2.0*burden)});
+    // Intakes cannot supply consumers until a real pipe route reaches treatment.
+    (void)allocate(nodes_,pipes_,raw_intakes,treatment_sinks,[&](std::size_t source,std::size_t sink,const auto& path,double flow){
+        sources.push_back({raw_intakes[source].id,treatment_sinks[sink].node,flow});
+        source_quality.push_back(std::clamp(raw_quality[source]+.65,0.0,1.0));
+        for(auto p:path) distribution_pipes[p].capacity=std::max(0.0,distribution_pipes[p].capacity-flow);
+        metrics_.available_supply+=flow;
+    });
+    for (const auto& source : sources_) if (source.active && source.type!=WaterSourceType::RiverIntake) {
+        const auto amount = source.capacity * (raw_intakes.empty()?source_factor:1.0);
+        metrics_.available_supply += amount; sources.push_back({source.id, source.node, amount});
+        source_quality.push_back(std::clamp(source.quality,0.0,1.0));
+    }
     std::vector<Amount> demands; demands.reserve(demands_.size());
     for (const auto& demand : demands_) {
         metrics_.total_demand += demand.demand;
@@ -316,7 +348,7 @@ WaterServiceMetrics WaterNetwork::solve() {
     std::vector<double> quality_mass(demands_.size(),0.0);
     metrics_.source_deliveries.reserve(sources.size());
     for (const auto& source : sources) metrics_.source_deliveries.push_back({source.id, 0.0});
-    const auto total = allocate(nodes_, pipes_, sources, demands, [&](std::size_t source, std::size_t sink, const auto& path, double flow) {
+    const auto total = allocate(nodes_, distribution_pipes, sources, demands, [&](std::size_t source, std::size_t sink, const auto& path, double flow) {
         metrics_.source_deliveries[source].delivered += flow;
         quality_mass[sink]+=flow*source_quality[source];
         delivered[sink] += flow; for (const auto pipe : path) pipe_flow[pipe] += flow;
@@ -359,6 +391,11 @@ std::size_t WaterNetwork::memory_bytes() const noexcept {
         sources_.capacity() * sizeof(WaterSource) + treatments_.capacity() * sizeof(WaterTreatment) + demands_.capacity() * sizeof(WaterDemand) +
         metrics_.demand_services.capacity() * sizeof(WaterDemandService) + hash_bytes(node_ids_) + hash_bytes(pipe_ids_) +
         hash_bytes(source_ids_) + hash_bytes(treatment_ids_) + hash_bytes(demand_ids_);
+}
+
+bool SewageNetwork::set_node_type(std::uint64_t id, UtilityNodeType type) {
+    for(auto& n:nodes_) if(n.id==id) {n.type=type;++network_generation_;return true;}
+    return false;
 }
 
 bool SewageNetwork::add_node(UtilityNode node) {
@@ -449,7 +486,9 @@ SewageMetrics SewageNetwork::solve() {
     });
     std::vector<double> treated_by_generation(generation.size(), 0.0);
     std::vector<double> sewage_pipe_flow(pipes_.size(), 0.0);
-    (void)allocate(nodes_, pipes_, generation, treatment, [&](std::size_t source, std::size_t, const auto& path, double flow) {
+    std::vector<double> plant_received(treatment.size(),0);
+    (void)allocate(nodes_, pipes_, generation, treatment, [&](std::size_t source, std::size_t sink, const auto& path, double flow) {
+        plant_received[sink]+=flow;
         treated_by_generation[source] += flow;
         for (const auto pipe : path) sewage_pipe_flow[pipe] += flow;
     });
@@ -471,6 +510,21 @@ SewageMetrics SewageNetwork::solve() {
             std::clamp(collected[index], 0.0, generation[index].amount),
             std::clamp(std::min(collected[index], treated_by_generation[index]), 0.0, generation[index].amount)});
     }
+    // Route processed water through actual directed pipes; unconnected plants
+    // retain their historical local discharge. No teleport to a nearby outfall.
+    std::vector<Amount> effluent,outfalls;
+    const double processed=std::accumulate(plant_received.begin(),plant_received.end(),0.0);
+    for(std::size_t i=0;i<treatment.size();++i)
+        effluent.push_back({treatment[i].id,treatment[i].node,processed>0?plant_received[i]*metrics_.treated/processed:0});
+    for(const auto& n:nodes_) if(n.type==UtilityNodeType::Outfall) outfalls.push_back({n.id,n.id,2500});
+    auto discharge_pipes=pipes_;
+    for(std::size_t i=0;i<discharge_pipes.size();++i) discharge_pipes[i].capacity=std::max(0.0,discharge_pipes[i].capacity-sewage_pipe_flow[i]);
+    std::vector<double> routed(effluent.size(),0);
+    (void)allocate(nodes_,discharge_pipes,effluent,outfalls,[&](std::size_t source,std::size_t sink,const auto&,double flow){
+        routed[source]+=flow;metrics_.discharges.push_back({outfalls[sink].node,flow});
+    });
+    for(std::size_t i=0;i<effluent.size();++i) if(effluent[i].amount>routed[i])
+        metrics_.discharges.push_back({effluent[i].node,effluent[i].amount-routed[i]});
     for (std::size_t category = 0; category < metrics_.generated_by_category.size(); ++category) metrics_.treated_by_category[category] = metrics_.generated_by_category[category] * (metrics_.generated > 0.0 ? metrics_.treated / metrics_.generated : 1.0);
     metrics_.service_reliability = metrics_.generated > 0.0 ? std::clamp(metrics_.treated / metrics_.generated, 0.0, 1.0) : 1.0;
     metrics_.overloaded_pipes = 0;

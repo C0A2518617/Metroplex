@@ -137,8 +137,8 @@
                     for (const auto& facility : utility_facility_placements) {
                         const transport::RoadWorldPosition p{facility.x, facility.z};
                         if (!nearby(i, p, p, std::max(facility.width, facility.depth) * .5 + 12.0)) continue;
-                        const auto kind = facility.kind == ui::UtilityFacilityKind::WaterPlant ? 1U :
-                            facility.kind == ui::UtilityFacilityKind::SewagePlant ? 2U : 0U;
+                        const auto kind = water::water_facility(facility.kind) ? 1U :
+                            water::sewage_facility(facility.kind) ? 2U : 0U;
                         if (utility_facility_gameplay_spec(facility.kind).utility_network ||
                             facility.kind==ui::UtilityFacilityKind::RadioMast || facility.kind==ui::UtilityFacilityKind::TelecomTower ||
                             facility.kind==ui::UtilityFacilityKind::ServerFarm) link(kind, facility.id, node);
@@ -340,9 +340,9 @@
                                 facility.kind == ui::UtilityFacilityKind::TelecomTower ||
                                 facility.kind == ui::UtilityFacilityKind::ServerFarm)) ||
                         (segment.network == ui::UtilityNetworkKind::Water &&
-                            facility.kind == ui::UtilityFacilityKind::WaterPlant) ||
+                            water::water_facility(facility.kind)) ||
                         (segment.network == ui::UtilityNetworkKind::Sewage &&
-                            facility.kind == ui::UtilityFacilityKind::SewagePlant);
+                            water::sewage_facility(facility.kind));
                     if (!matching || !building::parcel_footprint_intersects_segment(
                             {facility.x, facility.z, facility.width, facility.depth,
                                 facility.rotation}, start->x, start->y,
@@ -971,7 +971,8 @@
             city.world.utility_facilities.placements.reserve(
                 utility_facility_placements.size());
             for (const auto& facility : utility_facility_placements) {
-                if (const auto kind = utility_save_kind(facility.kind)) {
+                if (const auto kind = water::shore_facility(facility.kind)||water::ground_facility(facility.kind) ?
+                    std::optional{static_cast<persistence::UtilityFacilitySaveKind>(facility.kind)}:utility_save_kind(facility.kind)) {
                     city.world.utility_facilities.placements.push_back({facility.id,
                         *kind, facility.x, facility.z, facility.width,
                         facility.depth, facility.rotation});

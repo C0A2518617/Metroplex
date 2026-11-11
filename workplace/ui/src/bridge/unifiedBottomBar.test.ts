@@ -37,7 +37,7 @@ describe("unified two-row bottom bar", () => {
   it("uses real feature commands behind every direct service category", () => {
     expect(buildItems("power", false, 1, 1).map(item => item.kind)).toContain("UtilityPower");
     expect(buildItems("water", false, 1, 1).map(item => item.kind)).toEqual([
-      "UtilityWater", "UtilitySewage", "Water", "Sewage",
+      "UtilityWater", "UtilitySewage", "Water", "WaterIntakePump", "WellPump", "SewageOutfall", "SewageLiftStation", "Sewage",
     ]);
     expect(buildItems("fire", false, 1, 1)[0]?.kind).toBe("CivicFire");
     expect(buildItems("police", false, 1, 1)[0]?.kind).toBe("CivicPolice");

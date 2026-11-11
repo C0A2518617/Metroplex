@@ -115,14 +115,16 @@
                     const bool active=demand!=solved.end() && demand->service_ratio>=.50;
                     telecom_facilities.push_back({facility.id,*tele,facility.x,facility.z,active});
                     kind=utilities::UtilityKind::Telecommunications;
-                } else if (facility.kind==ui::UtilityFacilityKind::WaterPlant) kind=utilities::UtilityKind::Water;
-                else if (facility.kind==ui::UtilityFacilityKind::SewagePlant) kind=utilities::UtilityKind::Sewage;
+                } else if (water::water_facility(facility.kind)) kind=utilities::UtilityKind::Water;
+                else if (water::sewage_facility(facility.kind)) kind=utilities::UtilityKind::Sewage;
                 else if (facility.kind==ui::UtilityFacilityKind::Landfill || facility.kind==ui::UtilityFacilityKind::WasteIncinerator || facility.kind==ui::UtilityFacilityKind::RecyclingCenter) kind=utilities::UtilityKind::SolidWaste;
                 else if (!spec.utility_network) continue;
                 utilities::UtilityFacility entry{};
                 entry.id=facility.id; entry.kind=kind; entry.anchor_chunk=city_chunk_at(facility.x,facility.z);
                 entry.capacity=spec.capacity; entry.secondary_capacity=spec.capacity;
                 entry.operating_cost_per_tick=spec.upkeep/static_cast<double>(game::realtime_ticks_per_city_month);
+                if(facility.kind==ui::UtilityFacilityKind::WaterPlant)
+                    entry.operating_cost_per_tick*=water_network.metrics().treatment_cost_multiplier;
                 if (telecom_kind(facility.kind)) entry.active=telecom_facilities.back().active;
                 legacy_facilities.push_back(entry);
             }

@@ -220,6 +220,7 @@
                     advisor_inputs.residential_air_exposure = news_residents > 0.0 ? news_air / news_residents : 0.0;
                     advisor_inputs.residential_noise_exposure = news_residents > 0.0 ? news_noise / news_residents : 0.0;
                     advisor_inputs.drinking_water_quality = news_delivered > 0.0 ? news_quality / news_delivered : 1.0;
+                    advisor_inputs.water_pollution_detail=polluted_intake_message;
                     news_fact("cash",visual_finance.cash_balance()); news_fact("debt",visual_finance.outstanding_debt());
                     news_fact("fiscalStress",visual_finance.fiscal_stress_index());
                     auto advisor_phase_started=std::chrono::steady_clock::now();

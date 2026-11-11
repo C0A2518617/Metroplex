@@ -11,7 +11,7 @@ import { BUILD_GROUPS } from "../../hud/constructionGroups";
 import { uiSessionStore } from "../../state/uiSessionStore";
 
 export type BuildKind = "CivicFireSmall" | "CivicEducationSmall" | "CivicPoliceMajor" | "CivicFireMajor" | "CivicHealthcareMajor" | "CivicEducationMajor" | "CivicPolice" | "CivicPoliceSmall" | "CivicHealthcareSmall" | "CivicFire" | "CivicHealthcare" | "CivicEducation" |
-  "Power" | "NuclearPowerPlant" | "Water" | "Sewage" | "Landfill" | "WasteIncinerator" | "RecyclingCenter" | "PocketPark" |
+  "WaterIntakePump" | "WellPump" | "SewageOutfall" | "SewageLiftStation" | "Power" | "NuclearPowerPlant" | "Water" | "Sewage" | "Landfill" | "WasteIncinerator" | "RecyclingCenter" | "PocketPark" |
   "StationPlaza" | "MegaSolar" | "WindTurbine" | "LargeWindTurbine" |
   "RadioMast" | "TelecomTower" | "ServerFarm" |
   "UtilityPower" | "UtilityWater" | "UtilitySewage";
@@ -55,7 +55,7 @@ export function buildItems(category: string, english: boolean, constructionMulti
     ...buildItems("networks", english, constructionMultiplier, maintenanceMultiplier, nativeCatalog)
       .filter(item => item.kind === "UtilityWater" || item.kind === "UtilitySewage"),
     ...buildItems("utilities", english, constructionMultiplier, maintenanceMultiplier, nativeCatalog)
-      .filter(item => item.kind === "Water" || item.kind === "Sewage"),
+      .filter(item => ["Water", "Sewage", "WaterIntakePump", "WellPump", "SewageOutfall", "SewageLiftStation"].includes(String(item.kind))),
   ];
   if (category === "fire") return buildItems("safety", english, constructionMultiplier,
     maintenanceMultiplier, nativeCatalog).filter(item => String(item.kind).startsWith("CivicFire"));
@@ -137,7 +137,11 @@ export function buildItems(category: string, english: boolean, constructionMulti
     ["build.solar", "メガソーラー", "Mega Solar Farm", "MegaSolar", "64 × 52m", "12000", english ? "3,000 power" : "発電 3,000"],
     ["build.wind", "風力発電機", "Wind Turbine", "WindTurbine", "24 × 70m", "8000", english ? "1,600 power" : "発電 1,600"],
     ["build.windLarge", "大型風力発電機", "Large Wind Turbine", "LargeWindTurbine", "72 × 70m", "24000", english ? "6,000 power" : "発電 6,000"],
-    ["build.water", "給水塔", "Water Tower", "Water", "26 × 24m", "5000", "2,500"],
+    ["build.water", "浄水場", "Water Treatment Plant", "Water", "26 × 24m", "5000", "2,500"],
+    ["build.intake", "取水ポンプ場", "Water Intake Pump", "WaterIntakePump", "30 × 25m", "2500", "100–2,500"],
+    ["build.well", "井戸ポンプ場", "Well Pump", "WellPump", "12 × 12m", "1250", "500"],
+    ["build.outfall", "放流ポンプ場", "Sewage Outfall", "SewageOutfall", "30 × 25m", "2500", "2,500"],
+    ["build.lift", "中継ポンプ場", "Sewage Lift Station", "SewageLiftStation", "14 × 12m", "1250", "−25% / 100m"],
     ["build.sewage", "下水処理場", "Sewage Treatment", "Sewage", "48 × 44m", "5000", "2,500"],
   ].map(([id,ja,en,kind,footprint,fallbackPrice,fallbackCapacity]) => {
     const native = nativeCatalog?.find(item => item.id === id);
@@ -146,7 +150,11 @@ export function buildItems(category: string, english: boolean, constructionMulti
     return {
       id, label:english ? en : ja, kind:kind as BuildKind, utility:true,
       price:native?.price ?? money(Number(fallbackPrice) * constructionMultiplier),
-      summary:kind === "NuclearPowerPlant" ? (english
+      summary:kind === "WaterIntakePump" ? (english ? "Pipe raw water to a treatment plant; avoid downstream pollution" : "原水を浄水場へ管で接続・上流の汚染源に注意")
+        : kind === "WellPump" ? (english ? "Shares local groundwater with public and private wells" : "近隣の公共・民間井戸と地下水の取水枠を共有")
+        : kind === "SewageOutfall" ? (english ? "Connect sewage treatment to discharge into water" : "下水処理場と管で接続し水域へ放流")
+        : kind === "SewageLiftStation" ? (english ? "Reduces nearby sewage pipe construction cost by 25%" : "100m以内の下水管の建設費を25%軽減")
+        : kind === "NuclearPowerPlant" ? (english
         ? "High-capacity generation; meltdown stops the reactor and contaminates its surroundings for 6 city-months"
         : "大容量発電・メルトダウン時は停止し、周辺が6都市月汚染されます")
         : (english ? "Connects automatically to the service network" : "サービス網へ自動接続する大型施設"),
@@ -154,7 +162,11 @@ export function buildItems(category: string, english: boolean, constructionMulti
         ? `${money(14 * maintenanceMultiplier)} / ${english ? "month" : "月"}`
         : (english ? "Varies with supply" : "需給量で変動")),
       capacity:native?.capacity ?? fallbackCapacity, footprint:native?.footprint ?? footprint,
-      condition:english ? "Flat clear ground within 3m of a road" : "道路から3m以内・平坦な空き地",
+      condition:kind === "WaterIntakePump" || kind === "SewageOutfall"
+        ? (english ? "Dry lot; front edge 0–10m from shore" : "陸上の敷地・水側の前端から岸まで0〜10m")
+        : kind === "WellPump" || kind === "SewageLiftStation"
+        ? (english ? "At least 30m inland; wells need groundwater" : "岸から30m以上離れた陸地・井戸は地下水が必要")
+        : (english ? "Flat clear ground within 3m of a road" : "道路から3m以内・平坦な空き地"),
     };
   });
   if (category === "waste") return [

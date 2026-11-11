@@ -42,8 +42,8 @@
 
 namespace metroplex::persistence {
 
-inline constexpr std::uint32_t SaveFormatVersion = 30;
-inline constexpr std::uint32_t MinimumCompatibleSaveFormatVersion = 14;
+inline constexpr std::uint32_t SaveFormatVersion = 31;
+inline constexpr std::uint32_t MinimumCompatibleSaveFormatVersion = 31;
 inline constexpr std::uint32_t SaveEndianMarker = 0x01020304U;
 inline constexpr std::uint64_t SaveMagic = 0x4D504C5853415645ULL; // MPLXSAVE
 
@@ -146,6 +146,10 @@ enum class UtilityFacilitySaveKind : std::uint8_t {
     Landfill,
     WasteIncinerator,
     RecyclingCenter,
+    WaterIntakePump,
+    WellPump,
+    SewageOutfall,
+    SewageLiftStation,
     PocketPark,
     StationPlaza,
     MegaSolar,

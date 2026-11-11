@@ -132,6 +132,10 @@ constexpr UtilityFacilityGameplaySpec utility_facility_gameplay_spec(
     metroplex::ui::UtilityFacilityKind kind) noexcept {
     using enum metroplex::ui::UtilityFacilityKind;
     switch (kind) {
+    case WaterIntakePump: return {2'500.0, 2.0, 2'500.0, true};
+    case WellPump: return {1'250.0, 1.0, 500.0, true};
+    case SewageOutfall: return {2'500.0, 1.0, 2'500.0, true};
+    case SewageLiftStation: return {1'250.0, .5, 2'500.0, true};
     case WaterPlant: return {5'000.0, 4.0, 2'500.0, true};
     case SewagePlant: return {5'000.0, 2.0, 2'500.0, true};
     case OilPowerPlant: return {5'000.0, 2.0, 2'500.0, true};

@@ -742,6 +742,15 @@
                 else if (control == ZoneIndustrial) zoning_type = land_use::ZoningDesignationType::Industrial;
                 else if (control == ZoneOffice) zoning_type = land_use::ZoningDesignationType::Office;
                 else if (control == ZoneMixed) zoning_type = land_use::ZoningDesignationType::Mixed;
+            } else if(control==UtilityWaterIntakePump || control==UtilityWellPump || control==UtilitySewageOutfall || control==UtilitySewageLiftStation) {
+                clear_player_views();
+                utility_facility_mode=control==UtilityWaterIntakePump?ui::UtilityFacilityKind::WaterIntakePump:
+                    control==UtilityWellPump?ui::UtilityFacilityKind::WellPump:
+                    control==UtilitySewageOutfall?ui::UtilityFacilityKind::SewageOutfall:ui::UtilityFacilityKind::SewageLiftStation;
+                utility_mode=water::water_facility(*utility_facility_mode)?UtilityMode::Water:UtilityMode::Sewage;
+                player_ui.category=ui::BuildCategory::Utilities;player_ui.tool=ui::PlayerTool::Utility;
+                player_ui.overlay=utility_overlay_for_mode(utility_mode);
+                player_ui.data_panel_open=true;player_ui.context_panel_open=true;
             } else if (control == UtilityWater || control == UtilitySewage || control == UtilityPower) {
                 utility_mode = control == UtilityWater ? UtilityMode::Water : control == UtilitySewage ? UtilityMode::Sewage : UtilityMode::Power;
                 utility_facility_mode.reset(); pending_utility_node = 0U;

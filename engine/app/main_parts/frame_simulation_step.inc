@@ -50,7 +50,8 @@
                     if (utility_tick % game::realtime_ticks_per_city_month == 0 &&
                         power_network.advance_generator_age(game::realtime_ticks_per_city_month))
                         (void)refresh_utility_coverage();
-                    if(environment::refresh_due(utility_tick, environment_tick)) rebuild_environment();
+                    if(environment::refresh_due(utility_tick, environment_tick) ||
+                        (utility_tick>=environment_tick && utility_tick-environment_tick>=50U)) rebuild_environment();
                     measure_simulation_phase(frame_simulation_diagnostics.rail_ms, [&] {
                         if (train_cab_view && train_cab_current_pose)
                             train_cab_previous_pose = train_cab_current_pose;

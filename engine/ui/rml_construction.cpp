@@ -172,7 +172,7 @@ std::vector<Group> make_base_groups() {
             utility("build.power","火力発電所","Power"),utility("build.solar","太陽光発電","MegaSolar"),
             utility("build.wind","風力発電","WindTurbine"),utility("build.windLarge","大型風力発電","LargeWindTurbine"),utility("build.nuclear","原子力発電所","NuclearPowerPlant")}},
             {"上下水道",{option("utility.line.water","上水管","Water",control("Utilities")+"\n"+control("UtilityWater"),true),
-                option("utility.line.sewage","下水管","Water",control("Utilities")+"\n"+control("UtilitySewage"),true),utility("build.water","給水施設","Water"),utility("build.sewage","下水処理場","Sewage")}},
+                option("utility.line.sewage","下水管","Water",control("Utilities")+"\n"+control("UtilitySewage"),true),utility("build.water","浄水場","Water"),utility("build.sewage","下水処理場","Sewage"),utility("build.intake","取水ポンプ場","WaterIntakePump"),utility("build.well","井戸ポンプ場","WellPump"),utility("build.outfall","放流ポンプ場","SewageOutfall"),utility("build.lift","中継ポンプ場","SewageLiftStation")}},
             {"通信",{utility("build.radioMast","無線基地局","RadioMast"),utility("build.telecomTower","通信タワー","TelecomTower"),utility("build.serverFarm","データセンター","ServerFarm")}},
             {"ごみ",{utility("build.landfill","ゴミ置き場","Landfill"),utility("build.incinerator","ごみ焼却場","WasteIncinerator"),utility("build.recycling","リサイクルセンター","RecyclingCenter")}}}},
         {"緊急","Fire",{{"消防",{civic("build.fire","消防署","CivicFire")}},

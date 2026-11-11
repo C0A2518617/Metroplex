@@ -15,6 +15,7 @@ inline constexpr std::uint64_t refresh_period_ticks = 100U;
 class Runtime {
 public:
     Environment field;
+    std::vector<Source> water_sources;
     std::vector<Exposure> exposure;
     std::vector<std::pair<Cell,Exposure>> visual_cells;
     double update_ms=0;

@@ -22,7 +22,9 @@ void Runtime::update(const world::ChunkWorld& world,const building::ParcelBuildi
         const auto& b=*found->second;
         if(b.lifecycle!=building::BuildingLifecycleState::Active && b.lifecycle!=building::BuildingLifecycleState::Declining) continue;
         const double industrial=b.floor_area*b.use_shares[static_cast<std::size_t>(building::BuildingUse::Industrial)]/8000.0;
-        if(industrial>0) sources.push_back({p.footprint.center_x,p.footprint.center_z,industrial,industrial*.65,0});
+        if(industrial>0) sources.push_back({p.footprint.center_x,p.footprint.center_z,industrial,industrial*.65,industrial*.1});
+        // Impervious urban surfaces supply a small continuous runoff load.
+        sources.push_back({p.footprint.center_x,p.footprint.center_z,0,0,b.floor_area/500000.0});
     }
     for(std::size_t i=0;i<count;++i) {
         auto& c=centers[i];
@@ -54,6 +56,8 @@ void Runtime::update(const world::ChunkWorld& world,const building::ParcelBuildi
         const auto a=rail_nodes.find(edge.from),b=rail_nodes.find(edge.to);
         if(a!=rail_nodes.end()&&b!=rail_nodes.end()) corridor(a->second->x,a->second->z,b->second->x,b->second->z,0,std::clamp(edge.service_usage/12.0,0.0,2.0));
     }
+    water_sources.clear();
+    for(const auto& s:sources) if(s.water>0)water_sources.push_back(s);
     auto hash=terrain.render_content_hash();
     for(const auto& s:sources) for(const double value:{s.x,s.z,s.air,s.noise,s.water})
         hash^=std::bit_cast<std::uint64_t>(value)+0x9e3779b97f4a7c15ULL+(hash<<6)+(hash>>2);

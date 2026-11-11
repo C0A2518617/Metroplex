@@ -449,7 +449,8 @@
                         const auto cost_per_metre = payload.network ==
                             ui::UtilityNetworkKind::Power ? 4.0 : 2.5;
                         const auto line_construction_cost = scaled_construction_cost(
-                            line_distance * cost_per_metre);
+                            line_distance * cost_per_metre * water::sewage_pipe_cost_factor(payload.network,
+                                requested_start->x,requested_start->y,requested_end->x,requested_end->y,utility_facility_placements));
                         if (line_construction_cost > visual_finance.available_construction_cash() + 1.0e-6) {
                             result.code = ui::CommandResultCode::InsufficientFunds;
                             result.message_key = "InsufficientFunds";
@@ -553,6 +554,7 @@
                             result.code = ui::CommandResultCode::InfrastructureConflict;
                         }
                         if (placed) {
+                            environment_tick=std::numeric_limits<std::uint64_t>::max();
                             if (next_utility_pipe_id !=
                                     std::numeric_limits<std::uint64_t>::max())
                                 ++next_utility_pipe_id;
@@ -597,6 +599,11 @@
                         // Revalidate it without applying the road angle or magnetic offset twice.
                         request.align_to_road = false;
                         request.require_road_connection = true;
+                        const auto water_site=water::facility_site(payload.kind,request.x,request.z,width,depth,request.rotation,
+                            terrain_heightfield,hydrology.snapshot());
+                        if(water::shore_facility(payload.kind)||water::ground_facility(payload.kind)) {
+                            request.rotation=water_site.rotation;request.require_road_connection=false;
+                        }
                         auto placement = placement::solve(request, road_source, obstacles,
                             construction_anarchy ? placement::PlacementRules{false, false} :
                                 placement::PlacementRules{});
@@ -619,13 +626,14 @@
                             placement.reason = "RailOccupied";
                         }
                         if (placement.valid && !construction_anarchy &&
-                            !graphics::utility_facility_terrain_supported(payload.kind,
+                            !utility_facility_ground_supported(payload.kind,
                                 placement.footprint.x, placement.footprint.z,
                                 placement.footprint.rotation, terrain_heightfield)) {
                             placement.valid = false;
                             placement.failure = placement::PlacementFailure::InvalidLocation;
                             placement.reason = "TerrainUneven";
                         }
+                        if(!water_site.valid) {placement.valid=false;placement.failure=placement::PlacementFailure::InvalidLocation;placement.reason=water_site.reason;}
                         if (!placement.valid) {
                             result.code = placement.failure == placement::PlacementFailure::Collision ||
                                     placement.failure == placement::PlacementFailure::InfrastructureConflict ?
@@ -656,12 +664,19 @@
                         const auto node = *allocated_node;
                         bool placed = false;
                         if (payload.kind == ui::UtilityFacilityKind::WaterPlant) {
-                            const bool source = water_network.add_source({next_utility_record_id++, node,
-                                water::WaterSourceType::Reservoir, payload.capacity, 1.0});
                             const bool treatment = water_network.add_treatment({next_utility_record_id++, node,
                                 payload.capacity, true});
-                            placed = source && treatment;
+                            placed = treatment;
+                            water_network.set_node_type(node,water::UtilityNodeType::Treatment);
                             tutorial_action = game::TutorialAction::WaterFacilityBuilt;
+                        } else if(payload.kind==ui::UtilityFacilityKind::WaterIntakePump || payload.kind==ui::UtilityFacilityKind::WellPump) {
+                            placed=water_network.add_source({next_utility_record_id++,node,
+                                payload.kind==ui::UtilityFacilityKind::WellPump?water::WaterSourceType::Groundwater:water::WaterSourceType::RiverIntake,
+                                spec.capacity,1.0,true});
+                            water_network.set_node_type(node,water::UtilityNodeType::Source);
+                            tutorial_action=game::TutorialAction::WaterFacilityBuilt;
+                        } else if(payload.kind==ui::UtilityFacilityKind::SewageOutfall) {
+                            placed=sewage_network.set_node_type(node,water::UtilityNodeType::Outfall);
                         } else if (payload.kind == ui::UtilityFacilityKind::SewagePlant) {
                             const bool treatment = sewage_network.add_treatment(
                                 {next_utility_record_id++, node, payload.capacity});
@@ -702,6 +717,7 @@
                             utility_facility_placements.push_back({node, payload.kind,
                                 placement.footprint.x, placement.footprint.z, width, depth,
                                 placement.footprint.rotation});
+                            environment_tick=std::numeric_limits<std::uint64_t>::max();
                             (void)clear_zoning_under_footprint({
                                 placement.footprint.x - width * 0.5,
                                 placement.footprint.z - depth * 0.5,

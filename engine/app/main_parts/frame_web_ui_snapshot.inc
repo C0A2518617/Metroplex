@@ -413,6 +413,10 @@
                                 case ui::UtilityFacilityKind::RadioMast: return "Radio Mast";
                                 case ui::UtilityFacilityKind::TelecomTower: return "Telecom Tower";
                                 case ui::UtilityFacilityKind::ServerFarm: return "Server Farm";
+                                case ui::UtilityFacilityKind::WaterIntakePump: return "Water Intake Pump";
+                                case ui::UtilityFacilityKind::WellPump: return "Well Pump";
+                                case ui::UtilityFacilityKind::SewageOutfall: return "Sewage Outfall";
+                                case ui::UtilityFacilityKind::SewageLiftStation: return "Sewage Lift Station";
                                 }
                                 return "Utility Facility";
                             };
@@ -440,9 +444,17 @@
                             } else {
                                 const auto spec = utility_facility_gameplay_spec(facility->kind);
                                 web_inspection.rows.push_back({"Monthly upkeep",
-                                    ui::format_money(spec.upkeep *
+                                    ui::format_money(spec.upkeep * (facility->kind==ui::UtilityFacilityKind::WaterPlant?water_network.metrics().treatment_cost_multiplier:1.0) *
                                         game_session.difficulty_config().maintenance_cost_multiplier)});
                                 switch (facility->kind) {
+                                case ui::UtilityFacilityKind::WaterIntakePump:
+                                case ui::UtilityFacilityKind::WellPump:
+                                    for(const auto& source:water_network.sources()) if(source.node==facility->id) {
+                                        web_inspection.rows.push_back({"Intake capacity",ui::format_compact_number(source.capacity)});
+                                        web_inspection.rows.push_back({"Raw water quality",ui::format_precise_number(source.quality*100,1U)+"%"});
+                                        web_inspection.rows.push_back({"Intake status",source.active?"Online":"Stopped: pollution or site"});
+                                    }
+                                    break;
                                 case ui::UtilityFacilityKind::WaterPlant:
                                     web_inspection.rows.push_back({"Water capacity",
                                         ui::format_compact_number(spec.capacity)});
@@ -451,6 +463,8 @@
                                             " / " + ui::format_compact_number(
                                                 water_network.metrics().total_demand)});
                                     break;
+                                case ui::UtilityFacilityKind::SewageOutfall:
+                                case ui::UtilityFacilityKind::SewageLiftStation:
                                 case ui::UtilityFacilityKind::SewagePlant:
                                     web_inspection.rows.push_back({"Treatment capacity",
                                         ui::format_compact_number(spec.capacity)});
@@ -1639,6 +1653,14 @@
                             catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::WindTurbine).construction_cost)), direct_utility_upkeep(4.0), "1,600 power", "24 x 70 m", "Flat clear ground; road within 3 m");
                         append_catalog_item("build.windLarge", "build", "utilities", true,
                             catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::LargeWindTurbine).construction_cost)), direct_utility_upkeep(9.0), "6,000 power", "72 x 70 m", "Flat clear ground; road within 3 m");
+                        append_catalog_item("build.intake", "build", "utilities", true,
+                            catalog_money(scaled_construction_cost(2500)), direct_utility_upkeep(2), "100-2500", "30 x 25 m", "Dry shore; connect pipes");
+                        append_catalog_item("build.well", "build", "utilities", true,
+                            catalog_money(scaled_construction_cost(1250)), direct_utility_upkeep(1), "500", "12 x 12 m", "30m inland; connect pipes");
+                        append_catalog_item("build.outfall", "build", "utilities", true,
+                            catalog_money(scaled_construction_cost(2500)), direct_utility_upkeep(1), "2500", "30 x 25 m", "Dry shore; connect pipes");
+                        append_catalog_item("build.lift", "build", "utilities", true,
+                            catalog_money(scaled_construction_cost(1250)), direct_utility_upkeep(0.5), "-25% pipe cost / 100m", "14 x 12 m", "30m inland; connect pipes");
                         append_catalog_item("build.water", "build", "utilities", true,
                             catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::WaterPlant).construction_cost)), direct_utility_upkeep(4.0), "2,500", "26 x 24 m", "Road within 3 m");
                         append_catalog_item("build.sewage", "build", "utilities", true,

@@ -70,6 +70,8 @@ int run_glass_v2_contract_tests() {
 
 int main() {
     using metroplex::ui::validate_web_message;
+    for(const auto* kind:{"WaterIntakePump","WellPump","SewageOutfall","SewageLiftStation"})
+        CHECK(validate_web_message(std::string{"{\"type\":\"utilityFacility\",\"kind\":\""}+kind+"\"}").accepted);
     CHECK(validate_web_message(R"({"type":"setThemeColors","themeColor":"#38cfff","themeAccentColor":"#D4F8FF"})").accepted);
     CHECK(!validate_web_message(R"({"type":"setThemeColors","themeColor":"#38cfff","themeAccentColor":"blue"})").accepted);
     CHECK(!validate_web_message(R"({"type":"setThemeColors","themeColor":"#38cfff"})").accepted);

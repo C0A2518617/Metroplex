@@ -21,6 +21,10 @@
             if (startup_loading_active && city_presentation_gate.expired(std::chrono::steady_clock::now()))
                 throw std::runtime_error("City presentation timed out waiting for buildings, ground or interface (10 minutes)");
             if(game_active && ui::is_environment_view(player_ui.active_option) && environment_tick==std::numeric_limits<std::uint64_t>::max()) rebuild_environment();
+            if(game_active && player_ui.active_option==ui::UiControlId::DataWaterPollution &&
+                utility_tick/5!=water_overlay_tick) {
+                preview_upload_required=true;water_overlay_tick=utility_tick/5;
+            }
             if(achievement_gameplay_launch && game_session.achievements_eligible()) {
                 steam_runtime.enable_achievement_writes();
                 steam_runtime.submit_achievements(game_session.achievements_earned());

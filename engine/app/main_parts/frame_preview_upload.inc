@@ -283,7 +283,14 @@
                                 network == ui::UtilityNetworkKind::Water ? "Water" : "Sewage"));
                     } else if (player_ui.category == ui::BuildCategory::Data && ui::is_environment_view(player_ui.active_option)) {
                         const auto channel=player_ui.active_option==ui::UiControlId::DataNoise?1:player_ui.active_option==ui::UiControlId::DataWaterPollution?2:0;
-                        renderer.set_preview_mesh(graphics::environment_overlay(city_environment.visual_cells,channel,terrain_heightfield,camera.center_x,camera.center_y,camera.world_height*2.5));
+                        if(channel==2) {
+                            auto overlay=graphics::water_quality_overlay(river_quality,hydrology.snapshot(),terrain_heightfield,water_geography,
+                                camera.center_x,camera.center_y,camera.world_height*2.5,utility_tick);
+                            for(const auto& f:utility_facility_placements) if(water::shore_facility(f.kind))
+                                graphics::append_water_site_label(overlay,f.x,f.z,terrain_heightfield.sample_render_height(f.x,f.z)+20,
+                                    f.kind==ui::UtilityFacilityKind::WaterIntakePump);
+                            renderer.set_preview_mesh(overlay);
+                        } else renderer.set_preview_mesh(graphics::environment_overlay(city_environment.visual_cells,channel,terrain_heightfield,camera.center_x,camera.center_y,camera.world_height*2.5));
                     } else if (player_ui.category == ui::BuildCategory::Data && player_ui.active_option == ui::UiControlId::DataEconomy) {
                         std::vector<double> values;
                         values.reserve(visual_economy.chunks().size());

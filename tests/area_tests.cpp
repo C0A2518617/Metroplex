@@ -135,8 +135,8 @@ int main() { try {
     const auto old=legacy_v29(bytes);
     const std::string old_string(old.begin(),old.end());
     std::istringstream old_input(old_string,std::ios::binary);
-    require(persistence::load_world(old_input,old.size(),*restored,nullptr,&error),error.message.c_str());
-    require(restored->areas.empty(), "old saves start without player areas");
+    require(!persistence::load_world(old_input,old.size(),*restored,nullptr,&error) &&
+        error.code==persistence::SaveErrorCode::UnsupportedVersion, "old facility numbering must not be misread");
     std::cout << "Area tests passed\n";
     return 0;
 } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; } }

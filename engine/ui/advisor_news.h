@@ -96,6 +96,7 @@ struct AdvisorInputs {
     double residential_air_exposure = 0.0;
     double residential_noise_exposure = 0.0;
     double drinking_water_quality = 1.0;
+    std::string water_pollution_detail;
     double maximum_road_volume_capacity = 0.0;
     double accessibility = 1.0;
     double commuting_burden = 0.0;

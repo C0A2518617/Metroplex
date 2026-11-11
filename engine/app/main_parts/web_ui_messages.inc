@@ -668,6 +668,10 @@
                     clear_player_views();
                     utility_facility_mode = kind == "Water" ? ui::UtilityFacilityKind::WaterPlant :
                         kind == "Sewage" ? ui::UtilityFacilityKind::SewagePlant :
+                        kind == "WaterIntakePump" ? ui::UtilityFacilityKind::WaterIntakePump :
+                        kind == "WellPump" ? ui::UtilityFacilityKind::WellPump :
+                        kind == "SewageOutfall" ? ui::UtilityFacilityKind::SewageOutfall :
+                        kind == "SewageLiftStation" ? ui::UtilityFacilityKind::SewageLiftStation :
                         kind == "Landfill" ? ui::UtilityFacilityKind::Landfill :
                         kind == "WasteIncinerator" ? ui::UtilityFacilityKind::WasteIncinerator :
                         kind == "RecyclingCenter" ? ui::UtilityFacilityKind::RecyclingCenter :
@@ -681,14 +685,18 @@
                         kind == "TelecomTower" ? ui::UtilityFacilityKind::TelecomTower :
                         kind == "ServerFarm" ? ui::UtilityFacilityKind::ServerFarm :
                         ui::UtilityFacilityKind::OilPowerPlant;
-                    utility_mode = kind == "Water" ? UtilityMode::Water :
-                        kind == "Sewage" ? UtilityMode::Sewage : UtilityMode::Power;
+                    utility_mode = water::water_facility(*utility_facility_mode) ? UtilityMode::Water :
+                        water::sewage_facility(*utility_facility_mode) ? UtilityMode::Sewage : UtilityMode::Power;
                     const bool supply_facility = utility_facility_gameplay_spec(*utility_facility_mode).utility_network;
                     if (!supply_facility) utility_mode = UtilityMode::Road;
                     player_ui.screen = ui::UiScreen::City;
                     player_ui.category = ui::BuildCategory::Utilities;
                     player_ui.tool = ui::PlayerTool::Utility;
-                    player_ui.active_option = kind == "Water" ? ui::UiControlId::UtilityWater :
+                    player_ui.active_option = kind == "WaterIntakePump" ? ui::UiControlId::UtilityWaterIntakePump :
+                        kind == "WellPump" ? ui::UiControlId::UtilityWellPump :
+                        kind == "SewageOutfall" ? ui::UiControlId::UtilitySewageOutfall :
+                        kind == "SewageLiftStation" ? ui::UiControlId::UtilitySewageLiftStation :
+                        kind == "Water" ? ui::UiControlId::UtilityWater :
                         kind == "Sewage" ? ui::UiControlId::UtilitySewage : ui::UiControlId::UtilityPower;
                     player_ui.overlay = utility_overlay_for_mode(utility_mode);
                     player_ui.context_panel_open = true;

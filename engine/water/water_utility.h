@@ -84,6 +84,7 @@ struct WaterServiceMetrics {
     double solve_ms = 0.0;
     std::size_t memory_bytes = 0;
     double conservation_residual = 0.0;
+    double treatment_cost_multiplier = 1.0;
     double raw_source_capacity = 0.0;
     double treatment_capacity = 0.0;
     double water_reserve_margin = 0.0;
@@ -141,6 +142,8 @@ struct SewageNetworkPersistentState {
     std::uint64_t topology_rebuild_count = 0;
 };
 
+struct SewageDischarge { std::uint64_t node=0; double treated=0; };
+
 struct SewageMetrics {
     double generated = 0.0;
     double collected = 0.0;
@@ -160,11 +163,13 @@ struct SewageMetrics {
     std::array<double, 3> generated_by_category{};
     std::array<double, 3> treated_by_category{};
     std::vector<SewageGenerationService> generation_services;
+    std::vector<SewageDischarge> discharges;
 };
 
 class WaterNetwork {
 public:
     bool add_node(UtilityNode node);
+    bool set_node_type(std::uint64_t id, UtilityNodeType type);
     bool add_pipe(UtilityPipe pipe);
     bool add_source(WaterSource source);
     bool add_treatment(WaterTreatment treatment);
@@ -214,6 +219,7 @@ private:
 class SewageNetwork {
 public:
     bool add_node(UtilityNode node);
+    bool set_node_type(std::uint64_t id, UtilityNodeType type);
     bool add_pipe(UtilityPipe pipe);
     bool add_treatment(SewageTreatment treatment);
     bool add_generation(std::uint64_t id, std::uint64_t node, double generated);

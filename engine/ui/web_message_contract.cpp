@@ -567,7 +567,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "municipalLand") valid = string_is("action", {"purchase", "sell"}) &&
         number_is("id", 1, 9007199254740991.0, true) && number_is("generation", 0, 4294967295.0, true);
     else if (type == "zoneStyle") valid = number_is("density", 0.0, 4.0, true);
-    else if (type == "utilityFacility") valid = string_is("kind", {"Power", "Water", "Sewage", "Landfill", "WasteIncinerator", "RecyclingCenter", "PocketPark", "StationPlaza", "MegaSolar", "WindTurbine", "LargeWindTurbine", "NuclearPowerPlant", "RadioMast", "TelecomTower", "ServerFarm"});
+    else if (type == "utilityFacility") valid = string_is("kind", {"Power", "Water", "Sewage", "WaterIntakePump", "WellPump", "SewageOutfall", "SewageLiftStation",  "Landfill", "WasteIncinerator", "RecyclingCenter", "PocketPark", "StationPlaza", "MegaSolar", "WindTurbine", "LargeWindTurbine", "NuclearPowerPlant", "RadioMast", "TelecomTower", "ServerFarm"});
     else if (type == "directConstruction") valid = string_field("id") && number_is("price", .01, 1e15);
     else if (type == "propTool") valid = string_is("kind", {"VendingMachine", "Tree", "Bench", "RecyclingBins", "FlowerBed", "Driftwood", "SandFence", "BeachSign", "Tetrapod", "FishingBoat", "Boardwalk", "Remove"});
     else if (type == "propSettings") valid = string_is("mode", {"Single", "Row"}) &&

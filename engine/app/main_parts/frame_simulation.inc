@@ -1008,9 +1008,19 @@
                     request.align_to_road = utility_facility_angle_snap_enabled;
                     request.require_road_connection = true;
                     request.snap_to_road = utility_facility_position_snap_enabled;
+                    const auto water_site=water::facility_site(*utility_facility_mode,request.x,request.z,width,depth,
+                        request.rotation,terrain_heightfield,hydrology.snapshot());
+                    if(water::shore_facility(*utility_facility_mode) || water::ground_facility(*utility_facility_mode)) {
+                        request.rotation=water_site.rotation;request.align_to_road=false;request.snap_to_road=false;
+                        request.require_road_connection=false;
+                    }
                     utility_facility_preview = placement::solve(request, road_source, civic_obstacles,
                         construction_anarchy ? placement::PlacementRules{false, false} :
                             placement::PlacementRules{});
+                    if(!water_site.valid && !utility_capture) {
+                        utility_facility_preview.valid=false;utility_facility_preview.failure=placement::PlacementFailure::InvalidLocation;
+                        utility_facility_preview.reason=water_site.reason;
+                    }
                     if (utility_facility_preview.valid && !construction_anarchy &&
                         footprint_intersects_surface_road(road_source,
                             {utility_facility_preview.footprint.x,
@@ -1034,7 +1044,7 @@
                         utility_facility_preview.reason = "RailOccupied";
                     }
                     if (utility_facility_preview.valid && !construction_anarchy &&
-                        !graphics::utility_facility_terrain_supported(*utility_facility_mode,
+                        !utility_facility_ground_supported(*utility_facility_mode,
                             utility_facility_preview.footprint.x, utility_facility_preview.footprint.z,
                             utility_facility_preview.footprint.rotation, terrain_heightfield)) {
                         utility_facility_preview.valid = false;

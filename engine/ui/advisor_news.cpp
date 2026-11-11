@@ -269,7 +269,7 @@ std::vector<AdvisorIssue> diagnose_advisor_issues(const AdvisorInputs& in) {
             "Drinking-water quality is poor",
             {"Delivered drinking-water quality is " +
                 percent(in.drinking_water_quality),
-             "Surface pollution follows the terrain toward downstream intakes",
+             in.water_pollution_detail.empty()?"Surface pollution follows the terrain toward downstream intakes":in.water_pollution_detail,
              "Quality updates after the environment refresh and next utility solve"},
             "Inspect water pollution, move intake upstream, or remove the source",
             data_target(DataMetric::WaterPollution), 1.0 - in.drinking_water_quality);

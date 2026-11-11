@@ -33,8 +33,8 @@ static_assert(statistics::HistoryMetricV1Count==52U && statistics::HistoryMetric
     statistics::HistoryMetricV3Count==77U && statistics::HistoryMetricV4Count==82U &&
     statistics::HistoryMetricV5Count==85U && statistics::HistoryMetricV6Count==120U &&
     statistics::HistoryMetricV7Count==131U && statistics::HistoryMetricV8Count==136U);
-static_assert(persistence::SaveFormatVersion==30U);
-static_assert(persistence::MinimumCompatibleSaveFormatVersion==14U);
+static_assert(persistence::SaveFormatVersion==31U);
+static_assert(persistence::MinimumCompatibleSaveFormatVersion==31U);
 static_assert(std::is_same_v<decltype(persistence::WorldSaveState::history),statistics::HistoryPersistentState>);
 
 void require(bool condition,const char* message) { if(!condition) throw std::runtime_error(message); }

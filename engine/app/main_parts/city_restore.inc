@@ -1,4 +1,7 @@
         const auto restore_city_state = [&](const shipping::CitySaveState& city, std::string* error) {
+            environment_tick=std::numeric_limits<std::uint64_t>::max();
+            river_quality={};water_polluters.clear();polluted_intake_message.clear();
+            environment_warnings.fill(false);
             road_preview_mesh_key.reset();
             cancel_station_module();
             station_extension_active = false;
@@ -168,7 +171,9 @@
                 utility_facility_placements.reserve(
                     city.world.utility_facilities.placements.size());
                 for (const auto& saved : city.world.utility_facilities.placements) {
-                    const auto kind = utility_ui_kind(saved.kind);
+                    const auto kind = saved.kind>=persistence::UtilityFacilitySaveKind::WaterIntakePump &&
+                        saved.kind<=persistence::UtilityFacilitySaveKind::SewageLiftStation ?
+                        std::optional{static_cast<ui::UtilityFacilityKind>(saved.kind)}:utility_ui_kind(saved.kind);
                     if (!kind) {
                         if (error != nullptr) *error = "unknown utility facility kind";
                         return false;
