@@ -14,7 +14,7 @@ inline Material tint(const batch_water_sites::Site& s,float r,float g,float b) {
     return make_material({r,g,b,1},.03F,.9F,0,0,s.preview,s.valid);
 }
 // Each object is a small combined collection of boxes. Its footprint is <= 2 m.
-inline void prop(const batch_water_sites::Site& s,double x,double z,int kind,int variant) {
+inline void prop(const batch_water_sites::Site& s,double x,double z,int kind,int variant,bool dense) {
     const double angle=(variant-2.5)*.17, cs=std::cos(angle), sn=std::sin(angle);
     const auto box=[&](double px,double pz,double w,double d,double y,double h,const Material& m) {
         const double dx=px-x,dz=pz-z;
@@ -28,10 +28,12 @@ inline void prop(const batch_water_sites::Site& s,double x,double z,int kind,int
     const auto& c=palette[variant%6];
     switch(kind) {
     case 0: // drums, with a raised rim and a second drum
-        box(x-.45,z,.65,.65,.25,.9,c); box(x-.45,z,.7,.7,1.15,.08,grey);
-        box(x+.38,z,.65,.65,.25,.9,palette[(variant+2)%6]); break;
+        if (!dense) { box(x-.45,z,.65,.65,.25,.9,c); box(x-.45,z,.7,.7,1.15,.08,grey); box(x+.38,z,.65,.65,.25,.9,palette[(variant+2)%6]); break; }
+        for(int row=0;row<3;++row) for(int level=0;level<2+(variant%2);++level) {
+            box(x-.65+row*.65,z,.62,.62,.25+level*.92,.9,palette[(variant+row)%6]);
+            box(x-.65+row*.65,z,.64,.64,1.15+level*.92,.06,grey); } break;
     case 1: // stacked pallets
-        for(int i=0;i<3;++i) box(x,z,1.5,1.2,.25+i*.25,.18,brown);
+        for(int i=0;i<(dense ? 6 : 3);++i) box(x,z,dense ? 1.8 : 1.5,dense ? 1.4 : 1.2,.25+i*.25,.18,brown);
         break;
     case 2: // wheeled refuse bin
         box(x,z,1.2,.9,.48,1.1,variant%2?green:grey);
@@ -80,14 +82,6 @@ inline void parking(const batch_water_sites::Site& s,double x,double z,int count
     s.mesh.structural_values.resize(s.mesh.vertices.size(),0U);
     for(int i=0;i<count;++i) {
         const double lx=x+i*3.1, c=std::cos(s.r), sn=std::sin(s.r);
-        if(i>=2) {
-            const auto body=tint(s,colors[i%5][0],colors[i%5][1],colors[i%5][2]);
-            s.box(lx,z,1.8,4.1,.55,.65,body);
-            s.box(lx,z-.1,1.65,2.1,1.2,.65,s.m.window);
-            for(double dx:{-.9,.9}) for(double dz:{-1.3,1.3})
-                s.box(lx+dx,z+dz,.3,.8,.3,.65,s.m.steel);
-            continue;
-        }
         auto car=build_parked_road_vehicle_visual(i%4==3 ? 5U : static_cast<std::uint8_t>(i%3==2 ? 4 : i%3),
             s.x+lx*c-z*sn,s.z+lx*sn+z*c,s.g+.3,s.r-1.5707963267948966,colors[i%5],2U);
         if(s.preview || !s.valid) for(auto& v:car.vertices) {
@@ -123,10 +117,10 @@ inline void security_wire(const batch_water_sites::Site& s,double width,double z
 // Deterministic groups, with irregular offsets and individual occupancy checks.
 inline int fill(const batch_water_sites::Site& s, const Rect* blocked,int n,
                 double xmin,double xmax,double zmin,double zmax,int limit,int theme) {
-    Rect placed[160]; int count=0;
+    Rect placed[400]; int count=0;
     unsigned state=0x9e3779b9U+static_cast<unsigned>(theme)*719U;
     auto random=[&]() { state=state*1664525U+1013904223U; return (state>>8)*(1.0/16777216.0); };
-    for(int group=0;group<120 && count<limit;++group) {
+    for(int group=0;group<400 && count<limit;++group) {
         const double cx=xmin+(xmax-xmin)*random(), cz=zmin+(zmax-zmin)*random();
         const int group_kind=static_cast<int>(random()*12);
         const int size=5+static_cast<int>(random()*16);
@@ -138,7 +132,7 @@ inline int fill(const batch_water_sites::Site& s, const Rect* blocked,int n,
             for(int j=0;j<n && free;++j) free=!overlaps(candidate,blocked[j]);
             for(int j=0;j<count && free;++j) free=!overlaps(candidate,placed[j]);
             if(!free) continue;
-            placed[count]=candidate; prop(s,x,z,(i%5 ? group_kind : (group_kind+3)%12),static_cast<int>(random()*6)); ++count;
+            placed[count]=candidate; prop(s,x,z,(i%5 ? group_kind : (group_kind+3)%12),static_cast<int>(random()*6),theme<2); ++count;
         }
     }
     return count;

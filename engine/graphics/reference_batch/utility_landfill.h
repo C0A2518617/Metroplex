@@ -15,35 +15,60 @@ inline void textured_box(const batch_water_sites::Site& s,double x,double z,doub
 }
 inline void mound(const batch_water_sites::Site& s,double x,double z,double rx,double rz,double y,double h,const Material& mat) {
     constexpr double pi=3.141592653589793;
-    for(int j=0;j<8;++j) for(int i=0;i<24;++i) {
-        const auto point=[&](int a,int b)->Point { double t=2*pi*a/24., p=pi*.5*b/8.;
+    for(int j=0;j<12;++j) for(int i=0;i<24;++i) {
+        const auto point=[&](int a,int b)->Point { double t=2*pi*a/24., p=pi*.5*b/12.;
             double irregular=1.+.10*std::sin(3*t+x)+.07*std::cos(5*t+z);
-            return {x+rx*std::cos(p)*std::cos(t)*irregular,s.g+y+h*std::sin(p)*(1.+.07*std::sin(3*t)),z+rz*std::cos(p)*std::sin(t)*irregular}; };
-        append_quad(s.mesh,s.x,s.z,s.r,{point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1)},mat,static_cast<float>(rx*6.283185307179586/24./4.),static_cast<float>((rz+h)*1.5707963267948966/8./4.));
+            double ripple=1.+.05*std::sin(3*t+4*p)+.025*std::cos(7*t-5*p);
+            double skirt=.08*std::sin(8*t+x)*std::cos(p)*std::cos(p);
+            double terrace=.12*std::sin(12*p)*std::cos(p);
+            return {x+rx*(std::cos(p)+skirt)*std::cos(t)*irregular,s.g+y+h*std::sin(p)*ripple+terrace,z+rz*(std::cos(p)+skirt)*std::sin(t)*irregular}; };
+        append_quad(s.mesh,s.x,s.z,s.r,{point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1)},mat,static_cast<float>(rx*6.283185307179586/24./4.),static_cast<float>((rz+h)*1.5707963267948966/12./4.));
     }
 }
-// Deterministic small boxes are appended into the shared mesh; each heap surface is sampled directly.
-inline void bags(const batch_water_sites::Site& s,double x,double z,double rx,double rz,double y,double h,int count=120,int theme=0) {
-    const Material colors[]={color(s,.85F,.85F,.80F),color(s,.435F,.576F,.706F),color(s,.416F,.627F,.451F),
-        color(s,.839F,.753F,.439F),color(s,.663F,.675F,.659F),color(s,.639F,.525F,.384F),color(s,.25F,.26F,.25F)};
+// Thin, overlapping patches follow the local heap slope. Five faces give thickness
+// without spending vertices on the hidden underside.
+inline void bags(const batch_water_sites::Site& s,double x,double z,double rx,double rz,double y,double h,int count=500,int theme=0) {
+    const Material colors[]={color(s,.847F,.839F,.800F),color(s,.435F,.576F,.706F),color(s,.416F,.627F,.451F),
+        color(s,.839F,.753F,.439F),color(s,.663F,.675F,.659F),color(s,.639F,.525F,.384F)};
     for(int i=0;i<count;++i) {
-        double a=(i*137.507764)*3.141592653589793/180., r=std::sqrt((i+.5)/count)*.9;
-        double t=std::atan2(std::sin(a),std::cos(a));
+        double a=i*2.399963229728653, r=std::sqrt((i+.5)/count)*.93;
+        double p=std::acos(r), t=std::atan2(std::sin(a),std::cos(a));
         double irregular=1.+.10*std::sin(3*t+x)+.07*std::cos(5*t+z);
-        double px=x+rx*r*std::cos(a)*irregular, pz=z+rz*r*std::sin(a)*irregular;
-        double py=y+h*std::sqrt(1-r*r)*(1.+.07*std::sin(3*t));
-        double size=.8+(i%5)*.1;
-        const int dominant[]={0,5,4,6,2};
-        const int patch=(static_cast<int>(r*9)+static_cast<int>((a+1000)*1.7))%6;
-        const int ci=(i%5<3) ? dominant[theme%5] : (patch+theme)%6;
-        // Three folded faces give each bag volume at half the cost of a box.
-        const Point a0{px-size*.5,s.g+py-.12,pz-size*.4};
-        const Point a1{px+size*.5,s.g+py-.12,pz-size*.4};
-        const Point a2{px,s.g+py-.12,pz+size*.5};
-        const Point top{px,s.g+py+size*.55,pz};
-        append_quad(s.mesh,s.x,s.z,s.r,{a1,a0,top,top},colors[ci],1,1);
-        append_quad(s.mesh,s.x,s.z,s.r,{a2,a1,top,top},colors[ci],1,1);
-        append_quad(s.mesh,s.x,s.z,s.r,{a0,a2,top,top},colors[ci],1,1);
+        double ripple=1.+.05*std::sin(3*t+4*p)+.025*std::cos(7*t-5*p);
+        double skirt=.08*std::sin(8*t+x)*r*r;
+        double px=x+rx*(r+skirt)*std::cos(t)*irregular, pz=z+rz*(r+skirt)*std::sin(t)*irregular;
+        double py=y+h*std::sin(p)*ripple+.12*std::sin(12*p)*r+.06;
+        double slopex=-h*r*std::cos(t)/(rx*std::max(.3,std::sin(p)));
+        double slopez=-h*r*std::sin(t)/(rz*std::max(.3,std::sin(p)));
+        double angle=(i%9-4)*.12, cs=std::cos(angle), sn=std::sin(angle);
+        double thickness=.12+.02*(i%5);
+        auto point=[&](double u,double v,double lift)->Point {
+            double dx=u*cs-v*sn, dz=u*sn+v*cs;
+            return {px+dx,s.g+py+slopex*dx+slopez*dz+lift,pz+dz};
+        };
+        Point a0=point(-.48,-.33,0), a1=point(.48,-.33,0), a2=point(.48,.33,0), a3=point(-.48,.33,0);
+        Point b0=point(-.48,-.33,thickness), b1=point(.48,-.33,thickness), b2=point(.48,.33,thickness), b3=point(-.48,.33,thickness);
+        int band=(static_cast<int>((px+x*.1)/3.)+static_cast<int>((pz+z*.1)/4.)+60+theme)%6;
+        const auto& mat=colors[(i%4==0 ? (i+theme)%6 : band)];
+        const auto base=static_cast<std::uint32_t>(s.mesh.vertices.size());
+        for(const auto& v : {a0,a1,a2,a3,b0,b1,b2,b3})
+            append_vertex(s.mesh,s.x,s.z,s.r,v,mat,0,0);
+        for(auto index : {4U,7U,6U,4U,6U,5U, 0U,4U,5U,0U,5U,1U,
+                          1U,5U,6U,1U,6U,2U, 2U,6U,7U,2U,7U,3U,
+                          3U,7U,4U,3U,4U,0U}) s.mesh.indices.push_back(base+index);
+    }
+}
+// Cylindrical tyres run across the vehicle rather than standing upright.
+inline void wheel(const batch_water_sites::Site& s,double x,double z,double radius,double width) {
+    constexpr double tau=6.283185307179586;
+    for(int i=0;i<10;++i) {
+        const double a=tau*i/10., b=tau*(i+1)/10., cy=s.g+.35+radius;
+        const Point p0{x+radius*std::cos(a),cy+radius*std::sin(a),z-width*.5};
+        const Point p1{x+radius*std::cos(b),cy+radius*std::sin(b),z-width*.5};
+        const Point p2{p1[0],p1[1],z+width*.5}, p3{p0[0],p0[1],z+width*.5};
+        append_quad(s.mesh,s.x,s.z,s.r,{p0,p1,p2,p3},s.m.steel,1,1);
+        append_quad(s.mesh,s.x,s.z,s.r,{p1,p0,{x,cy,z-width*.5},{x,cy,z-width*.5}},s.m.steel,1,1);
+        append_quad(s.mesh,s.x,s.z,s.r,{p3,p2,{x,cy,z+width*.5},{x,cy,z+width*.5}},s.m.steel,1,1);
     }
 }
 inline void build(const batch_water_sites::Site& s) {
@@ -72,7 +97,7 @@ inline void build(const batch_water_sites::Site& s) {
     for(int i=0;i<8;++i) {
         double x=-51+i*11., z=-21+(i%3)*7., rx=11+(i%2)*2., rz=13+(i%3), h=4.2+(i%4);
         const auto first=s.mesh.vertices.size(); mound(s,x,z,rx,rz,.23,h,waste);
-        const unsigned heap_ids[]={1391U,1392U,1395U,1397U,1400U,1391U,1392U,1395U}; texture_since(s,first,heap_ids[i]); bags(s,x,z,rx,rz,.23,h,150,i%5);
+        const unsigned heap_ids[]={1391U,1392U,1395U,1397U,1400U,1391U,1392U,1395U}; texture_since(s,first,heap_ids[i]); bags(s,x,z,rx,rz,.23,h,500,i%5);
     }
 
     for(int i=0;i<4;++i) mound(s,45+i*10.,-39+(i%2)*5.,18,16,.2,4+i%2,earth);
@@ -102,10 +127,8 @@ inline void build(const batch_water_sites::Site& s) {
     for(double x:{-80.,0.,80.}) { s.box(x,25,.2,.2,.3,6,s.m.pipe); s.box(x,25,2,.2,6.1,.2,s.m.pipe); }
     // Dump truck, tracked bulldozer and excavator, with cabs and working arms.
     s.box(-32,24,9,4,1,2.8,s.m.white); s.box(-26,24,3,4,1,2.6,s.m.white);
-    for(double x:{-35.,-29.,-25.}) for(double z:{21.8,26.2}) s.box(x,z,1.4,.7,.4,1.2,s.m.steel);
     s.box(39,10,8,5,.5,1.5,green); s.box(39,10,4,4,2,3,green);
     s.box(39,7.95,3,.12,3,1.4,s.m.window);
-    for(double x:{36.,42.}) for(double z:{7.4,12.6}) s.box(x,z,2,.8,.4,1.7,s.m.steel);
     s.box(44,10,4,.7,2,1,s.m.warning); s.box(47,10,1,1,1,2,s.m.warning);
     s.box(48,10,2,5,.5,.5,s.m.steel); s.box(48.8,10,.3,5,.5,1.4,s.m.steel);
     for(double dz:{-2.4,2.4}) s.box(48,10+dz,2,.2,.5,1.4,s.m.steel);
@@ -114,6 +137,16 @@ inline void build(const batch_water_sites::Site& s) {
     for(double z:{22.,28.}) textured_box(s,61,z,8,1,.3,1,s.m.white,1417U);
     s.box(65,25,5,.7,4,1,green); s.box(69,25,1,.7,1.5,3,green);
     s.box(66,25,.8,6,.5,2,s.m.steel);
+    // Wheel hubs and articulated joints make the working equipment legible at distance.
+    for(double x:{-35.,-29.,-25.}) for(double z:{21.7,26.3}) wheel(s,x,z,.65,.55);
+    for(double x:{36.,42.}) for(double z:{7.3,12.7}) wheel(s,x,z,.85,.6);
+    for(double x:{64.,68.}) s.cylinder(x,25,.6,3.3,.8,s.m.steel,10);
+    append_box(s.mesh,s.x,s.z,s.r,68,25,4,.7,s.g+2.4,.6,green,.18);
+    append_quad(s.mesh,s.x,s.z,s.r,{{{47,s.g+1.45,7.5},{47,s.g+1.45,12.5},{49,s.g+.55,12.5},{49,s.g+.55,7.5}}},s.m.steel,1,1);
+    // Yard edge, drainage and painted access markings.
+    for(double z:{52.,57.}) s.box(0,z,190,.25,.3,.25,s.concrete());
+    textured_box(s,0,56.6,190,.7,.3,.05,s.m.white,1413U);
+    for(int i=0;i<16;++i) { s.box(-88+i*11.,62,5,.15,.31,.04,s.m.white); s.cylinder(-87+i*11.,56,.48,.31,.05,s.m.steel,8); }
     // Water tanker, pump and spray bar.
     s.cylinder(78,7,1.4,.7,5,s.m.white,12);
     s.box(82,7,2.4,2.4,.7,2.2,green);
@@ -135,7 +168,7 @@ inline void build(const batch_water_sites::Site& s) {
         {62,25,19,9},{-5,29,9,6},{20,62,32,9},{43,62,12,10},
         {72,60,14,8},{-61,60,16,9},{0,48,195,12},{0,70,195,9},
         {0,38,12,70},{79,7,12,5},{62,-60,27,5},{62,70,32,6}};
-    batch_facility_props::fill(s,occupied,16,-92,92,-69,70,140,0);
+    batch_facility_props::fill(s,occupied,16,-92,92,-69,70,270,0);
     s.fence(200,160,30);
 }
 }

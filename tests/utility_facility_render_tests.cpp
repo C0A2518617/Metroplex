@@ -250,8 +250,8 @@ int main() {
                 "facility produced empty geometry") ||
             !require(mesh.indices.size() % 3U == 0U,
                 "facility is not a triangle list") ||
-            !require(mesh.vertices.size() <= 60'000U &&
-                    mesh.indices.size() <= 180'000U,
+            !require(mesh.vertices.size() <= ((kind == Kind::Landfill || kind == Kind::SewagePlant) ? 120'000U : 60'000U) &&
+                    mesh.indices.size() <= ((kind == Kind::Landfill || kind == Kind::SewagePlant) ? 360'000U : 180'000U),
                 "facility exceeded the bounded detailed assembly budget") ||
             !require(bounds_ok(mesh, x, z, rotation, width, depth),
                 "facility escaped its authoritative footprint")) return 1;

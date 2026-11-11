@@ -47,7 +47,9 @@ inline void build(const batch_water_sites::Site& s) {
         { auto wall=s.concrete(); wall.texture_id=1412; wall.uv_scale=1.F/3.F; s.cylinder(a,b,14,.25,1.2,wall,32); } s.round_water(a,b,13.5,1.46,3);
         for(int i=0;i<32;++i) { double t=6.283185307179586*i/32.;
             append_box(s.mesh,s.x,s.z,s.r,a+13.75*std::cos(t),b+13.75*std::sin(t),.5,2.75,s.g+1.35,.35,s.dark_concrete(),t);
-            append_box(s.mesh,s.x,s.z,s.r,a+11.7*std::cos(t),b+11.7*std::sin(t),.32,2.35,s.g+1.5,.06,s.m.soil,t);
+            { auto moss=s.m.white; moss.uv_scale=.5F; const auto first=s.mesh.vertices.size();
+              append_box(s.mesh,s.x,s.z,s.r,a+11.7*std::cos(t),b+11.7*std::sin(t),.32,2.35,s.g+1.5,.06,moss,t);
+              for(auto k=first;k<s.mesh.vertices.size();++k) s.mesh.vertices[k].authored_texture_id=1413U; }
         }
         s.box(a,b,27,1.5,1.65,.25,s.deck()); s.box(a+6,b+4,12,.3,1.53,.18,s.m.steel);
         s.cylinder(a,b,1,1.65,1,s.m.steel);
@@ -85,17 +87,19 @@ inline void build(const batch_water_sites::Site& s) {
         append_cylinder_frustum(s.mesh,s.x,s.z,s.r,87,-8,std::max(.03,5*std::sqrt(1-lo*lo)),5*std::sqrt(1-hi*hi),s.g+4+j*10./12.,10./12.,24,s.m.white,true,true);
     }
     for(double dx:{-3.,3.}) for(double dz:{-3.,3.}) s.box(87+dx,-8+dz,.4,.4,.3,5,s.m.steel);
-    for(double z:{8.,10.}) { surface(s,48,z,60,1.2,4,1.2,s.m.pipe,1416); for(double x:{20.,40.,60.,75.}) { s.box(x,z,.4,.4,.3,4,s.m.steel); s.box(x,z,1.4,.3,4.8,.25,s.m.warning); } }
+    for(double z:{8.,10.}) { surface(s,48,z,60,1.7,4,1.6,s.m.pipe,1416); for(double x:{20.,40.,60.,75.}) { s.box(x,z,.4,.4,.3,4,s.m.steel); s.box(x,z,1.4,.3,4.8,.25,s.m.warning); } }
     for(int i=0;i<12;++i) { double a=6.283185307179586*i/12.;
         s.box(70+6.3*std::cos(a),32+6.3*std::sin(a),.14,.14,11.3,1.1,s.m.steel);
         append_box(s.mesh,s.x,s.z,s.r,70+6.3*std::cos(a),32+6.3*std::sin(a),.12,3.3,s.g+12.3,.12,s.m.steel,a);
     }
     // Roadside drainage, access covers and painted parking area.
     surface(s,0,59,180,1,.27,.08,s.m.white,1413);
+    for(double z:{58.3,60.}) s.box(0,z,180,.25,.3,.25,s.concrete());
+    for(int i=0;i<30;++i) s.box(-87+i*6.,59,1.2,.8,.36,.06,s.m.steel);
     surface(s,0,66,80,6,.27,.08,s.m.white,1414);
     for(int i=0;i<9;++i) { double x=-80+i*20.;
         s.cylinder(x,61,.55,.3,.08,s.m.steel,12);
-        s.box(x+5,61,1.1,1.1,.3,.08,s.m.steel);
+        surface(s,x+5,61,1.1,1.1,.3,.08,s.m.white,1417);
     }
     batch_facility_props::parking(s,-15,66,10);
     // Vacuum tanker parked beside the service road.
@@ -114,7 +118,7 @@ inline void build(const batch_water_sites::Site& s) {
         {-13,37,43,18},{30,38,30,17},{31,54,36,8},{70,32,17,17},
         {85,23,7,24},{87,-8,13,13},{48,9,62,5},{-38,16,25,13},
         {0,65,220,12},{0,0,9,145}};
-    batch_facility_props::fill(s,occupied,18,-102,102,-70,70,110,1);
+    batch_facility_props::fill(s,occupied,18,-102,102,-70,70,270,1);
     s.fence(220,160,0);
 }
 }
