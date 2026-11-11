@@ -698,48 +698,43 @@ void waste_incinerator_mesh(RoadRenderMesh& mesh, double x, double z,
 void pocket_park_mesh(RoadRenderMesh& mesh, double x, double z,
     double rotation, double ground, const FacilityMaterials& m,
     bool preview, bool placement_valid) {
-    append_box(mesh, x, z, rotation, 0.0, 0.0, 17.6, 17.6,
-        ground + 0.02, 0.08, m.soil_cap);
-    append_box(mesh, x, z, rotation, 0.0, 0.0, 3.0, 17.2,
-        ground + 0.11, 0.035, m.concrete);
-    // Neighbourhood play courts use compacted earth; planting stays at the
-    // edges instead of turning every Japanese pocket park into a lawn.
-    const Material play_court{m.white.color,material_flags(0,.98F,0,texture_ground_earth)};
-    for (const double side:{-4.8,4.8})
-        append_box(mesh,x,z,rotation,side,0,6.4,6.4,ground+.112,.018,play_court);
-    for (const auto [tree_x, tree_z] : {std::pair{-5.4,-5.4},
-            std::pair{5.4,-4.7}, std::pair{-5.2,5.0}, std::pair{5.3,5.4}}) {
+    append_box(mesh,x,z,rotation,0,0,49.6,49.6,ground+.05,.12,m.soil_cap);
+    append_box(mesh,x,z,rotation,0,0,4,49,ground+.18,.08,m.concrete);
+    append_box(mesh,x,z,rotation,0,0,49,3,ground+.18,.08,m.concrete);
+    for (const auto [tx,tz] : {std::pair{-20.0,-20.0},std::pair{20.0,-20.0},
+            std::pair{-20.0,20.0},std::pair{20.0,20.0}}) {
         const double c=std::cos(rotation),s=std::sin(rotation);
-        const double px=x+tree_x*c-tree_z*s,pz=z+tree_x*s+tree_z*c;
-        const auto seed=static_cast<std::uint64_t>(std::llround(px*100)) ^
-            (static_cast<std::uint64_t>(std::llround(pz*100))*0x9E3779B97F4A7C15ULL);
-        append_broadleaf_tree(mesh,px,ground+.12,pz,5.3,2.15,seed,
-            static_cast<unsigned>(seed&3U),
-            preview_color({.10F,.23F,.11F,1.0F},preview,placement_valid),
-            preview_color({.22F,.38F,.17F,1.0F},preview,placement_valid));
+        append_broadleaf_tree(mesh,x+tx*c-tz*s,ground+.18,z+tx*s+tz*c,6,2.4,
+            static_cast<unsigned>((tx+25)*17+(tz+25)),0U,
+            preview_color({.10F,.23F,.11F,1},preview,placement_valid),
+            preview_color({.22F,.38F,.17F,1},preview,placement_valid));
     }
-    for (const double bench_z : {-4.0, 4.0}) {
-        append_box(mesh, x, z, rotation, 2.6, bench_z, 3.2, 0.55,
-            ground + 0.25, 0.18, m.soil);
-        append_box(mesh, x, z, rotation, 1.45, bench_z, 0.18, 0.45,
-            ground + 0.12, 0.32, m.steel);
-        append_box(mesh, x, z, rotation, 3.75, bench_z, 0.18, 0.45,
-            ground + 0.12, 0.32, m.steel);
+    for (double bz : {-12.0,12.0}) {
+        append_box(mesh,x,z,rotation,3.8,bz,3,.6,ground+.55,.16,m.soil);
+        for(double dx : {-1.1,1.1}) append_box(mesh,x,z,rotation,3.8+dx,bz,.16,.5,ground+.18,.37,m.steel);
     }
-    // Small public drinking fountain, beside rather than across the path.
-    append_box(mesh,x,z,rotation,-2.5,1.8,.7,.6,ground+.12,.75,m.concrete);
-    append_box(mesh,x,z,rotation,-2.5,1.8,.85,.72,ground+.87,.10,m.steel);
-    append_cylinder(mesh,x,z,rotation,-2.5,1.8,.06,ground+.97,.12,8U,m.pipe);
-    // A compact sandpit and exercise bars leave the central accessible path clear.
-    append_box(mesh,x,z,rotation,-4.8,-.6,3.0,2.5,ground+.12,.20,m.concrete);
-    append_box(mesh,x,z,rotation,-4.8,-.6,2.7,2.2,ground+.32,.015,m.soil);
-    for (const double bar_x : {3.2,4.6,6.0})
-        append_cylinder(mesh,x,z,rotation,bar_x,.5,.045,ground+.12,1.6,6U,m.steel);
-    append_box(mesh,x,z,rotation,4.6,.5,2.9,.09,ground+1.67,.09,m.steel);
-    append_box(mesh,x,z,rotation,-2.3,7.9,.10,.10,ground+.12,1.5,m.steel);
-    append_box(mesh,x,z,rotation,-2.3,7.9,1.8,.08,ground+1.2,.45,m.white);
-    append_japanese_sign_face(mesh,x-2.3*std::cos(rotation)-7.951*std::sin(rotation),
-        ground+1.2,z-2.3*std::sin(rotation)+7.951*std::cos(rotation),1.8,.45,rotation,51,m.white.color);
+    append_box(mesh,x,z,rotation,-11,-11,8,7,ground+.18,.25,m.concrete);
+    append_box(mesh,x,z,rotation,-11,-11,7.5,6.5,ground+.44,.03,m.soil);
+    // Slide platform and inclined chute.
+    append_box(mesh,x,z,rotation,10,-11,3,3,ground+2.5,.18,m.steel);
+    for(double dx : {-1.2,1.2}) for(double dz : {-1.2,1.2})
+        append_box(mesh,x,z,rotation,10+dx,-11+dz,.14,.14,ground+.2,2.3,m.steel);
+    for(int i=0;i<8;++i) append_box(mesh,x,z,rotation,10,-9.5+i*.55,2,.58,ground+2.4-i*.28,.12,m.safety_red);
+    // Swing frame and suspended seats.
+    for(double sx : {8.0,16.0}) for(double sz : {8.0,12.0})
+        append_box(mesh,x,z,rotation,sx,sz,.16,.16,ground+.2,3.5,m.steel);
+    append_box(mesh,x,z,rotation,12,10,8.2,.2,ground+3.7,.2,m.steel);
+    for(double sx : {10.0,14.0}) {
+        for(double dz : {-0.6,0.6}) append_box(mesh,x,z,rotation,sx,10+dz,.05,.05,ground+1,2.7,m.steel);
+        append_box(mesh,x,z,rotation,sx,10,.8,1.3,ground+.9,.1,m.soil);
+    }
+    append_box(mesh,x,z,rotation,-3,6,.8,.8,ground+.2,.9,m.concrete);
+    append_box(mesh,x,z,rotation,-3,6,1,.9,ground+1.1,.12,m.steel);
+    append_cylinder(mesh,x,z,rotation,4,19,.18,ground+.2,4.5,8,m.steel);
+    append_box(mesh,x,z,rotation,4,19,1.5,.25,ground+4.4,1.5,m.white);
+    append_box(mesh,x,z,rotation,4,19.14,.08,.04,ground+4.75,.55,m.roof);
+    append_box(mesh,x,z,rotation,4.2,19.14,.45,.04,ground+4.75,.08,m.roof);
+    append_perimeter(mesh,x,z,rotation,49.5,49.5,ground,m.steel,0,6);
 }
 
 void station_plaza_mesh(RoadRenderMesh& mesh, double x, double z,
@@ -926,39 +921,31 @@ bool append_detailed_utility(RoadRenderMesh& mesh, ui::UtilityFacilityKind kind,
         return true;
     }
     if(kind==ui::UtilityFacilityKind::StationPlaza) {
-        const auto paver=painted({.57F,.56F,.51F,1},.92F,.02F);
-        append_box(mesh,x,z,rotation,0,0,23.7,15.7,ground+.05,.15,paver);
-        // Walkable station forecourt, sheltered waiting edge, planted seating
-        // islands and an unobstructed tactile route between both entrances.
-        for(int i=0;i<21;++i) for(int j=0;j<3;++j)
-            append_box(mesh,x,z,rotation,-10+i,1+j*.12,.82,.055,
-                ground+.21,.025,m.warning);
-        for(double px:{-7.5,-2.5,2.5,7.5}) {
-            append_box(mesh,x,z,rotation,px,5.5,.16,.18,ground+.2,3.15,m.steel);
-            append_box(mesh,x,z,rotation,px,4.7,.12,2.5,ground+3.21,.14,m.steel);
-            append_box(mesh,x,z,rotation,px,4.7,4.95,2.8,ground+3.39,.15,m.roof);
-            for(double dx:{-2.1,0.0,2.1})
-                append_box(mesh,x,z,rotation,px+dx,4.7,.06,2.8,ground+3.55,.05,m.steel);
-            append_box(mesh,x,z,rotation,px,5.3,3.4,.58,ground+.62,.16,m.body);
-            append_box(mesh,x,z,rotation,px,5.57,3.4,.10,ground+.77,.54,m.steel);
-            for(double dx:{-1.3,1.3})
-                append_box(mesh,x,z,rotation,px+dx,5.3,.14,.4,ground+.2,.42,m.steel);
+        append_box(mesh,x,z,rotation,0,0,69.6,44.6,ground+.05,.15,m.concrete);
+        append_box(mesh,x,z,rotation,0,-8,68,15,ground+.21,.08,m.asphalt);
+        append_box(mesh,x,z,rotation,0,3,68,.25,ground+.23,.08,m.white);
+        append_box(mesh,x,z,rotation,0,14,68,13,ground+.21,.12,m.body);
+        append_box(mesh,x,z,rotation,0,7,68,.3,ground+.32,.10,m.concrete);
+        for(double px : {-25.0,-15.0,-5.0,5.0,15.0,25.0}) {
+            append_box(mesh,x,z,rotation,px,-8,.15,8,ground+.3,.04,m.white);
+            append_box(mesh,x,z,rotation,px,16,.2,.2,ground+.33,3.2,m.steel);
         }
-        for(double px:{-7.0,7.0}) {
-            append_box(mesh,x,z,rotation,px,-3.8,5,3,ground+.2,.5,m.concrete);
-            append_box(mesh,x,z,rotation,px,-3.8,4.5,2.5,ground+.71,.05,m.soil);
-            const double tx=x+px*wc+3.8*ws,tz=z+px*ws-3.8*wc;
-            append_broadleaf_tree(mesh,tx,ground+.76,tz,4.2,1.65,
-                px<0?771U:772U,0U,
-                preview_color({.16F,.30F,.11F,1},preview,valid),
-                preview_color({.30F,.47F,.18F,1},preview,valid));
+        append_box(mesh,x,z,rotation,-15,16,22,5,ground+3.5,.2,m.roof);
+        append_box(mesh,x,z,rotation,15,16,22,5,ground+3.5,.2,m.roof);
+        for(double px : {-25.0,0.0,25.0}) {
+            append_box(mesh,x,z,rotation,px,8,6,2.5,ground+.33,.55,m.concrete);
+            append_box(mesh,x,z,rotation,px,8,5.5,2,ground+.88,.25,m.soil_cap);
         }
-        for(double px:{-10.6,10.6}) {
-            append_cylinder(mesh,x,z,rotation,px,-.8,.09,ground+.2,3.6,8,m.steel);
-            append_box(mesh,x,z,rotation,px,-.8,.7,.5,ground+3.8,.16,m.white);
-        }
+        append_cylinder(mesh,x,z,rotation,0,18,.2,ground+.33,4,8,m.steel);
+        append_box(mesh,x,z,rotation,0,18,1.5,.25,ground+4.1,1.5,m.white);
+        append_box(mesh,x,z,rotation,0,18.14,.08,.04,ground+4.45,.55,m.roof);
+        append_box(mesh,x,z,rotation,.2,18.14,.45,.04,ground+4.45,.08,m.roof);
+        // Taxi bay markings and boarding edge.
+        for(double px : {-24.0,-12.0,0.0,12.0,24.0})
+            append_box(mesh,x,z,rotation,px,-18,9,.12,ground+.22,.04,m.warning);
         return true;
     }
+
     return false;
 }
 
@@ -970,70 +957,81 @@ bool append_detailed_utility(RoadRenderMesh& mesh, ui::UtilityFacilityKind kind,
 #include "engine/graphics/reference_batch/utility_incinerator_pass07.h"
 #include "engine/graphics/reference_batch/utility_nuclear.h"
 
-// Compact, asset-independent telecom silhouettes: a lattice radio mast, a
-// broadcast tower with equipment decks, and a cooled data-centre campus.
+// A solid beam between two local-space points, used for open steel latticework.
+void lattice_beam(RoadRenderMesh& mesh,double x,double z,double rotation,double ground,
+    double ax,double ay,double az,double bx,double by,double bz,double thickness,const Material& mat) {
+    const double dx=bx-ax,dy=by-ay,dz=bz-az,len=std::sqrt(dx*dx+dy*dy+dz*dz);
+    if(len<.01) return;
+    const double h=std::hypot(dx,dz), ux=h>.001 ? -dz/h : 1, uz=h>.001 ? dx/h : 0;
+    const double vx=-dy*uz/len, vy=h/len, vz=dy*ux/len;
+    const auto first=mesh.vertices.size();
+    append_box(mesh,0,0,0,0,0,thickness,thickness,0,len,mat);
+    const double c=std::cos(rotation),s=std::sin(rotation);
+    for(auto i=first;i<mesh.vertices.size();++i) {
+        auto& v=mesh.vertices[i];
+        const double lx=ax+ux*v.position[0]+dx/len*v.position[1]+vx*v.position[2];
+        const double ly=ay+dy/len*v.position[1]+vy*v.position[2];
+        const double lz=az+uz*v.position[0]+dz/len*v.position[1]+vz*v.position[2];
+        v.position[0]=static_cast<float>(x+lx*c-lz*s);
+        v.position[1]=static_cast<float>(ground+ly);
+        v.position[2]=static_cast<float>(z+lx*s+lz*c);
+    }
+}
+
 void telecom_facility_mesh(RoadRenderMesh& mesh, ui::UtilityFacilityKind kind,
     double x, double z, double rotation, double ground, const FacilityMaterials& m) {
     if (kind == ui::UtilityFacilityKind::ServerFarm) {
-        append_box(mesh,x,z,rotation,0,0,47,39,ground+.05,.15,m.asphalt);
-        append_box(mesh,x,z,rotation,-3,-2,34,26,ground+.2,9,m.wall_metal);
-        append_box(mesh,x,z,rotation,-3,-2,35,27,ground+9.2,.4,m.roof);
-        append_box(mesh,x,z,rotation,-3,11.1,34,.16,ground+4.2,1.4,m.window);
-        append_box(mesh,x,z,rotation,16,6,5,10,ground+.2,4,m.body);
-        for (const double cx : {-14.0,-7.0,0.0,7.0}) {
-            for (const double cz : {-9.0,2.0}) {
-                append_box(mesh,x,z,rotation,cx,cz,4.8,6,ground+9.6,1.6,m.concrete);
-                append_cylinder(mesh,x,z,rotation,cx,cz,1.6,ground+11.2,.2,16,m.roof);
-                append_box(mesh,x,z,rotation,cx,cz,.16,3,ground+11.4,.08,m.steel);
-            }
+        append_box(mesh,x,z,rotation,0,0,159.6,109.6,ground+.05,.15,m.asphalt);
+        append_box(mesh,x,z,rotation,-14,-8,100,60,ground+.2,20,m.wall_metal);
+        append_box(mesh,x,z,rotation,-14,-8,100.5,60.5,ground+20.2,.3,m.roof);
+        for(double px : {-50.0,-38.0,-26.0,-14.0,-2.0,10.0,22.0})
+            append_box(mesh,x,z,rotation,px,22.05,.12,.12,ground+.3,19.8,m.steel);
+        for(double px : {-45.0,-29.0,-13.0,3.0})
+            append_box(mesh,x,z,rotation,px,22.1,6,.2,ground+.25,5,m.roof);
+        // Chillers and cooling towers stand beside the building, not on the roof.
+        for(double pz : {-30.0,-15.0,0.0,15.0}) {
+            append_box(mesh,x,z,rotation,60,pz,12,10,ground+.2,4,m.body);
+            for(double dz : {-2.5,2.5}) append_cylinder(mesh,x,z,rotation,60,pz+dz,2,ground+4.2,.2,12,m.roof);
         }
-        for (const double cx : {-18.0,-10.0,-2.0,6.0}) {
-            append_box(mesh,x,z,rotation,cx,16,5.5,3,ground+.2,2.4,m.body);
-            append_box(mesh,x,z,rotation,cx,17.55,4.4,.15,ground+.6,1.3,m.roof);
+        for(double px : {-54.0,-42.0,-30.0,-18.0}) {
+            append_box(mesh,x,z,rotation,px,37,8,5,ground+.2,3,m.body);
+            append_box(mesh,x,z,rotation,px,39.55,6,.12,ground+.6,1.8,m.roof);
         }
-        append_perimeter(mesh,x,z,rotation,47,39,ground,m.steel,15,6);
+        append_box(mesh,x,z,rotation,45,42,8,6,ground+.2,3,m.body);
+        for(double px : {10.0,18.0,26.0,34.0})
+            append_box(mesh,x,z,rotation,px,45,.12,8,ground+.22,.04,m.white);
+        append_perimeter(mesh,x,z,rotation,159.5,109.5,ground,m.steel,45,10);
         return;
     }
-    const bool tower = kind == ui::UtilityFacilityKind::TelecomTower;
-    const double top = tower ? 64.0 : 28.0;
-    const double width = tower ? 31.0 : 17.0;
-    const double depth = tower ? 27.0 : 17.0;
-    append_box(mesh,x,z,rotation,0,0,width,depth,ground+.05,.15,m.yard);
-    append_box(mesh,x,z,rotation,tower ? -8.0 : -4.8,4.0,tower ? 8.0 : 5.0,5,
-        ground+.2,3.2,m.body);
-    append_box(mesh,x,z,rotation,tower ? -8.0 : -4.8,4.0,tower ? 8.4 : 5.4,5.4,
-        ground+3.4,.22,m.roof);
-    if (tower) {
-        append_cylinder_frustum(mesh,x,z,rotation,2,-2,3.4,1.7,ground+.2,48,12,m.concrete);
-        append_cylinder(mesh,x,z,rotation,2,-2,6.2,ground+43,1.0,24,m.steel);
-        append_cylinder(mesh,x,z,rotation,2,-2,5.8,ground+44,3,24,m.window);
-        append_cylinder(mesh,x,z,rotation,2,-2,6.2,ground+47,.5,24,m.white);
-        append_cylinder(mesh,x,z,rotation,2,-2,.55,ground+47.5,16.5,12,m.steel);
-    } else {
-        // Three legs with tapered horizontal decks make the open frame legible.
-        for (const double lx : {-1.5,1.5})
-            for (const double lz : {-1.5,1.5})
-                append_cylinder(mesh,x,z,rotation,lx,lz,.16,ground+.2,24,8,m.steel);
-        for (int deck = 0; deck < 8; ++deck) {
-            const double y = ground + 1.0 + static_cast<double>(deck) * 3.0;
-            for (const double side : {-1.5,1.5}) {
-                append_pipe(mesh,x,z,rotation,-1.5,side,1.5,side,y,.12,m.steel);
-                append_pipe(mesh,x,z,rotation,side,-1.5,side,1.5,y,.12,m.steel);
-            }
+    const bool tower=kind==ui::UtilityFacilityKind::TelecomTower;
+    const double site=tower?59.5:24.5, height=tower?150.0:50.0;
+    append_box(mesh,x,z,rotation,0,0,site,site,ground+.05,.15,m.yard);
+    append_box(mesh,x,z,rotation,tower?-19:-7,site*.30,tower?14:6,tower?10:5,ground+.2,tower?6:3.2,m.body);
+    const int sides=tower?4:3, levels=tower?15:10;
+    const double base=tower?19:5.5, tip=tower?2.0:.8;
+    constexpr double tau=6.283185307179586;
+    for(int level=0;level<levels;++level) {
+        const double y0=height*level/levels, y1=height*(level+1)/levels;
+        const double r0=base+(tip-base)*level/levels, r1=base+(tip-base)*(level+1)/levels;
+        const auto& color=tower && (level/3)%2==0 ? m.safety_red : (tower?m.white:m.steel);
+        for(int j=0;j<sides;++j) {
+            const double a=tau*j/sides,b=tau*(j+1)/sides;
+            lattice_beam(mesh,x,z,rotation,ground,r0*std::cos(a),y0,r0*std::sin(a),r1*std::cos(a),y1,r1*std::sin(a),tower?.55:.22,color);
+            lattice_beam(mesh,x,z,rotation,ground,r0*std::cos(a),y0,r0*std::sin(a),r1*std::cos(b),y1,r1*std::sin(b),tower?.38:.14,color);
+            lattice_beam(mesh,x,z,rotation,ground,r0*std::cos(a),y0,r0*std::sin(a),r0*std::cos(b),y0,r0*std::sin(b),tower?.35:.14,color);
         }
-        append_cylinder(mesh,x,z,rotation,0,0,.18,ground+24,4,8,m.steel);
     }
-    const double center_x = tower ? 2.0 : 0.0;
-    const double center_z = tower ? -2.0 : 0.0;
-    for (int sector = 0; sector < 3; ++sector) {
-        const double angle = static_cast<double>(sector) * 2.09439510239319549;
-        const double ax = center_x + std::cos(angle) * (tower ? 2.5 : 1.9);
-        const double az = center_z + std::sin(angle) * (tower ? 2.5 : 1.9);
-        append_box(mesh,x,z,rotation,ax,az,.55,.75,ground+top-6,3.4,m.white,angle);
-        append_box(mesh,x,z,rotation,ax,az,.62,.82,ground+top-6.2,.15,m.steel,angle);
+    if(tower) {
+        append_cylinder(mesh,x,z,rotation,0,0,8,ground+112,1,20,m.steel);
+        append_cylinder(mesh,x,z,rotation,0,0,7.5,ground+113,4,20,m.window);
+        append_cylinder(mesh,x,z,rotation,0,0,8,ground+117,.6,20,m.white);
     }
-    append_cylinder(mesh,x,z,rotation,center_x,center_z,.23,ground+top,.25,8,m.safety_red);
-    append_perimeter(mesh,x,z,rotation,width,depth,ground,m.steel,0,4);
+    for(int j=0;j<3;++j) {
+        const double a=tau*j/3;
+        append_box(mesh,x,z,rotation,2*std::cos(a),2*std::sin(a),.6,.8,ground+height-7,4,m.white,a);
+    }
+    append_cylinder(mesh,x,z,rotation,0,0,.25,ground+height,.25,8,m.safety_red);
+    append_perimeter(mesh,x,z,rotation,site,site,ground,m.steel,0,4);
 }
 
 } // namespace
@@ -1046,15 +1044,15 @@ std::pair<double, double> utility_facility_render_dimensions(
     case ui::UtilityFacilityKind::OilPowerPlant: return {300.0, 240.0};
     case ui::UtilityFacilityKind::Landfill: return {200.0, 160.0};
     case ui::UtilityFacilityKind::WasteIncinerator: return {120.0, 90.0};
-    case ui::UtilityFacilityKind::PocketPark: return {18.0, 18.0};
-    case ui::UtilityFacilityKind::StationPlaza: return {24.0, 16.0};
+    case ui::UtilityFacilityKind::PocketPark: return {50.0, 50.0};
+    case ui::UtilityFacilityKind::StationPlaza: return {70.0, 45.0};
     case ui::UtilityFacilityKind::MegaSolar: return {240.0, 200.0};
     case ui::UtilityFacilityKind::WindTurbine: return {40.0, 40.0};
     case ui::UtilityFacilityKind::LargeWindTurbine: return {100.0, 100.0};
     case ui::UtilityFacilityKind::NuclearPowerPlant: return {300.0, 240.0};
-    case ui::UtilityFacilityKind::RadioMast: return {18.0, 18.0};
-    case ui::UtilityFacilityKind::TelecomTower: return {32.0, 28.0};
-    case ui::UtilityFacilityKind::ServerFarm: return {48.0, 40.0};
+    case ui::UtilityFacilityKind::RadioMast: return {25.0, 25.0};
+    case ui::UtilityFacilityKind::TelecomTower: return {60.0, 60.0};
+    case ui::UtilityFacilityKind::ServerFarm: return {160.0, 110.0};
     }
     return {40.0, 34.0};
 }

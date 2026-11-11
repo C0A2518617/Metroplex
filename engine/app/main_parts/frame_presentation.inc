@@ -1676,13 +1676,14 @@
                     (static_cast<float>(game_session.calendar().month - 1U) +
                     static_cast<float>(game_session.month_progress())) / 12.0F);
                 const bool information_view_active =
-                    ((player_ui.category == ui::BuildCategory::Data ||
+                    !(!ui_icon_capture_path.empty() && is_utility_visual_capture_mode(ui_icon_capture_mode)) &&
+                    (((player_ui.category == ui::BuildCategory::Data ||
                         player_ui.category == ui::BuildCategory::Utilities) &&
                         player_ui.data_panel_open) ||
                     municipal_brush.active ||
                     land_value_view || civic_view || outcome_view || housing_view ||
                     property_view || development_view || migration_view || transport_view || goods_view ||
-                    (utility_facility_mode && utility_facility_gameplay_spec(*utility_facility_mode).utility_network);
+                    (utility_facility_mode && utility_facility_gameplay_spec(*utility_facility_mode).utility_network));
                 const float active_information_view_strength =
                     road_distribution.enabled && (player_ui.category==ui::BuildCategory::Utilities ||
                         player_ui.active_option==ui::UiControlId::DataPower || player_ui.active_option==ui::UiControlId::DataWater ||
