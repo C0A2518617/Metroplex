@@ -345,3 +345,6 @@ Storey `siding_seams: true` opts fibre siding into untextured explicit wall colo
 
 
 `house_details` uses a wall-colored gable, three front windows per floor, a centered 3.2 m balcony, lawn and a 1.2 m concrete approach. With `cb-decorative` it creates a 0.9 m plaster wall and planting strip. A side carport needs 2.6 m clearance and uses a 2.5 m wide, 0.12 m thick dark aluminium roof. The 0.9 m wall height can also be specified with `site.wall_height`.
+
+
+`site.yard: "detached"` opts `house_details` houses into a soil and gravel lot with a rectangular edged lawn, planting, a symbol tree, approach joints and concrete-block boundary joints. Parking joints and a driveway curb appear when parking fits. These details use mid LOD; omission retains the legacy yard. The layout adapts to available space, so narrow lots may have reduced planting or side paths.

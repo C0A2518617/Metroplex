@@ -689,6 +689,32 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
             const float depth=(spec.lot_depth-.04F)*spec.court_grass_ratio;
             b.box("[lod:body] court lawn",{0,.052F,-spec.lot_depth*.5F+depth*.5F+.02F},{spec.lot_width-.04F,.012F,depth},grass);
         }
+    } else if(spec.attachments.house_details && spec.site_yard=="detached") {
+        const auto earth=b.material(Semantic::Ground,"detached yard earth","",{185.F/255.F,178.F/255.F,160.F/255.F,1});
+        b.box("[lod:mid] detached yard earth",{0,.025F,0},{spec.lot_width-.04F,.05F,spec.lot_depth-.04F},earth);
+        const auto& m=*frame.mass;
+        const float lot_front=spec.lot_depth*.5F, face=m.z+m.depth*.5F;
+        const float gap=lot_front-face;
+        const float gx=m.x+m.width*.5F-1.15F;
+        const float left=std::max(-spec.lot_width*.5F+.15F, m.x-m.width*.5F);
+        const float right=std::min(gx-.70F, spec.lot_width*.5F-.15F);
+        const float depth=std::min(2.7F,std::max(0.F,gap-.35F));
+        if(right-left>1.F && depth>.5F) {
+            const float z=lot_front-.25F-depth*.5F, x=(left+right)*.5F, width=right-left;
+            const auto lawn=b.material(Semantic::Ground,"house lawn","",{.31F,.33F,.11F,1});
+            const auto curb=b.material(Semantic::Ground,"yard edging","",{.67F,.66F,.62F,1});
+            b.box("[lod:mid] detached lawn",{x,.057F,z},{width,.014F,depth},lawn);
+            for(float dz:{-depth*.5F,depth*.5F}) b.box("[lod:mid] lawn edging",{x,.067F,z+dz},{width,.035F,.07F},curb);
+            for(float dx:{-width*.5F,width*.5F}) b.box("[lod:mid] lawn edging",{x+dx,.067F,z},{.07F,.035F,depth},curb);
+        }
+        const float rear=m.z-m.depth*.5F+spec.lot_depth*.5F;
+        if(rear>.15F) b.box("[lod:mid] detached rear weedy gravel",{0,.057F,-spec.lot_depth*.5F+rear*.5F},{spec.lot_width-.1F,.014F,rear},weedy_gravel);
+        const float side=spec.lot_width*.5F-(m.x+m.width*.5F);
+        if(side>.15F) {
+            const float w=std::min(.8F,side-.04F);
+            const auto gravel=b.material(Semantic::Ground,"detached side gravel","",{.78F,.76F,.70F,1});
+            b.box("[lod:mid] detached side gravel",{m.x+m.width*.5F+w*.5F,.057F,m.z},{w,.014F,m.depth},gravel);
+        }
     } else if(spec.attachments.house_details) {
         const auto lawn=b.material(Semantic::Ground,"house lawn","",{.31F,.33F,.11F,1});
         b.box("[lod:body] house lawn",{0,.025F,0},{spec.lot_width-.04F,.05F,spec.lot_depth-.04F},lawn);
@@ -719,7 +745,14 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
                 ground_variants.emplace_back(b.document().objects.size(), aged);
                 auto& stones=b.box("[lod:mid] garden stepping stones",{x,.065F,mass.z+mass.depth*.5F+front_gap/(2.F*static_cast<float>(n))},{.50F,.08F,std::min(.44F,front_gap/static_cast<float>(n)*.75F)},concrete);
                 stones.array_count[2]=n; stones.array_spacing[2]=front_gap/static_cast<float>(n);
-            } else ground_box("entrance approach",{x,.055F,z},{std::min(spec.attachments.house_details?1.2F:1.1F,mass.width-.1F),.06F,front_gap});
+            } else {
+                ground_box("entrance approach",{x,.055F,z},{std::min(spec.attachments.house_details?1.2F:1.1F,mass.width-.1F),.06F,front_gap});
+                if(spec.attachments.house_details && spec.site_yard=="detached" && front_gap>.45F) {
+                    const auto joint=b.material(Semantic::Ground,"approach joints","",{.35F,.34F,.31F,1});
+                    auto& lines=b.box("[lod:mid] approach joints",{x,.088F,mass.z+mass.depth*.5F+.45F},{1.18F,.008F,.025F},joint);
+                    lines.array_count[2]=static_cast<unsigned>(front_gap/.45F); lines.array_spacing[2]=.45F;
+                }
+            }
             if (wood && front_gap>1.F && mass.width>3.F) {
                 auto& shrub=b.box("[lod:mid] low garden shrub",{mass.x-mass.width*.35F,.27F,mass.z+mass.depth*.5F+front_gap*.6F},{.8F,.42F,std::min(.6F,front_gap*.5F)},leaf);
                 shrub.kind=AssetObjectKind::Sphere; shrub.segments=8;

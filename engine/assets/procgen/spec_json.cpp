@@ -317,13 +317,15 @@ void read_site(Reader& r, const JsonValue::Object& root, BuildingSpec& spec) {
         return;
     }
     const auto* o=r.object(*value,"$.site"); if (!o) return;
-    r.keys(*o,"$.site",{"kind","boundary","gate","life","carport","street_wall","wall_height","paving","grass_ratio","bicycles","shelter","slide"});
+    r.keys(*o,"$.site",{"kind","boundary","gate","life","carport","street_wall","wall_height","yard","paving","grass_ratio","bicycles","shelter","slide"});
     r.enumeration(*o,"kind","$.site",spec.site,{{"default",SiteKind::Default},{"landscaped",SiteKind::Landscaped},{"danchi-court",SiteKind::DanchiCourt}});
     r.string(*o,"paving","$.site",spec.court_paving); r.number(*o,"grass_ratio","$.site",spec.court_grass_ratio);
     r.integer(*o,"bicycles","$.site",spec.court_bicycles); r.boolean(*o,"shelter","$.site",spec.court_shelter); r.boolean(*o,"slide","$.site",spec.court_slide);
     r.enumeration(*o,"boundary","$.site",spec.site_boundary,{{"auto",SiteBoundary::Auto},{"none",SiteBoundary::None},{"cb-decorative",SiteBoundary::CbDecorative},{"slat-aluminium",SiteBoundary::SlatAluminium},{"hedge",SiteBoundary::Hedge},{"welded-mesh",SiteBoundary::WeldedMesh}});
     r.enumeration(*o,"gate","$.site",spec.site_gate,{{"auto",SiteGate::Auto},{"left",SiteGate::Left},{"centre",SiteGate::Centre},{"right",SiteGate::Right}});
     r.enumeration(*o,"life","$.site",spec.site_life,{{"none",SiteLife::None},{"light",SiteLife::Light},{"normal",SiteLife::Normal},{"rich",SiteLife::Rich}});
+    r.string(*o,"yard","$.site",spec.site_yard);
+    if (!spec.site_yard.empty() && spec.site_yard!="detached") r.error("$.site.yard","expected detached");
     if (const auto* height=field(*o,"wall_height")) {
         if (const auto* name=height->string(); name && *name=="auto") spec.site_wall_height.reset();
         else if (const auto* metres=height->number(); metres && (*metres==0.9 || *metres==1.0 || *metres==1.2 || *metres==1.4 || *metres==1.6)) spec.site_wall_height=static_cast<float>(*metres);

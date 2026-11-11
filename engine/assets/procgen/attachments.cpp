@@ -332,14 +332,14 @@ void requested_site_and_industry(Kit& k,const BuildingSpec& spec,const BuildingF
             k.box("play slide platform",{(*p)[0],1.65F,(*p)[2]+.95F},{1.F,.10F,.8F},m.metal,kLodMid);
         }
     }
-    if(spec.site==SiteKind::Landscaped && k.room(2)) {
+    if(spec.site==SiteKind::Landscaped && spec.site_yard!="detached" && k.room(2)) {
         if(const auto p=open_site(k,spec,f,{1.25F,.65F,.70F})) {
             k.box("landscape planted bed",{(*p)[0],.10F,(*p)[2]},{1.25F,.16F,.70F},m.pot,kLodMid);
             auto* shrub=k.box("landscape low hedge",{(*p)[0],.36F,(*p)[2]},{1.15F,.48F,.60F},m.leaf,kLodMid);
             if(shrub) { shrub->kind=AssetObjectKind::Sphere; shrub->segments=8; }
         }
     }
-    const unsigned tree_count=a.garden_trees?a.garden_trees:home_garden?1U:0U;
+    const unsigned tree_count=spec.site_yard=="detached" && a.house_details ? 0U : a.garden_trees?a.garden_trees:home_garden?1U:0U;
     const auto bark=tree_count?k.b.material(Semantic::WallWood,"garden tree bark","",{.30F,.25F,.18F,1}):m.metal;
     for(unsigned i=0;i<tree_count && k.room(2);++i) {
         if(const auto p=open_site(k,spec,f,{1.35F,3.F,1.35F})) {
@@ -348,7 +348,7 @@ void requested_site_and_industry(Kit& k,const BuildingSpec& spec,const BuildingF
             if(crown) { crown->kind=AssetObjectKind::Sphere; crown->segments=8; }
         }
     }
-    if(home_garden || (spec.site==SiteKind::Landscaped && (spec.use==Use::Office || spec.use==Use::Residential))) {
+    if(spec.site_yard!="detached" && (home_garden || (spec.site==SiteKind::Landscaped && (spec.use==Use::Office || spec.use==Use::Residential)))) {
         for(unsigned i=0;i<3 && k.room();++i) if(const auto p=open_site(k,spec,f,{.8F,.65F,.7F})) {
             auto* shrub=k.box("garden irregular shrub",{(*p)[0],.34F,(*p)[2]},
                 {.72F,.48F+.08F*static_cast<float>(i),.62F},m.leaf,kLodMid);

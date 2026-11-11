@@ -538,6 +538,9 @@ void site_checks() {
     require(parse_building_spec(R"({"id":"site-choice","name":"Choice","variants_count":3,"site":{"boundary":{"any":["cb-decorative","slat-aluminium","welded-mesh"]},"gate":{"any":["left","right"]},"carport":{"chance":1},"street_wall":{"chance":0}},"masses":[{"storeys":[{}]}]})",choices,issues),"site choices rejected");
     require(choices.site_carport.value_or(false) && !choices.street_wall && choices.attachments.auto_ac_units,"site chance or automatic equipment incorrect");
     issues.clear();
+    { BuildingSpec yard; issues.clear();
+      require(parse_building_spec(R"({"id":"yard","name":"Yard","site":{"yard":"detached"},"masses":[{"storeys":[{}]}]})",yard,issues) && yard.site_yard=="detached","detached yard rejected");
+      issues.clear(); require(!parse_building_spec(R"({"id":"yard","name":"Yard","site":{"yard":"invalid"},"masses":[{"storeys":[{}]}]})",yard,issues) && has_issue(issues,"$.site.yard"),"invalid yard accepted"); }
     require(!parse_building_spec(R"({"id":"bad-site","name":"Bad","site":{"boundary":{"any":["cb-decorative","invalid"]}},"masses":[{"storeys":[{}]}]})",choices,issues),"invalid unselected site option accepted");
     issues.clear();
     require(parse_building_spec(R"({"id":"explicit-equipment","name":"Explicit","attachments":{"ac_units":0,"water_heaters":0,"meters":0},"masses":[{"storeys":[{}]}]})",choices,issues) && !choices.attachments.auto_ac_units && !choices.attachments.auto_water_heaters && !choices.attachments.auto_meters,"explicit zero equipment count lost");

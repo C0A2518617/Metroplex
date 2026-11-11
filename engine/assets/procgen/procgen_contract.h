@@ -285,6 +285,7 @@ struct BuildingSpec {
     std::optional<float> site_wall_height; // absent: seed-selected block courses
     SiteGate site_gate = SiteGate::Auto;
     SiteLife site_life = SiteLife::Normal;
+    std::string site_yard; // empty preserves legacy house grounds
     std::optional<bool> site_carport;
     bool street_wall = false;
     // Resolved shape variants after the first; each has variant_index set.

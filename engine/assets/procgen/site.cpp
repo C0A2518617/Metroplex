@@ -84,11 +84,15 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
         const auto size=[&](float length,float height,float thickness)->P { return side?P{thickness,height,length}:P{length,height,thickness}; };
         const unsigned axis=side?2U:0U;
         if (spec.attachments.house_details && boundary==SiteBoundary::CbDecorative) {
-            const auto plaster=b.material(Semantic::WallConcrete,"house boundary plaster","",{.65F,.65F,.62F,1});
+            const auto plaster=spec.site_yard=="detached" ? b.material(Semantic::WallConcrete,"house concrete block","",{201.F/255.F,198.F/255.F,189.F/255.F,1}) : b.material(Semantic::WallConcrete,"house boundary plaster","",{.65F,.65F,.62F,1});
             const auto shrub=b.material(Semantic::Vegetation,"house boundary planting","",{.27F,.38F,.21F,1});
             const float inward=side && fixed<0.F?1.F:-1.F;
             k.box("house low boundary",pos(centre,.45F),size(width,.9F,.20F),plaster,kLodMid);
-            k.box("house planting strip",pos(centre,.25F,inward*.38F),size(width,.5F,.45F),shrub,kLodMid);
+            if(spec.site_yard=="detached") {
+                const auto joint=b.material(Semantic::WallConcrete,"house block joints","",{.48F,.47F,.44F,1});
+                auto* lines=k.box("house block joints",pos(centre,.20F,.102F),size(width,.015F,.006F),joint,kLodMid);
+                array(lines,1,4,.20F);
+            } else k.box("house planting strip",pos(centre,.25F,inward*.38F),size(width,.5F,.45F),shrub,kLodMid);
             if (diagnostics) diagnostics->fence=true;
             return;
         }
@@ -246,6 +250,30 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
             k.box("rusted pedestrian gate",{gx,.52F,gz},{gate_width-.05F,.80F,.055F},m.rust,"[lod:mid][cond>=2]");
         }
     }
+    if (home && spec.attachments.house_details && spec.site_yard=="detached" && gap>1.5F && k.room(8)) {
+        const float face=mass.z+mass.depth*.5F;
+        const float lo=std::max(-half+.4F,mass.x-mass.width*.5F+.4F);
+        const float hi=std::min(gx-.95F,mass.x+mass.width*.5F-.4F);
+        if(hi-lo>1.2F) {
+            const auto bed=b.material(Semantic::Ground,"detached planting soil","",{.40F,.36F,.29F,1});
+            const auto leaf=b.material(Semantic::Vegetation,"detached shrubs","",{.20F,.32F,.15F,1});
+            const float z=face+.42F;
+            k.box("detached wall planting bed",{(lo+hi)*.5F,.07F,z},{hi-lo,.04F,.7F},bed,kLodMid);
+            auto* bushes=k.box("detached shrubs",{lo+.35F,.36F,z},{.7F,.58F,.65F},leaf,kLodMid);
+            if(bushes) { bushes->kind=AssetObjectKind::Sphere; bushes->segments=8; array(bushes,0,3,(hi-lo-.7F)/2.F); }
+            const float tx=std::max(lo+.5F,hi-.55F), tz=std::min(front-.85F,face+1.25F);
+            const auto bark=b.material(Semantic::WallWood,"garden tree bark","",{.30F,.25F,.18F,1});
+            k.cylinder("detached symbol tree trunk",{tx,1.15F,tz},.09F,2.2F,bark,kLodMid,{});
+            auto* crown=k.box("detached symbol tree crown",{tx,3.35F,tz},{1.25F,2.2F,1.25F},leaf,kLodMid);
+            if(crown) { crown->kind=AssetObjectKind::Sphere; crown->segments=8; }
+            const float bx=std::min(half-.45F,gx+1.05F);
+            if(bx>gx+.8F) {
+                k.box("detached gate planting bed",{bx,.07F,front-.65F},{.7F,.04F,.7F},bed,kLodMid);
+                auto* bush=k.box("detached gate shrub",{bx,.36F,front-.65F},{.65F,.58F,.65F},leaf,kLodMid);
+                if(bush) { bush->kind=AssetObjectKind::Sphere; bush->segments=8; }
+            }
+        }
+    }
     if (diagnostics && parking && !k.room(6)) diagnostics->budget_omissions.push_back("parking");
     if (parking && k.room(6)) {
         const float depth=side_parking?5.4F:std::min(gap-.1F,4.8F), z=front-depth*.5F-.05F;
@@ -255,6 +283,11 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
             k.box("home concrete parking",{px,.09F,z},{parking_width,.045F,depth},m.concrete,"[lod:mid][cond<2]");
             k.box("home concrete parking",{px,.09F,z},{parking_width,.045F,depth},aged,"[lod:mid][cond>=2]");
         } else k.box("home concrete parking",{px,.09F,z},{parking_width,.045F,depth},m.concrete,kLodMid);
+        if (spec.site_yard=="detached" && k.room(2)) {
+            const auto joint=b.material(Semantic::Ground,"parking joints","",{.38F,.37F,.34F,1});
+            if(depth>3.F) k.box("parking joint",{px,.116F,z-depth*.5F+3.F},{parking_width,.008F,.025F},joint,kLodMid);
+            k.box("driveway curb",{px,.065F,front-.04F},{parking_width,.08F,.08F},m.concrete,kLodMid);
+        }
         if (diagnostics && carport && depth>=3.F && !k.room(5)) diagnostics->budget_omissions.push_back("carport");
         if (carport && depth>=3.F && k.room(5)) {
             const auto carport_metal=spec.attachments.house_details?b.material(Semantic::Metal,"house carport dark aluminium","",{74.F/255.F,76.F/255.F,79.F/255.F,1}):m.metal;

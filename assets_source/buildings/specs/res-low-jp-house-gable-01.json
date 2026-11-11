@@ -1,6 +1,6 @@
 {
   "id": "res-low-jp-house-gable-01",
-  "revision": 4,
+  "revision": 5,
   "name": "Japanese Gable House",
   "use": "residential",
   "density": "low",
@@ -85,6 +85,7 @@
   },
   "site": {
     "kind": "landscaped",
+    "yard": "detached",
     "boundary": "cb-decorative",
     "gate": "right",
     "carport": true,
