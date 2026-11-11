@@ -3425,7 +3425,13 @@ float4 shadeSurface(PixelInput input) {
         // pedestal. Retain night fill, but let direct sun define daytime faces.
         const float3 authoredAmbient = lerp(sceneAmbientColor(),
             sceneAmbientColor() * 0.58f, daylight)*floorSkyScale;
-        const float3 lighting = authoredAmbient * (0.65f + hemi * 0.50f) +
+        // Dark charcoal/tile faces turned black on the shaded side. Lift only
+        // dark, unlit surfaces with a little extra sky fill; pale walls and
+        // sunlit faces keep their established values.
+        const float darkSurface = saturate(1.0f - dot(assetAlbedo, float3(.30f, .59f, .11f)) * 3.2f);
+        const float3 darkFill = sceneAmbientColor() * (.55f * darkSurface * daylight *
+            (1.0f - saturate(ndotl * shadow)));
+        const float3 lighting = authoredAmbient * (0.65f + hemi * 0.50f) + darkFill +
             moonColor * moonNdotl * 0.36f +
             sunColor * (ndotl * 1.10f * daylight * shadow);
         // The clip matrix's depth axis supplies the viewing direction for the
