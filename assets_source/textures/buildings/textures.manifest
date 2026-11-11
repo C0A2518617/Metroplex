@@ -397,3 +397,9 @@ texture|1424|fac2_container_red_v01|fac2_container_red_v01.png|BaseColor|Metropl
 texture|1425|fac2_container_blue_v01|fac2_container_blue_v01.png|BaseColor|Metroplex|built-in image_gen; see fac2_container_blue_v01.prompt.txt|project-generated|1024
 texture|1426|fac2_container_green_v01|fac2_container_green_v01.png|BaseColor|Metroplex|built-in image_gen; see fac2_container_green_v01.prompt.txt|project-generated|1024
 texture|1427|fac2_container_grey_v01|fac2_container_grey_v01.png|BaseColor|Metroplex|built-in image_gen; see fac2_container_grey_v01.prompt.txt|project-generated|1024
+texture|1428|fac3_mixed_waste_v01|fac3_mixed_waste_v01.png|BaseColor|Metroplex|Pillow procedural; see fac3_mixed_waste_v01.prompt.txt|project-generated|1024
+texture|1429|fac3_paper_cardboard_v01|fac3_paper_cardboard_v01.png|BaseColor|Metroplex|Pillow procedural; see fac3_paper_cardboard_v01.prompt.txt|project-generated|1024
+texture|1430|fac3_scrap_metal_v01|fac3_scrap_metal_v01.png|BaseColor|Metroplex|Pillow procedural; see fac3_scrap_metal_v01.prompt.txt|project-generated|1024
+texture|1431|fac3_waste_tires_v01|fac3_waste_tires_v01.png|BaseColor|Metroplex|Pillow procedural; see fac3_waste_tires_v01.prompt.txt|project-generated|1024
+texture|1432|fac3_wood_green_v01|fac3_wood_green_v01.png|BaseColor|Metroplex|Pillow procedural; see fac3_wood_green_v01.prompt.txt|project-generated|1024
+texture|1433|fac3_plastic_bluewhite_v01|fac3_plastic_bluewhite_v01.png|BaseColor|Metroplex|Pillow procedural; see fac3_plastic_bluewhite_v01.prompt.txt|project-generated|1024

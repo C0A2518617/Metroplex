@@ -1,0 +1,130 @@
+Asset: fac3_mixed_waste_v01; stable ID 1428; 1024x1024 RGB albedo.
+Method: deterministic Pillow / Python standard library procedural raster generation, seed 1428 and 8520; no image_gen, no copied reference photograph.
+Brief: dense identifiable mixed waste with high-frequency white, cyan, green, yellow, tan, charcoal and silver fragments; creased bags, labelled bottles, folded card, crumpled cans, tire holes and timber grain. Contact occlusion and small crease highlights baked into albedo because facility materials do not expose normal maps. Keep shadows above 28/255.
+Mapping contract: one 33x33m surface tile per 65x65 heightfield, local UV=(xz+16.5)/33. Fine source repeats at scale_m=3, rotated broad source at scale_m=11 (18-32 percent blend). Both periods fit the tile. This is a baked two-scale blend, not a runtime two-texture material. Irregular 11m-scale blend mask breaks fine repetition.
+Height transition: same rotated smooth maximum of three Gaussian lobes, smooth quartic skirt and four sine/cosine noise octaves as utility_landfill.h heap_height; theme=0. Fresh waste fades in from relative height .15 to 1.75m; foot blends to existing mud ID1407 at scale_m=4. Outer .8m fades to periodic 3m mud. Opposite borders equal. This is a heap-specific surface bake; do not reuse as a plain 3m tile.
+Generation recipe/tool and inspection: out/landfill-rebuild/generate.py; textures.jpg. Run scripts/textures/check_seamless.py. BC7 full mip chain via existing compile_bc7_textures.py.
+
+Reproduction: save the following Python block as out/landfill-rebuild/generate.py and run with python3 from the repository root (Pillow required).
+
+```python
+from pathlib import Path
+import math, random
+class RNG:
+ def __init__(self,seed): self.r=random.Random(seed)
+ def uniform(self,a,b,n=None): return self.r.uniform(a,b) if n is None else [self.r.uniform(a,b) for _ in range(n)]
+ def integers(self,a,b): return self.r.randrange(a,b)
+ def random(self): return self.r.random()
+def clip(v,a,b): return max(a,min(b,v))
+from PIL import Image, ImageDraw, ImageFilter
+ROOT=Path('assets_source/textures/buildings'); OUT=Path('out/landfill-rebuild')
+OUT.mkdir(parents=True,exist_ok=True)
+N=1024
+names=['mixed_waste','paper_cardboard','scrap_metal','waste_tires','wood_green','plastic_bluewhite']
+palette=[(224,222,208),(112,188,218),(60,145,89),(225,187,62),(161,116,72),(58,65,68),(185,202,208)]
+def tile(theme,seed,density=200):
+ rng=RNG(seed); size=512
+ im=Image.new('RGB',(size,size),(82,79,67)); d=ImageDraw.Draw(im)
+ for i in range(density):
+  x,y=rng.uniform(0,size,2); a=rng.uniform(0,math.tau); cs,sn=math.cos(a),math.sin(a)
+  w=rng.uniform(9,40); h=rng.uniform(6,27)
+  kind=int(rng.integers(0,7)) if theme==0 else [0,3,4,5,6,1][theme]
+  if rng.random()<.22: kind=int(rng.integers(0,7))
+  c=palette[int(rng.integers(0,7))]
+  if theme==1:c=[(212,187,139),(177,129,75),(231,228,204),(187,183,170)][i%4]
+  if theme==2:c=[(191,211,215),(120,145,153),(167,112,73),(216,224,221),(75,92,101)][i%5]
+  if theme==3:c=[(71,79,83),(103,111,109),(59,66,70),(133,136,123)][i%4]
+  if theme==4:c=[(166,131,84),(211,177,117),(92,128,58),(122,145,78),(143,104,65)][i%5]
+  if theme==5:c=[(221,233,228),(93,180,218),(174,219,229),(239,237,215),(51,120,177)][i%5]
+  c=tuple(int(clip(v+rng.uniform(-18,18),38,244)) for v in c)
+  if kind==6: w*=1.8;h*=.3
+  if kind==1: h*=1.6;w*=.55
+  def shape(points,col,ox=0,oy=0):
+   p=[(x+u*cs-v*sn+ox,y+u*sn+v*cs+oy) for u,v in points]
+   for dx in (-512,0,512):
+    for dy in (-512,0,512): d.polygon([(px+dx,py+dy) for px,py in p],fill=col)
+  dark=tuple(max(29,int(v*.38)) for v in c); light=tuple(min(249,int(v*1.2)) for v in c)
+  if kind==5:
+   # Hollow tire, sidewall, highlights and radial tread cuts.
+   w=rng.uniform(16,34); h=w*.76
+   for dx in (-512,0,512):
+    for dy in (-512,0,512):
+     box=(x-w+dx,y-h+dy,x+w+dx,y+h+dy)
+     d.ellipse(box,fill=(41,47,49),outline=c,width=4)
+     d.ellipse((x-w*.48+dx,y-h*.48+dy,x+w*.48+dx,y+h*.48+dy),fill=(37,40,35),outline=(120,126,125),width=2)
+     for k in range(10):
+      t=k*math.tau/10; d.line((x+math.cos(t)*w*.75+dx,y+math.sin(t)*h*.75+dy,x+math.cos(t)*w*.95+dx,y+math.sin(t)*h*.95+dy),fill=(134,141,136),width=1)
+   continue
+  if kind==1: points=[(-w,-h*.6),(-w*.6,-h),(-w*.35,-h),(-w*.3,-h*1.2),(w*.3,-h*1.2),(w*.35,-h),(w*.65,-h),(w,h*.6),(w*.7,h),(-w*.6,h)]
+  elif kind==0: points=[(-w,-h*.3),(-w*.7,-h),(0,-h*.9),(w*.4,-h*1.2),(w,-h*.2),(w*.8,h*.8),(0,h),(-w*.8,h*.5)]
+  elif kind==4: points=[(-w,-h),(.3*w,-h*.8),(w,-h*.1),(w*.7,h),(-w*.7,h*.8)]
+  else: points=[(-w,-h),(w,-h*.8),(w*.8,h),(-w*.9,h)]
+  shape(points,dark,2,3);shape(points,c)
+  shape([points[0],points[1],(.1*w,.1*h)],light)
+  shape([(0,0),points[-2],points[-1]],tuple(int(v*.7) for v in c))
+  if kind==1:shape([(-w*.8,-h*.15),(w*.85,-h*.1),(w*.86,h*.25),(-w*.8,h*.25)],palette[(i+2)%7])
+  if kind in (3,6):
+   for t in (-.6,0,.5):shape([(-w*.8,h*t),(w*.8,h*t),(.8*w,h*t+1),(-w*.8,h*t+1)],dark)
+ return im
+def height(x,z,theme):
+ phase=theme*.71
+ env=max(0,1-(x/16.5)**4)**2*max(0,1-(z/16.5)**4)**2
+ angle=theme*.61;c,sn=math.cos(angle),math.sin(angle)
+ px,pz=x*c-z*sn,x*sn+z*c
+ a=7.5*math.exp(-((px+5)**2/33+(pz+3)**2/55))
+ b=6.2*math.exp(-((px-5)**2/28+(pz-2)**2/34))
+ d=4.4*math.exp(-((px+1)**2/55+(pz-8)**2/22))
+ lobes=(a**4+b**4+d**4)**.25
+ noise=sum((.48/(2**j))*math.sin(x*(.31*2**j)+phase+j)*math.cos(z*(.27*2**j)-phase+j*.7) for j in range(4))
+ return env*(lobes+noise*min(1,lobes/1.5))*(1+.06*theme)
+def sample(a,x,z,scale,rotate=False):
+ xx,zz=(z,-x) if rotate else (x,z)
+ return a[int((xx/scale+.173)%1*512)%512,int((zz/scale+.327)%1*512)%512]
+mud=Image.open(ROOT/'fac2_mud_tracks_v01.png').convert('RGB').resize((512,512))
+sheet=Image.new('RGB',(1536,1050),(40,40,40));draw=ImageDraw.Draw(sheet)
+for k,name in enumerate(names):
+ fine=tile(k,1428+k);broad=tile(k,8520+k,650)
+ fine.save(OUT/f'{name}_detail.png')
+ fp=fine.load();bp=broad.load();mp=mud.load();arr=bytearray(N*N*3)
+ for iz in range(N):
+  z=iz/(N-1)*33-16.5
+  for ix in range(N):
+   x=ix/(N-1)*33-16.5
+   f=sample(fp,x,z,3);b=sample(bp,x,z,11,True)
+   mix=.18+.14*(.5+.5*math.sin(x*.57+k)*math.cos(z*.49-k))
+   h=height(x,z,k);fresh=clip((h-.15)/1.6,0,1);fresh=fresh*fresh*(3-2*fresh)
+   dirt=sample(mp,x,z,4);periodic=sample(mp,x,z,3)
+   fade=clip(min(16.5-abs(x),16.5-abs(z))/.8,0,1)
+   at=(iz*N+ix)*3
+   for c in range(3):
+    waste=f[c]*(1-mix)+b[c]*mix
+    final=(waste*fresh+dirt[c]*1.12*(1-fresh))*fade+periodic[c]*1.12*(1-fade)
+    arr[at+c]=int(clip(final,28,248))
+ arr[-N*3:]=arr[:N*3]
+ for row in range(N):arr[(row*N+N-1)*3:(row*N+N)*3]=arr[row*N*3:row*N*3+3]
+ print(name,flush=True)
+ im=Image.frombytes('RGB',(N,N),bytes(arr));stem=f'fac3_{name}_v01';im.save(ROOT/(stem+'.png'))
+ prompt=f'''Asset: {stem}; stable ID {1428+k}; 1024x1024 RGB albedo.
+Method: deterministic Pillow / Python standard library procedural raster generation, seed {1428+k} and {8520+k}; no image_gen, no copied reference photograph.
+Brief: dense identifiable {name.replace('_',' ')} with high-frequency white, cyan, green, yellow, tan, charcoal and silver fragments; creased bags, labelled bottles, folded card, crumpled cans, tire holes and timber grain. Contact occlusion and small crease highlights baked into albedo because facility materials do not expose normal maps. Keep shadows above 28/255.
+Mapping contract: one 33x33m surface tile per 65x65 heightfield, local UV=(xz+16.5)/33. Fine source repeats at scale_m=3, rotated broad source at scale_m=11 (18-32 percent blend). Both periods fit the tile. This is a baked two-scale blend, not a runtime two-texture material. Irregular 11m-scale blend mask breaks fine repetition.
+Height transition: same rotated smooth maximum of three Gaussian lobes, smooth quartic skirt and four sine/cosine noise octaves as utility_landfill.h heap_height; theme={k}. Fresh waste fades in from relative height .15 to 1.75m; foot blends to existing mud ID1407 at scale_m=4. Outer .8m fades to periodic 3m mud. Opposite borders equal. This is a heap-specific surface bake; do not reuse as a plain 3m tile.
+Generation recipe/tool and inspection: out/landfill-rebuild/generate.py; textures.jpg. Run scripts/textures/check_seamless.py. BC7 full mip chain via existing compile_bc7_textures.py.
+'''
+ (ROOT/(stem+'.prompt.txt')).write_text(prompt,encoding='utf-8')
+ # A 5.5m crop and full 33m heap surface, each downscaled to show detail density.
+ cx=k%3*512;cy=k//3*525
+ sheet.paste(im.resize((256,256)),(cx,cy+24));sheet.paste(fine.resize((256,256)),(cx+256,cy+24))
+ crop=im.crop((427,427,598,598)).resize((256,256));sheet.paste(crop,(cx,cy+269))
+ draw.text((cx+6,cy+5),f'{1428+k} {name}',fill='white');draw.text((cx+270,cy+300),'33m bake | 3m source\n5.5m centre crop',fill='white')
+sheet.save(OUT/'textures.jpg')
+manifest=ROOT/'textures.manifest';text='\n'.join(line for line in manifest.read_text(encoding='utf-8-sig').splitlines() if not any(line.startswith(f'texture|{i}|') for i in range(1428,1434)))+'\n'
+for k,name in enumerate(names):
+ stem=f'fac3_{name}_v01';text+=f'texture|{1428+k}|{stem}|{stem}.png|BaseColor|Metroplex|Pillow procedural; see {stem}.prompt.txt|project-generated|1024\n'
+manifest.write_text(text,encoding='utf-8')
+
+# Preserve the reproducible recipe alongside the tracked art, not only in out/.
+recipe_path=ROOT/'fac3_mixed_waste_v01.prompt.txt'
+recipe_path.write_text(recipe_path.read_text(encoding='utf-8')+'\nReproduction: save the following Python block as out/landfill-rebuild/generate.py and run with python3 from the repository root (Pillow required).\n\n```python\n'+Path(__file__).read_text(encoding='utf-8')+'\n```\n',encoding='utf-8')
+
+```

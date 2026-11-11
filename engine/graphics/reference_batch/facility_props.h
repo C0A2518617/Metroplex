@@ -138,3 +138,54 @@ inline int fill(const batch_water_sites::Site& s, const Rect* blocked,int n,
     return count;
 }
 }
+
+// Legacy receiving-pit geometry is still used by the incinerator. Keep it
+// byte-for-byte in behavior; the rebuilt Landfill never calls these helpers.
+namespace batch_landfill_site {
+inline Material color(const batch_water_sites::Site& s,float r,float g,float b);
+inline void mound(const batch_water_sites::Site& s,double x,double z,double rx,double rz,double y,double h,const Material& mat) {
+    constexpr double pi=3.141592653589793;
+    for(int j=0;j<12;++j) for(int i=0;i<24;++i) {
+        const auto point=[&](int a,int b)->Point { double t=2*pi*a/24., p=pi*.5*b/12.;
+            double irregular=1.+.10*std::sin(3*t+x)+.07*std::cos(5*t+z);
+            double ripple=1.+.05*std::sin(3*t+4*p)+.025*std::cos(7*t-5*p);
+            double skirt=.08*std::sin(8*t+x)*std::cos(p)*std::cos(p);
+            double terrace=.12*std::sin(12*p)*std::cos(p);
+            return {x+rx*(std::cos(p)+skirt)*std::cos(t)*irregular,s.g+y+h*std::sin(p)*ripple+terrace,z+rz*(std::cos(p)+skirt)*std::sin(t)*irregular}; };
+        append_quad(s.mesh,s.x,s.z,s.r,{point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1)},mat,static_cast<float>(rx*6.283185307179586/24./4.),static_cast<float>((rz+h)*1.5707963267948966/12./4.));
+    }
+}
+// Thin, overlapping patches follow the local heap slope. Five faces give thickness
+// without spending vertices on the hidden underside.
+inline void bags(const batch_water_sites::Site& s,double x,double z,double rx,double rz,double y,double h,int count=500,int theme=0) {
+    const Material colors[]={color(s,.847F,.839F,.800F),color(s,.435F,.576F,.706F),color(s,.416F,.627F,.451F),
+        color(s,.839F,.753F,.439F),color(s,.663F,.675F,.659F),color(s,.639F,.525F,.384F)};
+    for(int i=0;i<count;++i) {
+        double a=i*2.399963229728653, r=std::sqrt((i+.5)/count)*.93;
+        double p=std::acos(r), t=std::atan2(std::sin(a),std::cos(a));
+        double irregular=1.+.10*std::sin(3*t+x)+.07*std::cos(5*t+z);
+        double ripple=1.+.05*std::sin(3*t+4*p)+.025*std::cos(7*t-5*p);
+        double skirt=.08*std::sin(8*t+x)*r*r;
+        double px=x+rx*(r+skirt)*std::cos(t)*irregular, pz=z+rz*(r+skirt)*std::sin(t)*irregular;
+        double py=y+h*std::sin(p)*ripple+.12*std::sin(12*p)*r+.06;
+        double slopex=-h*r*std::cos(t)/(rx*std::max(.3,std::sin(p)));
+        double slopez=-h*r*std::sin(t)/(rz*std::max(.3,std::sin(p)));
+        double angle=(i%9-4)*.12, cs=std::cos(angle), sn=std::sin(angle);
+        double thickness=.12+.02*(i%5);
+        auto point=[&](double u,double v,double lift)->Point {
+            double dx=u*cs-v*sn, dz=u*sn+v*cs;
+            return {px+dx,s.g+py+slopex*dx+slopez*dz+lift,pz+dz};
+        };
+        Point a0=point(-.48,-.33,0), a1=point(.48,-.33,0), a2=point(.48,.33,0), a3=point(-.48,.33,0);
+        Point b0=point(-.48,-.33,thickness), b1=point(.48,-.33,thickness), b2=point(.48,.33,thickness), b3=point(-.48,.33,thickness);
+        int band=(static_cast<int>((px+x*.1)/3.)+static_cast<int>((pz+z*.1)/4.)+60+theme)%6;
+        const auto& mat=colors[(i%4==0 ? (i+theme)%6 : band)];
+        const auto base=static_cast<std::uint32_t>(s.mesh.vertices.size());
+        for(const auto& v : {a0,a1,a2,a3,b0,b1,b2,b3})
+            append_vertex(s.mesh,s.x,s.z,s.r,v,mat,0,0);
+        for(auto index : {4U,7U,6U,4U,6U,5U, 0U,4U,5U,0U,5U,1U,
+                          1U,5U,6U,1U,6U,2U, 2U,6U,7U,2U,7U,3U,
+                          3U,7U,4U,3U,4U,0U}) s.mesh.indices.push_back(base+index);
+    }
+}
+}

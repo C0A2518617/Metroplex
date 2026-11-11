@@ -1,0 +1,8 @@
+Asset: fac3_plastic_bluewhite_v01; stable ID 1433; 1024x1024 RGB albedo.
+Method: deterministic Pillow / Python standard library procedural raster generation, seed 1433 and 8525; no image_gen, no copied reference photograph.
+Brief: dense identifiable plastic bluewhite with high-frequency white, cyan, green, yellow, tan, charcoal and silver fragments; creased bags, labelled bottles, folded card, crumpled cans, tire holes and timber grain. Contact occlusion and small crease highlights baked into albedo because facility materials do not expose normal maps. Keep shadows above 28/255.
+Mapping contract: one 33x33m surface tile per 65x65 heightfield, local UV=(xz+16.5)/33. Fine source repeats at scale_m=3, rotated broad source at scale_m=11 (18-32 percent blend). Both periods fit the tile. This is a baked two-scale blend, not a runtime two-texture material. Irregular 11m-scale blend mask breaks fine repetition.
+Height transition: same rotated smooth maximum of three Gaussian lobes, smooth quartic skirt and four sine/cosine noise octaves as utility_landfill.h heap_height; theme=5. Fresh waste fades in from relative height .15 to 1.75m; foot blends to existing mud ID1407 at scale_m=4. Outer .8m fades to periodic 3m mud. Opposite borders equal. This is a heap-specific surface bake; do not reuse as a plain 3m tile.
+Generation recipe/tool and inspection: out/landfill-rebuild/generate.py; textures.jpg. Run scripts/textures/check_seamless.py. BC7 full mip chain via existing compile_bc7_textures.py.
+
+Full reproducible Pillow recipe: fac3_mixed_waste_v01.prompt.txt (Python block generates all six maps).
