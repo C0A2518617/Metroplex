@@ -19,19 +19,20 @@
           "height": 3.2,
           "finish": "sprayed-plaster",
           "color": "#b4b3ad",
-          "window": "tall",
+          "window": "ribbon",
           "window_width": 1.6,
-          "window_height": 1.6,
-          "sill": 0.8,
+          "window_height": 2.0,
+          "sill": 0.4,
           "balcony": "continuous",
-          "balcony_depth": 0.8
+          "balcony_depth": 0.8,
+          "cornice": true
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.2,
-      "span": 5.5
+      "span": 3.0
     }
   ]
 }

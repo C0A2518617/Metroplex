@@ -6,6 +6,9 @@
 namespace metroplex::assets::procgen {
 using namespace c_detail;
 
+// Shared multiplier for calibrating hedge foliage under game lighting.
+constexpr std::array<float,4> kHedgeTint{.42F,.42F,.38F,1.F};
+
 void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFrame& frame, SiteDiagnostics* diagnostics) {
     if (!frame.mass || spec.street_wall) {
         if (diagnostics) { diagnostics->early_return = !frame.mass ? "no_main_mass" : "street_wall";
@@ -100,8 +103,8 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
             // Reserve space inside the lot for outward-leaning leaf cards.
             const float inset=side && fixed<0.F?.30F:-.30F;
             const auto hedge_pos=[&](float u,float y)->P { return pos(u,y,inset); };
-            const auto hedge_core=b.material(Semantic::Vegetation,"hedge core","foliage_hedge",{1,1,1,1},.9F,.02F,0,1.F);
-            const auto hedge_dry=b.material(Semantic::Vegetation,"hedge dry core","foliage_hedge_dry",{1,1,1,1},.9F,.02F,0,1.F);
+            const auto hedge_core=b.material(Semantic::Vegetation,"hedge core","foliage_hedge",kHedgeTint,.9F,.02F,0,1.F);
+            const auto hedge_dry=b.material(Semantic::Vegetation,"hedge dry core","foliage_hedge_dry",kHedgeTint,.9F,.02F,0,1.F);
             const auto roll=b.random(0x51e2)%100U;
             const float height=roll<35U?1.5F:roll<75U?1.7F:1.9F;
             const float base=retaining_height;
@@ -378,7 +381,7 @@ void append_hedge_cards(DocumentBuilder& b) {
         const unsigned run_instances=2U*top_count+front_count;
         // Leave all existing construction, decay, and life intact; skip the whole run if full.
         if (!k.room(3U) || instances+run_instances>4096U || leaf_instances+run_instances>128U) continue;
-        const auto foliage=b.material(Semantic::Vegetation,"hedge leaf spray","foliage_hedge_leaf",{1,1,1,1},.9F,.02F,0,1.F);
+        const auto foliage=b.material(Semantic::Vegetation,"hedge leaf spray","foliage_hedge_leaf",kHedgeTint,.9F,.02F,0,1.F);
         b.document().materials[foliage].alpha_mode=AssetAlphaMode::Mask;
         b.document().materials[foliage].alpha_cutoff=.5F;
         b.document().materials[foliage].double_sided=true;

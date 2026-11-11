@@ -45,13 +45,7 @@
             "max": 4.16
           },
           "finish": "curtain",
-          "color": {
-            "any": [
-              "#646f6c",
-              "#687173",
-              "#5c7782"
-            ]
-          },
+          "color": "#405158",
           "window": "fixed",
           "window_width": {
             "min": 2.07,
@@ -62,7 +56,10 @@
             "max": 2.45
           },
           "sill": 0.65,
-          "balcony": "none"
+          "balcony": "none",
+          "tower_facade": true,
+          "slab_color": "#d8d8d2",
+          "spandrel_color": "#a9aeac"
         },
         {
           "count": {
@@ -74,13 +71,7 @@
             "max": 3.26
           },
           "finish": "curtain",
-          "color": {
-            "any": [
-              "#566f69",
-              "#687173",
-              "#757e82"
-            ]
-          },
+          "color": "#405158",
           "window": "tall",
           "window_width": {
             "min": 1.98,
@@ -92,14 +83,9 @@
           },
           "sill": 0.25,
           "balcony": "none",
-          "emphasized_mullions": true,
-          "spandrel_color": {
-            "any": [
-              "#3f5953",
-              "#485d51",
-              "#385c5a"
-            ]
-          }
+          "spandrel_color": "#a9aeac",
+          "tower_facade": true,
+          "slab_color": "#d8d8d2"
         }
       ],
       "corner_cut": {

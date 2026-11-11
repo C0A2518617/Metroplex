@@ -76,20 +76,15 @@
             "max": 3.4
           },
           "finish": "curtain",
-          "color": {
-            "any": [
-              "#7c868a",
-              "warm-gray",
-              "ivory"
-            ]
-          },
+          "color": "#405158",
           "window": "ribbon",
           "window_width": 2.4,
           "window_height": 2.55,
           "sill": 0.35,
           "balcony": "none",
-          "emphasized_mullions": true,
-          "spandrel_color": "#405d69"
+          "spandrel_color": "#a9aeac",
+          "tower_facade": true,
+          "slab_color": "#d8d8d2"
         }
       ],
       "crown": "louvres",

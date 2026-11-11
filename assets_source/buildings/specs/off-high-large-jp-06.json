@@ -21,16 +21,18 @@
           "color": "#c8b9a8",
           "window": "ribbon",
           "window_width": 1.6,
-          "window_height": 1.6,
+          "window_height": 1.8,
           "sill": 0.8,
-          "balcony": "none"
+          "balcony": "none",
+          "cornice": true,
+          "spandrel_color": "#a7a39a"
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.2,
-      "span": 5.5
+      "span": 3.0
     }
   ]
 }

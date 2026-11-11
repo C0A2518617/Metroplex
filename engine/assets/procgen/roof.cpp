@@ -180,10 +180,12 @@ struct Roof {
         for (unsigned i=0;i<strips;++i) {
             const float a=static_cast<float>(i)/static_cast<float>(strips);
             const float c=static_cast<float>(i+1U)/static_cast<float>(strips);
-            // Overlap at the outer edge: box strips must never leave a slit
-            // through to the attic. Hip flashings mask their stepped junction.
-            const float along_z=std::max(.025F,depth-2*run*a);
-            const float along_x=std::max(.025F,width-2*run*a);
+            // Hip strips end at the inner edge; a flat flashing covers the
+            // resulting corner gaps without projecting teeth above the slope.
+            // Preserve the original overlapping strips on mansard roofs.
+            const float edge=m.roof==RoofKind::Hip ? c : a;
+            const float along_z=std::max(.025F,depth-2*run*edge);
+            const float along_x=std::max(.025F,width-2*run*edge);
             for (float sign:{-1.F,1.F}) {
                 const float x0=sign*(width*.5F-run*c), x1=sign*(width*.5F-run*a);
                 const bool detail=i==strips/2U && sign<0;
@@ -194,9 +196,14 @@ struct Roof {
                 else slope_z(z1,base+rise*a,0,z0,base+rise*c,along_x);
             }
         }
-        for (float sx:{-1.F,1.F}) for (float sz:{-1.F,1.F})
-            rod("hip corner flashing",{sx*width*.5F,base+.09F,sz*depth*.5F},
-                {sx*(width*.5F-run),base+rise+.09F,sz*(depth*.5F-run)},.19F,skin);
+        for (float sx:{-1.F,1.F}) for (float sz:{-1.F,1.F}) {
+            const P a{sx*width*.5F,base+.09F,sz*depth*.5F};
+            const P z{sx*(width*.5F-run),base+rise+.09F,sz*(depth*.5F-run)};
+            if (m.roof!=RoofKind::Hip) { rod("hip corner flashing",a,z,.19F,skin); continue; }
+            const P delta{z[0]-a[0],z[1]-a[1],z[2]-a[2]};
+            const float cover=std::max(.19F,1.414214F*run/static_cast<float>(strips)+.10F);
+            box("hip corner flashing",scale(plus(a,z),.5F),{cover,length(delta),.14F},skin,rod_rotation(delta),kLodBody);
+        }
     }
     void flat_roof() {
         const auto membrane=b.material(Semantic::RoofFlat,"waterproof membrane","roof_waterproof_japan_02",{.49F,.52F,.50F,1},.95F,.02F,0,3.F);

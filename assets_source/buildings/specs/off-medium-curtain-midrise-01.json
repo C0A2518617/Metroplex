@@ -29,12 +29,15 @@
           "count": 7,
           "height": 3.5,
           "finish": "curtain",
-          "color": "#c0c5c6",
+          "color": "#405158",
           "window": "fixed",
           "window_width": 2.6,
           "window_height": 1.9,
           "sill": 0.8,
-          "balcony": "none"
+          "balcony": "none",
+          "tower_facade": true,
+          "slab_color": "#d8d8d2",
+          "spandrel_color": "#a9aeac"
         }
       ]
     }

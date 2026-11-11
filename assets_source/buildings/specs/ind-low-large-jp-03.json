@@ -19,18 +19,20 @@
           "height": 4.0,
           "finish": "metal-siding",
           "color": "#c8b9a8",
-          "window": "small",
+          "window": "ribbon",
           "window_width": 1.6,
-          "window_height": 1.6,
-          "sill": 0.8,
-          "balcony": "none"
+          "window_height": 0.9,
+          "sill": 2.5,
+          "balcony": "none",
+          "cornice": true,
+          "highside_ribbon": true
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.2,
-      "span": 5.5
+      "span": 3.0
     }
   ]
 }
