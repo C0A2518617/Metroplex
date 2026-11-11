@@ -94,6 +94,7 @@ struct GrowableBuildingMeshMetrics {
     std::uint64_t residential_balcony_props = 0U;
     std::uint64_t commercial_sign_props = 0U;
     std::uint64_t localized_sign_props = 0U;
+    std::uint64_t night_sign_props = 0U;
     std::uint64_t office_mullion_props = 0U;
     std::uint64_t industrial_pipe_bridge_props = 0U;
     // Stable IDs for bodies that were actually emitted into the returned

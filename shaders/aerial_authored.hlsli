@@ -19,13 +19,14 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
     const bool window=!explicitTexture&&textureId>=15U&&textureId<=22U;
     const float roughness=float((input.roadFlags>>8U)&255U)/255.0f;
     const float reflectivity=float(input.roadFlags&255U)/255.0f;
-    const float emission=authored?float((input.roadFlags>>16U)&255U)/255.0f:0.0f;
+    float emission=authored?float((input.roadFlags>>16U)&255U)/255.0f:0.0f;
     const uint facadeClass=(input.authoredTextureId>>22U)&15U;
     const bool analyticPane=authored&&!ground&&textureId==0U&&
         ((buildingGlassEnabled() && (facadeClass==7U||facadeClass==8U))||
             (roughness<.34f&&reflectivity>=.23f&&emission>.05f));
     float3 albedo=input.color.rgb;
     float3 emissionColor=albedo;
+    float windowOpening=1.0f;
     if(ground) {
         const uint family=input.assetMaterial&127U;
         const uint slice=family==41U?53U:(family>0U?family-1U:0U);
@@ -59,11 +60,8 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
         if(window) {
             const float pane=1-smoothstep(.003f,.022f,dot(tex.rgb,float3(.2126f,.7152f,.0722f)));
             albedo=lerp(albedo,float3(.045f,.054f,.062f),pane*.90f);
+            windowOpening=lerp(.70f,pane,nightRoomDetail(input.roadCoordinates,input.worldPosition));
         }
-        // Night sources remain independent from their dark daytime atlas.
-        if(window&&nightFactor>.001f&&dark<roadTextureSliceCount)
-            emissionColor=sampleMaterialTextureBias(
-                float3(input.roadCoordinates,float(dark)),3.0f).rgb*3.0f;
     }
     if(analyticPane) albedo=lerp(float3(.042f,.052f,.061f),albedo*.38f,.55f);
     // Far shells carry a facade on the wall itself, using the same baked
@@ -142,28 +140,13 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
         const uint use=(input.assetMaterial>>16U)&3U;
         const float density=(input.assetMaterial&(1U<<22U))!=0U?nightNearDensity(use):nightDensity1.y;
         const float occupied=float(room&65535U)/65535.0f;
-        if(nightWindowMode()!=0U && analyticPane && abs(normal.y)<.45f) {
-            if(nightWindowMode()==2U) {
-                float selected; float3 tint;
-                detailedNightWindow(input,normal,use,selected,tint);
-                lit+=tint*selected*.55f*nightFactor*disasterTuning.w;
-            } else {
-            const float hour=lightPadding0*24.0f;
-            const float chance=use==3U ? .06f+.22f*smoothstep(16.0f,19.0f,hour)*(1.0f-smoothstep(21.0f,24.0f,hour)) :
-                .18f+.36f*smoothstep(16.0f,19.0f,hour)*(1.0f-smoothstep(22.0f,25.0f,hour));
-            uint cell=room;
-            if(use==3U) {
-                const float paneHeight=(abs(ddx(input.worldPosition.y))+abs(ddy(input.worldPosition.y)))/
-                    max(abs(ddx(input.roadCoordinates.y))+abs(ddy(input.roadCoordinates.y)),.0001f);
-                const float center=input.worldPosition.y+(input.roadCoordinates.y-.5f)*paneHeight;
-                cell=hash_u32(asuint(int(floor(center*2.0f+.5f)))*0x27d4eb2fU ^ ((input.assetMaterial>>18U)&15U)*0x9e3779b9U);
-            }
-            const float selected=step(float(cell&65535U)/65535.0f,saturate(chance*density));
-            const float variation=float((cell>>16U)&255U)/255.0f;
-            const float3 tint=use==3U?float3(.94f,.96f,1.0f):
-                (variation<.07f?float3(.68f,.80f,1.0f):variation<.42f?float3(1.0f,.94f,.82f):float3(1.0f,.72f,.46f));
-            lit+=tint*selected*.55f*nightFactor*disasterTuning.w;
-            }
+        if(nightWindowMode()!=0U && (analyticPane || window) && abs(normal.y)<.45f) {
+            float selected; float3 tint;
+            detailedNightWindow(input,normal,use,selected,tint);
+            lit+=tint*selected*windowOpening*2.0f*nightFactor*disasterTuning.w;
+            // The shared averaged palette/occupancy replaces legacy monochrome
+            // pane emission, including when the close shader hands off here.
+            emission=0.0f;
         }
         const bool aviationLamp=facadeClass==12U && emission>.7f && input.color.r>.55f && input.color.g<.04f && input.color.b<.04f;
         const float phase=dot(floor(input.worldPosition.xz/30.0f),float2(1.71f,2.31f));
@@ -188,7 +171,7 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
                 floor(input.worldPosition.y/6.0f)*float2(3.1f,-2.7f),seedLo^seedHi^0x6d2b79f5U,14.0f);
             const float shift=(1-farDensity)*.24f;
             const float rooms=smoothstep(.55f+shift,.79f+shift,farOccupied);
-            lit+=float3(1.0f,.73f,.45f)*(.024f+rooms*.21f)*farFacade*
+            lit+=nightRoomMeanTint(use)*(.024f+rooms*.21f)*farFacade*
                 smoothstep(420.0f,1100.0f,cameraWorldHeight)*nightFactor*disasterTuning.w*saturate(farDensity);
         }
     }

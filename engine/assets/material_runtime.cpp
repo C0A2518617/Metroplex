@@ -150,8 +150,8 @@ bool TextureRegistry::load_manifest(const std::filesystem::path& manifest, std::
             std::ranges::any_of(relative, [](const auto& component) { return component == ".."; }))
             return fail(error, "texture path escapes the permitted asset root at line " + std::to_string(line_number));
         if (fields.size() == 9U && (!number(fields[8], value.resident_dimension) ||
-            (value.resident_dimension != 512U && value.resident_dimension != 1024U)))
-            return fail(error, "texture resident dimension must be 512 or 1024 at line " + std::to_string(line_number));
+            (value.resident_dimension != 512U && value.resident_dimension != 1024U && value.resident_dimension != 2048U)))
+            return fail(error, "texture resident dimension must be 512, 1024 or 2048 at line " + std::to_string(line_number));
         value.name = fields[2]; value.source_path = source_path; value.usage = *usage; value.provenance = {fields[5], fields[6], fields[7]};
         if (!candidate.register_texture(std::move(value), error)) return false;
     }

@@ -411,3 +411,13 @@ texture|1438|fac4_bale_wall_pet_v01|fac4_bale_wall_pet_v01.png|BaseColor|Metropl
 texture|1439|fac4_bale_wall_cardboard_v01|fac4_bale_wall_cardboard_v01.png|BaseColor|Metroplex|Pillow procedural; see fac4_bale_wall_cardboard_v01.prompt.txt|project-generated|1024
 texture|1440|fac4_bale_wall_paper_v01|fac4_bale_wall_paper_v01.png|BaseColor|Metroplex|Pillow procedural; see fac4_bale_wall_paper_v01.prompt.txt|project-generated|1024
 texture|1441|fac4_pit_mixed_waste_v01|fac4_pit_mixed_waste_v01.png|BaseColor|Metroplex|Pillow procedural; see fac4_pit_mixed_waste_v01.prompt.txt|project-generated|1024
+texture|1442|night_signs_wall_h_00|signs_atlas/night_signs_wall_h_00.png|BaseColor|Metroplex|Night-signage contract 2026-11-12; see signs_atlas/catalog.json|project-generated|2048
+texture|1443|night_signs_wall_h_01|signs_atlas/night_signs_wall_h_01.png|BaseColor|Metroplex|Night-signage contract 2026-11-12; see signs_atlas/catalog.json|project-generated|2048
+texture|1444|night_signs_top_logo_00|signs_atlas/night_signs_top_logo_00.png|BaseColor|Metroplex|Night-signage contract 2026-11-12; see signs_atlas/catalog.json|project-generated|2048
+texture|1445|night_signs_vertical_00|signs_atlas/night_signs_vertical_00.png|BaseColor|Metroplex|Night-signage contract 2026-11-12; see signs_atlas/catalog.json|project-generated|2048
+texture|1446|night_signs_vertical_01|signs_atlas/night_signs_vertical_01.png|BaseColor|Metroplex|Night-signage contract 2026-11-12; see signs_atlas/catalog.json|project-generated|2048
+texture|1447|night_signs_billboard_00|signs_atlas/night_signs_billboard_00.png|BaseColor|Metroplex|Night-signage contract 2026-11-12; see signs_atlas/catalog.json|project-generated|2048
+texture|1448|night_signs_billboard_01|signs_atlas/night_signs_billboard_01.png|BaseColor|Metroplex|Night-signage contract 2026-11-12; see signs_atlas/catalog.json|project-generated|2048
+texture|1449|night_signs_billboard_02|signs_atlas/night_signs_billboard_02.png|BaseColor|Metroplex|Night-signage contract 2026-11-12; see signs_atlas/catalog.json|project-generated|2048
+texture|1450|night_signs_station_big_00|signs_atlas/night_signs_station_big_00.png|BaseColor|Metroplex|Night-signage contract 2026-11-12; see signs_atlas/catalog.json|project-generated|2048
+texture|1451|night_signs_window_room_00|signs_atlas/night_signs_window_room_00.png|BaseColor|Metroplex|Night-signage contract 2026-11-12; see signs_atlas/catalog.json|project-generated|2048

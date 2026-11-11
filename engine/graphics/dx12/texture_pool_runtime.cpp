@@ -4,6 +4,7 @@
 #include "engine/core/log.h"
 #include <wincodec.h>
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cstring>
 #include <stdexcept>
@@ -20,7 +21,7 @@ D3D12_RESOURCE_DESC texture_description(std::uint32_t pool, std::uint32_t capaci
     result.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
     result.Width = result.Height = format.dimension;
     result.DepthOrArraySize = static_cast<UINT16>(capacity);
-    result.MipLevels = format.dimension == 1024 ? 11 : 10;
+    result.MipLevels = static_cast<UINT16>(std::bit_width(format.dimension));
     result.Format = format.compressed ? DXGI_FORMAT_BC7_UNORM_SRGB : DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
     result.SampleDesc.Count = 1;
     return result;
@@ -76,7 +77,7 @@ TexturePoolRuntime::TexturePoolRuntime(ID3D12Device* device, const std::filesyst
 bool TexturePoolRuntime::load(Source& source, Image& image) {
     const auto id = static_cast<std::uint32_t>(source.texture.id);
     image.id = id;
-    const auto levels = source.dimension == 1024 ? 11U : 10U;
+    const auto levels = std::bit_width(source.dimension);
     std::string diagnostic;
     const auto compressed = root_ / "textures/bc7/buildings" / (std::to_string(source.ordinal) + ".dds");
     if (source.pool < 0 || assets::texture_pool_format(static_cast<std::uint32_t>(source.pool)).compressed) {

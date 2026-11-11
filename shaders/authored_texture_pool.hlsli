@@ -4,7 +4,7 @@
 
 // Defined by the including pipeline before this header:
 // AUTHORED_LEGACY_TEXTURE, AUTHORED_TEXTURE_SAMPLER,
-// AUTHORED_TEXTURE_COUNT_RAW. t24..32 are one shared root-table range.
+// AUTHORED_TEXTURE_COUNT_RAW. t24..36 are one shared root-table range.
 StructuredBuffer<uint4> authoredTextureRecords : register(t24);
 Texture2DArray<float4> authoredTexturePool1 : register(t25);
 Texture2DArray<float4> authoredTexturePool2 : register(t26);
@@ -14,6 +14,10 @@ Texture2DArray<float4> authoredTexturePool5 : register(t29);
 Texture2DArray<float4> authoredTexturePool6 : register(t30);
 Texture2DArray<float4> authoredTexturePool7 : register(t31);
 Texture2DArray<float4> authoredTexturePool8 : register(t32);
+Texture2DArray<float4> authoredTexturePool9 : register(t33);
+Texture2DArray<float4> authoredTexturePool10 : register(t34);
+Texture2DArray<float4> authoredTexturePool11 : register(t35);
+Texture2DArray<float4> authoredTexturePool12 : register(t36);
 
 uint2 authoredTextureBinding(uint id) {
     if (id == 0U) return uint2(authored_texture_missing_pool, 0U);
@@ -64,6 +68,10 @@ float4 sampleAuthoredTextureBinding(uint2 binding, float2 uv) {
         case 6U: return authoredTexturePool6.Sample(AUTHORED_TEXTURE_SAMPLER, coordinates);
         case 7U: return authoredTexturePool7.Sample(AUTHORED_TEXTURE_SAMPLER, coordinates);
         case 8U: return authoredTexturePool8.Sample(AUTHORED_TEXTURE_SAMPLER, coordinates);
+        case 9U: return authoredTexturePool9.Sample(AUTHORED_TEXTURE_SAMPLER, coordinates);
+        case 10U: return authoredTexturePool10.Sample(AUTHORED_TEXTURE_SAMPLER, coordinates);
+        case 11U: return authoredTexturePool11.Sample(AUTHORED_TEXTURE_SAMPLER, coordinates);
+        case 12U: return authoredTexturePool12.Sample(AUTHORED_TEXTURE_SAMPLER, coordinates);
         default: return float4(.5f, .5f, .5f, 1.0f);
     }
 }
@@ -85,6 +93,10 @@ float4 sampleAuthoredTextureBindingBias(uint2 binding, float2 uv, float bias) {
         case 6U: return authoredTexturePool6.SampleBias(AUTHORED_TEXTURE_SAMPLER, coordinates, bias);
         case 7U: return authoredTexturePool7.SampleBias(AUTHORED_TEXTURE_SAMPLER, coordinates, bias);
         case 8U: return authoredTexturePool8.SampleBias(AUTHORED_TEXTURE_SAMPLER, coordinates, bias);
+        case 9U: return authoredTexturePool9.SampleBias(AUTHORED_TEXTURE_SAMPLER, coordinates, bias);
+        case 10U: return authoredTexturePool10.SampleBias(AUTHORED_TEXTURE_SAMPLER, coordinates, bias);
+        case 11U: return authoredTexturePool11.SampleBias(AUTHORED_TEXTURE_SAMPLER, coordinates, bias);
+        case 12U: return authoredTexturePool12.SampleBias(AUTHORED_TEXTURE_SAMPLER, coordinates, bias);
         default: return float4(.5f, .5f, .5f, 1.0f);
     }
 }
@@ -106,6 +118,10 @@ float4 sampleAuthoredTextureBindingLevel(uint2 binding, float2 uv, float level) 
         case 6U: return authoredTexturePool6.SampleLevel(AUTHORED_TEXTURE_SAMPLER, coordinates, level);
         case 7U: return authoredTexturePool7.SampleLevel(AUTHORED_TEXTURE_SAMPLER, coordinates, level);
         case 8U: return authoredTexturePool8.SampleLevel(AUTHORED_TEXTURE_SAMPLER, coordinates, level);
+        case 9U: return authoredTexturePool9.SampleLevel(AUTHORED_TEXTURE_SAMPLER, coordinates, level);
+        case 10U: return authoredTexturePool10.SampleLevel(AUTHORED_TEXTURE_SAMPLER, coordinates, level);
+        case 11U: return authoredTexturePool11.SampleLevel(AUTHORED_TEXTURE_SAMPLER, coordinates, level);
+        case 12U: return authoredTexturePool12.SampleLevel(AUTHORED_TEXTURE_SAMPLER, coordinates, level);
         default: return float4(.5f, .5f, .5f, 1.0f);
     }
 }
@@ -127,6 +143,10 @@ float4 sampleAuthoredTextureBindingGrad(uint2 binding, float2 uv, float2 gradien
         case 6U: return authoredTexturePool6.SampleGrad(AUTHORED_TEXTURE_SAMPLER, coordinates, gradientX, gradientY);
         case 7U: return authoredTexturePool7.SampleGrad(AUTHORED_TEXTURE_SAMPLER, coordinates, gradientX, gradientY);
         case 8U: return authoredTexturePool8.SampleGrad(AUTHORED_TEXTURE_SAMPLER, coordinates, gradientX, gradientY);
+        case 9U: return authoredTexturePool9.SampleGrad(AUTHORED_TEXTURE_SAMPLER, coordinates, gradientX, gradientY);
+        case 10U: return authoredTexturePool10.SampleGrad(AUTHORED_TEXTURE_SAMPLER, coordinates, gradientX, gradientY);
+        case 11U: return authoredTexturePool11.SampleGrad(AUTHORED_TEXTURE_SAMPLER, coordinates, gradientX, gradientY);
+        case 12U: return authoredTexturePool12.SampleGrad(AUTHORED_TEXTURE_SAMPLER, coordinates, gradientX, gradientY);
         default: return float4(.5f, .5f, .5f, 1.0f);
     }
 }

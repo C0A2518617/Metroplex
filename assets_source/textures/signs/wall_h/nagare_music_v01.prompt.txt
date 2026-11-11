@@ -1,0 +1,3 @@
+Use case: ads-marketing. One flat front-facing Japanese nightlife storefront sign texture for a fictional 楽器店, in a 4:1 horizontal composition. Text verbatim exactly "ナガレ楽器", bold readable Japanese Gothic lettering. Color palette violet and yellow; strong outlines and stylish graphic accents. Colorful high-impact Japanese commercial graphic design, not a photograph. Full bleed, no existing brands, characters, extra text or watermark. Keep all lettering within the central horizontal 4:1 band of the canvas so cropping preserves it.
+
+Built-in image_gen. Original size: 2172x724. Center crop: (0,90,2172,633); uniform Lanczos downscale to 1024x256; RGB, embedded sRGB profile.

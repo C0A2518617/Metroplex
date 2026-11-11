@@ -1,0 +1,3 @@
+Built-in image_gen, second generation after contact-sheet review.
+Prompt: One flat Japanese vertical projecting sign texture, fictional, vibrant purple and gold. Large bold vertical Japanese lettering exactly ?????, top to bottom: ?, vertical long vowel stroke, ?, ?. In vertical writing, the long vowel mark ? MUST be rotated 90 degrees to become a vertical stroke ?, never horizontal. Crisp, readable, correct Japanese, bold outline, decorative graphic stripes and pictogram, no extra letters, no real logos, no perspective. Center all content in the middle half of the canvas for a 1:4 vertical crop.
+Original generated size: 724x2172. Center crop: (90, 0, 633, 2172). Uniform Lanczos resize to 256x1024; RGB PNG with sRGB ICC profile.

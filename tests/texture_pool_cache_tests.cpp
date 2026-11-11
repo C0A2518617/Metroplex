@@ -11,6 +11,23 @@ void check(bool value, const char* message) {
 }
 int main() {
     using namespace metroplex::assets;
+    // Tight signage atlases must retain their 2048px resident format through
+    // both BC7 and the local RGBA fallback, including emissive pool identity.
+    for(const auto dimension:{512U,1024U,2048U}) for(const bool compressed:{false,true})
+        for(const bool emissive:{false,true}) {
+            const auto pool=texture_pool_index(dimension,compressed,emissive);
+            const auto format=texture_pool_format(pool);
+            check(pool<texture_pool_count && format.dimension==dimension &&
+                format.compressed==compressed && format.emissive==emissive,"pool format round trip");
+        }
+    const auto atlas_bytes=texture_mip_bytes(2048,true);
+    TexturePoolCache atlas_cache(atlas_bytes);
+    const std::array<std::uint32_t,1> atlas_ids{1442U};
+    atlas_cache.begin_frame(atlas_ids);
+    const auto atlas_pool=texture_pool_index(2048,true,false);
+    check(atlas_cache.acquire(1442U,atlas_pool).has_value() &&
+        atlas_cache.allocated_bytes()==atlas_bytes && atlas_cache.reference(1442U).pool==atlas_pool+1U,
+        "full-resolution atlas has a budgeted, addressable resident slice");
     constexpr auto slice = texture_mip_bytes(512, true);
     check(slice == 349552, "BC7 includes the two minimum-sized tail blocks");
     TexturePoolCache cache(slice * 2);

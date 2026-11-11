@@ -358,6 +358,7 @@ float3 atmosphericSkyEvaluate(float3 ray,bool visibleSky,float2 screenUv,
     else cloud=cinemaCloudLayer(ray,atmosphereEye.xyz,skySunDirection.xyz,
         cinematicCamera.z,visualTuning0.y,weatherWetness(),3U-postTier).xy;
     float coverage=cloud.x;
+    float upperCoverage=0.0f;
     float3 cloudColor=cinemaCloudColor(daylight,twilight,morning);
     cloudColor+=float3(.055f,.018f,.024f)*(1.0f-daylight)*exp2(-elevation*8.0f);
     const float analyticCoverage=coverage;
@@ -384,6 +385,7 @@ float3 atmosphericSkyEvaluate(float3 ray,bool visibleSky,float2 screenUv,
             .55f+.45f*streak,smoothstep(.55f,.9f,cirrusRegime))*
             smoothstep(.12f,.40f,elevation)*lerp(.06f,.30f,cirrusRegime)*(1.0f-weatherWetness()*.8f);
         color=lerp(color,cloudColor*1.05f,cirrus);
+        upperCoverage=cirrus;
     }
     // Surface aerial perspective needs an air colour, not a second visible
     // cloud ray. Constant call-site flags let DXC remove the volume integrator
@@ -396,7 +398,8 @@ float3 atmosphericSkyEvaluate(float3 ray,bool visibleSky,float2 screenUv,
                 cloudColor,color);
             cloudVolume=float4(clusters.rgb*clusters.a,clusters.a);
             color=lerp(color,clusters.rgb,clusters.a);
-            coverage=saturate(analyticCoverage*lerp(.035f,.11f,bank)+clusters.a);
+            coverage=1.0f-(1.0f-analyticCoverage*lerp(.035f,.11f,bank))*
+                (1.0f-clusters.a)*(1.0f-upperCoverage);
         }
     } else coverage=analyticCoverage*lerp(.035f,.11f,bank);
     cloudVolume=float4(color,coverage);
@@ -757,9 +760,9 @@ float4 bloomExtractPS(FullscreenOutput input) : SV_TARGET {
     // Extract only excess HDR radiance: white pavement must not become fog.
     // Apply the day/night response once in composition, so dusk emission is
     // not attenuated twice and daytime lamps can still produce a small halo.
-    const float threshold = lerp(0.95f, 0.72f, saturate(nightFactor)) *
+    const float threshold = lerp(0.95f, 0.62f, saturate(nightFactor)) *
         clamp(bloomShape.x, .5f, 2.0f);
-    const float knee = 0.52f * clamp(bloomShape.y, .1f, 2.0f);
+    const float knee = lerp(.52f,.34f,saturate(nightFactor)) * clamp(bloomShape.y, .1f, 2.0f);
     float soft = clamp(peak - threshold + knee, 0.0f, 2.0f * knee);
     soft = soft * soft / (4.0f * knee);
     const float contribution = max(peak - threshold, soft) / max(peak, 0.0001f);
@@ -767,7 +770,8 @@ float4 bloomExtractPS(FullscreenOutput input) : SV_TARGET {
 }
 
 float4 bloomDownsamplePS(FullscreenOutput input) : SV_TARGET {
-    const float2 texel = inverseBloomHalfResolution * clamp(bloomShape.z, .25f, 2.0f);
+    const float2 texel = inverseBloomHalfResolution * clamp(bloomShape.z, .25f, 2.0f) *
+        lerp(1.0f,3.5f,saturate(nightFactor));
     // Low post budgets use a normalized five-tap cross; High keeps the
     // existing nine-tap kernel. No extra render target or full-resolution pass.
     if (postQualityTier() >= 2U && bloomShape.w > .5f) {
@@ -1508,12 +1512,34 @@ float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
         // Two reduced-resolution scales separate tight window halos from the
         // broader station/street-light falloff without blurring daytime edges.
         const float3 tightBloom = bloomHalf.SampleLevel(linearClamp, input.uv, 0.0f).rgb;
-        const float3 broadBloom = bloomQuarter.SampleLevel(linearClamp, input.uv, 0.0f).rgb;
+        float3 broadBloom = bloomQuarter.SampleLevel(linearClamp, input.uv, 0.0f).rgb;
         const float bloomNight = saturate(nightFactor);
+        // A wide tent from the existing quarter target: two extra reads on
+        // Mid/Low, four on High, at night only. No new target or blur pass.
+        // The high-energy white core keeps its source hue in the outer halo.
+        [branch] if (bloomNight>.001f) {
+            const float2 halo = inverseBloomQuarterResolution *
+                clamp(bloomShape.z,.25f,2.0f)*2.5f;
+            const float3 a=bloomQuarter.SampleLevel(linearClamp,input.uv-float2(halo.x,0),0).rgb;
+            const float3 b=bloomQuarter.SampleLevel(linearClamp,input.uv+float2(halo.x,0),0).rgb;
+            float3 wide=(a+b)*.5f;
+            [branch] if (postQualityTier()==0U) {
+                const float3 c=bloomQuarter.SampleLevel(linearClamp,input.uv-float2(0,halo.y),0).rgb;
+                const float3 d=bloomQuarter.SampleLevel(linearClamp,input.uv+float2(0,halo.y),0).rgb;
+                wide=(a+b+c+d)*.25f;
+            }
+            // Slight red/cyan lens dispersion also colours the rims of white
+            // clipped lights. Reuse the same taps; no channel-only reads.
+            wide=lerp(wide,float3(a.r,b.g,b.b),.20f);
+            const float peak=max(wide.r,max(wide.g,wide.b));
+            // Expand source chroma (red/magenta/cyan signs) outside hot cores.
+            const float3 haloChroma=max(0.0f,wide*1.35f-peak*.20f);
+            broadBloom=lerp(broadBloom,broadBloom*.38f+haloChroma*.85f,bloomNight);
+        }
         const float3 bloomTint = lerp(float3(1.05f, 0.99f, 0.91f),
             float3(1.06f, 0.96f, 0.86f), bloomNight);
-        color += (tightBloom * lerp(0.046f, 0.088f, bloomNight) +
-            broadBloom * lerp(0.078f, 0.142f, bloomNight)) * bloomTint * visualTuning0.x;
+        color += (tightBloom * lerp(0.046f, 0.12f, bloomNight) +
+            broadBloom * lerp(0.078f, 0.26f, bloomNight)) * bloomTint * visualTuning0.x;
     }
     const float centerDepth = linearViewDepth(sceneDepthValue);
     const float atmosphericStrength = atmosphericStrengthValue();

@@ -1,0 +1,3 @@
+Create one landscape 16:9 graphic-design LED billboard advertisement, full bleed, no mockup or frame. orange-haired boy with books, comic story promotion. Original anime characters with expressive large eyes, distinctive colorful clothing, saturated blue, pink, purple and yellow gradients. Bold, large, accurate Japanese headline exactly 「新しい物語」, readable and spelled correctly. Polished Japanese entertainment district advertising. No other text, no real brands, no existing characters.
+
+Built-in image_gen; original 1672x941. Center crop (4,2,1668,938) to 1664x936; uniform Lanczos downsample to 1024x576; RGB PNG with sRGB profile.

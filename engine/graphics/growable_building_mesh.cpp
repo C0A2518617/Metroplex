@@ -6,6 +6,7 @@
 #include "engine/graphics/rooftop_equipment.h"
 #include "engine/graphics/tenant_storefront.h"
 #include "engine/graphics/growable_building_mesh.h"
+#include "engine/graphics/night_signage_mesh.h"
 #include "engine/graphics/growable_building_presentation.h"
 #include "shaders/retail_operations.h"
 #include "engine/graphics/building_visual_event.h"
@@ -2204,6 +2205,8 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
     dressing_requests.reserve(building_count);
     std::vector<DressingRequest> permanent_ground_requests;
     permanent_ground_requests.reserve(building_count);
+    struct SignRequest { assets::procgen::NightSignLayout layout; building::ParcelRecord parcel; float ground; };
+    std::vector<SignRequest> sign_requests;
     for(std::size_t building_index=0;building_index<count;++building_index) {
         const auto& building=selected.empty()?render_buildings[building_index]:*selected[building_index];
         if (building.lifecycle == building::BuildingLifecycleState::Demolished) continue;
@@ -2493,6 +2496,16 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
             dressing_requests.push_back({&building, placed_parcel, document,
             effective_scale, ground, grounding.foundation_depth,tenant_appearance});
         if (compact) ++metrics.compact_buildings;
+        if (building.lifecycle != building::BuildingLifecycleState::UnderConstruction &&
+            condition_band < 2U && damage_band == 0U && layer != GrowableMeshLayer::MidDetails &&
+            (building.land_use == building::BuildingUse::Commercial || building.land_use == building::BuildingUse::Office ||
+             building.land_use == building::BuildingUse::Mixed)) {
+            const auto use = building.land_use == building::BuildingUse::Office ? assets::GrowableBuildingUse::Office :
+                assets::GrowableBuildingUse::Commercial;
+            const auto sy=effective_scale*vertical_scale*building_visual_variation(visual_seed,document->growable.use).height_factor;
+            sign_requests.push_back({assets::procgen::make_night_sign_layout(*document,use,
+                document->growable.density,visual_seed,effective_scale,sy),placed_parcel,ground});
+        }
         metrics.rendered_building_ids.push_back(building.id);
         ++metrics.authored_buildings;
     }
@@ -2500,6 +2513,20 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
     // the first few districts consumed the budget with accessories and left
     // later districts completely empty despite valid authored bindings.
     metrics.body_vertices = generated.vertices.size();
+    // Bodies have first claim on the finite mesh budget. Distant signs are
+    // permanent in CompactBase/FarBase, tiny tenant panels only in NearDetails.
+    for (const bool near_pass : {false,true})
+      for (const auto& request : sign_requests) for (const auto& panel : request.layout.panels) {
+        if (panel.near_only!=near_pass) continue;
+        const bool detail=layer==GrowableMeshLayer::NearDetails;
+        if (layer!=GrowableMeshLayer::Combined && detail!=panel.near_only) continue;
+        if (layer==GrowableMeshLayer::Combined && panel.near_only && detail_focus.enabled &&
+            std::hypot(request.parcel.footprint.center_x-detail_focus.x,
+                request.parcel.footprint.center_z-detail_focus.z)>detail_focus.radius) continue;
+        if (append_night_sign_panel(generated,panel,request.parcel.footprint.center_x,
+            request.parcel.footprint.center_z,request.parcel.footprint.rotation,request.ground,
+            maximum_vertices,maximum_indices)) ++metrics.night_sign_props;
+    }
     for (const auto& request : permanent_ground_requests)
         append_lot_dressing(generated, request.parcel, *request.document,
             request.scale, request.ground, request.foundation, *request.building,
@@ -2804,6 +2831,14 @@ bool build_growable_building_gallery_range_mesh(
         // even though normal simulation already used a consistent seed.
         gallery_building.variation_seed = gallery_seed;
         mark_building_weathering(generated,gallery_first,gallery_building,gallery_band);
+        if (gallery_band<2U) {
+            const auto signs=assets::procgen::make_night_sign_layout(*display_document,
+                display_document->growable.use,display_document->growable.density,gallery_seed,1.F,
+                gallery_vertical*building_visual_variation(gallery_seed,display_document->growable.use).height_factor);
+            for(const auto& p:signs.panels) (void)append_night_sign_panel(generated,p,
+                parcel.footprint.center_x,parcel.footprint.center_z,parcel.footprint.rotation,0.F,
+                maximum_vertices,maximum_indices);
+        }
         gallery_building.lifecycle = building::BuildingLifecycleState::Active;
         if(operating_industrial && asset.document.growable.use==assets::GrowableBuildingUse::Industrial) {
             gallery_building.industrial_capacity=100;

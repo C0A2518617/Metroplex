@@ -15,8 +15,8 @@ def read_texture_manifest(path: Path):
         if texture_id <= 0 or texture_id >= (1 << 64) - 1 or texture_id in ids:
             raise ValueError(f'invalid or duplicate texture ID at row {number}')
         dimension = int(row[8]) if len(row) == 9 else 512
-        if dimension not in (512, 1024):
-            raise ValueError(f'texture resident dimension must be 512 or 1024 at row {number}')
+        if dimension not in (512, 1024, 2048):
+            raise ValueError(f'texture resident dimension must be 512, 1024 or 2048 at row {number}')
         ids.add(texture_id)
         rows.append((texture_id, row, dimension))
     if not rows:

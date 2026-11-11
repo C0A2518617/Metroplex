@@ -143,11 +143,11 @@ void controls() {
         require(tuning.set("nightAmbient", .40F) &&
             tuning.get(graphics::VisualTuningId::NightWindowStrength) == window_strength,
             "night ambient control changed window emission");
-        const std::array<std::pair<std::string_view,float>,15> responses{{
+        const std::array<std::pair<std::string_view,float>,16> responses{{
             {"indirectLight",1.15F},{"shadowSoftness",1.6F},{"glassReflection",.9F},
             {"glassTransmission",1.05F},{"materialMicroDetail",.5F},{"specularAntiAliasing",1.25F},
             {"aoRadius",1.2F},{"aoMinimumVisibility",.4F},{"temporalStability",.9F},
-            {"softShadowFilter",1.0F},{"bloomLowCost",1.0F},
+            {"softShadowFilter",1.0F},{"bloomLowCost",1.0F},{"nightBloomStrength",2.1F},
             {"glassSceneReflection",1.0F},{"glassPhysicalTransmission",1.0F},{"renderPurpose",3.0F},{"interiorSkyOcclusion",.85F}
         }};
         for(const auto& [key,value]:responses) {
@@ -171,6 +171,8 @@ void controls() {
             "independent bloom settings did not round trip");
         require(ui::validate_web_message(R"({"type":"visualTuning","key":"bloomRadius","value":1.5})").accepted,
             "bloom radius slider command rejected");
+        require(ui::validate_web_message(R"({"type":"visualTuning","key":"nightBloomStrength","value":2.1})").accepted,
+            "night bloom slider command rejected");
         require(std::abs(restored.get(graphics::VisualTuningId::NightAmbient) - .40F) < .001F,
             "night ambient did not round trip");
         { std::ofstream out(path); out << "exposure=1.0\n"; }

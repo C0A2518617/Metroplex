@@ -68,6 +68,7 @@ static const uint SurfaceSolarPanel = 8U;
 static const uint SurfaceSignage = 9U;
 
 #include "sun_shadow.hlsli"
+#include "night_window.hlsli"
 
 float informationViewStrengthValue() { return fmod(informationWeatherPacked,2.0f); }
 float weatherWetness() { return fmod(floor(informationWeatherPacked*.5f+.0001f),2.0f); }
@@ -441,43 +442,16 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         roomHash = buildingHash(roomHash ^ asuint(roomX) * 0xc2b2ae35U);
         roomHash = buildingHash(roomHash ^ asuint(roomY) * 0x27d4eb2fU);
         roomHash = buildingHash(roomHash ^ asuint(roomZ) * 0x165667b1U);
-        const float roomRandom = float(roomHash & 0xffffU) / 65535.0f;
-        const float roomVariation = float((roomHash >> 16U) & 0xffU) / 255.0f;
-        const float normalizedDay = lightPadding0;
         const uint use = input.assetId < 10U ? 0U : input.assetId < 20U ? 1U :
-            input.assetId < 30U ? 2U : input.assetId < 40U ? 4U : 3U;
-        float occupancy = 0.0f;
-        float3 emissionTint = float3(1.0f, 0.82f, 0.58f);
-        if (use == 0U) {
-            occupancy = normalizedDay < 0.22f ? 0.32f :
-                (normalizedDay > 0.72f ? 0.62f : 0.05f);
-            emissionTint = lerp(float3(1.00f, 0.72f, 0.46f),
-                float3(1.00f, 0.91f, 0.74f), roomVariation);
-        } else if (use == 1U || use == 4U) {
-            occupancy = normalizedDay < 0.20f ? 0.08f :
-                (normalizedDay > 0.62f ? (use == 4U ? 0.56f : 0.48f) : 0.12f);
-            emissionTint = lerp(float3(1.00f, 0.70f, 0.40f),
-                float3(0.84f, 0.91f, 1.00f), roomVariation * 0.48f);
-        } else if (use == 2U) {
-            occupancy = normalizedDay < 0.24f || normalizedDay > 0.72f ? 0.16f : 0.08f;
-            emissionTint = lerp(float3(1.00f, 0.65f, 0.36f),
-                float3(0.76f, 0.88f, 1.00f), roomVariation);
-        } else {
-            occupancy = normalizedDay < 0.22f ? 0.08f :
-                (normalizedDay < 0.34f ? 0.22f :
-                (normalizedDay < 0.75f ? 0.55f :
-                (normalizedDay < 0.88f ? 0.22f : 0.06f)));
-            emissionTint = lerp(float3(0.80f, 0.90f, 1.00f),
-                float3(1.00f, 0.82f, 0.56f), roomVariation);
-        }
-        occupancy = saturate(occupancy * nightNearDensity(use));
-        if (roomRandom < occupancy) {
-            // Keep energy above one in the HDR target so bloom receives only
-            // actually occupied rooms instead of an entire luminous facade.
-            color.rgb += emissionTint * float3(1.06f, 0.96f, 0.84f) *
-                lerp(0.92f, 1.48f, roomVariation) *
-                nightFactor * disasterTuning.w;
-        }
+            input.assetId < 30U ? 2U : input.assetId < 40U ? 1U : 3U;
+        // Window UVs can span a facade. World-metre bays retain one room per
+        // 3.1 x 3.0 m; derivatives and distance integrate them at far LOD.
+        const float horizontal=abs(normal.x)>abs(normal.z)?input.worldPosition.z:input.worldPosition.x;
+        const float2 roomUv=float2(horizontal/3.1f,-input.worldPosition.y/3.0f);
+        float selected;float3 tint;
+        nightRoomAppearance(roomUv,input.worldPosition,use,roomHash,selected,tint);
+        color.rgb+=tint*selected*nightRoomRadiance(roomUv,input.worldPosition,roomHash,use)*
+            2.8f*nightFactor*disasterTuning.w;
     }
     if (input.surface == SurfaceWall && nightFactor > 0.001f) {
         // Past block scale, a room-sized window quad is smaller than one
@@ -500,9 +474,9 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const float occupancyShift = (1.0f - farDensity) * 0.24f;
         const float activeFloor = smoothstep(0.56f + occupancyShift,
             0.78f + occupancyShift, occupied);
-        const float warmth = float((farHash >> 16U) & 0xffU) / 255.0f;
-        const float3 farTint = lerp(float3(1.00f, 0.66f, 0.38f),
-            float3(1.00f, 0.88f, 0.67f), warmth);
+        const uint farUse=input.assetId<10U ? 0U : input.assetId<20U ? 1U :
+            input.assetId<30U ? 2U : input.assetId<40U ? 1U : 3U;
+        const float3 farTint=nightRoomMeanTint(farUse);
         color.rgb += farTint * (0.028f + activeFloor * 0.22f) *
             farWindowBlend * nightFactor * disasterTuning.w *
             saturate(farDensity);

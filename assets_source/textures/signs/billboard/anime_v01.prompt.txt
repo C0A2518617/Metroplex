@@ -1,0 +1,3 @@
+One 16:9 full bleed flat anime LED billboard graphic. Original short cobalt blue bob-haired girl with gold hairpin and red jacket; unique character design, no twin tails, no headphones, no resemblance to existing characters. Vivid Japanese entertainment design, colorful futuristic clothing, blue purple pink gradients. Place the entire large Japanese headline 「アニメの街」 safely inside the image, spelled exactly. NO other text, no small writing, no logos, no trademarks. Avoid cropping headline or face.
+
+Built-in image_gen; original 1672x941. Center crop (4,2,1668,938) to 1664x936; uniform Lanczos downsample to 1024x576; RGB PNG with sRGB profile.

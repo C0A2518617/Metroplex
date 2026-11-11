@@ -1,0 +1,19 @@
+{
+  "world": "hachiyo",
+  "fps": 30,
+  "frame_step": 30,
+  "width": 2560,
+  "height": 1440,
+  "output_dir": "out/mv/night_signs",
+  "start_hour": 22,
+  "hour_per_second": 0,
+  "sim_speed": 0,
+  "hide_ui": true,
+  "settle_frames": 180,
+  "interp": "linear",
+  "keys": [
+    {"t": 0, "x": 3785, "z": 3085, "height": 45, "pitch": 1.38, "yaw": 0, "target_height": 22, "fov": 0.9},
+    {"t": 4, "x": 3785, "z": 3225, "height": 45, "pitch": 1.38, "yaw": 0, "target_height": 22, "fov": 0.9},
+    {"t": 8, "x": 3840, "z": 3092, "height": 240, "pitch": 0.959931, "yaw": 0.50, "target_height": 32, "fov": 0.9}
+  ]
+}

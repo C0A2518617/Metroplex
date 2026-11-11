@@ -1,0 +1,3 @@
+Square 1:1 seamless repeating texture of a dim nighttime interior seen as a heavily defocused room, warm orange ceiling lamp, soft curtain silhouette. Very soft bokeh and indistinct silhouettes, dark to medium brightness, no clipped whites, muted highlights. Flat texture only, no window frames, no people, no text. Opposite edges must match seamlessly; image tiles in all directions.
+
+Built-in image_gen; original 1254x1254. Center crop (0,0,1254,1254) to 1254x1254; uniform Lanczos downsample to 512x512; RGB PNG with sRGB profile. Then scripts/textures/make_seamless.py --width 64; checked with check_seamless.py.

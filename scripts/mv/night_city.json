@@ -1,0 +1,30 @@
+{
+  "world": "hachiyo",
+  "fps": 30,
+  "frame_step": 30,
+  "width": 2560,
+  "height": 1440,
+  "output_dir": "out/mv/night_city",
+  "start_hour": 22,
+  "hour_per_second": 0,
+  "sim_speed": 0,
+  "hide_ui": true,
+  "settle_frames": 120,
+  "interp": "linear",
+  "shots": [
+    {
+      "name": "aerial",
+      "keys": [
+        {"t": 0, "x": 3800, "z": 3072, "height": 450, "pitch": 1.22, "yaw": 0.20, "target_height": 32, "fov": 0.9},
+        {"t": 3, "x": 3800, "z": 3072, "height": 450, "pitch": 1.22, "yaw": 0.20, "target_height": 32, "fov": 0.9}
+      ]
+    },
+    {
+      "name": "street",
+      "keys": [
+        {"t": 0, "x": 3785, "z": 3085, "height": 20, "pitch": 1.48, "yaw": 0, "target_height": 22, "fov": 0.9},
+        {"t": 3, "x": 3785, "z": 3085, "height": 20, "pitch": 1.48, "yaw": 0, "target_height": 22, "fov": 0.9}
+      ]
+    }
+  ]
+}

@@ -31,7 +31,7 @@ enum class VisualTuningId : std::size_t {
     AtmosphereMetropolitan, AtmosphereNational, GpuPostQualityLimit,
     TsunamiBandWidth, MidDetailDensity, NightAmbient,
     ColorContrast, ColorSaturation, ColorTemperature, ColorVignette, ColorGrain,
-    BloomThreshold, BloomKnee, BloomRadius,
+    BloomThreshold, BloomKnee, BloomRadius, NightBloomStrength,
     IndirectLight, ShadowSoftness, GlassReflection, GlassTransmission, MaterialMicroDetail, SpecularAntiAliasing, AoRadius, AoMinimumVisibility, TemporalStability, SoftShadowFilter, BloomLowCost, GlassSceneReflection, GlassPhysicalTransmission, RenderPurpose, InteriorSkyOcclusion, RenderScale, DynamicResolutionMinimum, ShadowFarResolution, ShadowDetailPixels, DistantShadowFilter, TerrainDetailBudget, PostDetailBudget, ShadowResolution, DynamicResolutionTargetMs, DynamicResolutionAutoTarget, ShadowLength, UpscaleMode, UpscaleSharpness, BuildingWeather, Count
 };
 
@@ -123,6 +123,7 @@ inline constexpr std::array<VisualTuningDescriptor,
     {VisualTuningId::BloomThreshold, "bloomThreshold", "lighting", "Bloom threshold", .5F, 2.0F, .05F, 1.0F},
     {VisualTuningId::BloomKnee, "bloomKnee", "lighting", "Bloom soft knee", .1F, 2.0F, .05F, 1.0F},
     {VisualTuningId::BloomRadius, "bloomRadius", "lighting", "Bloom radius", .25F, 2.0F, .05F, 1.0F},
+    {VisualTuningId::NightBloomStrength, "nightBloomStrength", "lighting", "夜間の発光のにじみ倍率", 0.0F, 3.0F, .05F, 1.6F},
     {VisualTuningId::IndirectLight, "indirectLight", "lighting", "Indirect sky light", 0.50F, 1.50F, 0.05F, 1.00F},
     {VisualTuningId::ShadowSoftness, "shadowSoftness", "shadow", "Sun penumbra", 0.50F, 3.00F, 0.05F, 1.00F},
     {VisualTuningId::GlassReflection, "glassReflection", "material", "Clear glass reflection", 0.50F, 1.50F, 0.05F, 1.00F},

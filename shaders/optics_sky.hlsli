@@ -9,6 +9,40 @@
 
 float opticsHash(float n) { return frac(sin(n * 12.9898f) * 43758.5453f); }
 
+// Art-directed urban night: one hemisphere grid, one arithmetic hash, no
+// textures/neighbour searches. Stereographic projection has no azimuth seam
+// or polar singularity. Coverage alone hides stars; city light never does.
+float3 denseNightStars(float3 ray, float night, float coverage, float seconds) {
+    [branch] if (night < .01f || ray.y < 0.0f) return 0.0f;
+    const float2 uv = ray.xz / (1.0f + ray.y) * 230.0f;
+    float3 h = frac(float3(floor(uv).xy, floor(uv).x) * float3(.1031f,.1030f,.0973f));
+    h += dot(h, h.yxz + 33.33f);
+    h = frac((h.xxy + h.yzz) * h.zyx);
+    const float2 d = frac(uv) - (.18f + h.xy * .64f);
+    const float bright = step(.935f, h.z);
+    const float radius = lerp(.026f, .075f, bright);
+    const float aa = max(.012f, length(fwidth(uv)) * .42f);
+    const float core = 1.0f - smoothstep(max(0.0f,radius-aa),radius+aa,length(d));
+    const float energy = min(1.0f, radius*radius / (aa*aa));
+    const float twinkle = .83f + .17f * sin(seconds * (.40f + h.x*.35f) + h.y*31.0f);
+    const float crossStar = step(.994f,h.z) *
+        (saturate(1.0f-abs(d.x)/(.014f+aa)) * saturate(1.0f-abs(d.y)/.34f) +
+         saturate(1.0f-abs(d.y)/(.014f+aa)) * saturate(1.0f-abs(d.x)/.34f));
+    const float3 tint = h.x < .42f ? float3(.66f,.80f,1.0f) :
+        h.x < .76f ? float3(1.0f,.97f,.91f) :
+        h.x < .94f ? float3(1.0f,.84f,.57f) : float3(1.0f,.61f,.56f);
+    const float stars = (core * energy * lerp(.85f,5.0f,bright) + crossStar*.30f) *
+        step(.42f,h.z) * twinkle;
+    const float bandDistance = dot(ray,float3(.32f,.57f,-.757f));
+    const float milkyWay = exp2(-bandDistance*bandDistance*42.0f) *
+        (.62f+.38f*sin(ray.x*19.0f+ray.z*13.0f));
+    const float clearSky=1.0f-saturate(coverage);
+    const float transmission=clearSky*clearSky*clearSky;
+    return (tint*stars + float3(.010f,.019f,.042f)*milkyWay +
+        lerp(float3(.002f,.006f,.018f),float3(.003f,.013f,.036f),saturate(ray.y))) *
+        smoothstep(.05f,.85f,night) * transmission;
+}
+
 // Visible spectrum ramp: 0 = violet ... 1 = red.
 float3 opticsSpectrum(float t) {
     return saturate(1.5f - abs(4.0f * saturate(t) - float3(3.3f, 2.1f, 0.9f)));
@@ -17,7 +51,7 @@ float3 opticsSpectrum(float t) {
 
 float3 skyOptics(float3 ray, float3 sun, float day, float night, float coverage, float amount,
     float wet, float seconds, float humidity) {
-    float3 result = 0.0f;
+    float3 result = denseNightStars(ray,night,coverage,seconds);
     const float sunCos = dot(ray, sun);
     const float sunAngle = degrees(acos(clamp(sunCos, -1.0f, 1.0f)));
     const float sunElevation = degrees(asin(clamp(sun.y, -1.0f, 1.0f)));

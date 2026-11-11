@@ -13,23 +13,24 @@
 namespace metroplex::assets {
 
 // GPU pool numbers are one based; zero remains the immutable legacy array.
-// BaseColor/Emissive x 512/1024 x BC7/RGBA8. Normal/ORM need linear pools
+// BaseColor/Emissive x 512/1024/2048 x BC7/RGBA8. Normal/ORM need linear pools
 // when their shader support is added and must not enter these sRGB pools.
 struct TexturePoolFormat {
     std::uint32_t dimension = 512;
     bool compressed = true;
     bool emissive = false;
 };
-inline constexpr std::uint32_t texture_pool_count = 8;
+inline constexpr std::uint32_t texture_pool_count = 12;
 inline constexpr std::uint32_t legacy_texture_count = 176;
 inline constexpr std::uint32_t missing_texture_pool = ~std::uint32_t{};
 
 constexpr TexturePoolFormat texture_pool_format(std::uint32_t pool) noexcept {
-    return {(pool & 2U) != 0U ? 1024U : 512U, (pool & 1U) == 0U,
-        (pool & 4U) != 0U};
+    return {pool >= 8U ? 2048U : (pool & 2U) != 0U ? 1024U : 512U,
+        (pool & 1U) == 0U, pool >= 8U ? (pool & 2U) != 0U : (pool & 4U) != 0U};
 }
 constexpr std::uint32_t texture_pool_index(std::uint32_t dimension,
     bool compressed, bool emissive) noexcept {
+    if (dimension == 2048U) return 8U | (emissive ? 2U : 0U) | (compressed ? 0U : 1U);
     return (emissive ? 4U : 0U) | (dimension > 512U ? 2U : 0U) |
         (compressed ? 0U : 1U);
 }

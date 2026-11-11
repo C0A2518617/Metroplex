@@ -1,0 +1,3 @@
+Built-in image_gen
+Prompt: Flat front-facing graphic texture for a fictional Japanese station or department store name sign, intended 4:1 landscape. Dark navy background with large clean white Japanese text exactly "??????" and smaller clear Roman text exactly "MIRAI". Original abstract magenta circle emblem, thin luminous magenta accents, polished Japanese urban architecture sign graphic. No perspective, surroundings, real logos or extra text. Keep all lettering within the central half of the image height for a 4:1 crop.
+Original generated size: 2172x724. Center crop: (0, 90, 2172, 633). Uniform Lanczos resize to 1024x256; RGB PNG with sRGB ICC profile.

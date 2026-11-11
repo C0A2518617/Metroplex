@@ -1,4 +1,5 @@
 #include "engine/graphics/rail_render.h"
+#include "engine/graphics/night_signage_mesh.h"
 #include "engine/graphics/rail_cant.h"
 #include "engine/graphics/rail_fence_policy.h"
 #include "shaders/station_lighting.h"
@@ -5542,6 +5543,45 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
             const double z = station.z + nz * track_offset;
             stop_marker(mesh, x, z, elevation, 0.52, stop_outer, rail_station_visual_code, 0.145);
             stop_marker(mesh, x, z, elevation, 0.30, stop_inner, rail_station_visual_code, 0.155);
+        }
+        // Presentation-only atlas boards. Add after all civil/photo tagging so
+        // the authored=254 stream and sign-only HDR metadata remain intact.
+        // These identities remain present in every corridor LOD.
+        if (station.elevation_mode != rail::RailElevationMode::Underground) {
+            using assets::procgen::NightSignKind;
+            using assets::procgen::NightSignPanel;
+            const auto pick_cell=[&](NightSignKind kind, std::uint64_t salt) {
+                std::uint32_t first=0,count=0;
+                for(std::uint32_t i=0;i<std::size(assets::procgen::night_sign_cells);++i)
+                    if(assets::procgen::night_sign_cells[i].kind==static_cast<std::uint32_t>(kind)) {
+                        if(count++==0)first=i;
+                    }
+                return first+static_cast<std::uint32_t>((station.id*0x9e3779b9ULL+salt)%std::max(1U,count));
+            };
+            const auto board=[&](const NightSignPanel& panel,double cx,double cz) {
+                (void)append_night_sign_panel(mesh,panel,cx,cz,heading,static_cast<float>(elevation),
+                    24'000'000U,72'000'000U);
+            };
+            const float offset=static_cast<float>(rail::rail_station_platform_offset(station.layout,0U,platform_count));
+            const float roof_side=static_cast<float>(rail::rail_station_platform_half_width(station.layout)*.86);
+            const float roof_y=static_cast<float>(rail::rail_station_boarding_surface_height(station.layout)-.08+3.35);
+            const float name_width=rail::rail_station_has_civic_concourse(station)?10.F:6.F;
+            // Bottom sits on the canopy fascia; two sides face both streets.
+            for(const float side:{-1.F,1.F}) board({NightSignKind::Station,
+                {-static_cast<float>(layout_spec.platform_length)*.22F,
+                 roof_y+.18F+name_width*.125F,offset+side*(roof_side+.15F)},
+                {side,0},name_width,name_width*.25F,pick_cell(NightSignKind::Station,0),false},station.x,station.z);
+            if(rail::rail_station_has_civic_concourse(station)) {
+                const auto site=rail::rail_station_site_layout(station,heading);
+                const float hall_height=static_cast<float>(6.2*std::sqrt(rail::rail_station_civic_scale(station.passenger_capacity)));
+                const float screen_width=std::min({20.F,static_cast<float>(site.hall.width)*.42F,(hall_height-1.F)*16.F/9.F});
+                if(screen_width>=8.F) for(const float side:{-1.F,1.F}) {
+                    board({NightSignKind::Billboard,{static_cast<float>(site.hall.width)*.26F,
+                        hall_height*.52F,side*(static_cast<float>(site.hall.depth)*.5F+.25F)},
+                        {side,0},screen_width,screen_width*9.F/16.F,
+                        pick_cell(NightSignKind::Billboard,side>0?1U:2U),false},site.hall.center_x,site.hall.center_z);
+                }
+            }
         }
         if (object_ranges) object_ranges->push_back({RailObjectKind::Station,station.id,
             selection_vertex_begin,mesh.vertices.size()-selection_vertex_begin,

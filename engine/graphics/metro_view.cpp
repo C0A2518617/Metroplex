@@ -1353,6 +1353,15 @@ MetroOverviewMesh build_metro_overview(
             // Increase spacing gradually outside the finite city instead of
             // switching its entire perimeter straight from 32 m to 2.7 km.
             double target=std::clamp(distance*.25,32.0,root_extent);
+            // Hachiyo's outer alpine drainage has 29-105 m shoulders. A
+            // distance-only 512-2048 m leaf erases those ridges at the skyline.
+            // Bound this refinement to the western/northern mountain collar;
+            // keep the same world-anchored tree in overview AND fallback, and
+            // sample only physical heights. Fine wrinkles are shaded in the
+            // terrain PS, so no global full-resolution horizon is necessary.
+            const bool mountain_collar = (wx < 660.0 || wz < 350.0) && distance < 8192.0;
+            if (mountain_collar)
+                target = std::min(target, distance < 4096.0 ? 64.0 : 128.0);
             // Conservative derivative bounds cover each whole rectangle,
             // including curves passing between its sample points.
             if (std::abs(cx-terrain::hachiyo_river_x(cz))<=w*.5+d*.5*.48+112.0)

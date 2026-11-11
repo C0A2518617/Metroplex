@@ -1,0 +1,18 @@
+{
+  "world": "hachiyo",
+  "fps": 30,
+  "frame_step": 30,
+  "width": 1920,
+  "height": 1080,
+  "output_dir": "out/mv/mountain-night",
+  "start_hour": 22,
+  "hour_per_second": 0,
+  "sim_speed": 0,
+  "hide_ui": true,
+  "settle_frames": 120,
+  "interp": "linear",
+  "keys": [
+    {"t": 0, "x": 560, "z": 2080, "height": 45, "pitch": 1.50, "yaw": -1.30, "target_height": 65, "fov": 0.85},
+    {"t": 1, "x": 560, "z": 2080, "height": 45, "pitch": 1.50, "yaw": -1.30, "target_height": 65, "fov": 0.85}
+  ]
+}

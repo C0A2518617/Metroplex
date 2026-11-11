@@ -155,6 +155,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/assets/procgen/procgen_document.cpp
     engine/assets/procgen/spec_json.cpp
     engine/assets/procgen/generate.cpp
+    engine/assets/procgen/night_signage.cpp
     engine/assets/procgen/facade.cpp
     engine/assets/procgen/storefront.cpp
     engine/assets/procgen/signs.cpp
@@ -167,6 +168,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/graphics/wind_hdr_v1.cpp
     engine/graphics/fallback_building_mesh.cpp
     engine/graphics/growable_building_mesh.cpp
+    engine/graphics/night_signage_mesh.cpp
     engine/graphics/utility_info_view.cpp
     engine/graphics/rhi/rhi.cpp
     engine/graphics/corridor_render.cpp

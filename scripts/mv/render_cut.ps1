@@ -1,3 +1,7 @@
+# Mountain comparison: fixed low camera facing Hachiyo's western ridges.
+# powershell -NoProfile -ExecutionPolicy Bypass -File scripts/mv/render_cut.ps1 -Cut mountain-day -Json scripts/mv/mountain.json
+# powershell -NoProfile -ExecutionPolicy Bypass -File scripts/mv/render_cut.ps1 -Cut mountain-night -Json scripts/mv/mountain-night.json
+# Each JSON writes one still (frame_step=30); add -Overwrite for a retake.
 param(
     [Parameter(Mandatory=$true)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Cut,
     [Parameter(Mandatory=$true)][string]$Json,
@@ -12,6 +16,41 @@ $exe = Join-Path $root 'build/web-ui-release/bin/metroplex.exe'
 if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Build the executable first: $exe" }
 $jsonPath = (Resolve-Path -LiteralPath $Json).Path
 $cutConfig = Get-Content -LiteralPath $jsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+# A shot collection uses the existing single-cut renderer for each camera, so
+# every cut receives its own settle frames and isolated profile/output folder.
+if ($null -ne $cutConfig.shots) {
+    if (@($cutConfig.shots).Count -lt 1) { throw 'shots must not be empty' }
+    $configDir = Join-Path $root "out/mv/configs/$Cut"
+    New-Item -ItemType Directory -Force -Path $configDir | Out-Null
+    $jobs = @()
+    $names = @{}
+    foreach ($shot in $cutConfig.shots) {
+        $name = [string]$shot.name
+        if ($name -cnotmatch '^[A-Za-z0-9_-]+$' -or $names.ContainsKey($name)) {
+            throw 'Each shot needs a unique alphanumeric name (hyphen/underscore allowed)'
+        }
+        if (@($shot.keys).Count -lt 2) { throw "Shot $name needs at least two camera keys" }
+        $names[$name] = $true
+        $config = [ordered]@{}
+        foreach ($property in $cutConfig.PSObject.Properties) {
+            if ($property.Name -notin @('shots', 'output_dir')) { $config[$property.Name] = $property.Value }
+        }
+        foreach ($property in $shot.PSObject.Properties) {
+            if ($property.Name -notin @('name', 'shots', 'output_dir')) { $config[$property.Name] = $property.Value }
+        }
+        $config['output_dir'] = "$($cutConfig.output_dir)/$name"
+        $configPath = Join-Path $configDir "$name.json"
+        $config | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $configPath -Encoding UTF8
+        $jobs += @{ Cut = "$Cut-$name"; Json = $configPath; World = $World }
+    }
+    foreach ($job in $jobs) {
+        if ($Overwrite) { $job['Overwrite'] = $true }
+        if ($null -ne $StartFrame) { $job['StartFrame'] = $StartFrame }
+        if ($Preview) { $job['Preview'] = $Preview }
+        & $PSCommandPath @job
+    }
+    return
+}
 if ($null -ne $cutConfig.world) {
     if ($cutConfig.world -cnotin @('hachiyo', 'blank', 'empty')) { throw 'world must be hachiyo, blank or empty' }
     $World = $cutConfig.world

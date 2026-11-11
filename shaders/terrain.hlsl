@@ -147,6 +147,8 @@ float terrain_hash01(float2 world, uint seed, float scale) {
     return lerp(lerp(a, b, t.x), lerp(c, d, t.x), t.y);
 }
 
+#include "terrain_mountain_relief.hlsli"
+
 float2 terrainPatchRotate(float2 value, uint quarterTurns) {
     if (quarterTurns == 1U) return float2(-value.y, value.x);
     if (quarterTurns == 2U) return -value;
@@ -1585,6 +1587,19 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             surface_roughness = lerp(surface_roughness, .12f, paddyFlood);
         }
     }
+    // Mountain relief is live presentation, after every material-cache route.
+    // Macro normals still own altitude/slope selection; added detail cannot
+    // spread onto plains or alter ground height, depth, shadows or placement.
+    const float3 mountainMacroNormal = normalize(input.worldNormal);
+    const float mountainWeight = debugMode == 0U && water_type == 0U ?
+        mountainSurfaceWeight(altitude, mountainMacroNormal) *
+        (1.0f - smoothstep(180000.0f, 500000.0f, cameraWorldHeight)) : 0.0f;
+    float mountainRidge = .48f;
+    [branch] if (mountainWeight > .001f) {
+        const float mountainFootprint = max(length(ddx(input.worldPosition)), length(ddy(input.worldPosition)));
+        applyMountainMaterial(input.worldPosition, mountainMacroNormal, mountainFootprint,
+            seed, mountainWeight, normal, color, surface_roughness, mountainRidge);
+    }
     const float3 sun = normalize(sunDirection);
     const float shadow = shadowFactor(input.worldPosition, normal);
     // Apply after the material cache. Preserve the dark wet margin at the
@@ -1776,6 +1791,24 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             lit = max(lit, float3(0.035f, 0.085f, 0.155f));
     }
     const float national_land_lod = national_lod;
+    [branch] if (mountainWeight > .001f && !on_water) {
+        const float shelter = lerp(.42f, 1.0f, mountainRidge);
+        lit *= lerp(1.0f, shelter, mountainWeight * .66f);
+        // A thin cool sky/moon edge follows crest-facing rock, with no glow
+        // in the gullies. It works in ordinary gameplay and cinema alike.
+        const float grazing = pow(1.0f - saturate(dot(normal, viewToEye)), 4.0f);
+        const float crest = smoothstep(.34f, .80f, mountainRidge);
+        const float skyFacing = saturate(normal.y * .65f + moonNdotl * .35f);
+        lit += float3(.055f, .085f, .15f) * grazing * crest * skyFacing *
+            mountainWeight * lerp(.16f, .65f, nightFactor);
+        // Subtle mineral-scale aerial perspective supplements the shared
+        // post-process atmosphere; night haze is capped to keep a dark ridge.
+        const float mountainDistance = perspectiveView ? length(eyeRelative - fragmentRelative) : cameraWorldHeight;
+        const float haze = smoothstep(1800.0f, 18000.0f, mountainDistance) *
+            mountainWeight * lerp(.08f, .24f, daylight);
+        lit = lerp(lit, lerp(float3(.008f, .014f, .028f),
+            float3(.16f, .205f, .26f), daylight), haze);
+    }
     if (!on_water && national_land_lod > 0.0f) {
         // The source DEM is vertically exaggerated 4x for orbital readability.
         // Recover metres here instead of reusing the ordinary 6-18 m gameplay

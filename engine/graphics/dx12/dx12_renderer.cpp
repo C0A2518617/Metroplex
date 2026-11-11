@@ -12334,7 +12334,8 @@ void Dx12Renderer::render_frame() {
     post_constants[341] = clear_color[1];
     post_constants[342] = clear_color[2];
     post_constants[343] = mv_override_clear_ ? 1.0F : 0.0F; // MV chroma key: pixels with no scene depth become pure green
-    post_constants[344] = visual_tuning_.get(VisualTuningId::BloomStrength);
+    post_constants[344] = visual_tuning_.get(VisualTuningId::BloomStrength) *
+        std::lerp(1.0F, visual_tuning_.get(VisualTuningId::NightBloomStrength), solar_lighting.night);
     post_constants[345] = visual_tuning_.get(VisualTuningId::CloudCoverage);
     post_constants[346] = visual_tuning_.get(VisualTuningId::WaterReflection);
     post_constants[347] = visual_tuning_.get(VisualTuningId::CloudDepth);

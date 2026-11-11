@@ -1527,68 +1527,14 @@ uint windowRoomHash(PixelInput input, float3 normal) {
     return hash_u32(h ^ asuint(cell.y) * 0x27d4eb2fU);
 }
 
-// Stable metre-based office bays and pane-based homes; no texture samples.
+#include "night_window.hlsli"
+
 void detailedNightWindow(PixelInput input, float3 normal, uint use, out float schedule, out float3 tint) {
-    const float paneHeight=(abs(ddx(input.worldPosition.y))+abs(ddy(input.worldPosition.y)))/
-        max(abs(ddx(input.roadCoordinates.y))+abs(ddy(input.roadCoordinates.y)),.0001f);
-    const float center=input.worldPosition.y+(input.roadCoordinates.y-.5f)*paneHeight;
-    const uint pattern=(input.assetMaterial>>18U)&15U;
-    const uint face=abs(normal.x)>abs(normal.z)?(normal.x>=0?1U:2U):(normal.z>=0?3U:4U);
-    const float horizontal=abs(normal.x)>abs(normal.z)?input.worldPosition.z:input.worldPosition.x;
-    const uint floorId=asuint(int(floor(center*2.0f+.5f)));
-    const uint group=asuint(int(floor(center/21.0f)));
-    // Low quality and distant panes retain the cheaper coarse occupancy.
-    const bool detail=materialTuning.w<=1.0f && length(input.worldPosition.xz-cameraOriginXZ)<320.0f;
-    const float bay=detail ? 1.75f : 4.0f;
-    const int unit=int(floor(horizontal/bay));
-    const uint base=floorId*0x27d4eb2fU ^ pattern*0x9e3779b9U ^ face*0x85ebca6bU;
-    uint room=use==3U ? hash_u32(base ^ asuint(unit)*0xc2b2ae35U) : windowRoomHash(input,normal);
-    const float random=float(room&65535U)/65535.0f;
-    const float colour=float((room>>16U)&255U)/255.0f;
-    const float brightness=lerp(.75f,1.25f,float((room>>24U)&255U)/255.0f);
-    const float hour=lightPadding0*24.0f;
-    float chance;
-    if(use==3U) {
-        chance=hour<19.0f?lerp(.08f,.55f,smoothstep(16.0f,19.0f,hour)):
-            hour<21.0f?lerp(.55f,.45f,(hour-19.0f)/2.0f):
-            hour<23.0f?lerp(.45f,.25f,(hour-21.0f)/2.0f):lerp(.25f,.08f,saturate(hour-23.0f));
-        const uint cluster=hash_u32(group*0x27d4eb2fU ^ pattern*0x9e3779b9U ^ face*0x85ebca6bU);
-        chance+= (float(cluster&255U)/255.0f-.5f)*.24f;
-        tint=colour<.65f?float3(1.0f,.97f,.90f):colour<.85f?float3(1.0f,.67f,.36f):float3(.75f,.87f,1.0f);
-    } else {
-        chance=hour<19.0f?lerp(.08f,.55f,smoothstep(16.0f,19.0f,hour)):
-            hour<23.0f?lerp(.55f,.30f,(hour-19.0f)/4.0f):lerp(.30f,.12f,saturate(hour-23.0f));
-        tint=colour<.55f?float3(1.0f,.72f,.47f):colour<.90f?float3(1.0f,.96f,.87f):float3(.75f,.86f,1.0f);
-    }
-    float selection=random;
-    if(use==3U && detail) {
-        // A shared three-unit circuit produces contiguous runs while retaining
-        // the same marginal occupancy as the independent units.
-        const uint circuit=hash_u32(base ^ asuint(int(floor(float(unit)/3.0f)))*0x165667b1U);
-        if(float(hash_u32(room ^ 0xa511e9b3U)&65535U)/65535.0f<.70f)
-            selection=float(circuit&65535U)/65535.0f;
-    }
-    schedule=step(selection,saturate(chance*nightNearDensity(use)))*brightness;
+    nightRoomAppearance(input.roadCoordinates,input.worldPosition,use,windowRoomHash(input,normal),schedule,tint);
 }
 
-// Analytic room radiance: the ceiling fixture can exceed the bloom threshold,
-// while wall, floor and curtains remain distinct after tone mapping.
 float detailedWindowRadiance(PixelInput input, float3 normal, uint use) {
-    const float distance=length(input.worldPosition.xz-cameraOriginXZ);
-    if(materialTuning.w>1.0f || distance>=320.0f) return .62f;
-    const float horizontal=abs(normal.x)>abs(normal.z)?input.worldPosition.z:input.worldPosition.x;
-    const float2 uv=frac(input.roadCoordinates);
-    const float x=use==3U ? frac(horizontal/1.75f) : uv.x;
-    const float aa=max(fwidth(x),.005f);
-    const float mullion=smoothstep(.025f-aa,.025f+aa,min(x,1.0f-x));
-    // Authored V=0 at the top of a pane.
-    const float ceiling=1.0f-smoothstep(.08f,.18f,uv.y);
-    const float wall=lerp(.48f,.18f,smoothstep(.35f,1.0f,uv.y));
-    const float curtain=1.0f-.38f*(1.0f-smoothstep(.025f,.10f,abs(x-.24f)));
-    const float lamp=use==3U ? ceiling*(.55f+.45f*(1.0f-smoothstep(.20f,.42f,abs(x-.5f)))) :
-        (1.0f-smoothstep(.05f,.20f,length(float2((x-.53f)*1.5f,uv.y-.25f))));
-    const float radiance=(wall*curtain+lamp*(use==3U?1.35f:1.0f))*mullion;
-    return lerp(radiance,.62f,smoothstep(220.0f,320.0f,distance));
+    return nightRoomRadiance(input.roadCoordinates,input.worldPosition,windowRoomHash(input,normal),use);
 }
 
 #include "reference_house_lighting.hlsli"
@@ -2842,6 +2788,9 @@ float4 shadeSurface(PixelInput input) {
         const bool explicitTexture=(input.authoredTextureId & 0x000fffffU)!=0U;
         const uint encodedTexture = explicitTexture ? (input.authoredTextureId & 0x000fffffU) :
             ((input.roadFlags >> 24U) & 0x7fU) | (extendedRoomTexture?128U:0U);
+        // Reserved contract pages, 1442..1450. 1451 is the room atlas and has
+        // separate window ownership. Sign gain lives in assetMaterial[8..15].
+        const bool nightSign=explicitTexture && encodedTexture>=1442U && encodedTexture<=1450U;
         const bool masonrySurface=explicitTexture && !parcelGroundSurface &&
             (encodedTexture==1300U || encodedTexture==1320U || encodedTexture==1321U);
         const bool hedgeFoliage=explicitTexture && !parcelGroundSurface &&
@@ -2919,10 +2868,10 @@ float4 shadeSurface(PixelInput input) {
             const bool windowGraphic = !explicitTexture && encodedTexture >= 15U && encodedTexture <= 22U;
             // 74-77 are storefront interiors, not signs. Commercial signs
             // continue at 78 after that deliberately separate range.
-            const bool signGraphic = !explicitTexture && ((encodedTexture >= 46U && encodedTexture <= 53U) ||
+            const bool signGraphic = nightSign || (!explicitTexture && ((encodedTexture >= 46U && encodedTexture <= 53U) ||
                 (encodedTexture >= 58U && encodedTexture <= 73U) ||
                 (encodedTexture >= 78U && encodedTexture <= 87U) ||
-                (encodedTexture >= 96U && encodedTexture <= 115U) || encodedTexture == 120U || (encodedTexture>=146U && encodedTexture!=150U));
+                (encodedTexture >= 96U && encodedTexture <= 115U) || encodedTexture == 120U || (encodedTexture>=146U && encodedTexture!=150U)));
             const bool propImpostor = !explicitTexture && encodedTexture == 121U;
             const bool citySurfaceTexture = encodedTexture >= 31U && encodedTexture <= 39U;
             // Reusable architectural surfaces need visible joints/grain close
@@ -2960,7 +2909,24 @@ float4 shadeSurface(PixelInput input) {
             const bool singleColourSample=(input.assetMaterial&1U)==0U &&
                 !windowGraphic && !signGraphic && !propImpostor && encodedTexture!=30U;
 #endif
-            if (explicitTexture) {
+            if (nightSign) {
+                // Full-resolution tight cells have no gutters. Clamp the UV
+                // to the selected cell at the actual mip footprint, and stop
+                // before a mip can mix neighbouring artwork. No atlas resize.
+                const float2 cellSize=encodedTexture==1445U || encodedTexture==1446U ?
+                    float2(256,1024) : encodedTexture>=1447U && encodedTexture<=1449U ?
+                    float2(1024,576) : float2(1024,256);
+                const float2 uv=input.roadCoordinates;
+                const float2 cellLo=floor(uv*2048.0f/cellSize)*cellSize/2048.0f;
+                const float footprint=max(length(ddx(uv)),length(ddy(uv)))*2048.0f;
+                // Billboard rows start at non-power-of-two texel boundaries;
+                // the inset is a whole mip texel to cover trilinear support.
+                const float level=clamp(log2(max(1.0f,footprint)),0.0f,6.0f);
+                const float2 inset=exp2(ceil(level))/2048.0f;
+                const float2 safeUv=clamp(uv,cellLo+inset,cellLo+cellSize/2048.0f-inset);
+                detailedTexture=sampleAuthoredTextureBindingLevel(input.authoredTextureBinding,safeUv,level);
+                broadTexture=detailedTexture;
+            } else if (explicitTexture) {
                 detailedTexture=sampleAuthoredTextureBindingBias(input.authoredTextureBinding,
                     input.roadCoordinates,lodBias);
 #if METROPLEX_AUTHORED_LIGHT
@@ -3011,52 +2977,18 @@ float4 shadeSurface(PixelInput input) {
                 windowSourceLuma=dot(assetTexture.rgb,float3(.2126f,.7152f,.0722f));
             if (windowGraphic && emission > 0.0f && nightFactor > 0.001f &&
                 lightWindowTexture <= roadTextureSliceCount) {
-                const float3 eye = -normalize(cameraRow2.xyz);
-                const float3 tangent = normalize(float3(normal.z,0,-normal.x)+1.e-6f);
-                const float faceView = max(.35f,abs(dot(eye,normal)));
-                const float2 roomParallax = clamp(float2(dot(eye,tangent),-eye.y)/faceView,-2.0f,2.0f)*.025f;
-                // Shallow interior motion stays inside the opening; window
-                // frames and curtains remain fixed to the facade.
-                const float2 interiorUv=floor(input.roadCoordinates)+
-                    clamp(frac(input.roadCoordinates)+roomParallax,.002f,.998f);
-                const float3 emissiveTexture = sampleMaterialTextureBias(
-                    float3(interiorUv, float(lightWindowTexture - 1U)), lodBias).rgb;
-                const float emissiveLuminance = dot(emissiveTexture,
-                    float3(0.2126f, 0.7152f, 0.0722f));
-                // The texture array SRV is sRGB, so Sample returns linear RGB.
-                // IDs 16/20 measure around .049 linear median (.113 p95), while
-                // the deliberately dim offices at 18/22 are around .017 median
-                // (.038 p95). Family ranges retain curtain midtones without
-                // promoting the dark fabric/background into a glowing pane.
-                const bool residentialInterior = lightWindowTexture == 16U ||
-                    lightWindowTexture == 20U;
-                const float interiorBounce = residentialInterior ?
-                    smoothstep(0.024f, 0.105f, emissiveLuminance) * 0.48f :
-                    smoothstep(0.016f, 0.060f, emissiveLuminance) * 0.24f;
-                const float directLight = residentialInterior ?
-                    smoothstep(0.12f, 0.28f, emissiveLuminance) :
-                    smoothstep(0.065f, 0.18f, emissiveLuminance) * 0.50f;
-                const uint roomHash = windowRoomHash(input, normal);
-                // The emissive sources intentionally contain no frame. Reuse
-                // the established two-pane UV layout to keep the outer frame
-                // and centre mullion dark without baking them into each room.
-                const float2 paneUv = frac(input.roadCoordinates);
-                const float paneEdge = min(min(paneUv.x, 1.0f - paneUv.x),
-                    min(paneUv.y, 1.0f - paneUv.y));
-                const float windowOpeningMask = smoothstep(0.035f, 0.070f,
-                    paneEdge) * smoothstep(0.022f, 0.052f,
-                    abs(paneUv.x - 0.5f));
-                authoredEmissionMask = max(interiorBounce, directLight) *
-                    windowCurtainTransmission(input.roadCoordinates, roomHash) *
-                    windowOpeningMask;
-                // Separate hue from exposure. Otherwise the intentionally dark
-                // office source is multiplied by its low luminance twice and
-                // disappears, while raising exposure would light every pixel.
-                const float3 interiorChroma = clamp(emissiveTexture /
-                    max(emissiveLuminance, 0.055f), 0.45f.xxx, 1.65f.xxx);
-                const float familyRadiance = residentialInterior ? 0.64f : 0.46f;
-                authoredEmissionColor = input.color.rgb * lerp(interiorChroma,
-                    1.0f.xxx, residentialInterior ? 0.34f : 0.58f) * familyRadiance;
+                const uint roomHash=windowRoomHash(input,normal);
+                const uint use=(input.assetMaterial>>16U)&3U;
+                const float2 paneUv=frac(input.roadCoordinates);
+                const float paneEdge=min(min(paneUv.x,1.0f-paneUv.x),min(paneUv.y,1.0f-paneUv.y));
+                const float opening=smoothstep(.035f,.070f,paneEdge)*
+                    smoothstep(.022f,.052f,abs(paneUv.x-.5f));
+                const float detail=nightRoomDetail(input.roadCoordinates,input.worldPosition);
+                // Integrate the frame/opening mask too when the whole pane is
+                // smaller than a pixel, avoiding a second source of shimmer.
+                authoredEmissionMask=lerp(.70f,opening,detail)*
+                    nightRoomRadiance(input.roadCoordinates,input.worldPosition,roomHash,use);
+                authoredEmissionColor=3.2f.xxx;
             }
             if ((input.assetMaterial & 1U) != 0U) {
                 const float alphaCutoff = float((input.assetMaterial >> 8U) & 0xffU) / 255.0f;
@@ -3464,86 +3396,20 @@ float4 shadeSurface(PixelInput input) {
         }
         float emissionSchedule = 1.0f;
         float3 emissionTint = float3(1.0f, 1.0f, 1.0f);
-        if ((input.assetMaterial & (1U << 22U)) != 0U && !architecturalLighting) {
+        if ((input.assetMaterial & (1U << 22U)) != 0U && !architecturalLighting &&
+            (semanticPane || analyticPane || assetWindowGraphic)) {
             const uint use = (input.assetMaterial >> 16U) & 3U;
-            const float normalizedDay = lightPadding0;
-            // A repeated facade texture covers roughly one room per UV tile.
-            // Hash that tile with the building pattern and face direction so
-            // floors and sides do not illuminate as one photographic sheet.
-            const uint roomHash = windowRoomHash(input, normal);
-            const float roomRandom = float(roomHash & 0xffffU) * (1.0f / 65535.0f);
-            const float roomVariation = float((roomHash >> 16U) & 0xffU) * (1.0f / 255.0f);
-
-            // Schedules express the chance that an individual room is lit.
-            // Deep-night offices and shops become sparse, while residences
-            // retain a scattered pattern instead of switching off by block.
-            float occupancy = 0.0f;
-            if (use == 0U) {
-                const float hour = normalizedDay * 24.0f;
-                const float eveningHome = smoothstep(16.0f,19.0f,hour) *
-                    (1.0f - smoothstep(21.5f,24.0f,hour));
-                const float morningHome = smoothstep(5.0f,6.0f,hour) *
-                    (1.0f - smoothstep(7.0f,8.0f,hour));
-                const float daytimeAway = smoothstep(7.0f,9.0f,hour) *
-                    (1.0f - smoothstep(16.0f,18.0f,hour));
-                occupancy = 0.20f + eveningHome * 0.42f +
-                    morningHome * 0.16f - daytimeAway * 0.15f;
-                emissionTint = lerp(float3(1.00f, 0.74f, 0.50f),
-                    float3(1.00f, 0.90f, 0.72f), roomVariation);
-            } else if (use == 1U) {
-                const float hour = normalizedDay * 24.0f;
-                const float opening = smoothstep(7.0f,9.0f,hour) *
-                    (1.0f-smoothstep(20.0f,22.5f,hour));
-                occupancy = 0.06f + opening * 0.51f;
-                emissionTint = lerp(float3(1.00f, 0.72f, 0.42f),
-                    float3(1.00f, 0.88f, 0.64f), roomVariation);
-            } else if (use == 2U) {
-                occupancy = normalizedDay < 0.24f || normalizedDay > 0.72f ? 0.16f : 0.08f;
-                emissionTint = lerp(float3(1.00f, 0.66f, 0.38f),
-                    float3(0.78f, 0.88f, 1.00f), roomVariation);
-            } else {
-                const float hour = normalizedDay * 24.0f;
-                const float working = smoothstep(6.5f,9.0f,hour) *
-                    (1.0f-smoothstep(17.5f,21.0f,hour));
-                occupancy = 0.06f + working * 0.49f;
-                emissionTint = lerp(float3(0.82f, 0.90f, 1.00f),
-                    float3(1.00f, 0.82f, 0.58f), roomVariation);
-            }
-            occupancy = saturate(occupancy * nightNearDensity(use));
-            emissionSchedule = smoothstep(roomRandom - 0.035f,
-                roomRandom + 0.035f, occupancy) * lerp(0.52f, 0.92f, roomVariation);
+            detailedNightWindow(input,normal,use,emissionSchedule,emissionTint);
         }
-        // Generated glazing has no authored emission. Its semantic identifies
-        // real openings; guards and crown glazing deliberately use Trim.
-        if (nightWindowMode()!=0U && semanticPane && !architecturalLighting && abs(normal.y)<.45f) {
+        // Generated and textured panes share room identity, palette and LOD.
+        if (nightWindowMode()!=0U && (semanticPane || analyticPane || assetWindowGraphic) &&
+            !architecturalLighting && !photographicInterior && !storefrontGlazing &&
+            !publicGlazing && abs(normal.y)<.45f) {
             const uint use=(input.assetMaterial>>16U)&3U;
-            if(nightWindowMode()==2U) {
-                detailedNightWindow(input,normal,use,emissionSchedule,emissionTint);
-            } else {
-            uint room=windowRoomHash(input,normal);
-            if (use==3U) {
-                // Office occupancy is shared across the entire floor.
-                const float paneHeight=(abs(ddx(input.worldPosition.y))+abs(ddy(input.worldPosition.y)))/
-                    max(abs(ddx(input.roadCoordinates.y))+abs(ddy(input.roadCoordinates.y)),.0001f);
-                const float floorCenter=input.worldPosition.y+(input.roadCoordinates.y-.5f)*paneHeight;
-                const uint floorId=asuint(int(floor(floorCenter*2.0f+.5f)));
-                room=hash_u32(floorId*0x27d4eb2fU ^ ((input.assetMaterial>>18U)&15U)*0x9e3779b9U);
-            }
-            const float random=float(room&65535U)/65535.0f;
-            const float variation=float((room>>16U)&255U)/255.0f;
-            const float hour=lightPadding0*24.0f;
-            const float home=.18f+.36f*smoothstep(16.0f,19.0f,hour)*(1.0f-smoothstep(22.0f,25.0f,hour));
-            const float office=.06f+.22f*smoothstep(16.0f,19.0f,hour)*(1.0f-smoothstep(21.0f,24.0f,hour));
-            const float chance=(use==3U?office:home)*nightNearDensity(use);
-            emissionSchedule=step(random,saturate(chance));
-            emissionTint=use==3U ? float3(.94f,.96f,1.0f) :
-                (variation<.07f ? float3(.68f,.80f,1.0f) :
-                 variation<.42f ? float3(1.0f,.94f,.82f) : float3(1.0f,.72f,.46f));
-            if(use!=3U) emissionSchedule*=lerp(.55f,1.0f,variation);
-            }
-            if(nightWindowMode()==2U)
+            detailedNightWindow(input,normal,use,emissionSchedule,emissionTint);
+            if (!assetWindowGraphic)
                 authoredEmissionMask *= detailedWindowRadiance(input,normal,use);
-            authoredEmissionColor=1.0f.xxx;
+            authoredEmissionColor=3.2f.xxx;
         }
         if(referenceHouse && assetWindowGraphic) {
             emissionSchedule=houseRoomOccupancy(houseRoom(input.foliageNormal),
@@ -3872,7 +3738,7 @@ float4 shadeSurface(PixelInput input) {
         const float occupancyShift = (1.0f - farDensity) * 0.24f;
         const float farRooms = smoothstep(0.55f + occupancyShift,
             0.79f + occupancyShift, farOccupied);
-        const float3 farEmission = float3(1.0f, 0.73f, 0.45f) *
+        const float3 farEmission = nightRoomMeanTint((input.assetMaterial>>16U)&3U) *
             (0.024f + farRooms * 0.21f) * farWindowBlend * nightFactor *
             disasterTuning.w * saturate(farDensity);
         if(referenceRetail && (input.vegetationData.y&256U)!=0U && !clearAssetGlass) {
@@ -3881,12 +3747,19 @@ float4 shadeSurface(PixelInput input) {
             reflectedLight+=assetAlbedo*localLight*disasterTuning.w;
         }
         lit = reflectedLight + emittedLight + (decayedWindow ? 0.0f.xxx : farEmission);
+        if (nightSign) {
+            // Printed albedo by day, steady self-emission after sunset. This
+            // bypasses room occupancy, retail opening hours and aviation blink.
+            // Preserve linear HDR energy for the existing bloom/tonemap pass.
+            const float signGain=clamp(float((input.assetMaterial>>8U)&255U)/16.0f,2.0f,6.0f)*0.42f;
+            lit=reflectedLight+assetAlbedo*signGain*nightFactor*disasterTuning.w;
+        }
         if (decayedWindow) lit*=.32f;
 #if !METROPLEX_AUTHORED_LIGHT
         // Only individually authored glass planes carry these semantics.
         // Derivative footprint and distance gate the box trace before its work.
         [branch] if ((buildingClass==7U || buildingClass==8U) &&
-            !(nightWindowMode()!=0U && ((input.assetMaterial>>16U)&3U)==3U && nightFactor>.001f) && input.traffic==254U &&
+            !(nightWindowMode()!=0U && nightFactor>.001f) && input.traffic==254U &&
             cameraWorldHeight<300.0f && max(length(ddx(input.roadCoordinates)),length(ddy(input.roadCoordinates)))<.12f) {
             float interiorCoverage;
             const float3 room=buildingInterior(input.roadCoordinates,input.cameraRelativePosition,

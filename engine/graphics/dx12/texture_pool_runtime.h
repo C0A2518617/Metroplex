@@ -16,7 +16,7 @@ class TexturePoolRuntime {
     friend struct TexturePoolRuntimeTestAccess;
 public:
     template<class T> using Ptr = Microsoft::WRL::ComPtr<T>;
-    static constexpr std::uint32_t descriptor_count = 9;
+    static constexpr std::uint32_t descriptor_count = 1 + assets::texture_pool_count;
     static constexpr std::uint32_t frames = 2;
     struct Source {
         assets::TextureDefinition texture;
