@@ -1,7 +1,7 @@
 #pragma once
 namespace batch_sewage_site {
 inline void build(const batch_water_sites::Site& s) {
-    s.box(0,0,219,159,.05,.1,s.m.soil_cap);
+    s.box(0,0,219,159,.05,.1,s.weeds());
     s.box(0,65,215,8,.16,.12,s.pavement()); s.box(-5,0,8,130,.16,.12,s.pavement());
     s.box(-80,-40,46,62,.16,.10,s.concrete());
     s.box(36,-38,68,68,.16,.10,s.concrete());
@@ -12,7 +12,7 @@ inline void build(const batch_water_sites::Site& s) {
         // Raised outer ring remains visible above the recessed water.
         for(int i=0;i<24;++i) {
             double t=6.283185307179586*i/24.;
-            append_box(s.mesh,s.x,s.z,s.r,a+13.75*std::cos(t),b+13.75*std::sin(t),.5,3.65,s.g+1.35,.35,s.concrete(),t);
+            append_box(s.mesh,s.x,s.z,s.r,a+13.75*std::cos(t),b+13.75*std::sin(t),.5,3.65,s.g+1.35,.35,s.dark_concrete(),t);
         }
         // Central overflow weir, above the unchanged water level.
         for(int i=0;i<16;++i) {
@@ -20,7 +20,7 @@ inline void build(const batch_water_sites::Site& s) {
             append_box(s.mesh,s.x,s.z,s.r,a+3.1*std::cos(t),b+3.1*std::sin(t),
                 .16,1.23,s.g+1.39,.16,s.concrete(),t);
         }
-        s.box(a,b,27,1.5,1.55,.25,s.concrete());
+        s.box(a,b,27,1.5,1.55,.25,s.deck());
         s.box(a+6,b+4,12,.3,1.43,.18,s.m.steel);
         s.cylinder(a,b,1,1.55,1,s.m.steel);
     }

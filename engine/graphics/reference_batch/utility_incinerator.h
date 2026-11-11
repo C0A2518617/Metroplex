@@ -1,35 +1,42 @@
 #pragma once
 namespace batch_incinerator_site {
 inline void build(const batch_water_sites::Site& s) {
-    s.box(0,0,119,89,.05,.1,s.pavement());
-    s.building(-14,-7,60,45,30); // Main hall and elevated waste pit/crane hall.
+    using batch_landfill_site::textured_box;
+    textured_box(s,0,0,119,89,.05,.1,s.m.soil_cap,1385U);
+    textured_box(s,0,12,115,62,.16,.07,s.pavement(),1375U);
+    textured_box(s,-28,34,45,18,.24,.06,s.pavement(),1374U);
+    textured_box(s,-14,-7,60,45,.2,30,s.m.body,1382U);
+    textured_box(s,-14,-7,60.3,45.3,30.2,.3,s.concrete(),1377U); // Main hall and elevated waste pit/crane hall.
     // Open-front receiving hall exposes the pit instead of an opaque block.
     s.box(-44,-1.8,20,.5,.2,35,s.m.body);
     for(double x:{-54.,-34.}) s.box(x,10,.5,24,.2,35,s.m.body);
     s.box(-44,21.8,20,.5,12,23,s.m.body);
     for(int i=0;i<3;++i) batch_landfill_site::mound(s,-50+i*6.,10,7,10,.3,5+i%2,s.m.soil);
-    batch_landfill_site::bags(s,-44,10,8);
+    batch_landfill_site::bags(s,-44,10,7,10,.3,5,90);
     // Suspended yellow grapple, cable and four jaws.
     s.box(-44,9,.25,.25,14,22,s.m.steel);
     s.box(-44,9,3,3,13,2,s.m.warning);
     for(double dx:{-1.5,1.5}) for(double dz:{-1.5,1.5}) s.box(-44+dx,9+dz,.7,.7,9,4,s.m.warning);
     // High gabled pit roof, with a distinct ridge and sloping planes.
     const auto roof=s.concrete();
+    const auto roof_first=s.mesh.vertices.size();
     append_quad(s.mesh,s.x,s.z,s.r,{{{-54,s.g+35.5,-2},{-44,s.g+40,-2},
         {-44,s.g+40,22},{-54,s.g+35.5,22}}},roof,1,1);
     append_quad(s.mesh,s.x,s.z,s.r,{{{-44,s.g+40,-2},{-34,s.g+35.5,-2},
         {-34,s.g+35.5,22},{-44,s.g+40,22}}},roof,1,1);
+    batch_landfill_site::texture_since(s,roof_first,1378U);
     for(double a:{-50.,-44.,-38.}) s.box(a,22.08,4,.15,1.2,6,s.m.window);
     for(double a:{-52.,-36.}) s.box(a,10,.4,.4,35.5,3,s.m.steel);
     s.box(-44,10,16.4,.5,38.2,.5,s.m.steel);
     s.building(29,-15,20,24,18);
     // Wide horizontal glazing and external flue-treatment pipework.
-    for(double y : {8.,16.,24.}) s.box(-14,15.58,54,.16,y,2.2,s.m.window);
+    for(double y : {10.,22.}) s.box(-14,15.58,54,.16,y,2.2,s.m.window);
     for(double a : {22.,27.,32.}) {
         s.box(a,-2.7,1,1,.2,14,s.m.pipe);
         s.box(a,-7,1,9,14,1,s.m.pipe);
     }
-    s.box(39,-24,7,6,.2,5,s.concrete());
+    textured_box(s,40,-28,10,10,.2,4,s.concrete(),1373U);
+    textured_box(s,40,-28,7,7,4.2,3,s.concrete(),1371U);
     const auto stack=make_material({.55F,.57F,.56F,1},.12F,.8F,0,0,s.preview,s.valid);
     s.cylinder(40,-28,2.2,.2,90,stack,20);
     s.building(35,28,9,7,4);

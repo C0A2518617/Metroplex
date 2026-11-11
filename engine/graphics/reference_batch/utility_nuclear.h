@@ -72,7 +72,7 @@ inline void apply(RoadRenderMesh& mesh,std::size_t first,std::size_t end,
 inline void realistic(RoadRenderMesh& mesh,double x,double z,double rotation,double g,
     const FacilityMaterials& m,bool preview,bool valid) {
     const auto pale=make_material({.78F,.79F,.77F,1},.08F,.82F,0,0,preview,valid);
-    const auto pavement=make_material({.36F,.37F,.38F,1},.01F,.96F,0,0,preview,valid);
+    const auto pavement=make_material({1,1,1,1},.01F,.96F,0,1374U,preview,valid);
     append_box(mesh,x,z,rotation,0,0,299,239,g+.05,.12,m.yard);
     append_box(mesh,x,z,rotation,0,80,290,8,g+.18,.12,pavement);
     append_box(mesh,x,z,rotation,0,0,8,160,g+.18,.12,pavement);

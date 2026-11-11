@@ -34,6 +34,8 @@ constexpr std::uint32_t texture_ground_gravel = 42U;
 struct Material {
     Color color{};
     std::uint32_t flags = 0U;
+    std::uint32_t texture_id = 0U;
+    float uv_scale = 0.22F;
 };
 
 struct FacilityMaterials {
@@ -119,8 +121,12 @@ Color preview_color(Color color, bool preview, bool valid) noexcept {
 
 Material make_material(Color color, float reflectivity, float roughness,
     float emission, std::uint32_t texture, bool preview, bool valid) {
+    if (texture > 127U) color = {0.95F,0.95F,0.95F,color[3]};
     return {preview_color(color, preview, valid),
-        material_flags(reflectivity, roughness, emission, texture)};
+        material_flags(reflectivity, roughness, emission, texture <= 127U ? texture : 0U),
+        texture > 127U ? texture : 0U, texture > 127U ?
+            (texture == 1376U ? 1.0F/2.4F : texture == 1389U ? .5F :
+             (texture == 1374U || texture == 1375U || texture == 1377U || texture == 1378U || texture == 1384U || texture == 1387U) ? .25F : 1.0F/3.0F) : .22F};
 }
 
 void append_vertex(RoadRenderMesh& mesh, double x, double z, double rotation,
@@ -135,6 +141,7 @@ void append_vertex(RoadRenderMesh& mesh, double x, double z, double rotation,
     vertex.road_coordinates[0] = u;
     vertex.road_coordinates[1] = v;
     vertex.road_flags = material.flags;
+    vertex.authored_texture_id = material.texture_id;
     mesh.vertices.push_back(vertex);
     mesh.structural_values.push_back(0);
 }
@@ -165,9 +172,9 @@ void append_box(RoadRenderMesh& mesh, double x, double z, double rotation,
         return {local_x + rx, py, local_z + rz};
     };
     const double top = bottom + height;
-    const auto u = static_cast<float>(width * 0.22);
-    const auto v = static_cast<float>(height * 0.22);
-    const auto depth_uv = static_cast<float>(depth * 0.22);
+    const auto u = static_cast<float>(width * material.uv_scale);
+    const auto v = static_cast<float>(height * material.uv_scale);
+    const auto depth_uv = static_cast<float>(depth * material.uv_scale);
     append_quad(mesh, x, z, rotation,
         {p(-hw,bottom,-hd), p(hw,bottom,-hd), p(hw,top,-hd), p(-hw,top,-hd)}, material, u, v);
     append_quad(mesh, x, z, rotation,
@@ -188,6 +195,35 @@ void append_cylinder(RoadRenderMesh& mesh, double x, double z, double rotation,
     if (radius <= 0.0 || height <= 0.0) return;
     segments = std::clamp(segments, 6U, 32U);
     constexpr double tau = 6.28318530717958647692;
+    if (material.texture_id != 0U) {
+        // Duplicate the seam and cap vertices so both surfaces retain metre-based UVs.
+        for (std::uint32_t segment = 0; segment < segments; ++segment) {
+            const double a=tau*segment/segments, b=tau*(segment+1U)/segments;
+            const Point p{local_x+radius*std::cos(a),bottom,local_z+radius*std::sin(a)};
+            const Point q{local_x+radius*std::cos(b),bottom,local_z+radius*std::sin(b)};
+            const auto u0=static_cast<float>(radius*a*material.uv_scale);
+            const auto u1=static_cast<float>(radius*b*material.uv_scale);
+            const auto vh=static_cast<float>(height*material.uv_scale);
+            const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
+            append_vertex(mesh,x,z,rotation,p,material,u0,0);
+            append_vertex(mesh,x,z,rotation,{p[0],bottom+height,p[2]},material,u0,vh);
+            append_vertex(mesh,x,z,rotation,{q[0],bottom+height,q[2]},material,u1,vh);
+            append_vertex(mesh,x,z,rotation,q,material,u1,0);
+            mesh.indices.insert(mesh.indices.end(),{base,base+1U,base+2U,base,base+2U,base+3U});
+            for (unsigned top=0; top<2; ++top) {
+                const auto cap=static_cast<std::uint32_t>(mesh.vertices.size());
+                const double y=bottom+(top ? height : 0.0);
+                append_vertex(mesh,x,z,rotation,{local_x,y,local_z},material,0,0);
+                append_vertex(mesh,x,z,rotation,{p[0],y,p[2]},material,
+                    static_cast<float>(radius*std::cos(a)*material.uv_scale),static_cast<float>(radius*std::sin(a)*material.uv_scale));
+                append_vertex(mesh,x,z,rotation,{q[0],y,q[2]},material,
+                    static_cast<float>(radius*std::cos(b)*material.uv_scale),static_cast<float>(radius*std::sin(b)*material.uv_scale));
+                if (top) mesh.indices.insert(mesh.indices.end(),{cap,cap+1U,cap+2U});
+                else mesh.indices.insert(mesh.indices.end(),{cap,cap+2U,cap+1U});
+            }
+        }
+        return;
+    }
     const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
     for (std::uint32_t level = 0U; level < 2U; ++level) {
         for (std::uint32_t segment = 0U; segment < segments; ++segment) {
@@ -712,8 +748,9 @@ void pocket_park_mesh(RoadRenderMesh& mesh, double x, double z,
     double rotation, double ground, const FacilityMaterials& m,
     bool preview, bool placement_valid) {
     append_box(mesh,x,z,rotation,0,0,49.6,49.6,ground+.05,.12,m.soil_cap);
-    append_box(mesh,x,z,rotation,0,0,4,49,ground+.18,.08,m.concrete);
-    append_box(mesh,x,z,rotation,0,0,49,3,ground+.18,.08,m.concrete);
+    const auto path=make_material({1,1,1,1},.03F,.9F,0,1376U,preview,placement_valid);
+    append_box(mesh,x,z,rotation,0,0,4,49,ground+.18,.08,path);
+    append_box(mesh,x,z,rotation,0,0,49,3,ground+.18,.08,path);
     for (const auto [tx,tz] : {std::pair{-20.0,-20.0},std::pair{20.0,-20.0},
             std::pair{-20.0,20.0},std::pair{20.0,20.0},
             std::pair{-20.0,-9.0},std::pair{20.0,-9.0},std::pair{-8.0,-20.0},std::pair{9.0,20.0}}) {
@@ -765,8 +802,10 @@ void station_plaza_mesh(RoadRenderMesh& mesh, double x, double z,
     append_box(mesh,x,z,rotation,-3.5,6.8,1.2,.08,ground+1.4,.3,m.white);
     append_japanese_sign_face(mesh,x-3.5*std::cos(rotation)-6.85*std::sin(rotation),ground+1.4,
         z-3.5*std::sin(rotation)+6.85*std::cos(rotation),1.2,.3,rotation,52,m.white.color);
+    auto tiles=m.concrete;
+    tiles.texture_id=1376U; tiles.uv_scale=1.0F/2.4F;
     append_box(mesh, x, z, rotation, 0.0, 0.0, 23.6, 15.6,
-        ground + 0.02, 0.09, m.concrete);
+        ground + 0.02, 0.09, tiles);
     // A broad pedestrian axis, tactile line, planters, benches and lamps make
     // this readable as an editable station forecourt at normal camera height.
     append_box(mesh, x, z, rotation, 0.0, 0.0, 22.8, 4.2,
@@ -1020,8 +1059,8 @@ void telecom_facility_mesh(RoadRenderMesh& mesh, ui::UtilityFacilityKind kind,
     double x, double z, double rotation, double ground, const FacilityMaterials& m,
     bool preview, bool valid) {
     if (kind == ui::UtilityFacilityKind::ServerFarm) {
-        const auto pavement=make_material({.38F,.39F,.40F,1},.01F,.96F,0,0U,preview,valid);
-        const auto panels=make_material({.84F,.85F,.83F,1},.05F,.84F,0,0U,preview,valid);
+        const auto pavement=make_material({.95F,.95F,.95F,1},.01F,.96F,0,1375U,preview,valid);
+        const auto panels=make_material({.95F,.95F,.95F,1},.05F,.84F,0,1382U,preview,valid);
         append_box(mesh,x,z,rotation,0,0,159.6,109.6,ground+.05,.15,pavement);
         for (double pz : {-51.0,51.0})
             append_box(mesh,x,z,rotation,-5,pz,130,5,ground+.21,.12,m.soil_cap);
@@ -1151,20 +1190,22 @@ RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
     const auto grounding = sample_facility_grounding(terrain, x, z, rotation,
         width, depth);
     const double ground = grounding.placement_height;
+    const bool textured = kind != ui::UtilityFacilityKind::Landfill &&
+        kind != ui::UtilityFacilityKind::WasteIncinerator && kind != ui::UtilityFacilityKind::RecyclingCenter;
     const auto yard = make_material({0.72F,0.71F,0.66F,1.0F}, 0.02F, 0.96F,
-        0.0F, texture_ground_gravel, preview, placement_valid);
+        0.0F, textured ? 1386U : texture_ground_gravel, preview, placement_valid);
     const auto body = make_material({0.84F,0.84F,0.79F,1.0F}, 0.05F, 0.84F,
-        0.0F, texture_wall_mortar, preview, placement_valid);
+        0.0F, textured ? 1382U : texture_wall_mortar, preview, placement_valid);
     const auto concrete = make_material({0.78F,0.78F,0.74F,1.0F}, 0.03F, 0.92F,
-        0.0F, texture_concrete, preview, placement_valid);
+        0.0F, textured ? 1372U : texture_concrete, preview, placement_valid);
     const auto asphalt = make_material({0.50F,0.50F,0.47F,1.0F}, 0.01F, 0.96F,
-        0.0F, texture_asphalt, preview, placement_valid);
+        0.0F, textured ? 1374U : texture_asphalt, preview, placement_valid);
     const auto steel = make_material({0.72F,0.74F,0.72F,1.0F}, 0.22F, 0.56F,
-        0.0F, 30U, preview, placement_valid);
+        0.0F, textured ? 1390U : 30U, preview, placement_valid);
     const auto roof = make_material({0.43F,0.49F,0.52F,1.0F}, 0.22F, 0.60F,
-        0.0F, texture_roof_metal, preview, placement_valid);
+        0.0F, textured ? 1377U : texture_roof_metal, preview, placement_valid);
     const auto wall_metal = make_material({0.76F,0.79F,0.78F,1.0F}, 0.18F, 0.66F,
-        0.0F, texture_wall_corrugated, preview, placement_valid);
+        0.0F, textured ? 1372U : texture_wall_corrugated, preview, placement_valid);
     const auto window = make_material({0.18F,0.36F,0.43F,1.0F}, 0.42F, 0.24F,
         0.16F, texture_window_dark, preview, placement_valid);
     const auto water = make_material({0.18F,0.51F,0.61F,1.0F}, 0.35F, 0.18F,
@@ -1174,7 +1215,7 @@ RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
     const auto soil = make_material({0.62F,0.48F,0.31F,1.0F}, 0.01F, 0.98F,
         0.0F, texture_ground_earth, preview, placement_valid);
     const auto soil_cap = make_material({0.48F,0.57F,0.34F,1.0F}, 0.01F, 0.98F,
-        0.0F, texture_ground_weedy, preview, placement_valid);
+        0.0F, textured ? 1385U : texture_ground_weedy, preview, placement_valid);
     const auto warning = make_material({0.90F,0.62F,0.12F,1.0F}, 0.08F, 0.70F,
         0.0F, 0U, preview, placement_valid);
     const auto safety_red = make_material({0.74F,0.15F,0.10F,1.0F}, 0.10F, 0.72F,
@@ -1191,10 +1232,13 @@ RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
     constexpr double foundation_top_offset = 0.04;
     const bool wind_site = kind == ui::UtilityFacilityKind::WindTurbine ||
         kind == ui::UtilityFacilityKind::LargeWindTurbine;
+    const auto foundation = (kind == ui::UtilityFacilityKind::WaterPlant ||
+        kind == ui::UtilityFacilityKind::SewagePlant) ?
+        make_material({1,1,1,1},.03F,.9F,0,1371U,preview,placement_valid) : concrete;
     append_box(mesh, x, z, rotation, 0.0, 0.0, width - 0.20,
         depth - 0.20, grounding.foundation_bottom,
         ground + foundation_top_offset - grounding.foundation_bottom,
-        wind_site ? soil_cap : concrete);
+        wind_site ? soil_cap : foundation);
     if (kind == ui::UtilityFacilityKind::OilPowerPlant ||
         kind == ui::UtilityFacilityKind::MegaSolar ||
         kind == ui::UtilityFacilityKind::WindTurbine ||
@@ -1218,7 +1262,8 @@ RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
             static_cast<float>(ground+top_height),static_cast<float>(stack_z),
             seed,2U);
     };
-    const batch_water_sites::Site site{mesh,x,z,rotation,ground,m,preview,placement_valid};
+    const batch_water_sites::Site site{mesh,x,z,rotation,ground,m,preview,placement_valid,
+        kind == ui::UtilityFacilityKind::WaterPlant || kind == ui::UtilityFacilityKind::SewagePlant};
     switch (kind) {
     case ui::UtilityFacilityKind::WaterPlant: batch_water_sites::build(site); return mesh;
     case ui::UtilityFacilityKind::SewagePlant: batch_sewage_site::build(site); return mesh;

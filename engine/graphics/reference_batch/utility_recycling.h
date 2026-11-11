@@ -6,17 +6,42 @@ inline void build(const batch_water_sites::Site& s) {
     const auto blue=batch_landfill_site::color(s,.30F,.42F,.49F);
     const auto brown=batch_landfill_site::color(s,.48F,.39F,.30F);
     const auto paper=batch_landfill_site::color(s,.67F,.67F,.62F);
-    const Material mats[]={silver,blue,brown,paper};
-    s.box(0,0,99,79,.05,.1,s.pavement());
+    const auto green=batch_landfill_site::color(s,.31F,.46F,.32F);
+    const Material mats[]={silver,blue,brown,paper,green};
+    using batch_landfill_site::textured_box;
+    textured_box(s,0,0,99,79,.05,.1,s.pavement(),1375U);
     // 80 by 40 metre metal shed, gabled roof and clerestory strips.
-    s.box(0,-17,80,40,.2,16,metal);
+    textured_box(s,0,-17,80,40,.2,16,metal,1381U);
     for(int i=0;i<27;++i) s.box(-39+i*3.,3.04,.12,.12,.3,15.8,silver);
     s.box(0,3.1,76,.15,12,2,s.m.window);
     const auto roof=s.concrete();
+    const auto roof_first=s.mesh.vertices.size();
     append_quad(s.mesh,s.x,s.z,s.r,{{{-40,s.g+16.2,-37},{0,s.g+20,-37},{0,s.g+20,3},{-40,s.g+16.2,3}}},roof,1,1);
     append_quad(s.mesh,s.x,s.z,s.r,{{{0,s.g+20,-37},{40,s.g+16.2,-37},{40,s.g+16.2,3},{0,s.g+20,3}}},roof,1,1);
-    for(int k=0;k<4;++k) for(int row=0;row<2;++row) for(int col=0;col<3;++col) for(int layer=0;layer<2;++layer)
-        s.box(-39+k*13.+col*2.1,14+row*2.1,2,2,.2+layer*2.,2,mats[k]);
+    batch_landfill_site::texture_since(s,roof_first,1378U);
+    // Four loading shutters with projecting canopy and side clerestory glazing.
+    for(double x:{-30.,-20.,-10.,0.}) {
+        s.box(x,3.15,4,.18,.3,5.2,silver);
+        for(double y:{1.2,2.2,3.2,4.2,5.2}) s.box(x,3.26,3.9,.05,y,.05,s.m.steel);
+    }
+    textured_box(s,-15,4.3,44,3,5.7,.25,silver,1378U);
+    for(double x:{-40.08,40.08}) s.box(x,-17,.16,34,12,1.5,s.m.window);
+    for(double x:{-22.,15.}) {
+        textured_box(s,x,-17,7,8,20,2,metal,1381U);
+        textured_box(s,x,-17,8,9,22,.3,silver,1378U);
+    }
+    for(double x:{25.,29.,33.}) { s.box(x,3.22,.65,.65,.3,13,s.m.pipe); s.box(x,-1,.65,8,13,.65,s.m.pipe); }
+    // Individual 1.2 m bales in twelve stacks, three or four layers high.
+    for(int k=0;k<12;++k) for(int row=0;row<2;++row) for(int col=0;col<2;++col)
+        for(int layer=0;layer<3+k%2;++layer)
+            s.box(-37+(k%6)*5.5+col*1.22,10+(k/6)*4+row*1.02,1.2,1.,.25+layer,1.,mats[k%5]);
+    // Shipping containers, six metres long, with ribs and end doors.
+    const Material containers[]={s.m.safety_red,blue,green};
+    for(int i=0;i<3;++i) { double x=29+i*7.;
+        s.box(x,12,6,2.5,.25,2.5,containers[i]);
+        for(int j=-2;j<=2;++j) s.box(x+j,13.27,.06,.05,.3,2.4,silver);
+        s.box(x+3.03,12,.06,2.4,.3,2.4,silver);
+    }
     // Divided stock boxes, covered conveyor bridge, scale and vehicles.
     for(int i=0;i<4;++i) { double x=-35+i*9.; s.box(x,29,8,7,.2,2.5,s.concrete()); s.box(x,29,7,6,2.7,1,mats[i]); }
     s.box(17,17,4,25,6,3,metal); s.box(17,17,5,26,9,.4,s.concrete());

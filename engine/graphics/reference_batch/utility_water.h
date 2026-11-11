@@ -2,7 +2,7 @@
 // Shared site primitives use metres in facility-local coordinates.
 namespace batch_water_sites {
 struct Site {
-    RoadRenderMesh& mesh; double x,z,r,g; const FacilityMaterials& m; bool preview,valid;
+    RoadRenderMesh& mesh; double x,z,r,g; const FacilityMaterials& m; bool preview,valid; bool water_site;
     // 1: clean, 2: aeration, 3: settling circle, 4: flowing channel.
     Material water(unsigned kind=1) const {
         const Color color = kind==2 ? Color{.25F,.29F,.18F,1} :
@@ -26,26 +26,30 @@ struct Site {
         cylinder(a,b,radius,y,.04,water(kind),24);
         mark_water(first,a,b,radius*2,radius*2,kind);
     }
-    Material concrete() const { return make_material({.725F,.733F,.725F,1},.03F,.9F,0,0,preview,valid); }
+    Material concrete() const { return make_material({.725F,.733F,.725F,1},.03F,.9F,0,water_site ? 1371U : 0U,preview,valid); }
+    Material basin_edge() const { if (!water_site) return concrete(); return make_material({1,1,1,1},.03F,.9F,0,water_site ? 1388U : 0U,preview,valid); }
+    Material dark_concrete() const { return make_material({1,1,1,1},.03F,.9F,0,water_site ? 1373U : 0U,preview,valid); }
+    Material deck() const { if (!water_site) return concrete(); return make_material({1,1,1,1},.1F,.75F,0,water_site ? 1389U : 0U,preview,valid); }
+    Material weeds() const { return make_material({1,1,1,1},.01F,.98F,0,water_site ? 1387U : 0U,preview,valid); }
     void box(double a,double b,double w,double d,double y,double h,const Material& mat) const {
         append_box(mesh,x,z,r,a,b,w,d,g+y,h,mat);
     }
     void cylinder(double a,double b,double radius,double y,double h,const Material& mat,unsigned n=16) const {
         append_cylinder(mesh,x,z,r,a,b,radius,g+y,h,n,mat);
     }
-    Material pavement() const { return make_material({.39F,.40F,.41F,1},.01F,.95F,0,0,preview,valid); }
+    Material pavement() const { return make_material({.39F,.40F,.41F,1},.01F,.95F,0,water_site ? 1374U : 0U,preview,valid); }
     void basin(double a,double b,double w,double d,unsigned kind=1) const {
         box(a,b,w,d,.12,.25,concrete());
         const auto first=mesh.vertices.size();
         box(a,b,w-1.,d-1.,.72,.04,water(kind));
         mark_water(first,a,b,w-1.,d-1.,kind);
         for (double side : {-1.,1.}) {
-            box(a,b+side*(d-.5)/2,w,.5,.12,1.2,concrete());
-            box(a+side*(w-.5)/2,b,.5,d-1.,.12,1.2,concrete());
+            box(a,b+side*(d-.5)/2,w,.5,.12,1.2,basin_edge());
+            box(a+side*(w-.5)/2,b,.5,d-1.,.12,1.2,basin_edge());
         }
     }
     void bridge(double a,double b,double span) const {
-        box(a,b,2.2,span,1.33,.3,concrete());
+        box(a,b,2.2,span,1.33,.3,deck());
         for(double side : {-1.,1.}) {
             box(a+side*.95,b,.12,span,2.45,.12,m.steel);
             for(double offset=-span/2+1;offset<span/2;offset+=3.)
@@ -61,7 +65,7 @@ struct Site {
         bridge(a,b,d);
     }
     void building(double a,double b,double w,double d,double h) const {
-        box(a,b,w,d,.2,h,m.body); box(a,b,w+.3,d+.3,h+.2,.3,concrete());
+        box(a,b,w,d,.2,h,water_site ? concrete() : m.body); box(a,b,w+.3,d+.3,h+.2,.3,concrete());
         for(double y=3.;y<h-1.;y+=3.5) box(a,b-d*.5-.04,w-3,.1,y,1.2,m.window);
     }
     void fence(double w,double d,double gate) const { append_perimeter(mesh,x,z,r,w-.5,d-.5,g,m.steel,gate,8); }
@@ -72,7 +76,7 @@ struct Site {
     }
 };
 inline void build(const Site& s) {
-    s.box(0,0,199,149,.05,.1,s.m.soil_cap);
+    s.box(0,0,199,149,.05,.1,s.weeds());
     s.box(0,57,195,8,.16,.12,s.pavement()); s.box(0,0,8,115,.16,.12,s.pavement());
     s.box(-63,-37,57,59,.16,.10,s.concrete());
     s.box(52,-53,94,32,.16,.10,s.concrete());

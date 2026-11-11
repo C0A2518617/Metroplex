@@ -13,7 +13,11 @@ inline bool append(RoadRenderMesh& mesh,const civic::CivicFacility& f,double gro
     const auto mat=authored_material_flags(.05F,.85F);
     const auto glazing=authored_material_flags(.42F,.28F,.10F,15);
     const auto box=[&](double x,double z,double w,double d,double y,double h,Color c,std::uint32_t m=0U,std::uint32_t meta=0U) {
-        append_authored_box(mesh,f.x,f.z,f.rotation,x,z,w,d,ground+y,h,c,m?m:mat,meta,.35F);
+        const auto id = c==wall ? 1380U : c==roof ? 1377U : 0U;
+        const auto first=mesh.vertices.size();
+        if(id) c=tint({.95F,.95F,.95F,1},preview,valid);
+        append_authored_box(mesh,f.x,f.z,f.rotation,x,z,w,d,ground+y,h,c,m?m:mat,meta,id==1377U ? .25F : id ? 1.0F/3.0F : .35F);
+        if(id) for(auto i=first;i<mesh.vertices.size();++i) mesh.vertices[i].authored_texture_id=id;
     };
     const auto window=[&](double x,double z,double w,double y,double h,unsigned floor,unsigned bay) {
         box(x,z,w,.08,y,h,glass,glazing,school_window_metadata(floor,bay));
@@ -24,9 +28,11 @@ inline bool append(RoadRenderMesh& mesh,const civic::CivicFacility& f,double gro
     box(0,4.6,14,10,.18,4.0,wall);
     box(-4.7,-.47,4.4,.12,.2,3.85,beige);
     // Shallow mono-pitch roof.
+    const auto roof_first=mesh.vertices.size();
     append_authored_quad(mesh,f.x,f.z,f.rotation,
         {LocalPoint{-7.6,ground+4.45,-1.0},LocalPoint{7.6,ground+4.45,-1.0},
-         LocalPoint{7.6,ground+4.9,10.2},LocalPoint{-7.6,ground+4.9,10.2}},roof,mat,0U,1.0F,1.0F);
+         LocalPoint{7.6,ground+4.9,10.2},LocalPoint{-7.6,ground+4.9,10.2}},tint({.95F,.95F,.95F,1},preview,valid),mat,0U,15.2F/3.0F,11.2F/3.0F);
+    for(auto i=roof_first;i<mesh.vertices.size();++i) mesh.vertices[i].authored_texture_id=1379U;
     for(double x:{-6.4,-6.0,-5.6,-5.2,-4.8,-4.4,-4.0,-3.6,-3.2})
         box(x,-.56,.10,.12,.2,3.8,wood);
     // Projecting entrance pavilion: full-height glass on street and side.

@@ -68,14 +68,15 @@ inline void realistic(RoadRenderMesh& mesh, ui::UtilityFacilityKind kind,
     double x,double z,double rotation,double g,const FacilityMaterials& m,bool preview,bool valid) {
     const auto pale=make_material({.78F,.79F,.77F,1},.08F,.8F,0,0,preview,valid);
     const auto dark=make_material({.12F,.176F,.29F,1},.15F,.55F,0,0,preview,valid);
-    const auto pavement=make_material({.36F,.37F,.38F,1},.01F,.96F,0,0,preview,valid);
+    const auto pavement=make_material({1,1,1,1},.01F,.96F,0,1374U,preview,valid);
     const auto stack=make_material({.48F,.50F,.50F,1},.08F,.8F,0,0,preview,valid);
     if(kind==ui::UtilityFacilityKind::OilPowerPlant) {
+        const auto factory_roof=make_material({1,1,1,1},.1F,.8F,0,1378U,preview,valid);
         append_box(mesh,x,z,rotation,0,0,299,239,g+.05,.12,m.yard);
         append_box(mesh,x,z,rotation,0,89,290,8,g+.18,.12,pavement);
         append_box(mesh,x,z,rotation,-15,0,8,180,g+.18,.12,pavement);
         append_box(mesh,x,z,rotation,-82,-55,40,30,g+.2,60,pale);
-        append_box(mesh,x,z,rotation,-82,-55,41,31,g+60.2,.5,m.roof);
+        append_box(mesh,x,z,rotation,-82,-55,41,31,g+60.2,.5,factory_roof);
         append_box(mesh,x,z,rotation,-72,5,60,30,g+.2,30,pale);
         append_box(mesh,x,z,rotation,-72,5,61,31,g+30.2,.5,m.roof);
         for(double sx:{-125.0,-110.0}) append_cylinder(mesh,x,z,rotation,sx,-65,2.4,g+.2,120,20,stack);

@@ -13,7 +13,11 @@ inline bool append(RoadRenderMesh& mesh,const civic::CivicFacility& f,double gro
     const auto mat=authored_material_flags(.05F,.85F);
     const auto glazing=authored_material_flags(.42F,.28F,.10F,15);
     const auto box=[&](double x,double z,double w,double d,double y,double h,Color c,std::uint32_t m=0U,std::uint32_t meta=0U) {
-        append_authored_box(mesh,f.x,f.z,f.rotation,x,z,w,d,ground+y,h,c,m?m:mat,meta,.35F);
+        const auto id = c==wall ? 1383U : c==roof ? 1377U : 0U;
+        const auto first=mesh.vertices.size();
+        if(id) c=tint({.95F,.95F,.95F,1},preview,valid);
+        append_authored_box(mesh,f.x,f.z,f.rotation,x,z,w,d,ground+y,h,c,m?m:mat,meta,id==1377U ? .25F : id ? 1.0F/3.0F : .35F);
+        if(id) for(auto i=first;i<mesh.vertices.size();++i) mesh.vertices[i].authored_texture_id=id;
     };
     const auto window=[&](double x,double z,double w,double y,double h,unsigned floor,unsigned bay) {
         box(x,z,w,.08,y,h,glass,glazing,school_window_metadata(floor,bay));

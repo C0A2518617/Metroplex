@@ -13,7 +13,20 @@ inline bool append(RoadRenderMesh& mesh, const civic::CivicFacility& f, double g
     const auto paving=color({.73F,.74F,.73F,1}), asphalt=color({.40F,.41F,.42F,1});
     const auto dark=color({.17F,.19F,.20F,1}), water=color({.20F,.56F,.70F,1});
     const auto box=[&](double x,double z,double w,double d,double y,double h,Color col) {
-        append_box(mesh,f.x,f.z,f.rotation,x,z,w,d,ground+y,h,col);
+        std::uint32_t id=0U; float scale=1.0F/3.0F;
+        if (col==wall) id=f.service==S::Healthcare ? 1382U :
+            (f.service==S::Fire && small) || (f.service==S::Education && small) ? 1380U : 1383U;
+        else if(col==roof) { id=1377U; scale=.25F; }
+        else if(col==earth) { id=1384U; scale=.25F; }
+        else if(col==green) id=1385U;
+        else if(col==paving) { id=1376U; scale=1.0F/2.4F; }
+        else if(col==asphalt) { id=1375U; scale=.25F; }
+        if (!id) { append_box(mesh,f.x,f.z,f.rotation,x,z,w,d,ground+y,h,col); return; }
+        const auto first=mesh.vertices.size();
+        const auto light=tint({.95F,.95F,.95F,1},preview,valid);
+        append_authored_box(mesh,f.x,f.z,f.rotation,x,z,w,d,ground+y,h,light,
+            authored_material_flags(.03F,.9F),0U,scale);
+        for(auto i=first;i<mesh.vertices.size();++i) mesh.vertices[i].authored_texture_id=id;
     };
     const auto [sitew,sited]=dimensions(f.service,f.archetype);
     box(0,0,sitew-.2,sited-.2,.181,.025,paving);
@@ -61,7 +74,8 @@ inline bool append(RoadRenderMesh& mesh, const civic::CivicFacility& f, double g
     if(f.service==S::Education) {
         if(small) {
             box(0,-6,34,15,.22,.04,earth); building(0,7,25,10,2);
-            append_gabled_roof(mesh,f.x,f.z,f.rotation,0,7,25.5,10.5,ground+7.2,ground+9.0,red,0U);
+            { const auto first=mesh.vertices.size(); append_gabled_roof(mesh,f.x,f.z,f.rotation,0,7,25.5,10.5,ground+7.2,ground+9.0,red,0U);
+                for(auto i=first;i<mesh.vertices.size();++i) { auto& v=mesh.vertices[i]; v.road_flags=authored_material_flags(.03F,.9F); v.authored_texture_id=1379U; v.road_coordinates[0]*=(1.0F/3.0F)/.36F; v.road_coordinates[1]*=(1.0F/3.0F)/.36F; const auto c=tint({.95F,.95F,.95F,1},preview,valid); std::copy(c.begin(),c.end(),v.color); } }
             entrance(0,1.9); box(-8,-7,5,5,.27,.15,white); box(-8,-7,4.5,4.5,.43,.05,earth);
             box(5,-7,.2,4,.27,2.2,blue); box(8,-7,.2,4,.27,2.2,red); box(6.5,-7,3,.2,2.37,.2,white);
             for(double x:{-17.0,17.0}) tree(x,-10,static_cast<unsigned>(x+20));
@@ -80,7 +94,8 @@ inline bool append(RoadRenderMesh& mesh, const civic::CivicFacility& f, double g
             if(major) { building(48,45,40,12,4); entrance(48,38.9); }
             const double gx=major?-58:42,gz=major?35:29;
             box(gx,gz,35,20,.21,6.8,wall);
-            append_gabled_roof(mesh,f.x,f.z,f.rotation,gx,gz,35.4,20.4,ground+7.01,ground+10.5,roof,0U);
+            { const auto first=mesh.vertices.size(); append_gabled_roof(mesh,f.x,f.z,f.rotation,gx,gz,35.4,20.4,ground+7.01,ground+10.5,roof,0U);
+                for(auto i=first;i<mesh.vertices.size();++i) { auto& v=mesh.vertices[i]; v.road_flags=authored_material_flags(.03F,.9F); v.authored_texture_id=1379U; v.road_coordinates[0]*=(1.0F/3.0F)/.36F; v.road_coordinates[1]*=(1.0F/3.0F)/.36F; const auto c=tint({.95F,.95F,.95F,1},preview,valid); std::copy(c.begin(),c.end(),v.color); } }
             box(gx,gz-10.1,8,.15,1.1,2.4,glass);
             const double px=major?60:48,pz=major?-42:-30;
             box(px,pz,23,13,.23,.3,white); box(px,pz,22,12,.54,.06,water);
