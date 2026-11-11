@@ -75,7 +75,9 @@ std::vector<Hole> holes_for(const Surface& side,const StoreySpec& storey,float s
         }
     }
     if (storey.highside_ribbon && side.side!=0 && width>1.F && holes.empty()) {
-        const float top=storey.height-.15F, bottom=std::max(.2F,top-.65F);
+        const float top=storey.height-.15F;
+        const float ribbon_height=storey.window==WindowKind::Ribbon && storey.window_height>.9F ? storey.window_height : .65F;
+        const float bottom=std::max(.2F,top-ribbon_height);
         holes.push_back({side.lo+.35F,side.hi-.35F,bottom,top,false,WindowKind::Ribbon});
         return holes;
     }

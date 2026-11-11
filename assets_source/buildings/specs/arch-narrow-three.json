@@ -1,6 +1,6 @@
 {
   "id": "arch-narrow-three",
-  "name": "??3???",
+  "name": "狭小三階住宅",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -21,7 +21,7 @@
       "base": 0,
       "storeys": [
         {
-          "count": 3,
+          "count": 1,
           "height": {
             "min": 2.75,
             "max": 2.85
@@ -39,6 +39,35 @@
           "window_height": 1.2,
           "sill": 0.8,
           "balcony": "none"
+        },
+        {
+          "count": 2,
+          "height": {
+            "min": 2.75,
+            "max": 2.85
+          },
+          "finish": "fibre-siding",
+          "color": {
+            "any": [
+              "#a2a3a8",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "sliding",
+          "window_width": 1.25,
+          "window_height": 1.4,
+          "sill": 0.8,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.12,
+            "color": "#424542",
+            "depth": 0.16
+          },
+          "window_header": {
+            "depth": 0.35,
+            "color": "#565a57"
+          }
         }
       ],
       "roof": "flat-parapet",
@@ -51,8 +80,18 @@
       "crown": "parapet",
       "podium_storeys": 1,
       "podium_finish": "exposed-concrete",
-      "podium_color": "#6b6c68"
+      "podium_color": "#6b6c68",
+      "roof_edge_band": {
+        "color": "#4c504e",
+        "depth": 0.35
+      }
     }
   ],
-  "revision": 2
+  "revision": 3,
+  "attachments": {
+    "entrance_canopy": true,
+    "ac_units": 1,
+    "meters": 1,
+    "downpipes": 1
+  }
 }

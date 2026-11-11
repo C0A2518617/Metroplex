@@ -1,7 +1,7 @@
 {
   "id": "com-medium-narrow-cedar-shop-01",
   "extends": "shop-house",
-  "revision": 3,
+  "revision": 4,
   "name": "杉板の二階店舗併用住宅",
   "use": "commercial",
   "density": "medium",
@@ -34,10 +34,7 @@
         "min": 24,
         "max": 30
       },
-      "eave": {
-        "min": 0.15,
-        "max": 0.2
-      },
+      "eave": 0.4,
       "span": {
         "min": 2.444,
         "max": 2.912
@@ -98,7 +95,16 @@
             "max": 1.236
           },
           "sill": 0.9,
-          "balcony": "none"
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.12,
+            "color": "#393b3a",
+            "depth": 0.16
+          },
+          "window_header": {
+            "depth": 0.35,
+            "color": "#343a3a"
+          }
         }
       ]
     }
@@ -120,6 +126,11 @@
     "signs": [
       {
         "kind": "noren",
+        "text": "居酒屋 つき穂",
+        "style": "navy-white"
+      },
+      {
+        "kind": "fascia",
         "text": "居酒屋 つき穂",
         "style": "navy-white"
       }

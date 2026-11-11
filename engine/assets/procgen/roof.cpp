@@ -182,8 +182,7 @@ struct Roof {
             const float c=static_cast<float>(i+1U)/static_cast<float>(strips);
             // Hip strips end at the inner edge; a flat flashing covers the
             // resulting corner gaps without projecting teeth above the slope.
-            // Preserve the original overlapping strips on mansard roofs.
-            const float edge=m.roof==RoofKind::Hip ? c : a;
+            const float edge=c;
             const float along_z=std::max(.025F,depth-2*run*edge);
             const float along_x=std::max(.025F,width-2*run*edge);
             for (float sign:{-1.F,1.F}) {
@@ -199,7 +198,6 @@ struct Roof {
         for (float sx:{-1.F,1.F}) for (float sz:{-1.F,1.F}) {
             const P a{sx*width*.5F,base+.09F,sz*depth*.5F};
             const P z{sx*(width*.5F-run),base+rise+.09F,sz*(depth*.5F-run)};
-            if (m.roof!=RoofKind::Hip) { rod("hip corner flashing",a,z,.19F,skin); continue; }
             const P delta{z[0]-a[0],z[1]-a[1],z[2]-a[2]};
             const float cover=std::max(.19F,1.414214F*run/static_cast<float>(strips)+.10F);
             box("hip corner flashing",scale(plus(a,z),.5F),{cover,length(delta),.14F},skin,rod_rotation(delta),kLodBody);

@@ -1,7 +1,7 @@
 {
   "id": "com-low-tavern-10",
   "extends": "shop-house",
-  "revision": 4,
+  "revision": 5,
   "name": "焦茶板壁と低い瓦屋根の居酒屋住宅",
   "use": "commercial",
   "density": "low",
@@ -85,6 +85,15 @@
               "#343d3b",
               "#5c5144"
             ]
+          },
+          "window_frame": {
+            "width": 0.12,
+            "color": "#393b3a",
+            "depth": 0.16
+          },
+          "window_header": {
+            "depth": 0.35,
+            "color": "#343a3a"
           }
         }
       ],
@@ -99,10 +108,7 @@
         "min": 16,
         "max": 22
       },
-      "eave": {
-        "min": 0.262,
-        "max": 0.35
-      },
+      "eave": 0.4,
       "span": {
         "min": 2.82,
         "max": 3.36

@@ -1,6 +1,6 @@
 {
   "id": "res-low-micro-10",
-  "revision": 4,
+  "revision": 5,
   "name": "赤銅色外壁と隅切り窓の極小三階家",
   "extends": "narrow-three",
   "use": "residential",
@@ -26,7 +26,7 @@
       "base": 0,
       "storeys": [
         {
-          "count": 3,
+          "count": 1,
           "height": {
             "min": 2.75,
             "max": 2.88
@@ -47,6 +47,35 @@
           "window_height": 1.2,
           "sill": 0.8,
           "balcony": "none"
+        },
+        {
+          "count": 2,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
+          "finish": "fibre-siding",
+          "color": {
+            "any": [
+              "#a2a3a8",
+              "#8d8d92",
+              "#848589"
+            ]
+          },
+          "window": "sliding",
+          "window_width": 1.25,
+          "window_height": 1.4,
+          "sill": 0.8,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.12,
+            "color": "#424542",
+            "depth": 0.16
+          },
+          "window_header": {
+            "depth": 0.35,
+            "color": "#565a57"
+          }
         }
       ],
       "roof": "flat-parapet",
@@ -71,13 +100,21 @@
           "#5c5d59",
           "#787975"
         ]
+      },
+      "roof_edge_band": {
+        "color": "#4c504e",
+        "depth": 0.35
       }
     }
   ],
   "attachments": {
     "garden_shed": false,
     "garden_trees": 0,
-    "planters": true
+    "planters": true,
+    "entrance_canopy": true,
+    "ac_units": 1,
+    "meters": 1,
+    "downpipes": 1
   },
   "site": {
     "kind": "default",

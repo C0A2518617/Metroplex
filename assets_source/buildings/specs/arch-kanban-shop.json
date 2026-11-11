@@ -1,6 +1,6 @@
 {
   "id": "arch-kanban-shop",
-  "name": "????",
+  "name": "看板建築の小店舗",
   "use": "commercial",
   "density": "low",
   "level": 1,
@@ -51,13 +51,22 @@
               "ivory"
             ]
           },
-          "window": "small",
-          "window_width": 0.65,
-          "window_height": 0.65,
+          "window": "sliding",
+          "window_width": 1.25,
+          "window_height": 1.1,
           "sill": 1.4,
           "balcony": "none",
           "spandrel_color": "#995c48",
-          "cornice": true
+          "cornice": true,
+          "window_frame": {
+            "width": 0.12,
+            "color": "#454642",
+            "depth": 0.15
+          },
+          "window_header": {
+            "depth": 0.35,
+            "color": "#55514b"
+          }
         }
       ],
       "roof": "flat",
@@ -65,8 +74,16 @@
       "roof_pitch_deg": 0,
       "eave": 0.1,
       "span": 2.5,
-      "crown": "parapet"
+      "crown": "parapet",
+      "roof_edge_band": {
+        "color": "#4c4a45",
+        "depth": 0.35
+      }
     }
   ],
-  "revision": 2
+  "revision": 3,
+  "attachments": {
+    "ac_units": 1,
+    "downpipes": 1
+  }
 }

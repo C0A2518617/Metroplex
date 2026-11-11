@@ -1,6 +1,6 @@
 {
   "id": "res-medium-narrow-cedar-gallery-01",
-  "revision": 3,
+  "revision": 4,
   "name": "杉板外壁と切妻の二階アパート",
   "extends": "timber-apartment",
   "use": "residential",
@@ -59,15 +59,18 @@
           "sill": 0.5,
           "balcony": "continuous",
           "balcony_depth": 0.7,
-          "guard_material": {
-            "any": [
-              "lattice",
-              "perforated"
-            ]
+          "guard_material": "lattice",
+          "gallery_front": true,
+          "gallery_guard_color": "#4f514d",
+          "window_frame": {
+            "width": 0.12,
+            "color": "#494743",
+            "depth": 0.15
           }
         }
       ],
-      "gallery_units": 2
+      "gallery_units": 2,
+      "roof_ridge": "long"
     }
   ],
   "attachments": {
@@ -81,7 +84,8 @@
     },
     "meters": 4,
     "bicycle_shelter": false,
-    "external_stair": false
+    "external_stair": false,
+    "downpipes": 1
   },
   "site": {
     "kind": "default",
