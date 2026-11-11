@@ -86,6 +86,17 @@ std::vector<Hole> holes_for(const Surface& side,const StoreySpec& storey,float s
             holes.push_back({side.lo+.35F,side.hi-.35F,storey.sill,storey.sill+h,false,WindowKind::Ribbon});
         return holes;
     }
+    if (house_details && side.side==0) {
+        // Three regular openings; the entrance occupies the far right end.
+        for (int i=0;i<3;++i) {
+            const float center=mass.x+(ground ? (static_cast<float>(i)-1.F)*1.65F-.65F : (static_cast<float>(i)-.5F)*1.65F);
+            const bool full=ground ? i==0 : i<2;
+            const float w=full?1.45F:1.05F, y=full?.15F:.85F, h=full?2.F:1.25F;
+            holes.push_back({center-w*.5F,center+w*.5F,y,y+h,false,storey.window});
+        }
+        std::sort(holes.begin(),holes.end(),[](const auto& a,const auto& b){return a.u0<b.u0;});
+        return holes;
+    }
     const int max_bays=tall_commercial && !ground ? 6 : side.side==0?5:side.side==1?3:2;
     const int count=!ground && side.side==0 && storey.balcony_boxes ? std::max(1,static_cast<int>(std::floor((mass.width-.3F)/storey.box_pitch))) : !ground && side.side==(storey.gallery_front?0:1) && storey.balcony==BalconyKind::Continuous && mass.gallery_units ? mass.gallery_units : std::clamp(static_cast<int>(std::floor((width-.7F)/span)),1,max_bays);
     const float step=(width-.7F)/static_cast<float>(count);
@@ -242,12 +253,12 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
     std::sort(cuts.begin(),cuts.end()); cuts.erase(std::unique(cuts.begin(),cuts.end()),cuts.end());
     const auto wall_part=[&](float lo,float hi,float y0,float y1) {
         wall_box(b,side,"[lod:body] aperture wall",lo,hi,base+y0,base+y1,-.1F,.20F,wall,count,storey.height);
-        if(frame.spec && frame.spec->attachments.house_details && side.side==0) {
+        if(frame.spec && frame.spec->attachments.house_details && side.side==0 && ground) {
             const float center=mass.x+mass.width*.5F-1.175F;
             const float a=ground?std::max(lo,center-.9F):lo, z=ground?std::min(hi,center+.9F):hi;
             const float top=ground?std::min(y1,2.6F):y1;
             if(z>a+.01F && top>y0+.01F) {
-                const auto accent=b.material(Semantic::WallTile,ground?"entrance stone accent":"balcony dark backing","",ground?std::array<float,4>{.30F,.30F,.29F,1}:std::array<float,4>{.34F,.35F,.35F,1});
+                const auto accent=b.material(Semantic::WallTile,ground?"entrance stone accent":"balcony dark backing","",storey.rail_frame_color=="#29394b"?std::array<float,4>{.16F,.22F,.29F,1}:std::array<float,4>{.30F,.30F,.29F,1});
                 wall_box(b,side,"[lod:mid] house accent",a,z,base+y0,base+top,.014F,.025F,accent,count,storey.height);
             }
         }
@@ -444,6 +455,18 @@ void balcony(DocumentBuilder& b,const MassSpec& mass,const StoreySpec& storey,fl
     const int side=storey.balcony==BalconyKind::Continuous && !storey.gallery_front?1:0;
     const float sign=side==0?1.F:-1.F;
     const float face=mass.z+sign*mass.depth*.5F, depth=storey.balcony_depth;
+    if (frame.spec && frame.spec->attachments.house_details) {
+        const float width=3.2F, outer=face+depth;
+        const auto wall=b.material(Semantic::WallConcrete,"house balcony wall","",color(storey.color,{.8F,.8F,.8F,1}));
+        const auto rail=b.material(Semantic::Trim,"house balcony rail","",color(storey.rail_frame_color,{.16F,.17F,.18F,1}));
+        b.box("[lod:mid] house balcony slab",{mass.x,floor-.08F,face+depth*.5F},{width,.16F,depth},wall);
+        b.box("[lod:mid] house balcony parapet",{mass.x,floor+.32F,outer-.06F},{width,.64F,.12F},wall);
+        b.box("[lod:mid] house balcony handrail",{mass.x,floor+1.08F,outer-.06F},{width,.06F,.06F},rail);
+        auto& bars=b.box("[lod:mid] house balcony uprights",{mass.x-width*.5F+.08F,floor+.85F,outer-.06F},{.035F,.46F,.04F},rail);
+        bars.array_count[0]=18; bars.array_spacing[0]=(width-.16F)/17.F;
+        if(record) frame.balconies.push_back({0,mass.x-width*.5F,mass.x+width*.5F,floor,outer});
+        return;
+    }
     if(storey.balcony_boxes) {
         const unsigned n=std::max(1U,static_cast<unsigned>(std::floor((mass.width-.3F)/storey.box_pitch)));
         const float pitch=(mass.width-.3F)/static_cast<float>(n), w=storey.box_width>0.F?std::min(storey.box_width,pitch):std::min(2.4F,pitch-.2F), d=storey.box_depth;
@@ -657,7 +680,7 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
         ground_variants.emplace_back(b.document().objects.size(), aged);
         b.box(std::string("[lod:body] ")+name,pos,size,concrete);
     };
-    if (!tile_site && spec.site!=SiteKind::DanchiCourt) ground_variants.emplace_back(b.document().objects.size(), weedy_gravel);
+    if (!spec.attachments.house_details && !tile_site && spec.site!=SiteKind::DanchiCourt) ground_variants.emplace_back(b.document().objects.size(), weedy_gravel);
     if(spec.site==SiteKind::DanchiCourt) {
         const auto paving=b.material(Semantic::Ground,"court paving","",spec.court_paving=="brick-red"?std::array<float,4>{.49F,.28F,.22F,1}:spec.court_paving=="asphalt"?std::array<float,4>{.31F,.32F,.31F,1}:std::array<float,4>{.53F,.53F,.50F,1});
         b.box("[lod:body] court paving",{0,.025F,0},{spec.lot_width-.04F,.05F,spec.lot_depth-.04F},paving);
@@ -666,6 +689,9 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
             const float depth=(spec.lot_depth-.04F)*spec.court_grass_ratio;
             b.box("[lod:body] court lawn",{0,.052F,-spec.lot_depth*.5F+depth*.5F+.02F},{spec.lot_width-.04F,.012F,depth},grass);
         }
+    } else if(spec.attachments.house_details) {
+        const auto lawn=b.material(Semantic::Ground,"house lawn","",{.29F,.42F,.22F,1});
+        b.box("[lod:body] house lawn",{0,.025F,0},{spec.lot_width-.04F,.05F,spec.lot_depth-.04F},lawn);
     } else b.box("[lod:body] lot gravel",{0,.025F,0},{spec.lot_width-.04F,.05F,spec.lot_depth-.04F},soil);
     for (const auto& mass:spec.masses) if (mass.base==0.F) {
         const float left=std::min(.6F,mass.x-mass.width*.5F+spec.lot_width*.5F);
@@ -673,10 +699,10 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
         const float back=std::min(.6F,mass.z-mass.depth*.5F+spec.lot_depth*.5F);
         const float front_gap=spec.lot_depth*.5F-mass.z-mass.depth*.5F;
         const float front_apron=std::min(.6F,front_gap);
-        if(left>.02F) ground_box("side drainage apron",{mass.x-mass.width*.5F-left*.5F,.055F,mass.z},{left,.06F,mass.depth});
-        if(right>.02F) ground_box("side drainage apron",{mass.x+mass.width*.5F+right*.5F,.055F,mass.z},{right,.06F,mass.depth});
-        if(back>.02F) ground_box("rear drainage apron",{mass.x,.055F,mass.z-mass.depth*.5F-back*.5F},{mass.width,.06F,back});
-        if(front_apron>.02F) ground_box("front drainage apron",{mass.x,.055F,mass.z+mass.depth*.5F+front_apron*.5F},{mass.width,.06F,front_apron});
+        if(!spec.attachments.house_details && left>.02F) ground_box("side drainage apron",{mass.x-mass.width*.5F-left*.5F,.055F,mass.z},{left,.06F,mass.depth});
+        if(!spec.attachments.house_details && right>.02F) ground_box("side drainage apron",{mass.x+mass.width*.5F+right*.5F,.055F,mass.z},{right,.06F,mass.depth});
+        if(!spec.attachments.house_details && back>.02F) ground_box("rear drainage apron",{mass.x,.055F,mass.z-mass.depth*.5F-back*.5F},{mass.width,.06F,back});
+        if(!spec.attachments.house_details && front_apron>.02F) ground_box("front drainage apron",{mass.x,.055F,mass.z+mass.depth*.5F+front_apron*.5F},{mass.width,.06F,front_apron});
         if (&mass!=frame.mass || front_gap<.2F) continue;
         const float z=mass.z+mass.depth*.5F+front_gap*.5F;
         if(spec.site==SiteKind::DanchiCourt) continue;
@@ -688,12 +714,12 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
             if(!truck_yard) for(unsigned i=0;i<=n;++i) b.box("[lod:mid] parking bay line",{mass.x-mass.width*.5F+.04F+(mass.width-.08F)*static_cast<float>(i)/static_cast<float>(n),.099F,z},{.05F,.012F,front_gap-.1F},stripe);
         } else {
             const float x=spec.ground==GroundFloorKind::Residential?mass.x+mass.width*.5F-1.15F:mass.x;
-            if(wood && spec.site==SiteKind::Landscaped && front_gap>.55F) {
+            if(wood && !spec.attachments.house_details && spec.site==SiteKind::Landscaped && front_gap>.55F) {
                 const unsigned n=static_cast<unsigned>(std::clamp(std::floor(front_gap/.65F),1.F,16.F));
                 ground_variants.emplace_back(b.document().objects.size(), aged);
                 auto& stones=b.box("[lod:mid] garden stepping stones",{x,.065F,mass.z+mass.depth*.5F+front_gap/(2.F*static_cast<float>(n))},{.50F,.08F,std::min(.44F,front_gap/static_cast<float>(n)*.75F)},concrete);
                 stones.array_count[2]=n; stones.array_spacing[2]=front_gap/static_cast<float>(n);
-            } else ground_box("entrance approach",{x,.055F,z},{std::min(1.1F,mass.width-.1F),.06F,front_gap});
+            } else ground_box("entrance approach",{x,.055F,z},{std::min(spec.attachments.house_details?1.2F:1.1F,mass.width-.1F),.06F,front_gap});
             if (wood && front_gap>1.F && mass.width>3.F) {
                 auto& shrub=b.box("[lod:mid] low garden shrub",{mass.x-mass.width*.35F,.27F,mass.z+mass.depth*.5F+front_gap*.6F},{.8F,.42F,std::min(.6F,front_gap*.5F)},leaf);
                 shrub.kind=AssetObjectKind::Sphere; shrub.segments=8;

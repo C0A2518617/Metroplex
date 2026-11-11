@@ -372,7 +372,7 @@ void house_side_parking_checks() {
     require(diag.parking && diag.carport,"side parking not selected");
     const auto roof=std::find_if(doc.objects.begin(),doc.objects.end(),[](const auto& o){return o.name.find("carport polycarbonate roof")!=std::string::npos;});
     require(roof!=doc.objects.end(),"side carport omitted");
-    require(std::abs(roof->dimensions[0]-2.7F)<.001F && std::abs(roof->dimensions[2]-5.4F)<.001F,"side carport dimensions wrong");
+    require(std::abs(roof->dimensions[0]-2.5F)<.001F && std::abs(roof->dimensions[2]-5.4F)<.001F,"side carport dimensions wrong");
     require(std::count_if(doc.objects.begin(),doc.objects.end(),[](const auto& o){return o.name.find("carport aluminium post")!=std::string::npos;})==2,"side carport needs two posts");
     spec.site_carport=false; const auto no_carport=generate_building(spec);
     require(std::none_of(no_carport.objects.begin(),no_carport.objects.end(),[](const auto& o){return o.name.find("carport polycarbonate roof")!=std::string::npos;}),"disabled carport generated");

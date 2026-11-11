@@ -326,8 +326,8 @@ void read_site(Reader& r, const JsonValue::Object& root, BuildingSpec& spec) {
     r.enumeration(*o,"life","$.site",spec.site_life,{{"none",SiteLife::None},{"light",SiteLife::Light},{"normal",SiteLife::Normal},{"rich",SiteLife::Rich}});
     if (const auto* height=field(*o,"wall_height")) {
         if (const auto* name=height->string(); name && *name=="auto") spec.site_wall_height.reset();
-        else if (const auto* metres=height->number(); metres && (*metres==1.0 || *metres==1.2 || *metres==1.4 || *metres==1.6)) spec.site_wall_height=static_cast<float>(*metres);
-        else r.error("$.site.wall_height","expected auto, 1.0, 1.2, 1.4 or 1.6");
+        else if (const auto* metres=height->number(); metres && (*metres==0.9 || *metres==1.0 || *metres==1.2 || *metres==1.4 || *metres==1.6)) spec.site_wall_height=static_cast<float>(*metres);
+        else r.error("$.site.wall_height","expected auto, 0.9, 1.0, 1.2, 1.4 or 1.6");
     }
     if (field(*o,"carport")) { bool carport=false; r.boolean(*o,"carport","$.site",carport); spec.site_carport=carport; }
     r.boolean(*o,"street_wall","$.site",spec.street_wall);
@@ -502,8 +502,8 @@ bool validate_building_spec(const BuildingSpec& spec, std::vector<ValidationIssu
         issue("$.id","use 1 to 64 lowercase ASCII letters, digits or hyphens");
     if (spec.name.empty() || spec.name.size()>96U || std::any_of(spec.name.begin(),spec.name.end(),[](unsigned char c){return c<32U || c==127U;}))
         issue("$.name","provide a nonempty name of at most 96 bytes without control characters");
-    if (spec.site_wall_height && *spec.site_wall_height!=1.F && *spec.site_wall_height!=1.2F && *spec.site_wall_height!=1.4F && *spec.site_wall_height!=1.6F)
-        issue("$.site.wall_height","expected 1.0, 1.2, 1.4 or 1.6");
+    if (spec.site_wall_height && *spec.site_wall_height!=.9F && *spec.site_wall_height!=1.F && *spec.site_wall_height!=1.2F && *spec.site_wall_height!=1.4F && *spec.site_wall_height!=1.6F)
+        issue("$.site.wall_height","expected 0.9, 1.0, 1.2, 1.4 or 1.6");
     if (spec.revision==0) issue("$.revision","revision must be at least 1");
     if (static_cast<unsigned>(spec.use)>static_cast<unsigned>(Use::Industrial)) issue("$.use","invalid use");
     if (static_cast<unsigned>(spec.density)>static_cast<unsigned>(Density::High)) issue("$.density","invalid density");

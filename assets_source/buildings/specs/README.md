@@ -176,7 +176,7 @@
 "site": {"kind":"landscaped", "boundary":"cb-decorative", "gate":"right", "carport":true, "street_wall":false}
 ```
 
-`site.wall_height` sets the decorative block wall body height to `"auto"` (default), `1.0`, `1.2`, `1.4`, or `1.6` metres. Automatic selection uses 20%, 35%, 25%, and 20% respectively. Walls above 1.2 m have inward buttresses where space permits.
+`site.wall_height` sets the decorative block wall body height to `"auto"` (default), `0.9`, `1.0`, `1.2`, `1.4`, or `1.6` metres. Automatic selection uses 20%, 35%, 25%, and 20% respectively. Walls above 1.2 m have inward buttresses where space permits.
 
 `boundary` は `auto`, `none`, `cb-decorative`, `slat-aluminium`, `hedge`, `welded-mesh`、`gate` は `auto`, `left`, `centre`, `right`。`carport` は真偽値で、省略時は敷地に余裕のある戸建てから決定的に選びます。商業・オフィスに `street_wall: true` を指定すると、mass 群を道路際と隣地境界に合わせ、側面の窓を省きます。敷地外にはみ出す正面バルコニーは省きます。
 
@@ -341,4 +341,7 @@ Storey `balcony_side` is opt-in: `kind` is `none` (default, preserving legacy ge
 Storey `siding_seams: true` opts fibre siding into untextured explicit wall color and horizontal joints 0.03 m high at 0.45 m spacing, clipped around openings. Joints use mid LOD and consume objects per wall section. `attachments.porch_column: true` adds a 0.15 m column and a 1.2 m deep, 0.15 m thick residential entrance canopy, with steps when space permits. Both default to false.
 
 
-`attachments.house_details: true` opts a low-density house into fixed spec mass placement, a 3 m by 1.2 m pitched porch, clipped entrance and balcony wall accents, and a white gate pillar. When `site.carport` is true, a 2.7 m by 5.4 m side carport is placed on the left if the mass leaves at least 2.9 m to the left lot edge and lot depth is at least 5.5 m; otherwise the ordinary front parking conditions apply. Provide roof and porch setbacks within the lot. The option uses the standard object budget.
+`attachments.house_details: true` opts a low-density house into fixed spec mass placement, a 3 m by 1.2 m pitched porch, a clipped entrance accent, and a white gate pillar. When `site.carport` is true, a 2.5 m by 5.4 m side carport is placed on the left if the mass leaves at least 2.6 m to the left lot edge and lot depth is at least 5.5 m; otherwise it is omitted. Provide roof and porch setbacks within the lot. The option uses the standard object budget.
+
+
+`house_details` uses a wall-colored gable, three front windows per floor, a centered 3.2 m balcony, lawn and a 1.2 m concrete approach. With `cb-decorative` it creates a 0.9 m plaster wall and planting strip. A side carport needs 2.6 m clearance and uses a 2.5 m wide, 0.12 m thick dark aluminium roof. The 0.9 m wall height can also be specified with `site.wall_height`.

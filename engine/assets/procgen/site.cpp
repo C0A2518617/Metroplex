@@ -40,16 +40,17 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
     if (spec.site_gate==SiteGate::Left) gx=-half+gate_width*.5F+.35F;
     if (spec.site_gate==SiteGate::Centre) gx=0;
     if (spec.site_gate==SiteGate::Right) gx=half-gate_width*.5F-.35F;
+    if (spec.attachments.house_details) gx=mass.x+mass.width*.5F-1.15F;
     gx=std::clamp(gx,-half+gate_width*.5F+.15F,half-gate_width*.5F-.15F);
     const float gz=front-.18F;
     // Split the street boundary around the pedestrian opening. A car opening
     // is also kept clear when a parking bay can actually fit in the setback.
     const bool side_parking=home && spec.attachments.house_details && spec.site_carport.value_or(false) &&
-        mass.x-mass.width*.5F>=-half+2.9F && spec.lot_depth>=5.5F;
-    const bool parking=side_parking || (home && gap>=2.8F && spec.lot_width>=5.5F);
+        mass.x-mass.width*.5F>=-half+2.59F && spec.lot_depth>=5.5F;
+    const bool parking=side_parking || (home && !spec.attachments.house_details && gap>=2.8F && spec.lot_width>=5.5F);
     const bool carport=parking && spec.site_carport.value_or(b.random(0x5192)%2U==0U);
     if (diagnostics) { diagnostics->boundary=boundary; diagnostics->gate=spec.site_gate; diagnostics->gate_x=gx; diagnostics->parking=parking; diagnostics->carport=carport; }
-    const float px=std::clamp(-half+1.45F,-half+1.35F,half-1.35F);
+    const float px=std::clamp(-half+(side_parking?1.30F:1.45F),-half+1.30F,half-1.35F);
     const float gate_lo=gx-gate_width*.5F, gate_hi=gx+gate_width*.5F;
     const auto wall=b.material(Semantic::WallConcrete,"site concrete block","pg_fence_cb",{1,1,1,1},.9F,.02F,0,.8F);
     const auto gate_wall=b.material(Semantic::WallConcrete,"gate concrete block","pg_fence_gate_legacy",{1,1,1,1},.9F,.02F,0,.8F);
@@ -82,6 +83,15 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
         const auto pos=[&](float u,float y,float offset=0.F)->P { return side?P{fixed+offset,y,u}:P{u,y,fixed+offset}; };
         const auto size=[&](float length,float height,float thickness)->P { return side?P{thickness,height,length}:P{length,height,thickness}; };
         const unsigned axis=side?2U:0U;
+        if (spec.attachments.house_details && boundary==SiteBoundary::CbDecorative) {
+            const auto plaster=b.material(Semantic::WallConcrete,"house boundary plaster","",{.65F,.65F,.62F,1});
+            const auto shrub=b.material(Semantic::Vegetation,"house boundary planting","",{.27F,.38F,.21F,1});
+            const float inward=side && fixed<0.F?1.F:-1.F;
+            k.box("house low boundary",pos(centre,.45F),size(width,.9F,.20F),plaster,kLodMid);
+            k.box("house planting strip",pos(centre,.25F,inward*.38F),size(width,.5F,.45F),shrub,kLodMid);
+            if (diagnostics) diagnostics->fence=true;
+            return;
+        }
         if (boundary==SiteBoundary::Hedge) {
             // Reserve space inside the lot for outward-leaning leaf cards.
             const float inset=side && fixed<0.F?.30F:-.30F;
@@ -239,7 +249,7 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
     if (diagnostics && parking && !k.room(6)) diagnostics->budget_omissions.push_back("parking");
     if (parking && k.room(6)) {
         const float depth=side_parking?5.4F:std::min(gap-.1F,4.8F), z=front-depth*.5F-.05F;
-        const float parking_width=side_parking?2.7F:2.5F;
+        const float parking_width=2.5F;
         if (k.room(2)) {
             const auto aged=b.material(Semantic::Ground,"aged parking","pg_ground_concrete_aged",{1,1,1,1});
             k.box("home concrete parking",{px,.09F,z},{parking_width,.045F,depth},m.concrete,"[lod:mid][cond<2]");
@@ -247,12 +257,13 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
         } else k.box("home concrete parking",{px,.09F,z},{parking_width,.045F,depth},m.concrete,kLodMid);
         if (diagnostics && carport && depth>=3.F && !k.room(5)) diagnostics->budget_omissions.push_back("carport");
         if (carport && depth>=3.F && k.room(5)) {
-            for (float x:side_parking?std::initializer_list<float>{px-1.17F}:std::initializer_list<float>{px-1.17F,px+1.17F}) for (float zz:{z-depth*.5F+.12F,z+depth*.5F-.12F})
-                k.box("carport aluminium post",{x,1.16F,zz},{.08F,2.2F,.08F},m.metal,kLodMid);
-            if (side_parking) b.oriented_box("[lod:mid][cond<3] carport polycarbonate roof",{px,2.30F,z},{parking_width,.07F,depth},{0,0,3.F},m.glass);
-            else k.box("carport polycarbonate roof",{px,2.30F,z},{parking_width,.07F,depth},m.glass,"[lod:mid][cond<3]");
+            const auto carport_metal=spec.attachments.house_details?b.material(Semantic::Metal,"house carport dark aluminium","",{74.F/255.F,76.F/255.F,79.F/255.F,1}):m.metal;
+            for (float x:side_parking?std::initializer_list<float>{px-1.12F}:std::initializer_list<float>{px-1.17F,px+1.17F}) for (float zz:{z-depth*.5F+.12F,z+depth*.5F-.12F})
+                k.box("carport aluminium post",{x,1.16F,zz},{.08F,2.2F,.08F},carport_metal,kLodMid);
+            if (side_parking) b.oriented_box("[lod:mid][cond<3] carport polycarbonate roof",{px,2.30F,z},{parking_width,spec.attachments.house_details?.12F:.07F,depth},{0,0,3.F},spec.attachments.house_details?carport_metal:m.glass);
+            else k.box("carport polycarbonate roof",{px,2.30F,z},{parking_width,spec.attachments.house_details?.12F:.07F,depth},spec.attachments.house_details?carport_metal:m.glass,"[lod:mid][cond<3]");
             if (diagnostics && !k.room()) diagnostics->budget_omissions.push_back("broken_carport_roof");
-            k.box("broken carport roof",{px-.55F,2.30F,z},{1.3F,.07F,depth},m.glass,"[lod:mid][cond>=3]");
+            k.box("broken carport roof",{px-.55F,2.30F,z},{1.3F,spec.attachments.house_details?.12F:.07F,depth},spec.attachments.house_details?carport_metal:m.glass,"[lod:mid][cond>=3]");
         }
     }
     if (diagnostics && industry && boundary!=SiteBoundary::None && !k.room(4)) diagnostics->budget_omissions.push_back("factory_gate");
@@ -393,6 +404,7 @@ void append_site_life(DocumentBuilder& b, const BuildingSpec& spec, const Buildi
     if (spec.site_gate==SiteGate::Left) gx=-half+gate_width*.5F+.35F;
     if (spec.site_gate==SiteGate::Centre) gx=0;
     if (spec.site_gate==SiteGate::Right) gx=half-gate_width*.5F-.35F;
+    if (spec.attachments.house_details) gx=mass.x+mass.width*.5F-1.15F;
     gx=std::clamp(gx,-half+gate_width*.5F+.15F,half-gate_width*.5F-.15F);
     const bool shelter_built=std::any_of(b.document().objects.begin(),b.document().objects.end(),[](const auto& object) {
         return object.name.find("apartment bicycle shelter roof")!=std::string::npos;
