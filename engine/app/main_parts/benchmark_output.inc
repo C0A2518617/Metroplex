@@ -1191,7 +1191,7 @@
                 player_ui.category = ui::BuildCategory::Civic;
                 player_ui.tool = ui::PlayerTool::Civic;
                 civic_service = civic_visual_capture_service(ui_icon_capture_mode);
-                civic_archetype = (ui_icon_capture_mode == L"civic-police-small" || ui_icon_capture_mode == L"civic-healthcare-small") ? civic::CivicFacilityArchetype::Small : civic::CivicFacilityArchetype::Standard;
+                civic_archetype = ui_icon_capture_mode.ends_with(L"-small") ? civic::CivicFacilityArchetype::Small : ui_icon_capture_mode.ends_with(L"-major") ? civic::CivicFacilityArchetype::Major : civic::CivicFacilityArchetype::Standard;
                 player_ui.active_option = civic_visual_capture_control(civic_service);
                 player_ui.hovered_control = player_ui.active_option;
                 civic_placement_mode = true;

@@ -6,7 +6,10 @@ bool is_civic_visual_capture_mode(std::wstring_view mode) noexcept {
     return mode == L"civic" || mode == L"school" ||
         mode == L"civic-fire" || mode == L"civic-police" ||
         mode == L"civic-healthcare" || mode == L"civic-education" ||
-        mode == L"civic-police-small" || mode == L"civic-healthcare-small";
+        mode == L"civic-police-small" || mode == L"civic-healthcare-small" ||
+        mode == L"civic-fire-small" || mode == L"civic-education-small" ||
+        mode == L"civic-police-major" || mode == L"civic-fire-major" ||
+        mode == L"civic-healthcare-major" || mode == L"civic-education-major";
 }
 
 bool is_road_visual_capture_mode(std::wstring_view mode) noexcept {
@@ -16,11 +19,11 @@ bool is_road_visual_capture_mode(std::wstring_view mode) noexcept {
 
 metroplex::civic::CivicServiceType civic_visual_capture_service(
     std::wstring_view mode) noexcept {
-    if (mode == L"civic-police" || mode == L"civic-police-small")
+    if (mode == L"civic-police" || mode == L"civic-police-small" || mode == L"civic-police-major")
         return metroplex::civic::CivicServiceType::Police;
-    if (mode == L"civic-healthcare" || mode == L"civic-healthcare-small")
+    if (mode == L"civic-healthcare" || mode == L"civic-healthcare-small" || mode == L"civic-healthcare-major")
         return metroplex::civic::CivicServiceType::Healthcare;
-    if (mode == L"school" || mode == L"civic-education")
+    if (mode == L"school" || mode == L"civic-education" || mode == L"civic-education-small" || mode == L"civic-education-major")
         return metroplex::civic::CivicServiceType::Education;
     return metroplex::civic::CivicServiceType::Fire;
 }
