@@ -1,336 +1,336 @@
 {
-  "id": "res-low-jp-steel-apt-01",
-  "revision": 1,
-  "name": "Japanese Two Storey Steel Apartment",
-  "extends": "steel-apartment",
-  "use": "residential",
-  "density": "low",
-  "level": 1,
-  "lot_width": 14,
-  "lot_depth": 16,
-  "frontage": 14,
-  "seed": 91102,
-  "variants_count": 4,
-  "variants": 0,
-  "ground": "open-gallery",
-  "site": {
-    "kind": "landscaped",
-    "boundary": "none",
-    "carport": false,
-    "street_wall": false,
-    "life": "rich"
+ "id": "res-low-jp-steel-apt-01",
+ "revision": 1,
+ "name": "Japanese Two Storey Steel Apartment",
+ "extends": "steel-apartment",
+ "use": "residential",
+ "density": "low",
+ "level": 1,
+ "lot_width": 14,
+ "lot_depth": 16,
+ "frontage": 14,
+ "seed": 91102,
+ "variants_count": 4,
+ "variants": 0,
+ "ground": "open-gallery",
+ "site": {
+  "kind": "landscaped",
+  "boundary": "none",
+  "carport": false,
+  "street_wall": false,
+  "life": "rich"
+ },
+ "attachments": {
+  "ac_units": 3,
+  "water_heaters": 3,
+  "meters": 3,
+  "downpipes": 2,
+  "bicycle": true,
+  "bicycle_shelter": true,
+  "laundry_poles": false,
+  "outer_stair": {
+   "side": "left",
+   "width": 1.0,
+   "floors": 2,
+   "material": "steel",
+   "rail_height": 1.0
+  }
+ },
+ "masses": [
+  {
+   "width": 10,
+   "depth": 7,
+   "x": 0.7,
+   "z": -0.8,
+   "roof": "hip",
+   "roof_material": "metal-dark",
+   "roof_pitch_deg": 14,
+   "eave": 0.3,
+   "span": 3.2,
+   "gallery_units": 3,
+   "storeys": [
+    {
+     "count": 1,
+     "height": 2.8,
+     "finish": "sprayed-plaster",
+     "color": "#e0d8c4",
+     "window": "sliding",
+     "window_width": 1.6,
+     "window_height": 1.9,
+     "sill": 0.2,
+     "balcony": "none",
+     "window_frame": {
+      "width": 0.08,
+      "color": "#303234",
+      "depth": 0.12
+     }
+    },
+    {
+     "count": 1,
+     "height": 2.8,
+     "finish": "fibre-siding",
+     "color": "#e0d8c4",
+     "window": "sliding",
+     "window_width": 1.6,
+     "window_height": 1.9,
+     "sill": 0.2,
+     "balcony": "continuous",
+     "window_frame": {
+      "width": 0.08,
+      "color": "#303234",
+      "depth": 0.12
+     },
+     "balcony_depth": 1.0,
+     "gallery_front": true,
+     "gallery_pillar_spacing": 3.2,
+     "gallery_pillar_color": "#555653",
+     "guard_material": "lattice",
+     "rail_frame_color": "#555653",
+     "siding_seams": true
+    }
+   ]
+  }
+ ],
+ "shapes": [
+  {
+   "lot_width": 14,
+   "lot_depth": 16,
+   "frontage": 14,
+   "masses": [
+    {
+     "width": 10,
+     "depth": 7,
+     "x": 0.7,
+     "z": -0.8,
+     "roof": "hip",
+     "roof_material": "metal-dark",
+     "roof_pitch_deg": 14,
+     "eave": 0.3,
+     "span": 3.2,
+     "gallery_units": 3,
+     "storeys": [
+      {
+       "count": 1,
+       "height": 2.8,
+       "finish": "sprayed-plaster",
+       "color": "#e0d8c4",
+       "window": "sliding",
+       "window_width": 1.6,
+       "window_height": 1.9,
+       "sill": 0.2,
+       "balcony": "none",
+       "window_frame": {
+        "width": 0.08,
+        "color": "#303234",
+        "depth": 0.12
+       }
+      },
+      {
+       "count": 1,
+       "height": 2.8,
+       "finish": "fibre-siding",
+       "color": "#e0d8c4",
+       "window": "sliding",
+       "window_width": 1.6,
+       "window_height": 1.9,
+       "sill": 0.2,
+       "balcony": "continuous",
+       "window_frame": {
+        "width": 0.08,
+        "color": "#303234",
+        "depth": 0.12
+       },
+       "balcony_depth": 1.0,
+       "gallery_front": true,
+       "gallery_pillar_spacing": 3.2,
+       "gallery_pillar_color": "#555653",
+       "guard_material": "lattice",
+       "rail_frame_color": "#555653",
+       "siding_seams": true
+      }
+     ]
+    }
+   ]
   },
-  "attachments": {
-    "ac_units": 3,
-    "water_heaters": 3,
-    "meters": 3,
-    "downpipes": 2,
-    "bicycle": true,
-    "bicycle_shelter": true,
-    "laundry_poles": false,
-    "outer_stair": {
-      "side": "left",
-      "width": 1.0,
-      "floors": 2,
-      "material": "steel",
-      "rail_height": 1.0
+  {
+   "lot_width": 14,
+   "lot_depth": 16,
+   "frontage": 14,
+   "masses": [
+    {
+     "width": 10,
+     "depth": 7,
+     "x": 0.7,
+     "z": -0.8,
+     "roof": "hip",
+     "roof_material": "metal-dark",
+     "roof_pitch_deg": 14,
+     "eave": 0.3,
+     "span": 3.2,
+     "gallery_units": 3,
+     "storeys": [
+      {
+       "count": 1,
+       "height": 2.8,
+       "finish": "sprayed-plaster",
+       "color": "#d5cfbd",
+       "window": "sliding",
+       "window_width": 1.6,
+       "window_height": 1.9,
+       "sill": 0.2,
+       "balcony": "none",
+       "window_frame": {
+        "width": 0.08,
+        "color": "#303234",
+        "depth": 0.12
+       }
+      },
+      {
+       "count": 1,
+       "height": 2.8,
+       "finish": "fibre-siding",
+       "color": "#d5cfbd",
+       "window": "sliding",
+       "window_width": 1.6,
+       "window_height": 1.9,
+       "sill": 0.2,
+       "balcony": "continuous",
+       "window_frame": {
+        "width": 0.08,
+        "color": "#303234",
+        "depth": 0.12
+       },
+       "balcony_depth": 1.0,
+       "gallery_front": true,
+       "gallery_pillar_spacing": 3.2,
+       "gallery_pillar_color": "#555653",
+       "guard_material": "lattice",
+       "rail_frame_color": "#555653",
+       "siding_seams": true
+      }
+     ]
     }
+   ]
   },
-  "masses": [
+  {
+   "lot_width": 15,
+   "lot_depth": 17,
+   "frontage": 15,
+   "masses": [
     {
-      "width": 10,
-      "depth": 7,
-      "x": 0.7,
-      "z": -0.8,
-      "roof": "shed",
-      "roof_material": "metal-dark",
-      "roof_pitch_deg": 10,
-      "eave": 0.3,
-      "span": 3.2,
-      "gallery_units": 3,
-      "storeys": [
-        {
-          "count": 1,
-          "height": 2.8,
-          "finish": "sprayed-plaster",
-          "color": "#e0d8c4",
-          "window": "sliding",
-          "window_width": 1.6,
-          "window_height": 1.9,
-          "sill": 0.2,
-          "balcony": "none",
-          "window_frame": {
-            "width": 0.08,
-            "color": "#303234",
-            "depth": 0.12
-          }
-        },
-        {
-          "count": 1,
-          "height": 2.8,
-          "finish": "fibre-siding",
-          "color": "#e0d8c4",
-          "window": "sliding",
-          "window_width": 1.6,
-          "window_height": 1.9,
-          "sill": 0.2,
-          "balcony": "continuous",
-          "window_frame": {
-            "width": 0.08,
-            "color": "#303234",
-            "depth": 0.12
-          },
-          "balcony_depth": 1.0,
-          "gallery_front": true,
-          "gallery_pillar_spacing": 3.2,
-          "gallery_pillar_color": "#555653",
-          "guard_material": "lattice",
-          "rail_frame_color": "#555653",
-          "siding_seams": true
-        }
-      ]
+     "width": 11,
+     "depth": 7,
+     "x": 0.7,
+     "z": -0.8,
+     "roof": "hip",
+     "roof_material": "metal-dark",
+     "roof_pitch_deg": 14,
+     "eave": 0.3,
+     "span": 3.2,
+     "gallery_units": 3,
+     "storeys": [
+      {
+       "count": 1,
+       "height": 2.8,
+       "finish": "sprayed-plaster",
+       "color": "#cdb894",
+       "window": "sliding",
+       "window_width": 1.6,
+       "window_height": 1.9,
+       "sill": 0.2,
+       "balcony": "none",
+       "window_frame": {
+        "width": 0.08,
+        "color": "#303234",
+        "depth": 0.12
+       }
+      },
+      {
+       "count": 1,
+       "height": 2.8,
+       "finish": "fibre-siding",
+       "color": "#cdb894",
+       "window": "sliding",
+       "window_width": 1.6,
+       "window_height": 1.9,
+       "sill": 0.2,
+       "balcony": "continuous",
+       "window_frame": {
+        "width": 0.08,
+        "color": "#303234",
+        "depth": 0.12
+       },
+       "balcony_depth": 1.0,
+       "gallery_front": true,
+       "gallery_pillar_spacing": 3.2,
+       "gallery_pillar_color": "#555653",
+       "guard_material": "lattice",
+       "rail_frame_color": "#555653",
+       "siding_seams": true
+      }
+     ]
     }
-  ],
-  "shapes": [
+   ]
+  },
+  {
+   "lot_width": 15,
+   "lot_depth": 17,
+   "frontage": 15,
+   "masses": [
     {
-      "lot_width": 14,
-      "lot_depth": 16,
-      "frontage": 14,
-      "masses": [
-        {
-          "width": 10,
-          "depth": 7,
-          "x": 0.7,
-          "z": -0.8,
-          "roof": "shed",
-          "roof_material": "metal-dark",
-          "roof_pitch_deg": 10,
-          "eave": 0.3,
-          "span": 3.2,
-          "gallery_units": 3,
-          "storeys": [
-            {
-              "count": 1,
-              "height": 2.8,
-              "finish": "sprayed-plaster",
-              "color": "#e0d8c4",
-              "window": "sliding",
-              "window_width": 1.6,
-              "window_height": 1.9,
-              "sill": 0.2,
-              "balcony": "none",
-              "window_frame": {
-                "width": 0.08,
-                "color": "#303234",
-                "depth": 0.12
-              }
-            },
-            {
-              "count": 1,
-              "height": 2.8,
-              "finish": "fibre-siding",
-              "color": "#e0d8c4",
-              "window": "sliding",
-              "window_width": 1.6,
-              "window_height": 1.9,
-              "sill": 0.2,
-              "balcony": "continuous",
-              "window_frame": {
-                "width": 0.08,
-                "color": "#303234",
-                "depth": 0.12
-              },
-              "balcony_depth": 1.0,
-              "gallery_front": true,
-              "gallery_pillar_spacing": 3.2,
-              "gallery_pillar_color": "#555653",
-              "guard_material": "lattice",
-              "rail_frame_color": "#555653",
-              "siding_seams": true
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "lot_width": 14,
-      "lot_depth": 16,
-      "frontage": 14,
-      "masses": [
-        {
-          "width": 10,
-          "depth": 7,
-          "x": 0.7,
-          "z": -0.8,
-          "roof": "shed",
-          "roof_material": "metal-dark",
-          "roof_pitch_deg": 10,
-          "eave": 0.3,
-          "span": 3.2,
-          "gallery_units": 3,
-          "storeys": [
-            {
-              "count": 1,
-              "height": 2.8,
-              "finish": "sprayed-plaster",
-              "color": "#d5cfbd",
-              "window": "sliding",
-              "window_width": 1.6,
-              "window_height": 1.9,
-              "sill": 0.2,
-              "balcony": "none",
-              "window_frame": {
-                "width": 0.08,
-                "color": "#303234",
-                "depth": 0.12
-              }
-            },
-            {
-              "count": 1,
-              "height": 2.8,
-              "finish": "fibre-siding",
-              "color": "#d5cfbd",
-              "window": "sliding",
-              "window_width": 1.6,
-              "window_height": 1.9,
-              "sill": 0.2,
-              "balcony": "continuous",
-              "window_frame": {
-                "width": 0.08,
-                "color": "#303234",
-                "depth": 0.12
-              },
-              "balcony_depth": 1.0,
-              "gallery_front": true,
-              "gallery_pillar_spacing": 3.2,
-              "gallery_pillar_color": "#555653",
-              "guard_material": "lattice",
-              "rail_frame_color": "#555653",
-              "siding_seams": true
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "lot_width": 15,
-      "lot_depth": 17,
-      "frontage": 15,
-      "masses": [
-        {
-          "width": 11,
-          "depth": 7,
-          "x": 0.7,
-          "z": -0.8,
-          "roof": "shed",
-          "roof_material": "metal-dark",
-          "roof_pitch_deg": 10,
-          "eave": 0.3,
-          "span": 3.2,
-          "gallery_units": 3,
-          "storeys": [
-            {
-              "count": 1,
-              "height": 2.8,
-              "finish": "sprayed-plaster",
-              "color": "#cdb894",
-              "window": "sliding",
-              "window_width": 1.6,
-              "window_height": 1.9,
-              "sill": 0.2,
-              "balcony": "none",
-              "window_frame": {
-                "width": 0.08,
-                "color": "#303234",
-                "depth": 0.12
-              }
-            },
-            {
-              "count": 1,
-              "height": 2.8,
-              "finish": "fibre-siding",
-              "color": "#cdb894",
-              "window": "sliding",
-              "window_width": 1.6,
-              "window_height": 1.9,
-              "sill": 0.2,
-              "balcony": "continuous",
-              "window_frame": {
-                "width": 0.08,
-                "color": "#303234",
-                "depth": 0.12
-              },
-              "balcony_depth": 1.0,
-              "gallery_front": true,
-              "gallery_pillar_spacing": 3.2,
-              "gallery_pillar_color": "#555653",
-              "guard_material": "lattice",
-              "rail_frame_color": "#555653",
-              "siding_seams": true
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "lot_width": 15,
-      "lot_depth": 17,
-      "frontage": 15,
-      "masses": [
-        {
-          "width": 11,
-          "depth": 7,
-          "x": 0.7,
-          "z": -0.8,
-          "roof": "shed",
-          "roof_material": "metal-dark",
-          "roof_pitch_deg": 10,
-          "eave": 0.3,
-          "span": 3.2,
-          "gallery_units": 3,
-          "storeys": [
-            {
-              "count": 1,
-              "height": 2.8,
-              "finish": "sprayed-plaster",
-              "color": "#d4d0c5",
-              "window": "sliding",
-              "window_width": 1.6,
-              "window_height": 1.9,
-              "sill": 0.2,
-              "balcony": "none",
-              "window_frame": {
-                "width": 0.08,
-                "color": "#303234",
-                "depth": 0.12
-              }
-            },
-            {
-              "count": 1,
-              "height": 2.8,
-              "finish": "fibre-siding",
-              "color": "#d4d0c5",
-              "window": "sliding",
-              "window_width": 1.6,
-              "window_height": 1.9,
-              "sill": 0.2,
-              "balcony": "continuous",
-              "window_frame": {
-                "width": 0.08,
-                "color": "#303234",
-                "depth": 0.12
-              },
-              "balcony_depth": 1.0,
-              "gallery_front": true,
-              "gallery_pillar_spacing": 3.2,
-              "gallery_pillar_color": "#555653",
-              "guard_material": "lattice",
-              "rail_frame_color": "#555653",
-              "siding_seams": true
-            }
-          ]
-        }
-      ]
+     "width": 11,
+     "depth": 7,
+     "x": 0.7,
+     "z": -0.8,
+     "roof": "hip",
+     "roof_material": "metal-dark",
+     "roof_pitch_deg": 14,
+     "eave": 0.3,
+     "span": 3.2,
+     "gallery_units": 3,
+     "storeys": [
+      {
+       "count": 1,
+       "height": 2.8,
+       "finish": "sprayed-plaster",
+       "color": "#d4d0c5",
+       "window": "sliding",
+       "window_width": 1.6,
+       "window_height": 1.9,
+       "sill": 0.2,
+       "balcony": "none",
+       "window_frame": {
+        "width": 0.08,
+        "color": "#303234",
+        "depth": 0.12
+       }
+      },
+      {
+       "count": 1,
+       "height": 2.8,
+       "finish": "fibre-siding",
+       "color": "#d4d0c5",
+       "window": "sliding",
+       "window_width": 1.6,
+       "window_height": 1.9,
+       "sill": 0.2,
+       "balcony": "continuous",
+       "window_frame": {
+        "width": 0.08,
+        "color": "#303234",
+        "depth": 0.12
+       },
+       "balcony_depth": 1.0,
+       "gallery_front": true,
+       "gallery_pillar_spacing": 3.2,
+       "gallery_pillar_color": "#555653",
+       "guard_material": "lattice",
+       "rail_frame_color": "#555653",
+       "siding_seams": true
+      }
+     ]
     }
-  ]
+   ]
+  }
+ ]
 }
