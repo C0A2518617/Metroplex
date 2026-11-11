@@ -12,8 +12,8 @@ inline void textured_box(const batch_water_sites::Site& s,double x,double z,doub
 }
 inline void mound(const batch_water_sites::Site& s,double x,double z,double rx,double rz,double y,double h,const Material& mat) {
     constexpr double pi=3.141592653589793;
-    for(int j=0;j<4;++j) for(int i=0;i<12;++i) {
-        const auto point=[&](int a,int b)->Point { double t=2*pi*a/12., p=pi*.5*b/4.;
+    for(int j=0;j<8;++j) for(int i=0;i<24;++i) {
+        const auto point=[&](int a,int b)->Point { double t=2*pi*a/24., p=pi*.5*b/8.;
             double irregular=1.+.10*std::sin(3*t+x)+.07*std::cos(5*t+z);
             return {x+rx*std::cos(p)*std::cos(t)*irregular,s.g+y+h*std::sin(p)*(1.+.07*std::sin(3*t)),z+rz*std::cos(p)*std::sin(t)*irregular}; };
         append_quad(s.mesh,s.x,s.z,s.r,{point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1)},mat,1,1);
@@ -22,50 +22,90 @@ inline void mound(const batch_water_sites::Site& s,double x,double z,double rx,d
 // Deterministic small boxes are appended into the shared mesh; each heap surface is sampled directly.
 inline void bags(const batch_water_sites::Site& s,double x,double z,double rx,double rz,double y,double h,int count=120) {
     const Material colors[]={color(s,.85F,.85F,.80F),color(s,.20F,.36F,.62F),color(s,.22F,.50F,.28F),
-        color(s,.80F,.68F,.18F),color(s,.62F,.66F,.64F),color(s,.10F,.10F,.10F)};
+        color(s,.80F,.68F,.18F),color(s,.62F,.66F,.64F),color(s,.48F,.32F,.20F)};
     for(int i=0;i<count;++i) {
         double a=(i*137.507764)*3.141592653589793/180., r=std::sqrt((i+.5)/count)*.9;
         double t=std::atan2(std::sin(a),std::cos(a));
         double irregular=1.+.10*std::sin(3*t+x)+.07*std::cos(5*t+z);
         double px=x+rx*r*std::cos(a)*irregular, pz=z+rz*r*std::sin(a)*irregular;
         double py=y+h*std::sqrt(1-r*r)*(1.+.07*std::sin(3*t));
-        double size=.8+(i%5)*.22;
-        s.box(px,pz,size,size*.75,py-.12,size*.65,colors[i%6]);
+        double size=.6+(i%5)*.15;
+        // Three folded faces give each bag volume at half the cost of a box.
+        const Point a0{px-size*.5,s.g+py-.12,pz-size*.4};
+        const Point a1{px+size*.5,s.g+py-.12,pz-size*.4};
+        const Point a2{px,s.g+py-.12,pz+size*.5};
+        const Point top{px,s.g+py+size*.55,pz};
+        append_quad(s.mesh,s.x,s.z,s.r,{a1,a0,top,top},colors[(i/17+i%3)%6],1,1);
+        append_quad(s.mesh,s.x,s.z,s.r,{a2,a1,top,top},colors[(i/17+i%3)%6],1,1);
+        append_quad(s.mesh,s.x,s.z,s.r,{a0,a2,top,top},colors[(i/17+i%3)%6],1,1);
     }
 }
 inline void build(const batch_water_sites::Site& s) {
-    textured_box(s,0,0,199,159,.05,.1,s.m.soil_cap,1387U);
+    textured_box(s,0,0,199,159,.05,.1,s.m.yard,1386U);
     textured_box(s,0,38,194,70,.16,.06,s.m.yard,1386U);
     textured_box(s,-5,62,188,18,.23,.06,s.pavement(),1374U);
-    textured_box(s,-25,-18,120,75,.16,.06,s.m.soil,1387U);
+    textured_box(s,-25,-18,120,75,.16,.06,s.concrete(),1371U);
+    textured_box(s,-20,-20,92,48,.23,.04,s.m.soil,1387U);
     const auto green=color(s,.22F,.38F,.27F), earth=color(s,.40F,.37F,.30F), waste=color(s,.20F,.17F,.13F);
     // Concrete bays contain irregular heaps, with covered earth at the rear.
-    for(double x:{-62.,-20.,22.}) { s.box(x,-14,1,65,.2,5,s.concrete()); }
-    s.box(-20,-46,85,1,.2,5,s.concrete());
-    for(int i=0;i<7;++i) {
+    for(double x:{-62.,-20.,22.}) {
+        textured_box(s,x,-14,1,65,.2,5,s.concrete(),1371U);
+        s.box(x,-14,1.5,65,5.2,.25,s.m.white);
+        s.box(x+1.,15,1.8,.12,3,1.2,s.m.window);
+        // Seven-segment bay numbers on the working face.
+        const int bay=static_cast<int>((x+62.)/42.)+1;
+        const unsigned masks[]={0,0x50,0x4f,0x57};
+        const unsigned mask=masks[bay];
+        for(int n=0;n<3;++n) if(mask&(1U<<n))
+            s.box(x+1.,15.12,.75,.08,3.2+n*.4,.1,s.m.white);
+        for(int n=0;n<4;++n) if(mask&(1U<<(n+3)))
+            s.box(x+1.+(n%2 ? .36 : -.36),15.12,.1,.08,3.25+(n/2)*.4,.35,s.m.white);
+    }
+    textured_box(s,-20,-46,85,1,.2,5,s.concrete(),1371U);
+    s.box(-20,-46,85,1.5,5.2,.25,s.m.white);
+    for(int i=0;i<8;++i) {
         double x=-51+i*11., z=-21+(i%3)*7., rx=11+(i%2)*2., rz=13+(i%3), h=4.2+(i%4);
-        mound(s,x,z,rx,rz,.23,h,waste); bags(s,x,z,rx,rz,.23,h,220);
+        mound(s,x,z,rx,rz,.23,h,waste); bags(s,x,z,rx,rz,.23,h,250);
     }
     for(int i=0;i<5;++i) mound(s,-53+i*13.,-5+(i%2)*5.,8,6,.22,2.2,waste);
-    mound(s,52,-40,35,25,.2,7,earth); mound(s,70,-45,20,17,.2,5,s.m.soil_cap);
-    // Twelve six-metre net cages, with posts and open mesh lines.
-    for(int i=0;i<12;++i) { double x=-80+i*7.;
-        s.box(x,35,6,2.5,.25,.12,green);
-        for(double dx:{-2.95,2.95}) for(double dz:{-1.2,1.2}) s.box(x+dx,35+dz,.12,.12,.3,2.5,s.m.steel);
-        for(double dz:{-1.2,1.2}) {
-            for(int k=-2;k<=2;++k) s.box(x+k,35+dz,.05,.05,.3,2.5,green);
-            for(double y:{1.,1.8,2.8}) s.box(x,35+dz,6,.06,y,.06,green);
-        }
-        s.box(x,35,6,2.5,2.8,.08,green);
+    for(int i=0;i<4;++i) mound(s,45+i*10.,-39+(i%2)*5.,18,16,.2,4+i%2,earth);
+    // Perimeter windbreak: green mesh strands between tall posts.
+    for(double z:{-75.,75.}) {
+        for(int i=0;i<97;++i) s.box(-96+i*2.,z,.06,.06,.2,5,green);
+        for(double y:{1.,2.,3.,4.,5.}) s.box(0,z,192,.08,y,.08,green);
     }
-    s.box(20,62,31,8,.18,.18,s.concrete()); s.building(43,62,10,8,4);
+    for(double x:{-96.,96.}) {
+        for(int i=0;i<73;++i) s.box(x,-72+i*2.,.06,.06,.2,5,green);
+        for(double y:{1.,2.,3.,4.,5.}) s.box(x,0,.08,144,y,.08,green);
+    }
+    textured_box(s,20,62,31,8,.24,.18,s.concrete(),1371U); s.building(43,62,10,8,4);
+    for(double x:{6.,34.}) s.box(x,62,.2,8,.45,.08,s.m.warning);
+    // Three stacked prefab office modules, each with windows and roof lip.
+    for(int floor=0;floor<3;++floor) { double y=.3+floor*3.;
+        textured_box(s,72,60,12,6,y,2.8,s.m.white,1383U);
+        for(int i=0;i<3;++i) s.box(68+i*4.,56.95,2.5,.12,y+.8,1.2,s.m.window);
+        s.box(72,60,12.3,6.3,y+2.8,.15,s.m.steel);
+    }
+    // Wash pit and sprinkler risers.
+    textured_box(s,-61,60,14,7,.24,.15,s.dark_concrete(),1373U);
+    for(int i=0;i<8;++i) s.box(-67+i*1.7,60,.2,7,.43,.1,s.m.steel);
+    for(double x:{-80.,0.,80.}) { s.box(x,25,.2,.2,.3,6,s.m.pipe); s.box(x,25,2,.2,6.1,.2,s.m.pipe); }
     // Dump truck, tracked bulldozer and excavator, with cabs and working arms.
-    s.box(-32,24,9,4,1,2.8,s.m.body); s.box(-26,24,3,4,1,2.6,s.m.white);
+    s.box(-32,24,9,4,1,2.8,s.m.white); s.box(-26,24,3,4,1,2.6,s.m.white);
     for(double x:{-35.,-29.,-25.}) for(double z:{21.8,26.2}) s.box(x,z,1.4,.7,.4,1.2,s.m.steel);
-    s.box(39,10,8,5,.5,1.5,s.m.warning); s.box(39,10,4,4,2,3,s.m.warning);
+    s.box(39,10,8,5,.5,1.5,green); s.box(39,10,4,4,2,3,green);
+    s.box(39,7.95,3,.12,3,1.4,s.m.window);
+    for(double x:{36.,42.}) for(double z:{7.4,12.6}) s.box(x,z,2,.8,.4,1.7,s.m.steel);
     s.box(44,10,4,.7,4,1,s.m.warning); s.box(47,10,1,1,1,3,s.m.warning);
-    s.box(61,25,7,5,.5,1.5,s.m.warning); s.box(61,25,3,4,2,2.5,s.m.warning);
+    s.box(61,25,7,5,.5,1.5,green); s.box(61,25,3,4,2,2.5,green);
+    s.box(61,22.95,2.5,.12,2.8,1.2,s.m.window);
+    for(double z:{22.,28.}) s.box(61,z,8,1,.3,1,s.m.steel);
+    s.box(65,25,5,.7,4,1,green); s.box(69,25,1,.7,1.5,3,green);
     s.box(66,25,.8,6,.5,2,s.m.steel);
+    // Forklift with mast, forks, cab and wheels.
+    s.box(-5,29,4,2.5,.6,1.5,s.m.warning); s.box(-6,29,2,2,2,1.8,s.m.window);
+    for(double z:{27.8,30.2}) { s.box(-2.5,z,.2,.2,.5,3.8,s.m.steel); s.box(-1.4,z,2.2,.2,.5,.2,s.m.steel); }
+    for(double x:{-6.,-3.}) for(double z:{27.6,30.4}) s.box(x,z,.8,.5,.3,.8,s.m.steel);
     for(int i=0;i<6;++i) s.tree(-88+i*35.,73,401U+i);
     s.fence(200,160,30);
 }

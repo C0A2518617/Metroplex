@@ -1,41 +1,85 @@
 #pragma once
 namespace batch_sewage_site {
+inline void surface(const batch_water_sites::Site& s,double x,double z,double w,double d,double y,double h,const Material& m,unsigned id) {
+    auto first=s.mesh.vertices.size(); s.box(x,z,w,d,y,h,m);
+    for(auto i=first;i<s.mesh.vertices.size();++i) s.mesh.vertices[i].authored_texture_id=id;
+}
+// Lathed profile gives the digester its tapered lower end and rounded crown.
+inline void egg(const batch_water_sites::Site& s,double x,double z) {
+    constexpr double pi=3.141592653589793;
+    const double rad[]={1.6,3.4,5.3,6.7,7.4,7.5,7.2,6.5,5.5,4.1,2.5,1.0,0.1};
+    for(int j=0;j<12;++j) for(int i=0;i<32;++i) {
+        auto point=[&](int k,int n)->Point { double a=2*pi*k/32.; return {x+rad[n]*std::cos(a),s.g+.4+2.*n,z+rad[n]*std::sin(a)}; };
+        append_quad(s.mesh,s.x,s.z,s.r,{point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1)},s.m.white,1,1);
+    }
+    s.cylinder(x,z,1.5,24.4,1,s.m.steel,16);
+    for(int i=0;i<16;++i) { double a=2*pi*i/16.;
+        for(int j=1;j<11;++j) { double rr=(rad[j]+rad[j+1])*.5+.05;
+            append_box(s.mesh,s.x,s.z,s.r,x+rr*std::cos(a),z+rr*std::sin(a),.09,.09,s.g+.4+j*2.,2.,s.m.steel); }
+    }
+    s.box(x,z,18,1,4,.35,s.m.pipe); s.box(x+8,z,1,1,.2,4,s.m.pipe);
+    s.box(x,z+8,16,2,5,.25,s.deck());
+    for(double dx:{-7.,7.}) s.box(x+dx,z+8,.12,2,5.2,1,s.m.steel);
+    for(int i=0;i<8;++i) s.box(x-9+i*.8,z+8,1.2,2,.25+i*.6,.2,s.m.steel);
+}
 inline void build(const batch_water_sites::Site& s) {
     s.box(0,0,219,159,.05,.1,s.weeds());
-    s.box(0,65,215,8,.16,.12,s.pavement()); s.box(-5,0,8,130,.16,.12,s.pavement());
-    s.box(-80,-40,46,62,.16,.10,s.concrete());
-    s.box(36,-38,68,68,.16,.10,s.concrete());
-    for(int i=0;i<6;++i) { double z=-65+i*10.; s.basin(-80,z,40,8,2); s.travelling_bridge(-80,z,40,8); }
-    s.basin(-38,-5,60,12,4);
+    surface(s,0,0,205,145,.16,.1,s.pavement(),1374);
+    surface(s,-70,-36,70,70,.27,.08,s.concrete(),1372);
+    surface(s,36,-38,68,68,.27,.08,s.concrete(),1372);
+    surface(s,-70,30,63,45,.27,.08,s.concrete(),1386);
+    for(int i=0;i<6;++i) { double z=-65+i*10.; s.basin(-80,z,40,8,2); s.travelling_bridge(-80,z,40,8);
+        for(double x:{-94.,-86.,-78.,-70.,-62.}) { s.box(x,z,.3,7,1.4,.3,s.m.pipe); s.box(x,z-3,.3,.3,.8,.7,s.m.pipe); }
+    }
+    s.basin(-38,-5,60,12,4); s.travelling_bridge(-38,-5,60,12);
     for(double a:{20.,53.}) for(double b:{-54.,-21.}) {
-        s.cylinder(a,b,14,.15,1.2,s.concrete(),24); s.round_water(a,b,13.5,1.36,3);
-        // Raised outer ring remains visible above the recessed water.
-        for(int i=0;i<24;++i) {
-            double t=6.283185307179586*i/24.;
-            append_box(s.mesh,s.x,s.z,s.r,a+13.75*std::cos(t),b+13.75*std::sin(t),.5,3.65,s.g+1.35,.35,s.dark_concrete(),t);
+        s.cylinder(a,b,14,.25,1.2,s.concrete(),32); s.round_water(a,b,13.5,1.46,3);
+        for(int i=0;i<32;++i) { double t=6.283185307179586*i/32.;
+            append_box(s.mesh,s.x,s.z,s.r,a+13.75*std::cos(t),b+13.75*std::sin(t),.5,2.75,s.g+1.35,.35,s.dark_concrete(),t);
+            append_box(s.mesh,s.x,s.z,s.r,a+11.7*std::cos(t),b+11.7*std::sin(t),.32,2.35,s.g+1.5,.06,s.m.soil,t);
         }
-        // Central overflow weir, above the unchanged water level.
-        for(int i=0;i<16;++i) {
-            const double t=6.283185307179586*i/16.;
-            append_box(s.mesh,s.x,s.z,s.r,a+3.1*std::cos(t),b+3.1*std::sin(t),
-                .16,1.23,s.g+1.39,.16,s.concrete(),t);
-        }
-        s.box(a,b,27,1.5,1.55,.25,s.deck());
-        s.box(a+6,b+4,12,.3,1.43,.18,s.m.steel);
-        s.cylinder(a,b,1,1.55,1,s.m.steel);
+        s.box(a,b,27,1.5,1.65,.25,s.deck()); s.box(a+6,b+4,12,.3,1.53,.18,s.m.steel);
+        s.cylinder(a,b,1,1.65,1,s.m.steel);
+        for(double dx:{-10.,-5.,0.,5.,10.}) s.box(a+dx,b+.65,.12,.12,1.9,1,s.m.steel);
+        s.box(a,b+.65,26,.12,2.85,.12,s.m.steel);
     }
-    for(double a:{-75.,-56.}) {
-        s.cylinder(a,28,7.5,.2,22,s.concrete(),24);
-        append_cylinder_frustum(s.mesh,s.x,s.z,s.r,a,28,7.5,3.5,s.g+22.2,3,24,s.concrete(),true,true);
+    egg(s,-78,30); egg(s,-57,30);
+    // Four storey administration block with two-tone facade, bands, mullions and canopy.
+    surface(s,-13,37,40,15,.3,13,s.m.white,1380);
+    surface(s,-13,37,40.2,15.2,.3,3,s.concrete(),1383);
+    surface(s,-13,37,40.5,15.5,13.3,.35,s.concrete(),1377);
+    for(int f=0;f<4;++f) { double y=1.4+f*3.;
+        for(double side:{-1.,1.}) { s.box(-13,37+side*7.56,36,.12,y,1.5,s.m.window);
+            for(int i=0;i<10;++i) s.box(-30+i*3.8,37+side*7.65,.12,.12,y,1.5,s.m.white); }
     }
-    s.box(-65,28,19,1,5,1,s.m.pipe);
-    for(double a:{-75.,-56.}) {
-        s.box(a+7.5,28,1,1,.2,6,s.m.pipe);
-        s.box(a,28,1,1,25.2,3,s.m.pipe);
+    for(double side:{-1.,1.}) for(int f=0;f<4;++f) for(double dz:{-4.,0.,4.})
+        s.box(-13+side*20.1,37+dz,.12,1.5,1.4+f*3.,1.8,s.m.window);
+    s.box(-13,28.5,9,2.5,3.5,.3,s.m.steel); s.box(-24,37,5,4,13.7,1.8,s.m.steel);
+    s.box(-4,37,6,3,13.7,1.5,s.m.steel);
+    surface(s,30,38,27,14,.3,7,s.concrete(),1383);
+    for(int i=0;i<5;++i) { s.box(20+i*5.,30.9,3,.14,2,3,s.m.steel); for(int k=0;k<5;++k) s.box(20+i*5.,30.8,3,.12,2.2+k*.5,.12,s.m.white); }
+    for(int i=0;i<4;++i) { surface(s,18+i*9.,54,7,5,.3,3.5,s.m.white,1383); s.box(18+i*9.,51.45,5,.1,1,2,s.m.steel); }
+    // Cylindrical tank with domed roof, ladder and top rail.
+    s.cylinder(70,32,7,.3,10,s.m.white,32);
+    for(int j=0;j<5;++j) { double r=7*std::sqrt(1.-(j+1.)*(j+1.)/36.); append_cylinder_frustum(s.mesh,s.x,s.z,s.r,70,32,j?7*std::sqrt(1.-j*j/36.):7,r,s.g+10.3+j*.7,.7,32,s.m.white,true,true); }
+    for(double dx:{-.5,.5}) s.box(77,32+dx,.1,.1,1,12,s.m.steel);
+    for(int i=0;i<12;++i) s.box(77,32,.12,1,1+i,.1,s.m.steel);
+    for(int i=0;i<3;++i) s.cylinder(85,15+i*8.,2,.3,5,s.m.white,16);
+    // Spherical gas holder on a short support frame.
+    for(int j=0;j<12;++j) { double lo=-1.+j/6., hi=-1.+(j+1)/6.;
+        append_cylinder_frustum(s.mesh,s.x,s.z,s.r,87,-8,std::max(.03,5*std::sqrt(1-lo*lo)),5*std::sqrt(1-hi*hi),s.g+4+j*10./12.,10./12.,24,s.m.white,true,true);
     }
-    s.building(-18,33,30,15,8); s.building(27,34,32,16,9);
-    s.cylinder(70,32,9,.2,9,s.m.steel,24); s.cylinder(70,32,9,9.2,.35,s.concrete(),24);
-    for(int i=0;i<7;++i) s.tree(-98+i*32.,73,201U+i);
+    for(double dx:{-3.,3.}) for(double dz:{-3.,3.}) s.box(87+dx,-8+dz,.4,.4,.3,5,s.m.steel);
+    for(double z:{8.,10.}) { s.box(48,z,60,.8,4,.8,s.m.pipe); for(double x:{20.,40.,60.,75.}) { s.box(x,z,.4,.4,.3,4,s.m.steel); s.box(x,z,1.4,.3,4.8,.25,s.m.warning); } }
+    for(int i=0;i<12;++i) { double a=6.283185307179586*i/12.;
+        s.box(70+6.3*std::cos(a),32+6.3*std::sin(a),.14,.14,11.3,1.1,s.m.steel);
+        append_box(s.mesh,s.x,s.z,s.r,70+6.3*std::cos(a),32+6.3*std::sin(a),.12,3.3,s.g+12.3,.12,s.m.steel,a);
+    }
+    // Gantry crane and yard lights.
+    for(double x:{-49.,-27.}) { s.box(x,12,.5,.5,.3,8,s.m.steel); s.box(x,21,.5,.5,.3,8,s.m.steel); s.box(x,16.5,.5,9,8, .5,s.m.steel); }
+    s.box(-38,16.5,22,.6,8,.6,s.m.warning);
+    for(double x:{-99.,0.,96.}) for(double z:{-70.,65.}) { s.box(x,z,.25,.25,.3,7,s.m.steel); s.box(x,z,2,.5,7.3,.25,s.m.white); }
+    for(int i=0;i<7;++i) s.tree(-98+i*32.,75,201U+i);
     s.fence(220,160,0);
 }
 }
