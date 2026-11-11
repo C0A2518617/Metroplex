@@ -33,7 +33,7 @@ enum class CivicFacilityArchetype : std::uint8_t {
 };
 
 constexpr double civic_archetype_multiplier(CivicFacilityArchetype archetype) noexcept {
-    return archetype == CivicFacilityArchetype::Small ? 0.2 : 1.0;
+    return archetype == CivicFacilityArchetype::Small ? 0.2 : archetype == CivicFacilityArchetype::Major ? 4.0 : 1.0;
 }
 
 using CivicFacilityId = std::uint64_t;

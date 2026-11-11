@@ -10,7 +10,7 @@ import { previewCategory, trayText } from "../shared/trayText";
 import { BUILD_GROUPS } from "../../hud/constructionGroups";
 import { uiSessionStore } from "../../state/uiSessionStore";
 
-export type BuildKind = "CivicPolice" | "CivicPoliceSmall" | "CivicHealthcareSmall" | "CivicFire" | "CivicHealthcare" | "CivicEducation" |
+export type BuildKind = "CivicFireSmall" | "CivicEducationSmall" | "CivicPoliceMajor" | "CivicFireMajor" | "CivicHealthcareMajor" | "CivicEducationMajor" | "CivicPolice" | "CivicPoliceSmall" | "CivicHealthcareSmall" | "CivicFire" | "CivicHealthcare" | "CivicEducation" |
   "Power" | "NuclearPowerPlant" | "Water" | "Sewage" | "Landfill" | "WasteIncinerator" | "PocketPark" |
   "StationPlaza" | "MegaSolar" | "WindTurbine" | "LargeWindTurbine" |
   "RadioMast" | "TelecomTower" | "ServerFarm" |
@@ -33,14 +33,15 @@ export function buildItems(category: string, english: boolean, constructionMulti
   const money = (value: number) => `${formatYen(Math.round(value))}`;
   const civic = (id:string, ja:string, en:string, kind:BuildKind, upkeep:string, footprint:string):BuildItem => {
     const native = nativeCatalog?.find(item => item.id === id);
-    const small = kind === "CivicPoliceSmall" || kind === "CivicHealthcareSmall";
+    const small = kind.endsWith("Small");
+    const major = kind.endsWith("Major");
     const nativeUpkeep = native?.upkeep?.replace("/ month", english ? "/ month" : "/ 月");
     return {
       id, label:english ? en : ja, kind,
-      price:native?.price ?? money((small ? 200 : 1000) * constructionMultiplier),
+      price:native?.price ?? money((small ? 200 : major ? 4000 : 1000) * constructionMultiplier),
       summary:english ? "Road-connected public service facility" : "道路接続が必要な公共サービス施設",
       upkeep:nativeUpkeep ?? `${money(Number(upkeep) * maintenanceMultiplier)} / ${english ? "month" : "月"}`,
-      capacity:native?.capacity ?? (small ? "100" : "500"), footprint:native?.footprint ?? footprint,
+      capacity:native?.capacity ?? (small ? "100" : major ? "2000" : "500"), footprint:native?.footprint ?? footprint,
       condition:english ? "Flat clear ground within 3m of a road" : "道路から3m以内・平坦な空き地",
     };
   };
@@ -57,11 +58,11 @@ export function buildItems(category: string, english: boolean, constructionMulti
       .filter(item => item.kind === "Water" || item.kind === "Sewage"),
   ];
   if (category === "fire") return buildItems("safety", english, constructionMultiplier,
-    maintenanceMultiplier, nativeCatalog).filter(item => item.kind === "CivicFire");
+    maintenanceMultiplier, nativeCatalog).filter(item => String(item.kind).startsWith("CivicFire"));
   if (category === "police") return buildItems("safety", english, constructionMultiplier,
-    maintenanceMultiplier, nativeCatalog).filter(item => (item.kind === "CivicPolice" || item.kind === "CivicPoliceSmall"));
+    maintenanceMultiplier, nativeCatalog).filter(item => String(item.kind).startsWith("CivicPolice"));
   if (category === "healthcare") return buildItems("safety", english, constructionMultiplier,
-    maintenanceMultiplier, nativeCatalog).filter(item => (item.kind === "CivicHealthcare" || item.kind === "CivicHealthcareSmall"));
+    maintenanceMultiplier, nativeCatalog).filter(item => String(item.kind).startsWith("CivicHealthcare"));
   if (category === "parks") return buildItems("places", english, constructionMultiplier,
     maintenanceMultiplier, nativeCatalog);
   if (category === "other") return [
@@ -75,8 +76,20 @@ export function buildItems(category: string, english: boolean, constructionMulti
       condition:english ? "Click the object to remove" : "撤去する対象をクリック",
       summary:english ? "Open the universal demolition tool" : "汎用撤去ツールを開く" },
   ];
-  if (category === "safety") return [civic("build.police", "警察署", "Police Station", "CivicPolice", "425", "16 × 14m"), civic("build.koban", "交番", "Police Box", "CivicPoliceSmall", "17", "12 × 12m"), civic("build.fire", "消防署", "Fire Station", "CivicFire", "350", "18 × 14m"), civic("build.hospital", "総合病院", "General Hospital", "CivicHealthcare", "275", "22 × 20m"), civic("build.clinic", "診療所", "Clinic", "CivicHealthcareSmall", "11", "28 × 22m")];
-  if (category === "education") return [civic("build.school", "小学校", "Elementary School", "CivicEducation", "300", "24 × 18m")];
+  if (category === "safety") return [
+    civic("build.police", "警察署", "Police Station", "CivicPolice", "425", "40 × 32m"),
+    civic("build.koban", "交番", "Police Box", "CivicPoliceSmall", "85", "12 × 12m"),
+    civic("build.policeMajor", "警察本部", "Police Headquarters", "CivicPoliceMajor", "1700", "80 × 60m"),
+    civic("build.fire", "消防署", "Fire Station", "CivicFire", "350", "45 × 35m"),
+    civic("build.fireSmall", "消防出張所", "Fire Substation", "CivicFireSmall", "70", "25 × 20m"),
+    civic("build.fireMajor", "消防本部", "Fire Headquarters", "CivicFireMajor", "1400", "70 × 50m"),
+    civic("build.hospital", "総合病院", "General Hospital", "CivicHealthcare", "275", "90 × 70m"),
+    civic("build.clinic", "診療所", "Clinic", "CivicHealthcareSmall", "55", "28 × 22m"),
+    civic("build.hospitalMajor", "大病院", "Major Hospital", "CivicHealthcareMajor", "1100", "150 × 110m")];
+  if (category === "education") return [
+    civic("build.school", "小学校", "Elementary School", "CivicEducation", "300", "120 × 90m"),
+    civic("build.nursery", "保育園", "Nursery", "CivicEducationSmall", "60", "40 × 30m"),
+    civic("build.schoolMajor", "中学校・高校", "Secondary School", "CivicEducationMajor", "1200", "160 × 130m")];
   if (category === "telecom") return [
     { id:"build.radioMast", ja:"無線基地局", en:"Radio Mast", kind:"RadioMast" as BuildKind,
       price:1800, upkeep:18, capacity:english ? "2,000 bandwidth · 1.2km signal" : "通信容量2,000・電波半径1.2km",

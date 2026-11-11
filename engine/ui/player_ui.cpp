@@ -82,6 +82,12 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::UtilityWater: return "Water";
     case UiControlId::UtilitySewage: return "Sewage";
     case UiControlId::UtilityPower: return "Power";
+    case UiControlId::CivicFireSmall: return "Fire Substation";
+    case UiControlId::CivicEducationSmall: return "Nursery";
+    case UiControlId::CivicPoliceMajor: return "Police Headquarters";
+    case UiControlId::CivicFireMajor: return "Fire Headquarters";
+    case UiControlId::CivicHealthcareMajor: return "Major Hospital";
+    case UiControlId::CivicEducationMajor: return "Secondary School";
     case UiControlId::CivicFire: return "Fire";
     case UiControlId::CivicPoliceSmall: return "Police Box";
     case UiControlId::CivicPolice: return "Police";
@@ -204,6 +210,12 @@ std::string_view ui_control_tooltip(UiControlId control) noexcept {
     case UiControlId::UtilityWater: return "Water";
     case UiControlId::UtilitySewage: return "Sewage";
     case UiControlId::UtilityPower: return "Electricity";
+    case UiControlId::CivicFireSmall: return "Fire Substation";
+    case UiControlId::CivicEducationSmall: return "Nursery";
+    case UiControlId::CivicPoliceMajor: return "Police Headquarters";
+    case UiControlId::CivicFireMajor: return "Fire Headquarters";
+    case UiControlId::CivicHealthcareMajor: return "Major Hospital";
+    case UiControlId::CivicEducationMajor: return "Secondary School";
     case UiControlId::CivicFire: return "Fire Services";
     case UiControlId::CivicPoliceSmall: return "Police Box";
     case UiControlId::CivicPolice: return "Police";
@@ -306,10 +318,10 @@ UiIcon ui_control_icon(UiControlId control) noexcept {
     case UiControlId::ZoneOffice: return UiIcon::Office;
     case UiControlId::UtilityWater: case UiControlId::DataWater: return UiIcon::Water;
     case UiControlId::UtilityPower: case UiControlId::DataPower: return UiIcon::Electricity;
-    case UiControlId::CivicFire: return UiIcon::Fire;
-    case UiControlId::CivicPoliceSmall: case UiControlId::CivicPolice: return UiIcon::Police;
-    case UiControlId::CivicHealthcareSmall: case UiControlId::CivicHealthcare: return UiIcon::Healthcare;
-    case UiControlId::CivicEducation: return UiIcon::Education;
+    case UiControlId::CivicFireSmall: case UiControlId::CivicFireMajor: case UiControlId::CivicFire: return UiIcon::Fire;
+    case UiControlId::CivicPoliceMajor: case UiControlId::CivicPoliceSmall: case UiControlId::CivicPolice: return UiIcon::Police;
+    case UiControlId::CivicHealthcareMajor: case UiControlId::CivicHealthcareSmall: case UiControlId::CivicHealthcare: return UiIcon::Healthcare;
+    case UiControlId::CivicEducationSmall: case UiControlId::CivicEducationMajor: case UiControlId::CivicEducation: return UiIcon::Education;
     case UiControlId::RailTrack: return UiIcon::Rail;
     case UiControlId::RailTrackSingle: case UiControlId::RailTrackDouble:
     case UiControlId::RailTrackElevated: case UiControlId::RailTrackUnderground: return UiIcon::Rail;

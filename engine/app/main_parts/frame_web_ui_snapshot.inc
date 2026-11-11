@@ -1585,17 +1585,35 @@
                         };
                         const bool civic_available = unlocked(game::UnlockId::CivicServices);
                         append_catalog_item("build.police", "build", "safety", civic_available,
-                            civic_price, civic_upkeep(civic::CivicServiceType::Police), "500", "16 x 14 m", "Road within 3 m");
+                            civic_price, civic_upkeep(civic::CivicServiceType::Police), "500", "40 x 32 m", "Road within 3 m");
                         append_catalog_item("build.koban", "build", "safety", civic_available,
                             catalog_money(scaled_construction_cost(civic_facility_cost * civic::civic_archetype_multiplier(civic::CivicFacilityArchetype::Small))), catalog_money(civic_facility_base_upkeep(civic::CivicServiceType::Police) * civic::civic_archetype_multiplier(civic::CivicFacilityArchetype::Small) * game_session.difficulty_config().maintenance_cost_multiplier) + " / month", "100", "12 x 12 m", "Road within 3 m");
                         append_catalog_item("build.clinic", "build", "safety", civic_available,
                             catalog_money(scaled_construction_cost(civic_facility_cost * civic::civic_archetype_multiplier(civic::CivicFacilityArchetype::Small))), catalog_money(civic_facility_base_upkeep(civic::CivicServiceType::Healthcare) * civic::civic_archetype_multiplier(civic::CivicFacilityArchetype::Small) * game_session.difficulty_config().maintenance_cost_multiplier) + " / month", "100", "28 x 22 m", "Road within 3 m");
                         append_catalog_item("build.fire", "build", "safety", civic_available,
-                            civic_price, civic_upkeep(civic::CivicServiceType::Fire), "500", "18 x 14 m", "Road within 3 m");
+                            civic_price, civic_upkeep(civic::CivicServiceType::Fire), "500", "45 x 35 m", "Road within 3 m");
                         append_catalog_item("build.hospital", "build", "safety", civic_available,
-                            civic_price, civic_upkeep(civic::CivicServiceType::Healthcare), "500", "22 x 20 m", "Road within 3 m");
+                            civic_price, civic_upkeep(civic::CivicServiceType::Healthcare), "500", "90 x 70 m", "Road within 3 m");
                         append_catalog_item("build.school", "build", "education", civic_available,
-                            civic_price, civic_upkeep(civic::CivicServiceType::Education), "500", "24 x 18 m", "Road within 3 m");
+                            civic_price, civic_upkeep(civic::CivicServiceType::Education), "500", "120 x 90 m", "Road within 3 m");
+                        append_catalog_item("build.fireSmall", "build", "safety", civic_available,
+                            catalog_money(scaled_construction_cost(civic_facility_cost * civic::civic_archetype_multiplier(civic::CivicFacilityArchetype::Small))),
+                            catalog_money(civic_facility_base_upkeep(civic::CivicServiceType::Fire) * civic::civic_archetype_multiplier(civic::CivicFacilityArchetype::Small) * game_session.difficulty_config().maintenance_cost_multiplier) + " / month", "100", "25 x 20 m", "Road within 3 m");
+                        append_catalog_item("build.nursery", "build", "education", civic_available,
+                            catalog_money(scaled_construction_cost(civic_facility_cost * civic::civic_archetype_multiplier(civic::CivicFacilityArchetype::Small))),
+                            catalog_money(civic_facility_base_upkeep(civic::CivicServiceType::Education) * civic::civic_archetype_multiplier(civic::CivicFacilityArchetype::Small) * game_session.difficulty_config().maintenance_cost_multiplier) + " / month", "100", "40 x 30 m", "Road within 3 m");
+                        append_catalog_item("build.policeMajor", "build", "safety", civic_available,
+                            catalog_money(scaled_construction_cost(civic_facility_cost * civic::civic_archetype_multiplier(civic::CivicFacilityArchetype::Major))),
+                            catalog_money(civic_facility_base_upkeep(civic::CivicServiceType::Police) * civic::civic_archetype_multiplier(civic::CivicFacilityArchetype::Major) * game_session.difficulty_config().maintenance_cost_multiplier) + " / month", "2000", "80 x 60 m", "Road within 3 m");
+                        append_catalog_item("build.fireMajor", "build", "safety", civic_available,
+                            catalog_money(scaled_construction_cost(civic_facility_cost * civic::civic_archetype_multiplier(civic::CivicFacilityArchetype::Major))),
+                            catalog_money(civic_facility_base_upkeep(civic::CivicServiceType::Fire) * civic::civic_archetype_multiplier(civic::CivicFacilityArchetype::Major) * game_session.difficulty_config().maintenance_cost_multiplier) + " / month", "2000", "70 x 50 m", "Road within 3 m");
+                        append_catalog_item("build.hospitalMajor", "build", "safety", civic_available,
+                            catalog_money(scaled_construction_cost(civic_facility_cost * civic::civic_archetype_multiplier(civic::CivicFacilityArchetype::Major))),
+                            catalog_money(civic_facility_base_upkeep(civic::CivicServiceType::Healthcare) * civic::civic_archetype_multiplier(civic::CivicFacilityArchetype::Major) * game_session.difficulty_config().maintenance_cost_multiplier) + " / month", "2000", "150 x 110 m", "Road within 3 m");
+                        append_catalog_item("build.schoolMajor", "build", "education", civic_available,
+                            catalog_money(scaled_construction_cost(civic_facility_cost * civic::civic_archetype_multiplier(civic::CivicFacilityArchetype::Major))),
+                            catalog_money(civic_facility_base_upkeep(civic::CivicServiceType::Education) * civic::civic_archetype_multiplier(civic::CivicFacilityArchetype::Major) * game_session.difficulty_config().maintenance_cost_multiplier) + " / month", "2000", "160 x 130 m", "Road within 3 m");
                         const auto direct_utility_upkeep = [&](double units) {
                             return catalog_money(units *
                                 game_session.difficulty_config().maintenance_cost_multiplier) +

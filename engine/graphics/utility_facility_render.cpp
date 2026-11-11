@@ -1041,17 +1041,17 @@ void telecom_facility_mesh(RoadRenderMesh& mesh, ui::UtilityFacilityKind kind,
 std::pair<double, double> utility_facility_render_dimensions(
     ui::UtilityFacilityKind kind) noexcept {
     switch (kind) {
-    case ui::UtilityFacilityKind::WaterPlant: return {26.0, 24.0};
-    case ui::UtilityFacilityKind::SewagePlant: return {48.0, 44.0};
-    case ui::UtilityFacilityKind::OilPowerPlant: return {40.0, 34.0};
-    case ui::UtilityFacilityKind::Landfill: return {48.0, 40.0};
-    case ui::UtilityFacilityKind::WasteIncinerator: return {40.0, 34.0};
+    case ui::UtilityFacilityKind::WaterPlant: return {200.0, 150.0};
+    case ui::UtilityFacilityKind::SewagePlant: return {220.0, 160.0};
+    case ui::UtilityFacilityKind::OilPowerPlant: return {300.0, 240.0};
+    case ui::UtilityFacilityKind::Landfill: return {200.0, 160.0};
+    case ui::UtilityFacilityKind::WasteIncinerator: return {120.0, 90.0};
     case ui::UtilityFacilityKind::PocketPark: return {18.0, 18.0};
     case ui::UtilityFacilityKind::StationPlaza: return {24.0, 16.0};
-    case ui::UtilityFacilityKind::MegaSolar: return {64.0, 52.0};
-    case ui::UtilityFacilityKind::WindTurbine: return {24.0, 70.0};
-    case ui::UtilityFacilityKind::LargeWindTurbine: return {72.0, 70.0};
-    case ui::UtilityFacilityKind::NuclearPowerPlant: return {72.0, 60.0};
+    case ui::UtilityFacilityKind::MegaSolar: return {240.0, 200.0};
+    case ui::UtilityFacilityKind::WindTurbine: return {40.0, 40.0};
+    case ui::UtilityFacilityKind::LargeWindTurbine: return {100.0, 100.0};
+    case ui::UtilityFacilityKind::NuclearPowerPlant: return {300.0, 240.0};
     case ui::UtilityFacilityKind::RadioMast: return {18.0, 18.0};
     case ui::UtilityFacilityKind::TelecomTower: return {32.0, 28.0};
     case ui::UtilityFacilityKind::ServerFarm: return {48.0, 40.0};
@@ -1117,6 +1117,17 @@ RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
         depth - 0.20, grounding.foundation_bottom,
         ground + foundation_top_offset - grounding.foundation_bottom,
         wind_site ? soil_cap : concrete);
+    if (kind == ui::UtilityFacilityKind::OilPowerPlant ||
+        kind == ui::UtilityFacilityKind::MegaSolar ||
+        kind == ui::UtilityFacilityKind::WindTurbine ||
+        kind == ui::UtilityFacilityKind::LargeWindTurbine) {
+        batch_utility_power::realistic(mesh, kind, x, z, rotation, ground, m, preview, placement_valid);
+        return mesh;
+    }
+    if (kind == ui::UtilityFacilityKind::NuclearPowerPlant) {
+        batch_utility_nuclear::realistic(mesh, x, z, rotation, ground, m, preview, placement_valid);
+        return mesh;
+    }
     const auto batch_body_first=mesh.vertices.size();
     const auto oil_smoke = [&] (double local_z, double top_height) {
         if (preview || kind != ui::UtilityFacilityKind::OilPowerPlant) return;
@@ -1129,15 +1140,19 @@ RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
             static_cast<float>(ground+top_height),static_cast<float>(stack_z),
             seed,2U);
     };
+    const batch_water_sites::Site site{mesh,x,z,rotation,ground,m,preview,placement_valid};
+    switch (kind) {
+    case ui::UtilityFacilityKind::WaterPlant: batch_water_sites::build(site); return mesh;
+    case ui::UtilityFacilityKind::SewagePlant: batch_sewage_site::build(site); return mesh;
+    case ui::UtilityFacilityKind::Landfill: batch_landfill_site::build(site); return mesh;
+    case ui::UtilityFacilityKind::WasteIncinerator: batch_incinerator_site::build(site); return mesh;
+    default: break;
+    }
     if (authored_model == nullptr && append_detailed_utility(mesh,kind,x,z,
         rotation,ground,m,preview,placement_valid)) {
         const auto batch_body_end=mesh.vertices.size();
         switch(kind) {
-        case ui::UtilityFacilityKind::WaterPlant:batch_utility_water::apply(mesh,batch_body_first,batch_body_end,kind,x,z,rotation,ground,m,preview,placement_valid);break;
-        case ui::UtilityFacilityKind::SewagePlant:batch_utility_sewage::apply(mesh,batch_body_first,batch_body_end,kind,x,z,rotation,ground,m,preview,placement_valid);break;
         case ui::UtilityFacilityKind::OilPowerPlant:batch_utility_power::apply(mesh,batch_body_first,batch_body_end,kind,x,z,rotation,ground,m,preview,placement_valid);break;
-        case ui::UtilityFacilityKind::Landfill:batch_utility_landfill::apply(mesh,batch_body_first,batch_body_end,kind,x,z,rotation,ground,m,preview,placement_valid);break;
-        case ui::UtilityFacilityKind::WasteIncinerator:batch_utility_incinerator::apply(mesh,batch_body_first,batch_body_end,kind,x,z,rotation,ground,m,preview,placement_valid);batch_utility_incinerator_pass07::apply(mesh,batch_body_first,batch_body_end,kind,x,z,rotation,ground,preview,placement_valid);break;
         default:break;
         }
         oil_smoke(-8.0,24.4);

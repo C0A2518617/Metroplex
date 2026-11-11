@@ -1,68 +1,45 @@
 #pragma once
-namespace batch_utility_water {
-inline void apply(RoadRenderMesh& mesh,std::size_t first,std::size_t end,
-    ui::UtilityFacilityKind kind,double x,double z,double rotation,double ground,
-    const FacilityMaterials& m,bool preview,bool valid) {
-    if(kind!=ui::UtilityFacilityKind::WaterPlant || first>=end || end>mesh.vertices.size())return;
-    (void)m;
-    const auto original_steel=make_material({.60F,.64F,.65F,1.F},.34F,.56F,0.F,0U,preview,valid);
-    const auto original_dark=make_material({.11F,.15F,.16F,1.F},.15F,.70F,0.F,0U,preview,valid);
-    const auto ivory=make_material({.79F,.78F,.70F,1.F},.035F,.86F,0.F,0U,preview,valid);
-    const auto roof=make_material({.56F,.59F,.58F,1.F},.16F,.72F,0.F,0U,preview,valid);
-    const auto weld=make_material({.63F,.64F,.59F,1.F},.08F,.83F,0.F,0U,preview,valid);
-    const auto seam=make_material({.72F,.73F,.69F,1.F},.14F,.74F,0.F,0U,preview,valid);
-    const auto recolor=[](RoadRenderVertex& v,const Material& material){
-        std::copy(material.color.begin(),material.color.end(),v.color);
-        // Utility flags are authored PBR; retain their original night emission byte.
-        v.road_flags=(v.road_flags&0x00ff0000U)|(material.flags&~0x00ff0000U);
-    };
-    const double c=std::cos(rotation),s=std::sin(rotation);
-    for(auto i=first;i<end;++i){
-        auto& v=mesh.vertices[i];
-        const double dx=v.position[0]-x,dz=v.position[2]-z;
-        const double lx=dx*c+dz*s,lz=-dx*s+dz*c,y=v.position[1]-ground;
-        const double r=std::hypot(lx,lz);
-        if(v.road_flags==original_steel.flags){
-            if(y>=20.315 && y<=20.83 && r<=5.23)recolor(v,roof);
-            else if((y>=13.19 && y<=20.305 && r<=5.31) ||
-                (y>=.69 && y<=14.05 && std::abs(lx)<=3.01 && std::abs(lz)<=3.01))recolor(v,ivory);
-        }else if(v.road_flags==original_dark.flags && y>=13.99 && y<=20.34 && r>=5.14 && r<=5.30){
-            recolor(v,weld);
-        }
+// Shared site primitives use metres in facility-local coordinates.
+namespace batch_water_sites {
+struct Site {
+    RoadRenderMesh& mesh; double x,z,r,g; const FacilityMaterials& m; bool preview,valid;
+    Material water() const { return make_material({.243F,.431F,.471F,1},.25F,.35F,0,0,preview,valid); }
+    Material concrete() const { return make_material({.725F,.733F,.725F,1},.03F,.9F,0,0,preview,valid); }
+    void box(double a,double b,double w,double d,double y,double h,const Material& mat) const {
+        append_box(mesh,x,z,r,a,b,w,d,g+y,h,mat);
     }
-    if((end-first)/5U<188U)return;
-    // Keep the frozen twelve shallow roof courses. These 24 measured radial
-    // top strips bridge their <=40mm steps; no replacement body is overlaid.
-    // True conical plate replacement still needs an explicit ownership hook.
-    constexpr double tau=6.28318530717958647692;
-    for(unsigned n=0;n<24U;++n){
-        const double a=tau*double(n)/24.,ca=std::cos(a),sa=std::sin(a);
-        const auto p=[&](double r,double tangent)->Point{
-            return {r*ca-tangent*sa,ground+20.38+.48*(1.-r/5.2),r*sa+tangent*ca};
-        };
-        append_quad(mesh,x,z,rotation,{p(5.19,-.018),p(5.19,.018),p(.22,.003),p(.22,-.003)},seam,1.F,1.F);
+    void cylinder(double a,double b,double radius,double y,double h,const Material& mat,unsigned n=16) const {
+        append_cylinder(mesh,x,z,r,a,b,radius,g+y,h,n,mat);
     }
-    // The apex spindle and service hatch already exist in the authored mesh.
-    // Refine only the visible administration glazing surrounds and rain hood.
-    const auto trim=make_material({.67F,.67F,.62F,1.F},.12F,.78F,0.F,0U,preview,valid);
-    for(double zz:{-2.092,4.092})for(double xx:{6.5,9.5}){
-        const auto frame=[&](double l,double r,double b,double t){
-            if(zz<0.)append_quad(mesh,x,z,rotation,{{{l,ground+b,zz},{r,ground+b,zz},{r,ground+t,zz},{l,ground+t,zz}}},trim,1,1);
-            else append_quad(mesh,x,z,rotation,{{{r,ground+b,zz},{l,ground+b,zz},{l,ground+t,zz},{r,ground+t,zz}}},trim,1,1);
-        };
-        frame(xx-1.02,xx+1.02,1.71,1.76);frame(xx-1.02,xx+1.02,3.04,3.09);
-        frame(xx-1.02,xx-.975,1.76,3.04);frame(xx+.975,xx+1.02,1.76,3.04);
-        frame(xx-.018,xx+.018,1.76,3.04);
+    void basin(double a,double b,double w,double d) const {
+        box(a,b,w,d,.12,.85,concrete());
+        box(a,b,w-1.0,d-1.0,.98,.04,water());
     }
-    const auto append_top=[&](std::array<Point,4> p,const Material& material,float u,float v){
-        const double ny=(p[1][2]-p[0][2])*(p[2][0]-p[0][0])-(p[1][0]-p[0][0])*(p[2][2]-p[0][2]);
-        // Match utility append_box top-face winding, including derivative-lighting convention.
-        if(ny>0.)std::reverse(p.begin(),p.end());
-        append_quad(mesh,x,z,rotation,p,material,u,v);
-    };
-    // Three folded-metal seams on the existing entrance hood, not another canopy.
-    for(double xx:{7.3,8.,8.7})append_top({{
-        {xx-.014,ground+3.486,-3.08},{xx-.014,ground+3.486,-2.02},
-        {xx+.014,ground+3.486,-2.02},{xx+.014,ground+3.486,-3.08}}},seam,1,1);
+    void building(double a,double b,double w,double d,double h) const {
+        box(a,b,w,d,.2,h,m.body); box(a,b,w+.3,d+.3,h+.2,.3,concrete());
+        for(double y=3.;y<h-1.;y+=3.5) box(a,b-d*.5-.04,w-3,.1,y,1.2,m.window);
+    }
+    void fence(double w,double d,double gate) const { append_perimeter(mesh,x,z,r,w-.5,d-.5,g,m.steel,gate,8); }
+    void tree(double a,double b,unsigned seed) const {
+        const double c=std::cos(r),s=std::sin(r);
+        append_broadleaf_tree(mesh,x+a*c-b*s,g+.15,z+a*s+b*c,5,2,seed,0U,
+            preview_color({.16F,.30F,.11F,1},preview,valid),preview_color({.30F,.47F,.18F,1},preview,valid));
+    }
+};
+inline void build(const Site& s) {
+    s.box(0,0,199,149,.05,.1,s.m.soil_cap);
+    s.box(0,57,195,8,.16,.12,s.m.asphalt); s.box(0,0,8,115,.16,.12,s.m.asphalt);
+    // Four 50 x 12 sedimentation basins, each with a transverse travelling bridge.
+    for(int i=0;i<4;++i) { double z=-60+i*15.; s.basin(-63,z,50,12);
+        s.box(-63,z,2,12,1.1,.35,s.m.steel);
+    }
+    // Eight 20 x 10 filter beds in two rows.
+    for(int row=0;row<2;++row) for(int i=0;i<4;++i) s.basin(19+i*22.,-60+row*13.,20,10);
+    s.building(48,20,30,15,10);
+    s.box(-55,23,50,30,.2,2.5,s.concrete()); s.box(-55,23,49,29,2.71,.15,s.m.soil_cap);
+    s.basin(20,16,12,12); s.cylinder(78,25,2.5,.2,12,s.concrete());
+    s.cylinder(78,25,4,12.2,4,s.concrete());
+    for(int i=0;i<7;++i) s.tree(-90+i*29.,68,101U+i);
+    s.fence(200,150,0);
 }
 }

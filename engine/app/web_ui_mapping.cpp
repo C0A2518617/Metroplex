@@ -70,6 +70,12 @@ std::optional<metroplex::ui::UiControlId> web_ui_control(std::string_view name) 
     if (name == "DataAirPollution") return DataAirPollution;
     if (name == "DataNoise") return DataNoise;
     if (name == "DataWaterPollution") return DataWaterPollution;
+    if (name == "CivicFireSmall") return CivicFireSmall;
+    if (name == "CivicEducationSmall") return CivicEducationSmall;
+    if (name == "CivicPoliceMajor") return CivicPoliceMajor;
+    if (name == "CivicFireMajor") return CivicFireMajor;
+    if (name == "CivicHealthcareMajor") return CivicHealthcareMajor;
+    if (name == "CivicEducationMajor") return CivicEducationMajor;
     if (name == "CivicFire") return CivicFire;
     if (name == "CivicPoliceSmall") return CivicPoliceSmall;
     if (name == "CivicHealthcareSmall") return CivicHealthcareSmall;

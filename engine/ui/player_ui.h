@@ -93,7 +93,7 @@ enum class UiControlId : std::uint8_t {
     RoadLocal, RoadCollector, RoadArterial, RoadHighway,
     ZoneResidential, ZoneCommercial, ZoneIndustrial, ZoneOffice, ZoneMixed, ZoneClear,
     UtilityWater, UtilitySewage, UtilityPower,
-    CivicFire, CivicPolice, CivicHealthcare, CivicEducation, CivicPoliceSmall, CivicHealthcareSmall,
+    CivicFire, CivicPolice, CivicHealthcare, CivicEducation, CivicPoliceSmall, CivicHealthcareSmall, CivicFireSmall, CivicEducationSmall, CivicPoliceMajor, CivicFireMajor, CivicHealthcareMajor, CivicEducationMajor,
     RailTrack, RailStation, RailDepot, RailService, RailServiceRapid,
     // Web construction presets keep the rail subtype explicit. The legacy
     // controls above remain the native/default surface options.

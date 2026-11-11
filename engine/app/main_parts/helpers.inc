@@ -195,16 +195,28 @@ std::pair<double, double> civic_facility_dimensions(
     metroplex::civic::CivicFacilityArchetype archetype = metroplex::civic::CivicFacilityArchetype::Standard) noexcept {
     using metroplex::civic::CivicServiceType;
     if (archetype == metroplex::civic::CivicFacilityArchetype::Small) {
-        if (service == CivicServiceType::Police) return {12.0, 12.0};
-        if (service == CivicServiceType::Healthcare) return {28.0, 22.0};
+        switch (service) {
+        case CivicServiceType::Police: return {12.0, 12.0};
+        case CivicServiceType::Fire: return {25.0, 20.0};
+        case CivicServiceType::Healthcare: return {28.0, 22.0};
+        case CivicServiceType::Education: return {40.0, 30.0};
+        }
+    }
+    if (archetype == metroplex::civic::CivicFacilityArchetype::Major) {
+        switch (service) {
+        case CivicServiceType::Police: return {80.0, 60.0};
+        case CivicServiceType::Fire: return {70.0, 50.0};
+        case CivicServiceType::Healthcare: return {150.0, 110.0};
+        case CivicServiceType::Education: return {160.0, 130.0};
+        }
     }
     switch (service) {
-    case CivicServiceType::Fire: return {18.0, 14.0};
-    case CivicServiceType::Police: return {16.0, 14.0};
-    case CivicServiceType::Healthcare: return {22.0, 20.0};
-    case CivicServiceType::Education: return {24.0, 18.0};
+    case CivicServiceType::Police: return {40.0, 32.0};
+    case CivicServiceType::Fire: return {45.0, 35.0};
+    case CivicServiceType::Healthcare: return {90.0, 70.0};
+    case CivicServiceType::Education: return {120.0, 90.0};
     }
-    return {16.0, 14.0};
+    return {40.0, 32.0};
 }
 
 constexpr double civic_facility_base_upkeep(

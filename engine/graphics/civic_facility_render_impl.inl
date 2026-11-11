@@ -87,16 +87,28 @@ std::uint32_t fire_window_metadata(std::uint32_t floor,
 
 std::pair<double, double> dimensions(civic::CivicServiceType service, civic::CivicFacilityArchetype archetype) noexcept {
     if (archetype == civic::CivicFacilityArchetype::Small) {
-        if (service == civic::CivicServiceType::Police) return {12.0, 12.0};
-        if (service == civic::CivicServiceType::Healthcare) return {28.0, 22.0};
+        switch (service) {
+        case civic::CivicServiceType::Police: return {12.0, 12.0};
+        case civic::CivicServiceType::Fire: return {25.0, 20.0};
+        case civic::CivicServiceType::Healthcare: return {28.0, 22.0};
+        case civic::CivicServiceType::Education: return {40.0, 30.0};
+        }
+    }
+    if (archetype == civic::CivicFacilityArchetype::Major) {
+        switch (service) {
+        case civic::CivicServiceType::Police: return {80.0, 60.0};
+        case civic::CivicServiceType::Fire: return {70.0, 50.0};
+        case civic::CivicServiceType::Healthcare: return {150.0, 110.0};
+        case civic::CivicServiceType::Education: return {160.0, 130.0};
+        }
     }
     switch (service) {
-    case civic::CivicServiceType::Fire: return {18.0, 14.0};
-    case civic::CivicServiceType::Police: return {16.0, 14.0};
-    case civic::CivicServiceType::Healthcare: return {22.0, 20.0};
-    case civic::CivicServiceType::Education: return {24.0, 18.0};
+    case civic::CivicServiceType::Police: return {40.0, 32.0};
+    case civic::CivicServiceType::Fire: return {45.0, 35.0};
+    case civic::CivicServiceType::Healthcare: return {90.0, 70.0};
+    case civic::CivicServiceType::Education: return {120.0, 90.0};
     }
-    return {18.0, 14.0};
+    return {40.0, 32.0};
 }
 
 struct FacilityGrounding {
@@ -704,7 +716,8 @@ void append_station_patrol(RoadRenderMesh& mesh,const civic::CivicFacility& faci
     // Preserve actor tags in a facility whose building vertices use authored
     // materials, so the shared transparent-glass pass can see the interior.
     mesh.structural_values.resize(mesh.vertices.size(),0U);
-    constexpr double car_x=-3.5,car_z=-5.0;
+    const double car_x=facility.archetype == civic::CivicFacilityArchetype::Major ? -20.0 : -12.0;
+    const double car_z=facility.archetype == civic::CivicFacilityArchetype::Major ? -20.0 : -10.0;
     const auto c=std::cos(facility.rotation),s=std::sin(facility.rotation);
     const auto first=mesh.vertices.size();
     product::Builder patrol{mesh,facility.x+car_x*c-car_z*s,ground+.225,
@@ -1318,6 +1331,7 @@ void append_healthcare_facility(RoadRenderMesh& mesh,
 
 #include METROPLEX_CIVIC_DETAILS
 #if METROPLEX_CIVIC_REFERENCE_BATCH
+#include "engine/graphics/reference_batch/civic_realistic.h"
 #include "engine/graphics/reference_batch/civic_fire_major.h"
 #include "engine/graphics/reference_batch/civic_education_standard.h"
 #include "engine/graphics/reference_batch/civic_education_major.h"
@@ -1372,6 +1386,7 @@ RoadRenderMesh build_civic_facility_mesh(const civic::CivicFacility& facility,
         width, depth, ground + 0.04, 0.14, paving);
     if (
 #if METROPLEX_CIVIC_REFERENCE_BATCH
+        batch_civic_realistic::append(mesh,facility,ground,preview,placement_valid) ||
         batch_civic_police_small::append(mesh,facility,ground,preview,placement_valid) ||
         batch_civic_healthcare_small::append(mesh,facility,ground,preview,placement_valid) ||
         batch_civic_police_standard::append(mesh,facility,ground,preview,placement_valid) ||
@@ -1384,7 +1399,8 @@ RoadRenderMesh build_civic_facility_mesh(const civic::CivicFacility& facility,
 
 #endif
         append_japanese_civic(mesh,facility,ground,preview,placement_valid)) {
-        if(facility.service==civic::CivicServiceType::Police && facility.archetype != civic::CivicFacilityArchetype::Small)
+
+        if (facility.service == civic::CivicServiceType::Police && facility.archetype != civic::CivicFacilityArchetype::Small)
             append_station_patrol(mesh,facility,ground,preview,placement_valid);
         mesh.structural_values.resize(mesh.vertices.size(),0U);
         return mesh;
