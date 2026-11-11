@@ -1,0 +1,6 @@
+Use case: photorealistic-natural
+Asset type: seamless production basecolor for Japanese waste facilities.
+Primary request: mixed Japanese household trash: crumpled translucent white, muted blue and green garbage bags with varied contents, densely covering frame.
+Style: square orthographic 1024x1024 albedo, muted calibrated colors, flat diffuse illumination, no baked shadows or highlights, no text or logos, seamless in both directions.
+Generated via built-in image_gen 2026-11-11; resized to 1024 and opposing edges blended for tiling. Original artistic interpretation, not a copy of a reference photograph.
+Recommended repeat: 4 m square.

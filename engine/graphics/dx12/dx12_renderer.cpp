@@ -2623,7 +2623,7 @@ void Dx12Renderer::create_building_textures() {
     shadow_srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY; shadow_srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     shadow_srv.Texture2DArray.MipLevels = 1U; shadow_srv.Texture2DArray.ArraySize = shadow_cascade_count_;
     device_->CreateShaderResourceView(shadow_map_.Get(), &shadow_srv, shadow_descriptor);
-    std::uint64_t pool_budget = 128ULL * 1024U * 1024U;
+    std::uint64_t pool_budget = 256ULL * 1024U * 1024U;
     wchar_t budget_text[32]{};
     if (GetEnvironmentVariableW(L"METROPLEX_TEXTURE_POOL_BUDGET_MB", budget_text, 32) > 0) {
         wchar_t* end = nullptr;

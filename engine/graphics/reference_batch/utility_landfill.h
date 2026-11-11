@@ -107,6 +107,12 @@ inline void build(const batch_water_sites::Site& s) {
     for(double z:{27.8,30.2}) { s.box(-2.5,z,.2,.2,.5,3.8,s.m.steel); s.box(-1.4,z,2.2,.2,.5,.2,s.m.steel); }
     for(double x:{-6.,-3.}) for(double z:{27.6,30.4}) s.box(x,z,.8,.5,.3,.8,s.m.steel);
     for(int i=0;i<6;++i) s.tree(-88+i*35.,73,401U+i);
+    const batch_facility_props::Rect occupied[]={
+        {-20,-22,92,65},{61,-39,55,35},{-32,24,14,7},{39,10,15,9},
+        {62,25,19,9},{-5,29,9,6},{20,62,32,9},{43,62,12,10},
+        {72,60,14,8},{-61,60,16,9},{0,48,195,12},{0,70,195,9},
+        {0,38,12,70}};
+    batch_facility_props::fill(s,occupied,13,-92,92,-69,70,140,0);
     s.fence(200,160,30);
 }
 }

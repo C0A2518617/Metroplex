@@ -28,3 +28,51 @@
 ## 容量の目安
 
 BC7・全ミップの理論値は 1024² 1枚あたり約 1.333 MiB。追加20枚で約 26.67 MiB、既存の1024² 31枚と合計51枚で約 68.00 MiB。マニフェスト全建物テクスチャ（512² 306枚と1024² 51枚）を全て同時に常駐させると約 170.01 MiB となり、128 MiBのプールを超える。実際のプールは要求に応じた常駐・退避を行うため、全画像の同時常駐は保証されない。実行時の割り当て・他の要求分は未計測。
+
+## ???? X2
+
+| ID | ?? | ????????? / ??? | scale_m |
+|---:|---|---|---:|
+| 1391 | `fac2_household_trash_v01` | ???????????? | 4 |
+| 1392 | `fac2_cardboard_v01` | 資源化施設・段ボールの山 | 4 |
+| 1393 | `fac2_waste_paper_v01` | 資源化施設・古紙と雑誌の束 | 3 |
+| 1394 | `fac2_plastic_bottles_v01` | 資源化施設・容器とPETボトルの山 | 4 |
+| 1395 | `fac2_scrap_metal_v01` | 資源化施設・金属くずの山 | 4 |
+| 1396 | `fac2_waste_wood_v01` | 処理施設・廃木材の山 | 4 |
+| 1397 | `fac2_waste_tires_v01` | 処理施設・廃タイヤの山 | 4 |
+| 1398 | `fac2_glass_cullet_v01` | 資源化施設・ガラス破片の山 | 3 |
+| 1399 | `fac2_nonburnable_waste_v01` | 処理施設・不燃ごみの山 | 4 |
+| 1400 | `fac2_branches_v01` | 処理施設・剪定枝の山 | 4 |
+| 1401 | `fac2_bulky_waste_v01` | 処理施設・粗大ごみの山 | 4 |
+| 1402 | `fac2_bale_cans_v01` | 資源化施設・缶ベール側面 | 1 |
+| 1403 | `fac2_bale_pet_v01` | 資源化施設・PETベール側面 | 1 |
+| 1404 | `fac2_bale_cardboard_v01` | 資源化施設・段ボールベール側面 | 1 |
+| 1405 | `fac2_bale_paper_v01` | 資源化施設・古紙ベール側面 | 1 |
+| 1406 | `fac2_incinerator_ash_v01` | 焼却施設・灰の堆積面 | 3 |
+| 1407 | `fac2_mud_tracks_v01` | 処理施設・重機の通路 | 4 |
+| 1408 | `fac2_wet_asphalt_v01` | 施設内道路・雨に濡れた舗装 | 4 |
+| 1409 | `fac2_gravel_mud_v01` | 処理施設・砂利混じりの泥地 | 4 |
+| 1410 | `fac2_oil_concrete_v01` | 設備棟・油汚れの床 | 3 |
+| 1411 | `fac2_rust_streak_wall_v01` | 処理施設・錆汁汚れの壁 | 3 |
+| 1412 | `fac2_waterline_wall_v01` | 水処理施設・池の壁 | 3 |
+| 1413 | `fac2_moss_drain_v01` | 水処理施設・苔むした側溝 | 2 |
+| 1414 | `fac2_parking_line_v01` | 施設駐車場・かすれた白線 | 4 |
+| 1415 | `fac2_rust_corrugated_v01` | 処理施設・錆びた波板 | 3 |
+| 1416 | `fac2_pipe_colors_v01` | 設備棟・色分け配管用の帯 | 2 |
+| 1417 | `fac2_heavy_grating_v01` | 水処理施設・太い踏み板格子 | 2 |
+| 1418 | `fac2_green_net_v01` | 処理施設・飛散防止ネット | 2 |
+| 1419 | `fac2_retaining_formwork_v01` | 施設敷地・型枠跡のある擁壁 | 3 |
+| 1420 | `fac2_colored_blocks_v01` | 施設敷地・カラーコンクリートブロック | 2 |
+| 1421 | `fac2_siding_grey_v01` | 施設棟・灰色の金属サイディング | 3 |
+| 1422 | `fac2_siding_white_v01` | 施設棟・白色の金属サイディング | 3 |
+| 1423 | `fac2_prefab_corrugated_v01` | 施設敷地・プレハブ小屋 | 3 |
+| 1424 | `fac2_container_red_v01` | 処理施設・赤いコンテナ | 3 |
+| 1425 | `fac2_container_blue_v01` | 処理施設・青いコンテナ | 3 |
+| 1426 | `fac2_container_green_v01` | 処理施設・緑のコンテナ | 3 |
+| 1427 | `fac2_container_grey_v01` | 処理施設・灰色のコンテナ | 3 |
+
+各画像は built-in image_gen で個別生成し、1024²に縮小後 `make_seamless.py` で境界を混合した。写真の複製ではなく素材の解釈。配管色帯はUVを各帯の内部に収めて使う。ネットと格子は不透明なアルベドであり、透過や立体形状は含まない。
+
+参考： [横浜市・鶴見資源選別センター資料](https://www.city.yokohama.lg.jp/business/kyoso/kyosofront/yopp/event/20241225yoppstudymtg.files/20241225_yoppstudymtg_group_sigensenbetu.pdf)、[東京都下水道局・芝浦水再生センター](https://www.gesui.metro.tokyo.lg.jp/pr/kengaku/web/web01)。
+
+追加37枚はBC7全ミップで約49.33 MiB。全建物テクスチャ（512² 306枚、1024² 88枚）の同時常駐理論値は約219.34 MiB。既定プール予算を128から256 MiBに変更し、この理論値に余裕を設けた。環境変数による上書きは従来どおり有効。実際のGPU割当、他リソース、アップロード時の一時領域、7530U実機への影響は未計測。実行時には要求に応じて退避する。

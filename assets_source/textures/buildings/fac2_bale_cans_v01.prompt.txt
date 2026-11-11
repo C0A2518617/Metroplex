@@ -1,0 +1,3 @@
+Photorealistic game material albedo texture, square 1024 seamless repeating tile, orthographic straight-on close-up of side surface of a compacted aluminum can bale, irregular dull silver horizontal stripes, filling entire frame. Japanese waste or sewage facility material, realistic low saturation calibrated colors, diffuse flat illumination, no baked shadows, no specular highlights, no perspective, no text, no logos.
+Generated via built-in image_gen 2026-11-11; resized to 1024 and opposing edges blended for tiling. Original artistic interpretation, not a copy of a reference photograph.
+Recommended repeat: 1 m square.

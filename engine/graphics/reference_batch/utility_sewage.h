@@ -1,4 +1,5 @@
 #pragma once
+#include "engine/graphics/reference_batch/facility_props.h"
 namespace batch_sewage_site {
 inline void surface(const batch_water_sites::Site& s,double x,double z,double w,double d,double y,double h,const Material& m,unsigned id) {
     auto first=s.mesh.vertices.size(); s.box(x,z,w,d,y,h,m);
@@ -80,6 +81,13 @@ inline void build(const batch_water_sites::Site& s) {
     s.box(-38,16.5,22,.6,8,.6,s.m.warning);
     for(double x:{-99.,0.,96.}) for(double z:{-70.,65.}) { s.box(x,z,.25,.25,.3,7,s.m.steel); s.box(x,z,2,.5,7.3,.25,s.m.white); }
     for(int i=0;i<7;++i) s.tree(-98+i*32.,75,201U+i);
+    const batch_facility_props::Rect occupied[]={
+        {-80,-40,44,62},{-38,-5,64,16},{20,-54,30,30},{53,-54,30,30},
+        {20,-21,30,30},{53,-21,30,30},{-78,30,20,20},{-57,30,20,20},
+        {-13,37,43,18},{30,38,30,17},{31,54,36,8},{70,32,17,17},
+        {85,23,7,24},{87,-8,13,13},{48,9,62,5},{-38,16,25,13},
+        {0,65,220,12},{0,0,9,145}};
+    batch_facility_props::fill(s,occupied,18,-102,102,-70,70,110,1);
     s.fence(220,160,0);
 }
 }
