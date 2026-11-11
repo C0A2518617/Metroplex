@@ -131,8 +131,10 @@ ParcelLifeDressingContext context_for(const building::ParcelRecord& parcel,
                 if(context.townhouse_frontage)context.townhouse_house_height=grounding.placement_height;
                 if(context.piloti_frontage)context.piloti_house_height=grounding.placement_height;
                 if(context.photo_detached_index>=0)context.photo_detached_house_height=grounding.placement_height;
+                context.yard_base_height=grounding.placement_height;
             }
         }
+        collect_yard_plants(context,*document,binding->scale,binding->offset_x,binding->offset_z);
         for (const auto& object:document->objects) {
             if (object.name!="Street entrance threshold" && object.name!="Entrance step" &&
                 object.name!="Reference lobby landing" &&

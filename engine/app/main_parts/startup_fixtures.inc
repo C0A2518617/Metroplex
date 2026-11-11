@@ -537,6 +537,7 @@
                     growable_building_catalog.resolve(binding->revision) : nullptr;
                 if (document != nullptr) {
                     context.authored_complete_site = graphics::is_procedural_building(*document);
+                    graphics::collect_yard_plants(context,*document,binding->scale,binding->offset_x,binding->offset_z);
                     context.townhouse_frontage=graphics::owns_townhouse_lot(*document);
                     context.piloti_frontage=assets::piloti_house::owns_lot(*document);
                     context.photo_detached_index=binding->revision.revision>=1 ?

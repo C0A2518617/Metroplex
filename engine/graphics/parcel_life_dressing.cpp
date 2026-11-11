@@ -4,6 +4,7 @@
 #include "engine/graphics/piloti_lot.h"
 #include "engine/graphics/photo_detached_lot.h"
 #include "engine/graphics/broadleaf_tree.h"
+#include "engine/assets/asset_builder.h"
 #include "engine/graphics/coastal_props.h"
 #include "engine/graphics/japanese_signs.h"
 #include "engine/graphics/road_activity.h"
@@ -633,6 +634,27 @@ std::uint64_t parcel_life_dressing_revision(
     return hash;
 }
 
+void collect_yard_plants(ParcelLifeDressingContext& context,const assets::AssetDocument& document,
+    float scale,float offset_x,float offset_z) {
+    context.yard_plants.clear();
+    for (const auto& object:document.objects) {
+        const bool pit=object.name.find("detached tree pit")!=std::string::npos;
+        const bool wall_bed=object.name.find("detached wall planting bed")!=std::string::npos;
+        const bool gate_bed=object.name.find("detached gate planting bed")!=std::string::npos;
+        if (!pit && !wall_bed && !gate_bed) continue;
+        const auto at=[&](float x,float z,float kind) {
+            context.yard_plants.push_back({x*scale+offset_x,z*scale+offset_z,kind});
+        };
+        if (pit) at(object.position[0],object.position[2],0.F);
+        else if (gate_bed) at(object.position[0],object.position[2],1.F);
+        else {
+            const int count=std::clamp(static_cast<int>(std::lround(object.dimensions[0]/1.3F)),1,4);
+            for (int i=0;i<count;++i)
+                at(object.position[0]+(i+.5F-count*.5F)*object.dimensions[0]/count,object.position[2],1.F);
+        }
+    }
+}
+
 ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
     const building::ParcelRecord& original_parcel, const building::BuildingEntity& building,
     std::uint64_t seed, ParcelLifeDressingBudget budget, float ground_y,
@@ -880,6 +902,29 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
         // Generated buildings own their details, but the property underneath
         // them still needs a terrain-following base. Saved surface overrides
         // apply only to the legacy parcel presentation.
+        // Standard game trees and shrubs for generated detached yards. The
+        // generator only supplies anchors (tree pit and planting beds).
+        for (std::size_t plant=0;plant<context.yard_plants.size();++plant) {
+            const auto& a=context.yard_plants[plant];
+            const float x=a[0]-static_cast<float>(site_offset_x),z=a[1]-static_cast<float>(site_offset_z),base=context.yard_base_height.value_or(ground_y);
+            const auto plant_seed=splitmix64(original_seed^(0x59415244ULL+plant));
+            if (a[2]<.5F) {
+                try_prop_impl(mesh,parcel,budget,metrics,ParcelLifePropFamily::Tree,
+                    broadleaf_tree_vertices,broadleaf_tree_indices,[&] {
+                    append_tree_geometry(mesh,parcel,x,base,z,4.3F,1.45F,
+                        static_cast<std::uint8_t>(1U+plant_seed%2U),foliage_deep);
+                    return true;
+                });
+            } else {
+                const float radius=.50F+.12F*unit_random(original_seed,0x5950U+plant);
+                try_prop_impl(mesh,parcel,budget,metrics,ParcelLifePropFamily::Shrub,
+                    1400U,4200U,[&] {
+                    append_tree_geometry(mesh,parcel,x-radius*.40F,base,z,.85F,radius*.72F,1U,foliage_deep);
+                    append_tree_geometry(mesh,parcel,x+radius*.40F,base,z,.72F,radius*.68F,2U,foliage_mid);
+                    return true;
+                });
+            }
+        }
         auto family = ParcelLifePropFamily::PavedForecourt;
         auto texture = parcel_life_ground_concrete_weathered_texture;
         Color color{1.F, 1.F, 1.F, 1.F};

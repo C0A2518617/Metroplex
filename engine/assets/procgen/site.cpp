@@ -256,21 +256,15 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
         const float hi=std::min(gx-.95F,mass.x+mass.width*.5F-.4F);
         if(hi-lo>1.2F) {
             const auto bed=b.material(Semantic::Ground,"detached planting soil","",{.40F,.36F,.29F,1});
-            const auto leaf=b.material(Semantic::Vegetation,"detached shrubs","",{.12F,.18F,.055F,1});
             const float z=face+.42F;
             k.box("detached wall planting bed",{(lo+hi)*.5F,.07F,z},{hi-lo,.04F,.7F},bed,kLodMid);
-            auto* bushes=k.box("detached shrubs",{lo+.35F,.36F,z},{.7F,.58F,.65F},leaf,kLodMid);
-            if(bushes) { bushes->kind=AssetObjectKind::Sphere; bushes->segments=8; array(bushes,0,3,(hi-lo-.7F)/2.F); }
+            // Trees and shrubs are standard game vegetation, placed from these
+            // anchors by the parcel dressing (see parcel_life_dressing.cpp).
             const float tx=std::max(lo+.5F,hi-.55F), tz=std::min(front-.85F,face+1.25F);
-            const auto bark=b.material(Semantic::WallWood,"garden tree bark","",{.30F,.25F,.18F,1});
-            k.cylinder("detached symbol tree trunk",{tx,1.15F,tz},.09F,2.2F,bark,kLodMid,{});
-            auto* crown=k.box("detached symbol tree crown",{tx,3.35F,tz},{1.25F,2.2F,1.25F},leaf,kLodMid);
-            if(crown) { crown->kind=AssetObjectKind::Sphere; crown->segments=8; }
+            k.cylinder("detached tree pit",{tx,.06F,tz},.55F,.04F,bed,kLodMid,{});
             const float bx=std::min(half-.45F,gx+1.05F);
             if(bx>gx+.8F) {
                 k.box("detached gate planting bed",{bx,.07F,front-.65F},{.7F,.04F,.7F},bed,kLodMid);
-                auto* bush=k.box("detached gate shrub",{bx,.36F,front-.65F},{.65F,.58F,.65F},leaf,kLodMid);
-                if(bush) { bush->kind=AssetObjectKind::Sphere; bush->segments=8; }
             }
         }
     }

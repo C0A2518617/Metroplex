@@ -14,6 +14,7 @@
 #include <unordered_map>
 #include <vector>
 
+namespace metroplex::assets { struct AssetDocument; }
 namespace metroplex::graphics {
 
 // The same physical bicycle used in parcel cycle parking, for authored lots.
@@ -179,6 +180,10 @@ struct ParcelLifeDressingContext {
     std::optional<float> piloti_house_height{};
     bool townhouse_frontage = false; // exact built-in 44 revision owns its site
     std::optional<building::ParcelFootprint> building_occupancy{};
+    // Standard game trees/shrubs for generated detached yards: parcel-local
+    // x, z and kind (0 tree, 1 shrub), with the building's placement height.
+    std::vector<std::array<float, 3>> yard_plants{};
+    std::optional<float> yard_base_height{};
     // Actual authored foundation placement; required for host-mounted townhouse props on terrain.
     std::optional<float> townhouse_house_height{};
     float building_clearance = 0.25F;
@@ -206,6 +211,11 @@ struct ParcelLifeDressingContext {
 // pivot at `ground_y`. Existing mesh vertices are retained and structural_values is
 // kept one byte per vertex. Props use the authored-material road_flags contract;
 // partial ground patches use the separate parcel-life asset-material marker.
+// Collects the detached-yard planting anchors a generated document exposes
+// (tree pit and planting beds) in parcel-local metres.
+void collect_yard_plants(ParcelLifeDressingContext& context,const assets::AssetDocument& document,
+    float scale,float offset_x,float offset_z);
+
 [[nodiscard]] ParcelLifeDressingMetrics append_parcel_life_dressing(
     RoadRenderMesh& mesh,
     const building::ParcelRecord& parcel,

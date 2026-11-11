@@ -2811,6 +2811,19 @@ bool build_growable_building_gallery_range_mesh(
         }
         append_lot_dressing(generated, parcel, *display_document, 1.0F, 0.0F,
             0.18F, gallery_building);
+        if (is_procedural_building(*display_document)) {
+            ParcelLifeDressingContext yard{};
+            yard.authored_complete_site = true;
+            yard.building_occupancy = parcel.footprint;
+            collect_yard_plants(yard, *display_document, 1.F, 0.F, 0.F);
+            if (!yard.yard_plants.empty()) {
+                ParcelLifeDressingBudget yard_budget{};
+                yard_budget.family_filter = ParcelLifePropFamily::Tree;
+                (void)append_parcel_life_dressing(generated, parcel, gallery_building, gallery_seed, yard_budget, 0.F, yard);
+                yard_budget.family_filter = ParcelLifePropFamily::Shrub;
+                (void)append_parcel_life_dressing(generated, parcel, gallery_building, gallery_seed, yard_budget, 0.F, yard);
+            }
+        }
         if(photo_index>=0) {
             ParcelLifeDressingContext context;
             context.photo_detached_index=photo_index;context.photo_detached_house_height=0.F;
