@@ -2988,7 +2988,7 @@ float4 shadeSurface(PixelInput input) {
                 // smaller than a pixel, avoiding a second source of shimmer.
                 authoredEmissionMask=lerp(.70f,opening,detail)*
                     nightRoomRadiance(input.roadCoordinates,input.worldPosition,roomHash,use);
-                authoredEmissionColor=3.2f.xxx;
+                authoredEmissionColor=0.7f.xxx;
             }
             if ((input.assetMaterial & 1U) != 0U) {
                 const float alphaCutoff = float((input.assetMaterial >> 8U) & 0xffU) / 255.0f;
@@ -3409,7 +3409,7 @@ float4 shadeSurface(PixelInput input) {
             detailedNightWindow(input,normal,use,emissionSchedule,emissionTint);
             if (!assetWindowGraphic)
                 authoredEmissionMask *= detailedWindowRadiance(input,normal,use);
-            authoredEmissionColor=3.2f.xxx;
+            authoredEmissionColor=0.7f.xxx;
         }
         if(referenceHouse && assetWindowGraphic) {
             emissionSchedule=houseRoomOccupancy(houseRoom(input.foliageNormal),
@@ -3751,7 +3751,7 @@ float4 shadeSurface(PixelInput input) {
             // Printed albedo by day, steady self-emission after sunset. This
             // bypasses room occupancy, retail opening hours and aviation blink.
             // Preserve linear HDR energy for the existing bloom/tonemap pass.
-            const float signGain=clamp(float((input.assetMaterial>>8U)&255U)/16.0f,2.0f,6.0f)*0.42f;
+            const float signGain=clamp(float((input.assetMaterial>>8U)&255U)/16.0f,2.0f,6.0f)*0.42f*((encodedTexture>=1447U && encodedTexture<=1449U)?0.62f:1.0f);
             lit=reflectedLight+assetAlbedo*signGain*nightFactor*disasterTuning.w;
         }
         if (decayedWindow) lit*=.32f;

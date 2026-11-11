@@ -56,7 +56,7 @@ float sampleNightRoom(float2 uv,uint room,uint use) {
     const float2 lampCenter=float2(.25f+offset.x*.5f,.20f+offset.y*.20f);
     const float lamp=1.0f-smoothstep(.04f,.32f,length((uv-lampCenter)*float2(1.15f,1.8f)));
     const float ceiling=(1.0f-smoothstep(.12f,.29f,uv.y))*(use==3U ? .9f : .35f);
-    return wall+lamp*2.6f+ceiling;
+    return wall*1.35f+lamp*1.0f+ceiling;
 }
 float nightRoomRadiance(float2 uv,float3 worldPosition,uint room,uint use) {
     const float detail=nightRoomDetail(uv,worldPosition);
