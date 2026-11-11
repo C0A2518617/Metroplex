@@ -1274,6 +1274,23 @@
                 camera.yaw = 0.72;
                 camera.pitch = 0.70;
                 camera.distance = camera.world_height * 1.8;
+                // Review-only override: METROPLEX_FAC_CAM="world_height,depression_deg,yaw_deg,centre_x,centre_z"
+                // reproduces the 40 m gameplay camera at a chosen spot of the facility.
+                char* fac_cam = nullptr; std::size_t fac_cam_length = 0U;
+                if (_dupenv_s(&fac_cam, &fac_cam_length, "METROPLEX_FAC_CAM") == 0 && fac_cam) {
+                    double h = 40.0, dep = 25.0, yaw_deg = 45.0, cx = 0.0, cz = 0.0;
+                    { std::istringstream in(fac_cam); char c; in >> h >> c >> dep >> c >> yaw_deg >> c >> cx >> c >> cz; }
+                    std::free(fac_cam);
+                    camera.allow_horizon = true;
+                    camera.projection = graphics::CameraProjection::Perspective;
+                    camera.vertical_fov = graphics::road_camera_default_vertical_fov;
+                    camera.world_height = h;
+                    camera.distance = h / (2.0 * std::tan(camera.vertical_fov * .5));
+                    camera.pitch = (90.0 - dep) * std::numbers::pi / 180.0;
+                    camera.yaw = yaw_deg * std::numbers::pi / 180.0;
+                    camera.center_x = cx;
+                    camera.center_y = cz;
+                }
             } else {
                 player_ui.category = ui::BuildCategory::Roads;
                 // Select avoids covering the specimen with a placement ghost
