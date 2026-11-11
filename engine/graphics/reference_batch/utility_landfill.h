@@ -10,7 +10,7 @@ inline void texture_since(const batch_water_sites::Site& s, std::size_t first, s
 inline void textured_box(const batch_water_sites::Site& s,double x,double z,double w,double d,double y,double h,const Material& m,std::uint32_t id) {
     const auto first=s.mesh.vertices.size(); auto material=m;
     const float scale=(id>=1371U && id<=1371U) ? 1.F : (id==1371U || id==1371U || id==1371U || id==1371U || id==1371U) ? 2.F :
-        (id==1407U || id==1408U || id==1386U || id==1414U) ? 4.F : 3.F;
+        (id==1391U || id==1408U || id==1386U || id==1414U) ? 4.F : 3.F;
     material.uv_scale=1.F/scale; s.box(x,z,w,d,y,h,material); texture_since(s,first,id);
 }
 // One shared 65 x 65 grid per bay: 4,225 vertices / 24,576 indices.
@@ -181,7 +181,7 @@ inline void build(const batch_water_sites::Site& s) {
     textured_box(s,0,38,190,22,.16,.06,neutral,1374U);
     textured_box(s,-5,62,188,18,.23,.06,neutral,1374U);
     textured_box(s,-26,-25,120,88,.16,.08,neutral,1371U);
-    textured_box(s,-26,-25,113,80,.24,.045,neutral,1407U);
+    textured_box(s,-26,-25,113,80,.24,.045,neutral,1391U);
     // Three open-front bunkers with two separate multi-peak heightfields each.
     for(int bay=0;bay<4;++bay) {
         const double x=-84.5+bay*39.;
@@ -206,7 +206,7 @@ inline void build(const batch_water_sites::Site& s) {
         heightfield(s,heap);bulky_items(s,heap);
     }
     // Wheel tracks join the open bunker mouths to the working apron.
-    textured_box(s,-26,19,113,9,.24,.05,neutral,1407U);
+    textured_box(s,-26,19,113,9,.24,.05,neutral,1391U);
     textured_box(s,48,-27,16,77,.16,.08,neutral,1374U);
     // Windbreak fabric is backed by the existing tall post and strand frame.
     textured_box(s,0,-75,192,.04,2.5,2.5,green,1371U);
