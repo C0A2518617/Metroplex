@@ -4,6 +4,7 @@
 #include "engine/graphics/piloti_lot.h"
 #include "engine/graphics/photo_detached_lot.h"
 #include "engine/graphics/broadleaf_tree.h"
+#include <fstream>
 #include "engine/assets/asset_builder.h"
 #include "engine/graphics/coastal_props.h"
 #include "engine/graphics/japanese_signs.h"
@@ -641,6 +642,11 @@ void collect_yard_plants(ParcelLifeDressingContext& context,const assets::AssetD
         const bool pit=object.name.find("detached tree pit")!=std::string::npos;
         const bool wall_bed=object.name.find("detached wall planting bed")!=std::string::npos;
         const bool gate_bed=object.name.find("detached gate planting bed")!=std::string::npos;
+        const bool carport_roof=object.name.find("carport polycarbonate roof")!=std::string::npos;
+        if (carport_roof) {
+            context.yard_plants.push_back({object.position[0]*scale+offset_x,object.position[2]*scale+offset_z,2.F});
+            continue;
+        }
         if (!pit && !wall_bed && !gate_bed) continue;
         const auto at=[&](float x,float z,float kind) {
             context.yard_plants.push_back({x*scale+offset_x,z*scale+offset_z,kind});
@@ -908,7 +914,22 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
             const auto& a=context.yard_plants[plant];
             const float x=a[0]-static_cast<float>(site_offset_x),z=a[1]-static_cast<float>(site_offset_z),base=context.yard_base_height.value_or(ground_y);
             const auto plant_seed=splitmix64(original_seed^(0x59415244ULL+plant));
-            if (a[2]<.5F) {
+            if (a[2]>1.5F) {
+                // A car under the carport: the shared parked-vehicle model.
+                const auto pick=plant_seed%5U;
+                const auto family=pick<2U ? ParcelLifePropFamily::ParkedKei : ParcelLifePropFamily::ParkedSedan;
+                const Color paint=pick==0U ? blue : pick==1U ? white : pick==2U ? charcoal : pick==3U ? white : Color{.45F,.46F,.48F,1.F};
+                const auto placed=build_vehicle_geometry(parcel,x,base,z,0.F,family,paint);
+                if (!placed.vertices.empty())
+                    try_prop_impl(mesh,parcel,budget,metrics,family,placed.vertices.size(),placed.indices.size(),[&] {
+                        const auto first=static_cast<std::uint32_t>(mesh.vertices.size());
+                        mesh.vertices.insert(mesh.vertices.end(),placed.vertices.begin(),placed.vertices.end());
+                        for (auto index:placed.indices) mesh.indices.push_back(first+index);
+                        mesh.structural_values.insert(mesh.structural_values.end(),
+                            placed.structural_values.begin(),placed.structural_values.end());
+                        return true;
+                    });
+            } else if (a[2]<.5F) {
                 try_prop_impl(mesh,parcel,budget,metrics,ParcelLifePropFamily::Tree,
                     broadleaf_tree_vertices,broadleaf_tree_indices,[&] {
                     append_tree_geometry(mesh,parcel,x,base,z,4.3F,1.45F,

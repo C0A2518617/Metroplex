@@ -2822,6 +2822,10 @@ bool build_growable_building_gallery_range_mesh(
                 (void)append_parcel_life_dressing(generated, parcel, gallery_building, gallery_seed, yard_budget, 0.F, yard);
                 yard_budget.family_filter = ParcelLifePropFamily::Shrub;
                 (void)append_parcel_life_dressing(generated, parcel, gallery_building, gallery_seed, yard_budget, 0.F, yard);
+                for (const auto vehicle : {ParcelLifePropFamily::ParkedKei, ParcelLifePropFamily::ParkedSedan}) {
+                    yard_budget.family_filter = vehicle;
+                    (void)append_parcel_life_dressing(generated, parcel, gallery_building, gallery_seed, yard_budget, 0.F, yard);
+                }
             }
         }
         if(photo_index>=0) {
