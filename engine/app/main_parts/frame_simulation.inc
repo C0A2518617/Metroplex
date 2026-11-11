@@ -1034,12 +1034,9 @@
                         utility_facility_preview.reason = "RailOccupied";
                     }
                     if (utility_facility_preview.valid && !construction_anarchy &&
-                        !terrain_supports_parcel_facility(terrain_heightfield,
-                            {utility_facility_preview.footprint.x,
-                                utility_facility_preview.footprint.z,
-                                utility_facility_preview.footprint.width,
-                                utility_facility_preview.footprint.depth,
-                                utility_facility_preview.footprint.rotation})) {
+                        !graphics::utility_facility_terrain_supported(*utility_facility_mode,
+                            utility_facility_preview.footprint.x, utility_facility_preview.footprint.z,
+                            utility_facility_preview.footprint.rotation, terrain_heightfield)) {
                         utility_facility_preview.valid = false;
                         utility_facility_preview.failure = placement::PlacementFailure::InvalidLocation;
                         utility_facility_preview.reason = "TerrainUneven";

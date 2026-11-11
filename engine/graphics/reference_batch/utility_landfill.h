@@ -13,11 +13,13 @@ inline void build(const batch_water_sites::Site& s) {
         append_quad(s.mesh,s.x,s.z,s.r,{p(-w/2,d/2,y),p(-w/2,-d/2,y),p(-nw/2,-nd/2,y+4),p(-nw/2,nd/2,y+4)},s.m.soil,1,1);
         s.box(cx,cz,nw,nd,y+3.95,.1,s.m.soil_cap);
     }
-    for(double a:{-65.,-35.,-5.,25.}) for(double b:{-30.,0.}) s.cylinder(a,b,.18,12.1,3,s.m.pipe,8);
-    s.basin(68,-43,42,25); s.building(70,9,18,12,5);
+    for(double a:{-65.,-45.,-25.,-5.,15.}) for(double b:{-30.,-10.,10.}) s.cylinder(a,b,.18,12.1,3,s.m.pipe,8);
+    s.basin(68,-43,50,32); s.building(70,9,18,12,5);
     for(double a:{65.,77.}) s.cylinder(a,28,4,.2,5,s.m.steel);
-    s.box(0,65,195,8,.16,.12,s.m.asphalt); s.box(30,58,22,5,.3,.15,s.concrete());
-    s.building(51,59,8,6,3.5);
+    s.box(0,65,195,12,.16,.12,s.pavement()); s.box(30,57,30,8,.3,.15,s.concrete());
+    s.building(54,57,12,9,4.5);
+    for(double a:{20.,40.}) s.box(a,72,.5,.5,.2,5,s.concrete());
+    s.box(30,72,20,.5,5,.5,s.m.steel);
     for(int i=0;i<6;++i) s.tree(-85+i*33.,73,401U+i);
     s.fence(200,160,30);
 }

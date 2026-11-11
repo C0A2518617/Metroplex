@@ -1,13 +1,26 @@
 #pragma once
 namespace batch_incinerator_site {
 inline void build(const batch_water_sites::Site& s) {
-    s.box(0,0,119,89,.05,.1,s.m.asphalt);
+    s.box(0,0,119,89,.05,.1,s.pavement());
     s.building(-14,-7,60,45,30); // Main hall and elevated waste pit/crane hall.
     s.building(-44,10,20,24,35);
+    // High gabled pit roof, with a distinct ridge and sloping planes.
+    const auto roof=s.concrete();
+    append_quad(s.mesh,s.x,s.z,s.r,{{{-54,s.g+35.5,-2},{-44,s.g+40,-2},
+        {-44,s.g+40,22},{-54,s.g+35.5,22}}},roof,1,1);
+    append_quad(s.mesh,s.x,s.z,s.r,{{{-44,s.g+40,-2},{-34,s.g+35.5,-2},
+        {-34,s.g+35.5,22},{-44,s.g+40,22}}},roof,1,1);
     for(double a:{-50.,-44.,-38.}) s.box(a,22.08,4,.15,1.2,6,s.m.window);
     for(double a:{-52.,-36.}) s.box(a,10,.4,.4,35.5,3,s.m.steel);
     s.box(-44,10,16.4,.5,38.2,.5,s.m.steel);
     s.building(29,-15,20,24,18);
+    // Wide horizontal glazing and external flue-treatment pipework.
+    for(double y : {8.,16.,24.}) s.box(-14,15.58,54,.16,y,2.2,s.m.window);
+    for(double a : {22.,27.,32.}) {
+        s.box(a,-2.7,1,1,.2,14,s.m.pipe);
+        s.box(a,-7,1,9,14,1,s.m.pipe);
+    }
+    s.box(39,-24,7,6,.2,5,s.concrete());
     const auto stack=make_material({.55F,.57F,.56F,1},.12F,.8F,0,0,s.preview,s.valid);
     s.cylinder(40,-28,2.2,.2,90,stack,20);
     s.building(35,28,9,7,4);
@@ -16,6 +29,13 @@ inline void build(const batch_water_sites::Site& s) {
     append_quad(s.mesh,s.x,s.z,s.r,{{{-41,s.g+1.18,26},{-19,s.g+1.18,26},
         {-19,s.g+.2,34},{-41,s.g+.2,34}}},s.concrete(),1,1); // Tipping ramp.
     for(int i=0;i<6;++i) s.box(-48+i*3.,37,.12,10,.2,.05,s.m.white);
+    // Collection truck on the approach, with cab, compactor body and wheels.
+    s.box(-3,33,7,3,1,2.5,s.m.white);
+    s.box(1.5,33,2.5,3,1,2.2,s.m.body);
+    s.box(2.78,33, .12,2.5,2.2,.8,s.m.window);
+    for(double a : {-5.,1.}) for(double b : {31.4,34.6})
+        s.box(a,b,1.2,.45,.45,1,s.m.steel);
+    s.box(0,-39,118,8,.16,.12,s.m.soil_cap);
     for(int i=0;i<5;++i) s.tree(-52+i*25.,-39,301U+i);
     s.fence(120,90,15);
 }

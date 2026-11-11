@@ -619,10 +619,9 @@
                             placement.reason = "RailOccupied";
                         }
                         if (placement.valid && !construction_anarchy &&
-                            !terrain_supports_parcel_facility(terrain_heightfield,
-                                {placement.footprint.x, placement.footprint.z,
-                                    placement.footprint.width, placement.footprint.depth,
-                                    placement.footprint.rotation})) {
+                            !graphics::utility_facility_terrain_supported(payload.kind,
+                                placement.footprint.x, placement.footprint.z,
+                                placement.footprint.rotation, terrain_heightfield)) {
                             placement.valid = false;
                             placement.failure = placement::PlacementFailure::InvalidLocation;
                             placement.reason = "TerrainUneven";

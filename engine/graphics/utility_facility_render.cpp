@@ -76,11 +76,24 @@ FacilityGrounding sample_facility_grounding(
     const terrain::TerrainHeightfield* terrain,
     double x, double z, double rotation, double width, double depth) noexcept {
     if (terrain == nullptr) return {};
-    const auto extrema = terrain::sample_footprint_render_height_extrema(
-        *terrain, {x, z, width, depth, rotation});
-    if (!extrema)
-        return conservative_grounding_limit();
-    return {extrema->maximum, extrema->minimum - 0.08};
+    // Large power campuses can exceed the terrain walker's per-call lattice
+    // limit. Partition in local coordinates; each tile retains the exact
+    // conservative lattice sampling rule, including its edge padding.
+    const int divisions = std::max(width, depth) > 200.0 ? 2 : 1;
+    double minimum = maximum_safe_terrain_height;
+    double maximum = -maximum_safe_terrain_height;
+    const double c = std::cos(rotation), s = std::sin(rotation);
+    for (int iz = 0; iz < divisions; ++iz) for (int ix = 0; ix < divisions; ++ix) {
+        const double lx = width * ((ix + .5) / divisions - .5);
+        const double lz = depth * ((iz + .5) / divisions - .5);
+        const auto extrema = terrain::sample_footprint_render_height_extrema(*terrain,
+            {x + lx*c - lz*s, z + lx*s + lz*c,
+                width / divisions, depth / divisions, rotation});
+        if (!extrema) return conservative_grounding_limit();
+        minimum = std::min(minimum, extrema->minimum);
+        maximum = std::max(maximum, extrema->maximum);
+    }
+    return {maximum, minimum - 0.08};
 }
 
 std::uint32_t material_flags(float reflectivity, float roughness,
@@ -702,7 +715,8 @@ void pocket_park_mesh(RoadRenderMesh& mesh, double x, double z,
     append_box(mesh,x,z,rotation,0,0,4,49,ground+.18,.08,m.concrete);
     append_box(mesh,x,z,rotation,0,0,49,3,ground+.18,.08,m.concrete);
     for (const auto [tx,tz] : {std::pair{-20.0,-20.0},std::pair{20.0,-20.0},
-            std::pair{-20.0,20.0},std::pair{20.0,20.0}}) {
+            std::pair{-20.0,20.0},std::pair{20.0,20.0},
+            std::pair{-20.0,-9.0},std::pair{20.0,-9.0},std::pair{-8.0,-20.0},std::pair{9.0,20.0}}) {
         const double c=std::cos(rotation),s=std::sin(rotation);
         append_broadleaf_tree(mesh,x+tx*c-tz*s,ground+.18,z+tx*s+tz*c,6,2.4,
             static_cast<unsigned>((tx+25)*17+(tz+25)),0U,
@@ -728,6 +742,14 @@ void pocket_park_mesh(RoadRenderMesh& mesh, double x, double z,
         for(double dz : {-0.6,0.6}) append_box(mesh,x,z,rotation,sx,10+dz,.05,.05,ground+1,2.7,m.steel);
         append_box(mesh,x,z,rotation,sx,10,.8,1.3,ground+.9,.1,m.soil);
     }
+    // Horizontal bar and a roofed shelter, sized to remain legible from above.
+    for (double px : {-16.0,-10.0})
+        append_box(mesh,x,z,rotation,px,10,.28,.28,ground+.2,2.8,m.steel);
+    append_box(mesh,x,z,rotation,-13,10,6.3,.28,ground+2.8,.28,m.safety_red);
+    for (double px : {-17.0,-11.0}) for (double pz : {15.0,20.0})
+        append_box(mesh,x,z,rotation,px,pz,.3,.3,ground+.2,3.0,m.steel);
+    append_box(mesh,x,z,rotation,-14,17.5,7,6,ground+3.2,.4,m.roof);
+    append_box(mesh,x,z,rotation,-14,17.5,4,.7,ground+.65,.2,m.soil);
     append_box(mesh,x,z,rotation,-3,6,.8,.8,ground+.2,.9,m.concrete);
     append_box(mesh,x,z,rotation,-3,6,1,.9,ground+1.1,.12,m.steel);
     append_cylinder(mesh,x,z,rotation,4,19,.18,ground+.2,4.5,8,m.steel);
@@ -922,7 +944,8 @@ bool append_detailed_utility(RoadRenderMesh& mesh, ui::UtilityFacilityKind kind,
     }
     if(kind==ui::UtilityFacilityKind::StationPlaza) {
         append_box(mesh,x,z,rotation,0,0,69.6,44.6,ground+.05,.15,m.concrete);
-        append_box(mesh,x,z,rotation,0,-8,68,15,ground+.21,.08,m.asphalt);
+        append_box(mesh,x,z,rotation,0,-8,68,15,ground+.21,.08,
+            painted({.38F,.39F,.40F,1},.96F,.01F));
         append_box(mesh,x,z,rotation,0,3,68,.25,ground+.23,.08,m.white);
         append_box(mesh,x,z,rotation,0,14,68,13,ground+.21,.12,m.body);
         append_box(mesh,x,z,rotation,0,7,68,.3,ground+.32,.10,m.concrete);
@@ -930,8 +953,8 @@ bool append_detailed_utility(RoadRenderMesh& mesh, ui::UtilityFacilityKind kind,
             append_box(mesh,x,z,rotation,px,-8,.15,8,ground+.3,.04,m.white);
             append_box(mesh,x,z,rotation,px,16,.2,.2,ground+.33,3.2,m.steel);
         }
-        append_box(mesh,x,z,rotation,-15,16,22,5,ground+3.5,.2,m.roof);
-        append_box(mesh,x,z,rotation,15,16,22,5,ground+3.5,.2,m.roof);
+        append_box(mesh,x,z,rotation,-15,16,22,5,ground+3.5,.2,m.window);
+        append_box(mesh,x,z,rotation,15,16,22,5,ground+3.5,.2,m.window);
         for(double px : {-25.0,0.0,25.0}) {
             append_box(mesh,x,z,rotation,px,8,6,2.5,ground+.33,.55,m.concrete);
             append_box(mesh,x,z,rotation,px,8,5.5,2,ground+.88,.25,m.soil_cap);
@@ -942,7 +965,21 @@ bool append_detailed_utility(RoadRenderMesh& mesh, ui::UtilityFacilityKind kind,
         append_box(mesh,x,z,rotation,.2,18.14,.45,.04,ground+4.45,.08,m.roof);
         // Taxi bay markings and boarding edge.
         for(double px : {-24.0,-12.0,0.0,12.0,24.0})
-            append_box(mesh,x,z,rotation,px,-18,9,.12,ground+.22,.04,m.warning);
+            append_box(mesh,x,z,rotation,px,-15.2,9,.18,ground+.30,.04,m.white);
+        // Elevated pedestrian deck, railings and shelter benches.
+        append_box(mesh,x,z,rotation,0,14,66,11,ground+.34,.35,m.concrete);
+        for (double px : {-30.0,-20.0,-10.0,10.0,20.0,30.0}) {
+            append_box(mesh,x,z,rotation,px,9,.18,.18,ground+.69,1.1,m.steel);
+            append_box(mesh,x,z,rotation,px,16,3,.65,ground+.70,.18,m.soil);
+        }
+        append_box(mesh,x,z,rotation,0,9,64,.15,ground+1.7,.15,m.steel);
+        for (double px : {-25.0,0.0,25.0}) {
+            const double c=std::cos(rotation),s=std::sin(rotation);
+            append_broadleaf_tree(mesh,x+px*c-8*s,ground+1.13,z+px*s+8*c,6,2.2,
+                static_cast<unsigned>(px+30),0U,
+                preview_color({.10F,.23F,.11F,1},preview,valid),
+                preview_color({.22F,.38F,.17F,1},preview,valid));
+        }
         return true;
     }
 
@@ -979,15 +1016,29 @@ void lattice_beam(RoadRenderMesh& mesh,double x,double z,double rotation,double 
 }
 
 void telecom_facility_mesh(RoadRenderMesh& mesh, ui::UtilityFacilityKind kind,
-    double x, double z, double rotation, double ground, const FacilityMaterials& m) {
+    double x, double z, double rotation, double ground, const FacilityMaterials& m,
+    bool preview, bool valid) {
     if (kind == ui::UtilityFacilityKind::ServerFarm) {
-        append_box(mesh,x,z,rotation,0,0,159.6,109.6,ground+.05,.15,m.asphalt);
-        append_box(mesh,x,z,rotation,-14,-8,100,60,ground+.2,20,m.wall_metal);
+        const auto pavement=make_material({.38F,.39F,.40F,1},.01F,.96F,0,0U,preview,valid);
+        const auto panels=make_material({.84F,.85F,.83F,1},.05F,.84F,0,0U,preview,valid);
+        append_box(mesh,x,z,rotation,0,0,159.6,109.6,ground+.05,.15,pavement);
+        for (double pz : {-51.0,51.0})
+            append_box(mesh,x,z,rotation,-5,pz,130,5,ground+.21,.12,m.soil_cap);
+        append_box(mesh,x,z,rotation,-14,-8,100,60,ground+.2,20,panels);
         append_box(mesh,x,z,rotation,-14,-8,100.5,60.5,ground+20.2,.3,m.roof);
+        for (double py : {4.0,8.0,12.0,16.0}) {
+            append_box(mesh,x,z,rotation,-14,22.04,99.5,.08,ground+py,.10,m.steel);
+            append_box(mesh,x,z,rotation,-14,-38.04,99.5,.08,ground+py,.10,m.steel);
+        }
         for(double px : {-50.0,-38.0,-26.0,-14.0,-2.0,10.0,22.0})
             append_box(mesh,x,z,rotation,px,22.05,.12,.12,ground+.3,19.8,m.steel);
         for(double px : {-45.0,-29.0,-13.0,3.0})
             append_box(mesh,x,z,rotation,px,22.1,6,.2,ground+.25,5,m.roof);
+        for (double px : {15.0,25.0}) {
+            append_box(mesh,x,z,rotation,px,22.12,7,.14,ground+8,4,m.steel);
+            for (int i=0;i<5;++i)
+                append_box(mesh,x,z,rotation,px,22.21,6.6,.08,ground+8.3+i*.7,.12,m.roof);
+        }
         // Chillers and cooling towers stand beside the building, not on the roof.
         for(double pz : {-30.0,-15.0,0.0,15.0}) {
             append_box(mesh,x,z,rotation,60,pz,12,10,ground+.2,4,m.body);
@@ -997,7 +1048,23 @@ void telecom_facility_mesh(RoadRenderMesh& mesh, ui::UtilityFacilityKind kind,
             append_box(mesh,x,z,rotation,px,37,8,5,ground+.2,3,m.body);
             append_box(mesh,x,z,rotation,px,39.55,6,.12,ground+.6,1.8,m.roof);
         }
+        for (double pz : {-39.0,-25.0}) {
+            append_cylinder(mesh,x,z,rotation,74,pz,3.2,ground+.2,5,12,m.body);
+            append_cylinder(mesh,x,z,rotation,74,pz,2.6,ground+5.2,.18,12,m.roof);
+            append_box(mesh,x,z,rotation,74,pz,4.5,.25,ground+5.4,.15,m.steel);
+            append_box(mesh,x,z,rotation,74,pz,.25,4.5,ground+5.4,.15,m.steel);
+        }
         append_box(mesh,x,z,rotation,45,42,8,6,ground+.2,3,m.body);
+        append_box(mesh,x,z,rotation,61,40,8,5,ground+.2,4,m.white);
+        append_box(mesh,x,z,rotation,70,40,7,5,ground+.2,3.5,m.body);
+        // Guardhouse and barrier at the entrance.
+        append_box(mesh,x,z,rotation,35,48,7,5,ground+.2,3.5,m.body);
+        append_box(mesh,x,z,rotation,35,45.45,4,.1,ground+1.2,1.4,m.window);
+        append_box(mesh,x,z,rotation,45,50,10,.2,ground+1.2,.2,m.safety_red);
+        for (double px : {14.0,30.0}) {
+            append_box(mesh,x,z,rotation,px,45,3.2,5.5,ground+.3,1.1,m.white);
+            append_box(mesh,x,z,rotation,px,44.5,2.8,2.8,ground+1.4,.8,m.window);
+        }
         for(double px : {10.0,18.0,26.0,34.0})
             append_box(mesh,x,z,rotation,px,45,.12,8,ground+.22,.04,m.white);
         append_perimeter(mesh,x,z,rotation,159.5,109.5,ground,m.steel,45,10);
@@ -1007,6 +1074,10 @@ void telecom_facility_mesh(RoadRenderMesh& mesh, ui::UtilityFacilityKind kind,
     const double site=tower?59.5:24.5, height=tower?150.0:50.0;
     append_box(mesh,x,z,rotation,0,0,site,site,ground+.05,.15,m.yard);
     append_box(mesh,x,z,rotation,tower?-19:-7,site*.30,tower?14:6,tower?10:5,ground+.2,tower?6:3.2,m.body);
+    append_box(mesh,x,z,rotation,tower?-19:-7,site*.30,tower?14.5:6.5,tower?10.5:5.5,
+        ground+(tower?6.2:3.4),.25,m.roof);
+    for (double px : {tower?-23.0:-9.0,tower?-15.0:-5.0})
+        append_box(mesh,x,z,rotation,px,site*.30-5,2.2,1.8,ground+.2,2.5,m.white);
     const int sides=tower?4:3, levels=tower?15:10;
     const double base=tower?19:5.5, tip=tower?2.0:.8;
     constexpr double tau=6.283185307179586;
@@ -1061,6 +1132,13 @@ double utility_facility_placement_height(ui::UtilityFacilityKind kind,double x,d
     double rotation,const terrain::TerrainHeightfield* terrain) noexcept {
     const auto dimensions=utility_facility_render_dimensions(kind);
     return sample_facility_grounding(terrain,x,z,rotation,dimensions.first,dimensions.second).placement_height;
+}
+
+bool utility_facility_terrain_supported(ui::UtilityFacilityKind kind, double x, double z,
+    double rotation, const terrain::TerrainHeightfield& terrain) noexcept {
+    const auto [width, depth] = utility_facility_render_dimensions(kind);
+    const auto grounding = sample_facility_grounding(&terrain, x, z, rotation, width, depth);
+    return grounding.placement_height - grounding.foundation_bottom - .08 <= 2.5;
 }
 
 RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
@@ -1160,7 +1238,7 @@ RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
     case ui::UtilityFacilityKind::RadioMast:
     case ui::UtilityFacilityKind::TelecomTower:
     case ui::UtilityFacilityKind::ServerFarm:
-        telecom_facility_mesh(mesh,kind,x,z,rotation,ground,m); break;
+        telecom_facility_mesh(mesh,kind,x,z,rotation,ground,m,preview,placement_valid); break;
     case ui::UtilityFacilityKind::WaterPlant:
         water_tower_mesh(mesh, x, z, rotation, ground, m); break;
     case ui::UtilityFacilityKind::SewagePlant:

@@ -15,6 +15,8 @@ namespace metroplex::graphics {
 // Read-only diagnostic of the exact ordinary full-footprint grounding rule.
 [[nodiscard]] double utility_facility_placement_height(ui::UtilityFacilityKind kind,
     double x,double z,double rotation,const terrain::TerrainHeightfield* terrain=nullptr) noexcept;
+[[nodiscard]] bool utility_facility_terrain_supported(ui::UtilityFacilityKind kind,
+    double x, double z, double rotation, const terrain::TerrainHeightfield& terrain) noexcept;
 
 // Committed sites and placement previews call the same builder; preview only
 // changes tint/alpha.

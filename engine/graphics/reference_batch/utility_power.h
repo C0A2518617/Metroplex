@@ -68,18 +68,30 @@ inline void realistic(RoadRenderMesh& mesh, ui::UtilityFacilityKind kind,
     double x,double z,double rotation,double g,const FacilityMaterials& m,bool preview,bool valid) {
     const auto pale=make_material({.78F,.79F,.77F,1},.08F,.8F,0,0,preview,valid);
     const auto dark=make_material({.12F,.176F,.29F,1},.15F,.55F,0,0,preview,valid);
+    const auto pavement=make_material({.36F,.37F,.38F,1},.01F,.96F,0,0,preview,valid);
+    const auto stack=make_material({.48F,.50F,.50F,1},.08F,.8F,0,0,preview,valid);
     if(kind==ui::UtilityFacilityKind::OilPowerPlant) {
         append_box(mesh,x,z,rotation,0,0,299,239,g+.05,.12,m.yard);
-        append_box(mesh,x,z,rotation,0,89,290,8,g+.18,.12,m.asphalt);
-        append_box(mesh,x,z,rotation,-15,0,8,180,g+.18,.12,m.asphalt);
+        append_box(mesh,x,z,rotation,0,89,290,8,g+.18,.12,pavement);
+        append_box(mesh,x,z,rotation,-15,0,8,180,g+.18,.12,pavement);
         append_box(mesh,x,z,rotation,-82,-55,40,30,g+.2,60,pale);
         append_box(mesh,x,z,rotation,-82,-55,41,31,g+60.2,.5,m.roof);
         append_box(mesh,x,z,rotation,-72,5,60,30,g+.2,30,pale);
         append_box(mesh,x,z,rotation,-72,5,61,31,g+30.2,.5,m.roof);
-        for(double sx:{-125.0,-110.0}) append_cylinder(mesh,x,z,rotation,sx,-65,2.4,g+.2,120,20,pale);
+        for(double sx:{-125.0,-110.0}) append_cylinder(mesh,x,z,rotation,sx,-65,2.4,g+.2,120,20,stack);
+        for (int i=0;i<7;++i) {
+            const double px=-99.+i*5.5;
+            for (double y : {12., 26., 40.})
+                append_box(mesh,x,z,rotation,px,-39.95,3.4,.12,g+y,5,m.window);
+            append_box(mesh,x,z,rotation,-96.+i*8.,20.05,5.,.12,g+18.,4.,m.window);
+        }
         for(double sx:{30.0,82.0}) for(double sz:{-67.0,-15.0}) {
             append_cylinder(mesh,x,z,rotation,sx,sz,22.5,g+.2,20,24,pale);
             append_cylinder(mesh,x,z,rotation,sx,sz,22.6,g+20.2,.3,24,m.roof);
+            // External stairs and a landing mark the tank rim.
+            for (int step=0;step<10;++step)
+                append_box(mesh,x,z,rotation,sx-21.+step*2.,sz+22.8,2.1,1.6,g+.2+step*2.,.35,m.steel);
+            append_box(mesh,x,z,rotation,sx,sz+22.8,4,2,g+20.2,.3,m.steel);
         }
         append_box(mesh,x,z,rotation,0,-111,260,7,g+.2,.15,m.water);
         for(double sz:{-115.0,-107.0}) append_box(mesh,x,z,rotation,0,sz,260,1,g+.2,1,m.concrete);
@@ -111,20 +123,24 @@ inline void realistic(RoadRenderMesh& mesh, ui::UtilityFacilityKind kind,
             }
             for(double px:{-100.,-50.,0.,50.,100.}) append_box(mesh,x,z,rotation,px,zz,.18,.18,g+.2,1.7,m.steel);
         }
-        for(double pz:{-70.,-30.,10.,50.}) append_box(mesh,x,z,rotation,112,pz,6,3,g+.2,2.8,pale);
-        append_box(mesh,x,z,rotation,108,82,12,7,g+.2,4,pale);
+        for(double pz:{-70.,-30.,10.,50.}) append_box(mesh,x,z,rotation,112,pz,10,5,g+.2,4,pale);
+        append_box(mesh,x,z,rotation,108,82,16,9,g+.2,5,pale);
         for(int i=0;i<4;++i) { double pz=65+i*5.;
-            append_box(mesh,x,z,rotation,91,pz,6,3,g+.2,2.5,m.steel);
-            for(double dx:{-2.,0.,2.}) append_cylinder(mesh,x,z,rotation,91+dx,pz,.3,g+2.7,2,8,m.white);
+            append_box(mesh,x,z,rotation,91,pz,8,4,g+.2,3.5,m.steel);
+            for(double dx:{-2.,0.,2.}) append_cylinder(mesh,x,z,rotation,91+dx,pz,.45,g+3.7,2.5,8,m.white);
         }
         append_perimeter(mesh,x,z,rotation,238,198,g,m.steel,108,9);
+        for (double side : {-1.,1.}) {
+            append_box(mesh,x,z,rotation,0,side*99.,238,.18,g+2.,.18,m.steel);
+            append_box(mesh,x,z,rotation,side*119.,0,.18,198,g+2.,.18,m.steel);
+        }
     } else {
         const bool large=kind==ui::UtilityFacilityKind::LargeWindTurbine;
         const double h=large?80.:30., radius=large?45.:10.;
         append_cylinder_frustum(mesh,x,z,rotation,0,0,large?3.:1.4,large?1.5:.7,g+.2,h,16,pale);
         append_box(mesh,x,z,rotation,0,0,large?4.:2.,large?9.:4.,g+h,large?3.:1.5,pale);
-        append_box(mesh,x,z,rotation,large?12.:7.,8,large?6.:3.,large?4.:2.5,g+.2,large?3.:2.,pale);
-        append_box(mesh,x,z,rotation,large?6.:3.,large?30.:12.,large?5.:3.,large?40.:20.,g+.1,.12,m.asphalt);
+        append_box(mesh,x,z,rotation,large?12.:7.,8,large?8.:4.,large?6.:3.5,g+.2,large?4.:2.8,pale);
+        append_box(mesh,x,z,rotation,large?6.:3.,large?25.:10.,large?8.:5.,large?48.:20.,g+.1,.12,pavement);
         // Rotor lies in the local XY plane, with a red tip on each blade.
         for(int i=0;i<3;++i) {
             double a=1.5707963267948966+i*2.0943951023931953;

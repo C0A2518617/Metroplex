@@ -72,14 +72,15 @@ inline void apply(RoadRenderMesh& mesh,std::size_t first,std::size_t end,
 inline void realistic(RoadRenderMesh& mesh,double x,double z,double rotation,double g,
     const FacilityMaterials& m,bool preview,bool valid) {
     const auto pale=make_material({.78F,.79F,.77F,1},.08F,.82F,0,0,preview,valid);
+    const auto pavement=make_material({.36F,.37F,.38F,1},.01F,.96F,0,0,preview,valid);
     append_box(mesh,x,z,rotation,0,0,299,239,g+.05,.12,m.yard);
-    append_box(mesh,x,z,rotation,0,80,290,8,g+.18,.12,m.asphalt);
-    append_box(mesh,x,z,rotation,0,0,8,160,g+.18,.12,m.asphalt);
+    append_box(mesh,x,z,rotation,0,80,290,8,g+.18,.12,pavement);
+    append_box(mesh,x,z,rotation,0,0,8,160,g+.18,.12,pavement);
     for(double px:{-95.,-35.}) {
         append_box(mesh,x,z,rotation,px,-46,50,50,g+.2,55,pale);
-        append_cylinder(mesh,x,z,rotation,px,-46,19,g+55.2,6,24,pale);
+        append_cylinder(mesh,x,z,rotation,px,-46,20,g+55.2,6,24,pale);
         // Four tapering rings approximate the containment dome.
-        constexpr double radii[]{19.,18.,15.,10.,0.5};
+        constexpr double radii[]{20.,19.,16.,11.,0.5};
         for(int i=0;i<4;++i) append_cylinder_frustum(mesh,x,z,rotation,px,-46,
             radii[i],radii[i+1],g+61.2+i*4.,4,24,pale);
     }

@@ -11,9 +11,30 @@ struct Site {
     void cylinder(double a,double b,double radius,double y,double h,const Material& mat,unsigned n=16) const {
         append_cylinder(mesh,x,z,r,a,b,radius,g+y,h,n,mat);
     }
+    Material pavement() const { return make_material({.39F,.40F,.41F,1},.01F,.95F,0,0,preview,valid); }
     void basin(double a,double b,double w,double d) const {
-        box(a,b,w,d,.12,.85,concrete());
-        box(a,b,w-1.0,d-1.0,.98,.04,water());
+        box(a,b,w,d,.12,.25,concrete());
+        box(a,b,w-1.,d-1.,.72,.04,water());
+        for (double side : {-1.,1.}) {
+            box(a,b+side*(d-.5)/2,w,.5,.12,1.2,concrete());
+            box(a+side*(w-.5)/2,b,.5,d-1.,.12,1.2,concrete());
+        }
+    }
+    void bridge(double a,double b,double span) const {
+        box(a,b,2.2,span,1.33,.3,concrete());
+        for(double side : {-1.,1.}) {
+            box(a+side*.95,b,.12,span,2.45,.12,m.steel);
+            for(double offset=-span/2+1;offset<span/2;offset+=3.)
+                box(a+side*.95,b+offset,.12,.12,1.6,.9,m.steel);
+        }
+    }
+    void travelling_bridge(double a,double b,double w,double d) const {
+        for(double side : {-1.,1.}) {
+            box(a,b+side*(d/2+.4),w,.25,1.34,.18,m.steel);
+            box(a,b+side*(d/2-.5),.3,.3,1.35,2.3,m.steel);
+        }
+        box(a,b,.5,d,3.5,.45,m.steel);
+        bridge(a,b,d);
     }
     void building(double a,double b,double w,double d,double h) const {
         box(a,b,w,d,.2,h,m.body); box(a,b,w+.3,d+.3,h+.2,.3,concrete());
@@ -28,14 +49,17 @@ struct Site {
 };
 inline void build(const Site& s) {
     s.box(0,0,199,149,.05,.1,s.m.soil_cap);
-    s.box(0,57,195,8,.16,.12,s.m.asphalt); s.box(0,0,8,115,.16,.12,s.m.asphalt);
-    // Four 50 x 12 sedimentation basins, each with a transverse travelling bridge.
+    s.box(0,57,195,8,.16,.12,s.pavement()); s.box(0,0,8,115,.16,.12,s.pavement());
+    s.box(-63,-37,57,59,.16,.10,s.concrete());
+    s.box(52,-53,94,32,.16,.10,s.concrete());
+    // Four 50 x 12 sedimentation basins with travelling bridges and rails.
     for(int i=0;i<4;++i) { double z=-60+i*15.; s.basin(-63,z,50,12);
-        s.box(-63,z,2,12,1.1,.35,s.m.steel);
+        s.travelling_bridge(-63,z,50,12);
     }
     // Eight 20 x 10 filter beds in two rows.
     for(int row=0;row<2;++row) for(int i=0;i<4;++i) s.basin(19+i*22.,-60+row*13.,20,10);
     s.building(48,20,30,15,10);
+    s.building(52,-30,19,9,5);
     s.box(-55,23,50,30,.2,2.5,s.concrete()); s.box(-55,23,49,29,2.71,.15,s.m.soil_cap);
     s.basin(20,16,12,12); s.cylinder(78,25,2.5,.2,12,s.concrete());
     s.cylinder(78,25,4,12.2,4,s.concrete());
