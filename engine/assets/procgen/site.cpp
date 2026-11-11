@@ -7,7 +7,7 @@ namespace metroplex::assets::procgen {
 using namespace c_detail;
 
 // Shared multiplier for calibrating hedge foliage under game lighting.
-constexpr std::array<float,4> kHedgeTint{.42F,.42F,.38F,1.F};
+constexpr std::array<float,4> kHedgeTint{.60F,.36F,.30F,1.F};
 
 void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFrame& frame, SiteDiagnostics* diagnostics) {
     if (!frame.mass || spec.street_wall) {
