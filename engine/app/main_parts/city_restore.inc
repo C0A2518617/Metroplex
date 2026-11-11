@@ -663,7 +663,7 @@
                         footprint.width, footprint.depth, footprint.rotation});
             }
             for (const auto& facility : visual_civic.facilities()) {
-                const auto [width, depth] = civic_facility_dimensions(facility.service);
+                const auto [width, depth] = civic_facility_dimensions(facility.service, facility.archetype);
                 obstacles.push_back({facility.x, facility.z, width, depth,
                     facility.rotation});
             }
@@ -759,7 +759,7 @@
                             station_pedestrian_obstacles.push_back(footprint);
                     }
                     for (const auto& facility : visual_civic.facilities()) {
-                        const auto [width, depth] = civic_facility_dimensions(facility.service);
+                        const auto [width, depth] = civic_facility_dimensions(facility.service, facility.archetype);
                         storefront_external_obstacles.push_back({facility.x, facility.z, width, depth, facility.rotation});
                         station_pedestrian_obstacles.push_back({facility.x, facility.z,
                             width, depth, facility.rotation});
@@ -815,7 +815,7 @@
                     x + width * 0.5, z + depth * 0.5, rotation});
             };
             for (const auto& facility : visual_civic.facilities()) {
-                const auto [width, depth] = civic_facility_dimensions(facility.service);
+                const auto [width, depth] = civic_facility_dimensions(facility.service, facility.archetype);
                 append(facility.x, facility.z, width, depth, facility.rotation);
             }
             for (const auto& facility : utility_facility_placements)

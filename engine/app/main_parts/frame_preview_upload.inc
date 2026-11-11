@@ -471,7 +471,7 @@
                             civic::CivicFacility showcase{};
                             showcase.id = 1U;
                             showcase.service = civic_service;
-                            showcase.archetype = civic::CivicFacilityArchetype::Standard;
+                            showcase.archetype = civic_archetype;
                             showcase.x = civic_placement_preview.footprint.x;
                             showcase.z = civic_placement_preview.footprint.z;
                             showcase.rotation = civic_placement_preview.footprint.rotation;
@@ -480,7 +480,7 @@
                         } else {
                             auto ghost=graphics::build_civic_facility_preview_mesh(
                                     civic_service,
-                                    civic::CivicFacilityArchetype::Standard,
+                                    civic_archetype,
                                     civic_placement_preview.footprint.x,
                                     civic_placement_preview.footprint.z,
                                     civic_placement_preview.footprint.rotation,

@@ -76,10 +76,6 @@
             "width": 0.12,
             "color": "#424a49",
             "depth": 0.16
-          },
-          "window_header": {
-            "depth": 0.35,
-            "color": "#5b6561"
           }
         }
       ],

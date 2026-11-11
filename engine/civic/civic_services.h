@@ -29,7 +29,12 @@ inline constexpr std::size_t CivicServiceTypeCount = 4;
 enum class CivicFacilityArchetype : std::uint8_t {
     Standard = 0,
     Major = 1,
+    Small = 2,
 };
+
+constexpr double civic_archetype_multiplier(CivicFacilityArchetype archetype) noexcept {
+    return archetype == CivicFacilityArchetype::Small ? 0.2 : 1.0;
+}
 
 using CivicFacilityId = std::uint64_t;
 

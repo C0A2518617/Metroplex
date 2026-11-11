@@ -452,7 +452,7 @@
                 for(const auto& polygon:public_ground_polygon_reservations)
                     parcel_ground_plan.reserve(polygon);
                 for(const auto& facility:visual_civic.facilities()) {
-                    const auto [width,depth]=civic_facility_dimensions(facility.service);
+                    const auto [width,depth]=civic_facility_dimensions(facility.service, facility.archetype);
                     parcel_ground_plan.reserve(graphics::parcel_ground::corners(
                         {facility.x,facility.z,width,depth,facility.rotation}));
                 }

@@ -834,7 +834,7 @@ bool read_civic(Reader& r, civic::CivicPersistentState& s, std::uint32_t section
         std::uint8_t service{}, archetype{};
         return r.u64(f.id) && r.u8(service) && service < static_cast<std::uint8_t>(civic::CivicServiceTypeCount) &&
             r.i32(f.chunk.x) && r.i32(f.chunk.y) && r.f64(f.capacity) && r.boolean(f.enabled) && r.u8(archetype) &&
-            archetype <= static_cast<std::uint8_t>(civic::CivicFacilityArchetype::Major) &&
+            archetype <= static_cast<std::uint8_t>(civic::CivicFacilityArchetype::Small) &&
             (f.service = static_cast<civic::CivicServiceType>(service), f.archetype = static_cast<civic::CivicFacilityArchetype>(archetype), true) &&
             (section_version < 2U ? (f.x = static_cast<double>(f.chunk.x), f.z = static_cast<double>(f.chunk.y), f.rotation = 0.0, true) :
                 (r.f64(f.x) && r.f64(f.z) && r.f64(f.rotation)));

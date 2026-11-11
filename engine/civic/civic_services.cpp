@@ -20,7 +20,7 @@ std::size_t service_index(CivicServiceType service) noexcept {
 
 bool valid_service(std::uint8_t value) noexcept { return value < CivicServiceTypeCount; }
 
-bool valid_archetype(std::uint8_t value) noexcept { return value <= static_cast<std::uint8_t>(CivicFacilityArchetype::Major); }
+bool valid_archetype(std::uint8_t value) noexcept { return value <= static_cast<std::uint8_t>(CivicFacilityArchetype::Small); }
 
 std::uint64_t double_bits(double value) noexcept { return std::bit_cast<std::uint64_t>(value); }
 
@@ -370,7 +370,7 @@ std::vector<std::vector<CivicServiceSystem::Reachability>> CivicServiceSystem::b
             const auto cost = edge.free_flow_cost;
             if (!edge.enabled || !std::isfinite(cost) || cost < 0.0) continue;
             const auto next_cost = item.cost + cost;
-            if (next_cost > max_cost) continue;
+            if (next_cost > max_cost * civic_archetype_multiplier(facilities_[item.facility_index].archetype)) continue;
             insert_label(edge.to, {item.facility_index, next_cost});
         }
     }
@@ -416,6 +416,7 @@ std::uint64_t CivicServiceSystem::accessibility_fingerprint() const {
         hash = mix(hash, static_cast<std::uint64_t>(facility.chunk.x));
         hash = mix(hash, static_cast<std::uint64_t>(facility.chunk.y));
         hash = mix(hash, facility.enabled);
+        hash = mix(hash, static_cast<std::uint64_t>(facility.archetype));
     }
     hash = mix(hash, config_.max_access_labels_per_node);
     for (const auto value : config_.maximum_travel_cost) hash = mix(hash, double_bits(value));

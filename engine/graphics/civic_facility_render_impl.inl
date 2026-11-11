@@ -2,6 +2,8 @@
 #include "engine/graphics/broadleaf_tree.h"
 #include "engine/graphics/japanese_signs.h"
 #include "engine/graphics/patrol_geometry.h"
+#include "engine/graphics/parcel_life_dressing.h"
+#include "engine/graphics/road_activity.h"
 
 #include "engine/terrain/terrain_footprint.h"
 #include "engine/terrain/terrain_heightfield.h"
@@ -83,7 +85,11 @@ std::uint32_t fire_window_metadata(std::uint32_t floor,
         (pattern << window_pattern_shift);
 }
 
-std::pair<double, double> dimensions(civic::CivicServiceType service) noexcept {
+std::pair<double, double> dimensions(civic::CivicServiceType service, civic::CivicFacilityArchetype archetype) noexcept {
+    if (archetype == civic::CivicFacilityArchetype::Small) {
+        if (service == civic::CivicServiceType::Police) return {12.0, 12.0};
+        if (service == civic::CivicServiceType::Healthcare) return {28.0, 22.0};
+    }
     switch (service) {
     case civic::CivicServiceType::Fire: return {18.0, 14.0};
     case civic::CivicServiceType::Police: return {16.0, 14.0};
@@ -494,7 +500,7 @@ void append_fire_station(RoadRenderMesh& mesh,
     box(hall_x, hall_front - 0.055, hall_width + 0.16, 0.14,
         ground + 4.22, 0.18, accent_color, accent_material, 0U, 0.34F);
     box(hall_x, hall_z, hall_width - 0.28, hall_depth - 0.28,
-        ground + 6.58, 0.11, roof_color, roof_material, 0U, 0.30F);
+        ground + 6.58, 0.11, tint({.604F,.612F,.616F,1},preview,placement_valid), roof_material, 0U, 0.30F);
     for (const double edge_z : {hall_front + 0.05,5.35}) {
         box(hall_x, edge_z, hall_width + 0.14, 0.18,
             ground + 6.54, 0.40, concrete_color, wall_material, 0U, 0.34F);
@@ -564,7 +570,7 @@ void append_fire_station(RoadRenderMesh& mesh,
     box(admin_x, admin_z, 4.08, 6.10,
         building_bottom + 0.30, 6.18, warm_wall_color, wall_material, 0U, 0.34F);
     box(admin_x, admin_z, 3.78, 5.80,
-        ground + 6.70, 0.11, roof_color, roof_material, 0U, 0.30F);
+        ground + 6.70, 0.11, tint({.604F,.612F,.616F,1},preview,placement_valid), roof_material, 0U, 0.30F);
     box(4.28, admin_front - 0.060, 0.34, 0.13,
         ground + 0.48, 5.96, accent_color, accent_material, 0U, 0.34F);
     for (const double door_x : {5.43,6.57}) {
@@ -618,7 +624,7 @@ void append_fire_station(RoadRenderMesh& mesh,
     box(tower_x, 2.82, 3.25, 0.18,
         ground + 0.52, 10.56, accent_color, accent_material, 0U, 0.34F);
     box(tower_x, tower_z, 3.42, 3.78,
-        ground + 11.24, 0.15, roof_color, roof_material, 0U, 0.30F);
+        ground + 11.24, 0.15, tint({.604F,.612F,.616F,1},preview,placement_valid), roof_material, 0U, 0.30F);
     for (std::uint32_t level = 0U; level < 2U; ++level) {
         const double balcony_y = ground + 7.28 + static_cast<double>(level) * 2.28;
         box(tower_x, 2.56, 3.34, 0.58,
@@ -1316,6 +1322,8 @@ void append_healthcare_facility(RoadRenderMesh& mesh,
 #include "engine/graphics/reference_batch/civic_education_standard.h"
 #include "engine/graphics/reference_batch/civic_education_major.h"
 
+#include "engine/graphics/reference_batch/civic_police_small.h"
+#include "engine/graphics/reference_batch/civic_healthcare_small.h"
 #include "engine/graphics/reference_batch/civic_police_standard.h"
 #include "engine/graphics/reference_batch/civic_police_major.h"
 #include "engine/graphics/reference_batch/civic_healthcare_standard.h"
@@ -1329,7 +1337,7 @@ RoadRenderMesh build_civic_facility_mesh(const civic::CivicFacility& facility,
     const terrain::TerrainHeightfield* terrain, bool preview,
     bool placement_valid) {
     RoadRenderMesh mesh;
-    const auto [width, depth] = dimensions(facility.service);
+    const auto [width, depth] = dimensions(facility.service, facility.archetype);
     const auto grounding = sample_facility_grounding(terrain, facility.x,
         facility.z, facility.rotation, width, depth);
     const double ground = grounding.placement_height;
@@ -1364,6 +1372,8 @@ RoadRenderMesh build_civic_facility_mesh(const civic::CivicFacility& facility,
         width, depth, ground + 0.04, 0.14, paving);
     if (
 #if METROPLEX_CIVIC_REFERENCE_BATCH
+        batch_civic_police_small::append(mesh,facility,ground,preview,placement_valid) ||
+        batch_civic_healthcare_small::append(mesh,facility,ground,preview,placement_valid) ||
         batch_civic_police_standard::append(mesh,facility,ground,preview,placement_valid) ||
         batch_civic_police_major::append(mesh,facility,ground,preview,placement_valid) ||
         batch_civic_healthcare_standard::append(mesh,facility,ground,preview,placement_valid) ||
@@ -1374,7 +1384,7 @@ RoadRenderMesh build_civic_facility_mesh(const civic::CivicFacility& facility,
 
 #endif
         append_japanese_civic(mesh,facility,ground,preview,placement_valid)) {
-        if(facility.service==civic::CivicServiceType::Police)
+        if(facility.service==civic::CivicServiceType::Police && facility.archetype != civic::CivicFacilityArchetype::Small)
             append_station_patrol(mesh,facility,ground,preview,placement_valid);
         mesh.structural_values.resize(mesh.vertices.size(),0U);
         return mesh;
@@ -1739,7 +1749,7 @@ RoadRenderMesh build_civic_facility_mesh(const civic::CivicFacility& facility,
                 metal_color, painted_metal_material);
         }
     }
-    if(facility.service==civic::CivicServiceType::Police)
+    if(facility.service==civic::CivicServiceType::Police && facility.archetype != civic::CivicFacilityArchetype::Small)
         append_station_patrol(mesh,facility,ground,preview,placement_valid);
     mesh.structural_values.resize(mesh.vertices.size(),0U);
     return mesh;

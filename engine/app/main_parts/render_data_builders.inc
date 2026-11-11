@@ -469,7 +469,7 @@
                 for(const auto& polygon:public_ground_polygon_reservations)
                     support->reserved_surfaces.push_back(polygon);
                 for(const auto& facility:visual_civic.facilities()) {
-                    const auto [width,depth]=civic_facility_dimensions(facility.service);
+                    const auto [width,depth]=civic_facility_dimensions(facility.service, facility.archetype);
                     support->reserved_surfaces.push_back(graphics::parcel_ground::corners(
                         {facility.x,facility.z,width,depth,facility.rotation}));
                 }
@@ -1091,7 +1091,7 @@
                 revision = mix_revision(revision, facility_revision);
             }
             for (const auto& facility : visual_civic.facilities()) {
-                const auto [width, depth] = civic_facility_dimensions(facility.service);
+                const auto [width, depth] = civic_facility_dimensions(facility.service, facility.archetype);
                 auto facility_revision = terrain::footprint_render_height_dependency_hash(terrain_heightfield,
                     {facility.x, facility.z, width, depth, facility.rotation});
                 facility_revision = mix_revision(facility_revision, facility.id);

@@ -42,6 +42,8 @@ describe("unified two-row bottom bar", () => {
     expect(buildItems("fire", false, 1, 1)[0]?.kind).toBe("CivicFire");
     expect(buildItems("police", false, 1, 1)[0]?.kind).toBe("CivicPolice");
     expect(buildItems("healthcare", false, 1, 1)[0]?.kind).toBe("CivicHealthcare");
+    expect(buildItems("police", false, 1, 1).map(item => item.kind)).toContain("CivicPoliceSmall");
+    expect(buildItems("healthcare", false, 1, 1).map(item => item.kind)).toContain("CivicHealthcareSmall");
     expect(buildItems("other", false, 1, 1).map(item => item.feature).filter(Boolean)).toEqual([
       "props", "demolish",
     ]);

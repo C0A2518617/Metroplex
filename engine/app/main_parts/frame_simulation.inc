@@ -859,7 +859,7 @@
                     preview_upload_required = true;
                 } else if (civic_placement_mode) {
                     civic_obstacles = placement_obstacles();
-                    const auto [width, depth] = civic_facility_dimensions(civic_service);
+                    const auto [width, depth] = civic_facility_dimensions(civic_service, civic_archetype);
                     const bool civic_capture = !ui_icon_capture_path.empty() &&
                         is_civic_visual_capture_mode(ui_icon_capture_mode);
                     const auto preview_x = civic_capture ? 0.0 : cursor.x;
@@ -867,9 +867,9 @@
                     const placement::PlacementRequest request{
                         preview_x, preview_z, civic_placement_rotation, width, depth,
                         scaled_construction_cost(civic_preview_cost),
-                        civic_facility_base_upkeep(civic_service) *
+                        civic_facility_base_upkeep(civic_service) * civic::civic_archetype_multiplier(civic_archetype) *
                             game_session.difficulty_config().maintenance_cost_multiplier,
-                        civic_facility_capacity,
+                        civic_facility_capacity * civic::civic_archetype_multiplier(civic_archetype),
                         0.85, 3.0, true, true, true};
                     civic_placement_preview = placement::solve(request, road_source, civic_obstacles,
                         construction_anarchy ? placement::PlacementRules{false, false} :
@@ -1227,9 +1227,9 @@
                 if (commercial_price_shortcut_pressed) { housing_view = false; land_value_view = true; civic_view = false; civic_placement_mode = false; outcome_view = false; land_value_use = land_use::LandValueUse::Commercial; zoning_view = false; preview_upload_required = true; }
                 if (window.consume_key(VK_F3)) { housing_view = false; land_value_view = true; civic_view = false; outcome_view = false; civic_placement_mode = false; land_value_use = land_use::LandValueUse::Industrial; zoning_view = false; preview_upload_required = true; }
                 if (window.consume_key(VK_F4)) { housing_view = false; land_value_view = true; civic_view = false; civic_placement_mode = false; outcome_view = false; land_value_use = land_use::LandValueUse::Mixed; zoning_view = false; preview_upload_required = true; }
-                if (window.consume_key(VK_F6)) { housing_view = false; civic_view = true; civic_placement_mode = true; direct_building_selection.clear(); direct_building_visual_seed=0; direct_building_palette_preview=false; civic_preview_cost = civic_facility_cost; outcome_view = false; civic_service = civic::CivicServiceType::Police; zoning_view = false; land_value_view = false; preview_upload_required = true; }
-                if (window.consume_key(VK_F7)) { housing_view = false; civic_view = true; civic_placement_mode = true; direct_building_selection.clear(); direct_building_visual_seed=0; direct_building_palette_preview=false; civic_preview_cost = civic_facility_cost; outcome_view = false; civic_service = civic::CivicServiceType::Healthcare; zoning_view = false; land_value_view = false; preview_upload_required = true; }
-                if (window.consume_key(VK_F8)) { housing_view = false; civic_view = true; civic_placement_mode = true; direct_building_selection.clear(); direct_building_visual_seed=0; direct_building_palette_preview=false; civic_preview_cost = civic_facility_cost; outcome_view = false; civic_service = civic::CivicServiceType::Education; zoning_view = false; land_value_view = false; preview_upload_required = true; }
+                if (window.consume_key(VK_F6)) { housing_view = false; civic_view = true; civic_placement_mode = true; direct_building_selection.clear(); direct_building_visual_seed=0; direct_building_palette_preview=false; civic_preview_cost = civic_facility_cost; civic_archetype = civic::CivicFacilityArchetype::Standard; outcome_view = false; civic_service = civic::CivicServiceType::Police; zoning_view = false; land_value_view = false; preview_upload_required = true; }
+                if (window.consume_key(VK_F7)) { housing_view = false; civic_view = true; civic_placement_mode = true; direct_building_selection.clear(); direct_building_visual_seed=0; direct_building_palette_preview=false; civic_preview_cost = civic_facility_cost; civic_archetype = civic::CivicFacilityArchetype::Standard; outcome_view = false; civic_service = civic::CivicServiceType::Healthcare; zoning_view = false; land_value_view = false; preview_upload_required = true; }
+                if (window.consume_key(VK_F8)) { housing_view = false; civic_view = true; civic_placement_mode = true; direct_building_selection.clear(); direct_building_visual_seed=0; direct_building_palette_preview=false; civic_preview_cost = civic_facility_cost; civic_archetype = civic::CivicFacilityArchetype::Standard; outcome_view = false; civic_service = civic::CivicServiceType::Education; zoning_view = false; land_value_view = false; preview_upload_required = true; }
                 if (window.consume_key(VK_F9)) { housing_view = false; outcome_view = true; outcome_health_view = false; civic_view = false; civic_placement_mode = false; zoning_view = false; land_value_view = false; preview_upload_required = true; }
                 if (window.consume_key(VK_F10)) { housing_view = false; outcome_view = true; outcome_health_view = true; civic_view = false; civic_placement_mode = false; zoning_view = false; land_value_view = false; preview_upload_required = true; }
                 if (housing_price_shortcut_pressed) { housing_view = true; housing_view_mode = 0U; outcome_view = false; civic_view = false; civic_placement_mode = false; zoning_view = false; land_value_view = false; preview_upload_required = true; }
@@ -2587,7 +2587,7 @@
                             }
                         }
                         if(!hovered_entity) for(const auto& facility:visual_civic.facilities()) {
-                            const auto [width,depth]=civic_facility_dimensions(facility.service);
+                            const auto [width,depth]=civic_facility_dimensions(facility.service, facility.archetype);
                             if(inside({facility.x,facility.z,width,depth,facility.rotation})) {
                                 hovered_entity={ui::SelectionKind::Civic,facility.id,0U};break;
                             }

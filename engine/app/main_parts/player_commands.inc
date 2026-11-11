@@ -342,12 +342,12 @@
                             result.message_key = "MilestoneLocked";
                             return;
                         }
-                        const auto actual_civic_cost = scaled_construction_cost(civic_facility_cost);
-                        const auto [width, depth] = civic_facility_dimensions(payload.service);
+                        const auto actual_civic_cost = scaled_construction_cost(civic_facility_cost * civic::civic_archetype_multiplier(payload.archetype));
+                        const auto [width, depth] = civic_facility_dimensions(payload.service, payload.archetype);
                         const placement::PlacementRequest request{
                             payload.x, payload.z, payload.rotation,
                             width, depth, actual_civic_cost,
-                            civic_facility_base_upkeep(payload.service) *
+                            civic_facility_base_upkeep(payload.service) * civic::civic_archetype_multiplier(payload.archetype) *
                                 game_session.difficulty_config().maintenance_cost_multiplier,
                             payload.capacity, 0.85, 3.0, false, true, false};
                         const auto obstacles = placement_obstacles();
@@ -1025,7 +1025,7 @@
                         std::vector<std::array<double, 2U>> points;
                         for (const auto& p : path) points.push_back({p.x, p.y});
                         for (const auto& facility : visual_civic.facilities()) {
-                            const auto [w, d] = civic_facility_dimensions(facility.service);
+                            const auto [w, d] = civic_facility_dimensions(facility.service, facility.archetype);
                             if (building::parcel_footprint_intersects_polyline(
                                     {facility.x, facility.z, w, d, facility.rotation}, points, 2.0)) {
                                 rail_upgrade_plan.valid = false; rail_upgrade_plan.reason = "Occupied";

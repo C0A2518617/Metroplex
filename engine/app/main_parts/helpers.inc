@@ -5,7 +5,8 @@ struct StartupCancelled {};
 bool is_civic_visual_capture_mode(std::wstring_view mode) noexcept {
     return mode == L"civic" || mode == L"school" ||
         mode == L"civic-fire" || mode == L"civic-police" ||
-        mode == L"civic-healthcare" || mode == L"civic-education";
+        mode == L"civic-healthcare" || mode == L"civic-education" ||
+        mode == L"civic-police-small" || mode == L"civic-healthcare-small";
 }
 
 bool is_road_visual_capture_mode(std::wstring_view mode) noexcept {
@@ -15,9 +16,9 @@ bool is_road_visual_capture_mode(std::wstring_view mode) noexcept {
 
 metroplex::civic::CivicServiceType civic_visual_capture_service(
     std::wstring_view mode) noexcept {
-    if (mode == L"civic-police")
+    if (mode == L"civic-police" || mode == L"civic-police-small")
         return metroplex::civic::CivicServiceType::Police;
-    if (mode == L"civic-healthcare")
+    if (mode == L"civic-healthcare" || mode == L"civic-healthcare-small")
         return metroplex::civic::CivicServiceType::Healthcare;
     if (mode == L"school" || mode == L"civic-education")
         return metroplex::civic::CivicServiceType::Education;
@@ -190,8 +191,13 @@ metroplex::finance::MunicipalFinanceConfig finance_config_for_difficulty(
 }
 
 std::pair<double, double> civic_facility_dimensions(
-    metroplex::civic::CivicServiceType service) noexcept {
+    metroplex::civic::CivicServiceType service,
+    metroplex::civic::CivicFacilityArchetype archetype = metroplex::civic::CivicFacilityArchetype::Standard) noexcept {
     using metroplex::civic::CivicServiceType;
+    if (archetype == metroplex::civic::CivicFacilityArchetype::Small) {
+        if (service == CivicServiceType::Police) return {12.0, 12.0};
+        if (service == CivicServiceType::Healthcare) return {28.0, 22.0};
+    }
     switch (service) {
     case CivicServiceType::Fire: return {18.0, 14.0};
     case CivicServiceType::Police: return {16.0, 14.0};

@@ -10,7 +10,7 @@ import { previewCategory, trayText } from "../shared/trayText";
 import { BUILD_GROUPS } from "../../hud/constructionGroups";
 import { uiSessionStore } from "../../state/uiSessionStore";
 
-export type BuildKind = "CivicPolice" | "CivicFire" | "CivicHealthcare" | "CivicEducation" |
+export type BuildKind = "CivicPolice" | "CivicPoliceSmall" | "CivicHealthcareSmall" | "CivicFire" | "CivicHealthcare" | "CivicEducation" |
   "Power" | "NuclearPowerPlant" | "Water" | "Sewage" | "Landfill" | "WasteIncinerator" | "PocketPark" |
   "StationPlaza" | "MegaSolar" | "WindTurbine" | "LargeWindTurbine" |
   "RadioMast" | "TelecomTower" | "ServerFarm" |
@@ -33,13 +33,14 @@ export function buildItems(category: string, english: boolean, constructionMulti
   const money = (value: number) => `${formatYen(Math.round(value))}`;
   const civic = (id:string, ja:string, en:string, kind:BuildKind, upkeep:string, footprint:string):BuildItem => {
     const native = nativeCatalog?.find(item => item.id === id);
+    const small = kind === "CivicPoliceSmall" || kind === "CivicHealthcareSmall";
     const nativeUpkeep = native?.upkeep?.replace("/ month", english ? "/ month" : "/ 月");
     return {
       id, label:english ? en : ja, kind,
-      price:native?.price ?? money(1000 * constructionMultiplier),
+      price:native?.price ?? money((small ? 200 : 1000) * constructionMultiplier),
       summary:english ? "Road-connected public service facility" : "道路接続が必要な公共サービス施設",
       upkeep:nativeUpkeep ?? `${money(Number(upkeep) * maintenanceMultiplier)} / ${english ? "month" : "月"}`,
-      capacity:native?.capacity ?? "500", footprint:native?.footprint ?? footprint,
+      capacity:native?.capacity ?? (small ? "100" : "500"), footprint:native?.footprint ?? footprint,
       condition:english ? "Flat clear ground within 3m of a road" : "道路から3m以内・平坦な空き地",
     };
   };
@@ -58,9 +59,9 @@ export function buildItems(category: string, english: boolean, constructionMulti
   if (category === "fire") return buildItems("safety", english, constructionMultiplier,
     maintenanceMultiplier, nativeCatalog).filter(item => item.kind === "CivicFire");
   if (category === "police") return buildItems("safety", english, constructionMultiplier,
-    maintenanceMultiplier, nativeCatalog).filter(item => item.kind === "CivicPolice");
+    maintenanceMultiplier, nativeCatalog).filter(item => (item.kind === "CivicPolice" || item.kind === "CivicPoliceSmall"));
   if (category === "healthcare") return buildItems("safety", english, constructionMultiplier,
-    maintenanceMultiplier, nativeCatalog).filter(item => item.kind === "CivicHealthcare");
+    maintenanceMultiplier, nativeCatalog).filter(item => (item.kind === "CivicHealthcare" || item.kind === "CivicHealthcareSmall"));
   if (category === "parks") return buildItems("places", english, constructionMultiplier,
     maintenanceMultiplier, nativeCatalog);
   if (category === "other") return [
@@ -74,7 +75,7 @@ export function buildItems(category: string, english: boolean, constructionMulti
       condition:english ? "Click the object to remove" : "撤去する対象をクリック",
       summary:english ? "Open the universal demolition tool" : "汎用撤去ツールを開く" },
   ];
-  if (category === "safety") return [civic("build.police", "警察署", "Police Station", "CivicPolice", "425", "16 × 14m"), civic("build.fire", "消防署", "Fire Station", "CivicFire", "350", "18 × 14m"), civic("build.hospital", "総合病院", "General Hospital", "CivicHealthcare", "275", "22 × 20m")];
+  if (category === "safety") return [civic("build.police", "警察署", "Police Station", "CivicPolice", "425", "16 × 14m"), civic("build.koban", "交番", "Police Box", "CivicPoliceSmall", "17", "12 × 12m"), civic("build.fire", "消防署", "Fire Station", "CivicFire", "350", "18 × 14m"), civic("build.hospital", "総合病院", "General Hospital", "CivicHealthcare", "275", "22 × 20m"), civic("build.clinic", "診療所", "Clinic", "CivicHealthcareSmall", "11", "28 × 22m")];
   if (category === "education") return [civic("build.school", "小学校", "Elementary School", "CivicEducation", "300", "24 × 18m")];
   if (category === "telecom") return [
     { id:"build.radioMast", ja:"無線基地局", en:"Radio Mast", kind:"RadioMast" as BuildKind,
@@ -102,6 +103,7 @@ export function buildItems(category: string, english: boolean, constructionMulti
     ["utility.line.sewage", "下水管", "Sewage Pipe", "UtilitySewage"],
   ].map(([id,ja,en,kind]) => {
     const native = nativeCatalog?.find(item => item.id === id);
+    const small = kind === "CivicPoliceSmall" || kind === "CivicHealthcareSmall";
     const nativeUpkeep = native?.upkeep?.replace("/ month", english ? "/ month" : "/ 月");
     const rate = kind === "UtilityPower" ? 4 : 2.5;
     return {
@@ -126,6 +128,7 @@ export function buildItems(category: string, english: boolean, constructionMulti
     ["build.sewage", "下水処理場", "Sewage Treatment", "Sewage", "48 × 44m", "5000", "2,500"],
   ].map(([id,ja,en,kind,footprint,fallbackPrice,fallbackCapacity]) => {
     const native = nativeCatalog?.find(item => item.id === id);
+    const small = kind === "CivicPoliceSmall" || kind === "CivicHealthcareSmall";
     const nativeUpkeep = native?.upkeep?.replace("/ month", english ? "/ month" : "/ 月");
     return {
       id, label:english ? en : ja, kind:kind as BuildKind, utility:true,

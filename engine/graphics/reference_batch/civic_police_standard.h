@@ -47,7 +47,7 @@ inline bool append(RoadRenderMesh& mesh,const civic::CivicFacility& f,double gro
         box(x,z-.18,w+.28,.36,y+h+.11,.10,wall,concrete);
     };
     [[maybe_unused]] const auto roof=[&](double x,double z,double w,double d,double y) {
-        box(x,z,w,d,y,.15,dark,membrane);
+        box(x,z,w,d,y,.15,tint({.604F,.612F,.616F,1},preview,valid),membrane);
         for(double dz:{-d/2+.08,d/2-.08})
             box(x,z+dz,w,.16,y,.43,trim,concrete);
         for(double dx:{-w/2+.08,w/2-.08})

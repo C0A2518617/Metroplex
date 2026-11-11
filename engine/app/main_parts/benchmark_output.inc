@@ -1191,6 +1191,7 @@
                 player_ui.category = ui::BuildCategory::Civic;
                 player_ui.tool = ui::PlayerTool::Civic;
                 civic_service = civic_visual_capture_service(ui_icon_capture_mode);
+                civic_archetype = (ui_icon_capture_mode == L"civic-police-small" || ui_icon_capture_mode == L"civic-healthcare-small") ? civic::CivicFacilityArchetype::Small : civic::CivicFacilityArchetype::Standard;
                 player_ui.active_option = civic_visual_capture_control(civic_service);
                 player_ui.hovered_control = player_ui.active_option;
                 civic_placement_mode = true;
@@ -1198,7 +1199,7 @@
                 camera.center_x = 0.0;
                 camera.center_y = 13.0;
                 const auto [capture_width, capture_depth] =
-                    civic_facility_dimensions(civic_service);
+                    civic_facility_dimensions(civic_service, civic_archetype);
                 camera.world_height = std::max(35.0,
                     std::max(capture_width, capture_depth) * 1.65);
                 camera.yaw = 0.76;

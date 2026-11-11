@@ -1586,6 +1586,10 @@
                         const bool civic_available = unlocked(game::UnlockId::CivicServices);
                         append_catalog_item("build.police", "build", "safety", civic_available,
                             civic_price, civic_upkeep(civic::CivicServiceType::Police), "500", "16 x 14 m", "Road within 3 m");
+                        append_catalog_item("build.koban", "build", "safety", civic_available,
+                            catalog_money(scaled_construction_cost(civic_facility_cost * civic::civic_archetype_multiplier(civic::CivicFacilityArchetype::Small))), catalog_money(civic_facility_base_upkeep(civic::CivicServiceType::Police) * civic::civic_archetype_multiplier(civic::CivicFacilityArchetype::Small) * game_session.difficulty_config().maintenance_cost_multiplier) + " / month", "100", "12 x 12 m", "Road within 3 m");
+                        append_catalog_item("build.clinic", "build", "safety", civic_available,
+                            catalog_money(scaled_construction_cost(civic_facility_cost * civic::civic_archetype_multiplier(civic::CivicFacilityArchetype::Small))), catalog_money(civic_facility_base_upkeep(civic::CivicServiceType::Healthcare) * civic::civic_archetype_multiplier(civic::CivicFacilityArchetype::Small) * game_session.difficulty_config().maintenance_cost_multiplier) + " / month", "100", "28 x 22 m", "Road within 3 m");
                         append_catalog_item("build.fire", "build", "safety", civic_available,
                             civic_price, civic_upkeep(civic::CivicServiceType::Fire), "500", "18 x 14 m", "Road within 3 m");
                         append_catalog_item("build.hospital", "build", "safety", civic_available,
@@ -2381,7 +2385,7 @@
                             civic_placement_mode ? civic_facility_base_upkeep(civic_service) *
                                 game_session.difficulty_config().maintenance_cost_multiplier : 0.0)
                         << ",\"capacity\":" << (utility_facility_mode ? utility_facility_gameplay_spec(*utility_facility_mode).capacity :
-                            civic_placement_mode ? civic_facility_capacity : 0.0)
+                            civic_placement_mode ? civic_facility_capacity * civic::civic_archetype_multiplier(civic_archetype) : 0.0)
                         << ",\"lastTransaction\":{\"revision\":" << construction_receipt.revision
                         << ",\"label\":\"" << json_escape(construction_receipt.label) << "\""
                         << ",\"cost\":" << construction_receipt.cost

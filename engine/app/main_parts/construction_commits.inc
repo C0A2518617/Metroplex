@@ -760,7 +760,7 @@ const auto commit_world_demolition = [&](std::string_view target = {}) {
     }
     if (target.empty() && !removed && !demolition_blocked) {
         for (const auto& facility : visual_civic.facilities()) {
-            const auto [width, depth] = civic_facility_dimensions(facility.service);
+            const auto [width, depth] = civic_facility_dimensions(facility.service, facility.archetype);
             if (!point_in_footprint({facility.x, facility.z, width, depth,
                     facility.rotation})) continue;
             removed = visual_civic.remove_facility(facility.id);

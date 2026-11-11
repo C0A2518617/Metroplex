@@ -808,6 +808,7 @@
         std::uint64_t direct_building_visual_seed = 0;
         bool direct_building_palette_preview = false;
         graphics::RoadRenderMesh direct_building_ghost;
+        civic::CivicFacilityArchetype civic_archetype = civic::CivicFacilityArchetype::Standard;
         civic::CivicServiceType civic_service = civic::CivicServiceType::Fire;
         bool outcome_view = false;
         bool outcome_health_view = false;

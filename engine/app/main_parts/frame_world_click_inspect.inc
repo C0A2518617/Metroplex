@@ -261,7 +261,7 @@
                                     civic_placement_preview.footprint.x,
                                     civic_placement_preview.footprint.z,
                                     civic_placement_preview.footprint.rotation,
-                                    civic_facility_capacity});
+                                    civic_facility_capacity * civic::civic_archetype_multiplier(civic_archetype), civic_archetype});
                             } else {
                                 notification_feed.push(
                                     "No simulation district owns this site",

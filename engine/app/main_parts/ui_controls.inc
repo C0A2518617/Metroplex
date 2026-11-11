@@ -20,7 +20,7 @@
                 if (control == RoadHighway) return game::UnlockId::Highway;
                 if (control == ZoneIndustrial) return game::UnlockId::Industrial;
                 if (control == Civic || control == CivicFire || control == CivicPolice ||
-                    control == CivicHealthcare || control == CivicEducation)
+                    control == CivicHealthcare || control == CivicEducation || control == CivicPoliceSmall || control == CivicHealthcareSmall)
                     return game::UnlockId::CivicServices;
                 if (control == RailTrack || control == RailStation ||
                     control == RailDepot || control == RailService ||
@@ -673,7 +673,7 @@
                     player_ui.data_panel_open = true;
                     player_ui.context_panel_open = true;
                 }
-                if (control == Civic) { civic_placement_mode = true; direct_building_selection.clear(); direct_building_visual_seed=0; direct_building_palette_preview=false; civic_preview_cost = civic_facility_cost; civic_view = true; civic_service = civic::CivicServiceType::Fire; player_ui.overlay = ui::OverlayKind::Civic; }
+                if (control == Civic) { civic_archetype = civic::CivicFacilityArchetype::Standard; civic_placement_mode = true; direct_building_selection.clear(); direct_building_visual_seed=0; direct_building_palette_preview=false; civic_preview_cost = civic_facility_cost; civic_view = true; civic_service = civic::CivicServiceType::Fire; player_ui.overlay = ui::OverlayKind::Civic; }
                 if (control == Data) { development_view = true; player_ui.overlay = ui::OverlayKind::LandDevelopment; }
                 if (control == Data) (void)game_session.record_action(game::TutorialAction::DataViewOpened, utility_tick);
                 return;
@@ -751,10 +751,12 @@
                 player_ui.context_panel_open = true;
                 (void)game_session.record_action(
                     game::TutorialAction::DataViewOpened, utility_tick);
-            } else if (control == CivicFire || control == CivicPolice || control == CivicHealthcare || control == CivicEducation) {
+            } else if (control == CivicFire || control == CivicPolice || control == CivicHealthcare || control == CivicEducation || control == CivicPoliceSmall || control == CivicHealthcareSmall) {
                 utility_facility_mode.reset(); civic_placement_mode = true; direct_building_selection.clear(); direct_building_visual_seed=0; direct_building_palette_preview=false; civic_preview_cost = civic_facility_cost; civic_view = true; player_ui.overlay = ui::OverlayKind::Civic;
-                civic_service = control == CivicFire ? civic::CivicServiceType::Fire : control == CivicPolice ? civic::CivicServiceType::Police :
-                    control == CivicHealthcare ? civic::CivicServiceType::Healthcare : civic::CivicServiceType::Education;
+                civic_archetype = (control == CivicPoliceSmall || control == CivicHealthcareSmall) ? civic::CivicFacilityArchetype::Small : civic::CivicFacilityArchetype::Standard;
+                civic_preview_cost = civic_facility_cost * civic::civic_archetype_multiplier(civic_archetype);
+                civic_service = control == CivicFire ? civic::CivicServiceType::Fire : (control == CivicPolice || control == CivicPoliceSmall) ? civic::CivicServiceType::Police :
+                    (control == CivicHealthcare || control == CivicHealthcareSmall) ? civic::CivicServiceType::Healthcare : civic::CivicServiceType::Education;
             } else {
                 clear_player_views(); player_ui.category = ui::BuildCategory::Data; player_ui.tool = ui::PlayerTool::Select;
                 player_ui.data_panel_open = true; player_ui.context_panel_open = false;

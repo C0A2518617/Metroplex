@@ -83,7 +83,9 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::UtilitySewage: return "Sewage";
     case UiControlId::UtilityPower: return "Power";
     case UiControlId::CivicFire: return "Fire";
+    case UiControlId::CivicPoliceSmall: return "Police Box";
     case UiControlId::CivicPolice: return "Police";
+    case UiControlId::CivicHealthcareSmall: return "Clinic";
     case UiControlId::CivicHealthcare: return "Healthcare";
     case UiControlId::CivicEducation: return "Education";
     case UiControlId::RailTrack: return "RailTrack";
@@ -203,7 +205,9 @@ std::string_view ui_control_tooltip(UiControlId control) noexcept {
     case UiControlId::UtilitySewage: return "Sewage";
     case UiControlId::UtilityPower: return "Electricity";
     case UiControlId::CivicFire: return "Fire Services";
+    case UiControlId::CivicPoliceSmall: return "Police Box";
     case UiControlId::CivicPolice: return "Police";
+    case UiControlId::CivicHealthcareSmall: return "Clinic";
     case UiControlId::CivicHealthcare: return "Healthcare";
     case UiControlId::CivicEducation: return "Education";
     case UiControlId::RailTrack: return "Rail Track";
@@ -303,8 +307,8 @@ UiIcon ui_control_icon(UiControlId control) noexcept {
     case UiControlId::UtilityWater: case UiControlId::DataWater: return UiIcon::Water;
     case UiControlId::UtilityPower: case UiControlId::DataPower: return UiIcon::Electricity;
     case UiControlId::CivicFire: return UiIcon::Fire;
-    case UiControlId::CivicPolice: return UiIcon::Police;
-    case UiControlId::CivicHealthcare: return UiIcon::Healthcare;
+    case UiControlId::CivicPoliceSmall: case UiControlId::CivicPolice: return UiIcon::Police;
+    case UiControlId::CivicHealthcareSmall: case UiControlId::CivicHealthcare: return UiIcon::Healthcare;
     case UiControlId::CivicEducation: return UiIcon::Education;
     case UiControlId::RailTrack: return UiIcon::Rail;
     case UiControlId::RailTrackSingle: case UiControlId::RailTrackDouble:
