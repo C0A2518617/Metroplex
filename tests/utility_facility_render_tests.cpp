@@ -225,12 +225,12 @@ int main() {
     constexpr std::array kinds{Kind::WaterPlant, Kind::SewagePlant,
         Kind::OilPowerPlant, Kind::Landfill, Kind::WasteIncinerator,
         Kind::PocketPark, Kind::StationPlaza, Kind::MegaSolar,
-        Kind::WindTurbine, Kind::LargeWindTurbine, Kind::NuclearPowerPlant};
-    constexpr std::array<std::pair<double, double>, 11U> expected_dimensions{{
+        Kind::WindTurbine, Kind::LargeWindTurbine, Kind::NuclearPowerPlant, Kind::RecyclingCenter};
+    constexpr std::array<std::pair<double, double>, 12U> expected_dimensions{{
         std::pair{26.0,24.0}, std::pair{48.0,44.0}, std::pair{40.0,34.0},
-        std::pair{48.0,40.0}, std::pair{40.0,34.0}, std::pair{18.0,18.0},
+        std::pair{48.0,40.0}, std::pair{120.0,90.0}, std::pair{18.0,18.0},
         std::pair{24.0,16.0}, std::pair{64.0,52.0}, std::pair{24.0,70.0},
-        std::pair{72.0,70.0}, std::pair{72.0,60.0}}};
+        std::pair{72.0,70.0}, std::pair{72.0,60.0}, std::pair{100.0,80.0}}};
     std::set<std::uint64_t> visual_hashes;
     std::array<std::size_t, kinds.size()> vertex_counts{};
     std::array<double, kinds.size()> heights{};
@@ -250,8 +250,10 @@ int main() {
                 "facility produced empty geometry") ||
             !require(mesh.indices.size() % 3U == 0U,
                 "facility is not a triangle list") ||
-            !require(mesh.vertices.size() <= ((kind == Kind::Landfill || kind == Kind::SewagePlant) ? 120'000U : 60'000U) &&
-                    mesh.indices.size() <= ((kind == Kind::Landfill || kind == Kind::SewagePlant) ? 360'000U : 180'000U),
+            !require(mesh.vertices.size() <= ((kind == Kind::Landfill || kind == Kind::SewagePlant ||
+                        kind == Kind::RecyclingCenter || kind == Kind::WasteIncinerator) ? 120'000U : 60'000U) &&
+                    mesh.indices.size() <= ((kind == Kind::Landfill || kind == Kind::SewagePlant ||
+                        kind == Kind::RecyclingCenter || kind == Kind::WasteIncinerator) ? 360'000U : 180'000U),
                 "facility exceeded the bounded detailed assembly budget") ||
             !require(bounds_ok(mesh, x, z, rotation, width, depth),
                 "facility escaped its authoritative footprint")) return 1;
@@ -264,7 +266,9 @@ int main() {
                 if (!require(std::isfinite(value), "non-finite facility position")) return 1;
             if ((vertex.road_flags & 0x80000000U) != 0U) {
                 ++authored;
-                textures.insert((vertex.road_flags >> 24U) & 0x7fU);
+                textures.insert(vertex.authored_texture_id != 0U ?
+                    vertex.authored_texture_id & 0xfffffU :
+                    (vertex.road_flags >> 24U) & 0x7fU);
             }
             if ((vertex.asset_material & 0x0c000000U) == 0x0c000000U) {
                 if (!require(vertex.road_profile==0U && vertex.road_flags==0U &&
@@ -294,8 +298,8 @@ int main() {
         const auto preview = build_utility_facility_preview_mesh(
             kind, x, z, rotation, nullptr, true, authored_model(kind));
         const bool oil = kind == Kind::OilPowerPlant;
-        const auto smoke_vertices = oil ? 32U : 0U;
-        const auto smoke_indices = oil ? 48U : 0U;
+        const auto smoke_vertices = oil ? 32U : kind == Kind::WasteIncinerator ? 16U : 0U;
+        const auto smoke_indices = oil ? 48U : kind == Kind::WasteIncinerator ? 24U : 0U;
         if (!require(preview.vertices.size() + smoke_vertices == mesh.vertices.size() &&
                 preview.indices.size() + smoke_indices == mesh.indices.size() &&
                 std::equal(preview.indices.begin(),preview.indices.end(),mesh.indices.begin()),
@@ -406,7 +410,8 @@ int main() {
             authored_model(kind));
         const bool oil = kind == Kind::OilPowerPlant;
         if (!require(same_positions(grounded, slope_preview,
-                oil ? 32U : 0U, oil ? 48U : 0U),
+                oil ? 32U : kind == Kind::WasteIncinerator ? 16U : 0U,
+                oil ? 48U : kind == Kind::WasteIncinerator ? 24U : 0U),
                 "utility preview and committed grounding diverged")) return 1;
         if (oil) {
             // The placement policy uses the maximum terrain lattice vertex

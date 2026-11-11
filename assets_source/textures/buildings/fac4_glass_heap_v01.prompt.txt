@@ -1,0 +1,5 @@
+Asset: fac4_glass_heap_v01; ID 1436; 1024x1024 RGB.
+Method: original deterministic Pillow procedural generation; seed 1436, grain seed 9412. No copied reference imagery.
+Brief: Dense overlapping identifiable containers / refuse; crumpling, rims, bottle necks, caps and labels. Periodic 4x4m albedo, including the entire skirt. No dirt border.
+Palette: [(82, 149, 89), (113, 176, 116), (141, 107, 57), (78, 129, 103), (194, 207, 158)]. Small baked contact/crease contrast for readability at 40m; no directional cast shadows. Pit material remains medium-bright under hall shade.
+Reproduce all eight from the Python recipe in fac4_can_heap_v01.prompt.txt. Verify with scripts/textures/check_seamless.py; BC7 via scripts/compile_bc7_textures.py.

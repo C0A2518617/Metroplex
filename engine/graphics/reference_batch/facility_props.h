@@ -6,6 +6,104 @@
 namespace metroplex::graphics { namespace {
 // Facility-local, axis-aligned occupancy includes existing equipment and access lanes.
 namespace batch_facility_props {
+// Texture-led waste sites only. Explicit IDs avoid consuming hidden legacy
+// texture slots on steelwork; the original helpers/sites retain their behavior.
+inline Material surface(const batch_water_sites::Site& s,std::uint32_t id,float scale=3.F) {
+    auto m=make_material({.96F,.96F,.96F,1},.04F,.88F,0,id,s.preview,s.valid);
+    m.uv_scale=1.F/scale; return m;
+}
+inline void surface_box(const batch_water_sites::Site& s,double x,double z,double w,double d,
+    double y,double h,std::uint32_t id,float scale=3.F) {
+    s.box(x,z,w,d,y,h,surface(s,id,scale));
+}
+inline void finish_waste_palette(const batch_water_sites::Site& s) {
+    for(auto& v:s.mesh.vertices) {
+        if(v.authored_texture_id!=0 || !(v.road_flags&0x80000000U)) continue;
+        const auto id=(v.road_flags>>24U)&127U;
+        if(id==19U) continue; // retain the window material
+        v.road_flags &= 0x80ffffffU;
+        if(id==3U) v.authored_texture_id=1371U; // foundation shares bunker concrete
+    }
+}
+// 4,225 shared vertices. RoadRenderVertex has no authored surface-normal field;
+// bake a subtle smooth normal response in vertex colour, as asset previews do.
+// Runtime directional light still uses the existing derivative-normal shader.
+// Normalized multi-lobe envelope, four noise octaves and a zero-height skirt.
+inline void waste_heap(const batch_water_sites::Site& s,double x,double z,double w,double d,
+    double y,double h,std::uint32_t id,int seed=0,bool fac3=false) {
+    constexpr int cells=64, stride=65;
+    const auto base=static_cast<std::uint32_t>(s.mesh.vertices.size());
+    const auto mat=surface(s,id);
+    for(int j=0;j<=cells;++j) for(int i=0;i<=cells;++i) {
+        const double u=static_cast<double>(i)/cells,v=static_cast<double>(j)/cells;
+        const double px=2*u-1,pz=2*v-1;
+        const double ex=std::max(0.,1.-std::pow(px,4.)),ez=std::max(0.,1.-std::pow(pz,4.));
+        const double a=.94*std::exp(-((px+.24)*(px+.24)*3.8+(pz+.12)*(pz+.12)*3.));
+        const double b=.78*std::exp(-((px-.36)*(px-.36)*6.+(pz-.26)*(pz-.26)*5.));
+        double noise=0.,f=1.,amp=.075;
+        for(int octave=0;octave<4;++octave) {
+            noise+=amp*std::sin(px*6.1*f+seed*.73+octave)*std::cos(pz*5.3*f-seed*.42);
+            f*=2.;amp*=.5;
+        }
+        const double height=h*ex*ex*ez*ez*std::max(0.,std::pow(std::pow(a,4.)+std::pow(b,4.),.25)+noise);
+        // fac3 is a 33m heap bake: crop its fresh central waste, never its mud
+        // skirt, and use one crop per heap. fac4 is a periodic 4m material tile.
+        const float tu=static_cast<float>(fac3 ? .36+u*.28 : u*w/4.);
+        const float tv=static_cast<float>(fac3 ? .36+v*.28 : v*d/4.);
+        append_vertex(s.mesh,s.x,s.z,s.r,{x+px*w*.5,s.g+y+height,z+pz*d*.5},mat,tu,tv);
+    }
+    for(int j=0;j<cells;++j) for(int i=0;i<cells;++i) {
+        const auto a=base+static_cast<unsigned>(j*stride+i);
+        s.mesh.indices.insert(s.mesh.indices.end(),{a,a+stride,a+1,a+1,a+stride,a+stride+1});
+    }
+    for(int j=0;j<=cells;++j) for(int i=0;i<=cells;++i) {
+        const int il=std::max(0,i-1),ir=std::min(cells,i+1);
+        const int jb=std::max(0,j-1),jf=std::min(cells,j+1);
+        const auto height=[&](int a,int b) {return s.mesh.vertices[base+b*stride+a].position[1];};
+        const double nx=-(height(ir,j)-height(il,j))/((ir-il)*w/cells);
+        const double nz=-(height(i,jf)-height(i,jb))/((jf-jb)*d/cells);
+        const double length=std::sqrt(nx*nx+1.+nz*nz);
+        const float response=static_cast<float>(.96+.04/length);
+        auto& vertex=s.mesh.vertices[base+j*stride+i];
+        for(int c=0;c<3;++c) vertex.color[c]*=response;
+    }
+}
+// Rectangular bales are painted as a 10-column x 4-course wall, with 1.2m
+// horizontal and 1m vertical modules. Only the wall silhouette is geometry.
+inline void bale_wall(const batch_water_sites::Site& s,double x,double z,double w,double d,
+    double y,double h,std::uint32_t id) {
+    const auto m=surface(s,id); const double l=x-w/2,r=x+w/2,f=z+d/2,b=z-d/2;
+    const double lo=s.g+y,hi=lo+h;
+    const auto face=[&](std::array<Point,4> p,double span,double height) {
+        append_quad(s.mesh,s.x,s.z,s.r,p,m,static_cast<float>(span/12.),static_cast<float>(height/4.));
+        const auto end=s.mesh.indices.size();
+        std::swap(s.mesh.indices[end-5],s.mesh.indices[end-4]);
+        std::swap(s.mesh.indices[end-2],s.mesh.indices[end-1]);
+    };
+    // UV V rises from top to bottom, matching the authored courses.
+    face({{{l,hi,f},{r,hi,f},{r,lo,f},{l,lo,f}}},w,h);
+    face({{{r,hi,b},{l,hi,b},{l,lo,b},{r,lo,b}}},w,h);
+    face({{{r,hi,f},{r,hi,b},{r,lo,b},{r,lo,f}}},d,h);
+    face({{{l,hi,b},{l,hi,f},{l,lo,f},{l,lo,b}}},d,h);
+    face({{{l,hi,b},{r,hi,b},{r,hi,f},{l,hi,f}}},w,d);
+}
+inline void gable(const batch_water_sites::Site& s,double x,double z,double w,double d,
+    double eave,double ridge,std::uint32_t id) {
+    const auto m=surface(s,id);
+    const double l=x-w/2,r=x+w/2,b=z-d/2,f=z+d/2;
+    append_quad(s.mesh,s.x,s.z,s.r,{{{l,s.g+eave,b},{l,s.g+eave,f},{x,s.g+ridge,f},{x,s.g+ridge,b}}},m,static_cast<float>(d/3),static_cast<float>(w/6));
+    append_quad(s.mesh,s.x,s.z,s.r,{{{x,s.g+ridge,b},{x,s.g+ridge,f},{r,s.g+eave,f},{r,s.g+eave,b}}},m,static_cast<float>(d/3),static_cast<float>(w/6));
+    // Closed triangular gable ends, above the opening lintel only.
+    for(int side:{-1,1}) {
+        const double zz=z+side*d/2;
+        const auto base=static_cast<unsigned>(s.mesh.vertices.size());
+        append_vertex(s.mesh,s.x,s.z,s.r,{l,s.g+eave,zz},m,0,0);
+        append_vertex(s.mesh,s.x,s.z,s.r,{r,s.g+eave,zz},m,static_cast<float>(w/3),0);
+        append_vertex(s.mesh,s.x,s.z,s.r,{x,s.g+ridge,zz},m,static_cast<float>(w/6),static_cast<float>((ridge-eave)/3));
+        if(side>0) s.mesh.indices.insert(s.mesh.indices.end(),{base,base+1,base+2});
+        else s.mesh.indices.insert(s.mesh.indices.end(),{base,base+2,base+1});
+    }
+}
 struct Rect { double x,z,w,d; };
 inline bool overlaps(const Rect& a,const Rect& b) {
     return std::abs(a.x-b.x)*2 < a.w+b.w && std::abs(a.z-b.z)*2 < a.d+b.d;

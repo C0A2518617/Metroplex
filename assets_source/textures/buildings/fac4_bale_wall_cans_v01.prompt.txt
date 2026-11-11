@@ -1,0 +1,5 @@
+Asset: fac4_bale_wall_cans_v01; ID 1437; 1024x1024 RGB.
+Method: original deterministic Pillow procedural generation; seed 1437, grain seed 9413. No copied reference imagery.
+Brief: Four 1m courses of ten 1.2m compressed blocks, joints, wrinkles and paired steel tying wires; map once over 12x4m. Top uses the same stock material.
+Palette: [(196, 207, 211), (222, 229, 225), (137, 162, 173), (173, 85, 68)]. Small baked contact/crease contrast for readability at 40m; no directional cast shadows. Pit material remains medium-bright under hall shade.
+Reproduce all eight from the Python recipe in fac4_can_heap_v01.prompt.txt. Verify with scripts/textures/check_seamless.py; BC7 via scripts/compile_bc7_textures.py.

@@ -1,0 +1,5 @@
+Asset: fac4_pit_mixed_waste_v01; ID 1441; 1024x1024 RGB.
+Method: original deterministic Pillow procedural generation; seed 1441, grain seed 9417. No copied reference imagery.
+Brief: Dense overlapping identifiable containers / refuse; crumpling, rims, bottle necks, caps and labels. Periodic 4x4m albedo, including the entire skirt. No dirt border.
+Palette: [(218, 218, 201), (129, 182, 207), (155, 170, 132), (181, 145, 94), (210, 204, 164), (103, 119, 124)]. Small baked contact/crease contrast for readability at 40m; no directional cast shadows. Pit material remains medium-bright under hall shade.
+Reproduce all eight from the Python recipe in fac4_can_heap_v01.prompt.txt. Verify with scripts/textures/check_seamless.py; BC7 via scripts/compile_bc7_textures.py.
