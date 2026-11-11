@@ -91,6 +91,17 @@ NightSignLayout make_night_sign_layout(const AssetDocument& doc, GrowableBuildin
     }
     if (height < 3.F) return result;
     result.panels.reserve(night_sign_limit);
+    // A side with balcony slabs (a floor plane sticking out of the wall by
+    // more than 0.4 m) keeps only projecting blades above the shop floors:
+    // flat tenant signs and screens would hang in front of the balconies.
+    std::array<bool,2> balcony_side{false,false};
+    for (unsigned side=0; side<2U; ++side) {
+        float wall=std::numeric_limits<float>::max(), widest=std::numeric_limits<float>::lowest();
+        for (float y=2.1F; y<height; y+=3.6F)
+            if (const auto f=face_at(slabs,y,side)) { wall=std::min(wall,f->plane); widest=std::max(widest,f->plane); }
+        balcony_side[side]=widest>wall+.40F;
+    }
+    const auto no_flat=[&](unsigned side,float y){ return balcony_side[side] && y>7.5F; };
     const auto key = mix(seed ^ 0x4e49474854534947ULL);
     const bool high = density == GrowableBuildingDensity::High;
     const bool commercial = (static_cast<unsigned>(use) & static_cast<unsigned>(GrowableBuildingUse::Commercial)) != 0;
@@ -114,7 +125,7 @@ NightSignLayout make_night_sign_layout(const AssetDocument& doc, GrowableBuildin
         const unsigned bands = high && height >= 70.F ? 2U : 1U;
         for (unsigned band = 0; band < bands; ++band) {
             const float y = height - 3.F - static_cast<float>(band)*4.F;
-            if (const auto face = face_at(slabs,y,side)) {
+            if (const auto face = face_at(slabs,y,side); face && !no_flat(side,y)) {
                 const float w = std::min((face->hi-face->lo)*.82F, 14.F);
                 add(NightSignKind::TopLogo,*face,side,(face->lo+face->hi)*.5F,y,w,w*.25F,false,100U+side*10U+band);
             }
@@ -127,7 +138,7 @@ NightSignLayout make_night_sign_layout(const AssetDocument& doc, GrowableBuildin
         for (unsigned i=0; i<screens; ++i) {
             const unsigned side = i%2U;
             const float y = std::min(height*.48F,14.F) + (i==2U ? 13.F : 0.F);
-            if (const auto face=face_at(slabs,y,side)) {
+            if (const auto face=face_at(slabs,y,side); face && !no_flat(side,y)) {
                 const float available=(face->hi-face->lo)*.88F;
                 if (available < 8.F) continue;
                 const float w=std::min(available,8.F+static_cast<float>(mix(key+i)%13U));
@@ -144,7 +155,7 @@ NightSignLayout make_night_sign_layout(const AssetDocument& doc, GrowableBuildin
         const unsigned strips=busy && (mix(key+floor+side)&1U)==0 ? 2U : 1U;
         for (unsigned strip=0; strip<strips; ++strip) {
             const float y=base+2.1F+static_cast<float>(strip)*1.15F;
-            if (const auto face=face_at(slabs,y,side)) {
+            if (const auto face=face_at(slabs,y,side); face && !no_flat(side,y)) {
                 const float ratio=.50F+static_cast<float>(mix(key+floor*19U+side)%41U)*.01F;
                 const float available=face->hi-face->lo;
                 // Large frontage is split into tenant bays; each bay has its
