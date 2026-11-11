@@ -12032,7 +12032,8 @@ void persistence_tests() {
         persistence::UtilityFacilitySaveKind::LargeWindTurbine,
         persistence::UtilityFacilitySaveKind::RadioMast,
         persistence::UtilityFacilitySaveKind::TelecomTower,
-        persistence::UtilityFacilitySaveKind::ServerFarm};
+        persistence::UtilityFacilitySaveKind::ServerFarm,
+        persistence::UtilityFacilitySaveKind::RecyclingCenter};
     for (std::size_t index = 0U; index < utility_kinds.size(); ++index) {
         const auto node_id = 9'001U + index;
         const auto x = 12.0 + static_cast<double>(index) * 20.0;

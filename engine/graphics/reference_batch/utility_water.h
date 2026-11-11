@@ -3,7 +3,29 @@
 namespace batch_water_sites {
 struct Site {
     RoadRenderMesh& mesh; double x,z,r,g; const FacilityMaterials& m; bool preview,valid;
-    Material water() const { return make_material({.243F,.431F,.471F,1},.25F,.35F,0,0,preview,valid); }
+    // 1: clean, 2: aeration, 3: settling circle, 4: flowing channel.
+    Material water(unsigned kind=1) const {
+        const Color color = kind==2 ? Color{.25F,.29F,.18F,1} :
+            kind==3 ? Color{.30F,.36F,.30F,1} :
+            kind==4 ? Color{.27F,.34F,.26F,1} : Color{.15F,.37F,.39F,1};
+        return make_material(color,.25F,.35F,0,0,preview,valid);
+    }
+    void mark_water(std::size_t first, double a, double b, double w, double d, unsigned kind) const {
+        if (preview || !valid) return;
+        const double c=std::cos(r), sn=std::sin(r);
+        for (auto i=first; i<mesh.vertices.size(); ++i) {
+            auto& v=mesh.vertices[i];
+            const double dx=v.position[0]-x, dz=v.position[2]-z;
+            v.road_coordinates[0]=static_cast<float>((dx*c+dz*sn-a)/(w*.5));
+            v.road_coordinates[1]=static_cast<float>((-dx*sn+dz*c-b)/(d*.5));
+            v.asset_material=0x00070000U | kind;
+        }
+    }
+    void round_water(double a,double b,double radius,double y,unsigned kind) const {
+        const auto first=mesh.vertices.size();
+        cylinder(a,b,radius,y,.04,water(kind),24);
+        mark_water(first,a,b,radius*2,radius*2,kind);
+    }
     Material concrete() const { return make_material({.725F,.733F,.725F,1},.03F,.9F,0,0,preview,valid); }
     void box(double a,double b,double w,double d,double y,double h,const Material& mat) const {
         append_box(mesh,x,z,r,a,b,w,d,g+y,h,mat);
@@ -12,9 +34,11 @@ struct Site {
         append_cylinder(mesh,x,z,r,a,b,radius,g+y,h,n,mat);
     }
     Material pavement() const { return make_material({.39F,.40F,.41F,1},.01F,.95F,0,0,preview,valid); }
-    void basin(double a,double b,double w,double d) const {
+    void basin(double a,double b,double w,double d,unsigned kind=1) const {
         box(a,b,w,d,.12,.25,concrete());
-        box(a,b,w-1.,d-1.,.72,.04,water());
+        const auto first=mesh.vertices.size();
+        box(a,b,w-1.,d-1.,.72,.04,water(kind));
+        mark_water(first,a,b,w-1.,d-1.,kind);
         for (double side : {-1.,1.}) {
             box(a,b+side*(d-.5)/2,w,.5,.12,1.2,concrete());
             box(a+side*(w-.5)/2,b,.5,d-1.,.12,1.2,concrete());

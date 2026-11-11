@@ -117,7 +117,7 @@
                     kind=utilities::UtilityKind::Telecommunications;
                 } else if (facility.kind==ui::UtilityFacilityKind::WaterPlant) kind=utilities::UtilityKind::Water;
                 else if (facility.kind==ui::UtilityFacilityKind::SewagePlant) kind=utilities::UtilityKind::Sewage;
-                else if (facility.kind==ui::UtilityFacilityKind::Landfill || facility.kind==ui::UtilityFacilityKind::WasteIncinerator) kind=utilities::UtilityKind::SolidWaste;
+                else if (facility.kind==ui::UtilityFacilityKind::Landfill || facility.kind==ui::UtilityFacilityKind::WasteIncinerator || facility.kind==ui::UtilityFacilityKind::RecyclingCenter) kind=utilities::UtilityKind::SolidWaste;
                 else if (!spec.utility_network) continue;
                 utilities::UtilityFacility entry{};
                 entry.id=facility.id; entry.kind=kind; entry.anchor_chunk=city_chunk_at(facility.x,facility.z);

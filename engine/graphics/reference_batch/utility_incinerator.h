@@ -3,7 +3,16 @@ namespace batch_incinerator_site {
 inline void build(const batch_water_sites::Site& s) {
     s.box(0,0,119,89,.05,.1,s.pavement());
     s.building(-14,-7,60,45,30); // Main hall and elevated waste pit/crane hall.
-    s.building(-44,10,20,24,35);
+    // Open-front receiving hall exposes the pit instead of an opaque block.
+    s.box(-44,-1.8,20,.5,.2,35,s.m.body);
+    for(double x:{-54.,-34.}) s.box(x,10,.5,24,.2,35,s.m.body);
+    s.box(-44,21.8,20,.5,12,23,s.m.body);
+    for(int i=0;i<3;++i) batch_landfill_site::mound(s,-50+i*6.,10,7,10,.3,5+i%2,s.m.soil);
+    batch_landfill_site::bags(s,-44,10,8);
+    // Suspended yellow grapple, cable and four jaws.
+    s.box(-44,9,.25,.25,14,22,s.m.steel);
+    s.box(-44,9,3,3,13,2,s.m.warning);
+    for(double dx:{-1.5,1.5}) for(double dz:{-1.5,1.5}) s.box(-44+dx,9+dz,.7,.7,9,4,s.m.warning);
     // High gabled pit roof, with a distinct ridge and sloping planes.
     const auto roof=s.concrete();
     append_quad(s.mesh,s.x,s.z,s.r,{{{-54,s.g+35.5,-2},{-44,s.g+40,-2},

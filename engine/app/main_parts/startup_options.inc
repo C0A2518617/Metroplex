@@ -911,7 +911,7 @@
                 ui_icon_capture_mode != L"underground" &&
                 !is_utility_visual_capture_mode(ui_icon_capture_mode)) {
                 throw std::runtime_error(
-                    "UI icon capture mode must be roads, road-sections, road-alignments, road-junctions, zoning, civic, school, civic-fire, civic-police, civic-healthcare, civic-education, terrain, underground, utility, utility-power, utility-water, utility-sewage, utility-landfill, or utility-incinerator");
+                    "UI icon capture mode must be roads, road-sections, road-alignments, road-junctions, zoning, civic, school, civic-fire, civic-police, civic-healthcare, civic-education, terrain, underground, utility, utility-power, utility-water, utility-sewage, utility-landfill, utility-incinerator, or utility-recycling");
             }
             shipping_settings.width = 1920U;
             shipping_settings.height = 1080U;

@@ -164,7 +164,7 @@ inline std::vector<BuildScriptStep> parse_build_script(std::istream& file) {
                 std::string kind; if (!(in >> kind)) bad(); ui::PlaceUtilityFacilityCommand c; point(c.x,c.z);
                 const std::pair<const char*, ui::UtilityFacilityKind> kinds[] = {
 #define BS_KIND(name) {#name, ui::UtilityFacilityKind::name}
-                    BS_KIND(WaterPlant), BS_KIND(SewagePlant), BS_KIND(OilPowerPlant), BS_KIND(Landfill), BS_KIND(WasteIncinerator), BS_KIND(PocketPark), BS_KIND(StationPlaza), BS_KIND(MegaSolar), BS_KIND(WindTurbine), BS_KIND(LargeWindTurbine), BS_KIND(NuclearPowerPlant), BS_KIND(RadioMast), BS_KIND(TelecomTower), BS_KIND(ServerFarm)
+                    BS_KIND(WaterPlant), BS_KIND(SewagePlant), BS_KIND(OilPowerPlant), BS_KIND(Landfill), BS_KIND(WasteIncinerator), BS_KIND(RecyclingCenter), BS_KIND(PocketPark), BS_KIND(StationPlaza), BS_KIND(MegaSolar), BS_KIND(WindTurbine), BS_KIND(LargeWindTurbine), BS_KIND(NuclearPowerPlant), BS_KIND(RadioMast), BS_KIND(TelecomTower), BS_KIND(ServerFarm)
 #undef BS_KIND
                 };
                 bool found=false; for (const auto& entry : kinds) if (kind==entry.first) { c.kind=entry.second; found=true; break; } if (!found) bad();

@@ -11,7 +11,7 @@ import { BUILD_GROUPS } from "../../hud/constructionGroups";
 import { uiSessionStore } from "../../state/uiSessionStore";
 
 export type BuildKind = "CivicFireSmall" | "CivicEducationSmall" | "CivicPoliceMajor" | "CivicFireMajor" | "CivicHealthcareMajor" | "CivicEducationMajor" | "CivicPolice" | "CivicPoliceSmall" | "CivicHealthcareSmall" | "CivicFire" | "CivicHealthcare" | "CivicEducation" |
-  "Power" | "NuclearPowerPlant" | "Water" | "Sewage" | "Landfill" | "WasteIncinerator" | "PocketPark" |
+  "Power" | "NuclearPowerPlant" | "Water" | "Sewage" | "Landfill" | "WasteIncinerator" | "RecyclingCenter" | "PocketPark" |
   "StationPlaza" | "MegaSolar" | "WindTurbine" | "LargeWindTurbine" |
   "RadioMast" | "TelecomTower" | "ServerFarm" |
   "UtilityPower" | "UtilityWater" | "UtilitySewage";
@@ -158,12 +158,15 @@ export function buildItems(category: string, english: boolean, constructionMulti
     };
   });
   if (category === "waste") return [
-    { id:"build.landfill", label:english ? "Landfill" : "最終処分場", kind:"Landfill" as BuildKind,
+    { id:"build.landfill", label:english ? "Waste Collection Yard" : "ゴミ置き場", kind:"Landfill" as BuildKind,
       summary:english ? "Low capital cost and large capacity; depresses nearby land value" : "安価で大容量・周辺の生活環境と地価には不利",
-      fallbackPrice:3500, fallbackUpkeep:55, fallbackCapacity:english ? "3,000 people" : "人口3,000人分", footprint:"48 × 40m" },
-    { id:"build.incinerator", label:english ? "Waste-to-Energy Plant" : "ごみ発電施設", kind:"WasteIncinerator" as BuildKind,
+      fallbackPrice:3500, fallbackUpkeep:55, fallbackCapacity:english ? "3,000 people" : "人口3,000人分", footprint:"200 × 160m" },
+    { id:"build.incinerator", label:english ? "Waste Incinerator" : "ごみ焼却場", kind:"WasteIncinerator" as BuildKind,
       summary:english ? "High throughput and 100 power; costly but smaller local penalty" : "高処理量＋発電100・高維持費だが周辺影響は小さい",
-      fallbackPrice:9500, fallbackUpkeep:180, fallbackCapacity:english ? "10,000 people + 100 power" : "人口10,000人分＋発電100", footprint:"40 × 34m" },
+      fallbackPrice:9500, fallbackUpkeep:180, fallbackCapacity:english ? "10,000 people + 100 power" : "人口10,000人分＋発電100", footprint:"120 × 90m" },
+    { id:"build.recycling", label:english ? "Recycling Center" : "リサイクルセンター", kind:"RecyclingCenter" as BuildKind,
+      summary:english ? "Sorts waste with little residual material" : "廃棄物を選別し、残渣を少なく処理",
+      fallbackPrice:4750, fallbackUpkeep:90, fallbackCapacity:english ? "5,000 people" : "人口5,000人分", footprint:"100 × 80m" },
   ].map(item => { const native=nativeCatalog?.find(value=>value.id===item.id); return {
     id:item.id, label:item.label, kind:item.kind, utility:true,
     price:native?.price ?? money(item.fallbackPrice * constructionMultiplier), summary:item.summary,

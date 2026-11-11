@@ -631,7 +631,7 @@
             std::vector<bool> reached(routing.nodes().size());
             std::vector<std::uint32_t> queue;
             for (const auto& facility : utility_facility_placements) {
-                if (facility.kind != ui::UtilityFacilityKind::Landfill && facility.kind != ui::UtilityFacilityKind::WasteIncinerator) continue;
+                if (facility.kind != ui::UtilityFacilityKind::Landfill && facility.kind != ui::UtilityFacilityKind::WasteIncinerator && facility.kind != ui::UtilityFacilityKind::RecyclingCenter) continue;
                 double distance = 100.0 * 100.0;
                 auto nearest = static_cast<std::uint32_t>(routing.nodes().size());
                 for (std::uint32_t node = 0; node < routing.nodes().size(); ++node) {
@@ -641,7 +641,8 @@
                 }
                 const auto connected = nearest < reached.size();
                 facilities.push_back({facility.id, utility_facility_gameplay_spec(facility.kind).capacity *
-                    simulation::waste_tonnes_per_resident_day, facility.kind == ui::UtilityFacilityKind::Landfill, connected});
+                    simulation::waste_tonnes_per_resident_day, facility.kind == ui::UtilityFacilityKind::Landfill, connected,
+                    facility.kind == ui::UtilityFacilityKind::RecyclingCenter ? 0.03 : 0.10});
                 if (connected && !reached[nearest]) { reached[nearest] = true; queue.push_back(nearest); }
             }
             for (std::size_t cursor = 0; cursor < queue.size(); ++cursor)

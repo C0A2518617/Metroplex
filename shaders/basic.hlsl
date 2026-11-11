@@ -4711,6 +4711,60 @@ float4 shadeSurface(PixelInput input) {
             lit += float3(1.0f, 0.72f, 0.42f) * roadLight * nightFactor * 0.14f;
         }
     }
+    // Facility basins are opaque authored geometry, not the terrain water pass:
+    // their local coordinates describe the fixed boundary and an approximate bed.
+    const uint facilityWaterKind = input.assetMaterial & 255U;
+    const bool facilityWater = input.traffic == 254U && input.roadProfile == 0U &&
+        (input.assetMaterial & 0xffffff00U) == 0x00070000U &&
+        facilityWaterKind >= 1U && facilityWaterKind <= 4U;
+    if (facilityWater) {
+        const float2 local = input.roadCoordinates;
+        const float2 p = input.worldPosition.xz;
+        const float t = waterAnimationTime;
+        const bool aerated = facilityWaterKind == 2U;
+        const bool roundBasin = facilityWaterKind == 3U;
+        const bool channel = facilityWaterKind == 4U;
+        // Two crossing, animated wave trains approximate moving normal detail.
+        const float phase1 = dot(p,float2(.72f,.41f)) + t*(channel ? 1.3f : .55f);
+        const float phase2 = dot(p,float2(-.37f,1.05f)) - t*.39f;
+        const float ripple = sin(phase1) + .55f*sin(phase2);
+        float2 slope = float2(.72f,.41f)*cos(phase1) +
+            .55f*float2(-.37f,1.05f)*cos(phase2);
+        if (roundBasin) {
+            const float radius = length(local);
+            const float rings = radius*35.0f-t*.8f;
+            slope += local/max(radius,.05f)*cos(rings)*.55f;
+        }
+        const float detailFade = 1.0f-smoothstep(.35f,2.0f,
+            max(length(ddx(p)),length(ddy(p))));
+        const float3 n = normalize(float3(-slope.x*(aerated?.15f:.07f)*detailFade,
+            1.0f,-slope.y*(aerated?.15f:.07f)*detailFade));
+        const bool perspective=dot(cameraRow3.xyz,cameraRow3.xyz)>.5f;
+        const float3 view=perspective ? normalize(cameraEyeRelative-input.cameraRelativePosition) :
+            -normalize(cameraRow2.xyz);
+        const float fresnel=.035f+.45f*pow(1.0f-saturate(dot(n,view)),5.0f);
+        const float edge = roundBasin ? length(local) : max(abs(local.x),abs(local.y));
+        // Pale shallows at the walls suggest absorption and a submerged bed.
+        const float shallow=smoothstep(.72f,1.0f,edge);
+        float3 body=lerp(input.color.rgb*.72f,input.color.rgb*1.18f,shallow);
+        body*=1.0f+ripple*.045f*detailFade;
+        if (aerated) {
+            const float foam=cinemaNoise(p*.75f+float2(t*.15f,-t*.10f));
+            const float flecks=cinemaNoise(p*2.1f+float2(-t*.21f,t*.13f));
+            body=lerp(body,float3(.66f,.67f,.53f),
+                smoothstep(.53f,.74f,foam)*smoothstep(.43f,.68f,flecks)*.72f*detailFade);
+        }
+        if (channel) body*=1.0f+.08f*sin(local.x*22.0f-t*1.5f)*detailFade;
+        const float shadow=directionalShadowFactor(input.worldPosition,n);
+        const float illumination=.12f+daylight*(.36f+.46f*shadow);
+        const float3 sky=lerp(float3(.045f,.055f,.075f),
+            float3(.48f,.62f,.67f),daylight);
+        lit=body*illumination+sky*fresnel*(.3f+.7f*shadow);
+        lit+=sunColor*daylight*shadow*cinemaSpecularLobe(n,view,
+            normalize(sunDirection),aerated?.35f:.20f,.04f)*.55f;
+        // A restrained warm urban glow, without treating water as emissive.
+        lit+=float3(.035f,.027f,.016f)*nightFactor*fresnel;
+    }
     if (input.traffic == 254U && input.roadProfile == 0U &&
         !authoredAssetMaterial && !parcelGroundSurface && input.color.a >= .999f &&
         (input.assetMaterial & 0x10000000U) == 0U) {

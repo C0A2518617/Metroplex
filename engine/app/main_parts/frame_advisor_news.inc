@@ -591,7 +591,7 @@
                     for (const auto& facility : utility_facility_placements) {
                         if (facility.kind == ui::UtilityFacilityKind::Landfill)
                             history_landfill_capacity += utility_facility_gameplay_spec(facility.kind).capacity;
-                        else if (facility.kind == ui::UtilityFacilityKind::WasteIncinerator)
+                        else if (facility.kind == ui::UtilityFacilityKind::WasteIncinerator || facility.kind == ui::UtilityFacilityKind::RecyclingCenter)
                             history_incinerator_capacity += utility_facility_gameplay_spec(facility.kind).capacity;
                     }
                     ui::record_utility_diagnostics(history, power_network.metrics(), water_network.metrics(),

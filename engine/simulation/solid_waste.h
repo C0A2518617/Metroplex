@@ -18,6 +18,7 @@ struct WasteFacility {
     double tonnes_per_day = 0.0;
     bool landfill = false;
     bool connected = true;
+    double residual_fraction = 0.10;
 };
 struct LandfillInventory { std::uint64_t id = 0; double used_tonnes = 0.0; };
 struct SolidWasteState {
@@ -71,8 +72,8 @@ inline void advance_solid_waste(SolidWasteState& state, std::uint64_t tick,
     for (const auto& facility : facilities) if (!facility.landfill && facility.connected) {
         state.incinerator_per_day += facility.tonnes_per_day;
         const auto burned = std::min(state.collected_stock_tonnes, facility.tonnes_per_day * days);
-        // Ten percent ash remains in its own inventory for final disposal.
-        const auto reduction = burned * 0.90;
+        // Residual ash or sorting waste remains in inventory for final disposal.
+        const auto reduction = burned * (1.0 - std::clamp(facility.residual_fraction, 0.0, 1.0));
         state.collected_stock_tonnes -= burned;
         state.ash_tonnes += burned - reduction;
         destroyed += reduction;

@@ -109,6 +109,7 @@ describe("modular construction features", () => {
       [item.id, item.kind, item.price, item.upkeep, item.capacity])).toEqual([
       ["build.landfill", "Landfill", "10.5億円", "1,650万円 / 月", "人口3,000人分"],
       ["build.incinerator", "WasteIncinerator", "28.5億円", "5,400万円 / 月", "人口10,000人分＋発電100"],
+      ["build.recycling", "RecyclingCenter", "14.3億円", "2,700万円 / 月", "人口5,000人分"],
     ]);
     expect(buildItems("places", false, 1, 1).map(item =>
       [item.id, item.kind, item.price, item.capacity])).toEqual([

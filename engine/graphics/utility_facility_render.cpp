@@ -991,6 +991,7 @@ bool append_detailed_utility(RoadRenderMesh& mesh, ui::UtilityFacilityKind kind,
 #include "engine/graphics/reference_batch/utility_power.h"
 #include "engine/graphics/reference_batch/utility_landfill.h"
 #include "engine/graphics/reference_batch/utility_incinerator.h"
+#include "engine/graphics/reference_batch/utility_recycling.h"
 #include "engine/graphics/reference_batch/utility_incinerator_pass07.h"
 #include "engine/graphics/reference_batch/utility_nuclear.h"
 
@@ -1115,6 +1116,7 @@ std::pair<double, double> utility_facility_render_dimensions(
     case ui::UtilityFacilityKind::OilPowerPlant: return {300.0, 240.0};
     case ui::UtilityFacilityKind::Landfill: return {200.0, 160.0};
     case ui::UtilityFacilityKind::WasteIncinerator: return {120.0, 90.0};
+    case ui::UtilityFacilityKind::RecyclingCenter: return {100.0, 80.0};
     case ui::UtilityFacilityKind::PocketPark: return {50.0, 50.0};
     case ui::UtilityFacilityKind::StationPlaza: return {70.0, 45.0};
     case ui::UtilityFacilityKind::MegaSolar: return {240.0, 200.0};
@@ -1221,7 +1223,13 @@ RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
     case ui::UtilityFacilityKind::WaterPlant: batch_water_sites::build(site); return mesh;
     case ui::UtilityFacilityKind::SewagePlant: batch_sewage_site::build(site); return mesh;
     case ui::UtilityFacilityKind::Landfill: batch_landfill_site::build(site); return mesh;
-    case ui::UtilityFacilityKind::WasteIncinerator: batch_incinerator_site::build(site); return mesh;
+    case ui::UtilityFacilityKind::WasteIncinerator: {
+        batch_incinerator_site::build(site);
+        if (!preview) { const double c=std::cos(rotation), sn=std::sin(rotation);
+            append_industrial_smoke(mesh,static_cast<float>(x+40*c+28*sn),static_cast<float>(ground+90.2),static_cast<float>(z+40*sn-28*c), 617U, 1); }
+        return mesh;
+    }
+    case ui::UtilityFacilityKind::RecyclingCenter: batch_recycling_site::build(site); return mesh;
     default: break;
     }
     if (authored_model == nullptr && append_detailed_utility(mesh,kind,x,z,

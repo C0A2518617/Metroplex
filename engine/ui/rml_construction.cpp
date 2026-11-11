@@ -174,7 +174,7 @@ std::vector<Group> make_base_groups() {
             {"上下水道",{option("utility.line.water","上水管","Water",control("Utilities")+"\n"+control("UtilityWater"),true),
                 option("utility.line.sewage","下水管","Water",control("Utilities")+"\n"+control("UtilitySewage"),true),utility("build.water","給水施設","Water"),utility("build.sewage","下水処理場","Sewage")}},
             {"通信",{utility("build.radioMast","無線基地局","RadioMast"),utility("build.telecomTower","通信タワー","TelecomTower"),utility("build.serverFarm","データセンター","ServerFarm")}},
-            {"ごみ",{utility("build.landfill","埋立地","Landfill"),utility("build.incinerator","ごみ発電施設","WasteIncinerator")}}}},
+            {"ごみ",{utility("build.landfill","ゴミ置き場","Landfill"),utility("build.incinerator","ごみ焼却場","WasteIncinerator"),utility("build.recycling","リサイクルセンター","RecyclingCenter")}}}},
         {"緊急","Fire",{{"消防",{civic("build.fire","消防署","CivicFire")}},
             {"警察",{civic("build.police","警察署","CivicPolice")}},
             {"医療",{civic("build.hospital","総合病院","CivicHealthcare")}}}},

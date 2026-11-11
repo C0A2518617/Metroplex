@@ -713,8 +713,9 @@
                             const auto expense_label = payload.kind == ui::UtilityFacilityKind::PocketPark ?
                                 "ポケットパーク" : payload.kind == ui::UtilityFacilityKind::StationPlaza ?
                                     "駅前広場" : payload.kind == ui::UtilityFacilityKind::Landfill ?
-                                        "最終処分場" : payload.kind == ui::UtilityFacilityKind::WasteIncinerator ?
-                                            "ごみ発電施設" : "インフラ施設";
+                                        "ゴミ置き場" : payload.kind == ui::UtilityFacilityKind::RecyclingCenter ?
+                                            "リサイクルセンター" : payload.kind == ui::UtilityFacilityKind::WasteIncinerator ?
+                                            "ごみ焼却場" : "インフラ施設";
                             (void)record_construction_expense(expense_label, city_cost);
                             visual_finance.record_facility_subsidy(subsidy);
                             result.facility_total_cost = actual_utility_cost;

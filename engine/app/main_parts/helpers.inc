@@ -48,7 +48,7 @@ bool is_utility_visual_capture_mode(std::wstring_view mode) noexcept {
         mode == L"utility-solar" || mode == L"utility-nuclear" ||
         mode == L"utility-wind" || mode == L"utility-wind-large" ||
         mode == L"utility-water" || mode == L"utility-sewage" ||
-        mode == L"utility-landfill" || mode == L"utility-incinerator" ||
+        mode == L"utility-landfill" || mode == L"utility-incinerator" || mode == L"utility-recycling" ||
         mode == L"utility-park" || mode == L"utility-plaza" || mode == L"utility-radio" ||
         mode == L"utility-telecom" || mode == L"utility-serverfarm";
 }
@@ -61,6 +61,8 @@ metroplex::ui::UtilityFacilityKind utility_visual_capture_kind(
         return metroplex::ui::UtilityFacilityKind::SewagePlant;
     if (mode == L"utility-landfill")
         return metroplex::ui::UtilityFacilityKind::Landfill;
+    if (mode == L"utility-recycling")
+        return metroplex::ui::UtilityFacilityKind::RecyclingCenter;
     if (mode == L"utility-incinerator")
         return metroplex::ui::UtilityFacilityKind::WasteIncinerator;
     if (mode == L"utility-solar")
@@ -133,6 +135,7 @@ constexpr UtilityFacilityGameplaySpec utility_facility_gameplay_spec(
     case LargeWindTurbine: return {24'000.0, 9.0, 6'000.0, true};
     case Landfill: return {3'500.0, 55.0, 3'000.0, false};
     case WasteIncinerator: return {9'500.0, 180.0, 10'000.0, false};
+    case RecyclingCenter: return {4'750.0, 90.0, 5'000.0, false};
     case PocketPark: return {600.0, 20.0, 0.18, false};
     case StationPlaza: return {900.0, 12.0, 0.12, false};
     case RadioMast: return {1'800.0, 18.0, 2'000.0, false};

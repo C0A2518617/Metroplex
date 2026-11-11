@@ -1,0 +1,6 @@
+Use case: product-mockup
+Asset type: seamless production basecolor texture for Japanese civic and utility facilities.
+Primary request: off white data center facade panels with fine grid joints.
+Style: square orthographic flat diffuse albedo, 1024x1024, muted calibrated color, no baked shadows, no directional lighting, no objects or text, seamless in both directions.
+Generated via built-in image_gen 2026-11-11; resized to 1024 and opposing edges blended for tiling. Original artistic interpretation, not a copy of a reference photograph.
+Recommended repeat: 3 m square.

@@ -1694,7 +1694,7 @@
                 const auto spec=utility_facility_gameplay_spec(facility.kind);
                 if (facility.kind==ui::UtilityFacilityKind::WasteIncinerator) {
                     costs[0]=std::max(0.0,costs[0]-2.0); costs[3]+=spec.upkeep;
-                } else if (facility.kind==ui::UtilityFacilityKind::Landfill) costs[3]+=spec.upkeep;
+                } else if (facility.kind==ui::UtilityFacilityKind::Landfill || facility.kind==ui::UtilityFacilityKind::RecyclingCenter) costs[3]+=spec.upkeep;
                 else if (!spec.utility_network) costs[4]+=spec.upkeep;
                 else if (facility.kind!=ui::UtilityFacilityKind::WaterPlant &&
                     facility.kind!=ui::UtilityFacilityKind::SewagePlant) costs[0]+=std::max(0.0,spec.upkeep-2.0);
@@ -1765,10 +1765,10 @@
                 if(shown++)out<<',';
                 const auto spec=utility_facility_gameplay_spec(f.kind);
                 const auto k=f.kind==ui::UtilityFacilityKind::WaterPlant?1U:f.kind==ui::UtilityFacilityKind::SewagePlant?2U:
-                    f.kind==ui::UtilityFacilityKind::Landfill||f.kind==ui::UtilityFacilityKind::WasteIncinerator?3U:
+                    f.kind==ui::UtilityFacilityKind::Landfill||f.kind==ui::UtilityFacilityKind::WasteIncinerator||f.kind==ui::UtilityFacilityKind::RecyclingCenter?3U:
                     !spec.utility_network?4U:0U;
                 const auto label=f.kind==ui::UtilityFacilityKind::WaterPlant?"Water Plant":f.kind==ui::UtilityFacilityKind::SewagePlant?"Sewage Plant":
-                    f.kind==ui::UtilityFacilityKind::Landfill?"Landfill":f.kind==ui::UtilityFacilityKind::WasteIncinerator?"Incinerator":
+                    f.kind==ui::UtilityFacilityKind::RecyclingCenter?"Recycling Center":f.kind==ui::UtilityFacilityKind::Landfill?"Waste Collection Yard":f.kind==ui::UtilityFacilityKind::WasteIncinerator?"Incinerator":
                     f.kind==ui::UtilityFacilityKind::MegaSolar?"Mega Solar":f.kind==ui::UtilityFacilityKind::WindTurbine?"Wind Turbine":
                     f.kind==ui::UtilityFacilityKind::LargeWindTurbine?"Large Wind Turbine":f.kind==ui::UtilityFacilityKind::PocketPark?"Pocket Park":
                     f.kind==ui::UtilityFacilityKind::StationPlaza?"Station Plaza":

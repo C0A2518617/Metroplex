@@ -156,6 +156,7 @@ enum class UtilityFacilityKind : std::uint8_t {
     OilPowerPlant,
     Landfill,
     WasteIncinerator,
+    RecyclingCenter,
     PocketPark,
     StationPlaza,
     MegaSolar,

@@ -1771,6 +1771,7 @@
                 case ui::UtilityFacilityKind::OilPowerPlant: height = 38.0; break;
                 case ui::UtilityFacilityKind::Landfill: height = 4.0; break;
                 case ui::UtilityFacilityKind::WasteIncinerator: height = 30.0; break;
+                case ui::UtilityFacilityKind::RecyclingCenter: height = 16.0; break;
                 case ui::UtilityFacilityKind::PocketPark: height = 3.5; break;
                 case ui::UtilityFacilityKind::StationPlaza: height = 4.0; break;
                 case ui::UtilityFacilityKind::MegaSolar: height = 7.5; break;
@@ -2524,6 +2525,7 @@
                 case ui::UtilityFacilityKind::OilPowerPlant:
                     if(std::any_of(power_network.generators().begin(),power_network.generators().end(),[&](const auto& g){return g.node==f.id&&g.enabled;})) {air=3.5;noise=1.8;} break;
                 case ui::UtilityFacilityKind::WasteIncinerator: air=2.4;noise=1;break;
+                case ui::UtilityFacilityKind::RecyclingCenter: air=.2;noise=.5;break;
                 case ui::UtilityFacilityKind::Landfill: air=1;noise=.4;water=.5;break;
                 case ui::UtilityFacilityKind::WindTurbine: noise=.8;break;
                 case ui::UtilityFacilityKind::LargeWindTurbine: noise=1.5;break;

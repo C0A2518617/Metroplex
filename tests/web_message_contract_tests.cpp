@@ -553,6 +553,8 @@ int main() {
     CHECK(validate_web_message(
         R"({"type":"utilityFacility","kind":"WasteIncinerator"})").accepted);
     CHECK(validate_web_message(
+        R"({"type":"utilityFacility","kind":"RecyclingCenter"})").accepted);
+    CHECK(validate_web_message(
         R"({"type":"utilityFacility","kind":"PocketPark"})").accepted);
     CHECK(validate_web_message(
         R"({"type":"utilityFacility","kind":"StationPlaza"})").accepted);

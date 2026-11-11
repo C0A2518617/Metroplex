@@ -184,6 +184,12 @@ void waste_inventory() {
     simulation::advance_solid_waste(ash, 400, 0, 1, incinerator);
     close(ash.destroyed_tonnes, 22.5, "ash cannot be repeatedly incinerated into nothing");
     check(simulation::valid_solid_waste(ash), "incinerator mass balance");
+    simulation::SolidWasteState recycling;
+    const std::array recycler{simulation::WasteFacility{3, 5, false, true, .03}};
+    simulation::advance_solid_waste(recycling, 200, 10, 1, recycler);
+    close(recycling.collected_tonnes, 12.5, "recycling collection limited by capacity");
+    close(recycling.ash_tonnes, .375, "recycling leaves three percent residual");
+    check(simulation::valid_solid_waste(recycling), "recycling mass balance");
 }
 }
 int main() {

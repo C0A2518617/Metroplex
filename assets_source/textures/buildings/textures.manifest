@@ -339,3 +339,24 @@ texture|1367|jp_tower_tile_coolgray_v01|jp_tower_tile_coolgray_v01.png|BaseColor
 texture|1368|jp_tower_tile_koguchi_brown_v01|jp_tower_tile_koguchi_brown_v01.png|BaseColor|Metroplex|built-in image_gen; see jp_tower_tile_koguchi_brown_v01.prompt.txt|project-generated|1024
 texture|1369|jp_tower_sprayed_ivory_v01|jp_tower_sprayed_ivory_v01.png|BaseColor|Metroplex|built-in image_gen; see jp_tower_sprayed_ivory_v01.prompt.txt|project-generated|1024
 texture|1370|jp_tower_sprayed_bluegray_v01|jp_tower_sprayed_bluegray_v01.png|BaseColor|Metroplex|built-in image_gen; see jp_tower_sprayed_bluegray_v01.prompt.txt|project-generated|1024
+
+texture|1371|fac_concrete_weathered_v01|fac_concrete_weathered_v01.png|BaseColor|Metroplex|built-in image_gen; see fac_concrete_weathered_v01.prompt.txt|project-generated|1024
+texture|1372|fac_concrete_smooth_v01|fac_concrete_smooth_v01.png|BaseColor|Metroplex|built-in image_gen; see fac_concrete_smooth_v01.prompt.txt|project-generated|1024
+texture|1373|fac_concrete_dark_v01|fac_concrete_dark_v01.png|BaseColor|Metroplex|built-in image_gen; see fac_concrete_dark_v01.prompt.txt|project-generated|1024
+texture|1374|fac_asphalt_v01|fac_asphalt_v01.png|BaseColor|Metroplex|built-in image_gen; see fac_asphalt_v01.prompt.txt|project-generated|1024
+texture|1375|fac_parking_pavement_v01|fac_parking_pavement_v01.png|BaseColor|Metroplex|built-in image_gen; see fac_parking_pavement_v01.prompt.txt|project-generated|1024
+texture|1376|fac_sidewalk_tiles_v01|fac_sidewalk_tiles_v01.png|BaseColor|Metroplex|built-in image_gen; see fac_sidewalk_tiles_v01.prompt.txt|project-generated|1024
+texture|1377|fac_roof_membrane_v01|fac_roof_membrane_v01.png|BaseColor|Metroplex|built-in image_gen; see fac_roof_membrane_v01.prompt.txt|project-generated|1024
+texture|1378|fac_roof_metal_ribbed_v01|fac_roof_metal_ribbed_v01.png|BaseColor|Metroplex|built-in image_gen; see fac_roof_metal_ribbed_v01.prompt.txt|project-generated|1024
+texture|1379|fac_roof_slate_v01|fac_roof_slate_v01.png|BaseColor|Metroplex|built-in image_gen; see fac_roof_slate_v01.prompt.txt|project-generated|1024
+texture|1380|fac_wall_sprayed_beige_v01|fac_wall_sprayed_beige_v01.png|BaseColor|Metroplex|built-in image_gen; see fac_wall_sprayed_beige_v01.prompt.txt|project-generated|1024
+texture|1381|fac_wall_metal_teal_v01|fac_wall_metal_teal_v01.png|BaseColor|Metroplex|built-in image_gen; see fac_wall_metal_teal_v01.prompt.txt|project-generated|1024
+texture|1382|fac_wall_white_panels_v01|fac_wall_white_panels_v01.png|BaseColor|Metroplex|built-in image_gen; see fac_wall_white_panels_v01.prompt.txt|project-generated|1024
+texture|1383|fac_wall_alc_v01|fac_wall_alc_v01.png|BaseColor|Metroplex|built-in image_gen; see fac_wall_alc_v01.prompt.txt|project-generated|1024
+texture|1384|fac_ground_schoolyard_v01|fac_ground_schoolyard_v01.png|BaseColor|Metroplex|built-in image_gen; see fac_ground_schoolyard_v01.prompt.txt|project-generated|1024
+texture|1385|fac_ground_grass_v01|fac_ground_grass_v01.png|BaseColor|Metroplex|built-in image_gen; see fac_ground_grass_v01.prompt.txt|project-generated|1024
+texture|1386|fac_ground_gravel_v01|fac_ground_gravel_v01.png|BaseColor|Metroplex|built-in image_gen; see fac_ground_gravel_v01.prompt.txt|project-generated|1024
+texture|1387|fac_ground_weeds_v01|fac_ground_weeds_v01.png|BaseColor|Metroplex|built-in image_gen; see fac_ground_weeds_v01.prompt.txt|project-generated|1024
+texture|1388|fac_concrete_moss_v01|fac_concrete_moss_v01.png|BaseColor|Metroplex|built-in image_gen; see fac_concrete_moss_v01.prompt.txt|project-generated|1024
+texture|1389|fac_metal_grating_v01|fac_metal_grating_v01.png|BaseColor|Metroplex|built-in image_gen; see fac_metal_grating_v01.prompt.txt|project-generated|1024
+texture|1390|fac_metal_painted_v01|fac_metal_painted_v01.png|BaseColor|Metroplex|built-in image_gen; see fac_metal_painted_v01.prompt.txt|project-generated|1024

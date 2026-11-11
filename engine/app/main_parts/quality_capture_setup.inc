@@ -589,6 +589,7 @@
             case ui::UtilityFacilityKind::OilPowerPlant: return Saved::OilPowerPlant;
             case ui::UtilityFacilityKind::Landfill: return Saved::Landfill;
             case ui::UtilityFacilityKind::WasteIncinerator: return Saved::WasteIncinerator;
+            case ui::UtilityFacilityKind::RecyclingCenter: return Saved::RecyclingCenter;
             case ui::UtilityFacilityKind::PocketPark: return Saved::PocketPark;
             case ui::UtilityFacilityKind::StationPlaza: return Saved::StationPlaza;
             case ui::UtilityFacilityKind::MegaSolar: return Saved::MegaSolar;
@@ -610,6 +611,7 @@
             case Saved::OilPowerPlant: return ui::UtilityFacilityKind::OilPowerPlant;
             case Saved::Landfill: return ui::UtilityFacilityKind::Landfill;
             case Saved::WasteIncinerator: return ui::UtilityFacilityKind::WasteIncinerator;
+            case Saved::RecyclingCenter: return ui::UtilityFacilityKind::RecyclingCenter;
             case Saved::PocketPark: return ui::UtilityFacilityKind::PocketPark;
             case Saved::StationPlaza: return ui::UtilityFacilityKind::StationPlaza;
             case Saved::MegaSolar: return ui::UtilityFacilityKind::MegaSolar;

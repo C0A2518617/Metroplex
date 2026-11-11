@@ -442,6 +442,7 @@ PlayerCommandResult validate_command(const PlayerCommand& command) {
                 payload.kind == UtilityFacilityKind::OilPowerPlant ||
                 payload.kind == UtilityFacilityKind::Landfill ||
                 payload.kind == UtilityFacilityKind::WasteIncinerator ||
+                payload.kind == UtilityFacilityKind::RecyclingCenter ||
                 payload.kind == UtilityFacilityKind::PocketPark ||
                 payload.kind == UtilityFacilityKind::StationPlaza ||
                 payload.kind == UtilityFacilityKind::MegaSolar ||

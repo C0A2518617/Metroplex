@@ -1254,6 +1254,7 @@
                     camera.world_height = std::max(camera.world_height, 270.0);
                     break;
                 case ui::UtilityFacilityKind::SewagePlant:
+                case ui::UtilityFacilityKind::RecyclingCenter:
                 case ui::UtilityFacilityKind::Landfill:
                     camera.world_height = std::max(camera.world_height, 76.0);
                     break;

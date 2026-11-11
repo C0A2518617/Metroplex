@@ -670,6 +670,7 @@
                         kind == "Sewage" ? ui::UtilityFacilityKind::SewagePlant :
                         kind == "Landfill" ? ui::UtilityFacilityKind::Landfill :
                         kind == "WasteIncinerator" ? ui::UtilityFacilityKind::WasteIncinerator :
+                        kind == "RecyclingCenter" ? ui::UtilityFacilityKind::RecyclingCenter :
                         kind == "PocketPark" ? ui::UtilityFacilityKind::PocketPark :
                         kind == "StationPlaza" ? ui::UtilityFacilityKind::StationPlaza :
                         kind == "MegaSolar" ? ui::UtilityFacilityKind::MegaSolar :

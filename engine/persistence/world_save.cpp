@@ -2398,6 +2398,7 @@ bool validate_utility_facilities(const WorldSaveState& state,
                         generator.type == power::PowerGeneratorType::Nuclear;
                 });
             break;
+        case UtilityFacilitySaveKind::RecyclingCenter:
         case UtilityFacilitySaveKind::Landfill:
         case UtilityFacilitySaveKind::RadioMast:
         case UtilityFacilitySaveKind::TelecomTower:

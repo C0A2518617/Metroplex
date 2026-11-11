@@ -396,7 +396,8 @@
                                 case ui::UtilityFacilityKind::NuclearPowerPlant:
                                     return "Nuclear Power Plant";
                                 case ui::UtilityFacilityKind::Landfill:
-                                    return "Landfill";
+                                    return "Waste Collection Yard";
+                                case ui::UtilityFacilityKind::RecyclingCenter: return "Recycling Center";
                                 case ui::UtilityFacilityKind::WasteIncinerator:
                                     return "Waste Incinerator";
                                 case ui::UtilityFacilityKind::PocketPark:
@@ -483,6 +484,9 @@
                                         ui::format_compact_number(spec.capacity) + " residents"});
                                     web_inspection.rows.push_back({"Local effect",
                                         "Civic quality -20% within 220 m"});
+                                    break;
+                                case ui::UtilityFacilityKind::RecyclingCenter:
+                                    web_inspection.rows.push_back({"Waste capacity", ui::format_compact_number(spec.capacity) + " residents"});
                                     break;
                                 case ui::UtilityFacilityKind::WasteIncinerator:
                                     web_inspection.rows.push_back({"Waste capacity",
@@ -1640,9 +1644,11 @@
                         append_catalog_item("build.sewage", "build", "utilities", true,
                             catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::SewagePlant).construction_cost)), direct_utility_upkeep(2.0), "2,500", "48 x 44 m", "Road within 3 m");
                         append_catalog_item("build.landfill", "build", "waste", true,
-                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::Landfill).construction_cost)), direct_utility_upkeep(55.0), "3,000 people", "48 x 40 m", "Cheap; lowers nearby civic quality");
+                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::Landfill).construction_cost)), direct_utility_upkeep(55.0), "3,000 people", "200 x 160 m", "Cheap; lowers nearby civic quality");
                         append_catalog_item("build.incinerator", "build", "waste", true,
-                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::WasteIncinerator).construction_cost)), direct_utility_upkeep(180.0), "10,000 people + 100 power", "40 x 34 m", "High upkeep; smaller local penalty");
+                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::WasteIncinerator).construction_cost)), direct_utility_upkeep(180.0), "10,000 people + 100 power", "120 x 90 m", "High upkeep; smaller local penalty");
+                        append_catalog_item("build.recycling", "build", "waste", true,
+                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::RecyclingCenter).construction_cost)), direct_utility_upkeep(90.0), "5,000 people", "100 x 80 m", "Low residual waste");
                         append_catalog_item("build.park", "build", "places", true,
                             catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::PocketPark).construction_cost)), direct_utility_upkeep(20.0), "+18% nearby civic quality", "18 x 18 m", "Road within 3 m; 150 m effect");
                         append_catalog_item("build.plaza", "build", "places", true,
