@@ -246,7 +246,7 @@ assets::GrowableBuildingUse growable_use(BuildingUse use) noexcept {
     case BuildingUse::Commercial: return assets::GrowableBuildingUse::Commercial;
     case BuildingUse::Industrial: return assets::GrowableBuildingUse::Industrial;
     case BuildingUse::Office: return assets::GrowableBuildingUse::Office;
-    case BuildingUse::Mixed: return assets::GrowableBuildingUse::None;
+    case BuildingUse::Mixed: return assets::GrowableBuildingUse::Commercial; // shop-houses: mixed parcels use the commercial templates
     }
     return assets::GrowableBuildingUse::None;
 }
