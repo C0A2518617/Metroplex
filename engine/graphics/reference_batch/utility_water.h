@@ -30,7 +30,7 @@ struct Site {
     Material basin_edge() const { if (!water_site) return concrete(); return make_material({1,1,1,1},.03F,.9F,0,water_site ? 1388U : 0U,preview,valid); }
     Material dark_concrete() const { return make_material({1,1,1,1},.03F,.9F,0,water_site ? 1373U : 0U,preview,valid); }
     Material deck() const { if (!water_site) return concrete(); return make_material({1,1,1,1},.1F,.75F,0,water_site ? 1389U : 0U,preview,valid); }
-    Material weeds() const { return make_material({1,1,1,1},.01F,.98F,0,water_site ? 1387U : 0U,preview,valid); }
+    Material weeds() const { return make_material({.85F,.9F,.8F,1},.01F,.98F,0,water_site ? 1385U : 0U,preview,valid); }
     void box(double a,double b,double w,double d,double y,double h,const Material& mat) const {
         append_box(mesh,x,z,r,a,b,w,d,g+y,h,mat);
     }

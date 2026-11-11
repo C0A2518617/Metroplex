@@ -21,15 +21,15 @@ inline void mound(const batch_water_sites::Site& s,double x,double z,double rx,d
 }
 // Deterministic small boxes are appended into the shared mesh; each heap surface is sampled directly.
 inline void bags(const batch_water_sites::Site& s,double x,double z,double rx,double rz,double y,double h,int count=120) {
-    const Material colors[]={color(s,.72F,.72F,.68F),color(s,.25F,.38F,.53F),color(s,.28F,.43F,.30F),
-        color(s,.65F,.59F,.30F),color(s,.54F,.59F,.57F),color(s,.17F,.18F,.17F)};
+    const Material colors[]={color(s,.85F,.85F,.80F),color(s,.20F,.36F,.62F),color(s,.22F,.50F,.28F),
+        color(s,.80F,.68F,.18F),color(s,.62F,.66F,.64F),color(s,.10F,.10F,.10F)};
     for(int i=0;i<count;++i) {
         double a=(i*137.507764)*3.141592653589793/180., r=std::sqrt((i+.5)/count)*.9;
         double t=std::atan2(std::sin(a),std::cos(a));
         double irregular=1.+.10*std::sin(3*t+x)+.07*std::cos(5*t+z);
         double px=x+rx*r*std::cos(a)*irregular, pz=z+rz*r*std::sin(a)*irregular;
         double py=y+h*std::sqrt(1-r*r)*(1.+.07*std::sin(3*t));
-        double size=.35+(i%5)*.09;
+        double size=.8+(i%5)*.22;
         s.box(px,pz,size,size*.75,py-.12,size*.65,colors[i%6]);
     }
 }
@@ -38,13 +38,13 @@ inline void build(const batch_water_sites::Site& s) {
     textured_box(s,0,38,194,70,.16,.06,s.m.yard,1386U);
     textured_box(s,-5,62,188,18,.23,.06,s.pavement(),1374U);
     textured_box(s,-25,-18,120,75,.16,.06,s.m.soil,1387U);
-    const auto green=color(s,.22F,.38F,.27F), earth=color(s,.40F,.37F,.30F), waste=color(s,.435F,.416F,.373F);
+    const auto green=color(s,.22F,.38F,.27F), earth=color(s,.40F,.37F,.30F), waste=color(s,.20F,.17F,.13F);
     // Concrete bays contain irregular heaps, with covered earth at the rear.
     for(double x:{-62.,-20.,22.}) { s.box(x,-14,1,65,.2,5,s.concrete()); }
     s.box(-20,-46,85,1,.2,5,s.concrete());
     for(int i=0;i<7;++i) {
         double x=-51+i*11., z=-21+(i%3)*7., rx=11+(i%2)*2., rz=13+(i%3), h=4.2+(i%4);
-        mound(s,x,z,rx,rz,.23,h,waste); bags(s,x,z,rx,rz,.23,h,100);
+        mound(s,x,z,rx,rz,.23,h,waste); bags(s,x,z,rx,rz,.23,h,220);
     }
     for(int i=0;i<5;++i) mound(s,-53+i*13.,-5+(i%2)*5.,8,6,.22,2.2,waste);
     mound(s,52,-40,35,25,.2,7,earth); mound(s,70,-45,20,17,.2,5,s.m.soil_cap);

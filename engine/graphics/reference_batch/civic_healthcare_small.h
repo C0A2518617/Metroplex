@@ -32,7 +32,7 @@ inline bool append(RoadRenderMesh& mesh,const civic::CivicFacility& f,double gro
     append_authored_quad(mesh,f.x,f.z,f.rotation,
         {LocalPoint{-7.6,ground+4.45,-1.0},LocalPoint{7.6,ground+4.45,-1.0},
          LocalPoint{7.6,ground+4.9,10.2},LocalPoint{-7.6,ground+4.9,10.2}},tint({.95F,.95F,.95F,1},preview,valid),mat,0U,15.2F/3.0F,11.2F/3.0F);
-    for(auto i=roof_first;i<mesh.vertices.size();++i) mesh.vertices[i].authored_texture_id=1379U;
+    for(auto i=roof_first;i<mesh.vertices.size();++i) mesh.vertices[i].authored_texture_id=1377U;
     for(double x:{-6.4,-6.0,-5.6,-5.2,-4.8,-4.4,-4.0,-3.6,-3.2})
         box(x,-.56,.10,.12,.2,3.8,wood);
     // Projecting entrance pavilion: full-height glass on street and side.
