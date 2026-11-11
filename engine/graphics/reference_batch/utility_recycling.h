@@ -37,17 +37,15 @@ inline void build(const batch_water_sites::Site& s) {
         for(int layer=0;layer<3+k%2;++layer)
             textured_box(s,-37+(k%6)*5.5+col*1.22,10+(k/6)*4+row*1.02,1.2,1.,.25+layer,1.,mats[k%5],1402U+k%4);
     // Shipping containers, six metres long, with ribs and end doors.
-    const Material containers[]={s.m.safety_red,blue,green};
-    for(int i=0;i<3;++i) { double x=29+i*7.;
-        for(int layer=0;layer<2+(i==1);++layer) textured_box(s,x,12,6,2.4,.25+layer*2.6,2.6,containers[i],layer==2 ? 1427U : 1424U+i);
-        for(int j=-2;j<=2;++j) s.box(x+j,13.27,.06,.05,.3,2.4,silver);
-        s.box(x+3.03,12,.06,2.4,.3,2.4,silver);
-    }
+    batch_facility_props::containers(s,28,12,3,3);
     // Divided stock boxes, covered conveyor bridge, scale and vehicles.
     for(int i=0;i<4;++i) { double x=-35+i*9.; s.box(x,29,8,7,.2,2.5,s.concrete()); s.box(x,29,7,6,2.7,1,mats[i]); }
     s.box(17,17,4,25,6,3,metal); s.box(17,17,5,26,9,.4,s.concrete());
     for(double z:{8.,26.}) for(double x:{15.,19.}) s.box(x,z,.4,.4,.2,6,s.m.steel);
     s.building(40,29,10,8,4); s.box(22,32,22,7,.2,.2,s.concrete());
+    // Steel feed hopper, raised on legs with a narrow outlet.
+    s.box(8,24,5,4,3,2,s.m.steel); s.box(8,24,2,2,2,1,s.m.steel);
+    for(double dx:{-2.,2.}) for(double dz:{-1.5,1.5}) s.box(8+dx,24+dz,.2,.2,.3,3,s.m.steel);
     s.box(4,30,4,3,.5,2,s.m.warning); s.box(5,30,1.5,2,2.5,2,s.m.warning); s.box(1,30,.4,3,.5,4,s.m.steel);
     s.box(25,22,8,3,1,2.6,s.m.white); s.box(30,22,2.5,3,1,2.3,s.m.body);
     for(double x:{22.,28.,31.}) for(double z:{20.2,23.8}) s.box(x,z,1,.5,.4,1,s.m.steel);
@@ -55,8 +53,10 @@ inline void build(const batch_water_sites::Site& s) {
     const batch_facility_props::Rect occupied[]={
         {0,-17,82,42},{-22,12,32,8},{36,12,22,5},{-21,29,36,9},
         {17,17,7,27},{40,29,12,10},{22,32,24,9},{4,30,8,6},{26,22,13,5},
-        {0,19,98,6},{-44,0,8,78},{0,37,98,4}};
-    batch_facility_props::fill(s,occupied,12,-46,46,6,35,75,2);
+        {0,19,35,4},{-46,0,4,78},{0,38,98,2},{8,24,6,5}};
+    batch_facility_props::fill(s,occupied,13,-47,47,5,37,120,2);
+    batch_facility_props::lights(s,-45,30);
+    batch_facility_props::security_wire(s,98,-39);
     s.fence(100,80,20);
 }
 }

@@ -12,7 +12,7 @@ inline void build(const batch_water_sites::Site& s) {
     s.box(-44,-1.8,20,.5,.2,35,s.m.body);
     for(double x:{-54.,-34.}) s.box(x,10,.5,24,.2,35,s.m.body);
     s.box(-44,21.8,20,.5,12,23,s.m.body);
-    for(int i=0;i<3;++i) { const auto first=s.mesh.vertices.size(); batch_landfill_site::mound(s,-50+i*6.,10,7,10,.3,5+i%2,s.m.soil); batch_landfill_site::texture_since(s,first,1391U); }
+    for(int i=0;i<3;++i) { const auto first=s.mesh.vertices.size(); batch_landfill_site::mound(s,-50+i*6.,10,7,10,.3,5+i%2,batch_landfill_site::color(s,.96F,.96F,.94F)); batch_landfill_site::texture_since(s,first,1391U); }
     batch_landfill_site::bags(s,-44,10,7,10,.3,5,90);
     // Suspended yellow grapple, cable and four jaws.
     s.box(-44,9,.25,.25,14,22,s.m.steel);
@@ -46,12 +46,10 @@ inline void build(const batch_water_sites::Site& s) {
     append_quad(s.mesh,s.x,s.z,s.r,{{{-41,s.g+1.18,26},{-19,s.g+1.18,26},
         {-19,s.g+.2,34},{-41,s.g+.2,34}}},s.concrete(),1,1); // Tipping ramp.
     for(int i=0;i<6;++i) s.box(-48+i*3.,37,.12,10,.2,.05,s.m.white);
-    // Collection truck on the approach, with cab, compactor body and wheels.
-    s.box(-3,33,7,3,1,2.5,s.m.white);
-    s.box(1.5,33,2.5,3,1,2.2,s.m.body);
-    s.box(2.78,33, .12,2.5,2.2,.8,s.m.window);
-    for(double a : {-5.,1.}) for(double b : {31.4,34.6})
-        s.box(a,b,1.2,.45,.45,1,s.m.steel);
+    // Queue along the front approach, facing the receiving hall.
+    for(int i=0;i<6;++i) batch_facility_props::collection_truck(s,-45+i*10.,38);
+    batch_facility_props::containers(s,20,-39,4,2);
+    batch_facility_props::lights(s,53,20);
     s.box(0,-39,118,8,.16,.12,s.m.soil_cap);
     for(int i=0;i<5;++i) s.tree(-52+i*25.,-39,301U+i);
     const batch_facility_props::Rect occupied[]={
@@ -59,6 +57,7 @@ inline void build(const batch_water_sites::Site& s) {
         {35,28,11,9},{15,32,29,10},{-30,28,24,14},{-3,33,12,5},
         {0,40,118,7},{0,24,118,6},{0,-39,118,8}};
     batch_facility_props::fill(s,occupied,11,-55,55,-35,36,75,3);
+    batch_facility_props::security_wire(s,118,-44);
     s.fence(120,90,15);
 }
 }

@@ -1,4 +1,9 @@
-#pragma once
+﻿#pragma once
+// This header is included inside utility_facility_render's private namespace.
+// Import the public traffic model at namespace scope before returning to it.
+} }
+#include "engine/graphics/road_activity.h"
+namespace metroplex::graphics { namespace {
 // Facility-local, axis-aligned occupancy includes existing equipment and access lanes.
 namespace batch_facility_props {
 struct Rect { double x,z,w,d; };
@@ -64,10 +69,56 @@ inline void prop(const batch_water_sites::Site& s,double x,double z,int kind,int
 // Collection vehicle with compactor body, cab, glazing and six wheels.
 inline void collection_truck(const batch_water_sites::Site& s,double x,double z) {
     const auto white=tint(s,.83F,.84F,.81F), dark=tint(s,.12F,.14F,.15F), glass=tint(s,.25F,.36F,.40F);
-    s.box(x-1,z,6,2.5,.7,2.7,white); s.box(x+3,z,2.5,2.5,.7,2.2,white);
-    s.box(x+4.27,z,.06,2.1,1.8,.8,glass);
-    s.box(x-4.1,z,.2,2.4,1.,2.,dark);
-    for(double dx:{-3.,-1.,3.}) for(double dz:{-1.3,1.3}) s.box(x+dx,z+dz,1,.45,.25,1.,dark);
+    s.box(x-.8,z,4.7,2.5,.7,2.7,white); s.box(x+2.5,z,2,2.5,.7,2.2,white);
+    s.box(x+3.52,z,.06,2.1,1.8,.8,glass);
+    s.box(x-3.2,z,.2,2.4,1.,2.,dark);
+    for(double dx:{-2.4,-.8,2.5}) for(double dz:{-1.3,1.3}) s.box(x+dx,z+dz,1,.45,.25,1.,dark);
+}
+inline void parking(const batch_water_sites::Site& s,double x,double z,int count) {
+    const Color colors[]={{.88F,.89F,.87F,1},{.57F,.61F,.62F,1},{.19F,.27F,.31F,1},
+        {.75F,.75F,.70F,1},{.30F,.38F,.33F,1}};
+    s.mesh.structural_values.resize(s.mesh.vertices.size(),0U);
+    for(int i=0;i<count;++i) {
+        const double lx=x+i*3.1, c=std::cos(s.r), sn=std::sin(s.r);
+        if(i>=2) {
+            const auto body=tint(s,colors[i%5][0],colors[i%5][1],colors[i%5][2]);
+            s.box(lx,z,1.8,4.1,.55,.65,body);
+            s.box(lx,z-.1,1.65,2.1,1.2,.65,s.m.window);
+            for(double dx:{-.9,.9}) for(double dz:{-1.3,1.3})
+                s.box(lx+dx,z+dz,.3,.8,.3,.65,s.m.steel);
+            continue;
+        }
+        auto car=build_parked_road_vehicle_visual(i%4==3 ? 5U : static_cast<std::uint8_t>(i%3==2 ? 4 : i%3),
+            s.x+lx*c-z*sn,s.z+lx*sn+z*c,s.g+.3,s.r-1.5707963267948966,colors[i%5],2U);
+        if(s.preview || !s.valid) for(auto& v:car.vertices) {
+            const auto m=make_material({v.color[0],v.color[1],v.color[2],v.color[3]},.03F,.9F,0,0,s.preview,s.valid);
+            std::copy(m.color.begin(),m.color.end(),v.color);
+        }
+        const auto base=static_cast<std::uint32_t>(s.mesh.vertices.size());
+        s.mesh.vertices.insert(s.mesh.vertices.end(),car.vertices.begin(),car.vertices.end());
+        for(auto index:car.indices) s.mesh.indices.push_back(base+index);
+        car.structural_values.resize(car.vertices.size(),0U);
+        s.mesh.structural_values.insert(s.mesh.structural_values.end(),car.structural_values.begin(),car.structural_values.end());
+    }
+}
+// Corrugated 20-foot containers; use a neutral tint so the four textures retain their colour.
+inline void containers(const batch_water_sites::Site& s,double x,double z,int columns,int layers) {
+    const auto white=tint(s,.96F,.96F,.96F);
+    for(int c=0;c<columns;++c) for(int l=0;l<layers;++l) {
+        const auto first=s.mesh.vertices.size(); auto mat=white; mat.uv_scale=1.F/3.F;
+        s.box(x+c*6.2,z,6,2.4,.25+l*2.6,2.6,mat);
+        for(auto i=first;i<s.mesh.vertices.size();++i) s.mesh.vertices[i].authored_texture_id=1424U+(c+l)%4;
+    }
+}
+inline void lights(const batch_water_sites::Site& s,double x,double z) {
+    s.box(x,z,.25,.25,.25,12,s.m.steel);
+    s.box(x,z,2,.5,12.25,.35,s.m.white);
+    s.box(x+.7,z,.35,.65,10.8,.3,s.m.window); // camera
+}
+// Two security wires and short barbs on the rear perimeter.
+inline void security_wire(const batch_water_sites::Site& s,double width,double z) {
+    for(double y:{2.35,2.65}) s.box(0,z,width,.04,y,.04,s.m.steel);
+    for(double x=-width*.5+2;x<width*.5;x+=4) s.box(x,z,.06,.35,2.32,.38,s.m.steel);
 }
 // Deterministic groups, with irregular offsets and individual occupancy checks.
 inline int fill(const batch_water_sites::Site& s, const Rect* blocked,int n,

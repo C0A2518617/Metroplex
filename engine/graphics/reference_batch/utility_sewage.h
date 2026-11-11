@@ -23,7 +23,15 @@ inline void egg(const batch_water_sites::Site& s,double x,double z) {
     s.box(x,z,18,1,4,.35,s.m.pipe); s.box(x+8,z,1,1,.2,4,s.m.pipe);
     s.box(x,z+8,16,2,5,.25,s.deck());
     for(double dx:{-7.,7.}) s.box(x+dx,z+8,.12,2,5.2,1,s.m.steel);
-    for(int i=0;i<8;++i) s.box(x-9+i*.8,z+8,1.2,2,.25+i*.6,.2,s.m.steel);
+    // Spiral service stair follows the tank profile, with a continuous outer rail.
+    for(int i=0;i<36;++i) {
+        const double a=6.283185307179586*i/18., radius=8.5, yy=.3+i*.64;
+        append_box(s.mesh,s.x,s.z,s.r,x+radius*std::cos(a),z+radius*std::sin(a),
+            1.8,2.3,s.g+yy,.13,s.m.steel,a);
+        if(i%2==0) s.box(x+9.4*std::cos(a),z+9.4*std::sin(a),.1,.1,yy,1.1,s.m.steel);
+        append_box(s.mesh,s.x,s.z,s.r,x+9.4*std::cos(a),z+9.4*std::sin(a),
+            .1,3.3,s.g+yy+1.1,.1,s.m.steel,a);
+    }
 }
 inline void build(const batch_water_sites::Site& s) {
     s.box(0,0,219,159,.05,.1,batch_facility_props::tint(s,.35F,.40F,.31F));
@@ -67,6 +75,10 @@ inline void build(const batch_water_sites::Site& s) {
     for(int j=0;j<5;++j) { double r=7*std::sqrt(1.-(j+1.)*(j+1.)/36.); append_cylinder_frustum(s.mesh,s.x,s.z,s.r,70,32,j?7*std::sqrt(1.-j*j/36.):7,r,s.g+10.3+j*.7,.7,32,s.m.white,true,true); }
     for(double dx:{-.5,.5}) s.box(77,32+dx,.1,.1,1,12,s.m.steel);
     for(int i=0;i<12;++i) s.box(77,32,.12,1,1+i,.1,s.m.steel);
+    for(int i=0;i<5;++i) { double y=3+i*2.;
+        s.box(77.55,32,.1,1.5,y,.1,s.m.steel);
+        for(double dz:{-.75,.75}) s.box(77.25,32+dz,.7,.1,y,.1,s.m.steel);
+    }
     for(int i=0;i<3;++i) s.cylinder(85,15+i*8.,2,.3,5,s.m.white,16);
     // Spherical gas holder on a short support frame.
     for(int j=0;j<12;++j) { double lo=-1.+j/6., hi=-1.+(j+1)/6.;
@@ -85,6 +97,7 @@ inline void build(const batch_water_sites::Site& s) {
         s.cylinder(x,61,.55,.3,.08,s.m.steel,12);
         s.box(x+5,61,1.1,1.1,.3,.08,s.m.steel);
     }
+    batch_facility_props::parking(s,-15,66,10);
     // Vacuum tanker parked beside the service road.
     s.box(83,55,6,2.5,.7,2.3,s.m.white);
     s.box(83,55,5.5,2.1,3.,.4,s.m.steel);
@@ -93,7 +106,7 @@ inline void build(const batch_water_sites::Site& s) {
     // Gantry crane and yard lights.
     for(double x:{-49.,-27.}) { s.box(x,12,.5,.5,.3,8,s.m.steel); s.box(x,21,.5,.5,.3,8,s.m.steel); s.box(x,16.5,.5,9,8, .5,s.m.steel); }
     s.box(-38,16.5,22,.6,8,.6,s.m.warning);
-    for(double x:{-99.,0.,96.}) for(double z:{-70.,65.}) { s.box(x,z,.25,.25,.3,7,s.m.steel); s.box(x,z,2,.5,7.3,.25,s.m.white); }
+    for(double x:{-99.,0.,96.}) for(double z:{-70.,65.}) { batch_facility_props::lights(s,x,z); }
     for(int i=0;i<7;++i) s.tree(-98+i*32.,75,201U+i);
     const batch_facility_props::Rect occupied[]={
         {-80,-40,44,62},{-38,-5,64,16},{20,-54,30,30},{53,-54,30,30},
