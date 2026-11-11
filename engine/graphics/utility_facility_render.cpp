@@ -1033,6 +1033,10 @@ bool append_detailed_utility(RoadRenderMesh& mesh, ui::UtilityFacilityKind kind,
 #include "engine/graphics/reference_batch/utility_recycling.h"
 #include "engine/graphics/reference_batch/utility_incinerator_pass07.h"
 #include "engine/graphics/reference_batch/utility_nuclear.h"
+#include "engine/graphics/reference_batch/utility_intake.h"
+#include "engine/graphics/reference_batch/utility_well.h"
+#include "engine/graphics/reference_batch/utility_outfall.h"
+#include "engine/graphics/reference_batch/utility_lift.h"
 
 // A solid beam between two local-space points, used for open steel latticework.
 void lattice_beam(RoadRenderMesh& mesh,double x,double z,double rotation,double ground,
@@ -1156,6 +1160,10 @@ std::pair<double, double> utility_facility_render_dimensions(
     case ui::UtilityFacilityKind::Landfill: return {200.0, 160.0};
     case ui::UtilityFacilityKind::WasteIncinerator: return {120.0, 90.0};
     case ui::UtilityFacilityKind::RecyclingCenter: return {100.0, 80.0};
+    case ui::UtilityFacilityKind::WaterIntakePump: return {30.0, 25.0};
+    case ui::UtilityFacilityKind::WellPump: return {12.0, 12.0};
+    case ui::UtilityFacilityKind::SewageOutfall: return {30.0, 25.0};
+    case ui::UtilityFacilityKind::SewageLiftStation: return {14.0, 12.0};
     case ui::UtilityFacilityKind::PocketPark: return {50.0, 50.0};
     case ui::UtilityFacilityKind::StationPlaza: return {70.0, 45.0};
     case ui::UtilityFacilityKind::MegaSolar: return {240.0, 200.0};
@@ -1225,6 +1233,29 @@ RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
     const FacilityMaterials m{yard, concrete, asphalt, steel, roof,
         wall_metal, body, window, pipe, water, soil, soil_cap, warning,
         safety_red, white};
+
+    // Shoreline contract: +Z is water, -Z is land/access. Placement rotates this
+    // entire local frame. Keep the dry plinth out of the intake/outfall opening.
+    const bool waterfront=kind==ui::UtilityFacilityKind::WaterIntakePump ||
+        kind==ui::UtilityFacilityKind::SewageOutfall;
+    const bool small_pump=kind==ui::UtilityFacilityKind::WellPump ||
+        kind==ui::UtilityFacilityKind::SewageLiftStation;
+    if(waterfront || small_pump) {
+        const double deck=waterfront ? 1.2 : 0.;
+        const auto base=make_material({.95F,.95F,.95F,1},.03F,.9F,0,1372U,preview,placement_valid);
+        append_box(mesh,x,z,rotation,0,waterfront ? -3.575 : 0.,width-.2,
+            waterfront ? 17.65 : depth-.2,grounding.foundation_bottom,
+            ground+deck+.05-grounding.foundation_bottom,base);
+        const batch_water_sites::Site pump{mesh,x,z,rotation,ground+deck,m,preview,placement_valid,true};
+        switch(kind) {
+        case ui::UtilityFacilityKind::WaterIntakePump: batch_intake_site::build(pump); break;
+        case ui::UtilityFacilityKind::WellPump: batch_well_site::build(pump); break;
+        case ui::UtilityFacilityKind::SewageOutfall: batch_outfall_site::build(pump); break;
+        case ui::UtilityFacilityKind::SewageLiftStation: batch_lift_site::build(pump); break;
+        default: break;
+        }
+        return mesh;
+    }
 
     // Keep the normal site slab unchanged while closing the gap exposed by
     // raised, level placement on a slope.  A small inset leaves the authored

@@ -1210,11 +1210,26 @@
                 player_ui.tool = ui::PlayerTool::Utility;
                 utility_facility_mode = utility_visual_capture_kind(
                     ui_icon_capture_mode);
-                if (*utility_facility_mode == ui::UtilityFacilityKind::WaterPlant) {
+                const bool pump_capture = *utility_facility_mode == ui::UtilityFacilityKind::WaterIntakePump ||
+                    *utility_facility_mode == ui::UtilityFacilityKind::WellPump ||
+                    *utility_facility_mode == ui::UtilityFacilityKind::SewageOutfall ||
+                    *utility_facility_mode == ui::UtilityFacilityKind::SewageLiftStation;
+                if (pump_capture) {
+                    // The capture placement request uses (0,20). Keep that fixed:
+                    // road snapping would move/rotate the small sites away from the camera.
+                    utility_facility_position_snap_enabled = false;
+                    utility_facility_angle_snap_enabled = false;
+                    utility_facility_rotation = 0.0;
+                }
+                if (*utility_facility_mode == ui::UtilityFacilityKind::WaterPlant ||
+                    *utility_facility_mode == ui::UtilityFacilityKind::WaterIntakePump ||
+                    *utility_facility_mode == ui::UtilityFacilityKind::WellPump) {
                     player_ui.active_option = ui::UiControlId::UtilityWater;
                     player_ui.hovered_control = ui::UiControlId::UtilityWater;
                     utility_mode = UtilityMode::Water;
-                } else if (*utility_facility_mode == ui::UtilityFacilityKind::SewagePlant) {
+                } else if (*utility_facility_mode == ui::UtilityFacilityKind::SewagePlant ||
+                    *utility_facility_mode == ui::UtilityFacilityKind::SewageOutfall ||
+                    *utility_facility_mode == ui::UtilityFacilityKind::SewageLiftStation) {
                     player_ui.active_option = ui::UiControlId::UtilitySewage;
                     player_ui.hovered_control = ui::UiControlId::UtilitySewage;
                     utility_mode = UtilityMode::Sewage;
@@ -1232,6 +1247,16 @@
                 // deterministic review capture.  Keep this capture-only so
                 // normal placement zoom remains entirely player controlled.
                 switch (*utility_facility_mode) {
+                case ui::UtilityFacilityKind::WaterIntakePump:
+                case ui::UtilityFacilityKind::SewageOutfall:
+                    camera.world_height = 46.5;
+                    camera.center_y = 20.0;
+                    break;
+                case ui::UtilityFacilityKind::WellPump:
+                case ui::UtilityFacilityKind::SewageLiftStation:
+                    camera.world_height = 24.0;
+                    camera.center_y = 20.0;
+                    break;
                 case ui::UtilityFacilityKind::WaterPlant:
                     camera.world_height = std::max(camera.world_height, 58.0);
                     break;
@@ -1289,7 +1314,9 @@
                     camera.pitch = (90.0 - dep) * std::numbers::pi / 180.0;
                     camera.yaw = yaw_deg * std::numbers::pi / 180.0;
                     camera.center_x = cx;
-                    camera.center_y = cz;
+                    // New pump captures take offsets relative to the specimen,
+                    // so "40,25,45,0,0" frames its centre despite the road fixture.
+                    camera.center_y = cz + (pump_capture ? 20.0 : 0.0);
                 }
             } else {
                 player_ui.category = ui::BuildCategory::Roads;

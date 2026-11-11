@@ -48,6 +48,8 @@ bool is_utility_visual_capture_mode(std::wstring_view mode) noexcept {
         mode == L"utility-solar" || mode == L"utility-nuclear" ||
         mode == L"utility-wind" || mode == L"utility-wind-large" ||
         mode == L"utility-water" || mode == L"utility-sewage" ||
+        mode == L"utility-intake" || mode == L"utility-well" ||
+        mode == L"utility-outfall" || mode == L"utility-lift" ||
         mode == L"utility-landfill" || mode == L"utility-incinerator" || mode == L"utility-recycling" ||
         mode == L"utility-park" || mode == L"utility-plaza" || mode == L"utility-radio" ||
         mode == L"utility-telecom" || mode == L"utility-serverfarm";
@@ -55,6 +57,10 @@ bool is_utility_visual_capture_mode(std::wstring_view mode) noexcept {
 
 metroplex::ui::UtilityFacilityKind utility_visual_capture_kind(
     std::wstring_view mode) noexcept {
+    if (mode == L"utility-intake") return metroplex::ui::UtilityFacilityKind::WaterIntakePump;
+    if (mode == L"utility-well") return metroplex::ui::UtilityFacilityKind::WellPump;
+    if (mode == L"utility-outfall") return metroplex::ui::UtilityFacilityKind::SewageOutfall;
+    if (mode == L"utility-lift") return metroplex::ui::UtilityFacilityKind::SewageLiftStation;
     if (mode == L"utility-water")
         return metroplex::ui::UtilityFacilityKind::WaterPlant;
     if (mode == L"utility-sewage")

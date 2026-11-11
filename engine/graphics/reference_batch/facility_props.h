@@ -4,6 +4,170 @@
 } }
 #include "engine/graphics/road_activity.h"
 namespace metroplex::graphics { namespace {
+// Shared small pump-site details. All positions, including water, are facility-local.
+// Palette: 0 (untextured), 19, 1371/72/74, 1380/85/86, 1390, 1412/15/16/17.
+namespace batch_pump_sites {
+using Site = batch_water_sites::Site;
+inline Material material(const Site& s, unsigned id, Color tint={.95F,.95F,.95F,1}) {
+    auto m=make_material(tint,.12F,.78F,0,id,s.preview,s.valid);
+    m.color=preview_color(tint,s.preview,s.valid);
+    m.uv_scale=(id==1374U ? .25F : id==1416U || id==1417U ? .5F : 1.F/3.F);
+    return m;
+}
+inline void quad(const Site& s,std::array<Point,4> p,const Material& m,double u,double v) {
+    for(auto& q:p) q[1]+=s.g;
+    append_quad(s.mesh,s.x,s.z,s.r,p,m,static_cast<float>(u*m.uv_scale),static_cast<float>(v*m.uv_scale));
+}
+// Circular pipe/rail with an arbitrary local-space axis; no squared-off pipe bends.
+inline void pipe(const Site& s,Point a,Point b,double radius,const Material& m,unsigned sides=20) {
+    const Point d{b[0]-a[0],b[1]-a[1],b[2]-a[2]};
+    const double len=std::sqrt(d[0]*d[0]+d[1]*d[1]+d[2]*d[2]);
+    if(len<.001) return;
+    const double horizontal=std::hypot(d[0],d[2]);
+    const Point u=horizontal>.001 ? Point{-d[2]/horizontal,0,d[0]/horizontal} : Point{1,0,0};
+    const Point v{d[1]*u[2]/len,(d[2]*u[0]-d[0]*u[2])/len,-d[1]*u[0]/len};
+    const auto point=[&](const Point& c,double angle) -> Point {
+        return {c[0]+radius*(u[0]*std::cos(angle)+v[0]*std::sin(angle)),
+            c[1]+radius*(u[1]*std::cos(angle)+v[1]*std::sin(angle)),
+            c[2]+radius*(u[2]*std::cos(angle)+v[2]*std::sin(angle))};
+    };
+    for(unsigned i=0;i<sides;++i) {
+        const double t=6.283185307179586*i/sides, n=6.283185307179586*(i+1)/sides;
+        quad(s,{point(a,t),point(b,t),point(b,n),point(a,n)},m,len,radius*6.283185307179586/sides);
+    }
+}
+inline void elbow(const Site& s,double x,double y,double z,double bend,double radius,const Material& m,bool rising=true) {
+    // Horizontal (+Z) into vertical (+Y), tangent at both ends.
+    for(int i=0;i<10;++i) {
+        const double a=1.5707963267948966*i/10., b=1.5707963267948966*(i+1)/10.;
+        const double sign=rising ? 1. : -1.;
+        pipe(s,{x,y+sign*bend*(1-std::cos(a)),z+bend*std::sin(a)},
+            {x,y+sign*bend*(1-std::cos(b)),z+bend*std::sin(b)},radius,m);
+    }
+}
+inline void rail(const Site& s,double ax,double az,double bx,double bz,double y,double h=1.05) {
+    const auto steel=material(s,1390);
+    const double len=std::hypot(bx-ax,bz-az);
+    const int spans=std::max(1,static_cast<int>(std::ceil(len/1.8)));
+    for(int i=0;i<=spans;++i) {
+        const double t=static_cast<double>(i)/spans;
+        pipe(s,{ax+(bx-ax)*t,y,az+(bz-az)*t},{ax+(bx-ax)*t,y+h,az+(bz-az)*t},.035,steel,8);
+    }
+    for(double dy:{h*.52,h}) pipe(s,{ax,y+dy,az},{bx,y+dy,bz},.035,steel,8);
+}
+inline void fence_run(const Site& s,double ax,double az,double bx,double bz) {
+    rail(s,ax,az,bx,bz,.18,1.8);
+    // Real open infill: grating textures are opaque and unsuitable for fences.
+    const int bars=std::max(1,static_cast<int>(std::hypot(bx-ax,bz-az)/.24));
+    const auto metal=material(s,1390,{.48F,.55F,.52F,1});
+    for(int i=1;i<bars;++i) {
+        const double t=static_cast<double>(i)/bars;
+        s.box(ax+(bx-ax)*t,az+(bz-az)*t,.025,.025,.25,1.65,metal);
+    }
+}
+inline void fence(const Site& s,double w,double back,double front,double gate=3.) {
+    const double x=w*.5-.35;
+    fence_run(s,-x,back,-gate*.5,back); fence_run(s,gate*.5,back,x,back);
+    fence_run(s,-x,back,-x,front); fence_run(s,x,back,x,front);
+    // An open double gate leaves the landward service entrance readable.
+    fence_run(s,-gate*.5,back,-gate*.5,back+gate*.45);
+    fence_run(s,gate*.5,back,gate*.5,back+gate*.45);
+}
+inline void cabinet(const Site& s,double x,double z,double w=1.2) {
+    s.box(x,z,w+.25,.9,.18,.18,material(s,1372));
+    s.box(x,z,w,.65,.36,1.55,material(s,1390));
+    s.box(x,z+.335,w-.12,.04,.47,1.31,material(s,0,{.64F,.67F,.65F,1}));
+    s.box(x+w*.3,z+.37,.045,.035,1.05,.23,material(s,0,{.14F,.17F,.16F,1}));
+    s.box(x-w*.2,z+.37,.18,.035,1.45,.12,material(s,0,{.18F,.35F,.29F,1}));
+}
+inline void light(const Site& s,double x,double z,double h=5.5) {
+    const auto steel=material(s,1390);
+    s.cylinder(x,z,.22,.15,.3,material(s,1372));
+    pipe(s,{x,.4,z},{x,h,z},.065,steel,12);
+    s.box(x,z+.2,.75,.55,h,.18,steel);
+    s.box(x,z+.25,.61,.42,h-.025,.03,material(s,0,{.94F,.91F,.75F,1}));
+}
+inline void building(const Site& s,double x,double z,double w,double d,double h,bool pitched=false,
+    Color wall_tint={.95F,.95F,.95F,1}) {
+    const auto concrete=material(s,1372), steel=material(s,1390);
+    s.box(x,z,w+.3,d+.3,.14,.23,concrete);
+    s.box(x,z,w,d,.37,h,material(s,1380,wall_tint));
+    s.box(x,z,w+.16,d+.16,.37,.35,material(s,1371));
+    const auto roof=material(s,1415,pitched ? Color{.39F,.48F,.43F,1} : Color{.69F,.72F,.70F,1});
+    if(pitched) {
+        const double e=h+.38, peak=e+.6;
+        quad(s,{{{x-w/2-.2,e,z-d/2-.2},{x+w/2+.2,e,z-d/2-.2},{x+w/2+.2,peak,z},{x-w/2-.2,peak,z}}},roof,w+.4,d*.5);
+        quad(s,{{{x-w/2-.2,peak,z},{x+w/2+.2,peak,z},{x+w/2+.2,e,z+d/2+.2},{x-w/2-.2,e,z+d/2+.2}}},roof,w+.4,d*.5);
+        for(double side:{-1.,1.}) {
+            const auto base=static_cast<std::uint32_t>(s.mesh.vertices.size());
+            append_vertex(s.mesh,s.x,s.z,s.r,{x+side*w/2,s.g+e,z-side*d/2},concrete,0,0);
+            append_vertex(s.mesh,s.x,s.z,s.r,{x+side*w/2,s.g+e,z+side*d/2},concrete,static_cast<float>(d/3),0);
+            append_vertex(s.mesh,s.x,s.z,s.r,{x+side*w/2,s.g+peak,z},concrete,static_cast<float>(d/6),.2F);
+            s.mesh.indices.insert(s.mesh.indices.end(),{base,base+1U,base+2U});
+        }
+    } else {
+        s.box(x,z,w+.35,d+.35,h+.37,.22,roof);
+        for(double side:{-1.,1.}) {
+            s.box(x,z+side*d*.5,w+.4,.18,h+.59,.26,concrete);
+            s.box(x+side*w*.5,z,.18,d,h+.59,.26,concrete);
+        }
+    }
+    const auto dark=material(s,0,{.12F,.16F,.17F,1});
+    auto glass=make_material({.16F,.29F,.33F,1},.42F,.24F,.06F,19U,s.preview,s.valid);
+    glass.texture_id=pack_authored_building_metadata(0,0,AuthoredBuildingMaterial::WindowGlass,0);
+    for(double side:{-1.,1.}) {
+        for(double y=1.65;y<h-.3;y+=3.) for(double dx=-w*.5+1.5;dx<w*.5-.6;dx+=2.4) {
+            s.box(x+dx,z+side*(d*.5+.025),1.5,.075,y,1.15,steel);
+            s.box(x+dx,z+side*(d*.5+.071),1.3,.025,y+.10,.95,glass);
+            s.box(x+dx,z+side*(d*.5+.09),.045,.025,y+.1,.95,steel);
+            s.box(x+dx,z+side*(d*.5+.14),1.6,.28,y-.08,.10,concrete);
+        }
+    }
+    s.box(x+w*.5+.03,z+.2,.08,1.05,.38,2.05,steel);
+    s.box(x+w*.5+.075,z+.55,.04,.07,1.2,.15,dark);
+    s.box(x+w*.5+.38,z+.2,.9,1.5,2.5,.12,concrete);
+    s.box(x+w*.5+.04,z-d*.28,.08,1.3,1.5,.9,dark);
+    for(int i=0;i<6;++i) s.box(x+w*.5+.085,z-d*.28,.06,1.25,1.55+i*.13,.055,steel);
+    s.cylinder(x-.7,z,.35,h+.6,.65,steel,24);
+    s.cylinder(x-.7,z,.52,h+1.2,.12,steel,24);
+}
+inline void water(const Site& s,double x,double z,double w,double d,double y,unsigned kind=1) {
+    const auto first=s.mesh.vertices.size();
+    quad(s,{{{x-w/2,y,z-d/2},{x+w/2,y,z-d/2},{x+w/2,y,z+d/2},{x-w/2,y,z+d/2}}},s.water(kind),w,d);
+    s.mark_water(first,x,z,w,d,kind);
+    // The existing channel shader advects along local.x. Feed it the +Z
+    // channel axis so its moving ripples travel outwards even after placement rotates.
+    if(kind==4 && !s.preview && s.valid)
+        for(auto i=first;i<s.mesh.vertices.size();++i)
+            std::swap(s.mesh.vertices[i].road_coordinates[0],s.mesh.vertices[i].road_coordinates[1]);
+}
+inline void bank(const Site& s,double left,double right) {
+    const auto concrete=material(s,1371);
+    // Land crest z=5.25; sloping blocks end at z=9.4, below the local waterline.
+    const int columns=static_cast<int>(std::ceil((right-left)/1.4));
+    for(int row=0;row<4;++row) for(int i=0;i<columns;++i) {
+        const double a=left+(right-left)*i/columns+.025,b=left+(right-left)*(i+1)/columns-.025;
+        const double z0=5.25+row*1.0375,z1=z0+1.01;
+        const double y0=.15-row*.3125,y1=y0-.305;
+        quad(s,{{{a,y0,z0},{b,y0,z0},{b,y1,z1},{a,y1,z1}}},row>2 ? material(s,1412) : concrete,b-a,1.1);
+    }
+    s.box((left+right)/2,5.2,right-left,.28,.10,.22,material(s,1372));
+}
+inline void shoreline(const Site& s,double gap_left,double gap_right) {
+    s.box(0,-3.5,29.7,17.5,.05,.1,material(s,1374));
+    s.box(11,-1,5.2,7,.16,.025,material(s,1386));
+    s.box(-13.5,-3,1.5,15,.16,.04,material(s,1385));
+    water(s,0,10.85,29.8,3.1,-.82);
+    bank(s,-14.9,gap_left); bank(s,gap_right,14.9);
+    rail(s,-14.5,5.1,gap_left,5.1,.32); rail(s,gap_right,5.1,14.5,5.1,.32);
+    fence(s,30,-12.1,5.,4.);
+}
+inline void hatch(const Site& s,double x,double z,double radius) {
+    s.cylinder(x,z,radius+.13,.16,.16,material(s,1372),32);
+    s.cylinder(x,z,radius,.32,.06,material(s,1417,{.42F,.46F,.45F,1}),32);
+    for(double dx:{-.28,.28}) s.box(x+dx*radius,z,.23,.06,.39,.045,material(s,1390));
+}
+}
 // Facility-local, axis-aligned occupancy includes existing equipment and access lanes.
 namespace batch_facility_props {
 // Texture-led waste sites only. Explicit IDs avoid consuming hidden legacy
