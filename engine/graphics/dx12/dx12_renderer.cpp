@@ -12280,7 +12280,14 @@ void Dx12Renderer::render_frame() {
         exposure_adaptation_started_ = true;
         exposure_adaptation_time_ = now;
     }
-    post_constants[11] = solar_lighting.exposure *
+    const auto look_grade=evaluate_look_grade(time_of_day_hours_);
+    const bool look_allowed=information_view_strength_<.001F && !underground_view_ &&
+        terrain_debug_mode_==terrain::TerrainMaterialDebugMode::None && !mv_override_clear_;
+    const float look_strength=look_allowed ? visual_tuning_.get(VisualTuningId::LookGradeStrength)*
+        (1.F-look_smooth(.90F,1.F,solar_lighting.night)) : 0.F;
+    // Expose linear scene radiance before ACES, using the same preset/strength
+    // as the print curve. This keeps lamp colour and user exposure responsive.
+    post_constants[11] = solar_lighting.exposure * std::lerp(1.F,look_grade.exposure,look_strength) *
         (visual_quality_ == 2U ? 1.04F : 1.0F) * presentation_exposure_ *
         visual_tuning_.get(VisualTuningId::Exposure) * exposure_adaptation_;
     post_constants[12] = solar_lighting.night;
@@ -12352,14 +12359,10 @@ void Dx12Renderer::render_frame() {
     post_constants[352] = visual_tuning_.get(VisualTuningId::ColorTemperature);
     post_constants[353] = visual_tuning_.get(VisualTuningId::ColorVignette);
     post_constants[354] = visual_tuning_.get(VisualTuningId::ColorGrain);
-    const auto look_grade=evaluate_look_grade(time_of_day_hours_);
     std::copy(look_grade.lift.begin(),look_grade.lift.end(),post_constants.begin()+1172U);
     std::copy(look_grade.gamma.begin(),look_grade.gamma.end(),post_constants.begin()+1176U);
     std::copy(look_grade.gain.begin(),look_grade.gain.end(),post_constants.begin()+1180U);
-    const bool look_allowed=information_view_strength_<.001F && !underground_view_ &&
-        terrain_debug_mode_==terrain::TerrainMaterialDebugMode::None && !mv_override_clear_;
-    post_constants[1175]=look_allowed ? visual_tuning_.get(VisualTuningId::LookGradeStrength)*
-        (1.F-look_smooth(.90F,1.F,solar_lighting.night)) : 0.F;
+    post_constants[1175]=look_strength;
     post_constants[1179]=look_grade.contrast;
     post_constants[1183]=look_grade.saturation;
     // Keep the usual map and street cameras crisp; a weak miniature look is

@@ -107,6 +107,16 @@ float3 atmosphere_sky_base(float3 ray, float3 sun, float day, float twilight,
     sky+=float3(.14f,.09f,.04f)*lowHorizon*broadSun*day;
     // Modest constant urban skyglow; fades above roughly 15 degrees.
     sky+=float3(.055f,.020f,.025f)*exp2(-elevation*8.0f)*(1.0f-day);
+    // Sunset print palette shared by visible sky, cached sky and reflections.
+    // Angular bands keep the orange/pink/indigo gradient in a shallow view;
+    // the anti-solar side retains a cooler rose horizon.
+    const float3 duskHorizon=lerp(float3(.32f,.16f,.22f),
+        float3(1.05f,.34f,.085f),.18f+.82f*broadSun);
+    const float3 duskRose=lerp(float3(.22f,.15f,.27f),
+        float3(.55f,.235f,.26f),.25f+.75f*broadSun);
+    float3 duskSky=lerp(duskHorizon,duskRose,smoothstep(0.0f,.10f,elevation));
+    duskSky=lerp(duskSky,float3(.035f,.055f,.13f),smoothstep(.07f,.30f,elevation));
+    sky=lerp(sky,duskSky,twilight*(1.0f-morning)*.88f);
     return sky;
 }
 

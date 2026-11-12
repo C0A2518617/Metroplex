@@ -15,11 +15,12 @@ struct LookGrade {
     std::array<float, 3> gain;
     float saturation;
     float contrast;
+    float exposure;
 };
 inline constexpr LookGrade look_day{{.012F,.011F,.008F}, {.035F,.025F,.005F},
-    {1.025F,1.008F,.975F}, .90F, .92F};
-inline constexpr LookGrade look_evening{{.009F,.008F,.014F}, {.055F,.022F,-.010F},
-    {1.065F,1.015F,.945F}, .88F, .90F};
+    {1.025F,1.008F,.975F}, .90F, .92F, 1.F};
+inline constexpr LookGrade look_evening{{.015F,.014F,.020F}, {.080F,.065F,.040F},
+    {1.070F,1.025F,.980F}, .86F, .88F, 1.45F};
 
 inline float look_smooth(float low, float high, float value) noexcept {
     const float t=std::clamp((value-low)/(high-low),0.F,1.F);
@@ -42,6 +43,7 @@ inline LookGrade evaluate_look_grade(float hour) noexcept {
     }
     grade.saturation=std::lerp(look_day.saturation,look_evening.saturation,mix);
     grade.contrast=std::lerp(look_day.contrast,look_evening.contrast,mix);
+    grade.exposure=std::lerp(look_day.exposure,look_evening.exposure,mix);
     return grade;
 }
 } // namespace metroplex::graphics

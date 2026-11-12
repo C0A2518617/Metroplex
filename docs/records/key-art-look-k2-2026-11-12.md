@@ -2,6 +2,37 @@
 
 目標Bの画像を確認し、固定の1 km世界を100〜200 mから斜めに見る構図に向けて実装した。ゲーム起動・撮影・コミットは行わない。K1のapp／世界構築とK3の仕様JSONは変更しない。
 
+## 2周目（夕方の光と色）
+
+目標Bと `C:/Users/sanak/Desktop/Metroplex/out/keyart_compare_r1.jpg`（上が目標、下が1周目）を確認。以下が2周目の値。下の「1周目の実装記録」は変更前の記録として残す。
+
+| 対象 | 2周目の値・実装箇所 |
+|---|---|
+| 夕方プリセット | `engine/graphics/look_grade.h`。lift RGB (.015,.014,.020)、gamma係数 (.080,.065,.040)、gain (1.070,1.025,.980)、彩度 .86、コントラスト .88、追加露出 1.45。昼の追加露出は1 |
+| 露出の適用 | `engine/graphics/dx12/dx12_renderer.cpp`。既存のlook強度で補間し、ACES前の線形HDRへ乗算。撮影JSONの既定強度 .75、18:00／18:10で実効1.3375倍（+0.420 EV）、18:20で約1.3366倍。情報表示等では既存のlook無効化条件に従う |
+| 草 | `shaders/sun_shadow.hlsli`。季節色の後、草マスク×夕方係数×.42で `輝度×(.98,1,1.08)` へ寄せる。材質キャッシュの後に適用する地形と、同じ関数を使う敷地の芝が対象。庭とアスファルトの色を分ける |
+| 空 | `shaders/atmosphere.h`。夕方の地平色は反太陽側 (.32,.16,.22)〜太陽側 (1.05,.34,.085)、ピンクは (.22,.15,.27)〜(.55,.235,.26)、上空は紺 (.035,.055,.13)。ray.y=0〜.10で地平からピンク、.07〜.30で紺へ遷移。既存twilight×夕方側×.88で混合。`optics_sky.hlsli` の虹や暈の加算ではなく、可視空・空LUT・水面反射に共通する空の基底色を変更 |
+| 雲 | `shaders/cinematic.hlsli`。夕方の雲色 (.86,.45,.30)→(.58,.28,.29)。既存twilight×.65で混ぜ、空に落ち着いたピンクを残す |
+| 遠景の霞 | `shaders/post_process.hlsl`。600〜2400 mで暖灰 (.43,.34,.32)→青 (.19,.27,.43)。エアロゾルへ最大68%混合し、遠景の地平空気色も (.18,.25,.41) へ最大72%寄せる。既存の距離・高さ依存、atmosphereStrength、雨での減衰を使用 |
+| 窓の点灯率 | `shaders/night_window.hlsli`。18:00〜18:20の共通部屋率を36%（用途別・近景密度の既定1のとき）。夜への移行で従来の用途別点灯率へ戻る。遠方は既存の面積平均で積分 |
+| 窓の色 | 同ファイル。夕方は住宅・商業・その他で電球色86%／暖白12%／寒色2%、オフィスは78%／20%／2%。電球色の線形RGBは (1,.29,.045)〜(1,.49,.14)、暖白 (1,.86,.66)。遠景の平均色も同じ分布から計算 |
+| 街灯の光だまり | `shaders/basic.hlsl` の道路拡散光と `shaders/post_process.hlsl` の局所灯受光を夕方に最大1.30倍。既存の街灯位置・色・遮蔽を使用 |
+| 屋根パレット | `shaders/building_palette.hlsli`。64通りの配置seedを `(seed*37+17)&63` で重複なく並べ替え、灰黒34／スレート16／赤茶6／青緑4／錆茶4（暗色78.125%、赤茶9.375%、青緑6.25%、錆茶6.25%）。RGB乗数は順に (.72,.73,.75)、(.83,.86,.90)、(1.55,.68,.48)、(.48,1.12,1.18)、(1.48,.88,.45)。暗い元の瓦色にも少数色が出るようチャンネル差を拡大 |
+
+草・窓・道路の夕方係数は `smoothstep(.35,.70,nightFactor) * (1-smoothstep(.90,1,nightFactor)) * smoothstep(.45,.55,正規化時刻)`。18:00〜18:20は1、完全な夜と朝は0。空には既存の空用twilightを使う。ティルトシフトの帯位置・幅・強度と撮影JSONは変更せず、引き続きルート `look` で調整できる。
+
+2周目の確認結果:
+
+- `build.bat build`: 終了コード0。製品シェーダー、C++、実行ファイルのリンク、Web UI配置検証まで完了。依存ソースは `C:/Users/sanak/Desktop/Metroplex/build/web-ui-release/_deps` を利用し、FetchContentはオフライン。ログ: `out/k2/product-r2.log`。
+- `build.bat test-related "visual_inspector|color_space|procgen_building|authored_texture|growable_presentation|terrain_visualization|terrain_render_staging|vehicle_headlights"`: 選択された既存CPUテスト8/8成功（色空間、描画設定、procgen建物、材質2件、growable表示、地形可視化、地形描画ステージング）。車両灯の名前に一致するCTest登録はなく、実行対象は上記8件。ログ: `out/k2/related-r2.log`。テスト中は指定のエラーダイアログ監視を起動し、検出なし。
+- `git -c filter.lfs.required=false -c filter.lfs.process= -c filter.lfs.clean= diff --check`: 成功。新規テスト・ゲーム起動・撮影・コミットなし。
+
+主な行番号: プリセット `engine/graphics/look_grade.h:22`、露出適用 `engine/graphics/dx12/dx12_renderer.cpp:12283`、草 `shaders/sun_shadow.hlsli:58`、空 `shaders/atmosphere.h:109`、雲 `shaders/cinematic.hlsli:296`、霞 `shaders/post_process.hlsl:1484`、窓の色／点灯率 `shaders/night_window.hlsli:15`／`:30`、屋根 `shaders/building_palette.hlsli:13`、街灯 `shaders/basic.hlsl:1515`／`shaders/post_process.hlsl:1323`。
+
+未確認・適用範囲: ゲーム起動／撮影／GPU計測は行わず、K1の新構図での実際の明るさ・空・点灯数はClaudeの再撮影待ち。36%は共通の部屋スケジュールの値で、専用住宅・店舗の営業時間／回路、遠景プロキシの点灯率には強制適用しない。屋根の割合は64種が均等に現れる場合で、実際の街のseed分布や元のspec色に依存する。テクスチャ付き面・材質タグのない旧建物・遠景プロキシへのパレット追加は今回も対象外。
+
+## 1周目の実装記録
+
 ## 色補正
 
 `engine/graphics/look_grade.h` の2プリセットをCPUで補間し、`shaders/post_process.hlsl` のトーンマップ後・表示エンコード前に適用する。追加LUT／テクスチャ／パスはない。

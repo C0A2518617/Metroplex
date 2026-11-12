@@ -8,22 +8,32 @@ float3 nightRoomTint(uint use, uint room) {
     const float warm=use==0U ? .64f : use==1U ? .27f : use==3U ? .15f : .32f;
     const float white=use==0U ? .84f : use==1U ? .55f : use==3U ? .72f : .65f;
     const float cool=use==0U ? .93f : use==1U ? .75f : use==3U ? .90f : .87f;
-    return r<warm ? lerp(float3(1,.254f,.023f),float3(1,.451f,.102f),r/warm) :
+    const float3 nightTint=r<warm ? lerp(float3(1,.254f,.023f),float3(1,.451f,.102f),r/warm) :
         r<white ? float3(1,.905f,.745f) : r<cool ? float3(.624f,.776f,1) :
         r<.965f ? float3(.62f,1,.68f) : r<.988f ? float3(.145f,.392f,1) :
         r<.995f ? float3(1,.27f,.62f) : float3(.55f,.30f,1);
+    const float duskWarm=use==3U ? .78f : .86f;
+    const float3 duskTint=r<duskWarm ?
+        lerp(float3(1,.29f,.045f),float3(1,.49f,.14f),r/duskWarm) :
+        r<.98f ? float3(1,.86f,.66f) : float3(.72f,.82f,1);
+    return lerp(nightTint,duskTint,eveningLightWeight());
 }
 float3 nightRoomMeanTint(uint use) {
-    return use==0U ? float3(.9309f,.5238f,.3351f) :
+    const float3 nightTint=use==0U ? float3(.9309f,.5238f,.3351f) :
         use==1U ? float3(.8212f,.7312f,.6040f) :
         use==3U ? float3(.8857f,.7858f,.6906f) : float3(.8593f,.6896f,.5828f);
+    const float duskWarm=use==3U ? .78f : .86f;
+    const float3 duskTint=float3(1,.39f,.0925f)*duskWarm+
+        float3(1,.86f,.66f)*(.98f-duskWarm)+float3(.72f,.82f,1)*.02f;
+    return lerp(nightTint,duskTint,eveningLightWeight());
 }
 float nightRoomChance(uint use) {
     const float rate=use==0U ? .62f : use==1U ? .68f : use==3U ? .64f : .55f;
-    // About 30% of rooms at the onset of twilight. Grow toward the existing
-    // per-use night occupancy; full night colours and rates are unchanged.
+    // Early twilight starts near 30%; the sunset plateau is 36% of rooms.
+    // Retain the use-specific schedule once the evening envelope fades.
     const float evening=lerp(.30f,rate,smoothstep(.08f,.70f,nightFactor));
-    return saturate(lerp(.08f,evening,smoothstep(0.0f,.08f,nightFactor))*nightNearDensity(use));
+    const float chance=lerp(.08f,evening,smoothstep(0.0f,.08f,nightFactor));
+    return saturate(lerp(chance,.36f,eveningLightWeight())*nightNearDensity(use));
 }
 float nightRoomDetail(float2 uv,float3 worldPosition) {
     const float footprint=max(length(ddx(uv)),length(ddy(uv)));

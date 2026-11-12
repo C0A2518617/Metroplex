@@ -295,7 +295,7 @@ float cloudNoise(float2 p) {
 }
 float3 cinemaCloudColor(float day,float twilight,float morning) {
     float3 color=lerp(float3(.040f,.052f,.083f),float3(.79f,.82f,.85f),day);
-    return lerp(color,lerp(float3(.86f,.45f,.30f),float3(.67f,.48f,.43f),morning),
+    return lerp(color,lerp(float3(.58f,.28f,.29f),float3(.67f,.48f,.43f),morning),
         twilight*.65f);
 }
 float4 cinemaCloudLayer(float3 ray,float3 eye,float3 sun,float seconds,

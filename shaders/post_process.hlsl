@@ -1320,6 +1320,7 @@ float3 cinemaScreenLighting(float2 uv,float depth,float3 color,float localOcclus
                 weight*=areaVisibility/float(emitterCount);
             }
             color+=receiver*localLampColors[lamp].rgb*float3(1.12f,0.95f,0.76f)*weight*1.38f*nightFactor*
+                lerp(1.0f,1.30f,tiltShift.w)*
                 (1-smoothstep(160.0f,220.0f,p.z));
         }
     }
@@ -1480,11 +1481,16 @@ float3 sceneAtmosphere(float3 color,float2 uv,float3 world,float3 viewRay,float 
     float3 aerosolAir=lerp(float3(.31f,.355f,.39f),
         float3(.62f,.46f,.28f),saturate(broadMie*.36f+facingSun*.56f)*daylight);
     aerosolAir=lerp(aerosolAir,float3(.62f,.63f,.61f),saturate(atmosphereEye.w)*.60f*daylight);
-    aerosolAir=lerp(aerosolAir,float3(.47f,.32f,.25f),tiltShift.w*.42f*(1.0f-rainWetness));
+    // Warm low city air gives way to blue haze over distant ridges.
+    const float ridgeDistance=smoothstep(600.0f,2400.0f,pathLength);
+    const float3 duskAir=lerp(float3(.43f,.34f,.32f),float3(.19f,.27f,.43f),ridgeDistance);
+    aerosolAir=lerp(aerosolAir,duskAir,tiltShift.w*.68f*(1.0f-rainWetness));
     const float aerosolShare=(air.aerosol*1.32f+valleyMist+horizonVeil)/
         max(air.molecular*1.16f+air.aerosol*1.32f+valleyMist+horizonVeil,1.e-6f);
     const float3 clearAir=lerp(molecularAir,aerosolAir,aerosolShare*.68f);
-    const float3 distantHorizonBlend=lerp(clearAir,horizonAir,
+    const float3 duskHorizonAir=lerp(horizonAir,float3(.18f,.25f,.41f),
+        tiltShift.w*ridgeDistance*.72f*(1.0f-rainWetness));
+    const float3 distantHorizonBlend=lerp(clearAir,duskHorizonAir,
         smoothstep(750.0f,2500.0f,pathLength)*0.68f);
     const float3 rainyAir=lerp(float3(.040f,.055f,.075f),
         float3(.235f,.275f,.305f),daylight);
