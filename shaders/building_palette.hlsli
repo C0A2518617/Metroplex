@@ -11,12 +11,12 @@ float3 buildingPaintMultiplier(uint materialClass,uint seed) {
     if(materialClass==9U || materialClass==11U) {
         // Bijective shuffle of the 6-bit placement seed: 50/64 dark roofs,
         // 6/64 red-brown, 4/64 blue-green, 4/64 rust (~78/10/6/6%).
-        // Wider channel ratios keep minority paint visible on dark tile specs.
+        // Moderate ratios: warm sunset light already saturates them (muted, not candy).
         const uint roofPalette=(seed*37U+17U)&63U;
         const float3 paint=roofPalette<34U ? float3(.72f,.73f,.75f) :
             roofPalette<50U ? float3(.98f,1.04f,1.12f) :
-            roofPalette<56U ? float3(1.95f,.85f,.65f) :
-            roofPalette<60U ? float3(.62f,1.50f,1.48f) : float3(1.85f,1.15f,.65f);
+            roofPalette<56U ? float3(1.55f,.90f,.74f) :
+            roofPalette<60U ? float3(.78f,1.22f,1.20f) : float3(1.45f,1.08f,.74f);
         return paint*(.90f+variation*.34f);
     }
     // A separate bijective shuffle guarantees only 4/64 off-white seeds.

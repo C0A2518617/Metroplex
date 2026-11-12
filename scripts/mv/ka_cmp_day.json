@@ -25,22 +25,22 @@
       "keys": [
         {
           "t": 0,
-          "x": 502,
-          "z": 347,
-          "height": 180,
-          "pitch": 1.0,
+          "x": 505,
+          "z": 350,
+          "height": 245.11,
+          "pitch": 1.25,
           "yaw": -0.38,
-          "target_height": 5,
+          "target_height": 45,
           "fov": 0.9
         },
         {
           "t": 1,
-          "x": 502,
-          "z": 347,
-          "height": 180,
-          "pitch": 1.0,
+          "x": 505,
+          "z": 350,
+          "height": 245.11,
+          "pitch": 1.25,
           "yaw": -0.38,
-          "target_height": 5,
+          "target_height": 45,
           "fov": 0.9
         }
       ]
