@@ -906,8 +906,8 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
     };
     if (context.authored_complete_site) {
         // Generated buildings own their details, but the property underneath
-        // them still needs a terrain-following base. Saved surface overrides
-        // apply only to the legacy parcel presentation.
+        // them still needs a terrain-following base. Worlds may opt into an
+        // explicit base choice without replacing the document's site details.
         // Standard game trees and shrubs for generated detached yards. The
         // generator only supplies anchors (tree pit and planting beds).
         for (std::size_t plant=0;plant<context.yard_plants.size();++plant) {
@@ -982,6 +982,19 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
                    building.land_use == building::BuildingUse::Mixed) {
             if (choice >= .55F && choice < .80F && !context.building_occupancy) return metrics;
             if (choice >= .80F) texture = parcel_life_ground_lawn_patchy_texture;
+        }
+        if(context.authored_surface_override)switch (context.surface_override) {
+        case building::ParcelSurfaceOverride::Concrete:
+            texture=parcel_life_ground_concrete_weathered_texture;color={1.F,1.F,1.F,1.F};break;
+        case building::ParcelSurfaceOverride::Asphalt:
+            texture=parcel_life_ground_asphalt_texture;color=asphalt;break;
+        case building::ParcelSurfaceOverride::Gravel:
+            texture=choice<.65F ? parcel_life_ground_yard_gravel_soil_texture :
+                choice<.90F ? parcel_life_ground_soil_packed_dry_texture : parcel_life_ground_gravel_mixed_weeds_texture;
+            color={1.F,1.F,1.F,1.F};break;
+        case building::ParcelSurfaceOverride::Grass:
+            texture=parcel_life_ground_lawn_patchy_texture;color={1.F,1.F,1.F,1.F};break;
+        default:break;
         }
         // The generated lot uses the same nine samples and clearance as the
         // rigid building. Flat lots retain the original single-polygon path.
@@ -2520,6 +2533,7 @@ const ParcelLifeDressingCache::Result& ParcelLifeDressingCache::get(
     mix(context.building_occupancy.has_value());
     mix(context.entrance_local.has_value());
     mix(static_cast<std::uint8_t>(context.surface_override));
+    mix(context.authored_surface_override);
     mix(std::bit_cast<std::uint32_t>(context.detail_density));
     mix(context.ground_boundary.size());
     for(const auto p:context.ground_boundary) {

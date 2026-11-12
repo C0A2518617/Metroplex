@@ -733,6 +733,7 @@
                 options.focus = growable_detail_focus;
                 options.detail_density = update.detail_density;
                 options.mid_cards = update.mid_cards;
+                options.authored_surface_override = keyart_world;
                 options.surface_only_far = (playable_city_blueprint && playable_city_blueprint->config.enable_megaregion) || update.model->buildings().size()>=8192U;
                 construction_lot_worker.request_shared(update.model,growable_building_catalog,*update.terrain,
                     update.bodies->metrics.rendered_building_ids,fallbacks,update.support,options,construction_epoch,update.terrain);

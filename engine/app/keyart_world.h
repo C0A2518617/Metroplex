@@ -5,8 +5,10 @@
 #include "engine/building/parcel_building.h"
 #include "engine/corridor/corridor_save.h"
 #include "engine/graphics/parcel_life_dressing.h"
+#include "engine/graphics/broadleaf_tree.h"
 #include "engine/graphics/pedestrian_geometry.h"
 #include "engine/graphics/road_activity.h"
+#include "engine/graphics/regional_transport_render.h"
 #include "engine/graphics/utility_facility_render.h"
 #include "engine/rail/rail_network.h"
 #include "engine/rail/rail_vehicle_runtime.h"
@@ -27,16 +29,20 @@ inline constexpr double pi = 3.14159265358979323846;
 inline constexpr std::uint64_t seed = 0x4b455941525431ULL;
 using Point = transport::RoadGeometryPoint;
 using Footprint = building::ParcelFootprint;
-// All metres. North is +Z. The inhabited square is [0,1000]^2;
-// a 1200 m terrain apron carries the northern/western low ridges.
+// All metres. North is +Z. The town extends into the side/near frame margins;
+// the northern/western apron carries the wooded ridges behind it.
 inline constexpr Footprint school{565, 642, 126, 108, 0};
-inline constexpr Footprint grove{730, 650, 115, 122, 0};
+inline constexpr Footprint grove{730, 650, 128, 140, 0};
 inline constexpr Footprint park{690, 444, 56, 52, 0};
-inline constexpr Footprint parking{626, 373, 56, 34, 0};
-inline constexpr Footprint rotary{500, 361, 77, 55, 0};
+inline constexpr Footprint parking{619, 432, 48, 30, 0};
+// 24.5 m road centreline + two 3.75 m half widths = 32 m outside diameter.
+inline constexpr Footprint rotary{500, 361, 32, 32, 0};
+inline constexpr double station_x=503, station_z=334;
+inline constexpr Footprint station_site{station_x,station_z,36,25,.178092938};
+inline constexpr Footprint bus_bay{483,361,8,17,0};
 inline constexpr std::array<Footprint,3> apartments{{
     {590, 476, 18, 17, -.10}, {790, 506, 24, 21, .13}, {380, 529, 18, 18, -.08}}};
-inline constexpr std::array reserved{school,grove,park,parking,rotary,
+inline constexpr std::array reserved{school,grove,park,parking,rotary,station_site,bus_bay,
     apartments[0],apartments[1],apartments[2]};
 
 struct Street { std::vector<Point> knots; bool shops = false; };
@@ -44,7 +50,7 @@ struct Street { std::vector<Point> knots; bool shops = false; };
 // streets deliberately stop short, bend and meet the continuous spines at T's.
 inline const std::vector<Street>& streets() {
     static const std::vector<Street> data{
-        {{{500,388},{476,440},{443,500},{414,557},{391,620},{368,690},{344,767},{326,846}},true},
+        {{{500,373.25},{476,440},{443,500},{414,557},{391,620},{368,690},{344,767},{326,846}},true},
         {{{90,400},{180,410},{267,422},{369,432},{476,440},{563,458},{640,468},{722,477},{810,488},{920,508}}},
         {{{80,514},{177,512},{263,522},{356,516},{443,500},{535,524},{615,540},{702,550},{803,554},{932,569}}},
         {{{90,603},{172,606},{263,612},{340,596},{414,557}}},
@@ -65,7 +71,7 @@ inline const std::vector<Street>& streets() {
         {{{181,782},{265,777},{344,767}}}, {{{94,776},{181,782}}},
         {{{181,782},{181,740}}}, {{{91,823},{178,826},{261,828},{326,846}}},
         {{{178,826},{181,782}}},
-        {{{535,524},{540,487},{570,410},{563,378},{538.5,361}}},
+        {{{535,524},{540,487},{570,410},{552,378},{512.25,361}}},
         {{{566,486},{640,504},{722,520},{803,554}}}, {{{722,520},{722,477}}},
         {{{702,550},{691,586}}}, {{{803,554},{878,606},{929,627}}},
         {{{810,699},{891,704},{937,733}}},
@@ -76,6 +82,37 @@ inline const std::vector<Street>& streets() {
         {{{183,185},{186,134},{276,145},{374,159},{465,174},{562,191},{666,210},{766,226},{923,253}}},
         {{{276,145},{276,197}}}, {{{465,174},{465,231}}}, {{{666,210},{662,265}}},
         {{{564,245},{562,191},{570,124}}}, {{{810,488},{877,455},{939,441}}},
+        // The former station/rotary void is an inhabited street, not a lawn.
+        {{{90,343},{180,350},{277,363},{378,379},{450,390},{476,440}}},
+        {{{180,350},{180,410}}}, {{{277,363},{267,422}}},
+        {{{378,379},{369,432}}},
+        {{{552,378},{630,391},{721,407},{811,423},{939,441}}},
+        {{{721,407},{722,477}}},
+        // Short lanes supply back lots and frame the school and shrine.
+        {{{615,540},{563,563},{489,561},{443,500}}},
+        {{{641,584},{683,580},{748,578},{807,630}}},
+        {{{650,643},{650,699},{724,717},{810,699}}},
+        {{{90,891},{178,887},{260,885},{326,846},{429,884},{523,899},{619,915},{722,932},{940,957}}},
+        {{{178,887},{178,826}}}, {{{523,899},{523,803}}},
+        {{{92,126},{186,134}}},
+        {{{90,235},{183,247},{276,259},{374,276},{465,290},{564,306},{662,324},{766,341},{923,369}}},
+        {{{183,247},{183,185}}}, {{{374,276},{374,213}}},
+        {{{766,341},{766,281}}},
+        // Continue the town through both side margins of the shallow camera.
+        // Split at the railway so no decorative road crosses a running track.
+        {{{-90,286},{0,304},{90,343}}},
+        {{{-90,286},{-84,458},{-97,603},{-83,730},{-90,891},{-76,952}}},
+        {{{0,304},{4,458},{-7,603},{6,730},{0,891},{12,949}}},
+        {{{-84,458},{4,458},{88,458}}}, {{{-97,603},{-7,603},{90,603}}},
+        {{{-83,730},{6,730},{100,730}}}, {{{-90,891},{0,891},{90,891}}},
+        {{{939,441},{1032,477},{1110,493}}},
+        {{{1032,477},{1020,600},{1034,730},{1023,850},{1040,954}}},
+        {{{1110,493},{1101,627},{1118,790},{1100,955}}},
+        {{{932,569},{1020,600},{1101,627}}},
+        {{{916,790},{1025,790},{1118,790}}},
+        {{{940,957},{1040,954},{1100,955}}},
+        {{{-90,130},{0,149},{90,177}}},
+        {{{923,253},{1030,277},{1110,298}}},
     };
     return data;
 }
@@ -84,7 +121,7 @@ inline std::uint64_t hash(std::uint64_t n) {
     n = (n^(n>>27))*0x94d049bb133111ebULL; return n^(n>>31);
 }
 inline double random(std::uint64_t n) { return double(hash(n)>>11)*0x1.0p-53; }
-inline double rail_z(double x) { return 300 + (x-530)*.18; }
+inline double rail_z(double x) { return station_z + (x-station_x)*.18; }
 inline Point bezier(const transport::RoadCubicBezier& c, double t) {
     const double u=1-t;
     return {u*u*u*c.p0.x+3*u*u*t*c.p1.x+3*u*t*t*c.p2.x+t*t*t*c.p3.x,
@@ -131,8 +168,8 @@ inline Layout make_layout() {
                 {last.x-(after.x-first.x)*run/(3*l2),last.y-(after.y-first.y)*run/(3*l2)},street.shops);
         }
     }
-    // Four exact cubic ellipse quadrants. The northern vertex joins the shops.
-    constexpr double k=.5522847498307936,rx=38.5,rz=27;
+    // Four exact circular quadrants. The northern vertex joins the shops.
+    constexpr double k=.5522847498307936,rx=12.25,rz=12.25;
     const Point c{500,361};
     span({c.x+rx,c.y},{c.x,c.y+rz},{c.x+rx,c.y+k*rz},{c.x+k*rx,c.y+rz},true);
     span({c.x,c.y+rz},{c.x-rx,c.y},{c.x-k*rx,c.y+rz},{c.x-rx,c.y+k*rz},true);
@@ -165,15 +202,15 @@ inline void bind_roads(const Layout& layout,corridor::CorridorRuntimeState& runt
     }
 }
 inline double height(double x,double z) {
-    const double n=std::max(0.,(z-860)/250),w=std::max(0.,(-60-x)/220);
+    const double n=std::max(0.,(z-940)/230),w=std::max(0.,(-160-x)/210);
     return 0.22*std::sin(x*.007)*std::sin(z*.006)+
-        (65+18*std::sin(x*.011)+12*std::cos(x*.022))*std::min(1.,n*n)+
-        (44+15*std::sin(z*.014))*std::min(1.,w*w);
+        (175+33*std::sin(x*.011)+21*std::cos(x*.022))*std::min(1.,n*n)+
+        (125+25*std::sin(z*.014))*std::min(1.,w*w);
 }
 inline void prepare_terrain(terrain::TerrainHeightfield& field) {
-    // 2 m sampling, 64 m pages: ~0.5M samples, no erosion/global city work.
+    // 2 m sampling, 64 m pages: ~1M samples, no erosion/global city work.
     const double extent=(field.config().resolution-1)*field.config().sample_spacing;
-    for(int z=-2;z<=18;++z) for(int x=-3;x<=18;++x) {
+    for(int z=-3;z<=24;++z) for(int x=-9;x<=25;++x) {
         auto& page=field.ensure_resident({x,z});
         for(std::uint32_t j=0;j<page.resolution;++j) for(std::uint32_t i=0;i<page.resolution;++i)
             page.heights[std::size_t(j)*page.resolution+i]=float(height(x*extent+i*page.sample_spacing,z*extent+j*page.sample_spacing));
@@ -182,13 +219,21 @@ inline void prepare_terrain(terrain::TerrainHeightfield& field) {
 }
 inline bool clear(const Footprint& f,const Layout& layout,std::span<const building::ParcelRecord> lots,
     bool protect_reserved=true) {
-    if(f.center_x<60 || f.center_x>970 || f.center_z<90 || f.center_z>875) return false;
+    if(f.center_x<-140 || f.center_x>1140 || f.center_z<85 || f.center_z>965) return false;
     if(protect_reserved) for(const auto& r:reserved) if(building::parcel_footprints_overlap(f,r)) return false;
-    if(building::parcel_footprint_intersects_segment(f,0,rail_z(0),1050,rail_z(1050),17)) return false;
-    for(const auto& s:layout.roads.segments()) for(unsigned i=1;i<=16;++i) {
+    if(building::parcel_footprint_intersects_segment(f,-170,rail_z(-170),1180,rail_z(1180),8)) return false;
+    const double radius=std::hypot(f.width,f.depth)*.5+4;
+    for(const auto& s:layout.roads.segments()) {
+      const auto& c=*s.curve;
+      if(f.center_x+radius<std::min({c.p0.x,c.p1.x,c.p2.x,c.p3.x}) ||
+         f.center_x-radius>std::max({c.p0.x,c.p1.x,c.p2.x,c.p3.x}) ||
+         f.center_z+radius<std::min({c.p0.y,c.p1.y,c.p2.y,c.p3.y}) ||
+         f.center_z-radius>std::max({c.p0.y,c.p1.y,c.p2.y,c.p3.y}))continue;
+      for(unsigned i=1;i<=16;++i) {
         const auto a=bezier(*s.curve,double(i-1)/16),b=bezier(*s.curve,double(i)/16);
         if(building::parcel_footprint_intersects_segment(f,a.x,a.y,b.x,b.y,
             layout.shops[std::size_t(s.id-1)]?3.85:2.2)) return false;
+      }
     }
     for(const auto& p:lots) if(building::parcel_footprints_overlap(f,p.footprint)) return false;
     return true;
@@ -229,14 +274,16 @@ inline const assets::PublishedBuildingAsset& choose(const assets::GrowableBuildi
         const auto t=traits(id);
         if(apartment && (t.floors<3 || t.floors>5))continue;
         if(shop && t.floors && (t.floors<2 || t.floors>4))continue;
-        const bool ka=id.starts_with(shop?"com-low-ka-":"res-low-ka-");
+        const bool ka=id.find("-ka-")!=std::string::npos;
         const auto description=id+" "+a.document.name+" "+a.document.mesh_path;
         const bool pitched=t.pitched || description.find("gable")!=std::string::npos || description.find("hip")!=std::string::npos ||
             description.find("shed")!=std::string::npos || description.find("kawara")!=std::string::npos ||
             description.find("瓦")!=std::string::npos || description.find("切妻")!=std::string::npos;
         const bool apartment_spec=id.find("apartment")!=std::string::npos || id.find("mansion")!=std::string::npos ||
             id.find("-apt-")!=std::string::npos;
-        const int score=apartment?(apartment_spec?(ka?4:3):1):ka?3:(!shop && pitched)?2:1;
+        const bool small_apartment=!shop&&!apartment&&hash(n+181)%17==0;
+        const int score=apartment?(apartment_spec?(ka?4:3):1):
+            (!shop&&apartment_spec)?(small_apartment&&ka?4:1):ka?3:(!shop && pitched)?2:1;
         if(score>best) { best=score; candidates.clear(); }
         if(score==best) candidates.push_back(&a);
     }
@@ -252,16 +299,36 @@ inline void populate(building::ParcelBuildingSystem& system,const assets::Growab
     state.parcels.clear(); state.buildings.clear(); state.asset_bindings.clear(); state.metrics={};
     state.next_parcel_id=1;state.next_building_id=1;
     std::fill(state.dirty_chunks.begin(),state.dirty_chunks.end(),std::uint8_t{0});
+    // The same overlap contract, indexed locally so filling whole blocks does
+    // not turn startup into an all-pairs scan of thousands of properties.
+    std::unordered_map<std::uint64_t,std::vector<Footprint>> occupied;
+    const auto bin=[](int x,int z) {return (std::uint64_t(std::uint32_t(x))<<32)|std::uint32_t(z);};
+    const auto visit_bins=[&](const Footprint& f,const auto& visit) {
+        const double r=std::hypot(f.width,f.depth)*.5;
+        for(int z=int(std::floor((f.center_z-r)/32));z<=int(std::floor((f.center_z+r)/32));++z)
+            for(int x=int(std::floor((f.center_x-r)/32));x<=int(std::floor((f.center_x+r)/32));++x)visit(bin(x,z));
+    };
+    const auto vacant=[&](const Footprint& f,bool protect_reserved=true) {
+        if(!clear(f,layout,{},protect_reserved))return false;
+        bool valid=true;
+        visit_bins(f,[&](auto key) {
+            if(const auto found=occupied.find(key);found!=occupied.end())
+                for(const auto& other:found->second)if(building::parcel_footprints_overlap(f,other)) {valid=false;break;}
+        });
+        return valid;
+    };
     const auto add=[&](Footprint f,transport::RoadSegmentId road,bool shop,bool apartment,std::uint64_t n,
         const assets::PublishedBuildingAsset* preferred=nullptr) {
         const auto& a=preferred?*preferred:choose(catalog,shop,apartment,f.width,f.depth,n);
         const auto id=state.next_parcel_id++,bid=state.next_building_id++;
         building::ParcelRecord p{}; p.id=id;p.municipality=1;p.footprint=f;p.area=f.width*f.depth;
         p.chunk_index=std::min(static_cast<std::uint32_t>(state.dirty_chunks.size()-1),
-            static_cast<std::uint32_t>(f.center_x/512)+2*static_cast<std::uint32_t>(f.center_z/512));
+            static_cast<std::uint32_t>(std::clamp(f.center_x/512,0.,1.))+
+            2*static_cast<std::uint32_t>(std::clamp(f.center_z/512,0.,1.)));
         p.road_id=road;p.road_access=1;p.land_use=shop?building::BuildingUse::Commercial:building::BuildingUse::Residential;
         p.development_state=building::ParcelDevelopmentState::Developed;p.building={bid,1};
         state.parcels.push_back(p);
+        visit_bins(f,[&](auto key){occupied[key].push_back(f);});
         building::BuildingEntity b{};b.id=bid;b.parcel={id,1};b.municipality=1;b.asset_id=bid;
         b.land_use=p.land_use;b.floor_count=apartment?4:shop?std::uint16_t(2+hash(n+3)%3):2;
         if(const auto t=traits(spec_id(a.document));t.floors)b.floor_count=t.floors;
@@ -274,6 +341,10 @@ inline void populate(building::ParcelBuildingSystem& system,const assets::Growab
         const auto& g=a.document.growable;
         const float scale=float(std::clamp(std::min(f.width/g.footprint_width,f.depth/g.footprint_depth)*.96,.5,2.));
         building::BuildingAssetBinding binding{bid,a.revision,scale};binding.player_placed=true;
+        // Private lots are mineral surfaces. Keep the mixed soil/gravel and
+        // driveways inside the generated documents; do not blanket them in lawn.
+        binding.surface_override=shop || hash(n+891)%5==0 ?
+            building::ParcelSurfaceOverride::Concrete : building::ParcelSurfaceOverride::Gravel;
         state.asset_bindings.push_back(binding);
     };
     for(std::size_t si=0;si<layout.roads.segments().size();++si) {
@@ -286,22 +357,57 @@ inline void populate(building::ParcelBuildingSystem& system,const assets::Growab
             unsigned ordinal=0;
             while(cursor<length-5) {
                 const std::uint64_t n=si*4096+(side+1)*1024+ordinal++;
-                const double width=6+3*random(n),depth=10+5*random(n+71);
+                const double width=layout.shops[si]?7+3*random(n):6.4+2.8*random(n);
+                const double depth=layout.shops[si]?9+4*random(n+71):9+4.5*random(n+71);
                 const double t=std::min(.98,(cursor+width*.5)/length);
                 const auto p=bezier(*s.curve,t),a=bezier(*s.curve,std::max(0.,t-.005)),b=bezier(*s.curve,std::min(1.,t+.005));
-                const double heading=std::atan2(b.y-a.y,b.x-a.x),offset=(layout.shops[si]?3.75:2.1)+depth*.5+1.1;
+                const double heading=std::atan2(b.y-a.y,b.x-a.x),offset=(layout.shops[si]?3.75:2.1)+depth*.5+.35;
                 Footprint f{p.x-side*std::sin(heading)*offset,p.y+side*std::cos(heading)*offset,width,depth,
-                    heading+(side==1?pi:0)+(random(n+97)-.5)*pi/15};
-                if(clear(f,layout,state.parcels)) {
+                    heading+(side==1?pi:0)+(random(n+97)-.5)*(layout.shops[si]?pi/90:pi/9)};
+                if(vacant(f)) {
                     add(f,s.id,layout.shops[si],false,n);
-                    cursor+=width+.3;
+                    cursor+=width+(layout.shops[si]?.15:.55);
                 } else cursor+=1.5;
             }
         }
     }
     for(std::size_t i=0;i<apartments.size();++i) {
-        if(!clear(apartments[i],layout,state.parcels,false))throw std::runtime_error("Keyart apartment clearance: "+std::to_string(i));
+        if(!vacant(apartments[i],false))throw std::runtime_error("Keyart apartment clearance: "+std::to_string(i));
         add(apartments[i],1,false,true,900000+i);
+    }
+    // Back houses share a narrow service approach beside the street house.
+    // Different offsets and lot depths break up the single suburban ribbon.
+    for(std::size_t si=0;si+4<layout.roads.segments().size();++si) {
+        const auto& s=layout.roads.segments()[si];
+        const double length=std::hypot(s.curve->p3.x-s.curve->p0.x,s.curve->p3.y-s.curve->p0.y);
+        for(int side:{-1,1})for(int row=0;row<3;++row)for(double cursor=4;cursor<length-3;cursor+=7.7) {
+            const auto n=1000000+si*8192+(side+1)*2048+row*512+std::uint64_t(cursor*3);
+            const double t=std::clamp((cursor+random(n)*3)/length,0.,1.);
+            const auto p=bezier(*s.curve,t),a=bezier(*s.curve,std::max(0.,t-.01)),b=bezier(*s.curve,std::min(1.,t+.01));
+            const double heading=std::atan2(b.y-a.y,b.x-a.x),offset=22+row*12+random(n+1)*5;
+            const bool apartment=hash(n+9)%29==0;
+            Footprint f{p.x-side*std::sin(heading)*offset,p.y+side*std::cos(heading)*offset,
+                apartment?14.:6.2+random(n+2)*2.8,apartment?16.:9+random(n+3)*4,
+                heading+(side==1?pi:0)+(random(n+4)-.5)*pi/9};
+            if(vacant(f))add(f,s.id,false,apartment,n);
+        }
+    }
+    // Fill remaining deep/interstitial land. Nearest-street heading gives each
+    // small cluster an axis, with independent +/-10 degree house rotations.
+    struct Address {Point p; double heading; transport::RoadSegmentId road;};
+    std::vector<Address> addresses;
+    for(const auto& s:layout.roads.segments())for(unsigned i=0;i<16;++i) {
+        const auto a=bezier(*s.curve,double(i)/16),b=bezier(*s.curve,double(i+1)/16);
+        addresses.push_back({a,std::atan2(b.y-a.y,b.x-a.x),s.id});
+    }
+    for(unsigned pass=0;pass<4;++pass)for(int iz=0;iz<73;++iz)for(int ix=0;ix<150;++ix) {
+        const auto n=3000000+pass*100000+iz*150+ix;
+        const double x=-135+ix*8.5+random(n)*7,z=90+iz*12+random(n+1)*10;
+        const auto nearest=std::min_element(addresses.begin(),addresses.end(),[&](const auto& a,const auto& b){
+            return std::hypot(x-a.p.x,z-a.p.y)<std::hypot(x-b.p.x,z-b.p.y);});
+        const double angle=nearest->heading+(hash(n+2)%2?pi:0)+(random(n+3)-.5)*pi/9;
+        Footprint f{x,z,6.1+random(n+4)*2.2,8.5+random(n+5)*3.5,angle};
+        if(vacant(f))add(f,nearest->road,false,false,n);
     }
     for(const auto& a:catalog.assets()) if(spec_id(a.document)=="arch-ka-shrine") {
         add({730,655,18,20,0},1,true,false,900100,&a);break;
@@ -325,7 +431,7 @@ inline void railway(rail::RailNetwork& network,const terrain::TerrainHeightfield
     if(!rail::compile_station(document,descriptor))throw std::runtime_error("Keyart station recipe");
     recipe.layout_hash=descriptor.layout_hash;
     std::array<rail::RailStationId,3> stations{};
-    constexpr std::array xs{55.,530.,1030.};
+    constexpr std::array xs{55.,station_x,1030.};
     constexpr std::array names{"Kasumino West","Kasumino","Kasumino Hills"};
     for(std::size_t i=0;i<xs.size();++i) {
         stations[i]=network.add_station(xs[i],rail_z(xs[i]),names[i],terrain,2,
@@ -367,7 +473,7 @@ inline void prime_train(rail::RailVehicleRuntime& trains,const rail::RailNetwork
     for(unsigned step=0;step<2400;++step) {
         (void)trains.tick(network);
         const auto poses=trains.poses();
-        if(!poses.empty() && poses.front().valid && poses.front().x>575 && poses.front().x<680 &&
+        if(!poses.empty() && poses.front().valid && poses.front().x>station_x+7 && poses.front().x<station_x+17 &&
             poses.front().speed_metres_per_second>1)return;
     }
     throw std::runtime_error("Keyart train did not reach the composition");
@@ -376,7 +482,7 @@ inline void bus(transport::RegionalTransport& transit,const transport::RoadNetwo
     std::span<const transport::RoadSegmentCorridorBinding> bindings) {
     transport::RegionalTransportFacility stop{};
     stop.kind=transport::RegionalTransportKind::BusStop;
-    stop.position={473,0,380};stop.name="Kasumino station";
+    stop.position={488,0,365};stop.name="Kasumino station";
     if(!transport::RegionalTransport::snap_bus_stop(roads,stop,18,bindings))throw std::runtime_error("Keyart rotary bus stop");
     const auto a=transit.add_facility(stop);
     stop.id=0;stop.position={401,0,590};stop.name="Kasumino school street";
@@ -416,17 +522,63 @@ inline void append(graphics::RoadRenderMesh& target,const graphics::RoadRenderMe
     target.structural_values.insert(target.structural_values.end(),source.structural_values.begin(),source.structural_values.end());
     for(auto i:source.indices)target.indices.push_back(base+i);
 }
-inline graphics::RoadRenderMesh landscape(const transport::RoadNetworkSource& roads) {
+inline void oriented_box(graphics::RoadRenderMesh& mesh,const Footprint& f,double x,double z,
+    double w,double h,double d,std::array<float,3> color,double above=0) {
+    const double c=std::cos(f.rotation),s=std::sin(f.rotation);
+    const double wx=f.center_x+x*c-z*s,wz=f.center_z+x*s+z*c;
+    const auto first=mesh.vertices.size();
+    box(mesh,0,height(wx,wz)+above,0,w,h,d,color);
+    for(std::size_t i=first;i<mesh.vertices.size();++i) {
+        auto& v=mesh.vertices[i];const double vx=v.position[0],vz=v.position[2];
+        v.position[0]=float(wx+vx*c-vz*s);v.position[2]=float(wz+vx*s+vz*c);
+    }
+}
+inline void fence(graphics::RoadRenderMesh& mesh,const Footprint& f,double high) {
+    const std::array<float,3> metal{.48F,.51F,.48F};
+    for(int side:{-1,1}) {
+        for(double x=-f.width*.5;x<=f.width*.5;x+=3)
+            oriented_box(mesh,f,x,side*f.depth*.5,.055,high,.055,metal);
+        for(double z=-f.depth*.5;z<=f.depth*.5;z+=3)
+            oriented_box(mesh,f,side*f.width*.5,z,.055,high,.055,metal);
+        for(double y=.35;y<high;y+=.4) {
+            oriented_box(mesh,f,0,side*f.depth*.5,f.width,.025,.025,metal,y);
+            oriented_box(mesh,f,side*f.width*.5,0,.025,.025,f.depth,metal,y);
+        }
+    }
+}
+inline void tree(graphics::RoadRenderMesh& mesh,double x,double z,double high,double radius,std::uint64_t n) {
+    graphics::append_broadleaf_tree(mesh,x,height(x,z),z,high,radius,hash(n),unsigned(hash(n+1)%4),
+        {.19F,.30F,.13F,1},{.34F,.43F,.20F,1});
+}
+inline graphics::RoadRenderMesh landscape(const transport::RoadNetworkSource& roads,
+    const building::ParcelBuildingSystem& buildings) {
     graphics::RoadRenderMesh mesh;
     const auto center=static_cast<std::uint32_t>(mesh.vertices.size());
     for(unsigned i=0;i<=64;++i) {
         const double a=(i?i-1:0)*2*pi/64;
-        const double x=500+(i?34.75*std::cos(a):0),z=361+(i?23.25*std::sin(a):0);
+        const double x=500+(i?8.5*std::cos(a):0),z=361+(i?8.5*std::sin(a):0);
         graphics::RoadRenderVertex v{};v.position[0]=float(x);v.position[1]=float(height(x,z)+.12);v.position[2]=float(z);
         v.color[0]=.24F;v.color[1]=.25F;v.color[2]=.25F;v.color[3]=1;
         mesh.vertices.push_back(v);mesh.structural_values.push_back(0);
     }
     for(unsigned i=0;i<64;++i)mesh.indices.insert(mesh.indices.end(),{center,center+1+(i+1)%64,center+1+i});
+    // A round planted island: a single mature tree and a ring of flowers.
+    for(unsigned i=0;i<48;++i) {
+        const double angle=i*2*pi/48;
+        box(mesh,500+6.1*std::cos(angle),height(500,361)+.22,361+6.1*std::sin(angle),.95,.35,.95,
+            i%3?std::array<float,3>{.61F,.37F,.38F}:std::array<float,3>{.76F,.64F,.41F});
+    }
+    tree(mesh,500,361,10.5,4.8,810001);
+    graphics::regional_transport_art::Builder waiting_bus{mesh,{488,height(488,361)+.15,361},0};
+    graphics::regional_transport_art::bus(waiting_bus);
+    // The ticket hall's north edge meets the rotary's south edge at z=345.
+    oriented_box(mesh,station_site,-1,10.9,10,.10,2.4,{.55F,.53F,.49F},.12);
+    // Waiting taxis stand at the east curb; roof lamps make them readable.
+    for(double z:{356.,361.8}) {
+        append(mesh,graphics::build_parked_road_vehicle_visual(1,514.5,z,height(514.5,z)+.18,pi*.5,
+            {.16F,.20F,.22F,1}));
+        box(mesh,514.5,height(514.5,z)+1.65,z,.50,.18,.22,{.88F,.80F,.55F});
+    }
     box(mesh,school.center_x,.25,school.center_z,school.width,.08,school.depth,{.56F,.46F,.32F});
     // Court markings, football goals and the two basketball hoops.
     for(double x:{525.,605.})box(mesh,x,.35,631, .12,.02,62,{.82F,.79F,.66F});
@@ -435,18 +587,45 @@ inline graphics::RoadRenderMesh landscape(const transport::RoadNetworkSource& ro
     box(mesh,park.center_x,.03,park.center_z,park.width,.02,park.depth,{.36F,.43F,.26F});
     append(mesh,graphics::build_utility_facility_mesh(ui::UtilityFacilityKind::PocketPark,690,444,0));
     box(mesh,parking.center_x,.28,parking.center_z,parking.width,.08,parking.depth,{.24F,.25F,.25F});
-    for(int i=0;i<14;++i)box(mesh,601+i*3.6,.38,374,.10,.02,26,{.75F,.75F,.69F});
-    for(int i=0;i<9;++i) {
-        const double x=604+i*5.2;
-        append(mesh,graphics::build_parked_road_vehicle_visual(std::uint8_t(i%2),x,383,.4,pi*.5,
+    fence(mesh,school,2.4);fence(mesh,park,1.25);fence(mesh,parking,1.1);
+    for(int i=0;i<13;++i)box(mesh,parking.center_x-21.6+i*3.6,.38,parking.center_z,.10,.02,24,{.75F,.75F,.69F});
+    for(int i=0;i<8;++i) {
+        const double x=parking.center_x-20+i*5.2;
+        append(mesh,graphics::build_parked_road_vehicle_visual(std::uint8_t(i%2),x,parking.center_z+8,.4,pi*.5,
             {.38F+float(i%3)*.12F,.40F+float(i%2)*.13F,.43F,1}));
     }
     // Low planted island, shrine approach and a plain, unbranded torii fallback.
-    box(mesh,500,.28,361,20,.30,13,{.37F,.43F,.28F});
     box(mesh,730,.28,604,5,.12,24,{.56F,.53F,.46F});
     for(double x:{727.,733.})box(mesh,x,.4,596,.4,4,.4,{.39F,.22F,.15F});
     box(mesh,730,4.4,596,8,.4,.6,{.28F,.20F,.15F});
     box(mesh,730,3.6,596,6.6,.28,.4,{.39F,.22F,.15F});
+    // Mature overlapping crowns read as one shrine wood, leaving its approach open.
+    for(unsigned i=0;i<280;++i) {
+        const double a=random(i+8100)*2*pi,r=std::sqrt(random(i+8200));
+        const double x=730+std::cos(a)*r*59,z=650+std::sin(a)*r*64;
+        if(std::hypot(x-730,z-655)<13 || (std::abs(x-730)<6 && z<650))continue;
+        tree(mesh,x,z,11+random(i+8300)*9,4+random(i+8400)*3,i+8500);
+    }
+    for(unsigned i=0;i<520;++i) {
+        const double x=i<350 ? -450+random(i+8600)*2000 : -450+random(i+8600)*285;
+        const double z=i<350 ? 995+random(i+8700)*450 : 130+random(i+8700)*900;
+        tree(mesh,x,z,16+random(i+8800)*10,7+random(i+8900)*6,i+9000);
+    }
+    // Garden dressing is world-local scenery, independent of the editable prop
+    // pool's 2000-object limit. Trees stay in rear corners, outside house masses.
+    for(const auto& p:buildings.parcels()) {
+        if(p.land_use!=building::BuildingUse::Residential)continue;
+        const auto& f=p.footprint;const double sign=hash(p.id+91)%2?1.:-1.;
+        const double lx=sign*f.width*.39,lz=-f.depth*.39,c=std::cos(f.rotation),s=std::sin(f.rotation);
+        if(hash(p.id)%4!=0)tree(mesh,f.center_x+lx*c-lz*s,f.center_z+lx*s+lz*c,
+            3.2+random(p.id+70)*2.8,1.1+random(p.id+71)*.9,p.id+820000);
+        if(hash(p.id+3)%3==0) {
+            oriented_box(mesh,f,-sign*f.width*.39,-f.depth*.39,1.05,1.65,1.3,{.48F,.46F,.40F});
+            oriented_box(mesh,f,-sign*f.width*.39,-f.depth*.39,1.2,.10,1.45,{.29F,.30F,.29F},1.65);
+        }
+        if(hash(p.id+4)%2==0)
+            oriented_box(mesh,f,sign*(f.width*.5-.16),-.7,.32,.85,f.depth*.65,{.23F,.34F,.19F});
+    }
     // Ordinary pedestrian geometry, deliberately located on the public band.
     for(unsigned i=0;i<28;++i) {
         const double z=397+random(i+18000)*193;
@@ -475,25 +654,16 @@ inline graphics::RoadRenderMesh landscape(const transport::RoadNetworkSource& ro
     }
     return mesh;
 }
-inline void trees(std::vector<world::PlacedProp>& props,const building::ParcelBuildingSystem& buildings) {
+inline void trees(std::vector<world::PlacedProp>& props,const building::ParcelBuildingSystem&) {
     const auto plant=[&](double x,double z) {(void)world::place_prop(props,world::PropKind::Tree,x,z,random(props.size())*2*pi);};
-    for(unsigned i=0;i<170;++i) {
-        const double a=random(i+100)*2*pi,r=std::sqrt(random(i+200));
-        const double x=grove.center_x+std::cos(a)*r*50,z=grove.center_z+std::sin(a)*r*55;
-        if(std::hypot(x-730,z-652)>11)plant(x,z);
-    }
     for(unsigned i=0;i<680;++i) {
-        const double x=-110+random(i+3000)*1220,z=900+random(i+4000)*250;
+        const double x=-350+random(i+3000)*1850,z=980+random(i+4000)*450;
         plant(x,z);
-        if(i%3==0)plant(-80+random(i+5000)*115,200+random(i+6000)*690);
-    }
-    for(const auto& p:buildings.parcels()) if(hash(p.id)%3==0) {
-        const auto& f=p.footprint;
-        const double x=f.center_x-std::sin(f.rotation)*f.depth*.38,z=f.center_z+std::cos(f.rotation)*f.depth*.38;
-        plant(x,z);
+        if(i%3==0)plant(-260+random(i+5000)*100,200+random(i+6000)*690);
     }
     for(int i=0;i<10;++i)plant(665+i*5.5,461);
     for(int i=0;i<14;++i)plant(505+i*9,699);
-    for(auto p:std::array<Point,3>{{{496,360},{504,363},{500,356}}})plant(p.x,p.y);
+    // Street trees surround the open public lots, never a row through a house.
+    for(int i=0;i<18;++i)plant(660+i*7.5,575);
 }
 } // namespace metroplex::app::keyart

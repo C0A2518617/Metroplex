@@ -22,6 +22,7 @@ struct ParcelDressingOptions {
     bool surface_only_far = false;
     float detail_density = 1.F;
     bool mid_cards = false;
+    bool authored_surface_override = false;
 };
 struct ParcelDressingTileResult {
     RoadRenderMesh mesh;

@@ -167,6 +167,7 @@ struct ParcelLifeDressingContext {
     float detail_density = 1.F;
     bool building_mesh_present = true;
     bool authored_complete_site = false; // generated document owns site details; parcel supplies the base
+    bool authored_surface_override = false; // explicit world-local base choice (keyart)
     // Retain the complete private-property surface outside the local-detail
     // residency radius without constructing small furniture there.
     bool surface_only = false;

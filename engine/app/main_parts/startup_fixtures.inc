@@ -366,7 +366,7 @@
                 } else {
                     // Countryside trees are streamed through the dedicated
                     // world-tile instance layer below, not duplicated here.
-                    next_landscape = keyart_world ? app::keyart::landscape(road_source) : graphics::RoadRenderMesh{};
+                    next_landscape = keyart_world ? app::keyart::landscape(road_source,parcel_buildings) : graphics::RoadRenderMesh{};
                     if (!city_driveway_accesses.empty()) {
                         city_driveway_accesses.clear();
                         ++city_driveway_revision;
@@ -375,6 +375,9 @@
                         city_driveway_accesses_dirty = true;
                     }
                     public_ground_reservations.clear();
+                    if(keyart_world)public_ground_reservations={app::keyart::school,app::keyart::grove,
+                        app::keyart::park,app::keyart::parking,app::keyart::rotary,app::keyart::station_site,
+                        app::keyart::bus_bay};
                     public_ground_polygon_reservations.clear();
                 }
                 cached_landscape_mesh = std::move(next_landscape);
@@ -496,6 +499,7 @@
                 const auto ground_y = static_cast<float>(terrain_heightfield.sample_render_height(
                     parcel->footprint.center_x, parcel->footprint.center_z)) + parcel_surface_lift;
                 graphics::ParcelLifeDressingContext context{};
+                context.authored_surface_override=keyart_world;
                 context.landscaped_backland=terrain_heightfield.config().generator_version==
                     terrain::terrain_generator_new200k_version;
                 if (((playable_city_blueprint && playable_city_blueprint->config.enable_megaregion) ||

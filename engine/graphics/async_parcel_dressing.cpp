@@ -84,6 +84,7 @@ ParcelLifeDressingContext context_for(const building::ParcelRecord& parcel,
     ParcelLifeDressingContext context;
     context.surface_only=surface_only(parcel,options);
     context.detail_density=options.detail_density;
+    context.authored_surface_override=options.authored_surface_override;
     context.landscaped_backland=terrain.config().generator_version==terrain::terrain_generator_new200k_version;
     context.ground_boundary=plan.property(parcel,system.parcels(),
         parcel_ground::property_extension(building, terrain.config().generator_version));
@@ -304,6 +305,7 @@ struct AsyncParcelDressing::State {
                     if(!only_surfaces) {
                         hash=mix(hash,std::bit_cast<std::uint32_t>(input->options.detail_density));
                         hash=mix(hash,input->options.mid_cards?1U:0U);
+                        hash=mix(hash,input->options.authored_surface_override?1U:0U);
                     }
                     if (const auto presentation=resolve_presentation_binding(input->catalog,building,*parcel,input->buildings->asset_binding(building.id),generated_buildings_only())) {
                         const auto* binding=&*presentation;
