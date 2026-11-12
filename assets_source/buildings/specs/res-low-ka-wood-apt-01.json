@@ -1,0 +1,70 @@
+{
+  "id": "res-low-ka-wood-apt-01",
+  "revision": 1,
+  "name": "Key Art Timber Apartment",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 9,
+  "lot_depth": 13,
+  "frontage": 9,
+  "seed": 261134,
+  "variants": 0,
+  "masses": [
+    {
+      "width": 6.5,
+      "depth": 8,
+      "roof": "gable",
+      "roof_material": "slate",
+      "roof_pitch_deg": 25,
+      "eave": 0.35,
+      "span": 3,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.8,
+          "finish": "board",
+          "color": "#b8aa97",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.8,
+          "sill": 0.25,
+          "balcony": "none"
+        },
+        {
+          "count": 1,
+          "height": 2.8,
+          "finish": "board",
+          "color": "#b8aa97",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.8,
+          "sill": 0.25,
+          "balcony": "continuous",
+          "balcony_depth": 0.8,
+          "guard_material": "lattice"
+        }
+      ],
+      "x": 0.65,
+      "z": -0.5,
+      "gallery_units": 2
+    }
+  ],
+  "ground": "open-gallery",
+  "attachments": {
+    "outer_stair": {
+      "side": "left",
+      "width": 0.8,
+      "floors": 2,
+      "material": "steel",
+      "rail_height": 1.0
+    },
+    "ac_units": 2,
+    "laundry_poles": true
+  },
+  "site": {
+    "kind": "default",
+    "carport": false,
+    "street_wall": false
+  }
+}

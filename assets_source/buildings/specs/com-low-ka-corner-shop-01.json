@@ -1,0 +1,60 @@
+{
+  "id": "com-low-ka-corner-shop-01",
+  "revision": 1,
+  "name": "Key Art Corner Shop",
+  "use": "commercial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 10,
+  "lot_depth": 10,
+  "frontage": 10,
+  "seed": 261137,
+  "variants": 0,
+  "masses": [
+    {
+      "width": 8.4,
+      "depth": 7,
+      "roof": "hip",
+      "roof_material": "kawara",
+      "roof_pitch_deg": 18,
+      "eave": 0.5,
+      "span": 3,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.1,
+          "finish": "mortar",
+          "color": "#c6b9a5",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.8,
+          "sill": 0.25,
+          "balcony": "none"
+        }
+      ],
+      "z": -0.5,
+      "corner_cut": 0.6,
+      "corner_windows": true
+    }
+  ],
+  "ground": "shop",
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 2,
+    "signs": [
+      {
+        "kind": "awning",
+        "text": "Hana",
+        "style": "green-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 1
+  },
+  "site": {
+    "kind": "default",
+    "carport": false,
+    "street_wall": false
+  }
+}

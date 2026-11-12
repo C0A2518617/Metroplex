@@ -1,0 +1,77 @@
+{
+  "id": "arch-ka-shrine",
+  "revision": 1,
+  "name": "Key Art Shrine",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 25,
+  "lot_depth": 30,
+  "frontage": 25,
+  "seed": 261126,
+  "variants": 0,
+  "masses": [
+    {
+      "width": 8,
+      "depth": 6,
+      "roof": "gable",
+      "roof_material": "kawara",
+      "roof_pitch_deg": 28,
+      "eave": 0.8,
+      "span": 3,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.2,
+          "finish": "board",
+          "color": "#76604a",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.8,
+          "sill": 0.25,
+          "balcony": "none"
+        }
+      ],
+      "z": -7,
+      "x": -5.5
+    },
+    {
+      "width": 3,
+      "depth": 3,
+      "roof": "hip",
+      "roof_material": "kawara",
+      "roof_pitch_deg": 20,
+      "eave": 0.4,
+      "span": 3,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.4,
+          "finish": "board",
+          "color": "#8a755d",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.8,
+          "sill": 0.25,
+          "balcony": "none"
+        }
+      ],
+      "x": 8.5,
+      "z": 0
+    }
+  ],
+  "ground": "residential",
+  "attachments": {
+    "ac_units": 0,
+    "water_heaters": 0,
+    "meters": 0,
+    "downpipes": 0,
+    "garden_trees": 2
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": "hedge",
+    "carport": false,
+    "street_wall": false
+  }
+}

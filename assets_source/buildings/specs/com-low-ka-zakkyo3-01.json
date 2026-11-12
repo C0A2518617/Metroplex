@@ -1,0 +1,69 @@
+{
+  "id": "com-low-ka-zakkyo3-01",
+  "revision": 1,
+  "name": "Key Art Small Mixed Tenant Building",
+  "use": "commercial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 7,
+  "lot_depth": 11,
+  "frontage": 7,
+  "seed": 261133,
+  "variants": 0,
+  "masses": [
+    {
+      "width": 6.2,
+      "depth": 8,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 3,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.2,
+          "finish": "mortar",
+          "color": "#b7aea1",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.8,
+          "sill": 0.25,
+          "balcony": "none"
+        },
+        {
+          "count": 2,
+          "height": 3,
+          "finish": "mortar",
+          "color": "#ccc5b6",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.8,
+          "sill": 0.25,
+          "balcony": "none"
+        }
+      ],
+      "z": -0.7
+    }
+  ],
+  "ground": "shop",
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 1,
+    "signs": [
+      {
+        "kind": "projecting",
+        "text": "Sora",
+        "style": "navy-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 2
+  },
+  "site": {
+    "kind": "default",
+    "carport": false,
+    "street_wall": false
+  }
+}
