@@ -2,6 +2,7 @@
 
 #include <condition_variable>
 #include <cstddef>
+#include <cstdio>
 #include <functional>
 #include <mutex>
 #include <queue>
@@ -44,6 +45,8 @@ private:
     };
     void worker_loop();
 
+    const bool diagnostic_shutdown_;
+    std::string last_submitted_job_;
     std::vector<std::thread> workers_;
     std::queue<QueuedJob> queue_;
     std::vector<JobFailure> failures_;

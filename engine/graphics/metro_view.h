@@ -11,6 +11,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <stop_token>
+#include <exception>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -229,6 +231,11 @@ private:
     std::vector<std::vector<std::uint32_t>> cells_;
 };
 
+class MetroOverviewCancelled final : public std::exception {
+public:
+    const char* what() const noexcept override { return "metro overview cancelled"; }
+};
+
 [[nodiscard]] MetroOverviewMesh build_metro_overview(
     const terrain::TerrainHeightfield& heightfield,
     const transport::RoadNetworkSource* roads = nullptr,
@@ -241,7 +248,8 @@ private:
     // Omits camera-local refinement, but retains finite authored geography
     // required for continuous ground and correct depth beneath distant roads.
     bool coarse_only = false,
-    std::optional<transport::RoadWorldPosition> rock_focus = std::nullopt);
+    std::optional<transport::RoadWorldPosition> rock_focus = std::nullopt,
+    std::stop_token stop = {}, bool shutdown_diagnostic = false);
 // Permanent real-height ground beneath streamed detail and overview layers.
 // Uses a bounded, world-aligned adaptive mesh and deliberately contains no
 // transport overlay. Optional continuous water uses the reflection pipeline.

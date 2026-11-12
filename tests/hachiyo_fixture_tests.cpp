@@ -720,6 +720,38 @@ int main(int argc, char** argv) {
     if (app::make_population_city_rail_service_plan(city,rail_network,
         app::PopulationCityRailServicePattern::Urban).stops.size()!=4) return 16;
     if (region.authored_waterways().size()!=1) return 17;
+    // A pre-requested stop must return the distinct cancellation outcome before
+    // expensive work. The ordinary build below still exercises its semantic checks.
+    std::stop_source shutdown_cancel_cancelled_source;
+    shutdown_cancel_cancelled_source.request_stop();
+    bool shutdown_cancel_cancelled=false;
+    try {
+        (void)graphics::build_metro_overview(region,nullptr,nullptr,graphics::MetroZoomBand::City,
+            nullptr,{},true,{},false,std::nullopt,shutdown_cancel_cancelled_source.get_token());
+    } catch (const graphics::MetroOverviewCancelled&) { shutdown_cancel_cancelled=true; }
+    if (!shutdown_cancel_cancelled) return 34;
+    // Trigger the same checkpoint callback used by overview shoreline work
+    // after one triangle has started; no timing or thread scheduling is involved.
+    {
+        graphics::TerrainRenderMesh shutdown_cancel_mesh;
+        std::vector<std::uint8_t> shutdown_cancel_visual(3U);
+        for (const auto shutdown_cancel_pt : {std::array{5472.0F,-112032.0F},
+                 std::array{5440.0F,-112000.0F}, std::array{5472.0F,-112000.0F}})
+            shutdown_cancel_mesh.vertices.push_back({{shutdown_cancel_pt[0],0.0F,shutdown_cancel_pt[1]}});
+        std::stop_source shutdown_cancel_source;
+        unsigned shutdown_cancel_checkpoints=0;
+        graphics::HachiyoSurfaceMesh shutdown_cancel_surface(shutdown_cancel_mesh,shutdown_cancel_visual,region,[&] {
+            if (++shutdown_cancel_checkpoints == 2U) shutdown_cancel_source.request_stop();
+            if (shutdown_cancel_source.stop_requested()) throw graphics::MetroOverviewCancelled{};
+        });
+        bool shutdown_cancel_interrupted=false;
+        try {
+            shutdown_cancel_surface.append_triangle({0U,1U,2U});
+            shutdown_cancel_surface.append_triangle({0U,1U,2U});
+        }
+        catch (const graphics::MetroOverviewCancelled&) { shutdown_cancel_interrupted=true; }
+        if (!shutdown_cancel_interrupted || shutdown_cancel_checkpoints != 2U) return 35;
+    }
     const auto overview=graphics::build_metro_overview(region,nullptr,nullptr,graphics::MetroZoomBand::City);
     std::size_t checked_land=0;
     for (std::size_t i=0;i<overview.core_vertex_count;++i) {

@@ -140,8 +140,16 @@ struct RoadActivityConfig {
     double boundary_fade_distance = 96.0;
     double individual_visibility = 1.0;
     double flow_visibility = 0.0;
-    // The main thread replaces this immutable snapshot only when entrances
-    // change. Async jobs retain their own ownership while the city is edited.
+    // Snapshots and all objects reachable through them must remain deeply
+    // immutable throughout use, including all nested corridor data. Replace the
+    // snapshot on every relevant change; const shared_ptr does not prevent mutation
+    // through another alias. Async jobs retain ownership; caches use weak identities.
+    // Driveway projection retains at most 65,536 map entries and opening slots
+    // (sum of vector capacities), and 131,072 hash buckets. Input size and
+    // capacity must each be <= 65,536; otherwise projection is local. On a
+    // typical 64-bit implementation the slot payload is <= 1.5 MiB, buckets
+    // <= 1 MiB, and 65,536 nodes roughly 3-4 MiB (about 6-7 MiB total).
+    // Node/allocator overhead is implementation-dependent, not a byte guarantee.
     std::shared_ptr<const std::vector<RoadDrivewayAccess>> driveway_accesses;
     std::shared_ptr<const std::vector<RoadActivityCrossingControl>> crossing_controls;
     std::shared_ptr<const std::vector<RoadActivityRoadLayout>> road_layouts;

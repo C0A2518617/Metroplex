@@ -137,7 +137,7 @@ void append_name(std::string& output,std::string_view name) {
     output+='"';
 }
 }
-SnapshotTransportPacket SnapshotTransportCache::prepare(std::string_view full,
+SnapshotTransportPacket SnapshotTransportCache::prepare(std::string full,
     SnapshotFieldRange history_range, SnapshotFieldRange feed_range,
     std::string_view history, std::string_view feed,
     std::uint64_t bridge_generation, std::uint64_t city_generation) const {
@@ -148,16 +148,17 @@ SnapshotTransportPacket SnapshotTransportCache::prepare(std::string_view full,
     packet.bridge_generation=bridge_generation;packet.city_generation=city_generation;
     auto& current=packet.full_fields;
     packet.cacheable=Scanner(full).scan(current) && !reserved(current) && has_metadata(current);
-    if(packet.cacheable)packet.full_json=full;
-    else current.clear();
+    if(packet.cacheable)packet.full_json=std::move(full);
+    else { current.clear(); packet.json=std::move(full); }
+    const std::string_view owned_full=packet.full_json;
     constexpr std::uint64_t max_safe_revision=9007199254740991ULL;
     const bool same_generation=valid_ && bridge_generation_==bridge_generation && city_generation_==city_generation && revision_<max_safe_revision;
     packet.revision=same_generation?revision_+1U:1U;
     const auto send_full=[&]() {
         packet.history.emplace(history);packet.feed.emplace(feed);
-        if(!packet.cacheable){packet.json=full;return;}
+        if(!packet.cacheable)return;
         packet.json="{\"snapshotRevision\":"+std::to_string(packet.revision);
-        for(const auto& field:current){packet.json+=',';packet.json.append(full.substr(field.begin,field.end-field.begin));}
+        for(const auto& field:current){packet.json+=',';packet.json.append(owned_full.substr(field.begin,field.end-field.begin));}
         packet.json+='}';
     };
     if(!packet.cacheable || !same_generation) {
@@ -172,7 +173,7 @@ SnapshotTransportPacket SnapshotTransportCache::prepare(std::string_view full,
         const auto& field=current[i];const auto old=previous_fields.find(field.name);
         if(always_send(field.name) || old==previous_fields.end())continue;
         const auto& prior=*old->second;
-        if(full.substr(field.value_begin,field.end-field.value_begin)!=
+        if(owned_full.substr(field.value_begin,field.end-field.value_begin)!=
             std::string_view(full_json_).substr(prior.value_begin,prior.end-prior.value_begin))continue;
         retain[i]=true;
         if(!retained_names.empty())retained_names+=',';
@@ -186,7 +187,7 @@ SnapshotTransportPacket SnapshotTransportCache::prepare(std::string_view full,
     packet.is_delta=true;
     packet.json="{\"snapshotDelta\":true,\"snapshotRevision\":"+std::to_string(packet.revision)+",\"snapshotBaseRevision\":"+std::to_string(revision_)+",\"snapshotRetainedFields\":["+retained_names+"]";
     for(std::size_t i=0;i<current.size();++i)if(!retain[i]) {
-        packet.json+=',';packet.json.append(full.substr(current[i].begin,current[i].end-current[i].begin));
+        packet.json+=',';packet.json.append(owned_full.substr(current[i].begin,current[i].end-current[i].begin));
     }
     packet.json+='}';return packet;
 }

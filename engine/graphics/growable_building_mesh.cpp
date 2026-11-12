@@ -1950,7 +1950,15 @@ bool capture_growable_building_physical_bounds(
     const std::filesystem::path& asset_root,
     const terrain::TerrainHeightfield* terrain, std::uint64_t tick,
     std::vector<GrowableBuildingPhysicalBounds>& output,
-    GrowablePhysicalBoundsMetrics* output_metrics, std::string* error) {
+    GrowablePhysicalBoundsMetrics* output_metrics, std::string* error, std::stop_token stop_token, bool* cancelled) {
+    if (cancelled) *cancelled = false;
+    const auto bounds_capture_observed_stop = [&] {
+        if (!stop_token.stop_requested()) return false;
+        if (cancelled) *cancelled = true;
+        return true;
+    };
+    if (bounds_capture_observed_stop()) return false;
+    std::string preview_error = error ? *error : std::string{};
     AssetPreviewTextureScope texture_scope;
     struct HeightRange { float center, minimum, maximum; };
     struct LocalBounds {
@@ -1993,6 +2001,7 @@ bool capture_growable_building_physical_bounds(
     std::vector<GrowableBuildingPhysicalBounds> result;
     result.reserve(system.buildings().size());
     for (const auto& entity : system.buildings()) {
+        if (bounds_capture_observed_stop()) return false;
         if (entity.lifecycle == building::BuildingLifecycleState::Vacant ||
             entity.lifecycle == building::BuildingLifecycleState::Planned ||
             entity.lifecycle == building::BuildingLifecycleState::Demolished) continue;
@@ -2025,7 +2034,10 @@ bool capture_growable_building_physical_bounds(
                 if (existing != templates.construction.end()) { generated = existing->second; source = &generated; }
                 else {
                     ++metrics.template_builds;
-                    if (!build_asset_preview_mesh(asset_root, construction_proxy(*document, key.step), generated, error)) return false;
+                    if (bounds_capture_observed_stop()) return false;
+                    const bool preview_ok = build_asset_preview_mesh(asset_root, construction_proxy(*document, key.step), generated, error ? &preview_error : nullptr);
+                    if (!preview_ok) { if (error) *error = preview_error; return false; }
+                    if (bounds_capture_observed_stop()) return false;
                     source = &generated;
                 }
             } else if (appearance!=nullptr) {
@@ -2037,8 +2049,11 @@ bool capture_growable_building_physical_bounds(
                     ++metrics.template_builds;
                     const auto resolved=assets::resolve_asset_appearance(*document,seed);
                     AssetPreviewLimits limits; limits.compact_facade_panels=!full_generated; limits.condition_band=key.band;
-                    if (!build_asset_preview_mesh(asset_root,resolved.document,generated,
-                        error,limits)) return false;
+                    if (bounds_capture_observed_stop()) return false;
+                    const bool preview_ok = build_asset_preview_mesh(asset_root,resolved.document,generated,
+                        error ? &preview_error : nullptr,limits);
+                    if (!preview_ok) { if (error) *error = preview_error; return false; }
+                    if (bounds_capture_observed_stop()) return false;
                     source=&generated;
                     templates.retain_appearance(bounds_templates, template_key,generated);
                 }
@@ -2049,15 +2064,22 @@ bool capture_growable_building_physical_bounds(
                 else {
                     ++metrics.template_builds;
                     AssetPreviewLimits limits; limits.compact_facade_panels = !full_generated; limits.condition_band=key.band;
-                    if (!build_asset_preview_mesh(asset_root, *document, generated, error, limits)) return false;
+                    if (bounds_capture_observed_stop()) return false;
+                    const bool preview_ok = build_asset_preview_mesh(asset_root, *document, generated, error ? &preview_error : nullptr, limits);
+                    if (!preview_ok) { if (error) *error = preview_error; return false; }
+                    if (bounds_capture_observed_stop()) return false;
                     source = &generated;
                 }
             }
             ++metrics.template_scans;
+            if (bounds_capture_observed_stop()) return false;
             scratch.fire_sources = building_fire_surface_sources(*source);
+            if (bounds_capture_observed_stop()) return false;
             const auto centers = japanese_sign_face_centers(*source);
+            if (bounds_capture_observed_stop()) return false;
             std::unordered_map<std::uint32_t, HeightRange> signs;
             for (std::size_t i = 0; i < source->vertices.size(); ++i) {
+                if ((i & 1023U) == 0U && bounds_capture_observed_stop()) return false;
                 const auto& p = source->vertices[i].position;
                 if (!std::isfinite(p[0]) || !std::isfinite(p[1]) || !std::isfinite(p[2])) {
                     if (error) *error = "non-finite authored building bounds";
@@ -2081,6 +2103,7 @@ bool capture_growable_building_physical_bounds(
                 scratch.authored_height = std::max(scratch.authored_height,
                     object.position[1] + object.dimensions[1] * 0.5F);
             const auto bytes = sizeof(LocalBounds) + scratch.signs.capacity() * sizeof(HeightRange);
+            if (bounds_capture_observed_stop()) return false;
             if (bytes <= byte_limit) {
                 if (bounds_cache.entries.size() >= entry_limit || bounds_cache.bytes + bytes > byte_limit) {
                     bounds_cache.entries.clear(); bounds_cache.bytes = 0;
@@ -2097,7 +2120,9 @@ bool capture_growable_building_physical_bounds(
         auto footprint = building::fitted_building_occupancy_footprint(parcel->footprint,
             document->growable.footprint_width,document->growable.footprint_depth,scale,
             binding->offset_x,binding->offset_z);
+        if (bounds_capture_observed_stop()) return false;
         const auto grounding = grounding_cache.sample(terrain, entity.id, footprint);
+        if (bounds_capture_observed_stop()) return false;
         const auto maximum_foundation = std::max(0.8F, local->authored_height * scale * 0.30F);
         if (!grounding.valid || grounding.footprint_slope > 0.30 || grounding.foundation_depth > maximum_foundation) continue;
         const auto variation = building_visual_variation(seed, document->growable.use);
@@ -2142,8 +2167,10 @@ bool capture_growable_building_physical_bounds(
         }
         result.push_back(bounds);
     }
+    if (bounds_capture_observed_stop()) return false;
     output = std::move(result);
     if (output_metrics) *output_metrics = metrics;
+    if (error) *error = std::move(preview_error);
     return true;
 }
 
@@ -2956,4 +2983,3 @@ bool build_growable_building_mixed_street_mesh(
 }
 
 } // namespace metroplex::graphics
-

@@ -7,6 +7,19 @@
     logging_policy.flush_every_message = command_line &&
         std::wstring_view(command_line).find(L"--perf-flush-every-log") != std::wstring_view::npos;
     core::initialize_logging(runtime_paths.log_root / "metroplex.log", logging_policy);
+    const bool shutdown_probe_enabled = [] {
+        wchar_t value[3]{};
+        return GetEnvironmentVariableW(L"METROPLEX_DIAGNOSTIC_SHUTDOWN", value, 3) == 1 && value[0] == L'1';
+    }();
+    struct ShutdownScopeProbe {
+        bool enabled;
+        ~ShutdownScopeProbe() noexcept {
+            if (enabled) {
+                std::fprintf(stderr, "Shutdown probe: automatic scope complete\n");
+                std::fflush(stderr);
+            }
+        }
+    } shutdown_scope_probe{shutdown_probe_enabled};
     if (!mtpx_meshes_loaded)
         core::log(core::LogLevel::Warning, "MTPX 1326 mesh kit unavailable; using the built-in commuter mesh");
     graphics::configure_actor_geometry_reporting(runtime_paths.log_root / "actor_geometry",
@@ -2053,9 +2066,16 @@
         std::array<std::uint32_t, 6U> metro_overview_capacity_rejections{};
         std::array<std::uint64_t, 6U> metro_overview_suppressed_hashes{};
         // Destroy (and join) the worker before any state captured by its jobs.
+        std::stop_source landscape_prewarm_stop;
         jobs::JobSystem road_lod_prewarm_jobs(1U);
         // Terrain readiness must not queue behind a city's road mesh rebuild.
         jobs::JobSystem landscape_prewarm_jobs(1U);
+        // Construct immediately after the pool: on normal and exceptional
+        // scope exit request stop before the pool joins and before its state dies.
+        struct LandscapePrewarmStopGuard {
+            std::stop_source& stop;
+            ~LandscapePrewarmStopGuard() noexcept { stop.request_stop(); }
+        } landscape_prewarm_stop_guard{landscape_prewarm_stop};
         jobs::JobSystem resident_landscape_jobs(1U);
         const auto road_lod_index = [](graphics::CorridorRenderLod lod) noexcept {
             switch (lod) {

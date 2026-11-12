@@ -643,10 +643,24 @@ double actor_pedestrian_offset(const ActorCandidate& actor) {
     return std::max(half_width-.95,actor_lane_offset(actor)+1.5)*side;
 }
 
-void follow_driveway_sidewalks(std::vector<ActorCandidate>& pedestrians,
-    ActivitySource& source, std::span<const RoadDrivewayAccess> accesses) {
-    struct Opening { double station, half_width, side; };
-    std::unordered_map<transport::RoadSegmentId,std::vector<Opening>> openings;
+struct DrivewayOpening { double station, half_width, side; };
+using DrivewayOpenings = std::unordered_map<transport::RoadSegmentId,std::vector<DrivewayOpening>>;
+
+// A null snapshot is distinct from an expired non-null snapshot. For non-null
+// inputs, locking also rules out address/control-block reuse after expiration.
+template<class T>
+bool same_snapshot(const std::weak_ptr<const T>& stored, bool stored_nonnull,
+    const std::shared_ptr<const T>& supplied) {
+    if (!supplied) return !stored_nonnull;
+    if (!stored_nonnull) return false;
+    const auto locked = stored.lock();
+    return locked && locked.get() == supplied.get() &&
+        !locked.owner_before(supplied) && !supplied.owner_before(locked);
+}
+
+DrivewayOpenings project_driveway_openings(ActivitySource& source,
+    std::span<const RoadDrivewayAccess> accesses) {
+    DrivewayOpenings openings;
     for(const auto& access:accesses) {
         if(!std::isfinite(access.width) || access.width<1.5 ||
             !std::isfinite(access.center.x) || !std::isfinite(access.center.y))continue;
@@ -676,6 +690,11 @@ void follow_driveway_sidewalks(std::vector<ActorCandidate>& pedestrians,
             station+half+road_driveway_transition_length>distances.back())continue;
         openings[segment->id].push_back({station,half,lateral<0?-1.:1.});
     }
+    return openings;
+}
+
+void follow_driveway_sidewalks(std::vector<ActorCandidate>& pedestrians,
+    ActivitySource& source, const DrivewayOpenings& openings) {
     for(auto& actor:pedestrians) {
         if(const auto* layout=source.layout(actor.pose.segment->id);layout && layout->sidewalk_height<=0.0)continue;
         const auto found=openings.find(actor.pose.segment->id);
@@ -886,6 +905,12 @@ struct RoadActivityCache::State {
     };
     std::uint64_t source_stamp = 0U;
     ActivityGeometryCache geometry;
+    DrivewayOpenings driveway_openings;
+    std::weak_ptr<const std::vector<RoadDrivewayAccess>> driveway_snapshot;
+    std::weak_ptr<const std::vector<RoadActivityRoadLayout>> driveway_layout_snapshot;
+    bool driveway_layout_nonnull = false;
+    std::uint64_t driveway_source_stamp = 0U;
+    bool driveway_openings_valid = false;
     ActivityTerrainCache terrain;
     bool origin_query_valid = false;
     RoadRenderBounds origin_query_bounds{};
@@ -910,7 +935,8 @@ struct RoadActivityCache::State {
     std::unordered_map<std::uint32_t, std::shared_ptr<const RoadRenderMesh>> actor_templates;
     std::unordered_map<std::uint64_t, LocalTrafficActor> local_actors;
     std::unordered_map<transport::RoadSourceNodeId, RoadJunctionTrafficControl> local_junctions;
-    std::shared_ptr<const std::vector<RoadActivityRoadLayout>> junction_layouts;
+    std::weak_ptr<const std::vector<RoadActivityRoadLayout>> junction_layouts;
+    bool junction_layouts_nonnull = false;
     std::unordered_map<transport::RoadSourceNodeId,
         std::unordered_map<transport::RoadSegmentId,LocalCrosswalkService>> local_crosswalk_services;
     double local_time = std::numeric_limits<double>::quiet_NaN();
@@ -984,11 +1010,19 @@ RoadRenderMesh build_representative_road_activity(
         if(layout.corridor_runtime)activity_source.corridor_bindings[layout.segment]=layout.corridor_runtime.get();
     }
     auto* route_cache = cache != nullptr && config.cache_centerlines ? cache->state_.get() : nullptr;
+    if (cache != nullptr && route_cache == nullptr) {
+        DrivewayOpenings{}.swap(cache->state_->driveway_openings);
+        cache->state_->driveway_snapshot.reset();
+        cache->state_->driveway_layout_snapshot.reset();
+        cache->state_->driveway_layout_nonnull = false;
+        cache->state_->driveway_openings_valid = false;
+    }
     if (route_cache != nullptr) {
-        if(route_cache->junction_layouts!=config.road_layouts) {
+        if(!same_snapshot(route_cache->junction_layouts, route_cache->junction_layouts_nonnull, config.road_layouts)) {
             route_cache->local_junctions.clear();
             route_cache->local_crosswalk_services.clear();
             route_cache->junction_layouts=config.road_layouts;
+            route_cache->junction_layouts_nonnull=static_cast<bool>(config.road_layouts);
             for(auto& [id,resident]:route_cache->local_actors) {static_cast<void>(id);resident.cached_sidewalk.reset();}
         }
         // O(1), including replacement/rollback: saved version counters alone
@@ -1143,7 +1177,13 @@ RoadRenderMesh build_representative_road_activity(
         return found == by_segment.end() ? nullptr : found->second;
     };
 
+    struct SelectedOrigin {
+        transport::RoadSegmentId id;
+        const transport::RoadSegmentTrafficStats* statistics;
+        std::uint64_t priority;
+    };
     std::vector<transport::RoadSegmentId> origin_ids;
+    std::vector<SelectedOrigin> origins;
     if (config.individual_visibility > 0.001) {
         if (valid_bounds(render_bounds)) {
             const RoadRenderBounds query{render_bounds->minimum_x - config.origin_query_margin,
@@ -1174,21 +1214,21 @@ RoadRenderMesh build_representative_road_activity(
         // ID-unbiased origin reservoir before building routes so the presentation
         // layer has a hard CPU bound as well as a vertex bound. This selection is
         // deterministic and independent of camera iteration order.
-        std::erase_if(origin_ids, [&](transport::RoadSegmentId id) {
+        origins.reserve(origin_ids.size());
+        for (const auto id : origin_ids) {
             const auto* found = statistic_for(id);
-            return found == nullptr || found->combined_flow < config.minimum_visible_flow;
-        });
-        const auto origin_order = [](const auto left, const auto right) {
-            const auto left_priority = splitmix64(left ^ 0x4F524947494E5345ULL);
-            const auto right_priority = splitmix64(right ^ 0x4F524947494E5345ULL);
-            return left_priority != right_priority ? left_priority < right_priority : left < right;
+            if (found != nullptr && !(found->combined_flow < config.minimum_visible_flow))
+                origins.push_back({id, found, splitmix64(id ^ 0x4F524947494E5345ULL)});
+        }
+        const auto origin_order = [](const auto& left, const auto& right) {
+            return left.priority != right.priority ? left.priority < right.priority : left.id < right.id;
         };
-        if (config.cache_centerlines && origin_ids.size() > config.maximum_origin_segments)
-            std::partial_sort(origin_ids.begin(), origin_ids.begin() + config.maximum_origin_segments,
-                origin_ids.end(), origin_order);
-        else std::sort(origin_ids.begin(), origin_ids.end(), origin_order);
-        if (origin_ids.size() > config.maximum_origin_segments)
-            origin_ids.resize(config.maximum_origin_segments);
+        if (config.cache_centerlines && origins.size() > config.maximum_origin_segments)
+            std::partial_sort(origins.begin(), origins.begin() + config.maximum_origin_segments,
+                origins.end(), origin_order);
+        else std::sort(origins.begin(), origins.end(), origin_order);
+        if (origins.size() > config.maximum_origin_segments)
+            origins.resize(config.maximum_origin_segments);
     }
 
     // Japanese traffic is dominated by white, silver, grey, and black cars.
@@ -1212,12 +1252,13 @@ RoadRenderMesh build_representative_road_activity(
             render_bounds->maximum_y+config.origin_query_margin};
         candidate_bounds=&local_seed_bounds;
     }
-    vehicle_candidates.reserve(origin_ids.size() * 6U);
-    pedestrian_candidates.reserve(origin_ids.size() * 3U);
+    vehicle_candidates.reserve(origins.size() * 6U);
+    pedestrian_candidates.reserve(origins.size() * 3U);
     if (config.individual_visibility > 0.001) {
-        for (const auto segment_id : origin_ids) {
+        for (const auto& origin : origins) {
+            const auto segment_id = origin.id;
             const auto* segment = source.find_segment(segment_id);
-            const auto* found = statistic_for(segment_id);
+            const auto* found = origin.statistics;
             ++metrics.considered_segments;
             if (segment == nullptr || found == nullptr) continue;
             const auto& traffic = *found;
@@ -1550,8 +1591,66 @@ RoadRenderMesh build_representative_road_activity(
     }
     if (pedestrian_candidates.size() > config.maximum_pedestrians)
         pedestrian_candidates.resize(config.maximum_pedestrians);
-    if(config.driveway_accesses && !config.driveway_accesses->empty())
-        follow_driveway_sidewalks(pedestrian_candidates,activity_source,*config.driveway_accesses);
+    if(config.driveway_accesses && !config.driveway_accesses->empty()) {
+        constexpr std::size_t driveway_retained_limit = 65'536U;
+        constexpr std::size_t driveway_bucket_limit = 131'072U;
+        const bool driveway_cacheable = route_cache != nullptr &&
+            config.driveway_accesses->size() <= driveway_retained_limit &&
+            config.driveway_accesses->capacity() <= driveway_retained_limit;
+        if(driveway_cacheable) {
+            if(!route_cache->driveway_openings_valid ||
+                route_cache->driveway_source_stamp != source.change_stamp() ||
+                !same_snapshot(route_cache->driveway_snapshot, true, config.driveway_accesses) ||
+                !same_snapshot(route_cache->driveway_layout_snapshot, route_cache->driveway_layout_nonnull,
+                    config.road_layouts)) {
+                auto projected = project_driveway_openings(activity_source, *config.driveway_accesses);
+                std::size_t capacity = 0U;
+                bool bounded = projected.size() <= driveway_retained_limit &&
+                    projected.bucket_count() <= driveway_bucket_limit;
+                for (const auto& [segment, openings] : projected) {
+                    static_cast<void>(segment);
+                    if (openings.capacity() > driveway_retained_limit - capacity) {
+                        bounded = false;
+                        break;
+                    }
+                    capacity += openings.capacity();
+                }
+                DrivewayOpenings{}.swap(route_cache->driveway_openings);
+                route_cache->driveway_snapshot.reset();
+                route_cache->driveway_layout_snapshot.reset();
+                route_cache->driveway_layout_nonnull = false;
+                route_cache->driveway_openings_valid = false;
+                if (!bounded) {
+                    follow_driveway_sidewalks(pedestrian_candidates, activity_source, projected);
+                } else {
+                    route_cache->driveway_openings = std::move(projected);
+                    route_cache->driveway_snapshot = config.driveway_accesses;
+                    route_cache->driveway_layout_snapshot = config.road_layouts;
+                    route_cache->driveway_layout_nonnull = static_cast<bool>(config.road_layouts);
+                    route_cache->driveway_source_stamp = source.change_stamp();
+                    route_cache->driveway_openings_valid = true;
+                }
+            }
+            if (route_cache->driveway_openings_valid)
+                follow_driveway_sidewalks(pedestrian_candidates, activity_source, route_cache->driveway_openings);
+        } else {
+            if(route_cache != nullptr) {
+                DrivewayOpenings{}.swap(route_cache->driveway_openings);
+                route_cache->driveway_snapshot.reset();
+                route_cache->driveway_layout_snapshot.reset();
+                route_cache->driveway_layout_nonnull = false;
+                route_cache->driveway_openings_valid = false;
+            }
+            const auto openings = project_driveway_openings(activity_source, *config.driveway_accesses);
+            follow_driveway_sidewalks(pedestrian_candidates, activity_source, openings);
+        }
+    } else if(route_cache != nullptr) {
+        DrivewayOpenings{}.swap(route_cache->driveway_openings);
+        route_cache->driveway_snapshot.reset();
+        route_cache->driveway_layout_snapshot.reset();
+        route_cache->driveway_layout_nonnull = false;
+        route_cache->driveway_openings_valid = false;
+    }
     const auto separation_finished = std::chrono::steady_clock::now();
     metrics.separation_ms = std::chrono::duration<double, std::milli>(
         separation_finished - candidates_finished).count();

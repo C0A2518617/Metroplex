@@ -12,6 +12,7 @@
 #include <optional>
 #include <memory>
 #include <span>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -223,13 +224,20 @@ struct GrowablePhysicalBoundsMetrics {
 // Oriented bounds of the actual compact authored body/construction proxy.
 // Uses renderer placement/height transforms; excludes optional lot dressing.
 // Template reductions are retained in a bounded, caller-thread cache.
+// False reports failure or an observed stop. When supplied, cancelled is true
+// only for an observed stop, which leaves output, metrics and error unchanged.
+// A completed preview or non-finite bounds failure takes priority over a
+// concurrent stop. The optional cancelled output is reset to false on entry.
+// Individual asset generation and I/O remain non-interruptible; no deadline is
+// implied. The default token preserves the ordinary complete-capture path.
 [[nodiscard]] bool capture_growable_building_physical_bounds(
     const building::ParcelBuildingSystem& system,
     const assets::GrowableBuildingCatalog& catalog,
     const std::filesystem::path& asset_root,
     const terrain::TerrainHeightfield* terrain, std::uint64_t tick,
     std::vector<GrowableBuildingPhysicalBounds>& output,
-    GrowablePhysicalBoundsMetrics* metrics = nullptr, std::string* error = nullptr);
+    GrowablePhysicalBoundsMetrics* metrics = nullptr, std::string* error = nullptr,
+    std::stop_token stop_token = {}, bool* cancelled = nullptr);
 
 [[nodiscard]] bool build_growable_building_mesh(
     const building::ParcelBuildingSystem& system,

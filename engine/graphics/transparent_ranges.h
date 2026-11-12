@@ -2,6 +2,64 @@
 #include "engine/graphics/mesh_visibility.h"
 
 namespace metroplex::graphics {
+// Metadata only: slots retain their original order and index offsets.
+inline constexpr std::size_t glass_range_block_size = 128;
+struct GlassRangeBlock {
+    MeshVisibilityRange bounds{};
+    std::size_t first = 0, count = 0;
+    bool all_cull_safe = true, valid_bounds = true, strictly_increasing_first = true;
+};
+enum class GlassBlockVisibility { partial, outside, inside };
+inline std::vector<GlassRangeBlock> glass_range_blocks(std::span<const MeshVisibilityRange> ranges) {
+    constexpr std::size_t block_size = glass_range_block_size;
+    std::vector<GlassRangeBlock> blocks;
+    blocks.reserve((ranges.size()+block_size-1)/block_size);
+    for (std::size_t first=0; first<ranges.size(); first+=block_size) {
+        GlassRangeBlock block;
+        block.first=first; block.count=std::min(block_size,ranges.size()-first);
+        block.bounds.minimum.fill(std::numeric_limits<float>::infinity());
+        block.bounds.maximum.fill(-std::numeric_limits<float>::infinity());
+        for (std::size_t i=first;i<first+block.count;++i) {
+            const auto& range=ranges[i];
+            block.all_cull_safe &= range.glass_cull_safe;
+            if (i>first && range.first<=ranges[i-1].first) block.strictly_increasing_first=false;
+            for (unsigned axis=0;axis<3;++axis) {
+                const float lo=range.minimum[axis], hi=range.maximum[axis];
+                if (!std::isfinite(lo) || !std::isfinite(hi) || lo>hi) block.valid_bounds=false;
+                else {
+                    block.bounds.minimum[axis]=std::min(block.bounds.minimum[axis],lo);
+                    block.bounds.maximum[axis]=std::max(block.bounds.maximum[axis],hi);
+                }
+            }
+        }
+        blocks.push_back(block);
+    }
+    return blocks;
+}
+inline GlassBlockVisibility glass_block_visibility(const GlassRangeBlock& block,
+    const MeshVisibilityFrustum& frustum) noexcept {
+    if (!block.all_cull_safe || !block.valid_bounds) return GlassBlockVisibility::partial;
+    // The frustum uses the same fixed plane margin for parent and children.
+    if (!frustum.visible(block.bounds)) return GlassBlockVisibility::outside;
+    if (frustum.fully_visible(block.bounds)) return GlassBlockVisibility::inside;
+    return GlassBlockVisibility::partial;
+}
+// A sufficient numeric envelope, not a changed depth key or visibility rule.
+// Every original double midpoint/subtraction/product/sum stays below 1e20.
+inline bool glass_block_depth_proven(const GlassRangeBlock& block, double center_x,
+    double center_y, std::span<const float,4> row) noexcept {
+    if (!block.count || !block.valid_bounds || !block.all_cull_safe ||
+        !std::isfinite(center_x) || !std::isfinite(center_y) ||
+        std::abs(center_x)>1.e12 || std::abs(center_y)>1.e12) return false;
+    for (unsigned axis=0;axis<3;++axis) {
+        const double lo=block.bounds.minimum[axis], hi=block.bounds.maximum[axis];
+        if (!std::isfinite(lo) || !std::isfinite(hi) || lo>hi ||
+            std::abs(lo)>1.e12 || std::abs(hi)>1.e12) return false;
+    }
+    for (float coefficient:row)
+        if (!std::isfinite(coefficient) || std::abs(coefficient)>1.e6F) return false;
+    return true;
+}
 // Keep each contiguous coplanar pane together, but split different faces even
 // when the source mesh stores all glazing consecutively. Original index offsets
 // remain valid for packed dictionaries and shared-shape tiles.

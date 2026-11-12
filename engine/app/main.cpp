@@ -1,3 +1,5 @@
+#include <stop_token>
+#include <cstdio>
 #include "engine/transport/road_geometry_length_cache.h"
 #include "engine/building/completed_job_totals_cache.h"
 #include <cstring>
@@ -510,14 +512,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const auto& resident = renderer.vegetation_visibility_metrics();
                 const auto& actors = road_activity_worker.metrics();
                 core::log(core::LogLevel::Info, std::format(
-                    "Performance scene readiness: vegetation completed={} running={} queued={} installs={} pending={}; actors completed={} expired={} worker_ms={:.2f} publications={} running={} queued={} needs_request={} published_tick={} current_tick={} considered={} candidates={} instances={}",
+                    "Performance scene readiness: vegetation completed={} running={} queued={} installs={} pending={}; actors completed={} expired={} worker_ms={:.2f} publications={} running={} queued={} needs_request={} published_tick={} current_tick={} considered={} candidates={} instances={}; construction_ready={} construction_update={} prepared={} upload_cursor={}/{} base_worker_busy={}",
                     vegetation.completed, vegetation.running, vegetation.queued,
                     resident.scene_installs, resident.pending_tiles, actors.actor_completed,
                     actors.expired, actors.worker_ms, actors.completed, actors.running, actors.queued,
                     road_activity_worker.needs_request(), actors.published_tick, utility_tick,
                     reported_road_activity.considered_segments,
                     reported_road_activity.candidate_vehicle_count + reported_road_activity.candidate_pedestrian_count,
-                    inspectable_road_actors.actor_count));
+                    inspectable_road_actors.actor_count, construction_scene_ready, bool(construction_update),
+                    construction_update && construction_update->prepared,
+                    construction_update ? construction_update->upload_cursor : 0U,
+                    construction_update ? construction_update->uploads.size() : 0U,
+                    construction_base_worker.busy()));
             }
             if (mv_path && !mv_just_advanced && !startup_loading_active && game_active &&
                 !mv_capture_request && !mv_capture_pending) {
@@ -685,6 +691,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 "Standard experience course did not complete (stage={}, saved={}, tutorial={})",
                 experience_course_stage_name(experience.course_stage),
                 experience.final_saved, game_session.tutorial().completed));
+        landscape_prewarm_stop.request_stop();
+        core::log(core::LogLevel::Info, "Shutdown: frame loop exited; preserving settings");
         if (ui_icon_capture_path.empty() && !catalog_visual_capture &&
             !japan_night_capture && !playable_city_capture) {
             if (interactive_window_mode) {
@@ -697,12 +705,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::string final_settings_error;
             (void)shipping::save_settings(runtime_paths.settings_path, shipping_settings, &final_settings_error);
         }
+        core::log(core::LogLevel::Info, "Shutdown: waiting for autosave");
         (void)poll_background_autosave(true);
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+        // Stop browser callbacks while their captured city/UI state is still alive.
+        core::log(core::LogLevel::Info, "Shutdown: closing Web UI");
+        web_ui.close();
+        core::log(core::LogLevel::Info, "Shutdown: Web UI closed");
+#endif
         // Active simulation can leave the latest road-actor presentation job
         // in flight when a bounded capture ends. Join it before tearing down
         // the renderer and the scene state it publishes into.
+        core::log(core::LogLevel::Info, "Shutdown: joining road activity worker");
         road_activity_worker.shutdown();
+        core::log(core::LogLevel::Info, "Shutdown: retiring renderer");
         renderer.shutdown();
+        core::log(core::LogLevel::Info, "Shutdown: explicit teardown complete");
         core::shutdown_logging();
         return render_benchmark && (correctness_failed || performance_failed) ? 4 : 0;
     } catch (const StartupCancelled&) {

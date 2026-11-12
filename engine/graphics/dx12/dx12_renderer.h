@@ -10,6 +10,7 @@
 #include "engine/graphics/rhi/rhi.h"
 #include "engine/graphics/upload_delta.h"
 #include "engine/graphics/mesh_visibility.h"
+#include "engine/graphics/transparent_ranges.h"
 #include "engine/graphics/rail_mesh_presentation.h"
 #include "engine/graphics/dynamic_resolution.h"
 #include "engine/graphics/visual_tuning.h"
@@ -569,6 +570,12 @@ public:
     void set_full_spatial_rebuilds(bool enabled) noexcept { full_spatial_rebuilds_ = enabled; }
     void set_authored_culling(bool enabled) noexcept { authored_culling_ = enabled; }
     void set_glass_range_cull(bool enabled) noexcept { glass_range_cull_ = enabled; }
+    void set_glass_blocks(bool enabled) noexcept { experimental_glass_blocks_ = enabled; }
+    void set_glass_bulk_validation(bool enabled) noexcept { experimental_glass_bulk_validation_ = enabled; }
+    void set_glass_sort_cache(bool enabled) noexcept { experimental_glass_sort_cache_ = enabled; clear_glass_sort_cache(); }
+    void set_glass_collection(bool enabled) noexcept { experimental_glass_collection_ = enabled; }
+    void set_glass_indirect(bool enabled) noexcept { experimental_glass_indirect_ = enabled; }
+    void set_glass_indirect_max_bytes(std::size_t bytes) noexcept { glass_indirect_max_bytes_ = bytes; }
     void set_actor_vertex_fast_path(bool enabled) noexcept { actor_vertex_fast_path_ = enabled; }
     // Diagnostic A/B policy. Set before publishing the first actor templates.
     void set_actor_storage_policy(bool compact_indices, bool device_local);
@@ -833,11 +840,22 @@ public:
     static constexpr std::size_t draw_pass_count = static_cast<std::size_t>(DrawPass::Count);
 
     struct FrameMetrics {
+        bool glass_sort_cache_used = false, glass_sort_cache_fallback = false;
         bool glass_range_cull_active = false;
         bool dynamic_resolution_active = false;
         float render_scale = 1.0F;
         std::uint32_t render_scale_changes = 0;
         std::size_t glass_range_candidates = 0, glass_range_culled = 0, glass_range_conservative = 0;
+        std::size_t glass_blocks_tested = 0, glass_bulk_culled_ranges = 0, glass_bulk_accepted_ranges = 0;
+        std::size_t glass_bulk_depth_proven_ranges = 0;
+        double material_requests_cpu_ms = 0, material_stage_cpu_ms = 0, material_descriptors_cpu_ms = 0;
+        // Enumeration includes validation/early culling; cull is reference/fallback removal.
+        double glass_enumeration_ms = 0, glass_cull_ms = 0, glass_sort_ms = 0, glass_submit_ms = 0;
+        std::size_t glass_binding_runs = 0, glass_binding_run_ranges = 0, glass_binding_run_max = 0;
+        std::size_t glass_binding_run_draw_max = 0, glass_binding_single_draw_runs = 0;
+        std::size_t glass_logical_draws = 0;
+        std::size_t glass_indirect_calls = 0, glass_indirect_commands = 0, glass_indirect_bytes = 0;
+        bool glass_indirect_fallback = false;
         std::size_t api_draw_calls = 0;
         std::size_t shadow_depth_copy_commands = 0;
         std::size_t shadow_raster_copy_slices = 0;
@@ -1518,6 +1536,7 @@ private:
     std::uint32_t authored_building_index_count_ = 0U;
     std::uint32_t authored_glass_index_count_ = 0U;
     std::vector<MeshVisibilityRange> authored_glass_ranges_;
+    std::vector<GlassRangeBlock> authored_glass_blocks_;
     std::size_t authored_building_used_bytes_ = 0U;
     std::array<std::unique_ptr<Dx12Buffer>, vegetation_prototype_count> foliage_prototype_vertex_buffers_{};
     std::array<std::unique_ptr<Dx12Buffer>, vegetation_prototype_count> foliage_prototype_index_buffers_{};
@@ -1618,6 +1637,38 @@ private:
         std::uint32_t count = 0, next_count = 0;
         bool published = false, staging = false, ready = false;
     };
+    struct GlassDraw {
+        const AuthoredBuildingTileGpu* tile;
+        const MeshVisibilityRange* range;
+        std::uint64_t key;
+        double depth;
+    };
+    std::vector<GlassDraw> glass_draw_scratch_;
+    // Only ordinals survive a frame; the temporary draw copies are cleared before submission.
+    std::vector<std::uint32_t> glass_sort_ordinals_, glass_sort_slots_, glass_sort_existing_, glass_sort_new_;
+    std::vector<GlassDraw> glass_sort_output_;
+    std::array<float,3> glass_sort_row_{};
+    CameraProjection glass_sort_projection_{};
+    bool glass_sort_cache_valid_ = false;
+    void clear_glass_sort_cache() noexcept {
+        glass_sort_cache_valid_ = false;
+        glass_sort_ordinals_.clear(); glass_sort_slots_.clear();
+        glass_sort_existing_.clear(); glass_sort_new_.clear(); glass_sort_output_.clear();
+    }
+    void release_glass_sort_cache() noexcept {
+        clear_glass_sort_cache();
+        std::vector<std::uint32_t>().swap(glass_sort_ordinals_);
+        std::vector<std::uint32_t>().swap(glass_sort_slots_);
+        std::vector<std::uint32_t>().swap(glass_sort_existing_);
+        std::vector<std::uint32_t>().swap(glass_sort_new_);
+        std::vector<GlassDraw>().swap(glass_sort_output_);
+    }
+    struct GlassIndirectRun {
+        const AuthoredBuildingTileGpu* tile;
+        std::size_t first, count, ranges;
+    };
+    std::vector<D3D12_DRAW_INDEXED_ARGUMENTS> glass_indirect_args_scratch_;
+    std::vector<GlassIndirectRun> glass_indirect_runs_scratch_;
     std::unordered_map<std::uint64_t, AuthoredBuildingTileGpu> authored_building_tiles_;
     AuthoredTileMetrics authored_tile_metrics_;
     std::uint64_t authored_tile_revision_ = 0;
@@ -1658,6 +1709,14 @@ private:
     bool full_authored_uploads_ = false;
     bool authored_culling_ = true;
     bool glass_range_cull_ = false;
+    bool experimental_glass_blocks_ = true;
+    bool experimental_glass_bulk_validation_ = true;
+    bool experimental_glass_sort_cache_ = true;
+    bool experimental_glass_collection_ = true;
+    bool experimental_glass_indirect_ = false;
+    std::size_t glass_indirect_max_bytes_ = 32U * 1024U * 1024U;
+    Microsoft::WRL::ComPtr<ID3D12CommandSignature> glass_indirect_signature_;
+    std::unique_ptr<Dx12Buffer> glass_indirect_uploads_[frame_count];
     bool dynamic_resolution_enabled_ = true;
     bool dynamic_shadow_cascade_limit_ = true;
     bool partial_shadow_copy_ = true;

@@ -2349,7 +2349,7 @@
                     snapshot << ",\"finance\":" << web_finance_json.str()
                         << ",\"development\":" << web_development_json.str()
                         ;
-                    const auto web_feed_value = web_city_feed_json.str();
+                    const auto web_feed_value = std::move(web_city_feed_json).str();
                     const auto feed_field_begin = static_cast<std::size_t>(snapshot.tellp());
                     snapshot << ",\"cityFeed\":" << web_feed_value;
                     const auto feed_field_end = static_cast<std::size_t>(snapshot.tellp());
@@ -2659,18 +2659,19 @@
                     append_asset_builder_snapshot(snapshot);
                     ui_timing_mark(10); // builder snapshots
                     snapshot << '}';
-                    const auto full_snapshot = snapshot.str();
+                    auto full_snapshot = std::move(snapshot).str();
+                    const auto full_snapshot_bytes = full_snapshot.size();
                     ui_timing_mark(11); // materialize JSON
 #if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
                     if(rml_construction)rml_construction->set_snapshot(full_snapshot);
 #endif
                     ui_timing_mark(12); // Rml snapshot setter
-                    auto transport_packet = web_snapshot_transport.prepare(full_snapshot,
+                    auto transport_packet = web_snapshot_transport.prepare(std::move(full_snapshot),
                         {history_field_begin, history_field_end}, {feed_field_begin, feed_field_end},
                         cached_web_history_json, web_feed_value, web_snapshot_bridge_generation, news_session_revision);
                     ui_timing_mark(13); // transport prepare
                     if (web_ui.post_json(transport_packet.json)) {
-                        web_snapshot_full_bytes += full_snapshot.size();
+                        web_snapshot_full_bytes += full_snapshot_bytes;
                         web_snapshot_posted_bytes += transport_packet.json.size();
                         if (transport_packet.is_delta) ++web_snapshot_delta_posts;
                         else ++web_snapshot_full_posts;

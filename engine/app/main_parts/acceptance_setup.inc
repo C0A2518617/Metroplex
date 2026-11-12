@@ -192,6 +192,16 @@
             double api_draw_calls = 0.0;
             std::uint64_t glass_range_cull_active_frames = 0;
             double glass_range_candidates = 0.0, glass_range_culled = 0.0, glass_range_conservative = 0.0;
+            double glass_enumeration_ms = 0, glass_cull_ms = 0, glass_sort_ms = 0, glass_submit_ms = 0;
+            double glass_binding_runs = 0, glass_binding_run_ranges = 0, glass_binding_single_draw_runs = 0;
+            double glass_logical_draws = 0;
+            std::size_t glass_binding_run_max = 0, glass_binding_run_draw_max = 0;
+            double glass_indirect_calls = 0, glass_indirect_commands = 0, glass_indirect_bytes = 0;
+            std::uint64_t glass_indirect_fallback_frames = 0;
+            double glass_blocks_tested = 0, glass_bulk_culled_ranges = 0, glass_bulk_accepted_ranges = 0;
+            double glass_bulk_depth_proven_ranges = 0;
+            std::uint64_t glass_sort_cache_used_frames = 0, glass_sort_cache_fallback_frames = 0;
+            double material_requests_cpu_ms = 0, material_stage_cpu_ms = 0, material_descriptors_cpu_ms = 0;
             double shadow_depth_copy_commands = 0.0;
             double shadow_raster_copy_slices = 0.0;
             std::size_t api_draw_mismatch_frames = 0;
@@ -806,7 +816,6 @@
             AwaitWebUi,
             OpenRoads,
             SelectLocalRoad,
-            ExpandRoadAdvanced,
             ExerciseRoadFields,
             MoveRoadStart,
             ClickRoadStart,
@@ -815,6 +824,7 @@
             ClickRoadEnd,
             AwaitRoadBuilt,
             OpenZones,
+            SelectResidentialCategory,
             SelectResidentialZone,
             ExerciseZoneFields,
             MoveZone,
@@ -828,12 +838,14 @@
             ClickCivic,
             AwaitCivicBuilt,
             OpenTransit,
+            SelectTransitFeature,
             SelectStationCategory,
             SelectLocalStation,
             MoveStation,
             AwaitStationPreview,
             ClickStation,
             AwaitStationBuilt,
+            UnfoldTrackTray,
             SelectTrackCategory,
             SelectSingleTrack,
             MoveTrackStart,
@@ -858,6 +870,7 @@
             MoveRoadRemoval,
             ClickRoadRemoval,
             AwaitRoadRemoved,
+            OpenDemolitionStatus,
             UndoRoadRemoval,
             AwaitRoadUndo,
             ReleaseRoadRedo,
@@ -874,7 +887,6 @@
             case Stage::AwaitWebUi: return "await-web-ui";
             case Stage::OpenRoads: return "open-roads";
             case Stage::SelectLocalRoad: return "select-local-road";
-            case Stage::ExpandRoadAdvanced: return "expand-road-advanced";
             case Stage::ExerciseRoadFields: return "exercise-road-fields";
             case Stage::MoveRoadStart: return "move-road-start";
             case Stage::ClickRoadStart: return "click-road-start";
@@ -883,6 +895,7 @@
             case Stage::ClickRoadEnd: return "click-road-end";
             case Stage::AwaitRoadBuilt: return "await-road-built";
             case Stage::OpenZones: return "open-zones";
+            case Stage::SelectResidentialCategory: return "select-residential-category";
             case Stage::SelectResidentialZone: return "select-residential-zone";
             case Stage::ExerciseZoneFields: return "exercise-zone-fields";
             case Stage::MoveZone: return "move-zone";
@@ -896,12 +909,14 @@
             case Stage::ClickCivic: return "click-civic";
             case Stage::AwaitCivicBuilt: return "await-civic-built";
             case Stage::OpenTransit: return "open-transit";
+            case Stage::SelectTransitFeature: return "select-transit-feature";
             case Stage::SelectStationCategory: return "select-station-category";
             case Stage::SelectLocalStation: return "select-local-station";
             case Stage::MoveStation: return "move-station";
             case Stage::AwaitStationPreview: return "await-station-preview";
             case Stage::ClickStation: return "click-station";
             case Stage::AwaitStationBuilt: return "await-station-built";
+            case Stage::UnfoldTrackTray: return "unfold-track-tray";
             case Stage::SelectTrackCategory: return "select-track-category";
             case Stage::SelectSingleTrack: return "select-single-track";
             case Stage::MoveTrackStart: return "move-track-start";
@@ -926,6 +941,7 @@
             case Stage::MoveRoadRemoval: return "move-road-removal";
             case Stage::ClickRoadRemoval: return "click-road-removal";
             case Stage::AwaitRoadRemoved: return "await-road-removed";
+            case Stage::OpenDemolitionStatus: return "open-demolition-status";
             case Stage::UndoRoadRemoval: return "undo-road-removal";
             case Stage::AwaitRoadUndo: return "await-road-undo";
             case Stage::ReleaseRoadRedo: return "release-road-redo";

@@ -9,6 +9,7 @@
 #include <array>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <iostream>
 #include <stdexcept>
 #include <string_view>
@@ -136,6 +137,44 @@ void render_issue_regressions(Renderer& renderer,const std::filesystem::path& di
         return mesh;
     };
     const auto red=pane(-2,{.9F,.08F,.04F}),blue=pane(2,{.04F,.12F,.9F});
+    // Deliberately interleave source depths: neither eye direction can reduce
+    // this sorted stream to a single contiguous indexed draw.
+    auto indirect_mesh=pane(0,{.2F,.7F,.2F});
+    for (const auto& part : {pane(8,{.1F,.2F,.8F}),pane(-8,{.8F,.2F,.1F})}) {
+        const auto base=static_cast<std::uint32_t>(indirect_mesh.vertices.size());
+        indirect_mesh.vertices.insert(indirect_mesh.vertices.end(),part.vertices.begin(),part.vertices.end());
+        for (const auto index : part.indices) indirect_mesh.indices.push_back(base+index);
+    }
+    indirect_mesh.structural_values.assign(indirect_mesh.vertices.size(),254U);
+    renderer.set_authored_building_mesh(indirect_mesh);
+    renderer.set_glass_range_cull(false);
+    renderer.set_glass_indirect(false);
+    const auto direct_glass=capture(renderer,directory/"glass-indirect-reference.png");
+    const auto direct_metrics=renderer.frame_metrics();
+    require(direct_metrics.glass_binding_run_draw_max>1,"indirect fixture collapsed to one command");
+    renderer.set_glass_indirect(true);
+    for (unsigned repeat=0;repeat<4;++repeat) {
+        require(capture(renderer,directory/("glass-indirect-"+std::to_string(repeat)+".png"))==direct_glass,
+            "ordered indirect glass changed visible pixels");
+        const auto& metrics=renderer.frame_metrics();
+        require(metrics.glass_indirect_calls>0 && metrics.glass_indirect_commands>1,
+            "glass indirect experiment issued no multi-command call");
+        require(metrics.glass_logical_draws==direct_metrics.glass_logical_draws &&
+            metrics.scene_detail_triangles[3]==direct_metrics.scene_detail_triangles[3],
+            "indirect changed logical glass geometry");
+        require(metrics.api_draw_passes[static_cast<std::size_t>(Renderer::DrawPass::Glass)]<
+            direct_metrics.api_draw_passes[static_cast<std::size_t>(Renderer::DrawPass::Glass)],
+            "indirect glass did not reduce API calls");
+        require(!metrics.glass_indirect_fallback,"valid indirect fixture fell back");
+    }
+    renderer.set_glass_indirect_max_bytes(0);
+    require(capture(renderer,directory/"glass-indirect-fallback.png")==direct_glass,
+        "indirect capacity fallback changed pixels");
+    require(renderer.frame_metrics().glass_indirect_fallback && renderer.frame_metrics().glass_indirect_calls==0,
+        "indirect capacity fallback did not use direct draws");
+    renderer.set_glass_indirect_max_bytes(32U*1024U*1024U);
+    renderer.set_glass_indirect(false);
+    renderer.set_authored_building_mesh(box(0,180,.1F,{.35F,.4F,.3F}));
     const auto empty=capture(renderer,directory/"glass-empty.png");
     stage(renderer,301,1,red);stage(renderer,302,1,blue);
     require(commit(renderer,{{301,1},{302,1}}),"glass order initial commit failed");
@@ -172,6 +211,127 @@ void render_issue_regressions(Renderer& renderer,const std::filesystem::path& di
     with_outside.vertices.insert(with_outside.vertices.end(),crossing.vertices.begin(),crossing.vertices.end());
     for(auto index:crossing.indices)with_outside.indices.push_back(index+crossing_first);
     with_outside.structural_values.assign(with_outside.vertices.size(),254U);
+    // Distinct planes prevent the range builder from coalescing the outside
+    // block; retain visible and edge-crossing panes in later blocks.
+    RoadRenderMesh blocks_mesh;
+    const auto append_pane=[&](RoadRenderMesh part) {
+        const auto base=static_cast<std::uint32_t>(blocks_mesh.vertices.size());
+        blocks_mesh.vertices.insert(blocks_mesh.vertices.end(),part.vertices.begin(),part.vertices.end());
+        for (auto index:part.indices) blocks_mesh.indices.push_back(base+index);
+    };
+    for (unsigned i=0;i<256;++i) {
+        auto part=pane(-60.F+float(i)*.5F,{.2F,.8F,.3F});
+        for (auto& vertex:part.vertices) vertex.position[0]+=100000.F;
+        append_pane(std::move(part));
+    }
+    for (unsigned i=0;i<128;++i) append_pane(pane(-30.F+float(i)*.4F,{.2F,.4F,.8F}));
+    append_pane(crossing);
+    blocks_mesh.structural_values.assign(blocks_mesh.vertices.size(),254U);
+    renderer.set_authored_building_tiles_visible(false);
+    renderer.set_authored_building_mesh(blocks_mesh);
+    renderer.set_authored_culling(true);renderer.set_glass_range_cull(true);
+    renderer.set_glass_collection(true);renderer.set_glass_sort_cache(false);
+    for (const auto projection:{CameraProjection::Perspective,CameraProjection::Orthographic}) {
+        camera.projection=projection;renderer.set_camera(camera,MetroZoomBand::Close);
+        renderer.set_weather(projection==CameraProjection::Perspective?WeatherState::Clear:WeatherState::Rain);
+        renderer.set_time_of_day(projection==CameraProjection::Perspective?10.F:22.F);
+        renderer.set_glass_blocks(false);
+        const auto reference=capture(renderer,directory/(projection==CameraProjection::Perspective?"blocks-perspective-off.png":"blocks-ortho-off.png"));
+        const auto reference_metrics=renderer.frame_metrics();
+        renderer.set_glass_blocks(true);
+        require(capture(renderer,directory/(projection==CameraProjection::Perspective?"blocks-perspective-on.png":"blocks-ortho-on.png"))==reference,
+            "glass blocks changed pixels");
+        const auto& metrics=renderer.frame_metrics();
+        if (metrics.glass_blocks_tested==0 || metrics.glass_bulk_culled_ranges<128)
+            throw std::runtime_error(std::format("outside glass block was not bulk culled: tested={} bulk={} candidates={} culled={} active={}",
+                metrics.glass_blocks_tested,metrics.glass_bulk_culled_ranges,
+                metrics.glass_range_candidates,metrics.glass_range_culled,metrics.glass_range_cull_active));
+        require(metrics.glass_logical_draws==reference_metrics.glass_logical_draws &&
+            metrics.scene_detail_triangles[3]==reference_metrics.scene_detail_triangles[3],
+            "glass blocks changed logical geometry");
+        for (const bool bulk_proof_cached:{false,true}) {
+            renderer.set_glass_sort_cache(bulk_proof_cached);
+            renderer.set_glass_bulk_validation(false);
+            if (bulk_proof_cached) capture(renderer,directory/"bulk-reference-warm.png");
+            const auto bulk_proof_reference=capture(renderer,directory/"bulk-reference.png");
+            const auto bulk_proof_reference_metrics=renderer.frame_metrics();
+            if (bulk_proof_cached) require(bulk_proof_reference_metrics.glass_sort_cache_used,
+                "bulk reference did not use warmed sort cache");
+            renderer.set_glass_bulk_validation(true);
+            if (bulk_proof_cached) capture(renderer,directory/"bulk-validation-warm.png");
+            require(capture(renderer,directory/"bulk-validation.png")==bulk_proof_reference,
+                "bulk validation changed pixels");
+            const auto& bulk_proof_metrics=renderer.frame_metrics();
+            require(!bulk_proof_cached || bulk_proof_metrics.glass_sort_cache_used,
+                "bulk validation did not use warmed sort cache");
+            require(bulk_proof_metrics.glass_bulk_depth_proven_ranges>0,
+                "bulk validation did not prove any outside ranges");
+            require(bulk_proof_metrics.glass_logical_draws==bulk_proof_reference_metrics.glass_logical_draws &&
+                bulk_proof_metrics.scene_detail_triangles[3]==bulk_proof_reference_metrics.scene_detail_triangles[3] &&
+                bulk_proof_metrics.glass_range_candidates==bulk_proof_reference_metrics.glass_range_candidates &&
+                bulk_proof_metrics.glass_range_culled==bulk_proof_reference_metrics.glass_range_culled,
+                "bulk validation changed logical geometry or range counts");
+        }
+        renderer.set_glass_sort_cache(false);
+    }
+    renderer.set_weather(WeatherState::Clear);renderer.set_time_of_day(10.F);
+    camera.projection=CameraProjection::Perspective;renderer.set_camera(camera,MetroZoomBand::Close);
+    renderer.set_glass_indirect(true);
+    renderer.set_glass_sort_cache(false);
+    const auto sort_reference=capture(renderer,directory/"sort-full.png");
+    const auto sort_metrics=renderer.frame_metrics();
+    renderer.set_glass_sort_cache(true);
+    capture(renderer,directory/"sort-warm.png");
+    require(renderer.frame_metrics().glass_sort_cache_fallback,"initial sort did not fall back");
+    require(capture(renderer,directory/"sort-cached.png")==sort_reference && renderer.frame_metrics().glass_sort_cache_used,
+        "warmed glass sort changed pixels or missed cache");
+    require(renderer.frame_metrics().glass_logical_draws==sort_metrics.glass_logical_draws &&
+        renderer.frame_metrics().scene_detail_triangles[3]==sort_metrics.scene_detail_triangles[3],
+        "cached sort changed logical geometry");
+    const auto initial_visible=renderer.frame_metrics().glass_range_candidates-renderer.frame_metrics().glass_range_culled;
+    for (const float x:{80.F,0.F}) {
+        camera.center_x=x;renderer.set_camera(camera,MetroZoomBand::Close);
+        const auto cached=capture(renderer,directory/(x==0.F?"sort-pan-back.png":"sort-pan.png"));
+        require(renderer.frame_metrics().glass_sort_cache_used,"pan did not use sort cache");
+        const auto visible=renderer.frame_metrics().glass_range_candidates-renderer.frame_metrics().glass_range_culled;
+        require(x==0.F ? visible==initial_visible : visible!=initial_visible,
+            "pan fixture did not remove and readmit glass ranges");
+        renderer.set_glass_sort_cache(false);
+        require(capture(renderer,directory/(x==0.F?"sort-pan-back-full.png":"sort-pan-full.png"))==cached,
+            "sort cache changed panned pixels");
+        renderer.set_glass_sort_cache(true);capture(renderer,directory/"sort-rewarm.png");
+    }
+    camera.yaw+=.2F;renderer.set_camera(camera,MetroZoomBand::Close);
+    const auto rotated=capture(renderer,directory/"sort-rotated.png");
+    require(renderer.frame_metrics().glass_sort_cache_fallback,"view direction did not invalidate sort cache");
+    renderer.set_glass_sort_cache(false);
+    require(capture(renderer,directory/"sort-rotated-full.png")==rotated,"rotated sort fallback changed pixels");
+    renderer.set_glass_sort_cache(true);capture(renderer,directory/"sort-rotated-warm.png");
+    camera.projection=CameraProjection::Orthographic;renderer.set_camera(camera,MetroZoomBand::Close);
+    const auto projected=capture(renderer,directory/"sort-projection.png");
+    require(renderer.frame_metrics().glass_sort_cache_fallback,"projection did not invalidate sort cache");
+    renderer.set_glass_sort_cache(false);
+    require(capture(renderer,directory/"sort-projection-full.png")==projected,"projection sort fallback changed pixels");
+    renderer.set_glass_sort_cache(true);capture(renderer,directory/"sort-projection-warm.png");
+    auto replacement=blocks_mesh;
+    for (auto& vertex:replacement.vertices) vertex.position[2]+=.1F;
+    renderer.set_authored_building_mesh(replacement);
+    const auto replaced=capture(renderer,directory/"sort-replaced.png");
+    require(renderer.frame_metrics().glass_sort_cache_fallback,"same-size replacement retained sort cache");
+    renderer.set_glass_sort_cache(false);
+    require(capture(renderer,directory/"sort-replaced-full.png")==replaced,"replacement sort fallback changed pixels");
+    renderer.set_glass_sort_cache(true);capture(renderer,directory/"sort-replaced-warm.png");
+    stage(renderer,305,1,red);require(commit(renderer,{{305,1}}),"mixed sort tile commit failed");
+    renderer.set_authored_building_tiles_visible(true);
+    const auto mixed=capture(renderer,directory/"sort-mixed.png");
+    require(renderer.frame_metrics().glass_sort_cache_fallback && !renderer.frame_metrics().glass_sort_cache_used,
+        "mixed tile glass used legacy sort cache");
+    renderer.set_glass_sort_cache(false);
+    require(capture(renderer,directory/"sort-mixed-full.png")==mixed,"mixed sort fallback changed pixels");
+    renderer.clear_authored_building_tiles();renderer.set_authored_building_tiles_visible(false);
+    renderer.set_glass_sort_cache(false);renderer.set_glass_blocks(true);renderer.set_glass_indirect(false);
+    camera.center_x=0;camera.yaw-=.2F;camera.projection=CameraProjection::Perspective;
+    renderer.set_camera(camera,MetroZoomBand::Close);
     renderer.set_authored_building_mesh(with_outside);
     renderer.set_glass_range_cull(false);
     const auto outside_reference=capture(renderer,directory/"glass-outside-reference.png");
@@ -179,6 +339,12 @@ void render_issue_regressions(Renderer& renderer,const std::filesystem::path& di
     require(capture(renderer,directory/"glass-outside-cull.png")==outside_reference,
         "outside glass culling changed pixels");
     require(renderer.frame_metrics().glass_range_culled>0,"outside glass range was not culled");
+    renderer.set_glass_collection(false);
+    require(capture(renderer,directory/"glass-collection-reference.png")==outside_reference,
+        "reference glass collection changed pixels");
+    renderer.set_glass_collection(true);
+    require(capture(renderer,directory/"glass-collection-early.png")==outside_reference,
+        "early glass collection changed visible order or edge coverage");
     for(const auto projection:{CameraProjection::Perspective,CameraProjection::Orthographic}) {
         camera.projection=projection;renderer.set_camera(camera,MetroZoomBand::Close);
         renderer.set_time_of_day(22.F);renderer.set_weather(WeatherState::Rain);renderer.set_animation_time(4.0);
@@ -211,6 +377,10 @@ void render_issue_regressions(Renderer& renderer,const std::filesystem::path& di
     require(capture(renderer,directory/"glass-packed-cull.png")==packed_reference,
         "packed tile glass culling changed pixels");
     require(renderer.frame_metrics().glass_range_culled>0,"packed glass fixture did not cull");
+    renderer.set_glass_collection(false);
+    require(capture(renderer,directory/"glass-packed-collection-reference.png")==packed_reference,
+        "packed glass collection differs from reference");
+    renderer.set_glass_collection(true);
     renderer.clear_authored_building_tiles();
     // Legacy and tile key zero share the old sort tie-breaker. Preserve the
     // entire old sort input instead of changing ordering of equal elements.
@@ -225,6 +395,22 @@ void render_issue_regressions(Renderer& renderer,const std::filesystem::path& di
         "glass key collision changed pixels");
     require(!renderer.frame_metrics().glass_range_cull_active && renderer.frame_metrics().glass_range_culled==0,
         "glass key collision did not bypass culling");
+    renderer.set_authored_building_tiles_visible(false);
+    renderer.set_authored_building_mesh(blocks_mesh);
+    capture(renderer,directory/"glass-key-collision-bulk-prime.png");
+    require(renderer.frame_metrics().glass_bulk_depth_proven_ranges>0 && renderer.frame_metrics().glass_bulk_culled_ranges>0,
+        "key collision bulk fixture did not prime speculative counters");
+    renderer.set_authored_building_tiles_visible(true);
+    renderer.set_glass_range_cull(false);
+    const auto bulk_proof_collision_reference=capture(renderer,directory/"glass-key-collision-bulk-reference.png");
+    renderer.set_glass_range_cull(true);
+    require(capture(renderer,directory/"glass-key-collision-bulk-cull.png")==bulk_proof_collision_reference,
+        "bulk glass key collision changed pixels");
+    require(!renderer.frame_metrics().glass_range_cull_active && renderer.frame_metrics().glass_range_culled==0,
+        "bulk glass key collision did not bypass culling");
+    require(renderer.frame_metrics().glass_bulk_depth_proven_ranges==0 &&
+        renderer.frame_metrics().glass_bulk_culled_ranges==0 && renderer.frame_metrics().glass_bulk_accepted_ranges==0,
+        "glass key collision retained speculative bulk counters");
     renderer.clear_authored_building_tiles();
     renderer.set_authored_building_tiles_visible(false);
     renderer.set_glass_range_cull(false);

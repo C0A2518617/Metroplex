@@ -6,6 +6,8 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <functional>
+#include <utility>
 #include <unordered_map>
 
 namespace metroplex::graphics {
@@ -15,7 +17,8 @@ class HachiyoSurfaceMesh {
 public:
     static constexpr double water_level=terrain::hachiyo_water_level+0.02;
     HachiyoSurfaceMesh(TerrainRenderMesh& mesh,std::vector<std::uint8_t>& visual,
-        const terrain::TerrainHeightfield& field):mesh_(mesh),visual_(visual),field_(field) {}
+        const terrain::TerrainHeightfield& field, std::function<void()> check_stop = {})
+        :mesh_(mesh),visual_(visual),field_(field),check_stop_(std::move(check_stop)) {}
     void set_height(std::uint32_t index,double height) {
         if(fields_.size()<=index)fields_.resize(index+1U,std::numeric_limits<float>::quiet_NaN());
         auto& v=mesh_.vertices[index];
@@ -41,6 +44,7 @@ public:
     }
     bool wet(std::uint32_t index) {prepare(index);return fields_[index]<=0.0F;}
     std::array<std::uint32_t,2> intersection(std::uint32_t ia,std::uint32_t ib) {
+        if (check_stop_) check_stop_();
         if(ib<ia)std::swap(ia,ib);
         const auto key=(static_cast<std::uint64_t>(ia)<<32U)|ib;
         if(const auto found=intersections_.find(key);found!=intersections_.end())return found->second;
@@ -106,6 +110,7 @@ public:
         const std::array<std::uint32_t,2> pair{base,base+1U};intersections_.emplace(key,pair);return pair;
     }
     void append_triangle(std::array<std::uint32_t,3> triangle) {
+        if (check_stop_) check_stop_();
         for(auto index:triangle)prepare(index);
         for(const bool water:{false,true}) {
             std::array<std::uint32_t,6> polygon{};std::size_t count=0;
@@ -162,6 +167,7 @@ private:
     TerrainRenderMesh& mesh_;
     std::vector<std::uint8_t>& visual_;
     const terrain::TerrainHeightfield& field_;
+    std::function<void()> check_stop_;
     std::vector<float> fields_;
     std::unordered_map<std::uint64_t,std::array<std::uint32_t,2>> intersections_;
 };

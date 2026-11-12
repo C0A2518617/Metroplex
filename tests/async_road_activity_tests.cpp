@@ -18,6 +18,7 @@
 #include <map>
 #include <bit>
 #include <limits>
+#include <string>
 #include <string_view>
 
 using namespace metroplex;
@@ -589,6 +590,129 @@ void equal(const graphics::RoadRenderMesh& a, const graphics::RoadRenderMesh& b)
         throw std::runtime_error("mesh vertex bytes differ");
     }
 }
+
+void origin_duplicate_threshold_contract() {
+    transport::RoadNetworkSource threshold_roads;
+    require(threshold_roads.add_node({1U,{0,0},{}}) && threshold_roads.add_node({2U,{80,0},{}}) &&
+        threshold_roads.add_node({3U,{0,100},{}}) && threshold_roads.add_node({4U,{80,100},{}}) &&
+        threshold_roads.add_node({5U,{0,200},{}}) && threshold_roads.add_node({6U,{80,200},{}}) &&
+        threshold_roads.add_segment({10U,1U,2U,transport::RoadProfile::Local,
+            transport::RoadDirectionality::TwoWay,224.,1.,{}}) &&
+        threshold_roads.add_segment({20U,3U,4U,transport::RoadProfile::Local,
+            transport::RoadDirectionality::TwoWay,224.,1.,{}}) &&
+        threshold_roads.add_segment({30U,5U,6U,transport::RoadProfile::Local,
+            transport::RoadDirectionality::TwoWay,224.,1.,{}}), "threshold fixture");
+    for (const bool threshold_last_high : {false,true}) {
+        const transport::RoadSegmentTrafficStats threshold_low{10U,1U,0.,0.,0.,0.,0.,0.};
+        const transport::RoadSegmentTrafficStats threshold_high{10U,1U,60.,60.,120.,.5,.5,.5};
+        const transport::RoadSegmentTrafficStats threshold_competitor{30U,1U,60.,60.,120.,.5,.5,.5};
+        const transport::RoadSegmentTrafficStats threshold_other{999999U,1U,0.,0.,0.,0.,0.,0.};
+        const std::vector<transport::RoadSegmentTrafficStats> threshold_sorted{
+            threshold_last_high ? threshold_low : threshold_high,
+            threshold_last_high ? threshold_high : threshold_low, threshold_competitor, threshold_other};
+        const std::vector<transport::RoadSegmentTrafficStats> threshold_unsorted{
+            threshold_other, threshold_sorted[0], threshold_sorted[1], threshold_competitor};
+        for (const auto threshold_cap : {std::size_t{1},std::numeric_limits<std::size_t>::max()}) {
+            for (const bool threshold_cached : {false,true}) {
+                graphics::RoadActivityConfig threshold_config;
+                threshold_config.minimum_visible_flow=10.;
+                threshold_config.minimum_pedestrians_per_origin=1;
+                threshold_config.maximum_origin_segments=threshold_cap;
+                threshold_config.compact_instances=true;
+                threshold_config.cache_centerlines=threshold_cached;
+                graphics::RoadActivityCache threshold_cache;
+                graphics::RoadActivityMetrics threshold_a_metrics,threshold_b_metrics;
+                graphics::RoadActorInstanceScene threshold_a,threshold_b;
+                static_cast<void>(graphics::build_representative_road_activity(threshold_roads,threshold_sorted,
+                    0,nullptr,nullptr,threshold_config,&threshold_a_metrics,&threshold_cache,&threshold_a));
+                static_cast<void>(graphics::build_representative_road_activity(threshold_roads,threshold_unsorted,
+                    0,nullptr,nullptr,threshold_config,&threshold_b_metrics,nullptr,&threshold_b));
+                const std::size_t threshold_expected=threshold_last_high && threshold_cap>1U?2U:1U;
+                require(threshold_a_metrics.considered_segments==threshold_expected &&
+                    threshold_b_metrics.considered_segments==threshold_expected,
+                    "last duplicate or missing statistic selected incorrectly");
+                require(threshold_a.actor_count==threshold_b.actor_count &&
+                    threshold_a.actor_count>0U &&
+                    threshold_a.groups.size()==threshold_b.groups.size(), "threshold actor selection");
+                bool threshold_saw_duplicate=false;
+                for(std::size_t threshold_i=0;threshold_i<threshold_a.groups.size();++threshold_i) {
+                    const auto& threshold_x=threshold_a.groups[threshold_i];
+                    const auto& threshold_y=threshold_b.groups[threshold_i];
+                    require(threshold_x.template_key==threshold_y.template_key &&
+                        threshold_x.instances.size()==threshold_y.instances.size(), "threshold groups");
+                    for(std::size_t threshold_j=0;threshold_j<threshold_x.instances.size();++threshold_j) {
+                        const auto& threshold_u=threshold_x.instances[threshold_j];
+                        const auto& threshold_v=threshold_y.instances[threshold_j];
+                        threshold_saw_duplicate |= threshold_u.origin_segment==10U;
+                        require(threshold_u.origin_segment!=20U && threshold_u.stable_id==threshold_v.stable_id &&
+                            threshold_u.position==threshold_v.position && threshold_u.yaw==threshold_v.yaw &&
+                            threshold_u.current_segment==threshold_v.current_segment &&
+                            threshold_u.destination_segment==threshold_v.destination_segment &&
+                            threshold_u.speed_kmh==threshold_v.speed_kmh, "threshold actor parity");
+                    }
+                }
+                require(threshold_saw_duplicate==threshold_last_high, "last duplicate threshold selection");
+            }
+        }
+    }
+}
+
+void origin_statistics_selection_parity() {
+    auto roads = transport::RoadNetworkSource::make_grid(4, 4, 92,
+        transport::SyntheticNetworkProfile::Balanced, 1.0);
+    std::vector<transport::RoadSegmentTrafficStats> sorted;
+    for (const auto& segment : roads.segments())
+        sorted.push_back({segment.id, 2, 30, 20, 50, .4, .3, .4});
+    std::sort(sorted.begin(), sorted.end(), [](const auto& a, const auto& b) {
+        return a.segment_id < b.segment_id;
+    });
+    require(sorted.size() > 3U, "origin fixture too small");
+    sorted.erase(sorted.begin() + 1); // missing statistic
+    auto duplicate = sorted.front();
+    duplicate.combined_flow = 80; duplicate.direction_a_flow = 60;
+    sorted.insert(sorted.begin() + 1, duplicate); // last duplicate wins
+    auto unsorted = sorted;
+    std::rotate(unsorted.begin(), unsorted.begin() + 2, unsorted.end());
+    graphics::RoadActivityCache sorted_cache, unsorted_cache;
+    for (const auto cap : {std::size_t{3}, std::numeric_limits<std::size_t>::max()}) {
+        for (int pass = 0; pass < 2; ++pass) {
+            if (pass == 1) {
+                sorted[1].combined_flow = 12; sorted[1].direction_a_flow = 4;
+                auto it = std::find_if(unsorted.rbegin(), unsorted.rend(), [&](const auto& s) {
+                    return s.segment_id == sorted[1].segment_id;
+                });
+                *it = sorted[1];
+            }
+            graphics::RoadActivityConfig config;
+            config.maximum_origin_segments = cap;
+            config.compact_instances = true;
+            config.minimum_pedestrians_per_origin = 1;
+            graphics::RoadActivityMetrics a_metrics, b_metrics;
+            graphics::RoadActorInstanceScene a, b;
+            const auto ma = graphics::build_representative_road_activity(roads, sorted,
+                12.0, nullptr, nullptr, config, &a_metrics, &sorted_cache, &a);
+            const auto mb = graphics::build_representative_road_activity(roads, unsorted,
+                12.0, nullptr, nullptr, config, &b_metrics, &unsorted_cache, &b);
+            equal(ma, mb);
+            require(a_metrics.considered_segments == b_metrics.considered_segments &&
+                a_metrics.actor_identity_signature == b_metrics.actor_identity_signature &&
+                a.actor_count == b.actor_count && a.groups.size() == b.groups.size(),
+                "statistics ordering changed selection");
+            for (std::size_t i = 0; i < a.groups.size(); ++i) {
+                const auto& x = a.groups[i]; const auto& y = b.groups[i];
+                require(x.template_key == y.template_key && x.instances.size() == y.instances.size(),
+                    "statistics ordering changed actor groups");
+                for (std::size_t j = 0; j < x.instances.size(); ++j) {
+                    const auto& u = x.instances[j]; const auto& v = y.instances[j];
+                    require(u.stable_id == v.stable_id && u.origin_segment == v.origin_segment &&
+                        u.current_segment == v.current_segment && u.destination_segment == v.destination_segment &&
+                        u.position == v.position && u.yaw == v.yaw && u.speed_kmh == v.speed_kmh,
+                        "statistics ordering changed actor identity or transform");
+                }
+            }
+        }
+    }
+}
 void terrain_sampling_parity(std::uint32_t generator_version, bool stress = false) {
     // The original failure followed the earlier tests in this same process.
     // Preserve that order with a no-argument invocation as well as the
@@ -859,6 +983,153 @@ void driveway_pedestrian_grounding() {
                 "baked pedestrian does not follow driveway curb/transition or altered a vehicle");
         }
     }
+    // Observe the same interior actor, not merely an equal pair of empty scenes.
+    // Isolate projection invalidation from the existing renderer's standard-curb
+    // normalization when any opening is present on the segment.
+    const double projection_standard_height=graphics::road_sidewalk_render_height(13.0);
+    const auto projection_find = [&](const graphics::RoadActorInstanceScene& projection_scene) {
+        for(const auto& projection_group:projection_scene.groups)
+            for(const auto& projection_actor:projection_group.instances)
+                if(projection_actor.stable_id==target->stable_id) return projection_actor;
+        throw std::runtime_error("projection target missing");
+    };
+    const auto projection_check = [&](const transport::RoadNetworkSource& projection_roads,
+        const graphics::RoadRenderBounds* projection_bounds, bool projection_lowered, const char* projection_case) {
+        auto projection_baseline_config=config;
+        projection_baseline_config.compact_instances=true;
+        projection_baseline_config.driveway_accesses.reset();
+        graphics::RoadActorInstanceScene projection_plain,projection_reference;
+        graphics::RoadActivityMetrics projection_metrics;
+        static_cast<void>(graphics::build_representative_road_activity(projection_roads,statistics,0,nullptr,
+            projection_bounds,projection_baseline_config,nullptr,nullptr,&projection_plain));
+        static_cast<void>(graphics::build_representative_road_activity(projection_roads,statistics,0,nullptr,
+            projection_bounds,config,&projection_metrics,nullptr,&projection_reference));
+        require(projection_metrics.pedestrian_count>0U,"projection fixture has no pedestrians");
+        const auto projection_before=projection_find(projection_plain);
+        const auto projection_expected=projection_find(projection_reference);
+        const double projection_drop=projection_before.position[1]-projection_expected.position[1];
+        if (!(projection_lowered ? projection_drop>0.01 : std::abs(projection_drop)<.0001)) {
+            throw std::runtime_error(std::string("projection height mismatch: case=") + projection_case +
+                " height_before=" + std::to_string(projection_before.position[1]) +
+                " height_after=" + std::to_string(projection_expected.position[1]) +
+                " drop=" + std::to_string(projection_drop) +
+                " expected=" + (projection_lowered ? "lowered" : "unchanged"));
+        }
+        for(int projection_pass=0;projection_pass<2;++projection_pass) {
+            graphics::RoadActorInstanceScene projection_cached;
+            static_cast<void>(graphics::build_representative_road_activity(projection_roads,statistics,0,nullptr,
+                projection_bounds,config,nullptr,&cache,&projection_cached));
+            require(projection_cached.actor_count==projection_reference.actor_count &&
+                projection_cached.groups.size()==projection_reference.groups.size(),
+                "projection changed actor population");
+            for(std::size_t group=0;group<projection_cached.groups.size();++group) {
+                const auto& actual=projection_cached.groups[group];
+                const auto& expected_group=projection_reference.groups[group];
+                require(actual.template_key==expected_group.template_key &&
+                    actual.instances.size()==expected_group.instances.size(), "projection changed groups");
+                for(std::size_t actor=0;actor<actual.instances.size();++actor) {
+                    const auto& u=actual.instances[actor];
+                    const auto& v=expected_group.instances[actor];
+                    require(u.stable_id==v.stable_id && u.position==v.position && u.yaw==v.yaw &&
+                        u.current_segment==v.current_segment && u.speed_kmh==v.speed_kmh,
+                        "projection changed actor output");
+                }
+            }
+            const auto projection_actual=projection_find(projection_cached);
+            require(projection_actual.position==projection_expected.position &&
+                projection_actual.yaw==projection_expected.yaw &&
+                projection_actual.current_segment==projection_expected.current_segment,
+                "cold or warm projection differs for selected actor");
+        }
+    };
+    config.compact_instances=true;
+    config.driveway_accesses=std::make_shared<const std::vector<graphics::RoadDrivewayAccess>>(
+        std::vector<graphics::RoadDrivewayAccess>{{3U,{target->position[0],sign*3.5},3.}});
+    projection_check(roads,&bounds,true, "matching side");
+    config.driveway_accesses=std::make_shared<const std::vector<graphics::RoadDrivewayAccess>>(
+        std::vector<graphics::RoadDrivewayAccess>{{3U,{target->position[0],-sign*3.5},3.}});
+    projection_check(roads,&bounds,false, "opposite side");
+    // At lateral 16 m, the access is outside 4.2/2 + 12 m but inside
+    // 20/2 + 12 m; its station remains centered on the selected actor.
+    config.driveway_accesses=std::make_shared<const std::vector<graphics::RoadDrivewayAccess>>(
+        std::vector<graphics::RoadDrivewayAccess>{{3U,{target->position[0],sign*16.},3.}});
+    config.road_layouts=std::make_shared<const std::vector<graphics::RoadActivityRoadLayout>>(
+        std::vector<graphics::RoadActivityRoadLayout>{{3U,4.2,0,0,-1.8,1.8,projection_standard_height,20}});
+    projection_check(roads,&bounds,false, "narrow layout rejects access");
+    config.road_layouts=std::make_shared<const std::vector<graphics::RoadActivityRoadLayout>>(
+        std::vector<graphics::RoadActivityRoadLayout>{{3U,20.,0,0,-9.,9.,projection_standard_height,20}});
+    projection_check(roads,&bounds,true, "wide layout accepts access");
+    config.road_layouts.reset();
+    config.driveway_accesses=std::make_shared<const std::vector<graphics::RoadDrivewayAccess>>(
+        std::vector<graphics::RoadDrivewayAccess>{{3U,{target->position[0],sign*3.5},3.}});
+    projection_check(roads,&bounds,true, "default layout restored");
+    transport::RoadNetworkSource projection_replacement;
+    require(projection_replacement.add_node({1U,{0,40},{}}) &&
+        projection_replacement.add_node({2U,{80,40},{}}) &&
+        projection_replacement.add_segment({3U,1U,2U,transport::RoadProfile::Local,
+            transport::RoadDirectionality::TwoWay,224.,1.,{}}),"changed projection world");
+    const graphics::RoadRenderBounds projection_bounds{-10,-10,90,50};
+    projection_check(projection_replacement,&projection_bounds,false, "replacement road");
+    // Small snapshots, including layouts with nested ownership, must not be
+    // kept alive by either projection or junction caches.
+    auto small_access=std::make_shared<const std::vector<graphics::RoadDrivewayAccess>>(
+        std::vector<graphics::RoadDrivewayAccess>{{3U,{target->position[0],sign*3.5},3.}});
+    auto small_layout=std::make_shared<const std::vector<graphics::RoadActivityRoadLayout>>(
+        std::vector<graphics::RoadActivityRoadLayout>{{3U,20.,0,0,-9.,9.,projection_standard_height,20}});
+    std::weak_ptr<const std::vector<graphics::RoadDrivewayAccess>> weak_access=small_access;
+    std::weak_ptr<const std::vector<graphics::RoadActivityRoadLayout>> weak_layout=small_layout;
+    config.driveway_accesses=small_access; config.road_layouts=small_layout;
+    projection_check(roads,&bounds,true, "small snapshots");
+    config.driveway_accesses.reset(); config.road_layouts.reset();
+    small_access.reset(); small_layout.reset();
+    require(weak_access.expired() && weak_layout.expired(), "small snapshots retained by cache");
+
+    // Reuse the exact object addresses with new control blocks after expiry.
+    // Mutate only after the old snapshot has ceased to exist.
+    std::vector<graphics::RoadDrivewayAccess> reused_access{{3U,{target->position[0],sign*3.5},3.}};
+    std::vector<graphics::RoadActivityRoadLayout> reused_layout{{3U,20.,0,0,-9.,9.,projection_standard_height,20}};
+    const auto access_owner=[&] { return std::shared_ptr<const std::vector<graphics::RoadDrivewayAccess>>(
+        &reused_access, [](const auto*) {}); };
+    const auto layout_owner=[&] { return std::shared_ptr<const std::vector<graphics::RoadActivityRoadLayout>>(
+        &reused_layout, [](const auto*) {}); };
+    config.driveway_accesses=access_owner(); config.road_layouts=layout_owner();
+    projection_check(roads,&bounds,true, "reused snapshots initial");
+    config.driveway_accesses.reset(); config.road_layouts.reset();
+    reused_access[0].center.y=-sign*3.5;
+    config.driveway_accesses=access_owner(); config.road_layouts=layout_owner();
+    projection_check(roads,&bounds,false, "reused access opposite side");
+    config.driveway_accesses.reset(); config.road_layouts.reset();
+    reused_access[0].center.y=sign*16.;
+    reused_layout[0].total_width=20.;
+    config.driveway_accesses=access_owner(); config.road_layouts=layout_owner();
+    projection_check(roads,&bounds,true, "reused access wide layout");
+    config.road_layouts.reset();
+    reused_layout[0].total_width=4.2;
+    config.road_layouts=layout_owner();
+    projection_check(roads,&bounds,false, "reused layout narrow");
+    config.driveway_accesses.reset(); config.road_layouts.reset();
+
+    // Invalid duplicate accesses exercise size and capacity overflow without
+    // projecting tens of thousands of openings. Compare the full actor output.
+    auto projection_large=std::make_shared<std::vector<graphics::RoadDrivewayAccess>>(
+        65'537U,graphics::RoadDrivewayAccess{3U,{0,0},0.});
+    std::weak_ptr<const std::vector<graphics::RoadDrivewayAccess>> projection_weak=projection_large;
+    config.driveway_accesses=projection_large;
+    projection_check(roads,&bounds,false, "oversized access count");
+    projection_large.reset();config.driveway_accesses.reset();
+    require(projection_weak.expired(),"oversized driveway snapshot retained");
+    auto capacity_large=std::make_shared<std::vector<graphics::RoadDrivewayAccess>>();
+    capacity_large->reserve(65'537U);
+    capacity_large->push_back({3U,{0,0},0.});
+    config.driveway_accesses=capacity_large;
+    projection_check(roads,&bounds,false, "oversized access capacity");
+    config.driveway_accesses.reset(); capacity_large.reset();
+    config.cache_centerlines=false;
+    config.driveway_accesses=std::make_shared<const std::vector<graphics::RoadDrivewayAccess>>();
+    projection_check(roads,&bounds,false, "centerline cache disabled");
+    config.cache_centerlines=true;
+    config.driveway_accesses.reset();
+    projection_check(roads,&bounds,false, "null access");
     // No access keeps the legacy geometry byte-identical, including other cities.
     config.driveway_accesses=std::make_shared<const std::vector<graphics::RoadDrivewayAccess>>();
     config.compact_instances=false;
@@ -874,6 +1145,68 @@ void driveway_pedestrian_grounding() {
     const auto result=drain(worker);
     require(result.has_value(),"driveway snapshot async result missing");
     equal(expected,result->mesh);
+}
+
+void driveway_projection_cache_parity() {
+    transport::RoadNetworkSource roads;
+    require(roads.add_node({1U,{0,0},{}}) && roads.add_node({2U,{100,0},{}}) &&
+        roads.add_node({3U,{0,100},{}}) && roads.add_node({4U,{100,100},{}}), "projection nodes");
+    transport::RoadSourceSegment straight{3U,1U,2U,transport::RoadProfile::Local,
+        transport::RoadDirectionality::TwoWay,224.,1.,{}};
+    transport::RoadSourceSegment curved{4U,3U,4U,transport::RoadProfile::Local,
+        transport::RoadDirectionality::TwoWay,224.,1.,{}};
+    curved.curve=transport::RoadCubicBezier{{0,100},{30,120},{70,120},{100,100}};
+    require(roads.add_segment(straight) && roads.add_segment(curved), "projection roads");
+    const std::array statistics{transport::RoadSegmentTrafficStats{3U,1U,60,60,120,.5,.5,.5},
+        transport::RoadSegmentTrafficStats{4U,1U,60,60,120,.5,.5,.5}};
+    graphics::RoadActivityConfig config;
+    config.compact_instances=true; config.minimum_pedestrians_per_origin=3;
+    config.boundary_fade_distance=0;
+    config.driveway_accesses=std::make_shared<const std::vector<graphics::RoadDrivewayAccess>>(
+        std::vector<graphics::RoadDrivewayAccess>{{3U,{40,3.5},8},{3U,{42,3.5},8},
+            {3U,{60,-3.5},8},{4U,{45,118},8},{4U,{60,112},8}});
+    graphics::RoadActivityCache cache;
+    const auto compare = [&] {
+        graphics::RoadActorInstanceScene cached, reference;
+        graphics::RoadActivityMetrics a, b;
+        const auto ma=graphics::build_representative_road_activity(roads,statistics,0,nullptr,nullptr,
+            config,&a,&cache,&cached);
+        const auto mb=graphics::build_representative_road_activity(roads,statistics,0,nullptr,nullptr,
+            config,&b,nullptr,&reference);
+        equal(ma,mb);
+        require(cached.actor_count==reference.actor_count && cached.groups.size()==reference.groups.size() &&
+            a.actor_identity_signature==b.actor_identity_signature, "projection cache selection");
+        for(std::size_t i=0;i<cached.groups.size();++i) {
+            const auto& x=cached.groups[i]; const auto& y=reference.groups[i];
+            require(x.template_key==y.template_key && x.instances.size()==y.instances.size(), "projection groups");
+            for(std::size_t j=0;j<x.instances.size();++j) {
+                const auto& u=x.instances[j]; const auto& v=y.instances[j];
+                require(u.stable_id==v.stable_id && u.origin_segment==v.origin_segment &&
+                    u.current_segment==v.current_segment && u.destination_segment==v.destination_segment &&
+                    u.position==v.position && u.yaw==v.yaw && u.speed_kmh==v.speed_kmh,
+                    "projection cache changed actor output");
+            }
+        }
+    };
+    compare(); compare();
+    config.driveway_accesses=std::make_shared<const std::vector<graphics::RoadDrivewayAccess>>(
+        std::vector<graphics::RoadDrivewayAccess>{{3U,{40,10},8},{4U,{55,118},10}});
+    compare(); compare();
+    config.road_layouts=std::make_shared<const std::vector<graphics::RoadActivityRoadLayout>>(
+        std::vector<graphics::RoadActivityRoadLayout>{{3,4.2,0,0,-1.8,1.8,.15,20}});
+    compare(); compare();
+    config.road_layouts=std::make_shared<const std::vector<graphics::RoadActivityRoadLayout>>(
+        std::vector<graphics::RoadActivityRoadLayout>{{3,20.,0,0,-9.,9.,.15,20}});
+    compare(); compare();
+    auto edited=roads.capture_persistent_state();
+    for(auto& segment:edited.segments) if(segment.id==4U)
+        segment.curve=transport::RoadCubicBezier{{0,100},{30,125},{70,125},{100,100}};
+    require(roads.restore_persistent_state(edited), "projection geometry edit");
+    compare(); compare();
+    cache.reset(); compare();
+    transport::RoadNetworkSource replacement;
+    require(replacement.restore_persistent_state(edited), "projection world replacement");
+    roads=std::move(replacement); compare();
 }
 
 void vehicle_steering_template_identity() {
@@ -1477,6 +1810,9 @@ int main(int argc, char** argv) {
         reference_liftback_geometry_and_shared_identity();
         bounded_baked_camera_activity();
         driveway_pedestrian_grounding();
+        driveway_projection_cache_parity();
+        origin_duplicate_threshold_contract();
+        origin_statistics_selection_parity();
         terrain_sampling_parity(terrain::terrain_generator_blueprint_version);
         terrain_sampling_parity(terrain::terrain_generator_hachiyo_version);
         large_scene_cache_reuse();

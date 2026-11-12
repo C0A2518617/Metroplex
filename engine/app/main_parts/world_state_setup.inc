@@ -1921,21 +1921,42 @@
                 request = std::move(request), &road_lod_prewarm_mutex,
                 &completed_metro_overviews, &pending_metro_overview_request,
                 &metro_overview_worker_running, &metro_overview_active_request_hash,
-                &metro_overview_active_generation, keyart_world]() mutable {
+                &metro_overview_active_generation, &landscape_prewarm_stop, keyart_world,
+                shutdown_probe_enabled]() mutable {
+                const auto landscape_stop_token = landscape_prewarm_stop.get_token();
+                const auto check_landscape_stop = [&] { if (landscape_stop_token.stop_requested()) throw graphics::MetroOverviewCancelled{}; };
+                const auto landscape_stage = [shutdown_probe_enabled](const char* landscape_stage_name) {
+                    if (shutdown_probe_enabled) { std::fprintf(stderr, "Shutdown landscape: %s\n", landscape_stage_name); std::fflush(stderr); }
+                };
+                const auto clear_landscape_state = [&] {
+                    metro_overview_worker_running = false;
+                    metro_overview_active_request_hash.reset();
+                    metro_overview_active_generation = 0U;
+                    pending_metro_overview_request.reset();
+                };
                 for (;;) {
                     CompletedMetroOverview completed{};
+                    bool landscape_failed = false;
                     completed.generation = request.generation;
                     completed.request_hash = request.request_hash;
                     completed.band = request.band;
                     try {
+                        check_landscape_stop();
                         const auto& scene=*request.scene;
+                        landscape_stage("terrain construct begin");
                         terrain::TerrainHeightfield terrain_snapshot(scene.terrain->config);
+                        landscape_stage("terrain construct end; restore begin");
+                        check_landscape_stop();
                         std::string error;
                         if (!terrain_snapshot.restore_persistent_state(*scene.terrain, &error))
                             throw std::runtime_error("overview terrain snapshot invalid: " + error);
+                        check_landscape_stop();
+                        landscape_stage("terrain restore end; rail restore begin");
                         rail::RailNetwork rail_snapshot;
                         if (!rail_snapshot.restore_persistent_state(*scene.rails, &error))
                             throw std::runtime_error("overview rail snapshot invalid: " + error);
+                        check_landscape_stop();
+                        landscape_stage("rail restore end; bounds begin");
                         // Only this serial worker accesses its one-entry derived
                         // cache. Its key owns every input, including the catalog;
                         // replacing a world cannot leave references to live state.
@@ -1950,38 +1971,68 @@
                             const auto& source = *scene.structures;
                             if (source.buildings) {
                                 std::vector<graphics::GrowableBuildingPhysicalBounds> bounds;
-                                if (!graphics::capture_growable_building_physical_bounds(
+                                bool landscape_bounds_cancelled = false;
+                                const bool bounds_captured = graphics::capture_growable_building_physical_bounds(
                                         *source.buildings, *source.catalog, source.asset_root,
-                                        source.terrain.get(), source.tick, bounds, nullptr, &error))
+                                        source.terrain.get(), source.tick, bounds, nullptr, &error, landscape_stop_token,
+                                        &landscape_bounds_cancelled);
+                                if (!bounds_captured && !landscape_bounds_cancelled)
                                     throw std::runtime_error("overview building bounds invalid: " + error);
+                                if (landscape_bounds_cancelled)
+                                    throw graphics::MetroOverviewCancelled{};
+                                check_landscape_stop();
                                 structures.reserve(bounds.size() + source.facilities.size());
-                                for (const auto& bound : bounds)
+                                for (const auto& bound : bounds) {
+                                    check_landscape_stop();
                                     structures.push_back({bound.center_x, bound.center_z, bound.width,
                                         bound.depth, bound.rotation, bound.height, bound.visual_seed,
                                         static_cast<std::uint8_t>(bound.use), bound.base_elevation});
+                                }
                             }
                             structures.insert(structures.end(), source.facilities.begin(), source.facilities.end());
+                            check_landscape_stop();
                             structure_cache.bounds = std::move(structures);
                             structure_cache.source = scene.structures;
                         }
                         const auto bounds_ms = std::chrono::duration<double, std::milli>(
                             std::chrono::steady_clock::now() - bounds_started).count();
+                        check_landscape_stop();
+                        landscape_stage("bounds end; overview begin");
                         completed.mesh = std::make_unique<graphics::MetroOverviewMesh>(
                             graphics::build_metro_overview(terrain_snapshot, scene.roads.get(),
                                 &rail_snapshot, request.band, scene.water.get(), request.center,
                                 scene.aggregate_overlay, structure_cache.bounds,
-                                false, request.rock_focus));
+                                false, request.rock_focus, landscape_stop_token, shutdown_probe_enabled));
+                        check_landscape_stop();
+                        landscape_stage("overview end; keyart begin");
                         if (keyart_world) app::keyart::refine_overview(*completed.mesh);
+                        landscape_stage("keyart end; logging begin");
+                        check_landscape_stop();
                         core::log_format(core::LogLevel::Info,
                             "Landscape overview ready: generator {} band {} grid {} vertices {} river segments {} bounds_ms={:.3f}",
                             scene.terrain->config.generator_version, static_cast<unsigned>(request.band),
                             completed.mesh->resolution, completed.mesh->terrain.vertices.size(),
                             completed.mesh->authored_river_segments, bounds_ms);
+                        landscape_stage("logging end");
+                    } catch (const graphics::MetroOverviewCancelled&) {
+                        landscape_stage("cancelled");
+                        std::scoped_lock lock(road_lod_prewarm_mutex);
+                        clear_landscape_state();
+                        return;
                     } catch (const std::exception& exception) {
+                        landscape_failed = true;
+                        completed.mesh.reset();
                         completed.error = exception.what();
+                        std::fprintf(stderr, "Landscape overview failed: %s\n", completed.error.c_str());
+                        std::fflush(stderr);
                     }
                     std::scoped_lock lock(road_lod_prewarm_mutex);
+                    if (landscape_stop_token.stop_requested() && !landscape_failed) {
+                        clear_landscape_state();
+                        return;
+                    }
                     completed_metro_overviews.push_back(std::move(completed));
+                    if (landscape_stop_token.stop_requested()) { clear_landscape_state(); return; }
                     if (!pending_metro_overview_request.has_value()) {
                         metro_overview_worker_running = false;
                         metro_overview_active_request_hash.reset();
@@ -2434,6 +2485,14 @@
         std::array<float,4> theme_color{56.F/255.F,207.F/255.F,1.F,1.F};
         std::array<float,4> theme_accent_color{212.F/255.F,248.F/255.F,1.F,1.F};
         graphics::EntityPickIndex entity_pick_index;
+        {
+            wchar_t actor_pick_bounds_env[3]{};
+            wchar_t actor_pick_reuse_env[3]{};
+            entity_pick_index.set_actor_bounds_cache(!(GetEnvironmentVariableW(
+                L"METROPLEX_EXPERIMENTAL_ACTOR_PICK_BOUNDS",actor_pick_bounds_env,3)==1U && actor_pick_bounds_env[0]==L'0'));
+            entity_pick_index.set_actor_index_reuse(!(GetEnvironmentVariableW(
+                L"METROPLEX_EXPERIMENTAL_ACTOR_PICK_REUSE",actor_pick_reuse_env,3)==1U && actor_pick_reuse_env[0]==L'0'));
+        }
         bool entity_hover_enabled=false;
         bool selection_overlay_enabled=false;
         ui::SelectionRef hovered_entity{};

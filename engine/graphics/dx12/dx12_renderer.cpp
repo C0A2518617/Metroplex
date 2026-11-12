@@ -554,6 +554,26 @@ void Dx12Renderer::create_shadow_resources() {
     glass_range_cull_=!(glass_cull_length==1U && glass_cull_value[0]==L'0');
     core::log_format(core::LogLevel::Info,"Glass range culling default=ON (explicit 0 disables): {}",
         glass_range_cull_);
+    std::array<wchar_t,3> glass_collection_value{};
+    const auto glass_collection_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_GLASS_COLLECTION",
+        glass_collection_value.data(),static_cast<DWORD>(glass_collection_value.size()));
+    experimental_glass_collection_=!(glass_collection_length==1U && glass_collection_value[0]==L'0');
+    wchar_t glass_blocks_value[2]{};
+    const auto glass_blocks_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_GLASS_BLOCKS",
+        glass_blocks_value,static_cast<DWORD>(std::size(glass_blocks_value)));
+    experimental_glass_blocks_=!(glass_blocks_length==1U && glass_blocks_value[0]==L'0');
+    std::array<wchar_t,3> glass_bulk_validation_value{};
+    const auto glass_bulk_validation_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_GLASS_BULK_VALIDATION",
+        glass_bulk_validation_value.data(),static_cast<DWORD>(glass_bulk_validation_value.size()));
+    experimental_glass_bulk_validation_=!(glass_bulk_validation_length==1U && glass_bulk_validation_value[0]==L'0');
+    std::array<wchar_t,3> glass_sort_cache_value{};
+    const auto glass_sort_cache_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_GLASS_SORT_CACHE",
+        glass_sort_cache_value.data(),static_cast<DWORD>(glass_sort_cache_value.size()));
+    experimental_glass_sort_cache_=!(glass_sort_cache_length==1U && glass_sort_cache_value[0]==L'0');
+    std::array<wchar_t,3> glass_indirect_value{};
+    const auto glass_indirect_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_GLASS_INDIRECT",
+        glass_indirect_value.data(),static_cast<DWORD>(glass_indirect_value.size()));
+    experimental_glass_indirect_=glass_indirect_length==1U && glass_indirect_value[0]==L'1';
     std::array<wchar_t,3> dynamic_shadow_value{};
     const auto dynamic_shadow_length=GetEnvironmentVariableW(L"METROPLEX_DYNAMIC_SHADOW_CASCADE_LIMIT",
         dynamic_shadow_value.data(),static_cast<DWORD>(dynamic_shadow_value.size()));
@@ -5129,6 +5149,7 @@ bool Dx12Renderer::stage_building_detail(std::uint64_t key, const RoadRenderMesh
 }
 
 void Dx12Renderer::set_authored_building_mesh(const RoadRenderMesh& mesh) {
+    clear_glass_sort_cache();
     if (!initialized_) return;
     authored_texture_requests_ = requested_texture_ids(mesh);
     ++authored_visibility_revision_;
@@ -5141,6 +5162,7 @@ void Dx12Renderer::set_authored_building_mesh(const RoadRenderMesh& mesh) {
         authored_glass_index_count_ = 0U;
 
         authored_glass_ranges_.clear();
+        authored_glass_blocks_.clear();
         authored_visibility_ranges_.clear();
         authored_smoke_ranges_.clear();
         authored_spatial_cache_.clear();
@@ -5176,6 +5198,7 @@ void Dx12Renderer::set_authored_building_mesh(const RoadRenderMesh& mesh) {
     const auto stable_finished = std::chrono::steady_clock::now();
     const auto index_bytes = std::as_bytes(ordered_indices);
     authored_glass_ranges_=transparent_mesh_ranges(mesh,glass_indices,[](std::uint32_t) {return true;});
+    authored_glass_blocks_=glass_range_blocks(authored_glass_ranges_);
     const auto glass_index_bytes=std::as_bytes(std::span<const std::uint32_t>(glass_indices));
     // Most authored cities contain no smoke emitters. Fold detection into the
     // already-required surface-tag pass below, avoiding a full index scan in
@@ -8025,12 +8048,25 @@ BuildingDetailDrawIntent Dx12Renderer::preview_building_detail_draw_intent(
 }
 
 void Dx12Renderer::render_frame() {
-    if (!initialized_ || extent_.width == 0 || extent_.height == 0) return;
+    glass_draw_scratch_.clear();
+    glass_indirect_runs_scratch_.clear();
+    glass_indirect_args_scratch_.clear();
+    frame_metrics_.glass_blocks_tested = frame_metrics_.glass_bulk_culled_ranges = frame_metrics_.glass_bulk_accepted_ranges = 0;
+    frame_metrics_.glass_bulk_depth_proven_ranges = 0;
+    frame_metrics_.glass_sort_cache_used = frame_metrics_.glass_sort_cache_fallback = false;
+    if (!initialized_ || extent_.width == 0 || extent_.height == 0) { clear_glass_sort_cache(); return; }
     frame_metrics_.shadow_depth_copy_commands = 0;
     frame_metrics_.shadow_raster_copy_slices = 0;
     frame_metrics_.api_draw_calls = 0;
+    frame_metrics_.material_requests_cpu_ms = frame_metrics_.material_stage_cpu_ms = frame_metrics_.material_descriptors_cpu_ms = 0;
     frame_metrics_.glass_range_cull_active = glass_range_cull_ && authored_culling_ && disaster_shake_[3]<=0.F;
     frame_metrics_.glass_range_candidates = frame_metrics_.glass_range_culled = frame_metrics_.glass_range_conservative = 0;
+    frame_metrics_.glass_enumeration_ms = frame_metrics_.glass_cull_ms = frame_metrics_.glass_sort_ms = frame_metrics_.glass_submit_ms = 0;
+    frame_metrics_.glass_binding_runs = frame_metrics_.glass_binding_run_ranges = frame_metrics_.glass_binding_run_max = 0;
+    frame_metrics_.glass_binding_run_draw_max = frame_metrics_.glass_binding_single_draw_runs = 0;
+    frame_metrics_.glass_logical_draws = 0;
+    frame_metrics_.glass_indirect_calls = frame_metrics_.glass_indirect_commands = frame_metrics_.glass_indirect_bytes = 0;
+    frame_metrics_.glass_indirect_fallback = false;
     frame_metrics_.api_draw_passes.fill(0);
     update_scene_resolution();
     update_photo_resources();
@@ -8553,6 +8589,7 @@ void Dx12Renderer::render_frame() {
     throw_if_failed(command_allocators_[frame_index_]->Reset(), "Reset command allocator");
     throw_if_failed(command_list_->Reset(command_allocators_[frame_index_].Get(), pipeline_state_.Get()), "Reset command list");
     if (texture_pool_runtime_) {
+        const auto material_requests_started=std::chrono::steady_clock::now();
         std::vector<std::uint32_t> material_requests = authored_texture_requests_;
         const auto append = [&](const auto& ids) { material_requests.insert(material_requests.end(), ids.begin(), ids.end()); };
         if (preview_texture_request_revision_ != preview_revision_) {
@@ -8575,13 +8612,21 @@ void Dx12Renderer::render_frame() {
             (void)key; append(tile.texture_ids); append(tile.next_texture_ids);
         }
         const auto old_evictions = texture_pool_runtime_->metrics().evictions;
+        const auto material_stage_started=std::chrono::steady_clock::now();
+        frame_metrics_.material_requests_cpu_ms=std::chrono::duration<double,std::milli>(
+            material_stage_started-material_requests_started).count();
         texture_pool_runtime_->stage(device_.Get(), command_list_.Get(), frame_index_, material_requests);
         const auto& materials = texture_pool_runtime_->metrics();
         if (materials.upload_bytes || old_evictions != materials.evictions) ++texture_pool_generation_;
+        const auto material_descriptors_started=std::chrono::steady_clock::now();
+        frame_metrics_.material_stage_cpu_ms=std::chrono::duration<double,std::milli>(
+            material_descriptors_started-material_stage_started).count();
         for (auto* heap : {road_texture_heap_.Get(), building_texture_heap_.Get()}) {
             texture_pool_runtime_->write_descriptors(device_.Get(), heap, 8U, frame_index_);
             texture_pool_runtime_->write_legacy_alias(device_.Get(), heap, 5U, 121U);
         }
+        frame_metrics_.material_descriptors_cpu_ms=std::chrono::duration<double,std::milli>(
+            std::chrono::steady_clock::now()-material_descriptors_started).count();
         frame_metrics_.material_pool_bytes = materials.allocated_bytes;
         frame_metrics_.material_pool_retired_bytes = materials.retired_bytes;
         frame_metrics_.material_pool_staging_bytes = materials.staging_bytes;
@@ -11816,6 +11861,7 @@ void Dx12Renderer::render_frame() {
         frame_metrics_.triangles+=rail_glass_indices_.size()/3U;
     }
     command_list_->EndQuery(timestamp_query_heap_.Get(),D3D12_QUERY_TYPE_TIMESTAMP,timestamp_start+39U);
+    if (!(draw_buildings && (authored_glass_index_count_ > 0U || authored_building_tiles_visible_))) clear_glass_sort_cache();
     if (draw_buildings && (authored_glass_index_count_ > 0U || authored_building_tiles_visible_)) {
         command_list_->SetPipelineState(aerial_building_materials ? aerial_glass_pipeline_state_.Get() : (cinematic_ && (visual_tuning_.get(VisualTuningId::GlassPhysicalTransmission) > .5F ||
                 visual_tuning_.get(VisualTuningId::GlassSceneReflection) > .5F) ?
@@ -11834,43 +11880,100 @@ void Dx12Renderer::render_frame() {
             visual_tuning_.get(VisualTuningId::GlassSceneReflection)>.5F) ?
             (visual_tuning_.get(VisualTuningId::GlassSceneReflection)>.5F ? photo_glass_pipeline_state_.Get() :
                 tinted_glass_pipeline_state_.Get()) : authored_glass_pipeline_state_.Get());
-        struct GlassDraw { const AuthoredBuildingTileGpu* tile; const MeshVisibilityRange* range; std::uint64_t key; double depth; };
-        std::vector<GlassDraw> draws;
+        auto& draws=glass_draw_scratch_;
+        draws.clear();
         const MeshVisibilityFrustum glass_frustum(camera_constants,true);
-        const auto append=[&](const AuthoredBuildingTileGpu* tile, std::uint64_t key, const auto& ranges) {
-            for (const auto& range:ranges) {
-                ++frame_metrics_.glass_range_candidates;
-                if (!range.glass_cull_safe) ++frame_metrics_.glass_range_conservative;
+        const auto depth_of=[&](const auto& range) {
                 const double x=(double(range.minimum[0])+range.maximum[0])*.5-camera_.center_x;
                 const double y=(double(range.minimum[1])+range.maximum[1])*.5;
                 const double z=(double(range.minimum[2])+range.maximum[2])*.5-camera_.center_y;
                 const auto row=camera_.projection==CameraProjection::Perspective ? 12U : 8U;
-                const double depth=detail_camera_constants[row]*x+detail_camera_constants[row+1]*y+
+                return detail_camera_constants[row]*x+detail_camera_constants[row+1]*y+
                     detail_camera_constants[row+2]*z+detail_camera_constants[row+3];
-                draws.push_back({tile,&range,key,depth});
+        };
+        const auto depth_row_index=camera_.projection==CameraProjection::Perspective ? 12U : 8U;
+        const std::span<const float,4> depth_row(detail_camera_constants.data()+depth_row_index,4);
+        const auto enumerate=[&](const auto& visit) {
+            if (authored_glass_index_count_ && authored_building_vertex_buffer_ &&
+                authored_building_traffic_buffer_ && authored_glass_index_buffer_) visit(nullptr,0,authored_glass_ranges_);
+            if (authored_building_tiles_visible_) {
+                const MeshVisibilityFrustum frustum(detail_camera_constants,true);
+                for (const auto& [key,tile]:authored_building_tiles_) {
+                    if (!tile.published || !tile.count || tile.glass_ranges.empty() ||
+                        (authored_culling_ && disaster_shake_[3]<=0.F && !frustum.visible(tile.bounds))) continue;
+                    visit(&tile,key,tile.glass_ranges);
+                }
             }
         };
-        if (authored_glass_index_count_ && authored_building_vertex_buffer_ &&
-            authored_building_traffic_buffer_ && authored_glass_index_buffer_) append(nullptr,0,authored_glass_ranges_);
-        if (authored_building_tiles_visible_) {
-            const MeshVisibilityFrustum frustum(detail_camera_constants,true);
-            for (const auto& [key,tile]:authored_building_tiles_) {
-                if (!tile.published || !tile.count || tile.glass_ranges.empty() ||
-                    (authored_culling_ && disaster_shake_[3]<=0.F && !frustum.visible(tile.bounds))) continue;
-                append(&tile,key,tile.glass_ranges);
+        const auto elapsed=[](auto start) {
+            return std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
+        };
+        auto phase_start=std::chrono::steady_clock::now();
+        bool legacy=false, tile_zero=false, tiles_present=false, finite_depths=true, distinct_keys=true;
+        const bool early_cull=experimental_glass_collection_ && frame_metrics_.glass_range_cull_active;
+        enumerate([&](const AuthoredBuildingTileGpu* tile,std::uint64_t key,const auto& ranges) {
+            tiles_present |= tile!=nullptr;
+            bool have_first=false;
+            std::uint32_t previous_first=0;
+            std::size_t slot=0;
+            GlassBlockVisibility block_visibility=GlassBlockVisibility::partial;
+            const bool use_blocks=early_cull && experimental_glass_blocks_ && tile==nullptr &&
+                authored_glass_blocks_.size()==ranges.size()/glass_range_block_size+(ranges.size()%glass_range_block_size!=0U);
+            while (slot<ranges.size()) {
+                if (use_blocks && slot%glass_range_block_size==0U) {
+                    const auto& block=authored_glass_blocks_[slot/glass_range_block_size];
+                    block_visibility=glass_block_visibility(block,glass_frustum);
+                    ++frame_metrics_.glass_blocks_tested;
+                    if (experimental_glass_bulk_validation_ && block_visibility==GlassBlockVisibility::outside &&
+                        glass_block_depth_proven(block,camera_.center_x,camera_.center_y,depth_row)) {
+                        frame_metrics_.glass_range_candidates+=block.count;
+                        frame_metrics_.glass_range_culled+=block.count;
+                        frame_metrics_.glass_bulk_culled_ranges+=block.count;
+                        frame_metrics_.glass_bulk_depth_proven_ranges+=block.count;
+                        legacy=true;
+                        distinct_keys &= block.strictly_increasing_first &&
+                            (!have_first || ranges[slot].first>previous_first);
+                        previous_first=ranges[slot+block.count-1].first; have_first=true;
+                        slot+=block.count;
+                        continue;
+                    }
+                }
+                const auto& range=ranges[slot++];
+                ++frame_metrics_.glass_range_candidates;
+                if (!range.glass_cull_safe) ++frame_metrics_.glass_range_conservative;
+                legacy |= tile==nullptr;
+                tile_zero |= tile!=nullptr && key==0U;
+                const double depth=depth_of(range);
+                finite_depths &= std::isfinite(depth);
+                // A repeated or unordered first index may create an equivalent
+                // comparator key. Keep the original sort input in that case.
+                if (have_first && range.first<=previous_first) distinct_keys=false;
+                previous_first=range.first; have_first=true;
+                if (early_cull && range.glass_cull_safe &&
+                    (block_visibility==GlassBlockVisibility::outside ||
+                     (block_visibility==GlassBlockVisibility::partial && !glass_frustum.visible(range)))) {
+                    if (block_visibility==GlassBlockVisibility::outside) ++frame_metrics_.glass_bulk_culled_ranges;
+                    ++frame_metrics_.glass_range_culled;
+                } else {
+                    if (block_visibility==GlassBlockVisibility::inside) ++frame_metrics_.glass_bulk_accepted_ranges;
+                    draws.push_back({tile,&range,key,depth});
+                }
             }
-        }
-        // Preserve the old sort input when its comparator can have ambiguous
-        // keys or non-finite depths. Otherwise removing only invisible ranges
-        // cannot change the relative order of surviving, distinct keys.
-        bool legacy=false, tile_zero=false, finite_depths=true;
-        for(const auto& draw:draws) {
-            legacy |= draw.tile==nullptr;
-            tile_zero |= draw.tile!=nullptr && draw.key==0U;
-            finite_depths &= std::isfinite(draw.depth);
-        }
+        });
+        frame_metrics_.glass_enumeration_ms=elapsed(phase_start);
         if ((legacy && tile_zero) || !finite_depths) frame_metrics_.glass_range_cull_active=false;
-        if (frame_metrics_.glass_range_cull_active) {
+        phase_start=std::chrono::steady_clock::now();
+        // Restart with the exact reference input if speculative culling was unsafe.
+        if (early_cull && (!frame_metrics_.glass_range_cull_active || !distinct_keys)) {
+            draws.clear();
+            frame_metrics_.glass_range_culled=0;
+            frame_metrics_.glass_bulk_culled_ranges=frame_metrics_.glass_bulk_accepted_ranges=0;
+            frame_metrics_.glass_bulk_depth_proven_ranges=0;
+            enumerate([&](const AuthoredBuildingTileGpu* tile,std::uint64_t key,const auto& ranges) {
+                for (const auto& range:ranges) draws.push_back({tile,&range,key,depth_of(range)});
+            });
+        }
+        if (frame_metrics_.glass_range_cull_active && (!early_cull || !distinct_keys)) {
             const auto end=std::remove_if(draws.begin(),draws.end(),[&](const auto& draw) {
                 if (!draw.range->glass_cull_safe || glass_frustum.visible(*draw.range)) return false;
                 ++frame_metrics_.glass_range_culled;
@@ -11878,15 +11981,223 @@ void Dx12Renderer::render_frame() {
             });
             draws.erase(end,draws.end());
         }
-        std::sort(draws.begin(),draws.end(),[](const auto& a,const auto& b) {
+        frame_metrics_.glass_cull_ms=elapsed(phase_start);
+        phase_start=std::chrono::steady_clock::now();
+        const auto glass_less=[](const auto& a,const auto& b) {
             if (a.depth!=b.depth) return a.depth>b.depth;
             return std::tie(a.key,a.range->first)<std::tie(b.key,b.range->first);
-        });
+        };
+        bool ordered=false, eligible=experimental_glass_sort_cache_ && !draws.empty() && !tiles_present &&
+            finite_depths && distinct_keys && !authored_glass_ranges_.empty();
+        constexpr std::size_t cache_limit=64U*1024U*1024U;
+        const auto visible_glass_count=draws.size(), range_count=authored_glass_ranges_.size();
+        // Half the limit leaves room for transient vector reallocation as well as retained capacity.
+        if (range_count>cache_limit/2U/sizeof(std::uint32_t) ||
+            visible_glass_count>cache_limit/2U/(sizeof(GlassDraw)+3U*sizeof(std::uint32_t)) ||
+            range_count*sizeof(std::uint32_t)+visible_glass_count*(sizeof(GlassDraw)+3U*sizeof(std::uint32_t))>cache_limit/2U ||
+            visible_glass_count>=std::numeric_limits<std::uint32_t>::max()) eligible=false;
+        const auto row_index=camera_.projection==CameraProjection::Perspective ? 12U : 8U;
+        std::array<float,3> row{};
+        for (std::size_t i=0;i<row.size();++i) row[i]=detail_camera_constants[row_index+i];
+        if (eligible) {
+            try {
+                // Discard old capacities before growing, bounding even transient allocations.
+                const auto retained=glass_sort_slots_.capacity()*sizeof(std::uint32_t)+
+                    (glass_sort_ordinals_.capacity()+glass_sort_existing_.capacity()+glass_sort_new_.capacity())*sizeof(std::uint32_t)+
+                    glass_sort_output_.capacity()*sizeof(GlassDraw);
+                const auto needed=range_count*sizeof(std::uint32_t)+visible_glass_count*(sizeof(GlassDraw)+3U*sizeof(std::uint32_t));
+                if (retained+needed>cache_limit) release_glass_sort_cache();
+                glass_sort_slots_.assign(range_count,0U);
+                glass_sort_existing_.clear(); glass_sort_new_.clear(); glass_sort_output_.clear();
+                glass_sort_existing_.reserve(visible_glass_count); glass_sort_new_.reserve(visible_glass_count); glass_sort_output_.reserve(visible_glass_count);
+                glass_sort_ordinals_.reserve(visible_glass_count);
+                const auto allocated=glass_sort_slots_.capacity()*sizeof(std::uint32_t)+
+                    (glass_sort_ordinals_.capacity()+glass_sort_existing_.capacity()+glass_sort_new_.capacity())*sizeof(std::uint32_t)+
+                    glass_sort_output_.capacity()*sizeof(GlassDraw);
+                if (allocated>cache_limit) throw std::length_error("glass sort cache size");
+                // Integer bounds and alignment precede pointer subtraction; only legacy ranges qualify.
+                const auto base=reinterpret_cast<std::uintptr_t>(authored_glass_ranges_.data());
+                const auto bytes=range_count*sizeof(MeshVisibilityRange);
+                for (std::size_t i=0;i<visible_glass_count && eligible;++i) {
+                    const auto& draw=draws[i];
+                    const auto address=reinterpret_cast<std::uintptr_t>(draw.range);
+                    if (draw.tile || address<base || address-base>=bytes ||
+                        (address-base)%sizeof(MeshVisibilityRange)!=0U) { eligible=false; break; }
+                    const auto ordinal=static_cast<std::size_t>(draw.range-authored_glass_ranges_.data());
+                    if (glass_sort_slots_[ordinal]) { eligible=false; break; }
+                    glass_sort_slots_[ordinal]=static_cast<std::uint32_t>(i+1U);
+                }
+                const bool same_row=glass_sort_cache_valid_ && glass_sort_projection_==camera_.projection && glass_sort_row_==row;
+                if (eligible && same_row) {
+                    for (const auto ordinal:glass_sort_ordinals_) {
+                        if (ordinal>=range_count) { eligible=false; break; }
+                        const auto slot=glass_sort_slots_[ordinal];
+                        if (slot) { glass_sort_existing_.push_back(slot-1U); glass_sort_slots_[ordinal]=0U; }
+                    }
+                    if (eligible) {
+                        for (std::size_t i=0;i<visible_glass_count;++i) {
+                            const auto ordinal=static_cast<std::size_t>(draws[i].range-authored_glass_ranges_.data());
+                            if (glass_sort_slots_[ordinal]) glass_sort_new_.push_back(static_cast<std::uint32_t>(i));
+                        }
+                        const auto slot_less=[&](auto a,auto b) { return glass_less(draws[a],draws[b]); };
+                        if (std::is_sorted(glass_sort_existing_.begin(),glass_sort_existing_.end(),slot_less)) {
+                            std::sort(glass_sort_new_.begin(),glass_sort_new_.end(),slot_less);
+                            auto a=glass_sort_existing_.begin(), b=glass_sort_new_.begin();
+                            while (a!=glass_sort_existing_.end() || b!=glass_sort_new_.end()) {
+                                if (b==glass_sort_new_.end() || (a!=glass_sort_existing_.end() && slot_less(*a,*b)))
+                                    glass_sort_output_.push_back(draws[*a++]);
+                                else glass_sort_output_.push_back(draws[*b++]);
+                            }
+                            // Copies only; the original input stays intact until ordering succeeds.
+                            std::copy(glass_sort_output_.begin(),glass_sort_output_.end(),draws.begin());
+                            ordered=true;
+                        }
+                    }
+                }
+                glass_sort_output_.clear(); // no borrowed frame pointers retained
+                if (eligible) {
+                    if (!ordered) std::sort(draws.begin(),draws.end(),glass_less);
+                    glass_sort_ordinals_.clear();
+                    for (const auto& draw:draws)
+                        glass_sort_ordinals_.push_back(static_cast<std::uint32_t>(draw.range-authored_glass_ranges_.data()));
+                    glass_sort_row_=row; glass_sort_projection_=camera_.projection; glass_sort_cache_valid_=true;
+                }
+            } catch (const std::bad_alloc&) { release_glass_sort_cache(); eligible=false; }
+              catch (const std::length_error&) { release_glass_sort_cache(); eligible=false; }
+        }
+        if (!eligible) {
+            if (glass_sort_cache_valid_ || !glass_sort_ordinals_.empty()) clear_glass_sort_cache();
+            std::sort(draws.begin(),draws.end(),glass_less);
+        }
+        frame_metrics_.glass_sort_cache_used=ordered;
+        frame_metrics_.glass_sort_cache_fallback=experimental_glass_sort_cache_ && !ordered;
+        frame_metrics_.glass_sort_ms=elapsed(phase_start);
+        phase_start=std::chrono::steady_clock::now();
+        // Prepare everything before recording calls: failure falls back for the whole pass.
+        auto& indirect_args=glass_indirect_args_scratch_;
+        auto& indirect_runs=glass_indirect_runs_scratch_;
+        bool indirect_ready=false;
+        constexpr std::size_t indirect_limit=32U*1024U*1024U;
+        if (experimental_glass_indirect_ && !draws.empty()) {
+            try {
+                if (draws.size()>indirect_limit/(sizeof(D3D12_DRAW_INDEXED_ARGUMENTS)+sizeof(GlassIndirectRun)) ||
+                    draws.size()>std::numeric_limits<UINT>::max()) throw std::length_error("glass indirect size");
+                if (draws.size()*sizeof(D3D12_DRAW_INDEXED_ARGUMENTS)+indirect_runs.capacity()*sizeof(GlassIndirectRun)>indirect_limit ||
+                    draws.size()*sizeof(GlassIndirectRun)+indirect_args.capacity()*sizeof(D3D12_DRAW_INDEXED_ARGUMENTS)>indirect_limit) {
+                    std::vector<D3D12_DRAW_INDEXED_ARGUMENTS>().swap(indirect_args);
+                    std::vector<GlassIndirectRun>().swap(indirect_runs);
+                }
+                indirect_args.reserve(draws.size());
+                indirect_runs.reserve(draws.size());
+                if (indirect_args.capacity()*sizeof(D3D12_DRAW_INDEXED_ARGUMENTS)+
+                    indirect_runs.capacity()*sizeof(GlassIndirectRun)>indirect_limit) {
+                    std::vector<D3D12_DRAW_INDEXED_ARGUMENTS>().swap(indirect_args);
+                    std::vector<GlassIndirectRun>().swap(indirect_runs);
+                    throw std::length_error("glass indirect scratch capacity");
+                }
+                for (std::size_t i=0;i<draws.size();) {
+                    const auto* tile=draws[i].tile;
+                    const auto run_first=indirect_args.size();
+                    const auto range_first=i;
+                    while (i<draws.size() && draws[i].tile==tile) {
+                        const UINT first=draws[i].range->first;
+                        UINT count=draws[i++].range->count;
+                        while (i<draws.size() && draws[i].tile==tile &&
+                            count<=std::numeric_limits<UINT>::max()-first &&
+                            draws[i].range->first==first+count) {
+                            const UINT next=draws[i].range->count;
+                            if (next>std::numeric_limits<UINT>::max()-count)
+                                throw std::length_error("glass indirect range");
+                            count+=next;
+                            ++i;
+                        }
+                        if (count>std::numeric_limits<UINT>::max()-first)
+                            throw std::length_error("glass indirect index extent");
+                        indirect_args.push_back({count,1U,first,0,0U});
+                    }
+                    indirect_runs.push_back({tile,run_first,indirect_args.size()-run_first,i-range_first});
+                }
+                const auto bytes=indirect_args.size()*sizeof(D3D12_DRAW_INDEXED_ARGUMENTS);
+                if (bytes>std::min(indirect_limit,glass_indirect_max_bytes_))
+                    throw std::length_error("glass indirect diagnostic limit");
+                if (!glass_indirect_signature_) {
+                    D3D12_INDIRECT_ARGUMENT_DESC argument{};
+                    argument.Type=D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED;
+                    D3D12_COMMAND_SIGNATURE_DESC desc{};
+                    desc.ByteStride=sizeof(D3D12_DRAW_INDEXED_ARGUMENTS);
+                    desc.NumArgumentDescs=1U;
+                    desc.pArgumentDescs=&argument;
+                    if (FAILED(device_->CreateCommandSignature(&desc,nullptr,IID_PPV_ARGS(&glass_indirect_signature_))))
+                        throw std::runtime_error("glass indirect signature");
+                }
+                // This frame slot's submitted fence was waited before any uploads.
+                auto& upload=glass_indirect_uploads_[frame_index_];
+                if (!upload || upload->size_bytes()<bytes) {
+                    constexpr std::size_t alignment=64U*1024U;
+                    const auto capacity=std::min(indirect_limit,((bytes+alignment-1U)/alignment)*alignment);
+                    auto created=create_buffer({capacity,true});
+                    upload.reset(static_cast<Dx12Buffer*>(created.release()));
+                }
+                upload->update(std::as_bytes(std::span(indirect_args)));
+                frame_metrics_.glass_indirect_bytes=bytes;
+                indirect_ready=true;
+            } catch (...) {
+                indirect_runs.clear();
+                indirect_args.clear();
+                frame_metrics_.glass_indirect_fallback=true;
+            }
+        }
+        if (indirect_ready) {
+            for (const auto& run : indirect_runs) {
+                ++frame_metrics_.glass_binding_runs;
+                frame_metrics_.glass_binding_run_max=std::max(frame_metrics_.glass_binding_run_max,run.ranges);
+                frame_metrics_.glass_binding_run_draw_max=std::max(frame_metrics_.glass_binding_run_draw_max,run.count);
+                if (run.count==1) ++frame_metrics_.glass_binding_single_draw_runs;
+                if (run.tile) bind_authored_tile(*run.tile,glass_pipeline);
+                else {
+                    command_list_->SetPipelineState(glass_pipeline);
+                    const D3D12_VERTEX_BUFFER_VIEW views[]{
+                        authored_building_vertex_buffer_->vertex_buffer_view(sizeof(RoadRenderVertex)),
+                        authored_building_traffic_buffer_->vertex_buffer_view(sizeof(std::uint8_t))};
+                    const auto indices=authored_glass_index_buffer_->index_buffer_view();
+                    command_list_->IASetVertexBuffers(0U,2U,views);
+                    command_list_->IASetIndexBuffer(&indices);
+                }
+                if (run.count==1) {
+                    const auto& arg=indirect_args[run.first];
+                    counted_draw_indexed(DrawPass::Glass,arg.IndexCountPerInstance,1U,arg.StartIndexLocation,0,0U);
+                } else if ((mv_pass_mask_ & (1U << static_cast<unsigned>(DrawPass::Glass))) != 0U) {
+                    command_list_->ExecuteIndirect(glass_indirect_signature_.Get(),static_cast<UINT>(run.count),
+                        glass_indirect_uploads_[frame_index_]->native_resource(),
+                        static_cast<UINT64>(run.first)*sizeof(D3D12_DRAW_INDEXED_ARGUMENTS),nullptr,0U);
+                    ++frame_metrics_.api_draw_calls;
+                    ++frame_metrics_.api_draw_passes[static_cast<std::size_t>(DrawPass::Glass)];
+                    ++frame_metrics_.glass_indirect_calls;
+                    frame_metrics_.glass_indirect_commands+=run.count;
+                }
+                for (std::size_t j=run.first;j<run.first+run.count;++j) {
+                    ++frame_metrics_.glass_logical_draws;
+                    ++frame_metrics_.draw_calls;
+                    frame_metrics_.triangles+=indirect_args[j].IndexCountPerInstance/3U;
+                }
+            }
+        } else {
         const AuthoredBuildingTileGpu* bound=nullptr;
         bool bound_any=false;
+        std::size_t binding_run=0;
+        std::size_t binding_run_draws=0;
+        const auto finish_binding_run=[&]() {
+            if (!binding_run_draws) return;
+            frame_metrics_.glass_binding_run_max=std::max(frame_metrics_.glass_binding_run_max,binding_run);
+            frame_metrics_.glass_binding_run_draw_max=std::max(frame_metrics_.glass_binding_run_draw_max,binding_run_draws);
+            if (binding_run_draws==1) ++frame_metrics_.glass_binding_single_draw_runs;
+        };
         for (std::size_t i=0;i<draws.size();) {
             const auto& draw=draws[i];
             if (!bound_any || bound!=draw.tile) {
+                finish_binding_run();
+                binding_run=0; binding_run_draws=0;
+                ++frame_metrics_.glass_binding_runs;
                 if (draw.tile) bind_authored_tile(*draw.tile,glass_pipeline);
                 else {
                     command_list_->SetPipelineState(glass_pipeline);
@@ -11902,12 +12213,27 @@ void Dx12Renderer::render_frame() {
             const auto first=draw.range->first;
             auto count=draw.range->count;
             ++i;
+            ++binding_run;
             // Coalesce only adjacent ranges that remain adjacent after sorting.
-            while (i<draws.size() && draws[i].tile==bound && draws[i].range->first==first+count)
+            while (i<draws.size() && draws[i].tile==bound &&
+                count<=std::numeric_limits<UINT>::max()-first && draws[i].range->first==first+count &&
+                draws[i].range->count<=std::numeric_limits<UINT>::max()-count) {
                 count+=draws[i++].range->count;
+                ++binding_run;
+            }
             counted_draw_indexed(DrawPass::Glass, count,1U,first,0,0U);
+            ++binding_run_draws;
+            ++frame_metrics_.glass_logical_draws;
             ++frame_metrics_.draw_calls;frame_metrics_.triangles+=count/3U;
         }
+        finish_binding_run();
+        }
+        frame_metrics_.glass_binding_run_ranges=draws.size();
+        frame_metrics_.glass_submit_ms=elapsed(phase_start);
+        // Do not retain references into tiles across streaming updates.
+        indirect_runs.clear();
+        indirect_args.clear();
+        draws.clear();
     }
 
     if (glass_scene_inputs) {
@@ -13365,8 +13691,14 @@ void Dx12Renderer::simulate_device_failure_for_test() const {
 }
 
 void Dx12Renderer::shutdown() noexcept {
+    release_glass_sort_cache();
+    glass_draw_scratch_.clear();
+    glass_indirect_runs_scratch_.clear();
+    glass_indirect_args_scratch_.clear();
     if (!initialized_ && !device_) return;
     try { wait_idle(); } catch (...) { core::log(core::LogLevel::Error, "DirectX 12 wait during shutdown failed"); }
+    for (auto& upload : glass_indirect_uploads_) upload.reset();
+    glass_indirect_signature_.Reset();
     std::fill(std::begin(fence_values_), std::end(fence_values_), 0ULL);
     std::fill(std::begin(timestamp_pending_), std::end(timestamp_pending_), false);
     last_resolved_gpu_end_ = 0U;
@@ -13449,6 +13781,7 @@ void Dx12Renderer::shutdown() noexcept {
     authored_building_index_count_ = 0U;
     authored_glass_index_count_ = 0U;
         authored_glass_ranges_.clear();
+        authored_glass_blocks_.clear();
     initial_building_pages_timing_logged_ = false;
     initial_road_pages_timing_logged_ = false;
     initial_terrain_pages_timing_logged_ = false;

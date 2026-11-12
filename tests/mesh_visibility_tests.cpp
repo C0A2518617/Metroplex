@@ -1506,4 +1506,116 @@ int main() {
         pane.vertices[1].position[0]=std::numeric_limits<float>::infinity();
         for(const auto& range:pane_ranges()) if(range.glass_cull_safe)return 184;
     }
+    {
+        // Compare the exact per-slot selection for varied cameras and boxes,
+        // including partial blocks, unsafe children and invalid bounds.
+        std::mt19937 rng(7291);
+        std::uniform_real_distribution<float> coord(-4.F,4.F), extent(0.F,1.F);
+        std::vector<MeshVisibilityRange> glass_test_ranges(401);
+        for (auto& r:glass_test_ranges) {
+            r.glass_cull_safe=true;
+            for (unsigned a=0;a<3;++a) { r.minimum[a]=coord(rng); r.maximum[a]=r.minimum[a]+extent(rng); }
+        }
+        for (unsigned scenario=0;scenario<7;++scenario) {
+            auto input=glass_test_ranges;
+            // Exercise whole inside/outside blocks, boundary crossings and tail.
+            if (scenario<3) for (std::size_t i=0;i<128;++i) {
+                const float x=scenario==0 ? 0.F : (scenario==1 ? 10.F : .99F);
+                input[i].minimum={x,0.F,.2F}; input[i].maximum={x+.02F,.02F,.22F};
+            }
+            if (scenario==3) input[3].glass_cull_safe=false;
+            if (scenario==4) input[4].minimum[0]=std::numeric_limits<float>::quiet_NaN();
+            if (scenario==5) input[129].maximum[1]=std::numeric_limits<float>::infinity();
+            if (scenario==6) input.back().minimum[2]=input.back().maximum[2]+1.F;
+            const auto blocks=glass_range_blocks(input);
+            if (blocks.size()!=4 || blocks.back().count!=17) return 185;
+            for (unsigned block_camera=0;block_camera<8;++block_camera) {
+                std::array<float,20> c{};
+                c[0]=1.F; c[5]=1.F; c[10]=1.F; c[15]=1.F;
+                c[16]=float(int(block_camera%4)-2)*.35F; c[17]=float(int(block_camera/4))*.2F;
+                const MeshVisibilityFrustum frustum(c,true);
+                for (const auto& block:blocks) {
+                    const auto classification=glass_block_visibility(block,frustum);
+                    if (block_camera==0 && block.first==0 && scenario==0 && classification!=GlassBlockVisibility::inside) return 188;
+                    if (block_camera==0 && block.first==0 && scenario==1 && classification!=GlassBlockVisibility::outside) return 189;
+                    for (std::size_t i=block.first;i<block.first+block.count;++i) {
+                        const auto& r=input[i];
+                        const bool flat=!r.glass_cull_safe || frustum.visible(r);
+                        const bool hierarchical=!r.glass_cull_safe ||
+                            classification==GlassBlockVisibility::inside ||
+                            (classification==GlassBlockVisibility::partial && frustum.visible(r));
+                        if (flat!=hierarchical) return 186;
+                    }
+                }
+            }
+            if (scenario>=3 && glass_block_visibility(blocks[scenario==5 ? 1 : scenario==6 ? 3 : 0],
+                MeshVisibilityFrustum(std::array<float,20>{}))!=GlassBlockVisibility::partial) return 187;
+        }
+    }
+    {
+        std::mt19937 bulk_proof_rng(9182);
+        std::uniform_real_distribution<float> bulk_proof_coord(-1.e12F,1.e12F);
+        std::uniform_real_distribution<float> bulk_proof_coeff(-1.e6F,1.e6F);
+        std::uniform_real_distribution<double> bulk_proof_camera(-1.e12,1.e12);
+        std::vector<MeshVisibilityRange> bulk_proof_ranges(glass_range_block_size);
+        for (std::size_t bulk_proof_i=0;bulk_proof_i<bulk_proof_ranges.size();++bulk_proof_i) {
+            auto& bulk_proof_range=bulk_proof_ranges[bulk_proof_i];
+            bulk_proof_range.first=static_cast<std::uint32_t>(bulk_proof_i*3);
+            bulk_proof_range.glass_cull_safe=true;
+            for (unsigned bulk_proof_axis=0;bulk_proof_axis<3;++bulk_proof_axis) {
+                const float bulk_proof_a=bulk_proof_coord(bulk_proof_rng), bulk_proof_b=bulk_proof_coord(bulk_proof_rng);
+                bulk_proof_range.minimum[bulk_proof_axis]=std::min(bulk_proof_a,bulk_proof_b);
+                bulk_proof_range.maximum[bulk_proof_axis]=std::max(bulk_proof_a,bulk_proof_b);
+            }
+        }
+        const auto bulk_proof_block=glass_range_blocks(bulk_proof_ranges)[0];
+        const std::array<float,4> bulk_proof_zero{};
+        if (!bulk_proof_block.strictly_increasing_first || !glass_block_depth_proven(bulk_proof_block,0,0,bulk_proof_zero)) return 190;
+        for (unsigned bulk_proof_sample=0;bulk_proof_sample<1000;++bulk_proof_sample) {
+            const std::array<float,4> bulk_proof_row{bulk_proof_coeff(bulk_proof_rng),bulk_proof_coeff(bulk_proof_rng),
+                bulk_proof_coeff(bulk_proof_rng),bulk_proof_coeff(bulk_proof_rng)};
+            const double bulk_proof_cx=bulk_proof_camera(bulk_proof_rng), bulk_proof_cy=bulk_proof_camera(bulk_proof_rng);
+            if (!glass_block_depth_proven(bulk_proof_block,bulk_proof_cx,bulk_proof_cy,bulk_proof_row)) return 191;
+            for (const auto& bulk_proof_range:bulk_proof_ranges) {
+                const double bulk_proof_x=(double(bulk_proof_range.minimum[0])+bulk_proof_range.maximum[0])*.5-bulk_proof_cx;
+                const double bulk_proof_y=(double(bulk_proof_range.minimum[1])+bulk_proof_range.maximum[1])*.5;
+                const double bulk_proof_z=(double(bulk_proof_range.minimum[2])+bulk_proof_range.maximum[2])*.5-bulk_proof_cy;
+                if (!std::isfinite(bulk_proof_row[0]*bulk_proof_x+bulk_proof_row[1]*bulk_proof_y+
+                    bulk_proof_row[2]*bulk_proof_z+bulk_proof_row[3])) return 192;
+            }
+        }
+        for (double bulk_proof_bad:{std::numeric_limits<double>::quiet_NaN(),std::numeric_limits<double>::infinity(),
+            -std::numeric_limits<double>::infinity(),1.01e12,std::numeric_limits<double>::max()})
+            if (glass_block_depth_proven(bulk_proof_block,bulk_proof_bad,0,bulk_proof_zero) ||
+                glass_block_depth_proven(bulk_proof_block,0,bulk_proof_bad,bulk_proof_zero)) return 193;
+        for (float bulk_proof_bad:{std::numeric_limits<float>::quiet_NaN(),std::numeric_limits<float>::infinity(),
+            -std::numeric_limits<float>::infinity(),1.01e6F,std::numeric_limits<float>::max()}) {
+            for (unsigned bulk_proof_i=0;bulk_proof_i<4;++bulk_proof_i) {
+                auto bulk_proof_row=bulk_proof_zero; bulk_proof_row[bulk_proof_i]=bulk_proof_bad;
+                if (glass_block_depth_proven(bulk_proof_block,0,0,bulk_proof_row)) return 194;
+            }
+        }
+        for (float bulk_proof_bad:{std::numeric_limits<float>::quiet_NaN(),std::numeric_limits<float>::infinity(),
+            -std::numeric_limits<float>::infinity(),1.01e12F,std::numeric_limits<float>::max()}) {
+            auto bulk_proof_input=bulk_proof_ranges; bulk_proof_input[0].minimum[0]=bulk_proof_bad;
+            if (glass_block_depth_proven(glass_range_blocks(bulk_proof_input)[0],0,0,bulk_proof_zero)) return 195;
+        }
+        auto bulk_proof_input=bulk_proof_ranges;
+        bulk_proof_input[0].minimum[0]=bulk_proof_input[0].maximum[0]=1.01e12F;
+        if (glass_block_depth_proven(glass_range_blocks(bulk_proof_input)[0],0,0,bulk_proof_zero)) return 199;
+        const std::array<float,4> bulk_proof_boundary{1.e6F,-1.e6F,1.e6F,-1.e6F};
+        if (!glass_block_depth_proven(bulk_proof_block,1.e12,-1.e12,bulk_proof_boundary)) return 200;
+        bulk_proof_input=bulk_proof_ranges; bulk_proof_input[1].first=bulk_proof_input[0].first;
+        const auto bulk_proof_duplicate=glass_range_blocks(bulk_proof_input)[0];
+        if (bulk_proof_duplicate.strictly_increasing_first || !glass_block_depth_proven(bulk_proof_duplicate,0,0,bulk_proof_zero)) return 196;
+        bulk_proof_input=bulk_proof_ranges; bulk_proof_input[2].first=bulk_proof_input[1].first-1U;
+        if (glass_range_blocks(bulk_proof_input)[0].strictly_increasing_first) return 201;
+        bulk_proof_input=bulk_proof_ranges; bulk_proof_input[3].glass_cull_safe=false;
+        if (glass_block_depth_proven(glass_range_blocks(bulk_proof_input)[0],0,0,bulk_proof_zero)) return 197;
+        bulk_proof_input=bulk_proof_ranges; bulk_proof_input[3].minimum[1]=bulk_proof_input[3].maximum[1]+1.e12F;
+        if (glass_block_depth_proven(glass_range_blocks(bulk_proof_input)[0],0,0,bulk_proof_zero)) return 198;
+        auto bulk_proof_empty=bulk_proof_block; bulk_proof_empty.count=0;
+        if (glass_block_depth_proven(bulk_proof_empty,0,0,bulk_proof_zero)) return 202;
+    }
+
 }
