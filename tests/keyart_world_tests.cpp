@@ -16,6 +16,20 @@ int main() {
         const auto layout=app::keyart::make_layout();
         corridor::CorridorRuntimeState corridors;
         app::keyart::bind_roads(layout,corridors);
+        // Access streets must remain routable by cars in both directions,
+        // while sharing their low-speed lane with walking and cycling.
+        for(std::size_t i=0;i<layout.private_drives.size();++i)if(layout.private_drives[i]) {
+            const auto* ref=corridors.find_reference(layout.roads.segments()[i].id);
+            const auto* definition=ref?corridors.find_definition(ref->corridor):nullptr;
+            if(!definition)return 11;
+            const auto modes=corridor::CorridorMode::GeneralVehicle|corridor::CorridorMode::Pedestrian|corridor::CorridorMode::Bicycle;
+            bool shared=false;
+            for(const auto& e:definition->elements)
+                shared=shared || (e.type==corridor::CorridorElementType::VehicleLane &&
+                    e.direction==corridor::CorridorDirection::Bidirectional && (e.allowed_modes&modes)==modes &&
+                    e.maximum_speed_kmh>0 && e.maximum_speed_kmh<=20 && e.supports_building_access);
+            if(!shared)return 12;
+        }
         transport::RegionalTransport transit;
         app::keyart::bus(transit,layout.roads,corridors.bindings());
         const transport::TransportHeight sample_height=[&](double x,double z){return terrain.sample_render_height(x,z);};

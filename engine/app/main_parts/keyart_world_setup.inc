@@ -46,10 +46,37 @@
                 const auto& land = app::keyart::land_plan();
                 for (const auto& plot : land.plots) ++land_counts[static_cast<unsigned>(plot.use)];
                 core::log_format(core::LogLevel::Info,
-                    "Keyart land: {} blocks, {} field blocks; {} homes, {} apartments, {} shops, {} vegetable fields, {} greenhouses, {} orchards, {} parking lots, {} vacant lots; {} flag approaches, {} alley spans",
+                    "Keyart land: {} blocks, {} field blocks; {} homes, {} apartments, {} shops, {} vegetable fields, {} greenhouses, {} orchards, {} parking lots, {} vacant lots; {} alley spans",
                     land.residential_blocks, land.field_blocks, land_counts[0], land_counts[1], land_counts[2],
-                    land_counts[3], land_counts[4], land_counts[5], land_counts[6], land_counts[7], land.approaches.size(),
+                    land_counts[3], land_counts[4], land_counts[5], land_counts[6], land_counts[7],
                     std::count(layout.alleys.begin(), layout.alleys.end(), true));
+                std::size_t private_drives = 0;
+                double private_length = 0, private_min = 1e9, private_max = 0;
+                for (const auto& edge : layout.land.edges) if (edge.private_drive) {
+                    const double length = std::hypot(edge.b.x-edge.a.x, edge.b.y-edge.a.y);
+                    ++private_drives; private_length += length;
+                    private_min = std::min(private_min,length); private_max = std::max(private_max,length);
+                }
+                std::array<std::size_t,2> residential_counts{}, apartment_counts{};
+                double home_area = 0, roof_area = 0, wall_area = 0;
+                for (const auto& parcel : parcel_buildings.parcels()) {
+                    if (parcel.land_use != building::BuildingUse::Residential) continue;
+                    const auto* entity = parcel_buildings.find(parcel.building);
+                    const auto* binding = entity ? parcel_buildings.asset_binding(entity->id) : nullptr;
+                    const auto* asset = binding ? growable_building_catalog.resolve(binding->revision) : nullptr;
+                    if (!asset) continue;
+                    const auto group = app::keyart::station_core(parcel.footprint.center_x,parcel.footprint.center_z) ? 1U : 0U;
+                    ++residential_counts[group];
+                    if (entity->development_level == building::DevelopmentDensity::Medium) {++apartment_counts[group];continue;}
+                    const auto traits = app::keyart::traits(app::keyart::spec_id(*asset));
+                    const double scale_area = double(binding->scale)*binding->scale;
+                    home_area += parcel.area; roof_area += traits.roof_area*scale_area; wall_area += traits.wall_area*scale_area;
+                }
+                core::log_format(core::LogLevel::Info,
+                    "Keyart access: {} private drives, {:.1f} m total, {:.1f}-{:.1f} m long, 25-35 m target mouth cadence (unsuitable corners omitted); house projected roof/site {:.1f}%, wall/site {:.1f}%; apartments residential {}/{}, station {}/{}",
+                    private_drives, private_length, private_drives ? private_min : 0., private_max,
+                    home_area ? 100*roof_area/home_area : 0., home_area ? 100*wall_area/home_area : 0.,
+                    apartment_counts[0], residential_counts[0], apartment_counts[1], residential_counts[1]);
                 core::log_format(core::LogLevel::Info,
                     "Keyart ready: {} buildings, {} roads, {} trees, {} residents; placement {:.1f} ms",
                     parcel_buildings.buildings().size(), road_source.segments().size(), placed_props.size(),

@@ -23,6 +23,7 @@
 #include <array>
 #include <cmath>
 #include <memory>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -133,7 +134,10 @@ inline Point bezier(const transport::RoadCubicBezier& c, double t) {
 }
 // The planar street graph is also the authority for land subdivision. Virtual
 // edges close the town, railway and public sites but never become roads.
-struct LandEdge { Point a,b; bool shop=false,alley=false,road=true; transport::RoadSegmentId id=0; };
+struct LandEdge {
+    Point a,b; bool shop=false,alley=false,road=true; transport::RoadSegmentId id=0;
+    bool private_drive=false; double drive_spacing=0;
+};
 struct Block { std::vector<Point> points; std::vector<std::size_t> edges; double area=0; };
 struct LandGraph { std::vector<LandEdge> edges; std::vector<Block> blocks; };
 inline double cross(Point a,Point b) { return a.x*b.y-a.y*b.x; }
@@ -203,12 +207,26 @@ inline LandGraph planar_graph(const std::vector<LandEdge>& source) {
 struct LandPlan;
 struct Layout {
     transport::RoadNetworkSource roads;
-    std::vector<bool> shops,alleys;
+    std::vector<bool> shops,alleys,private_drives;
     LandGraph land;
+    graphics::parcel_ground::Plan::Bins road_clearance_bins;
     std::shared_ptr<const LandPlan> parcels;
 };
 inline bool station_core(double x,double z) { return std::hypot(x-500,z-361)<150; }
-inline double half_width(const LandEdge& e) { return e.road?(e.shop?3.75:e.alley?1.4:2.3):0.; }
+inline Point block_center(const Block& block) {
+    Point center{};
+    for(std::size_t i=0;i<block.points.size();++i) {
+        const auto a=block.points[i],b=block.points[(i+1)%block.points.size()];
+        const double weight=cross(a,b)/(6*block.area);
+        center.x+=(a.x+b.x)*weight;center.y+=(a.y+b.y)*weight;
+    }
+    return center;
+}
+inline bool farm_block(const Block& block,std::size_t index) {
+    const auto p=block_center(block);
+    return !station_core(p.x,p.y) && (p.x<310 || p.x>780 || p.y>760 || p.y<240) && hash(index+750000)%100<19;
+}
+inline double half_width(const LandEdge& e) { return e.road?(e.shop?3.75:e.private_drive?2.:e.alley?1.4:2.3):0.; }
 inline LandGraph make_land_graph() {
     std::vector<LandEdge> edges;
     for(const auto& street:streets())for(std::size_t i=1;i<street.knots.size();++i)
@@ -289,44 +307,74 @@ inline LandGraph make_land_graph() {
         }
         if(!added)break;
     }
-    // Short private walking approaches stop inside a block; they do not open
-    // another through route. Lots on their sides get genuine road addresses.
+    // Position-designated access streets: one entrance side per deep block,
+    // 4 m carriageways ending inside it. Never connect two opposite streets.
+    // Keep them distinct from the existing 2.8 m alleys and from ownership.
     auto graph=planar_graph(edges);
     for(std::size_t bi=0;bi<graph.blocks.size();++bi) {
-        const auto& block=graph.blocks[bi];if(block.area<1500 || hash(bi+740000)%5)continue;
-        for(std::size_t i=0;i<block.edges.size();++i) {
-            const auto& edge=graph.edges[block.edges[i]];if(!edge.road || edge.shop)continue;
-            const auto a=block.points[i],b=block.points[(i+1)%block.points.size()];const double l=std::hypot(b.x-a.x,b.y-a.y);
-            if(l<35)continue;
-            const auto p=along(a,b,.43);const Point q{p.x-(b.y-a.y)*22/l,p.y+(b.x-a.x)*22/l};
-            if(!inside(block,q))continue;
-            bool blocked=false;
-            for(const auto& r:reserved)blocked=blocked||building::parcel_footprint_intersects_segment(r,p.x,p.y,q.x,q.y,3.);
-            if(!blocked && std::abs(q.y-rail_z(q.x))>14)edges.push_back({p,q,false,true});
-            break;
+        const auto& block=graph.blocks[bi];if(block.area<1000 || farm_block(block,bi))continue;
+        std::vector<std::size_t> order(block.edges.size());
+        for(std::size_t i=0;i<order.size();++i)order[i]=i;
+        const auto length=[&](std::size_t i){const auto d=minus(block.points[(i+1)%block.points.size()],block.points[i]);return std::hypot(d.x,d.y);};
+        std::stable_sort(order.begin(),order.end(),[&](auto i,auto j){return length(i)>length(j);});
+        for(auto i:order) {
+            const auto& edge=graph.edges[block.edges[i]];if(!edge.road)continue;
+            const auto a=block.points[i],b=block.points[(i+1)%block.points.size()];const double l=length(i);
+            if(l<30)continue;
+            const Point u{(b.x-a.x)/l,(b.y-a.y)/l},v{-u.y,u.x};
+            const double spacing=25+10*random(bi+740000);
+            const unsigned count=1+unsigned((l-28)/spacing);
+            // Opposite blocks must not choose an identical midpoint and turn
+            // two intended T mouths into a four-way crossing.
+            const double start=(l-(count-1)*spacing)*.5+(random(bi+740100)-.5)*6;
+            bool added=false;
+            for(unsigned slot=0;slot<count;++slot) {
+                const auto p=along(a,b,(start+slot*spacing)/l);double depth=1000;
+                // Sample a full pair of lots, not just the centreline: tapered
+                // corners must not send a drive through a school or railway.
+                for(double side:{-11.,0.,11.}) {
+                    const Point origin{p.x+u.x*side,p.y+u.y*side};
+                    for(std::size_t j=0;j<block.points.size();++j)if(j!=i) {
+                        const auto c=block.points[j],d=minus(block.points[(j+1)%block.points.size()],c),w=minus(c,origin);
+                        const double den=cross(v,d);if(std::abs(den)<1e-8)continue;
+                        const double t=cross(w,d)/den,s=cross(w,v)/den;
+                        if(t>.01 && s>=0 && s<=1)depth=std::min(depth,t-half_width(graph.edges[block.edges[j]]));
+                    }
+                }
+                if(depth<=35 || depth==1000)continue;
+                const double run=std::clamp(depth-9.,20.,45.);
+                const Point q{p.x+v.x*run,p.y+v.y*run};
+                if(!inside(block,q))continue;
+                bool blocked=false;
+                for(const auto& r:reserved)blocked=blocked||building::parcel_footprint_intersects_segment(r,p.x,p.y,q.x,q.y,2.2);
+                if(blocked || std::abs(q.y-rail_z(q.x))<13.2)continue;
+                edges.push_back({p,q,false,false,true,0,true,spacing});added=true;
+            }
+            if(added)break;
         }
     }
     return planar_graph(edges);
 }
-inline Layout build_layout() {
+inline Layout build_layout(LandGraph land=make_land_graph()) {
     Layout result;
-    result.land=make_land_graph();
+    result.land=std::move(land);
     const auto node = [&](Point p) {
         for(const auto& n:result.roads.nodes()) if(std::hypot(n.position.x-p.x,n.position.y-p.y)<.01) return n.id;
         const auto id=result.roads.next_node_id();
         if(!result.roads.add_node({id,{p.x,p.y},{}})) throw std::runtime_error("Keyart road node");
         return id;
     };
-    const auto span = [&](Point a,Point b,Point ca,Point cb,bool shops,bool alley=false) {
+    const auto span = [&](Point a,Point b,Point ca,Point cb,bool shops,bool alley=false,bool private_drive=false) {
         const auto first=node(a),last=node(b);
         transport::RoadSourceSegment s{result.roads.next_segment_id(),first,last,transport::RoadProfile::Local};
         s.curve=transport::RoadCubicBezier{a,ca,cb,b};
         if(!result.roads.add_segment(std::move(s))) throw std::runtime_error("Keyart road span");
         result.shops.push_back(shops);
         result.alleys.push_back(alley);
+        result.private_drives.push_back(private_drive);
     };
     for(auto& e:result.land.edges)if(e.road) {
-        span(e.a,e.b,along(e.a,e.b,1./3),along(e.a,e.b,2./3),e.shop,e.alley);
+        span(e.a,e.b,along(e.a,e.b,1./3),along(e.a,e.b,2./3),e.shop,e.alley,e.private_drive);
         e.id=result.roads.segments().back().id;
     }
     // Four exact circular quadrants. The northern vertex joins the shops.
@@ -338,13 +386,21 @@ inline Layout build_layout() {
     span({c.x,c.y-rz},{c.x+rx,c.y},{c.x+k*rx,c.y-rz},{c.x+rx,c.y-k*rz},true);
     std::string error;
     if(!result.roads.validate(&error)) throw std::runtime_error("Keyart roads: "+error);
+    for(std::size_t i=0;i<result.roads.segments().size();++i) {
+        const auto& curve=*result.roads.segments()[i].curve;
+        result.road_clearance_bins.add({std::min({curve.p0.x,curve.p1.x,curve.p2.x,curve.p3.x})-4,
+            std::min({curve.p0.y,curve.p1.y,curve.p2.y,curve.p3.y})-4},
+            {std::max({curve.p0.x,curve.p1.x,curve.p2.x,curve.p3.x})+4,
+            std::max({curve.p0.y,curve.p1.y,curve.p2.y,curve.p3.y})+4},i);
+    }
     return result;
 }
 inline const Layout& make_layout();
 inline auto definition_modes_for_alley() {
     for(const auto& e:corridor::built_in_corridor_definition(corridor::BuiltInCorridorPreset::JapaneseOneLane).elements)
-        if(e.type==corridor::CorridorElementType::VehicleLane) return e.allowed_modes;
-    return corridor::CorridorMode::Pedestrian|corridor::CorridorMode::Bicycle;
+        if(e.type==corridor::CorridorElementType::VehicleLane)
+            return e.allowed_modes|corridor::CorridorMode::Pedestrian|corridor::CorridorMode::Bicycle;
+    return corridor::CorridorMode::GeneralVehicle|corridor::CorridorMode::Pedestrian|corridor::CorridorMode::Bicycle;
 }
 inline void bind_roads(const Layout& layout,corridor::CorridorRuntimeState& runtime) {
     std::string error;
@@ -357,20 +413,22 @@ inline void bind_roads(const Layout& layout,corridor::CorridorRuntimeState& runt
             definition.asset_id={0x4b41535452454554ULL,1};
             definition.name="Keyart shopping street 7.5m";
             for(auto& e:definition.elements) e.width=e.type==corridor::CorridorElementType::Sidewalk?.75:3.;
-        } else if(layout.alleys[i]) {
-            definition.asset_id={0x4b41414c4c455932ULL,1};
-            definition.name="Keyart walking and bicycle alley 2.8m";
+        } else if(layout.alleys[i] || layout.private_drives[i]) {
+            const bool drive=layout.private_drives[i];
+            const double width=drive?4.:2.8;
+            definition.asset_id={drive?0x4b41505249564154ULL:0x4b41414c4c455932ULL,1};
+            definition.name=drive?"Keyart position-designated access street 4m":"Keyart walking and bicycle alley 2.8m";
             // The routing network needs a routable vehicle lane in each direction of
             // every bound corridor. Keep the 2.8 m alley as one narrow two-way lane
             // that also carries pedestrians and bicycles, at walking-street speed.
             definition.elements.resize(1);
             auto& e=definition.elements.front();
-            e.type=corridor::CorridorElementType::VehicleLane;e.width=2.8;
+            e.type=corridor::CorridorElementType::VehicleLane;e.width=width;
             e.direction=corridor::CorridorDirection::Bidirectional;
             e.allowed_modes=definition_modes_for_alley();
             e.surface=corridor::CorridorSurface::Asphalt;e.maximum_speed_kmh=10;e.capacity=80;
             e.supports_building_access=e.supports_zoning=true;
-            definition.visual_style.lane_visual_width=2.8;
+            definition.visual_style.lane_visual_width=width;
         } else {
             // Japanese residential lanes are two-way without a centre line.
             definition.asset_id={0x4b414c414e453530ULL,1};
@@ -465,16 +523,19 @@ inline bool clear(const Footprint& f,const Layout& layout,std::span<const buildi
     if(protect_reserved) for(const auto& r:reserved) if(building::parcel_footprints_overlap(f,r)) return false;
     if(building::parcel_footprint_intersects_segment(f,-170,rail_z(-170),1180,rail_z(1180),10.9)) return false;
     const double radius=std::hypot(f.width,f.depth)*.5+4;
-    for(const auto& s:layout.roads.segments()) {
+    for(auto index:layout.road_clearance_bins.query({f.center_x,f.center_z},radius)) {
+      const auto& s=layout.roads.segments()[index];
       const auto& c=*s.curve;
       if(f.center_x+radius<std::min({c.p0.x,c.p1.x,c.p2.x,c.p3.x}) ||
          f.center_x-radius>std::max({c.p0.x,c.p1.x,c.p2.x,c.p3.x}) ||
          f.center_z+radius<std::min({c.p0.y,c.p1.y,c.p2.y,c.p3.y}) ||
          f.center_z-radius>std::max({c.p0.y,c.p1.y,c.p2.y,c.p3.y}))continue;
-      for(unsigned i=1;i<=16;++i) {
-        const auto a=bezier(*s.curve,double(i-1)/16),b=bezier(*s.curve,double(i)/16);
+      const unsigned steps=index+4<layout.roads.segments().size()?1:16;
+      for(unsigned i=1;i<=steps;++i) {
+        const auto a=bezier(*s.curve,double(i-1)/steps),b=bezier(*s.curve,double(i)/steps);
         if(building::parcel_footprint_intersects_segment(f,a.x,a.y,b.x,b.y,
-            layout.shops[std::size_t(s.id-1)]?3.75:layout.alleys[std::size_t(s.id-1)]?1.4:2.3)) return false;
+            layout.shops[std::size_t(s.id-1)]?3.75:layout.private_drives[std::size_t(s.id-1)]?2.:
+                layout.alleys[std::size_t(s.id-1)]?1.4:2.3)) return false;
       }
     }
     for(const auto& p:lots) if(building::parcel_footprints_overlap(f,p.footprint)) return false;
@@ -485,10 +546,9 @@ inline std::string spec_id(const assets::AssetDocument& d) {
     return d.provenance.starts_with(prefix)?d.provenance.substr(prefix.size()):d.mesh_path;
 }
 enum class LandUse : unsigned { Home, Apartment, Shop, Vegetables, Greenhouse, Orchard, Parking, Vacant };
-struct Plot { Footprint footprint; transport::RoadSegmentId road; LandUse use; std::uint64_t variation; bool back=false; };
+struct Plot { Footprint footprint; transport::RoadSegmentId road; LandUse use; std::uint64_t variation; };
 struct LandPlan {
     std::vector<Plot> plots;
-    std::vector<Footprint> approaches;
     std::size_t residential_blocks=0,field_blocks=0;
 };
 inline LandPlan subdivide(const Layout& layout) {
@@ -509,7 +569,7 @@ inline LandPlan subdivide(const Layout& layout) {
     };
     for(std::size_t bi=0;bi<layout.land.blocks.size();++bi) {
         const auto& block=layout.land.blocks[bi];
-        Point center{};for(auto p:block.points){center.x+=p.x/block.points.size();center.y+=p.y/block.points.size();}
+        const auto center=block_center(block);
         if(center.x<-140 || center.x>1140 || center.y<85 || center.y>965 || std::abs(center.y-rail_z(center.x))<11)continue;
         bool public_site=false;
         for(const auto& f:reserved) {
@@ -519,25 +579,29 @@ inline LandPlan subdivide(const Layout& layout) {
         }
         if(public_site || block.area<100)continue;
         ++plan.residential_blocks;
-        const bool outer=!station_core(center.x,center.y) && (center.x<310 || center.x>780 || center.y>760 || center.y<240);
-        const bool farm=outer && hash(bi+750000)%100<19;
+        const bool farm=farm_block(block,bi);
         bool planted=false;
         std::vector<std::size_t> order(block.edges.size());
         for(std::size_t i=0;i<order.size();++i)order[i]=i;
         const auto edge_length=[&](std::size_t i){const auto d=minus(block.points[(i+1)%block.points.size()],block.points[i]);return std::hypot(d.x,d.y);};
-        std::stable_sort(order.begin(),order.end(),[&](auto i,auto j){return edge_length(i)>edge_length(j);});
-        const auto frontage=std::find_if(order.begin(),order.end(),[&](auto i){return layout.land.edges[block.edges[i]].road;});
+        std::stable_sort(order.begin(),order.end(),[&](auto i,auto j){
+            const bool a=layout.land.edges[block.edges[i]].private_drive,b=layout.land.edges[block.edges[j]].private_drive;
+            return a!=b?a>b:edge_length(i)>edge_length(j);
+        });
+        const auto frontage=std::find_if(order.begin(),order.end(),[&](auto i){
+            const auto& e=layout.land.edges[block.edges[i]];return e.road && !e.private_drive;
+        });
         for(auto ei:order) {
             const auto& edge=layout.land.edges[block.edges[ei]];
             if(!edge.road)continue;
             const auto a=block.points[ei],b=block.points[(ei+1)%block.points.size()];
             const double length=edge_length(ei);if(length<12)continue;
             const Point u{(b.x-a.x)/length,(b.y-a.y)/length},v{-u.y,u.x};
-            const double margin=2.6,front=half_width(edge)+.08;
-            const bool core=station_core(center.x,center.y),shop=edge.shop || (core && hash(bi+ei+13)%100<45);
-            const double target=shop?7.:8.2;
+            const double margin=1.2,front=half_width(edge)+.08;
+            const bool core=station_core(center.x,center.y),shop=!edge.private_drive && (edge.shop || (core && hash(bi+ei+13)%100<45));
+            const double target=7.1;
             const unsigned count=std::max({1U,unsigned(std::round((length-2*margin)/target)),
-                unsigned(std::ceil((length-2*margin)/(shop?9.:10.)))});
+                unsigned(std::ceil((length-2*margin)/9.))});
             const double step=(length-2*margin)/count;
             if(step<6)continue;
             const auto point=[&](double x,double z){return Point{a.x+u.x*x+v.x*z,a.y+u.y*x+v.y*z};};
@@ -559,15 +623,16 @@ inline LandPlan subdivide(const Layout& layout) {
                 const unsigned roll=unsigned(hash(n)%100);
                 LandUse use=shop?LandUse::Shop:LandUse::Home;unsigned slots=1;
                 if(!shop && slot+1<count) {
-                    if(farm && frontage!=order.end() && ei==*frontage && slot<count*2/3) {
+                    if(!edge.private_drive && farm && frontage!=order.end() && ei==*frontage && slot<count*2/3) {
                         slots=std::min(3U,count-slot);use=LandUse(unsigned(LandUse::Vegetables)+unsigned(hash(bi+92)%3));
-                    } else if(roll<9) {slots=2;use=LandUse::Parking;}
-                    else if(roll<11) {slots=1;use=LandUse::Vacant;}
-                    else if(roll<unsigned(core?34:26)) {slots=2;use=LandUse::Apartment;}
+                    } else if(!edge.private_drive && roll<5) {slots=2;use=LandUse::Parking;}
+                    else if(!edge.private_drive && roll<6) {slots=1;use=LandUse::Vacant;}
+                    else if(!edge.private_drive && roll<unsigned(core?17:11)) {slots=2;use=LandUse::Apartment;}
                 }
                 const double x=margin+slot*step,w=slots*step;
                 const double run=std::min({reach(x+.02),reach(x+w*.5),reach(x+w-.02)});
-                double depth=std::min(18.,run*.5);
+                const bool field=use==LandUse::Vegetables || use==LandUse::Greenhouse || use==LandUse::Orchard;
+                double depth=std::min(field?18.:12.,run*.5);
                 // Parallel strips meet at the same centreline; only corners
                 // yield to the primary frontage. No random offset/rotation.
                 for(;depth>=6;depth-=.5) {
@@ -577,23 +642,15 @@ inline LandPlan subdivide(const Layout& layout) {
                     for(auto p:graphics::parcel_ground::corners(f))contained=contained&&inside(block,{p[0],p[1]});
                     if(!contained || !vacant(f))continue;
                     if(use==LandUse::Apartment && depth<8.5)use=LandUse::Home;
-                    // Deep blocks retain a narrow walking stem to an actual
-                    // back property. The stem stays beside the front house.
-                    const double remaining=run-2*depth;
-                    bool flag=false;
-                    if(depth>=17.9 && remaining>=16 && w>=8 && use==LandUse::Home) {
-                        const double bd=std::min(14.,remaining*.5),bw=w-2.;
-                        const auto bc=point(x+2+bw*.5,front+depth+bd*.5);
-                        const Footprint back{bc.x,bc.y,bw,bd,f.rotation};
-                        const auto pc=point(x+1,front+(depth+bd)*.5);
-                        const Footprint path{pc.x,pc.y,2.,depth+bd,f.rotation};
-                        if(bw>=6 && vacant(back)) {
-                            add({back,edge.id,LandUse::Home,n+4000000,true});
-                            plan.approaches.push_back(path);
-                            f.width-=2;f.center_x+=u.x;f.center_z+=u.y;flag=true;
+                    if(use==LandUse::Home && f.width>9 && f.width*.5>=6) {
+                        // A shallow corner cannot host the planned double-lot
+                        // apartment. Keep two compact homes rather than one
+                        // small roof stranded in the middle of a wide site.
+                        for(unsigned part=0;part<2;++part) {
+                            const auto p=point(x+(part+.5)*w*.5,front+depth*.5);
+                            add({{p.x,p.y,w*.5,depth,f.rotation},edge.id,use,n+part*4000000});
                         }
-                    }
-                    add({f,edge.id,use,n,flag});
+                    } else add({f,edge.id,use,n});
                     planted=planted || use==LandUse::Vegetables || use==LandUse::Greenhouse || use==LandUse::Orchard;
                     break;
                 }
@@ -602,64 +659,148 @@ inline LandPlan subdivide(const Layout& layout) {
         }
         if(planted)++plan.field_blocks;
     }
+    // Apply the residential mix to accepted lots, including the three fixed
+    // landmarks. Failed corner lots and private-drive infill must not dilute
+    // the intended 5% / 10% apartment share.
+    for(bool core:{false,true}) {
+        std::vector<std::size_t> homes;
+        for(std::size_t i=0;i<plan.plots.size();++i) {
+            const auto& p=plan.plots[i];
+            if((p.use==LandUse::Home || p.use==LandUse::Apartment) && station_core(p.footprint.center_x,p.footprint.center_z)==core)
+                homes.push_back(i);
+        }
+        std::stable_sort(homes.begin(),homes.end(),[&](auto a,auto b) {
+            const auto& p=plan.plots[a];const auto& q=plan.plots[b];
+            return p.use!=q.use?p.use==LandUse::Apartment:hash(p.variation+791000)<hash(q.variation+791000);
+        });
+        unsigned fixed=0;for(const auto& f:apartments)if(station_core(f.center_x,f.center_z)==core)++fixed;
+        const unsigned wanted=unsigned(std::round((homes.size()+fixed)*(core?.10:.05)));
+        unsigned assigned=fixed;
+        for(auto i:homes) {
+            auto& p=plan.plots[i];
+            if(assigned<wanted && p.footprint.width>=7 && p.footprint.depth>=8) {p.use=LandUse::Apartment;++assigned;}
+            else p.use=LandUse::Home;
+        }
+    }
     return plan;
 }
 inline const Layout& make_layout() {
     static const Layout layout=[] {
-        auto result=build_layout();result.parcels=std::make_shared<const LandPlan>(subdivide(result));return result;
+        auto result=build_layout();
+        for(;;) {
+            auto plan=subdivide(result);
+            std::vector<unsigned> sides(result.roads.segments().size()),degrees(result.roads.nodes().size()+1);
+            for(const auto& road:result.roads.segments()){++degrees[road.from_node];++degrees[road.to_node];}
+            for(const auto& plot:plan.plots)if(result.private_drives[std::size_t(plot.road-1)] &&
+                    (plot.use==LandUse::Home || plot.use==LandUse::Apartment)) {
+                const auto& c=*result.roads.segments()[std::size_t(plot.road-1)].curve;
+                sides[std::size_t(plot.road-1)]|=cross(minus(c.p3,c.p0),{plot.footprint.center_x-c.p0.x,plot.footprint.center_z-c.p0.y})>0?1U:2U;
+            }
+            auto edges=result.land.edges;
+            const auto removed=std::erase_if(edges,[&](const auto& edge) {
+                if(!edge.private_drive)return false;
+                const auto i=std::size_t(edge.id-1);const auto& road=result.roads.segments()[i];
+                return sides[i]!=3 || degrees[road.from_node]!=3 || degrees[road.to_node]!=1;
+            });
+            if(!removed) {result.parcels=std::make_shared<const LandPlan>(std::move(plan));break;}
+            // A tapered corner may fit a carriageway but no pair of lots.
+            // Reclaim that stub and subdivide again, rather than leaving an
+            // empty road in the scenery. Each pass strictly removes drives.
+            result=build_layout(planar_graph(edges));
+        }
+        return result;
     }();
     return layout;
 }
 inline const LandPlan& land_plan() { return *make_layout().parcels; }
-struct BuildingTraits { bool pitched=false; std::uint16_t floors=0; };
+// Projected union area, so overlapping wings are not counted twice. This is
+// used only for layout selection/diagnostics; it never changes an asset.
+inline double rectangle_union_area(const std::vector<std::array<double,4>>& rects) {
+    std::vector<double> xs;
+    for(const auto& r:rects){xs.push_back(r[0]);xs.push_back(r[2]);}
+    std::sort(xs.begin(),xs.end());xs.erase(std::unique(xs.begin(),xs.end()),xs.end());
+    double area=0;
+    for(std::size_t i=1;i<xs.size();++i) {
+        std::vector<std::array<double,2>> intervals;
+        for(const auto& r:rects)if(r[0]<xs[i] && r[2]>xs[i-1])intervals.push_back({r[1],r[3]});
+        std::sort(intervals.begin(),intervals.end());
+        double end=-1e30,covered=0;
+        for(const auto& r:intervals){covered+=std::max(0.,r[1]-std::max(end,r[0]));end=std::max(end,r[1]);}
+        area+=(xs[i]-xs[i-1])*covered;
+    }
+    return area;
+}
+struct BuildingTraits { bool pitched=false; std::uint16_t floors=0; double roof_area=0,wall_area=0; };
 inline BuildingTraits traits(const std::string& id) {
     static const auto table=[] {
         std::unordered_map<std::string,BuildingTraits> result;
-        for(const auto& spec:assets::procgen::load_builtin_specs()) {
+        for(const auto& source:assets::procgen::load_builtin_specs()) {
+            const auto spec=assets::procgen::prepare_building_site(source);
             BuildingTraits t;
+            std::vector<std::array<double,4>> roofs,walls;
             for(const auto& mass:spec.masses) {
                 using R=assets::procgen::RoofKind;
                 t.pitched=t.pitched || mass.roof==R::Gable || mass.roof==R::Hip || mass.roof==R::Shed;
                 unsigned floors=0;for(const auto& s:mass.storeys)floors+=s.count;
                 t.floors=std::max(t.floors,static_cast<std::uint16_t>(floors));
+                const bool ridge_x=mass.roof==R::Gable && !mass.roof_ridge.empty() && ((mass.roof_ridge=="long")==(mass.width>mass.depth));
+                const double ex=ridge_x?mass.eave_gable.value_or(mass.eave):mass.eave;
+                const double ez=mass.roof==R::Gable && !mass.roof_ridge.empty() && !ridge_x?mass.eave_gable.value_or(mass.eave):mass.eave;
+                roofs.push_back({mass.x-mass.width*.5-ex,mass.z-mass.depth*.5-ez,
+                    mass.x+mass.width*.5+ex,mass.z+mass.depth*.5+ez});
+                walls.push_back({mass.x-mass.width*.5,mass.z-mass.depth*.5,
+                    mass.x+mass.width*.5,mass.z+mass.depth*.5});
             }
+            t.roof_area=rectangle_union_area(roofs);t.wall_area=rectangle_union_area(walls);
             result.emplace(spec.id,t);
         }
         return result;
     }();
     const auto found=table.find(id);return found==table.end()?BuildingTraits{}:found->second;
 }
-inline const assets::PublishedBuildingAsset& choose(const assets::GrowableBuildingCatalog& catalog,
-    bool shop,bool apartment,double width,double depth,std::uint64_t n) {
-    std::vector<const assets::PublishedBuildingAsset*> candidates;
-    int best=-1;
+struct BuildingCandidate {
+    const assets::PublishedBuildingAsset* asset; BuildingTraits traits;
+    bool ka=false,apartment=false,pitched=false;std::uint64_t variant=0;
+};
+inline std::vector<BuildingCandidate> building_candidates(const assets::GrowableBuildingCatalog& catalog) {
+    std::vector<BuildingCandidate> result;
     for(const auto& a:catalog.assets()) {
+        if(!a.document.growable.enabled)continue;
+        const auto id=spec_id(a.document),description=id+" "+a.document.name+" "+a.document.mesh_path;
+        const auto t=traits(id);
+        const bool pitched=t.pitched || description.find("gable")!=std::string::npos || description.find("hip")!=std::string::npos ||
+            description.find("shed")!=std::string::npos || description.find("kawara")!=std::string::npos ||
+            description.find("瓦")!=std::string::npos || description.find("切妻")!=std::string::npos;
+        const bool apartment=id.find("apartment")!=std::string::npos || id.find("mansion")!=std::string::npos || id.find("-apt-")!=std::string::npos;
+        std::uint64_t variant=0;for(unsigned char c:id)variant=variant*131+c;
+        result.push_back({&a,t,id.find("-ka-")!=std::string::npos,apartment,pitched,variant});
+    }
+    return result;
+}
+inline const assets::PublishedBuildingAsset& choose(std::span<const BuildingCandidate> available,
+    bool shop,bool apartment,double width,double depth,std::uint64_t n,unsigned maximum_floors=6) {
+    std::vector<const assets::PublishedBuildingAsset*> candidates;
+    int best=std::numeric_limits<int>::min();
+    for(const auto& candidate:available) {
+        const auto& a=*candidate.asset;
         const auto& g=a.document.growable;
         if(!g.enabled || g.use!=(shop?assets::GrowableBuildingUse::Commercial:assets::GrowableBuildingUse::Residential)) continue;
         if(!apartment && g.density!=assets::GrowableBuildingDensity::Low) continue;
         const double scale=std::min(width/g.footprint_width,depth/g.footprint_depth);
         if(scale<.5 || scale>2.0) continue;
-        const auto id=spec_id(a.document);
-        const auto t=traits(id);
-        if(apartment && (t.floors<4 || t.floors>6))continue;
+        const auto& t=candidate.traits;
+        if(apartment && (t.floors<3 || t.floors>maximum_floors))continue;
         if(shop && t.floors && (t.floors<2 || t.floors>4))continue;
         // Deep lots must not all select the same narrow three-storey house
         // solely because its site aspect fits. Most residential roofs remain
         // one/two-storey, with occasional narrow three-storey infill.
         if(!shop && !apartment && t.floors>2 && hash(n+182)%8!=0)continue;
-        const bool ka=id.find("-ka-")!=std::string::npos;
-        const auto description=id+" "+a.document.name+" "+a.document.mesh_path;
-        const bool pitched=t.pitched || description.find("gable")!=std::string::npos || description.find("hip")!=std::string::npos ||
-            description.find("shed")!=std::string::npos || description.find("kawara")!=std::string::npos ||
-            description.find("瓦")!=std::string::npos || description.find("切妻")!=std::string::npos;
-        const bool apartment_spec=id.find("apartment")!=std::string::npos || id.find("mansion")!=std::string::npos ||
-            id.find("-apt-")!=std::string::npos;
-        const bool small_apartment=!shop&&!apartment&&hash(n+181)%17==0;
-        const int category=apartment?(apartment_spec?(ka?4:3):1):
-            (!shop&&apartment_spec)?(small_apartment&&ka?4:1):ka?3:(!shop && pitched)?2:1;
+        if(!shop && !apartment && candidate.apartment)continue;
+        const int category=apartment?(candidate.apartment?(candidate.ka?4:3):1):candidate.ka?3:(!shop && candidate.pitched)?2:1;
         const double aspect=(width/depth)/(g.footprint_width/g.footprint_depth);
-        std::uint64_t variant=0;for(unsigned char c:id)variant=variant*131+c;
-        const int score=category*100-int(std::abs(std::log(aspect))*60)+int(hash(n^variant)%35);
+        const double coverage=t.roof_area*scale*scale/(width*depth);
+        const int score=category*100-int(std::abs(std::log(aspect))*100)+int(hash(n^candidate.variant)%24)-
+            (!shop && !apartment?int(std::max(0.,.64-coverage)*700):0);
         if(score>best) { best=score; candidates.clear(); }
         if(score==best) candidates.push_back(&a);
     }
@@ -676,9 +817,10 @@ inline void populate(building::ParcelBuildingSystem& system,const assets::Growab
     state.parcels.clear(); state.buildings.clear(); state.asset_bindings.clear(); state.metrics={};
     state.next_parcel_id=1;state.next_building_id=1;
     std::fill(state.dirty_chunks.begin(),state.dirty_chunks.end(),std::uint8_t{0});
+    const auto available=building_candidates(catalog);
     const auto add=[&](Footprint f,transport::RoadSegmentId road,bool shop,bool apartment,std::uint64_t n,
         const assets::PublishedBuildingAsset* preferred=nullptr) {
-        const auto& a=preferred?*preferred:choose(catalog,shop,apartment,f.width,f.depth,n);
+        const auto& a=preferred?*preferred:choose(available,shop,apartment,f.width,f.depth,n,f.center_z<378?4:6);
         const auto id=state.next_parcel_id++,bid=state.next_building_id++;
         building::ParcelRecord p{}; p.id=id;p.municipality=1;p.footprint=f;p.area=f.width*f.depth;
         p.chunk_index=std::min(static_cast<std::uint32_t>(state.dirty_chunks.size()-1),
@@ -882,7 +1024,7 @@ inline void greenhouse(graphics::RoadRenderMesh& mesh,const Footprint& f,double 
         const double angle=pi*i/8,lx=x+std::cos(angle)*w*.5,lz=z+end*d;
         graphics::RoadRenderVertex v{};v.position[0]=float(f.center_x+lx*c-lz*s);v.position[2]=float(f.center_z+lx*s+lz*c);
         v.position[1]=float(height(v.position[0],v.position[2])+.3+std::sin(angle)*w*.48);
-        v.color[0]=.68F;v.color[1]=.74F;v.color[2]=.71F;v.color[3]=1;
+        v.color[0]=.80F;v.color[1]=.81F;v.color[2]=.77F;v.color[3]=1;
         mesh.vertices.push_back(v);mesh.structural_values.push_back(0);
     }
     for(unsigned i=0;i<8;++i)for(auto k:{i,i+9,i+1,i+1,i+9,i+10})mesh.indices.push_back(base+k);
@@ -894,6 +1036,35 @@ inline void greenhouse(graphics::RoadRenderMesh& mesh,const Footprint& f,double 
             const double a=pi*(i+.5)/8;
             oriented_box(mesh,f,x+std::cos(a)*w*.5,z+zz,.07,.07,.07,{.45F,.51F,.49F},.3+std::sin(a)*w*.48);
         }
+}
+inline void field_ridge(graphics::RoadRenderMesh& mesh,const Footprint& f,double x,double w,double d,double high) {
+    const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
+    const double c=std::cos(f.rotation),s=std::sin(f.rotation);
+    for(double z:{-d*.5,d*.5})for(auto p:std::array<Point,4>{{{-w*.5,0},{-w*.27,high},{w*.27,high},{w*.5,0}}}) {
+        const double lx=x+p.x;
+        graphics::RoadRenderVertex v{};
+        v.position[0]=float(f.center_x+lx*c-z*s);v.position[2]=float(f.center_z+lx*s+z*c);
+        v.position[1]=float(height(v.position[0],v.position[2])+.045+p.y);
+        v.color[0]=.37F;v.color[1]=.29F;v.color[2]=.21F;v.color[3]=1;
+        mesh.vertices.push_back(v);mesh.structural_values.push_back(0);
+    }
+    for(unsigned i=0;i<3;++i)for(auto k:{i,i+4,i+1,i+1,i+4,i+5})mesh.indices.push_back(base+k);
+    for(auto k:{0U,1U,2U,0U,2U,3U,4U,6U,5U,4U,7U,6U})mesh.indices.push_back(base+k);
+}
+inline void town_ground(graphics::RoadRenderMesh& mesh) {
+    // A world-local dry, muted understory. Continuous vertex colours avoid a
+    // checkerboard of turf squares and do not alter lighting or other worlds.
+    for(double z=85;z<965;z+=8)for(double x=-140;x<1140;x+=8) {
+        const double w=std::min(8.,1140-x),d=std::min(8.,965-z);
+        const Footprint f{x+w*.5,z+d*.5,w,d,0};
+        ground(mesh,f,0,0,w,d,{.33F,.35F,.28F},graphics::parcel_life_ground_weedy_soil_texture,.018);
+        for(std::size_t i=mesh.vertices.size()-4;i<mesh.vertices.size();++i) {
+            auto& v=mesh.vertices[i];
+            const double px=v.position[0],pz=v.position[2];
+            const float mix=float(.5+.25*std::sin(px*.019+pz*.011)+.25*std::sin(px*.041-pz*.027));
+            v.color[0]=.31F+mix*.05F;v.color[1]=.335F+mix*.025F;v.color[2]=.265F+mix*.035F;
+        }
+    }
 }
 inline void land_dressing(graphics::RoadRenderMesh& mesh) {
     const auto& plan=land_plan();
@@ -943,9 +1114,13 @@ inline void land_dressing(graphics::RoadRenderMesh& mesh) {
             }
             oriented_box(mesh,f,0,-f.depth*.5+.1,f.width,.65,.12,concrete);
         } else if(vacant) {
-            for(unsigned i=0;i<12;++i) {
-                const double x=(random(n+i)-.5)*(f.width-.5),z=(random(n+i+30)-.5)*(f.depth-.5);
-                oriented_box(mesh,f,x,z,.25,.25+random(n+i+60)*.3,.4,{.32F,.38F,.19F});
+            constexpr std::array<std::array<float,3>,3> weeds{{{.40F,.35F,.25F},{.39F,.41F,.27F},{.49F,.44F,.31F}}};
+            for(unsigned i=0;i<24;++i) {
+                const double w=.6+random(n+i+120)*1.6,d=.7+random(n+i+150)*1.8;
+                const double x=(random(n+i)-.5)*(f.width-w),z=(random(n+i+30)-.5)*(f.depth-d);
+                const auto color=weeds[hash(n+i+90)%weeds.size()];
+                ground(mesh,f,x,z,w,d,color,graphics::parcel_life_ground_weedy_soil_texture,.055);
+                oriented_box(mesh,f,x,z,.12,.18+random(n+i+60)*.3,.24,color,.05);
             }
         } else if(plot.use==LandUse::Orchard) {
             for(double x=-f.width*.5+2.;x<f.width*.5-1.;x+=4.5)
@@ -954,24 +1129,36 @@ inline void land_dressing(graphics::RoadRenderMesh& mesh) {
                     tree(mesh,f.center_x+x*c-z*s,f.center_z+x*s+z*c,4.5,1.8,n+unsigned((x+f.width)*31+(z+f.depth)*17));
                 }
         } else {
-            double start=-f.width*.5+.7;
+            double start=-f.width*.5+.4;
             if(plot.use==LandUse::Greenhouse && f.width>7 && f.depth>8) {
                 greenhouse(mesh,f,start+2,0,4.,f.depth-1.2);start+=4.8;
             }
-            for(double x=start;x<f.width*.5-.5;x+=.95) {
-                oriented_box(mesh,f,x,0,.50,.13,f.depth-1.,{.30F,.25F,.18F},.03);
-                oriented_box(mesh,f,x,.2,.32,.20,f.depth-1.7,
-                    hash(n+unsigned((x+f.width)*11))%3?std::array<float,3>{.24F,.38F,.13F}:std::array<float,3>{.35F,.43F,.17F},.14);
+            const double spacing=.8+.4*random(n+501),green_share=.30+.40*random(n+502);
+            const double area=(f.width*.5-start)*(f.depth-.8);
+            const double planted_share=std::clamp(green_share*f.width*f.depth/std::max(1.,area)/.88,.35,.94);
+            unsigned row=0;
+            for(double x=start+spacing*.5;x<f.width*.5-.4;x+=spacing,++row) {
+                const double high=.15+.10*random(n+row+503);
+                field_ridge(mesh,f,x,spacing*.88,f.depth-.8,high);
+                const unsigned cells=std::max(2U,unsigned(std::ceil((f.depth-.8)/2.)));
+                const double step=(f.depth-.8)/cells;
+                for(unsigned cell=0;cell<cells;++cell) {
+                    const auto k=n+row*128+cell;
+                    const double z=-f.depth*.5+.4+(cell+.5)*step;
+                    const std::array<float,3> crop{.27F+float(random(k+600))*.06F,.35F+float(random(k+601))*.07F,.22F};
+                    oriented_box(mesh,f,x,z,spacing*.88,.10+random(k+602)*.12,step*planted_share,crop,high+.045);
+                }
             }
         }
-        if(!parking_lot && !vacant && hash(n+8)%3==0) {
-            const double x=-f.width*.5+.9,z=f.depth*.5-1.,c=std::cos(f.rotation),s=std::sin(f.rotation);
-            tree(mesh,f.center_x+x*c-z*s,f.center_z+x*s+z*c,9+random(n+81)*3,3,n+81);
+        if(!parking_lot && !vacant) {
+            for(unsigned i=0;i<1+hash(n+8)%2;++i) {
+                const double x=(i?1.:-1.)*(f.width*.5-.9),z=f.depth*.5-1.,c=std::cos(f.rotation),s=std::sin(f.rotation);
+                tree(mesh,f.center_x+x*c-z*s,f.center_z+x*s+z*c,9+random(n+i+81)*3,2.5,n+i+81);
+            }
+            fence(mesh,f,.5);
         }
         oriented_box(mesh,f,-f.width*.5+.06,0,.12,.45,f.depth,concrete);
     }
-    for(const auto& path:plan.approaches)
-        ground(mesh,path,0,0,path.width,path.depth,{.58F,.57F,.52F},graphics::parcel_life_ground_concrete_weathered_texture,.06);
 }
 inline void railside_dressing(graphics::RoadRenderMesh& mesh) {
     const double angle=std::atan(.18),length=1280*std::sqrt(1+.18*.18);
@@ -1010,7 +1197,7 @@ inline const UtilityLayout& utility_layout() {
             while(merged) {
                 merged=false;
                 for(std::size_t j=i+1;j<runs.size();++j) {
-                    auto a=runs[i],b=runs[j];if(a.shop!=b.shop || a.alley!=b.alley)continue;
+                    auto a=runs[i],b=runs[j];if(a.shop!=b.shop || a.alley!=b.alley || a.private_drive!=b.private_drive)continue;
                     const auto close=[](Point p,Point q){return std::hypot(p.x-q.x,p.y-q.y)<.001;};
                     if(close(a.a,b.a)||close(a.a,b.b))std::swap(a.a,a.b);
                     if(close(a.b,b.b))std::swap(b.a,b.b);
@@ -1089,6 +1276,7 @@ inline graphics::RoadRenderMesh landscape(const transport::RoadNetworkSource&,
     mesh.vertices.reserve(4'000'000);
     mesh.structural_values.reserve(4'000'000);
     mesh.indices.reserve(12'000'000);
+    town_ground(mesh);
     const auto center=static_cast<std::uint32_t>(mesh.vertices.size());
     for(unsigned i=0;i<=64;++i) {
         const double a=(i?i-1:0)*2*pi/64;
