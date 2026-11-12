@@ -1,3 +1,0 @@
-Use case: logo-brand. Flat luminous rooftop sign texture, fictional building brand, dark navy background. One large original wordmark reading exactly "VELTRIA" and directly beneath it a smaller clear Japanese katakana reading exactly "??????". No other text or characters. Clean high-impact bright colored graphic design, not a photo. Keep both lines together within the central horizontal 4:1 band to allow cropping, no text near edges.
-
-Built-in image_gen, regenerated after contact sheet review. Original size: 2172x724. Center crop: (0,90,2172,633); uniform Lanczos downscale to 1024x256; RGB, embedded sRGB profile.

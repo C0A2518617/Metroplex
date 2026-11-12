@@ -1,3 +1,0 @@
-Use case: ads-marketing. Create one flat front-facing Japanese nightlife storefront sign texture, exact 4:1 horizontal composition suitable for cropping to 1024x256. Fictional electronics store. Bold white Japanese lettering exactly ????? on vivid red field, with small yellow geometric accents. Graphic design, crisp typography, bright luminous colors, no photo, no existing brand or character. Fill the whole canvas with the sign; keep all text in the central horizontal quarter so a 4:1 crop preserves it.
-
-Built-in image_gen. Original size: 2172x724. Center crop: (0,90,2172,633), then uniform Lanczos downscale to 1024x256; RGB, embedded sRGB profile.

@@ -7,7 +7,7 @@
       "kind": "wall_h",
       "texture_id": 1442,
       "file": "signs_atlas/night_signs_wall_h_00.png",
-      "sha256": "1a78c0d4abb2f60043c9eb6cccf768882103876c2cf32623c848d126dfa4922c",
+      "sha256": "11232955b552e6ca8c572cfc66efd8a1ecf7e846d2703a043b4a53ffa7acac92",
       "size": [
         2048,
         2048
@@ -22,7 +22,7 @@
       "kind": "wall_h",
       "texture_id": 1443,
       "file": "signs_atlas/night_signs_wall_h_01.png",
-      "sha256": "da5b57d5609a307e6958b724aa36480e94836c6a6f185faed86e6f6716f2aa10",
+      "sha256": "b69c9d509a52fe84253635893504b5af16d104d8cdb991ecfa97254757a30046",
       "size": [
         2048,
         2048
@@ -37,7 +37,7 @@
       "kind": "top_logo",
       "texture_id": 1444,
       "file": "signs_atlas/night_signs_top_logo_00.png",
-      "sha256": "10d866bf2c4941c6930b8eadd498d76b0c26f6cc43ed663ac88c757032b6b88d",
+      "sha256": "fe2520717c97bfd8f369592d120c0253f43d96bbda95ff59ffa6b587533ae775",
       "size": [
         2048,
         2048
@@ -52,7 +52,7 @@
       "kind": "vertical",
       "texture_id": 1445,
       "file": "signs_atlas/night_signs_vertical_00.png",
-      "sha256": "bdf74c537621504a51ccc6912a9c5567c7f80103385b2d57ba6de963405588d0",
+      "sha256": "6413e09e57482d05e8e59ca4faac3e1c26b1cdd84ca4b9ebf9d693d5b66d30bc",
       "size": [
         2048,
         2048
@@ -67,7 +67,7 @@
       "kind": "vertical",
       "texture_id": 1446,
       "file": "signs_atlas/night_signs_vertical_01.png",
-      "sha256": "38402331a60b4faec50e66e6b54cb9a9dea10ae3a06dd3899f674ebee58be111",
+      "sha256": "478e3b56acb9ed878cbf8073da2cb12f91f7c5b3df149223d33b6703ee218e08",
       "size": [
         2048,
         2048
@@ -127,7 +127,7 @@
       "kind": "station_big",
       "texture_id": 1450,
       "file": "signs_atlas/night_signs_station_big_00.png",
-      "sha256": "926dc6f05144af7b03e67b89214ccae3ddcbafed98d319479ab4fd83fc41078c",
+      "sha256": "d046d38220f55f3271649fcd71acde0838903995d098a89243436442edf3b09c",
       "size": [
         2048,
         2048
@@ -159,7 +159,7 @@
       "kind": "wall_h",
       "index": 0,
       "texture_id": 1442,
-      "source": "assets_source/textures/signs/wall_h/akari_izakaya_v01.png",
+      "source": "assets_source/textures/signs/wall_h/00_hikari_denki_v01.png",
       "placeholder": false,
       "pixel_rect": [
         0,
@@ -179,7 +179,7 @@
       "kind": "wall_h",
       "index": 1,
       "texture_id": 1442,
-      "source": "assets_source/textures/signs/wall_h/aoitori_pharmacy_v01.png",
+      "source": "assets_source/textures/signs/wall_h/01_sakura_yakkyoku_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1024,
@@ -199,7 +199,7 @@
       "kind": "wall_h",
       "index": 2,
       "texture_id": 1442,
-      "source": "assets_source/textures/signs/wall_h/asahi_bank_v01.png",
+      "source": "assets_source/textures/signs/wall_h/02_tsukiakari_v01.png",
       "placeholder": false,
       "pixel_rect": [
         0,
@@ -219,7 +219,7 @@
       "kind": "wall_h",
       "index": 3,
       "texture_id": 1442,
-      "source": "assets_source/textures/signs/wall_h/game_tower_v01.png",
+      "source": "assets_source/textures/signs/wall_h/03_men_tenku_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1024,
@@ -239,7 +239,7 @@
       "kind": "wall_h",
       "index": 4,
       "texture_id": 1442,
-      "source": "assets_source/textures/signs/wall_h/gin_pachinko_v01.png",
+      "source": "assets_source/textures/signs/wall_h/04_sora_mobile_v01.png",
       "placeholder": false,
       "pixel_rect": [
         0,
@@ -259,7 +259,7 @@
       "kind": "wall_h",
       "index": 5,
       "texture_id": 1442,
-      "source": "assets_source/textures/signs/wall_h/hikari_electronics_v01.png",
+      "source": "assets_source/textures/signs/wall_h/05_g00_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1024,
@@ -279,7 +279,7 @@
       "kind": "wall_h",
       "index": 6,
       "texture_id": 1442,
-      "source": "assets_source/textures/signs/wall_h/homura_yakiniku_v01.png",
+      "source": "assets_source/textures/signs/wall_h/06_g01_v01.png",
       "placeholder": false,
       "pixel_rect": [
         0,
@@ -299,7 +299,7 @@
       "kind": "wall_h",
       "index": 7,
       "texture_id": 1442,
-      "source": "assets_source/textures/signs/wall_h/hoshi_juku_v01.png",
+      "source": "assets_source/textures/signs/wall_h/07_g02_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1024,
@@ -319,7 +319,7 @@
       "kind": "wall_h",
       "index": 8,
       "texture_id": 1442,
-      "source": "assets_source/textures/signs/wall_h/hoshizora_video_v01.png",
+      "source": "assets_source/textures/signs/wall_h/08_g03_v01.png",
       "placeholder": false,
       "pixel_rect": [
         0,
@@ -339,7 +339,7 @@
       "kind": "wall_h",
       "index": 9,
       "texture_id": 1442,
-      "source": "assets_source/textures/signs/wall_h/iroha_fashion_v01.png",
+      "source": "assets_source/textures/signs/wall_h/09_g04_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1024,
@@ -359,7 +359,7 @@
       "kind": "wall_h",
       "index": 10,
       "texture_id": 1442,
-      "source": "assets_source/textures/signs/wall_h/komorebi_cafe_v01.png",
+      "source": "assets_source/textures/signs/wall_h/10_g05_v01.png",
       "placeholder": false,
       "pixel_rect": [
         0,
@@ -379,7 +379,7 @@
       "kind": "wall_h",
       "index": 11,
       "texture_id": 1442,
-      "source": "assets_source/textures/signs/wall_h/kumo_bakery_v01.png",
+      "source": "assets_source/textures/signs/wall_h/11_g06_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1024,
@@ -399,7 +399,7 @@
       "kind": "wall_h",
       "index": 12,
       "texture_id": 1442,
-      "source": "assets_source/textures/signs/wall_h/matsuri_food_v01.png",
+      "source": "assets_source/textures/signs/wall_h/12_g07_v01.png",
       "placeholder": false,
       "pixel_rect": [
         0,
@@ -419,7 +419,7 @@
       "kind": "wall_h",
       "index": 13,
       "texture_id": 1442,
-      "source": "assets_source/textures/signs/wall_h/midorino_flower_v01.png",
+      "source": "assets_source/textures/signs/wall_h/13_g08_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1024,
@@ -439,7 +439,7 @@
       "kind": "wall_h",
       "index": 14,
       "texture_id": 1442,
-      "source": "assets_source/textures/signs/wall_h/mirai_books_v01.png",
+      "source": "assets_source/textures/signs/wall_h/14_g09_v01.png",
       "placeholder": false,
       "pixel_rect": [
         0,
@@ -459,7 +459,7 @@
       "kind": "wall_h",
       "index": 15,
       "texture_id": 1442,
-      "source": "assets_source/textures/signs/wall_h/momokara_v01.png",
+      "source": "assets_source/textures/signs/wall_h/15_g10_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1024,
@@ -479,7 +479,7 @@
       "kind": "wall_h",
       "index": 16,
       "texture_id": 1443,
-      "source": "assets_source/textures/signs/wall_h/nagare_music_v01.png",
+      "source": "assets_source/textures/signs/wall_h/16_g11_v01.png",
       "placeholder": false,
       "pixel_rect": [
         0,
@@ -499,7 +499,7 @@
       "kind": "wall_h",
       "index": 17,
       "texture_id": 1443,
-      "source": "assets_source/textures/signs/wall_h/nagomi_massage_v01.png",
+      "source": "assets_source/textures/signs/wall_h/17_g12_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1024,
@@ -519,7 +519,7 @@
       "kind": "wall_h",
       "index": 18,
       "texture_id": 1443,
-      "source": "assets_source/textures/signs/wall_h/niji_mart_v01.png",
+      "source": "assets_source/textures/signs/wall_h/18_g13_v01.png",
       "placeholder": false,
       "pixel_rect": [
         0,
@@ -539,7 +539,7 @@
       "kind": "wall_h",
       "index": 19,
       "texture_id": 1443,
-      "source": "assets_source/textures/signs/wall_h/otoku_market_v01.png",
+      "source": "assets_source/textures/signs/wall_h/19_g14_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1024,
@@ -559,7 +559,7 @@
       "kind": "wall_h",
       "index": 20,
       "texture_id": 1443,
-      "source": "assets_source/textures/signs/wall_h/sakura_drug_v01.png",
+      "source": "assets_source/textures/signs/wall_h/20_g15_v01.png",
       "placeholder": false,
       "pixel_rect": [
         0,
@@ -579,7 +579,7 @@
       "kind": "wall_h",
       "index": 21,
       "texture_id": 1443,
-      "source": "assets_source/textures/signs/wall_h/smile_estate_v01.png",
+      "source": "assets_source/textures/signs/wall_h/21_g16_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1024,
@@ -599,7 +599,7 @@
       "kind": "wall_h",
       "index": 22,
       "texture_id": 1443,
-      "source": "assets_source/textures/signs/wall_h/sora_mobile_v01.png",
+      "source": "assets_source/textures/signs/wall_h/22_g17_v01.png",
       "placeholder": false,
       "pixel_rect": [
         0,
@@ -619,7 +619,7 @@
       "kind": "wall_h",
       "index": 23,
       "texture_id": 1443,
-      "source": "assets_source/textures/signs/wall_h/tenku_ramen_v01.png",
+      "source": "assets_source/textures/signs/wall_h/23_g18_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1024,
@@ -639,7 +639,7 @@
       "kind": "wall_h",
       "index": 24,
       "texture_id": 1443,
-      "source": "assets_source/textures/signs/wall_h/tsubasa_sports_v01.png",
+      "source": "assets_source/textures/signs/wall_h/24_g19_v01.png",
       "placeholder": false,
       "pixel_rect": [
         0,
@@ -659,7 +659,7 @@
       "kind": "wall_h",
       "index": 25,
       "texture_id": 1443,
-      "source": "assets_source/textures/signs/wall_h/tsuki_hotel_v01.png",
+      "source": "assets_source/textures/signs/wall_h/25_g20_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1024,
@@ -679,7 +679,7 @@
       "kind": "wall_h",
       "index": 26,
       "texture_id": 1443,
-      "source": "assets_source/textures/signs/wall_h/umi_sushi_v01.png",
+      "source": "assets_source/textures/signs/wall_h/26_g21_v01.png",
       "placeholder": false,
       "pixel_rect": [
         0,
@@ -699,7 +699,7 @@
       "kind": "wall_h",
       "index": 27,
       "texture_id": 1443,
-      "source": "assets_source/textures/signs/wall_h/yume_anime_v01.png",
+      "source": "assets_source/textures/signs/wall_h/27_g22_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1024,
@@ -719,7 +719,7 @@
       "kind": "top_logo",
       "index": 0,
       "texture_id": 1444,
-      "source": "assets_source/textures/signs/top_logo/arunova_v01.png",
+      "source": "assets_source/textures/signs/top_logo/00_g00_v01.png",
       "placeholder": false,
       "pixel_rect": [
         0,
@@ -739,7 +739,7 @@
       "kind": "top_logo",
       "index": 1,
       "texture_id": 1444,
-      "source": "assets_source/textures/signs/top_logo/aurelia_v01.png",
+      "source": "assets_source/textures/signs/top_logo/01_g01_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1024,
@@ -759,7 +759,7 @@
       "kind": "top_logo",
       "index": 2,
       "texture_id": 1444,
-      "source": "assets_source/textures/signs/top_logo/kirasol_v01.png",
+      "source": "assets_source/textures/signs/top_logo/02_g02_v01.png",
       "placeholder": false,
       "pixel_rect": [
         0,
@@ -779,7 +779,7 @@
       "kind": "top_logo",
       "index": 3,
       "texture_id": 1444,
-      "source": "assets_source/textures/signs/top_logo/lumera_v01.png",
+      "source": "assets_source/textures/signs/top_logo/03_g03_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1024,
@@ -799,7 +799,7 @@
       "kind": "top_logo",
       "index": 4,
       "texture_id": 1444,
-      "source": "assets_source/textures/signs/top_logo/meridia_v01.png",
+      "source": "assets_source/textures/signs/top_logo/04_g04_v01.png",
       "placeholder": false,
       "pixel_rect": [
         0,
@@ -819,7 +819,7 @@
       "kind": "top_logo",
       "index": 5,
       "texture_id": 1444,
-      "source": "assets_source/textures/signs/top_logo/novelia_v01.png",
+      "source": "assets_source/textures/signs/top_logo/05_g05_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1024,
@@ -839,7 +839,7 @@
       "kind": "top_logo",
       "index": 6,
       "texture_id": 1444,
-      "source": "assets_source/textures/signs/top_logo/orivela_v01.png",
+      "source": "assets_source/textures/signs/top_logo/06_g06_v01.png",
       "placeholder": false,
       "pixel_rect": [
         0,
@@ -859,7 +859,7 @@
       "kind": "top_logo",
       "index": 7,
       "texture_id": 1444,
-      "source": "assets_source/textures/signs/top_logo/soralis_v01.png",
+      "source": "assets_source/textures/signs/top_logo/07_g07_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1024,
@@ -879,7 +879,7 @@
       "kind": "top_logo",
       "index": 8,
       "texture_id": 1444,
-      "source": "assets_source/textures/signs/top_logo/teravia_v01.png",
+      "source": "assets_source/textures/signs/top_logo/08_g08_v01.png",
       "placeholder": false,
       "pixel_rect": [
         0,
@@ -899,7 +899,7 @@
       "kind": "top_logo",
       "index": 9,
       "texture_id": 1444,
-      "source": "assets_source/textures/signs/top_logo/veltria_v01.png",
+      "source": "assets_source/textures/signs/top_logo/09_g09_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1024,
@@ -919,7 +919,7 @@
       "kind": "top_logo",
       "index": 10,
       "texture_id": 1444,
-      "source": "assets_source/textures/signs/top_logo/yurinoa_v01.png",
+      "source": "assets_source/textures/signs/top_logo/10_g10_v01.png",
       "placeholder": false,
       "pixel_rect": [
         0,
@@ -939,7 +939,7 @@
       "kind": "top_logo",
       "index": 11,
       "texture_id": 1444,
-      "source": "assets_source/textures/signs/top_logo/zoravia_v01.png",
+      "source": "assets_source/textures/signs/top_logo/11_g11_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1024,
@@ -959,7 +959,7 @@
       "kind": "vertical",
       "index": 0,
       "texture_id": 1445,
-      "source": "assets_source/textures/signs/vertical/anime_v01.png",
+      "source": "assets_source/textures/signs/vertical/00_hikari_denki_v01.png",
       "placeholder": false,
       "pixel_rect": [
         0,
@@ -979,7 +979,7 @@
       "kind": "vertical",
       "index": 1,
       "texture_id": 1445,
-      "source": "assets_source/textures/signs/vertical/annai_v01.png",
+      "source": "assets_source/textures/signs/vertical/01_sakura_yakkyoku_v01.png",
       "placeholder": false,
       "pixel_rect": [
         256,
@@ -999,7 +999,7 @@
       "kind": "vertical",
       "index": 2,
       "texture_id": 1445,
-      "source": "assets_source/textures/signs/vertical/biyo_v01.png",
+      "source": "assets_source/textures/signs/vertical/02_tsukiakari_v01.png",
       "placeholder": false,
       "pixel_rect": [
         512,
@@ -1019,7 +1019,7 @@
       "kind": "vertical",
       "index": 3,
       "texture_id": 1445,
-      "source": "assets_source/textures/signs/vertical/cafe_v01.png",
+      "source": "assets_source/textures/signs/vertical/03_men_tenku_v01.png",
       "placeholder": false,
       "pixel_rect": [
         768,
@@ -1039,7 +1039,7 @@
       "kind": "vertical",
       "index": 4,
       "texture_id": 1445,
-      "source": "assets_source/textures/signs/vertical/eikaiwa_v01.png",
+      "source": "assets_source/textures/signs/vertical/04_sora_mobile_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1024,
@@ -1059,7 +1059,7 @@
       "kind": "vertical",
       "index": 5,
       "texture_id": 1445,
-      "source": "assets_source/textures/signs/vertical/fudosan_v01.png",
+      "source": "assets_source/textures/signs/vertical/05_g00_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1280,
@@ -1079,7 +1079,7 @@
       "kind": "vertical",
       "index": 6,
       "texture_id": 1445,
-      "source": "assets_source/textures/signs/vertical/game_v01.png",
+      "source": "assets_source/textures/signs/vertical/06_g01_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1536,
@@ -1099,7 +1099,7 @@
       "kind": "vertical",
       "index": 7,
       "texture_id": 1445,
-      "source": "assets_source/textures/signs/vertical/hotel_v01.png",
+      "source": "assets_source/textures/signs/vertical/07_g02_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1792,
@@ -1119,7 +1119,7 @@
       "kind": "vertical",
       "index": 8,
       "texture_id": 1445,
-      "source": "assets_source/textures/signs/vertical/izakaya_v01.png",
+      "source": "assets_source/textures/signs/vertical/08_g03_v01.png",
       "placeholder": false,
       "pixel_rect": [
         0,
@@ -1139,7 +1139,7 @@
       "kind": "vertical",
       "index": 9,
       "texture_id": 1445,
-      "source": "assets_source/textures/signs/vertical/izumi_v01.png",
+      "source": "assets_source/textures/signs/vertical/09_g04_v01.png",
       "placeholder": false,
       "pixel_rect": [
         256,
@@ -1159,7 +1159,7 @@
       "kind": "vertical",
       "index": 10,
       "texture_id": 1445,
-      "source": "assets_source/textures/signs/vertical/kaitori_v01.png",
+      "source": "assets_source/textures/signs/vertical/10_g05_v01.png",
       "placeholder": false,
       "pixel_rect": [
         512,
@@ -1179,7 +1179,7 @@
       "kind": "vertical",
       "index": 11,
       "texture_id": 1445,
-      "source": "assets_source/textures/signs/vertical/karaoke_v01.png",
+      "source": "assets_source/textures/signs/vertical/11_g06_v01.png",
       "placeholder": false,
       "pixel_rect": [
         768,
@@ -1199,7 +1199,7 @@
       "kind": "vertical",
       "index": 12,
       "texture_id": 1445,
-      "source": "assets_source/textures/signs/vertical/kiniku_v01.png",
+      "source": "assets_source/textures/signs/vertical/12_g07_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1024,
@@ -1219,7 +1219,7 @@
       "kind": "vertical",
       "index": 13,
       "texture_id": 1445,
-      "source": "assets_source/textures/signs/vertical/kusuri_v01.png",
+      "source": "assets_source/textures/signs/vertical/13_g08_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1280,
@@ -1239,7 +1239,7 @@
       "kind": "vertical",
       "index": 14,
       "texture_id": 1445,
-      "source": "assets_source/textures/signs/vertical/manga_v01.png",
+      "source": "assets_source/textures/signs/vertical/14_g09_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1536,
@@ -1259,7 +1259,7 @@
       "kind": "vertical",
       "index": 15,
       "texture_id": 1445,
-      "source": "assets_source/textures/signs/vertical/massage_v01.png",
+      "source": "assets_source/textures/signs/vertical/15_g10_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1792,
@@ -1279,7 +1279,7 @@
       "kind": "vertical",
       "index": 16,
       "texture_id": 1446,
-      "source": "assets_source/textures/signs/vertical/nomihodai_v01.png",
+      "source": "assets_source/textures/signs/vertical/16_g11_v01.png",
       "placeholder": false,
       "pixel_rect": [
         0,
@@ -1299,7 +1299,7 @@
       "kind": "vertical",
       "index": 17,
       "texture_id": 1446,
-      "source": "assets_source/textures/signs/vertical/onsen_v01.png",
+      "source": "assets_source/textures/signs/vertical/17_g12_v01.png",
       "placeholder": false,
       "pixel_rect": [
         256,
@@ -1319,7 +1319,7 @@
       "kind": "vertical",
       "index": 18,
       "texture_id": 1446,
-      "source": "assets_source/textures/signs/vertical/pachinko_v01.png",
+      "source": "assets_source/textures/signs/vertical/18_g13_v01.png",
       "placeholder": false,
       "pixel_rect": [
         512,
@@ -1339,7 +1339,7 @@
       "kind": "vertical",
       "index": 19,
       "texture_id": 1446,
-      "source": "assets_source/textures/signs/vertical/ramen_v01.png",
+      "source": "assets_source/textures/signs/vertical/19_g14_v01.png",
       "placeholder": false,
       "pixel_rect": [
         768,
@@ -1359,7 +1359,7 @@
       "kind": "vertical",
       "index": 20,
       "texture_id": 1446,
-      "source": "assets_source/textures/signs/vertical/restaurant_v01.png",
+      "source": "assets_source/textures/signs/vertical/20_g15_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1024,
@@ -1379,7 +1379,7 @@
       "kind": "vertical",
       "index": 21,
       "texture_id": 1446,
-      "source": "assets_source/textures/signs/vertical/shika_v01.png",
+      "source": "assets_source/textures/signs/vertical/21_g16_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1280,
@@ -1399,7 +1399,7 @@
       "kind": "vertical",
       "index": 22,
       "texture_id": 1446,
-      "source": "assets_source/textures/signs/vertical/soba_v01.png",
+      "source": "assets_source/textures/signs/vertical/22_g17_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1536,
@@ -1419,7 +1419,7 @@
       "kind": "vertical",
       "index": 23,
       "texture_id": 1446,
-      "source": "assets_source/textures/signs/vertical/spa_v01.png",
+      "source": "assets_source/textures/signs/vertical/23_g18_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1792,
@@ -1439,7 +1439,7 @@
       "kind": "vertical",
       "index": 24,
       "texture_id": 1446,
-      "source": "assets_source/textures/signs/vertical/sushi_v01.png",
+      "source": "assets_source/textures/signs/vertical/24_g19_v01.png",
       "placeholder": false,
       "pixel_rect": [
         0,
@@ -1459,7 +1459,7 @@
       "kind": "vertical",
       "index": 25,
       "texture_id": 1446,
-      "source": "assets_source/textures/signs/vertical/udon_v01.png",
+      "source": "assets_source/textures/signs/vertical/25_g20_v01.png",
       "placeholder": false,
       "pixel_rect": [
         256,
@@ -1479,7 +1479,7 @@
       "kind": "vertical",
       "index": 26,
       "texture_id": 1446,
-      "source": "assets_source/textures/signs/vertical/yakiniku_v01.png",
+      "source": "assets_source/textures/signs/vertical/26_g21_v01.png",
       "placeholder": false,
       "pixel_rect": [
         512,
@@ -1499,7 +1499,7 @@
       "kind": "vertical",
       "index": 27,
       "texture_id": 1446,
-      "source": "assets_source/textures/signs/vertical/yakitori_v01.png",
+      "source": "assets_source/textures/signs/vertical/27_g22_v01.png",
       "placeholder": false,
       "pixel_rect": [
         768,
@@ -1799,7 +1799,7 @@
       "kind": "station_big",
       "index": 0,
       "texture_id": 1450,
-      "source": "assets_source/textures/signs/station_big/hikarigahara_v01.png",
+      "source": "assets_source/textures/signs/station_big/00_station0_v01.png",
       "placeholder": false,
       "pixel_rect": [
         0,
@@ -1819,7 +1819,7 @@
       "kind": "station_big",
       "index": 1,
       "texture_id": 1450,
-      "source": "assets_source/textures/signs/station_big/hoshikawa_dept_v01.png",
+      "source": "assets_source/textures/signs/station_big/01_station1_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1024,
@@ -1839,7 +1839,7 @@
       "kind": "station_big",
       "index": 2,
       "texture_id": 1450,
-      "source": "assets_source/textures/signs/station_big/hoshikawa_v01.png",
+      "source": "assets_source/textures/signs/station_big/02_station2_v01.png",
       "placeholder": false,
       "pixel_rect": [
         0,
@@ -1859,7 +1859,7 @@
       "kind": "station_big",
       "index": 3,
       "texture_id": 1450,
-      "source": "assets_source/textures/signs/station_big/mirai_v01.png",
+      "source": "assets_source/textures/signs/station_big/03_station3_v01.png",
       "placeholder": false,
       "pixel_rect": [
         1024,

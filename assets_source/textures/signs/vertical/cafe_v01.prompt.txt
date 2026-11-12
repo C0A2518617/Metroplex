@@ -1,3 +1,0 @@
-Built-in image_gen
-Prompt: Create one flat graphic texture for a fictional Japanese entertainment district projecting sign, intended 1:4 portrait composition. Full bleed sign face only, straight-on no perspective, no surroundings. Bold large readable Japanese text exactly ???? arranged vertically, brown and cream, coffee icon. Decorative stripes and frame, polished energetic Japanese commercial graphic design, crisp vector-like finish. No real brands or extra text. Keep every character and icon centered within the middle half of the image width for a 1:4 center crop.
-Original generated size: 724x2172. Center crop: (90, 0, 633, 2172). Uniform Lanczos resize to 256x1024; RGB PNG with sRGB ICC profile.

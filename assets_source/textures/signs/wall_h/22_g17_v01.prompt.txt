@@ -1,0 +1,1 @@
+typeset by scripts/signs/brand_signs_all.py; brand g17; fictional; OFL fonts (assets_source/fonts/signs)
