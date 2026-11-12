@@ -127,7 +127,7 @@ int main(int argc,char** argv) try {
             {"[pg:wall-wood]",M::Wood},{"[pg:trim]",M::Trim},
             {"[pg:window-glass]",M::WindowGlass},{"[pg:shop-glass]",M::ShopGlass},
             {"[pg:door]",M::Trim},{"[pg:roof-tile]",M::RoofTile},
-            {"[pg:roof-metal]",M::Metal},{"[pg:roof-slate]",M::Roof},
+            {"[pg:roof-metal]",M::Roof},{"[pg:roof-slate]",M::Roof},
             {"[pg:roof-flat]",M::Roof},{"[pg:metal]",M::Metal},
             {"[pg:sign]",M::Sign},{"[pg:fabric]",M::Trim},
             {"[pg:emissive]",M::Sign},{"[pg:ground]",M::Ground},

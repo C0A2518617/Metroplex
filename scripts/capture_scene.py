@@ -13,6 +13,7 @@ import subprocess
 import sys
 
 from contact_sheet import ROOT, build_sheet
+from capture_look import capture_look_values, write_capture_look
 
 EXE = ROOT / 'build/web-ui-release/bin/metroplex.exe'
 
@@ -98,6 +99,7 @@ def track_points(track):
 
 
 def expand_scene(scene):
+    capture_look_values(scene)
     if scene.get('terrain', 'flat') != 'flat':
         raise ValueError('only flat terrain is supported')
     tracks = scene.get('tracks')
@@ -183,6 +185,7 @@ def main():
             if args.fresh or not images or not (directory / 'bundles.txt').exists():
                 shutil.rmtree(directory, ignore_errors=True)
                 (directory / 'profile').mkdir(parents=True)
+                write_capture_look(directory / 'profile', variant)
                 scene_file = ROOT / 'out' / f'scene_{name}_{cache_key(variant)}.txt'
                 scene_file.parent.mkdir(parents=True, exist_ok=True)
                 scene_file.write_text(text, encoding='utf-8')

@@ -32,7 +32,7 @@ enum class VisualTuningId : std::size_t {
     TsunamiBandWidth, MidDetailDensity, NightAmbient,
     ColorContrast, ColorSaturation, ColorTemperature, ColorVignette, ColorGrain,
     BloomThreshold, BloomKnee, BloomRadius, NightBloomStrength,
-    IndirectLight, ShadowSoftness, GlassReflection, GlassTransmission, MaterialMicroDetail, SpecularAntiAliasing, AoRadius, AoMinimumVisibility, TemporalStability, SoftShadowFilter, BloomLowCost, GlassSceneReflection, GlassPhysicalTransmission, RenderPurpose, InteriorSkyOcclusion, RenderScale, DynamicResolutionMinimum, ShadowFarResolution, ShadowDetailPixels, DistantShadowFilter, TerrainDetailBudget, PostDetailBudget, ShadowResolution, DynamicResolutionTargetMs, DynamicResolutionAutoTarget, ShadowLength, UpscaleMode, UpscaleSharpness, BuildingWeather, Count
+    IndirectLight, ShadowSoftness, GlassReflection, GlassTransmission, MaterialMicroDetail, SpecularAntiAliasing, AoRadius, AoMinimumVisibility, TemporalStability, SoftShadowFilter, BloomLowCost, GlassSceneReflection, GlassPhysicalTransmission, RenderPurpose, InteriorSkyOcclusion, RenderScale, DynamicResolutionMinimum, ShadowFarResolution, ShadowDetailPixels, DistantShadowFilter, TerrainDetailBudget, PostDetailBudget, ShadowResolution, DynamicResolutionTargetMs, DynamicResolutionAutoTarget, ShadowLength, UpscaleMode, UpscaleSharpness, BuildingWeather, LookGradeStrength, TiltShift, TiltShiftStrength, TiltShiftCenter, TiltShiftWidth, Count
 };
 
 struct VisualTuningDescriptor {
@@ -153,6 +153,11 @@ inline constexpr std::array<VisualTuningDescriptor,
     {VisualTuningId::UpscaleMode, "upscaleMode", "performance", "Upscaler when the 3D scale is below 1 (0 bilinear, 1 FSR1 EASU)", 0.F, 1.F, 1.F, 1.F},
     {VisualTuningId::UpscaleSharpness, "upscaleSharpness", "performance", "FSR1 sharpening after upscaling", 0.F, 1.F, .05F, .35F},
     {VisualTuningId::BuildingWeather, "buildingWeather", "material", "建物の汚れ(屋根の苔・壁の雨だれ)", 0.F, 2.F, .05F, .6F},
+    {VisualTuningId::LookGradeStrength, "lookGradeStrength", "lighting", "昼・夕方の柔らかな色調", 0.F, 1.F, .05F, .75F},
+    {VisualTuningId::TiltShift, "tiltShift", "camera", "ミニチュアの帯ぼけ", 0.F, 1.F, 1.F, 1.F},
+    {VisualTuningId::TiltShiftStrength, "tiltShiftStrength", "camera", "帯ぼけの強さ", 0.F, 1.F, .01F, .12F},
+    {VisualTuningId::TiltShiftCenter, "tiltShiftCenter", "camera", "合焦帯の位置（上から）", 0.F, 1.F, .01F, .52F},
+    {VisualTuningId::TiltShiftWidth, "tiltShiftWidth", "camera", "合焦帯の幅", .05F, 1.F, .01F, .36F},
 }};
 
 [[nodiscard]] constexpr std::span<const VisualTuningDescriptor> visual_tuning_descriptors() noexcept {

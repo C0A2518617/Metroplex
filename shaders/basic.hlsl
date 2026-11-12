@@ -1528,6 +1528,7 @@ uint windowRoomHash(PixelInput input, float3 normal) {
 }
 
 #include "night_window.hlsli"
+#include "building_palette.hlsli"
 
 void detailedNightWindow(PixelInput input, float3 normal, uint use, out float schedule, out float3 tint) {
     nightRoomAppearance(input.roadCoordinates,input.worldPosition,use,windowRoomHash(input,normal),schedule,tint);
@@ -2828,6 +2829,10 @@ float4 shadeSurface(PixelInput input) {
         // Only smooth, reflective, emissive pane materials qualify; concrete,
         // metal equipment and ground patches must not inherit glass radiance.
         const uint buildingClass=(input.authoredTextureId>>22U)&15U;
+        if(encodedTexture==0U && !parcelGroundSurface && !clearAssetGlass &&
+            emission<.001f && input.color.a>=.999f &&
+            ((buildingClass>=1U && buildingClass<=5U) || buildingClass==9U || buildingClass==11U))
+            assetAlbedo*=buildingPaintMultiplier(buildingClass,input.authoredTextureId>>26U);
         const bool semanticPane=buildingGlassEnabled() && (buildingClass==7U || buildingClass==8U);
         const bool analyticPane = encodedTexture == 0U && !parcelGroundSurface &&
             !clearAssetGlass && (semanticPane ||

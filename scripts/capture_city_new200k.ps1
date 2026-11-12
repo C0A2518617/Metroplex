@@ -30,7 +30,7 @@ $plan = [ordered]@{
     width=$recipe.width; height=$recipe.height; evaluate=[bool]$Evaluate
     vertical_fov_degrees=$recipe.vertical_fov_degrees
     camera_coordinates=$recipe.camera_coordinates
-    expected_images=$recipe.shots.Count; shots=$recipe.shots
+    expected_images=$recipe.shots.Count; shots=$recipe.shots; look=$recipe.look
 }
 if ($PlanOnly) { $plan | ConvertTo-Json -Depth 10; exit 0 }
 if (Test-Path -LiteralPath $output) { throw 'OutputDirectory already exists; use a fresh directory.' }
@@ -69,6 +69,9 @@ try {
     })
     [IO.File]::WriteAllLines($sequencePath, [string[]]$sequence, (New-Object Text.UTF8Encoding($false)))
     $profile = Join-Path $directory 'profile'
+    # Optional root-level "look" object shares the renderer's visual tuning keys.
+    & python3 (Join-Path $root 'scripts/capture_look.py') $recipePath --profile $profile
+    if ($LASTEXITCODE -ne 0) { throw 'Invalid capture look settings.' }
     $save = Join-Path $directory 'city200k.city'
     $hourText = ([double]$recipe.shots[0].hour).ToString('G17', [Globalization.CultureInfo]::InvariantCulture)
     $arguments = @('--play-city=new200k','--flat-terrain',"--seed=$($recipe.seed)",

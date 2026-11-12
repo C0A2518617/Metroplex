@@ -87,6 +87,10 @@ cbuffer PostProcessConstants : register(b0) {
     float4 currentClipRow3;
     float4 captureSample; // accumulation capture: cos, sin of the per-sample tap rotation
     float4 snowTuning; // cover, snowfall, direct overview post, reserved
+    float4 lookLift; // RGB shadow lift, preset strength (night fades to identity)
+    float4 lookGamma; // quadratic midtone lift RGB, contrast
+    float4 lookGain; // RGB highlight gain / temperature, saturation
+    float4 tiltShift; // strength, centre Y, full sharp width, twilight weight
 };
 
 float2 captureRotate(float2 v) {
@@ -1457,8 +1461,12 @@ float3 sceneAtmosphere(float3 color,float2 uv,float3 world,float3 viewRay,float 
         lerp(2800.0f,4000.0f,clearDay),pathLength)*
         exp2(-max(0.0f,abs(viewRay.y))*14.0f)*lerp(.82f,.55f,clearDay)*
         (0.4f+0.6f*atmosphericStrength);
+    // Humid low city air separates the back streets and mountain foothills
+    // in the 1 km composition. Distance-based, never a screen-space curtain.
+    const float duskMist=tiltShift.w*atmosphericStrength*.24f*
+        smoothstep(250.0f,1600.0f,pathLength)*exp(-max(0.0f,world.y)/500.0f);
     const float3 opticalDepth=air.molecular*1.16f*float3(.64f,1.0f,1.58f)+
-        air.aerosol*1.32f+(valleyMist+horizonVeil)*float3(.85f,.96f,1.08f);
+        air.aerosol*1.32f+(valleyMist+horizonVeil+duskMist)*float3(.85f,.96f,1.08f);
     const float3 transmission=exp(-opticalDepth);
     const float sunCos=saturate(dot(viewRay,skySunDirection.xyz));
     const float facingSun=pow(sunCos,6.5f);
@@ -1472,6 +1480,7 @@ float3 sceneAtmosphere(float3 color,float2 uv,float3 world,float3 viewRay,float 
     float3 aerosolAir=lerp(float3(.31f,.355f,.39f),
         float3(.62f,.46f,.28f),saturate(broadMie*.36f+facingSun*.56f)*daylight);
     aerosolAir=lerp(aerosolAir,float3(.62f,.63f,.61f),saturate(atmosphereEye.w)*.60f*daylight);
+    aerosolAir=lerp(aerosolAir,float3(.47f,.32f,.25f),tiltShift.w*.42f*(1.0f-rainWetness));
     const float aerosolShare=(air.aerosol*1.32f+valleyMist+horizonVeil)/
         max(air.molecular*1.16f+air.aerosol*1.32f+valleyMist+horizonVeil,1.e-6f);
     const float3 clearAir=lerp(molecularAir,aerosolAir,aerosolShare*.68f);
@@ -1584,6 +1593,13 @@ float signedPhotoCoC(float viewDepth) {
     return sign(delta) * 8.0f * saturate(defocus * 2.0f) * photoBlurStrength;
 }
 
+float miniatureCoC(float2 uv) {
+    // Width is the complete sharp band, measured in normalized screen Y.
+    // A 25% feather on either side prevents a visible horizontal boundary.
+    const float edge=max(0.0f,abs(uv.y-tiltShift.y)-tiltShift.z*.5f);
+    return 8.0f*tiltShift.x*smoothstep(0.0f,.25f,edge);
+}
+
 float4 photoPreparePS(FullscreenOutput input) : SV_TARGET {
     // Opt-in GPU test chart. Exercises the exact shipping gather/composite,
     // not a CPU reimplementation. Negative focus is never produced by autofocus.
@@ -1611,7 +1627,11 @@ float4 photoPreparePS(FullscreenOutput input) : SV_TARGET {
     const int2 pixel = int2(input.uv / inverseFullResolution);
     // Never interpolate non-linear depth across a silhouette.
     const float depth = linearViewDepth(sceneDepth.Load(int3(pixel, 0)));
-    return float4(litScene(input,1.0f), signedPhotoCoC(depth));
+    const float lens=signedPhotoCoC(depth);
+    const float miniature=miniatureCoC(input.uv);
+    // Screen-band blur has no foreground depth layer. Real lens DoF keeps
+    // its signed foreground coverage whenever its radius is larger.
+    return float4(litScene(input,1.0f),abs(lens)>=miniature ? lens : miniature);
 }
 
 struct PhotoLayers {
@@ -1620,19 +1640,28 @@ struct PhotoLayers {
 };
 
 PhotoLayers photoBokehPS(FullscreenOutput input) {
-    const float maxRadius = 8.0f * max(0.05f,photoBlurStrength);
+    const float maxRadius = 8.0f * max(0.05f,max(photoBlurStrength,tiltShift.x));
     const float2 pixelSize = float2(inverseFullResolution.x / inverseFullResolution.y, 1.0f) / 1080.0f;
     const float4 center = photoPrepared.SampleLevel(linearClamp, input.uv, 0);
     float3 farColor = 0.0f, nearColor = 0.0f;
     float farWeight = 0.0f, nearCoverage = 0.0f;
     // Area-uniform, fixed disk: stable while moving, circular rather than a
     // horizontal/vertical box blur. Half-resolution evaluation bounds the cost.
-    [loop] for (uint i = 0; i < 128; ++i) {
+    // Small gameplay radii need only eight taps; the sharp band has no
+    // foreground coverage to gather when the screen-only mode is active.
+    if(photoBlurStrength<=0.0f && center.a<.05f) {
+        PhotoLayers sharp;
+        sharp.farLayer=float4(center.rgb,1.0f);
+        sharp.nearLayer=0.0f;
+        return sharp;
+    }
+    const uint sampleCount=photoBlurStrength>0.0f ? 128U : tiltShift.x<.25f ? 8U : 32U;
+    [loop] for (uint i = 0; i < sampleCount; ++i) {
         const float angle = float(i) * 2.39996323f;
         // Six-blade aperture: map the disk onto a soft-cornered hexagon.
         const float sector = fmod(angle, 1.04719755f) - .52359878f;
         const float blade = lerp(1.0f, .8660254f / cos(sector), .85f);
-        const float distance = maxRadius * sqrt((float(i) + .5f) / 128.0f) * blade;
+        const float distance = maxRadius * sqrt((float(i) + .5f) / float(sampleCount)) * blade;
         const float2 uv = input.uv + float2(cos(angle), sin(angle)) * distance * pixelSize;
         const float4 tap = photoPrepared.SampleLevel(linearClamp, uv, 0);
         // Far layers may mix across depth discontinuities. Only focused/near
@@ -1655,7 +1684,7 @@ PhotoLayers photoBokehPS(FullscreenOutput input) {
     }
     PhotoLayers result;
     result.farLayer = float4(farWeight > .001f ? farColor / farWeight : center.rgb, 1.0f);
-    const float coverage = saturate(nearCoverage * maxRadius * maxRadius / 128.0f);
+    const float coverage = saturate(nearCoverage * maxRadius * maxRadius / float(sampleCount));
     result.nearLayer = float4(nearColor / max(nearCoverage, .00001f) * coverage, coverage);
     return result;
 }
@@ -1738,7 +1767,7 @@ float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
         return float4(saturate(resolvedPhotoFocus()/2000.0f),saturate(depth/2000.0f),
             saturate(0.5f+signedPhotoCoC(depth)/32.0f),1.0f);
     }
-    float3 color = photoBlurStrength > 0.0f ? photoComposite(input.uv) : litScene(input,1.0f);
+    float3 color = photoBlurStrength > 0.0f || tiltShift.x > 0.0f ? photoComposite(input.uv) : litScene(input,1.0f);
     if (photoFocusDepth < 0.0f) return float4(color, 1.0f); // linear test chart
     const float atmosphericStrength = atmosphericStrengthValue();
     const float rainWetness = weatherWetness();
@@ -1769,10 +1798,22 @@ float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
     // One environment grade replaces the former overlapping day/dusk tints.
     // Its CPU coefficients stay within a few percent and are neutral in data
     // views. Fade the automatic grade when the explicit Photo grade is used.
-    const float smartStrength=1.0f-saturate(photoGradeStrength)*.75f;
+    const float smartStrength=(1.0f-saturate(photoGradeStrength)*.75f)*(1.0f-lookLift.w);
     const float smartLuma=dot(color,float3(.2126f,.7152f,.0722f));
     color=lerp(smartLuma.xxx,color,lerp(1.0f,smartColorFilter.w,smartStrength));
     color*=lerp(1.0f.xxx,smartColorFilter.rgb,smartStrength);
+    // Parametric equivalent of a small colour LUT. SDR-linear lift, gamma
+    // approximation, gain and saturation; highlights retain warm window colour.
+    [branch] if(lookLift.w>0.0f) {
+        float3 graded=saturate(color);
+        graded+=lookLift.rgb*(1.0f-graded)*(1.0f-graded);
+        graded+=lookGamma.rgb*4.0f*graded*(1.0f-graded);
+        graded=(graded-.18f)*lookGamma.w+.18f;
+        graded*=lookGain.rgb;
+        const float gradeLuma=dot(graded,float3(.2126f,.7152f,.0722f));
+        graded=lerp(gradeLuma.xxx,graded,lookGain.w);
+        color=lerp(color,saturate(graded),lookLift.w);
+    }
     // Rain reduces saturation and highlight contrast without adding full-screen
     // streaks, so no precipitation can appear through station or building roofs.
     const float rainLuminance = dot(color, float3(0.2126f, 0.7152f, 0.0722f));

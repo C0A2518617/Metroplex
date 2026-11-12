@@ -182,8 +182,10 @@ std::uint32_t asset_material_flags(const assets::AssetMaterialSlot* material, bo
 AuthoredBuildingMaterial procgen_material(const assets::AssetMaterialSlot* material) noexcept {
     if (!material) return AuthoredBuildingMaterial::Unknown;
     using M=AuthoredBuildingMaterial;
+    // Roof metal is paintable roof; ordinary metal stays equipment. The
+    // original roughness/reflectivity are encoded independently.
     constexpr std::array classes{M::Plaster,M::Siding,M::Tile,M::Concrete,M::Wood,
-        M::Trim,M::WindowGlass,M::ShopGlass,M::Trim,M::RoofTile,M::Metal,M::Roof,
+        M::Trim,M::WindowGlass,M::ShopGlass,M::Trim,M::RoofTile,M::Roof,M::Roof,
         M::Roof,M::Metal,M::Sign,M::Trim,M::Sign,M::Ground,M::Vegetation,M::Boards};
     for (std::size_t i=0;i<classes.size();++i)
         if (material->name.starts_with(assets::procgen::kSemanticTag[i])) return classes[i];

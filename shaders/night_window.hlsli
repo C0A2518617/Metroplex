@@ -20,7 +20,10 @@ float3 nightRoomMeanTint(uint use) {
 }
 float nightRoomChance(uint use) {
     const float rate=use==0U ? .62f : use==1U ? .68f : use==3U ? .64f : .55f;
-    return saturate(lerp(.08f,rate,smoothstep(.08f,.70f,nightFactor))*nightNearDensity(use));
+    // About 30% of rooms at the onset of twilight. Grow toward the existing
+    // per-use night occupancy; full night colours and rates are unchanged.
+    const float evening=lerp(.30f,rate,smoothstep(.08f,.70f,nightFactor));
+    return saturate(lerp(.08f,evening,smoothstep(0.0f,.08f,nightFactor))*nightNearDensity(use));
 }
 float nightRoomDetail(float2 uv,float3 worldPosition) {
     const float footprint=max(length(ddx(uv)),length(ddy(uv)));

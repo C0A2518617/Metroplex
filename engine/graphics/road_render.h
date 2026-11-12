@@ -31,7 +31,7 @@ namespace metroplex::graphics {
 // wall-plaster/plaster, wall-siding/siding, wall-tile/tile,
 // wall-concrete/concrete, wall-wood/wood, trim/door/fabric/trim,
 // window-glass/window, shop-glass/shop, roof-tile/roof-tile,
-// roof-metal/metal/metal, roof-slate/roof-flat/roof,
+// roof-metal/roof-slate/roof-flat/roof, metal/metal,
 // sign/emissive/sign, ground/ground, vegetation/vegetation, boards/boards.
 inline constexpr std::uint32_t authored_texture_id_mask = 0x000fffffU;
 inline constexpr unsigned authored_building_meta_shift = 20U;

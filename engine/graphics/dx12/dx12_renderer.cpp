@@ -4,6 +4,7 @@
 #include "engine/graphics/virtual_material_ranges.h"
 #include "engine/graphics/gpu_work_reduction.h"
 #include "engine/graphics/empty_pass_policy.h"
+#include "engine/graphics/look_grade.h"
 #include "engine/graphics/index_storage.h"
 #include "engine/assets/bc7_image.h"
 #include "engine/graphics/static_instance_visibility.h"
@@ -869,10 +870,15 @@ void Dx12Renderer::create_post_process_resources() {
 }
 
 void Dx12Renderer::update_photo_resources() {
-    const bool wanted = photo_effects_[1] > 0.0F;
+    // Keep the shared targets while the miniature setting is on, including
+    // when its altitude fade temporarily reaches zero. Crossing the fade
+    // boundary must not drain the GPU and reallocate three textures.
+    const bool wanted = photo_effects_[1] > 0.0F ||
+        (visual_tuning_.get(VisualTuningId::TiltShift)>.5F &&
+         visual_tuning_.get(VisualTuningId::TiltShiftStrength)>0.F);
     if (wanted == static_cast<bool>(photo_prepared_target_)) return;
     // Both descriptor heaps and targets may still be read by the other frame.
-    // This wait happens only when entering/leaving DOF, never per frame.
+    // This wait happens only when changing lens/miniature settings, never per frame.
     wait_idle();
     std::array<ComPtr<ID3D12Resource>*, 3> targets{
         &photo_prepared_target_, &photo_far_target_, &photo_near_target_};
@@ -12202,7 +12208,7 @@ void Dx12Renderer::render_frame() {
         camera_.projection == previous_temporal_camera_.projection;
     const bool use_temporal_history = !(capture_path && deterministic_capture_) && visual_quality_ == 2U && inverse_valid &&
         temporal_history_valid_ && camera_history_compatible;
-    std::array<float, 1172U> post_constants{};
+    std::array<float, 1188U> post_constants{};
     constexpr std::size_t post_cbv_bytes=(sizeof(post_constants)+255U)&~std::size_t{255U};
     post_constants[1164] = capture_rotation_[0];
     post_constants[1165] = capture_rotation_[1];
@@ -12346,6 +12352,27 @@ void Dx12Renderer::render_frame() {
     post_constants[352] = visual_tuning_.get(VisualTuningId::ColorTemperature);
     post_constants[353] = visual_tuning_.get(VisualTuningId::ColorVignette);
     post_constants[354] = visual_tuning_.get(VisualTuningId::ColorGrain);
+    const auto look_grade=evaluate_look_grade(time_of_day_hours_);
+    std::copy(look_grade.lift.begin(),look_grade.lift.end(),post_constants.begin()+1172U);
+    std::copy(look_grade.gamma.begin(),look_grade.gamma.end(),post_constants.begin()+1176U);
+    std::copy(look_grade.gain.begin(),look_grade.gain.end(),post_constants.begin()+1180U);
+    const bool look_allowed=information_view_strength_<.001F && !underground_view_ &&
+        terrain_debug_mode_==terrain::TerrainMaterialDebugMode::None && !mv_override_clear_;
+    post_constants[1175]=look_allowed ? visual_tuning_.get(VisualTuningId::LookGradeStrength)*
+        (1.F-look_smooth(.90F,1.F,solar_lighting.night)) : 0.F;
+    post_constants[1179]=look_grade.contrast;
+    post_constants[1183]=look_grade.saturation;
+    // Keep the usual map and street cameras crisp; a weak miniature look is
+    // the default for oblique aerial perspective. Capture may raise strength.
+    const bool tilt_allowed=look_allowed && photo_effects_[0]>=0.F &&
+        camera_.projection==CameraProjection::Perspective &&
+        visual_tuning_.get(VisualTuningId::TiltShift)>.5F;
+    const float tilt_strength=tilt_allowed ? visual_tuning_.get(VisualTuningId::TiltShiftStrength)*
+        look_smooth(35.F,100.F,static_cast<float>(atmosphere_eye[1]-camera_.target_height)) : 0.F;
+    post_constants[1184]=tilt_strength;
+    post_constants[1185]=visual_tuning_.get(VisualTuningId::TiltShiftCenter);
+    post_constants[1186]=visual_tuning_.get(VisualTuningId::TiltShiftWidth);
+    post_constants[1187]=look_allowed ? look_twilight(time_of_day_hours_) : 0.F;
     const auto smart_grade = smart_color_filter(time_of_day_hours_, environment_year_phase_,
         information_view_strength_ < .001F ? smart_color_filter_mode_ : SmartColorFilterMode::Off);
     std::copy(smart_grade.gain.begin(), smart_grade.gain.end(), post_constants.begin() + 356U);
@@ -12755,7 +12782,7 @@ void Dx12Renderer::render_frame() {
     }
     command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 45U);
     frame_metrics_.cloud_volume_lut_selected=cloud_volume_ready;
-    if (photo_effects_[1] > 0.0F) {
+    if (photo_effects_[1] > 0.0F || tilt_strength > 0.0F) {
         const auto transition_photo = [&](ID3D12Resource* resource, bool to_render) {
             D3D12_RESOURCE_BARRIER barrier{};
             barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
@@ -12865,7 +12892,7 @@ void Dx12Renderer::render_frame() {
     const bool use_ground_air=normal_composite_allowed(experimental_ground_air_lut_,
         ground_air_lut_target_.Get()!=nullptr && ground_air_lut_pipeline_state_.Get()!=nullptr &&
         tone_map_ground_air_pipeline_state_.Get()!=nullptr,
-        post_constants[55],post_constants[60],post_constants[61],post_constants[62]);
+        post_constants[55],post_constants[60],std::max(post_constants[61],tilt_strength),post_constants[62]);
     command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 46U);
     if(use_ground_air) {
         D3D12_RESOURCE_BARRIER barrier{};
@@ -12892,7 +12919,7 @@ void Dx12Renderer::render_frame() {
     command_list_->RSSetScissorRects(1U, &output_scissor);
     const bool normal_composite=normal_composite_allowed(experimental_normal_composite_,
         tone_map_normal_pipeline_state_.Get()!=nullptr,post_constants[55],post_constants[60],
-        post_constants[61],post_constants[62]);
+        std::max(post_constants[61],tilt_strength),post_constants[62]);
     frame_metrics_.normal_composite_selected=normal_composite && !use_ground_air;
     frame_metrics_.ground_air_lut_selected=use_ground_air;
     command_list_->SetPipelineState(cloud_volume_ready ?
