@@ -18,9 +18,10 @@ struct LookGrade {
     float exposure;
 };
 inline constexpr LookGrade look_day{{.012F,.011F,.008F}, {.035F,.025F,.005F},
-    {1.025F,1.008F,.975F}, .90F, .92F, 1.F};
-inline constexpr LookGrade look_evening{{.015F,.014F,.020F}, {.080F,.065F,.040F},
-    {1.070F,1.025F,.980F}, .86F, .88F, 1.10F};
+    {1.030F,1.010F,.970F}, .99F, .92F, 1.F};
+// Exposure is a linear multiplier: 1.338 is approximately +0.42 EV.
+inline constexpr LookGrade look_evening{{.012F,.014F,.028F}, {.105F,.060F,.025F},
+    {1.155F,1.045F,.890F}, 1.23F, 1.10F, 1.338F};
 
 inline float look_smooth(float low, float high, float value) noexcept {
     const float t=std::clamp((value-low)/(high-low),0.F,1.F);

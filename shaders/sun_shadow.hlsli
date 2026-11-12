@@ -37,8 +37,8 @@ float2 captureRotate(float2 v) {
 
 // Evening only: full at 18:00--18:20, smoothly leaves deep night and dawn alone.
 float eveningLightWeight() {
-    return smoothstep(.35f,.70f,nightFactor)*(1.0f-smoothstep(.90f,1.0f,nightFactor))*
-        smoothstep(.45f,.55f,lightPadding0);
+    const float hour = lightPadding0 * 24.0f;
+    return smoothstep(16.0f,18.0f,hour) * (1.0f-smoothstep(19.0f,20.0f,hour));
 }
 
 // Seasonal turf, applied after any cached terrain material so the season can
@@ -56,10 +56,6 @@ float3 applySeasonalTurf(float3 color, float grass) {
     color = lerp(color, luma * float3(1.40f, 1.20f, .52f) + chroma * .55f,
         saturate(seasonalGround.y) * g * .18f);
     color = lerp(color, color * float3(.90f, 1.05f, .84f), saturate(seasonalGround.z) * g * .45f);
-    // Restore blue in yellow-green turf before warm illumination/print grading.
-    // The material mask also covers parcel lawns; asphalt and walls bypass it.
-    const float duskLuma=dot(color,float3(.2126f,.7152f,.0722f));
-    color=lerp(color,duskLuma*float3(.98f,1.0f,1.08f),g*.42f*eveningLightWeight());
     return color;
 }
 

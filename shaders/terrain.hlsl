@@ -1665,7 +1665,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float3 lighting = sceneAmbientColor() * (0.86f + hemi * 0.42f + skyShadowFill * .34f) *
         (terrainAmbientVisibility+coastalCanopyFill) +
         moonColor * moonNdotl * 0.24f +
-        sunColor * (ndotl * 0.86f * shadow * daylight * cloudSun);
+        sunColor * ((ndotl * 0.86f + .30f * saturate(normal.y) * eveningLightWeight()) * shadow * daylight * cloudSun);
     // A restrained broad highlight gives rock and wet soil a readable value
     // response without another texture sample or a new render pass. b2
     // clipMinX/clipMinZ/clipMaxX carry the exact camera-relative eye (see the
@@ -1685,7 +1685,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         terrainSpec * 0.86f * (1.0f + highland * 0.35f) * shadow * sunColor * daylight * cloudSun +
         moonSpec * 0.24f * (1.0f + highland * 0.35f) * moonColor);
     if (cinemaEnabled()) {
-        lit=color*cinemaAmbient(normal,daylight, nightFactor * nightAmbientScale(),wetness)*sceneIndirectScale()*(terrainAmbientVisibility+coastalCanopyFill)+
+        lit=color*sunColor*(.30f*saturate(normal.y)*eveningLightWeight()*shadow*daylight*cloudSun)+
+            color*cinemaAmbient(normal,daylight, nightFactor * nightAmbientScale(),wetness)*sceneIndirectScale()*(terrainAmbientVisibility+coastalCanopyFill)+
             color*float3(.125f,.145f,.190f)*sceneIndirectScale()*skyShadowFill+
             cinemaDirect(color,normal,viewToEye,sun,
                 lerp(surface_roughness,.76f,wetness),.035f)*sunColor*3.65f*(1-wetness*.68f)*shadow*daylight*cloudSun+

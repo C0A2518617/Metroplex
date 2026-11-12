@@ -1512,7 +1512,7 @@ float3 streetLampDiffuse(float3 albedo, float3 normal, float pool, uint profile)
     // occlusion is not represented by this analytical lamp field.
     const float incidence = .22f + .78f * saturate(normal.y);
     return saturate(albedo) * streetLampColour(profile) *
-        (pool * nightFactor * incidence * .82f * lerp(1.0f,1.30f,eveningLightWeight()));
+        (pool * nightFactor * incidence * .82f * lerp(1.0f,1.65f,eveningLightWeight()));
 }
 
 uint windowRoomHash(PixelInput input, float3 normal) {
@@ -3370,7 +3370,7 @@ float4 shadeSurface(PixelInput input) {
             (1.0f - saturate(ndotl * shadow)));
         const float3 lighting = authoredAmbient * (0.65f + hemi * 0.50f) + darkFill +
             moonColor * moonNdotl * 0.36f +
-            sunColor * (ndotl * 1.10f * daylight * shadow);
+            sunColor * ((ndotl * 1.10f + .30f * saturate(normal.y) * eveningLightWeight()) * daylight * shadow);
         // The clip matrix's depth axis supplies the viewing direction for the
         // directional environment approximation (also orthographic).
         // Use the fragment-to-eye ray in perspective. The former camera-forward
@@ -3501,7 +3501,8 @@ float4 shadeSurface(PixelInput input) {
             reflectedLight=assetAlbedo*cinemaAmbient(normal,daylight, nightFactor * nightAmbientScale(),wetness)*sceneIndirectScale()*floorSkyScale+
                 cinemaDirect(assetAlbedo,normal,viewToEye,normalize(sunDirection),
                     effectiveRoughness,lerp(.035f,.07f,reflectivity))*sunColor*lerp(4.05f,3.5f,wetness)*(1-wetness*.68f)*daylight*shadow+
-                assetAlbedo*moonColor*moonNdotl*.20f;
+                assetAlbedo*moonColor*moonNdotl*.20f +
+                assetAlbedo*sunColor*(.30f*saturate(normal.y)*eveningLightWeight()*daylight*shadow);
             if (!assetWindowGraphic && !analyticPane)
                 reflectedLight+=authoredSurfaceEnvironment(normal,viewToEye,normalize(sunDirection),
                     sunColor,daylight,wetness,effectiveRoughness,lerp(.035f,.07f,reflectivity));
@@ -3576,6 +3577,9 @@ float4 shadeSurface(PixelInput input) {
         // only a restrained damp response so the city never becomes chrome.
         const float rainFacing = saturate(normal.y * 0.82f + 0.18f);
         reflectedLight *= 1.0f - wetness * rainFacing * 0.16f;
+        reflectedLight += assetAlbedo * sunColor * daylight * shadow * eveningLightWeight() * .35f *
+            pow(1.0f-saturate(dot(normal,viewToEye)),3.0f) *
+            pow(saturate(dot(-viewToEye,normalize(sunDirection))),2.0f);
         reflectedLight += (specular * sunColor * daylight +
             moonSpecular * moonColor) * wetness * rainFacing * 0.10f;
         if(referenceHouse && nightFactor>.001f) {
@@ -3687,7 +3691,7 @@ float4 shadeSurface(PixelInput input) {
                     const float bounded=saturate(1.0f-distance2/10.0f);
                     reflectedLight+=assetAlbedo*float3(1.0f,.82f,.57f)*
                         (3.2f*cone*diffuse*bounded/(1.0f+distance2))*
-                        retail_light_factor(7U,retailState)*nightFactor*disasterTuning.w;
+                        retail_light_factor(7U,retailState)*nightFactor*disasterTuning.w*lerp(1.0f,1.4f,eveningLightWeight());
                 }
             }
             // Sign washers are attached above the board, not floating lights.
@@ -3697,7 +3701,7 @@ float4 shadeSurface(PixelInput input) {
                     const float distance2=max(dot(delta,delta),.01f);
                     reflectedLight+=assetAlbedo*float3(.60f,.51f,.37f)*
                         saturate(dot(localNormal,delta*rsqrt(distance2)))*saturate(1.0f-distance2)*
-                        RETAIL_SIGN_WASH_INTENSITY_SCALE*retail_light_factor(7U,retailState)*nightFactor*disasterTuning.w;
+                        RETAIL_SIGN_WASH_INTENSITY_SCALE*retail_light_factor(7U,retailState)*nightFactor*disasterTuning.w*lerp(1.0f,1.4f,eveningLightWeight());
                 }
             }
             // Small rear service/security pool exists only while closed.
@@ -3759,7 +3763,7 @@ float4 shadeSurface(PixelInput input) {
             // bypasses room occupancy, retail opening hours and aviation blink.
             // Preserve linear HDR energy for the existing bloom/tonemap pass.
             const float signGain=clamp(float((input.assetMaterial>>8U)&255U)/16.0f,2.0f,6.0f)*0.42f*((encodedTexture>=1447U && encodedTexture<=1449U)?0.62f:encodedTexture==1452U?0.25f:1.0f);
-            lit=reflectedLight+assetAlbedo*signGain*nightFactor*disasterTuning.w;
+            lit=reflectedLight+assetAlbedo*signGain*nightFactor*disasterTuning.w*lerp(1.0f,1.4f,eveningLightWeight());
         }
         if (decayedWindow) lit*=.32f;
 #if !METROPLEX_AUTHORED_LIGHT
@@ -4119,7 +4123,7 @@ float4 shadeSurface(PixelInput input) {
             // station-surface values; ordinary concrete, roofs and supports
             // remain moonlit instead of making the entire station glow.
             if (stationSurface == 5U) {
-                lit += float3(1.00f, 0.78f, 0.46f) * nightFactor * 0.88f;
+                lit += float3(1.00f, 0.78f, 0.46f) * nightFactor * 0.88f * lerp(1.0f,1.4f,eveningLightWeight());
             } else if (stationSurface == 6U) {
                 const float paneHeight = saturate(input.roadCoordinates.y);
                 const float roomLight = lerp(0.20f, 0.85f,
@@ -4156,7 +4160,7 @@ float4 shadeSurface(PixelInput input) {
                     pool = 1.0f - smoothstep(0.20f, 1.0f, length(entranceDelta));
                 }
                 lit += stationSurfaceAlbedo * float3(1.0f,.88f,.70f) *
-                    saturate(pool) * nightFactor * .34f;
+                    saturate(pool) * nightFactor * .34f * lerp(1.0f,1.4f,eveningLightWeight());
             }
         }
         // Authored vehicle materials remain physical during ordinary play.
@@ -4491,7 +4495,7 @@ float4 shadeSurface(PixelInput input) {
             sceneAmbientColor(), daylight);
         const float3 lighting = roadAmbient * (0.86f + hemi * 0.34f) +
             moonColor * moonNdotl * 0.16f +
-            sunColor * (ndotl * 0.58f * shadow * daylight);
+            sunColor * ((ndotl * 0.58f + .30f * saturate(normal.y) * eveningLightWeight()) * shadow * daylight);
         lit *= lighting;
         // Asphalt/concrete use one broad, cheap reflection term. Keep it
         // subdued so lane markings and traffic colors remain authoritative.
@@ -4533,6 +4537,7 @@ float4 shadeSurface(PixelInput input) {
             const float3 roadDirect=maintenance_cover_element(elementType) ?
                 cinemaBareMetal(roadAlbedo,materialNormal,viewToEye,
                     normalize(sunDirection),.65f,sunColor,daylight,nightFactor,roadWetness,shadow) :
+                roadAlbedo * sunColor * (.30f * saturate(materialNormal.y) * eveningLightWeight() * daylight * shadow) +
                 roadAlbedo * cinemaAmbient(materialNormal, daylight, nightFactor * nightAmbientScale(), roadWetness)+
                 cinemaDirect(roadAlbedo,materialNormal,viewToEye,normalize(sunDirection),
                     roughness,min(.038f,roadF0))*sunColor*3.5f*(1-roadWetness*.68f)*daylight * shadow +
@@ -4739,6 +4744,15 @@ float4 applyBuildingAerialWeather(PixelInput input,float4 color) {
         cls!=12U && cls!=13U && cls!=14U && !legacyExcluded && band>0U)
         color.rgb=buildingWeatherAerial(color.rgb,band);
     if (input.traffic==254U && band>=2U && (cls==7U || cls==8U)) color.rgb*=.32f;
+    // The simplified aerial path still needs low-angle roof light and a
+    // view-dependent edge; keep its original material texture and shadows.
+    const float3 n = surfaceNormal(input);
+    const float3 v = normalize(cameraEyeRelative-input.cameraRelativePosition);
+    const float3 sun = normalize(sunDirection);
+    const float rim = pow(1.0f-saturate(dot(n,v)),3.0f) * pow(saturate(dot(-v,sun)),2.0f);
+    const float warm = (.30f*saturate(n.y)+.35f*rim)*eveningLightWeight()*daylight*
+        directionalShadowFactor(input.worldPosition,n);
+    color.rgb += color.rgb*sunColor*warm;
     return color;
 }
 float4 aerialAuthoredOpaquePS(PixelInput input) : SV_TARGET {

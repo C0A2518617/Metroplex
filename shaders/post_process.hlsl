@@ -1489,12 +1489,12 @@ float3 sceneAtmosphere(float3 color,float2 uv,float3 world,float3 viewRay,float 
     aerosolAir=lerp(aerosolAir,float3(.62f,.63f,.61f),saturate(atmosphereEye.w)*.60f*daylight);
     // Warm low city air gives way to blue haze over distant ridges.
     const float ridgeDistance=smoothstep(600.0f,2400.0f,pathLength);
-    const float3 duskAir=lerp(float3(.43f,.34f,.32f),float3(.19f,.27f,.43f),ridgeDistance);
+    const float3 duskAir=lerp(float3(.70f,.40f,.29f),float3(.25f,.24f,.43f),ridgeDistance);
     aerosolAir=lerp(aerosolAir,duskAir,tiltShift.w*.68f*(1.0f-rainWetness));
     const float aerosolShare=(air.aerosol*1.32f+valleyMist+horizonVeil)/
         max(air.molecular*1.16f+air.aerosol*1.32f+valleyMist+horizonVeil,1.e-6f);
     const float3 clearAir=lerp(molecularAir,aerosolAir,aerosolShare*.68f);
-    const float3 duskHorizonAir=lerp(horizonAir,float3(.18f,.25f,.41f),
+    const float3 duskHorizonAir=lerp(horizonAir,float3(.23f,.22f,.40f),
         tiltShift.w*ridgeDistance*.72f*(1.0f-rainWetness));
     const float3 distantHorizonBlend=lerp(clearAir,duskHorizonAir,
         smoothstep(750.0f,2500.0f,pathLength)*0.68f);
@@ -1562,7 +1562,7 @@ float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
             float3(1.06f, 0.96f, 0.86f), bloomNight);
         // Dusk needs small soft lights: restrain the broad halo most strongly
         // before the miniature blur gathers it into foreground light disks.
-        color += (tightBloom * lerp(0.046f, 0.12f, bloomNight)*lerp(1.0f,.70f,bloomEvening) +
+        color += (tightBloom * lerp(0.046f, 0.12f, bloomNight)*lerp(1.0f,1.25f,bloomEvening) +
             broadBloom * lerp(0.078f, 0.26f, bloomNight)*lerp(1.0f,.40f,bloomEvening)) * bloomTint * visualTuning0.x;
     }
     const float centerDepth = linearViewDepth(sceneDepthValue);
@@ -1584,7 +1584,9 @@ float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
         float planarConfidence;
         color=waterPlanarReflection(input.uv,color,planarConfidence);
     }
-    return applyScreenOptics(input.uv,input.position.xy,sceneDepthValue,color);
+    const float3 optics=applyScreenOptics(input.uv,input.position.xy,sceneDepthValue,color);
+    // Tint the added shafts, not the scene beneath them, at low evening sun.
+    return color+(optics-color)*lerp(1.0f.xxx,float3(1.25f,1.02f,.78f),tiltShift.w);
 }
 
 float resolvedPhotoFocus() {

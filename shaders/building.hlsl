@@ -210,10 +210,13 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
     const float ageLift = 1.0f + 0.04f * ((flags >> 4) & 3);
     const float shadow = shadowFactor(worldPosition, normalize(pseudoNormal));
     const float3 lighting = sceneAmbientColor() * (0.92f * ageLift) +
-        sunColor * (diffuse * shadow * daylight * 0.72f);
+        sunColor * ((diffuse * 0.72f + .30f * saturate(pseudoNormal.y) * eveningLightWeight()) * shadow * daylight);
     const float3 moonDirection = normalize(float3(-lightDirection.x, max(0.32f, lightDirection.y), -lightDirection.z));
     const float moonDiffuse = saturate(dot(normalize(pseudoNormal), moonDirection));
     const float3 moonColor = float3(0.15f, 0.20f, 0.34f) * nightFactor;
+    const float rim = pow(1.0f-saturate(dot(pseudoNormal,viewToEye)), 3.0f) *
+        pow(saturate(dot(-viewToEye,lightDirection)), 2.0f) * eveningLightWeight();
+    const float3 rimLight = color * sunColor * rim * shadow * daylight * .35f;
     const float broadSpec = cinemaSpecularLobe(pseudoNormal, viewToEye, lightDirection,
         roughness, .04f);
     const float moonSpec = cinemaSpecularLobe(pseudoNormal, viewToEye, moonDirection,
@@ -233,6 +236,7 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
         float3 result=color*cinemaAmbient(n,daylight, nightFactor * nightAmbientScale(),wet)*sceneIndirectScale()+
             cinemaDirect(color,n,v,lightDirection,roughness,.04f)*sunColor*3.5f*
                 (1-wet*.68f)*daylight*sunShadow;
+        result += rimLight + color * sunColor * (.30f * saturate(n.y) * eveningLightWeight() * daylight * sunShadow);
         if (surface==SurfaceWindow) {
             float3 reflected=reflect(-v,n);
             // The window atlas supplies restrained pane variation, while the
@@ -257,6 +261,7 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
     float3 lit=saturate(color * (lighting + moonColor * moonDiffuse * 0.34f) +
         broadSpec * 0.72f * sunColor * daylight * shadow +
         moonSpec * 0.34f * moonColor);
+    lit += rimLight;
     if(surface==SurfaceWindow) {
         const float3 reflected=reflect(-viewToEye,pseudoNormal);
         lit+=buildingGlassEnabled() ? buildingGlassRadiance(reflected,worldPosition,

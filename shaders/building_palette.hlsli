@@ -20,12 +20,11 @@ float3 buildingPaintMultiplier(uint materialClass,uint seed) {
         return paint*(.90f+variation*.34f);
     }
     // A separate bijective shuffle guarantees only 4/64 off-white seeds.
-    // Lower diffuse reflectance keeps pale specs warm and settled at sunset;
-    // multiplication preserves the authored hues of wood and darker paint.
+    // Light beige, warm grey and tan receive sunset without losing authored hue.
     const uint wallPalette=(seed*29U+11U)&63U;
-    return (wallPalette<28U ? float3(.72f,.65f,.53f) :
-        wallPalette<48U ? float3(.58f,.57f,.54f) :
-        wallPalette<60U ? float3(.65f,.50f,.37f) : float3(.90f,.88f,.82f))*
+    return (wallPalette<28U ? float3(.864f,.780f,.636f) :
+        wallPalette<48U ? float3(.696f,.684f,.648f) :
+        wallPalette<60U ? float3(.780f,.600f,.444f) : float3(.90f,.88f,.82f))*
         (.88f+variation*.16f);
 }
 #endif

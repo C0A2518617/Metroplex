@@ -39,8 +39,8 @@ float nightRoomChance(uint use) {
     return saturate(lerp(chance,dusk,eveningLightWeight())*nightNearDensity(use));
 }
 float nightWindowEmissionScale() {
-    // Reduce the source before bloom and lens/band blur can spread hot panes.
-    return lerp(1.0f,.55f,eveningLightWeight());
+    // Restore warm room radiance at dusk; broad bloom remains restrained.
+    return lerp(1.0f,1.35f,eveningLightWeight());
 }
 float nightRoomDetail(float2 uv,float3 worldPosition) {
     const float footprint=max(length(ddx(uv)),length(ddy(uv)));

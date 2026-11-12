@@ -5485,7 +5485,8 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
     const double aspect = extent_.height ? static_cast<double>(extent_.width)/extent_.height : 1.0;
     const auto constants = camera_root_constants(camera_,aspect,false);
     const auto solar_hour = std::round(wrap_hour(time_of_day_hours_)*10.0)/10.0;
-    const auto light = evaluate_solar_lighting(static_cast<float>(solar_hour),visual_season());
+    const auto light = evaluate_solar_lighting(static_cast<float>(solar_hour),visual_season(), visual_tuning_.get(VisualTuningId::SunAzimuthOffset),
+        visual_tuning_.get(VisualTuningId::EveningSunStrength));
     std::array<std::uint32_t,26U> key{};
     for (std::size_t i=0U;i<20U;++i) key[i]=std::bit_cast<std::uint32_t>(constants[i]);
     for (std::size_t i=0U;i<3U;++i) key[20U+i]=std::bit_cast<std::uint32_t>(light.direction[i]);
@@ -5845,7 +5846,8 @@ void Dx12Renderer::update_terrain_vegetation_visibility() {
     constexpr double shadow_solar_steps_per_hour=10.0;
     const auto shadow_hour=std::round(wrap_hour(time_of_day_hours_)*shadow_solar_steps_per_hour)/
         shadow_solar_steps_per_hour;
-    const auto shadow_lighting=evaluate_solar_lighting(static_cast<float>(shadow_hour),visual_season());
+    const auto shadow_lighting=evaluate_solar_lighting(static_cast<float>(shadow_hour),visual_season(), visual_tuning_.get(VisualTuningId::SunAzimuthOffset),
+        visual_tuning_.get(VisualTuningId::EveningSunStrength));
     const float vegetation_shadow_sun_x=shadow_lighting.direction[0];
     const float vegetation_shadow_sun_y=shadow_lighting.direction[1];
     const float vegetation_shadow_sun_z=shadow_lighting.direction[2];
@@ -8622,7 +8624,8 @@ void Dx12Renderer::render_frame() {
     const auto scene_rtv = post_process_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
     auto backbuffer_rtv = rtv_heap_->GetCPUDescriptorHandleForHeapStart();
     backbuffer_rtv.ptr += static_cast<SIZE_T>(frame_index_) * rtv_descriptor_size_;
-    const auto solar_lighting = evaluate_solar_lighting(time_of_day_hours_, visual_season());
+    const auto solar_lighting = evaluate_solar_lighting(time_of_day_hours_, visual_season(), visual_tuning_.get(VisualTuningId::SunAzimuthOffset),
+        visual_tuning_.get(VisualTuningId::EveningSunStrength));
     const float clear_color[] = {mv_override_clear_ ? mv_clear_color_[0] : solar_lighting.sky_color[0],
         mv_override_clear_ ? mv_clear_color_[1] : solar_lighting.sky_color[1],
         mv_override_clear_ ? mv_clear_color_[2] : solar_lighting.sky_color[2], 0.0F};
@@ -9008,7 +9011,8 @@ void Dx12Renderer::render_frame() {
     const auto shadow_solar_hour = std::round(wrap_hour(time_of_day_hours_) *
         shadow_solar_steps_per_hour) / shadow_solar_steps_per_hour;
     const auto shadow_solar_lighting = evaluate_solar_lighting(
-        static_cast<float>(shadow_solar_hour), visual_season());
+        static_cast<float>(shadow_solar_hour), visual_season(), visual_tuning_.get(VisualTuningId::SunAzimuthOffset),
+        visual_tuning_.get(VisualTuningId::EveningSunStrength));
     const float shadow_sun_y = shadow_solar_lighting.direction[1];
     // Separate dawn/dusk thresholds prevent a floating-point value near the
     // horizon from enabling and disabling the complete shadow pass on

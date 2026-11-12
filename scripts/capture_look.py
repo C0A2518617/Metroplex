@@ -17,6 +17,8 @@ LOOK_RANGES = {
     'tiltShiftStrength': (0.0, 1.0),
     'tiltShiftCenter': (0.0, 1.0),
     'tiltShiftWidth': (0.05, 1.0),
+    'sunAzimuthOffset': (-180.0, 180.0),
+    'eveningSunStrength': (0.0, 3.0),
 }
 
 

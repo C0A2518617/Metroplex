@@ -32,7 +32,7 @@ enum class VisualTuningId : std::size_t {
     TsunamiBandWidth, MidDetailDensity, NightAmbient,
     ColorContrast, ColorSaturation, ColorTemperature, ColorVignette, ColorGrain,
     BloomThreshold, BloomKnee, BloomRadius, NightBloomStrength,
-    IndirectLight, ShadowSoftness, GlassReflection, GlassTransmission, MaterialMicroDetail, SpecularAntiAliasing, AoRadius, AoMinimumVisibility, TemporalStability, SoftShadowFilter, BloomLowCost, GlassSceneReflection, GlassPhysicalTransmission, RenderPurpose, InteriorSkyOcclusion, RenderScale, DynamicResolutionMinimum, ShadowFarResolution, ShadowDetailPixels, DistantShadowFilter, TerrainDetailBudget, PostDetailBudget, ShadowResolution, DynamicResolutionTargetMs, DynamicResolutionAutoTarget, ShadowLength, UpscaleMode, UpscaleSharpness, BuildingWeather, LookGradeStrength, TiltShift, TiltShiftStrength, TiltShiftCenter, TiltShiftWidth, Count
+    IndirectLight, ShadowSoftness, GlassReflection, GlassTransmission, MaterialMicroDetail, SpecularAntiAliasing, AoRadius, AoMinimumVisibility, TemporalStability, SoftShadowFilter, BloomLowCost, GlassSceneReflection, GlassPhysicalTransmission, RenderPurpose, InteriorSkyOcclusion, RenderScale, DynamicResolutionMinimum, ShadowFarResolution, ShadowDetailPixels, DistantShadowFilter, TerrainDetailBudget, PostDetailBudget, ShadowResolution, DynamicResolutionTargetMs, DynamicResolutionAutoTarget, ShadowLength, UpscaleMode, UpscaleSharpness, BuildingWeather, LookGradeStrength, TiltShift, TiltShiftStrength, TiltShiftCenter, TiltShiftWidth, SunAzimuthOffset, EveningSunStrength, Count
 };
 
 struct VisualTuningDescriptor {
@@ -158,6 +158,8 @@ inline constexpr std::array<VisualTuningDescriptor,
     {VisualTuningId::TiltShiftStrength, "tiltShiftStrength", "camera", "帯ぼけの強さ", 0.F, 1.F, .01F, .12F},
     {VisualTuningId::TiltShiftCenter, "tiltShiftCenter", "camera", "合焦帯の位置（上から）", 0.F, 1.F, .01F, .52F},
     {VisualTuningId::TiltShiftWidth, "tiltShiftWidth", "camera", "合焦帯の幅", .05F, 1.F, .01F, .36F},
+    {VisualTuningId::SunAzimuthOffset, "sunAzimuthOffset", "lighting", "Sun azimuth offset (degrees)", -180.F, 180.F, 1.F, 0.F},
+    {VisualTuningId::EveningSunStrength, "eveningSunStrength", "lighting", "Evening sun strength", 0.F, 3.F, .05F, 1.65F},
 }};
 
 [[nodiscard]] constexpr std::span<const VisualTuningDescriptor> visual_tuning_descriptors() noexcept {
