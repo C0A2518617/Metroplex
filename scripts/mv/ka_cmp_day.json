@@ -1,0 +1,49 @@
+{
+  "world": "keyart",
+  "fps": 1,
+  "width": 1920,
+  "height": 1080,
+  "output_dir": "out/mv/ka_cmp_day",
+  "start_hour": 15.5,
+  "hour_per_second": 0,
+  "sim_speed": 1,
+  "hide_ui": true,
+  "settle_frames": 24,
+  "frame_step": 1,
+  "interp": "linear",
+  "ease": "none",
+  "look": {
+    "lookGradeStrength": 0.75,
+    "tiltShift": false,
+    "tiltShiftStrength": 0.55,
+    "tiltShiftCenter": 0.7,
+    "tiltShiftWidth": 0.9
+  },
+  "shots": [
+    {
+      "name": "main",
+      "keys": [
+        {
+          "t": 0,
+          "x": 502,
+          "z": 347,
+          "height": 180,
+          "pitch": 1.0,
+          "yaw": -0.38,
+          "target_height": 5,
+          "fov": 0.9
+        },
+        {
+          "t": 1,
+          "x": 502,
+          "z": 347,
+          "height": 180,
+          "pitch": 1.0,
+          "yaw": -0.38,
+          "target_height": 5,
+          "fov": 0.9
+        }
+      ]
+    }
+  ]
+}

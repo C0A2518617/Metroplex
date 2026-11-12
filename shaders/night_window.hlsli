@@ -33,7 +33,10 @@ float nightRoomChance(uint use) {
     // Retain the use-specific schedule once the evening envelope fades.
     const float evening=lerp(.30f,rate,smoothstep(.08f,.70f,nightFactor));
     const float chance=lerp(.08f,evening,smoothstep(0.0f,.08f,nightFactor));
-    return saturate(lerp(chance,.28f,eveningLightWeight())*nightNearDensity(use));
+    // Dusk: light gathers where people are. Shops and the station front stay
+    // lit, offices half, homes sparse, so roofs and hills keep their dusk dark.
+    const float dusk=use==1U ? .85f : use==3U ? .45f : .20f;
+    return saturate(lerp(chance,dusk,eveningLightWeight())*nightNearDensity(use));
 }
 float nightWindowEmissionScale() {
     // Reduce the source before bloom and lens/band blur can spread hot panes.

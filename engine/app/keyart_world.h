@@ -208,10 +208,13 @@ inline void bind_roads(const Layout& layout,corridor::CorridorRuntimeState& runt
     }
 }
 inline double height(double x,double z) {
-    const double n=std::max(0.,(z-940)/230),w=std::max(0.,(-160-x)/210);
+    // Low forested hills behind the town (target: rolling 30-60 m satoyama),
+    // not the former 175 m grey wall. Gentle smoothstep ramps, long wavelengths.
+    const auto ramp=[](double v){v=std::clamp(v,0.,1.);return v*v*(3-2*v);};
+    const double n=ramp((z-960)/420),w=ramp((-180-x)/380);
     return 0.22*std::sin(x*.007)*std::sin(z*.006)+
-        (175+33*std::sin(x*.011)+21*std::cos(x*.022))*std::min(1.,n*n)+
-        (125+25*std::sin(z*.014))*std::min(1.,w*w);
+        (40+13*std::sin(x*.0085)+7*std::cos(x*.019+z*.004))*n+
+        (32+9*std::sin(z*.011))*w;
 }
 inline void prepare_terrain(terrain::TerrainHeightfield& field) {
     // 2 m sampling, 64 m pages: ~1M samples, no erosion/global city work.
@@ -355,7 +358,7 @@ inline void populate(building::ParcelBuildingSystem& system,const assets::Growab
     auto state=system.capture_persistent_state();
     state.config.minimum_area=25; state.config.minimum_frontage=6;
     state.config.chunk_world_size=512;
-    state.config.maximum_parcels_per_chunk=4096;
+    state.config.maximum_parcels_per_chunk=8192;
     state.parcels.clear(); state.buildings.clear(); state.asset_bindings.clear(); state.metrics={};
     state.next_parcel_id=1;state.next_building_id=1;
     std::fill(state.dirty_chunks.begin(),state.dirty_chunks.end(),std::uint8_t{0});
@@ -401,7 +404,7 @@ inline void populate(building::ParcelBuildingSystem& system,const assets::Growab
         const auto& g=a.document.growable;
         const bool garden=!shop && !apartment && hash(id)%4==0;
         const float scale=float(std::clamp(std::min(f.width/g.footprint_width,f.depth/g.footprint_depth)*
-            (garden?.76:.96),.35,2.));
+            (garden?.76:.96),.5,2.));
         building::BuildingAssetBinding binding{bid,a.revision,scale};binding.player_placed=true;
         // Private lots are mineral surfaces. Keep the mixed soil/gravel and
         // driveways inside the generated documents; do not blanket them in lawn.
@@ -409,6 +412,9 @@ inline void populate(building::ParcelBuildingSystem& system,const assets::Growab
             building::ParcelSurfaceOverride::Concrete : building::ParcelSurfaceOverride::Gravel;
         state.asset_bindings.push_back(binding);
     };
+    // Station-front district: within 150 m of the rotary the street edge is a
+    // continuous shop frontage and the second row is mid-rise; homes beyond.
+    const auto core=[](double x,double z){return std::hypot(x-rotary.center_x,z-rotary.center_z)<150.;};
     for(std::size_t si=0;si<layout.roads.segments().size();++si) {
         const auto& s=layout.roads.segments()[si];
         // Do not line the four rotary quadrants with houses.
@@ -419,16 +425,18 @@ inline void populate(building::ParcelBuildingSystem& system,const assets::Growab
             unsigned ordinal=0;
             while(cursor<length-5) {
                 const std::uint64_t n=si*4096+(side+1)*1024+ordinal++;
-                const double width=layout.shops[si]?7+3*random(n):6.4+2.8*random(n);
-                const double depth=layout.shops[si]?9+4*random(n+71):9+4.5*random(n+71);
+                const auto probe=bezier(*s.curve,std::min(.98,cursor/length));
+                const bool shop=layout.shops[si] || (core(probe.x,probe.y) && random(n+55)<.8);
+                const double width=shop?7+3*random(n):6.4+2.8*random(n);
+                const double depth=shop?10+4*random(n+71):9+4.5*random(n+71);
                 const double t=std::min(.98,(cursor+width*.5)/length);
                 const auto p=bezier(*s.curve,t),a=bezier(*s.curve,std::max(0.,t-.005)),b=bezier(*s.curve,std::min(1.,t+.005));
-                const double heading=std::atan2(b.y-a.y,b.x-a.x),offset=(layout.shops[si]?3.75:2.5)+depth*.5+.75;
+                const double heading=std::atan2(b.y-a.y,b.x-a.x),offset=(layout.shops[si]?3.75:2.5)+depth*.5+(shop?.25:.75);
                 Footprint f{p.x-side*std::sin(heading)*offset,p.y+side*std::cos(heading)*offset,width,depth,
-                    heading+(side==1?pi:0)+(random(n+97)-.5)*(layout.shops[si]?pi/90:pi/9)};
+                    heading+(side==1?pi:0)+(random(n+97)-.5)*(shop?pi/90:pi/9)};
                 if(vacant(f)) {
-                    add(f,s.id,layout.shops[si],false,n);
-                    cursor+=width+(layout.shops[si]?.15:.55);
+                    add(f,s.id,shop,false,n);
+                    cursor+=width+(shop?.15:.55);
                 } else cursor+=1.5;
             }
         }
@@ -447,7 +455,7 @@ inline void populate(building::ParcelBuildingSystem& system,const assets::Growab
             const double t=std::clamp((cursor+random(n)*3)/length,0.,1.);
             const auto p=bezier(*s.curve,t),a=bezier(*s.curve,std::max(0.,t-.01)),b=bezier(*s.curve,std::min(1.,t+.01));
             const double heading=std::atan2(b.y-a.y,b.x-a.x),offset=22+row*12+random(n+1)*5;
-            const bool apartment=hash(n+9)%29==0;
+            const bool apartment=hash(n+9)%(core(p.x,p.y)?4:29)==0;
             Footprint f{p.x-side*std::sin(heading)*offset,p.y+side*std::cos(heading)*offset,
                 apartment?14.:6.2+random(n+2)*2.8,apartment?16.:9+random(n+3)*4,
                 heading+(side==1?pi:0)+(random(n+4)-.5)*pi/9};
@@ -468,8 +476,9 @@ inline void populate(building::ParcelBuildingSystem& system,const assets::Growab
         const auto nearest=std::min_element(addresses.begin(),addresses.end(),[&](const auto& a,const auto& b){
             return std::hypot(x-a.p.x,z-a.p.y)<std::hypot(x-b.p.x,z-b.p.y);});
         const double angle=nearest->heading+(hash(n+2)%2?pi:0)+(random(n+3)-.5)*pi/9;
-        Footprint f{x,z,6.1+random(n+4)*2.2,8.5+random(n+5)*3.5,angle};
-        if(vacant(f))add(f,nearest->road,false,false,n);
+        const bool apartment=core(x,z) && hash(n+6)%5==0;
+        Footprint f{x,z,apartment?14.:6.1+random(n+4)*2.2,apartment?16.:8.5+random(n+5)*3.5,angle};
+        if(vacant(f))add(f,nearest->road,false,apartment,n);
     }
     for(const auto& a:catalog.assets()) if(spec_id(a.document)=="arch-ka-shrine") {
         add({730,655,18,20,0},1,true,false,900100,&a);break;
@@ -776,11 +785,13 @@ inline graphics::RoadRenderMesh landscape(const transport::RoadNetworkSource& ro
 }
 inline void trees(std::vector<world::PlacedProp>& props,const building::ParcelBuildingSystem&) {
     const auto plant=[&](double x,double z) {(void)world::place_prop(props,world::PropKind::Tree,x,z,random(props.size())*2*pi);};
-    for(unsigned i=0;i<680;++i) {
-        const double x=-350+random(i+3000)*1850,z=980+random(i+4000)*450;
-        plant(x,z);
-        if(i%3==0)plant(-260+random(i+5000)*100,200+random(i+6000)*690);
+    // Continuous forest canopy on the hills: jittered grid, ~12 m spacing.
+    for(unsigned iz=0;iz<40;++iz)for(unsigned ix=0;ix<160;++ix) {
+        const auto n=std::uint64_t(iz)*160+ix;
+        const double x=-380+ix*12.+random(n+3000)*9,z=1000+iz*12.+random(n+4000)*9;
+        if(random(n+4500)<.88)plant(x,z);
     }
+    for(unsigned i=0;i<900;++i)plant(-420+random(i+5000)*230,200+random(i+6000)*780);
     for(int i=0;i<10;++i)plant(665+i*5.5,461);
     for(int i=0;i<14;++i)plant(505+i*9,699);
     // Street trees surround the open public lots, never a row through a house.
