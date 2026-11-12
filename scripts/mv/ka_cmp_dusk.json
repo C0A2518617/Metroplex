@@ -4,7 +4,7 @@
   "width": 1920,
   "height": 1080,
   "output_dir": "out/mv/ka_cmp_dusk",
-  "start_hour": 18.1667,
+  "start_hour": 18.55,
   "hour_per_second": 0,
   "sim_speed": 1,
   "hide_ui": true,
@@ -17,7 +17,8 @@
     "tiltShift": true,
     "tiltShiftStrength": 0.55,
     "tiltShiftCenter": 0.7,
-    "tiltShiftWidth": 0.9
+    "tiltShiftWidth": 0.9,
+    "eveningSunStrength": 1.1
   },
   "shots": [
     {
