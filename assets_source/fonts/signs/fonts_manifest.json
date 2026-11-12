@@ -1,0 +1,602 @@
+[
+ {
+  "family": "Dela Gothic One",
+  "group": "jp",
+  "dir": "delagothicone",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/delagothicone",
+  "files": [
+   "DelaGothicOne-Regular.ttf"
+  ]
+ },
+ {
+  "family": "RocknRoll One",
+  "group": "jp",
+  "dir": "rocknrollone",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/rocknrollone",
+  "files": [
+   "RocknRollOne-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Reggae One",
+  "group": "jp",
+  "dir": "reggaeone",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/reggaeone",
+  "files": [
+   "ReggaeOne-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Mochiy Pop One",
+  "group": "jp",
+  "dir": "mochiypopone",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/mochiypopone",
+  "files": [
+   "MochiyPopOne-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Mochiy Pop P One",
+  "group": "jp",
+  "dir": "mochiypoppone",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/mochiypoppone",
+  "files": [
+   "MochiyPopPOne-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Rampart One",
+  "group": "jp",
+  "dir": "rampartone",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/rampartone",
+  "files": [
+   "RampartOne-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Zen Maru Gothic",
+  "group": "jp",
+  "dir": "zenmarugothic",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/zenmarugothic",
+  "files": [
+   "ZenMaruGothic-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Hachi Maru Pop",
+  "group": "jp",
+  "dir": "hachimarupop",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/hachimarupop",
+  "files": [
+   "HachiMaruPop-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Kiwi Maru",
+  "group": "jp",
+  "dir": "kiwimaru",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/kiwimaru",
+  "files": [
+   "KiwiMaru-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Shippori Mincho",
+  "group": "jp",
+  "dir": "shipporimincho",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/shipporimincho",
+  "files": [
+   "ShipporiMincho-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Shippori Mincho B1",
+  "group": "jp",
+  "dir": "shipporiminchob1",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/shipporiminchob1",
+  "files": [
+   "ShipporiMinchoB1-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Zen Antique",
+  "group": "jp",
+  "dir": "zenantique",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/zenantique",
+  "files": [
+   "ZenAntique-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Zen Antique Soft",
+  "group": "jp",
+  "dir": "zenantiquesoft",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/zenantiquesoft",
+  "files": [
+   "ZenAntiqueSoft-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Yuji Syuku",
+  "group": "jp",
+  "dir": "yujisyuku",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/yujisyuku",
+  "files": [
+   "YujiSyuku-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Yuji Boku",
+  "group": "jp",
+  "dir": "yujiboku",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/yujiboku",
+  "files": [
+   "YujiBoku-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Yuji Mai",
+  "group": "jp",
+  "dir": "yujimai",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/yujimai",
+  "files": [
+   "YujiMai-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Klee One",
+  "group": "jp",
+  "dir": "kleeone",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/kleeone",
+  "files": [
+   "KleeOne-Regular.ttf"
+  ]
+ },
+ {
+  "family": "DotGothic16",
+  "group": "jp",
+  "dir": "dotgothic16",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/dotgothic16",
+  "files": [
+   "DotGothic16-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Train One",
+  "group": "jp",
+  "dir": "trainone",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/trainone",
+  "files": [
+   "TrainOne-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Stick",
+  "group": "jp",
+  "dir": "stick",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/stick",
+  "files": [
+   "Stick-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Potta One",
+  "group": "jp",
+  "dir": "pottaone",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/pottaone",
+  "files": [
+   "PottaOne-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Yusei Magic",
+  "group": "jp",
+  "dir": "yuseimagic",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/yuseimagic",
+  "files": [
+   "YuseiMagic-Regular.ttf"
+  ]
+ },
+ {
+  "family": "New Tegomin",
+  "group": "jp",
+  "dir": "newtegomin",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/newtegomin",
+  "files": [
+   "NewTegomin-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Kaisei Decol",
+  "group": "jp",
+  "dir": "kaiseidecol",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/kaiseidecol",
+  "files": [
+   "KaiseiDecol-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Kaisei Tokumin",
+  "group": "jp",
+  "dir": "kaiseitokumin",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/kaiseitokumin",
+  "files": [
+   "KaiseiTokumin-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Zen Kurenaido",
+  "group": "jp",
+  "dir": "zenkurenaido",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/zenkurenaido",
+  "files": [
+   "ZenKurenaido-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Zen Old Mincho",
+  "group": "jp",
+  "dir": "zenoldmincho",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/zenoldmincho",
+  "files": [
+   "ZenOldMincho-Regular.ttf"
+  ]
+ },
+ {
+  "family": "M PLUS Rounded 1c",
+  "group": "jp",
+  "dir": "mplusrounded1c",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/mplusrounded1c",
+  "files": [
+   "MPLUSRounded1c-Regular.ttf"
+  ]
+ },
+ {
+  "family": "M PLUS 1p",
+  "group": "jp",
+  "dir": "mplus1p",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/mplus1p",
+  "files": [
+   "MPLUS1p-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Murecho",
+  "group": "jp",
+  "dir": "murecho",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/murecho",
+  "files": [
+   "Murecho[wght].ttf"
+  ]
+ },
+ {
+  "family": "Sawarabi Gothic",
+  "group": "jp",
+  "dir": "sawarabigothic",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/sawarabigothic",
+  "files": [
+   "SawarabiGothic-Regular.ttf"
+  ]
+ },
+ {
+  "family": "BIZ UDPGothic",
+  "group": "jp",
+  "dir": "bizudpgothic",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/bizudpgothic",
+  "files": [
+   "BIZUDPGothic-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Zen Kaku Gothic New",
+  "group": "jp",
+  "dir": "zenkakugothicnew",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/zenkakugothicnew",
+  "files": [
+   "ZenKakuGothicNew-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Bebas Neue",
+  "group": "en",
+  "dir": "bebasneue",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/bebasneue",
+  "files": [
+   "BebasNeue-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Anton",
+  "group": "en",
+  "dir": "anton",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/anton",
+  "files": [
+   "Anton-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Oswald",
+  "group": "en",
+  "dir": "oswald",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/oswald",
+  "files": [
+   "Oswald[wght].ttf"
+  ]
+ },
+ {
+  "family": "Archivo Black",
+  "group": "en",
+  "dir": "archivoblack",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/archivoblack",
+  "files": [
+   "ArchivoBlack-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Black Ops One",
+  "group": "en",
+  "dir": "blackopsone",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/blackopsone",
+  "files": [
+   "BlackOpsOne-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Bungee",
+  "group": "en",
+  "dir": "bungee",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/bungee",
+  "files": [
+   "Bungee-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Monoton",
+  "group": "en",
+  "dir": "monoton",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/monoton",
+  "files": [
+   "Monoton-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Righteous",
+  "group": "en",
+  "dir": "righteous",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/righteous",
+  "files": [
+   "Righteous-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Lobster",
+  "group": "en",
+  "dir": "lobster",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/lobster",
+  "files": [
+   "Lobster-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Pacifico",
+  "group": "en",
+  "dir": "pacifico",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/pacifico",
+  "files": [
+   "Pacifico-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Russo One",
+  "group": "en",
+  "dir": "russoone",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/russoone",
+  "files": [
+   "RussoOne-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Orbitron",
+  "group": "en",
+  "dir": "orbitron",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/orbitron",
+  "files": [
+   "Orbitron[wght].ttf"
+  ]
+ },
+ {
+  "family": "Audiowide",
+  "group": "en",
+  "dir": "audiowide",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/audiowide",
+  "files": [
+   "Audiowide-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Teko",
+  "group": "en",
+  "dir": "teko",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/teko",
+  "files": [
+   "Teko[wght].ttf"
+  ]
+ },
+ {
+  "family": "Fredoka",
+  "group": "en",
+  "dir": "fredoka",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/fredoka",
+  "files": [
+   "Fredoka[wdth,wght].ttf"
+  ]
+ },
+ {
+  "family": "Baloo 2",
+  "group": "en",
+  "dir": "baloo2",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/baloo2",
+  "files": [
+   "Baloo2[wght].ttf"
+  ]
+ },
+ {
+  "family": "Rubik",
+  "group": "en",
+  "dir": "rubik",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/rubik",
+  "files": [
+   "Rubik[wght].ttf"
+  ]
+ },
+ {
+  "family": "Playfair Display",
+  "group": "en",
+  "dir": "playfairdisplay",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/playfairdisplay",
+  "files": [
+   "PlayfairDisplay[wght].ttf"
+  ]
+ },
+ {
+  "family": "Abril Fatface",
+  "group": "en",
+  "dir": "abrilfatface",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/abrilfatface",
+  "files": [
+   "AbrilFatface-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Alfa Slab One",
+  "group": "en",
+  "dir": "alfaslabone",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/alfaslabone",
+  "files": [
+   "AlfaSlabOne-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Press Start 2P",
+  "group": "en",
+  "dir": "pressstart2p",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/pressstart2p",
+  "files": [
+   "PressStart2P-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Sigmar One",
+  "group": "en",
+  "dir": "sigmarone",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/sigmarone",
+  "files": [
+   "SigmarOne-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Staatliches",
+  "group": "en",
+  "dir": "staatliches",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/staatliches",
+  "files": [
+   "Staatliches-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Paytone One",
+  "group": "en",
+  "dir": "paytoneone",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/paytoneone",
+  "files": [
+   "PaytoneOne-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Titan One",
+  "group": "en",
+  "dir": "titanone",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/titanone",
+  "files": [
+   "TitanOne-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Passion One",
+  "group": "en",
+  "dir": "passionone",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/passionone",
+  "files": [
+   "PassionOne-Regular.ttf"
+  ]
+ },
+ {
+  "family": "Bangers",
+  "group": "en",
+  "dir": "bangers",
+  "license": "OFL-1.1 (google/fonts ofl/)",
+  "source": "https://github.com/google/fonts/tree/main/ofl/bangers",
+  "files": [
+   "Bangers-Regular.ttf"
+  ]
+ }
+]
