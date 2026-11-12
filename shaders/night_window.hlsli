@@ -29,11 +29,15 @@ float3 nightRoomMeanTint(uint use) {
 }
 float nightRoomChance(uint use) {
     const float rate=use==0U ? .62f : use==1U ? .68f : use==3U ? .64f : .55f;
-    // Early twilight starts near 30%; the sunset plateau is 36% of rooms.
+    // Early twilight starts near 30%; the sunset plateau is 28% of rooms.
     // Retain the use-specific schedule once the evening envelope fades.
     const float evening=lerp(.30f,rate,smoothstep(.08f,.70f,nightFactor));
     const float chance=lerp(.08f,evening,smoothstep(0.0f,.08f,nightFactor));
-    return saturate(lerp(chance,.36f,eveningLightWeight())*nightNearDensity(use));
+    return saturate(lerp(chance,.28f,eveningLightWeight())*nightNearDensity(use));
+}
+float nightWindowEmissionScale() {
+    // Reduce the source before bloom and lens/band blur can spread hot panes.
+    return lerp(1.0f,.55f,eveningLightWeight());
 }
 float nightRoomDetail(float2 uv,float3 worldPosition) {
     const float footprint=max(length(ddx(uv)),length(ddy(uv)));

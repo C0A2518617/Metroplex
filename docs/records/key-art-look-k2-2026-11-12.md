@@ -2,6 +2,30 @@
 
 目標Bの画像を確認し、固定の1 km世界を100〜200 mから斜めに見る構図に向けて実装した。ゲーム起動・撮影・コミットは行わない。K1のapp／世界構築とK3の仕様JSONは変更しない。
 
+## 3周目（壁と窓の色）
+
+目標Bと `C:/Users/sanak/Desktop/Metroplex/out/keyart_compare_r2.jpg`（上が目標、下が2周目）を確認。壁の白さ、窓の光点の多さ、少数色の屋根が埋もれる差に対して以下を変更した。K1担当の `engine/app/keyart_world.h`、配置、カメラ、遠景地形は変更しない。
+
+| 対象 | 3周目の値・実装箇所 |
+|---|---|
+| 壁の分布 | `shaders/building_palette.hlsli:25`。6 bit seedを `(seed*29+11)&63` で重複なく並べ替え、ベージュ28／暖灰20／薄茶12／白系4。64 seedが均等なら43.75%／31.25%／18.75%／6.25% |
+| 壁のRGB乗数 | 同ファイル:26。ベージュ (.72,.65,.53)、暖灰 (.58,.57,.54)、薄茶 (.65,.50,.37)、白系 (.90,.88,.82)。明度差 .88〜1.04を乗算。元のspec色を保持しながら、明るい壁の反射率を下げる |
+| 夕方露出 | `engine/graphics/look_grade.h:23`。追加露出1.45→1.10。look強度 .75、18:10で実効1.3375→1.075倍、+0.4195→+0.1043 EV（2周目から−0.3152 EV）。lift／gamma／gain／彩度／コントラストは2周目の値 |
+| 窓の点灯率 | `shaders/night_window.hlsli:36`。共通部屋スケジュールの夕方 plateauを36%→28%。用途別の近景密度倍率は引き続き有効 |
+| 窓の発光 | 同ファイル:38に夕方の発光倍率 .55を追加。`shaders/basic.hlsl:3721` のタグ付き窓・解析窓・窓画像・写真窓・店舗／公共ガラスと、`shaders/building.hlsl:454` の手続き生成窓へ適用。遠方の窓面積平均の発光にも同倍率を適用（basic:3750、building:482）。窓のHDR光量をぼかす前に下げる |
+| bloom | `shaders/post_process.hlsl:776`。窓と同じ夕方係数を使い、downsampleと広いhaloのサンプル半径を従来の65%、合成の狭いbloomを70%、広いbloomを40%へ減衰（:784／:1544／:1565）。夕方のbloom全体が対象。帯ぼけの幅・強さ・撮影JSONは変更しない |
+| 屋根 | `shaders/building_palette.hlsli:16`。分布は2周目と同じ灰黒34／スレート16／赤茶6／青緑4／錆茶4。RGB乗数を (.72,.73,.75)、(.98,1.04,1.12)、(1.95,.85,.65)、(.62,1.50,1.48)、(1.85,1.15,.65) に変更。安定した明度差を .90〜1.08→.90〜1.24へ広げ、暗い側の下限を保って明るい屋根を増やす |
+
+窓の発光とbloomは `smoothstep(.35,.70,nightFactor) * (1-smoothstep(.90,1,nightFactor)) * smoothstep(.45,.55,正規化時刻)` で補間する。朝と完全な夜には追加減衰が消える。追加パス・テクスチャ・描画設定キーはない。
+
+3周目の確認結果:
+
+- `build.bat build`: 製品シェーダー・C++・実行ファイルのリンク・Web UI配置検証まで完了。ログ: `out/k2/product-r3-final.log`。初回は神社テクスチャ8枚がLFSポインタだったためBC7変換が失敗した。本体worktreeの画像をポインタのSHA-256・サイズと全件照合して復元し、再ビルドで8枚のBC7変換も成功。画像の内容差分はない。初回ログ: `out/k2/product-r3.log`。ビルド内のWeb UI検査も54ファイル・309件成功。
+- `build.bat test-related "visual_inspector|color_space|procgen_building|authored_texture|growable_presentation"`: 既存CPUテスト6/6成功。ログ: `out/k2/related-r3.log`。エラーダイアログ監視を起動して実行し、検出なし。
+- LFS画像を正しく比較し、LFSの一時保存先だけをこのworktree内へ指定した `git -c lfs.storage=C:/Users/sanak/Desktop/Metroplex-wt-ka-look/out/k2/lfs -c filter.lfs.process='git-lfs filter-process' -c 'filter.lfs.clean=git-lfs clean -- %f' -c filter.lfs.required=true diff --check`: 成功。新規テスト・ゲーム起動・撮影・コミットなし。
+
+適用範囲・未確認: 白系6.25%はパレット選択の割合で、実際の棟数比は配置seedの分布に依存する。壁・屋根の補正は既存と同じ不透明・非発光・テクスチャなしのタグ付き面が対象。28%は共通部屋スケジュールの値で、専用住宅／店舗の独自営業時間・回路と遠景プロキシの点灯率は置き換えない。遠方窓の面積平均キャリアは発光量だけを減らす。ゲーム起動・撮影・GPU計測は行わず、修正後の壁の明るさ・屋根色・前景の光の玉の目視確認はClaudeの再撮影待ち。
+
 ## 2周目（夕方の光と色）
 
 目標Bと `C:/Users/sanak/Desktop/Metroplex/out/keyart_compare_r1.jpg`（上が目標、下が1周目）を確認。以下が2周目の値。下の「1周目の実装記録」は変更前の記録として残す。

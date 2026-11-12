@@ -773,9 +773,15 @@ float4 bloomExtractPS(FullscreenOutput input) : SV_TARGET {
     return float4(max(0.0f, color) * contribution, 1.0f);
 }
 
+float eveningBloomWeight() {
+    // Match the window-source envelope; the solar clock excludes dawn.
+    return smoothstep(.35f,.70f,nightFactor)*(1.0f-smoothstep(.90f,1.0f,nightFactor))*
+        smoothstep(.45f,.55f,skySunDirection.w);
+}
+
 float4 bloomDownsamplePS(FullscreenOutput input) : SV_TARGET {
     const float2 texel = inverseBloomHalfResolution * clamp(bloomShape.z, .25f, 2.0f) *
-        lerp(1.0f,3.5f,saturate(nightFactor));
+        lerp(1.0f,3.5f,saturate(nightFactor))*lerp(1.0f,.65f,eveningBloomWeight());
     // Low post budgets use a normalized five-tap cross; High keeps the
     // existing nine-tap kernel. No extra render target or full-resolution pass.
     if (postQualityTier() >= 2U && bloomShape.w > .5f) {
@@ -1529,12 +1535,13 @@ float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
         const float3 tightBloom = bloomHalf.SampleLevel(linearClamp, input.uv, 0.0f).rgb;
         float3 broadBloom = bloomQuarter.SampleLevel(linearClamp, input.uv, 0.0f).rgb;
         const float bloomNight = saturate(nightFactor);
+        const float bloomEvening = eveningBloomWeight();
         // A wide tent from the existing quarter target: two extra reads on
         // Mid/Low, four on High, at night only. No new target or blur pass.
         // The high-energy white core keeps its source hue in the outer halo.
         [branch] if (bloomNight>.001f) {
             const float2 halo = inverseBloomQuarterResolution *
-                clamp(bloomShape.z,.25f,2.0f)*2.5f;
+                clamp(bloomShape.z,.25f,2.0f)*2.5f*lerp(1.0f,.65f,bloomEvening);
             const float3 a=bloomQuarter.SampleLevel(linearClamp,input.uv-float2(halo.x,0),0).rgb;
             const float3 b=bloomQuarter.SampleLevel(linearClamp,input.uv+float2(halo.x,0),0).rgb;
             float3 wide=(a+b)*.5f;
@@ -1553,8 +1560,10 @@ float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
         }
         const float3 bloomTint = lerp(float3(1.05f, 0.99f, 0.91f),
             float3(1.06f, 0.96f, 0.86f), bloomNight);
-        color += (tightBloom * lerp(0.046f, 0.12f, bloomNight) +
-            broadBloom * lerp(0.078f, 0.26f, bloomNight)) * bloomTint * visualTuning0.x;
+        // Dusk needs small soft lights: restrain the broad halo most strongly
+        // before the miniature blur gathers it into foreground light disks.
+        color += (tightBloom * lerp(0.046f, 0.12f, bloomNight)*lerp(1.0f,.70f,bloomEvening) +
+            broadBloom * lerp(0.078f, 0.26f, bloomNight)*lerp(1.0f,.40f,bloomEvening)) * bloomTint * visualTuning0.x;
     }
     const float centerDepth = linearViewDepth(sceneDepthValue);
     const float atmosphericStrength = atmosphericStrengthValue();

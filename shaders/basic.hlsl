@@ -3718,8 +3718,10 @@ float4 shadeSurface(PixelInput input) {
             authoredEmissionColor=float3(2.5f,.025f,.008f);
         }
         const float semanticEmission=(nightWindowMode()!=0U && semanticPane && abs(normal.y)<.45f) ? .28f : 0.0f;
+        const float windowEmissionScale=(semanticPane || analyticPane || assetWindowGraphic ||
+            photographicPane || storefrontGlazing || publicGlazing) ? nightWindowEmissionScale() : 1.0f;
         const float3 emittedLight = authoredEmissionColor * emissionTint *
-            authoredEmissionMask * max(emission,semanticEmission) * emissionSchedule *
+            authoredEmissionMask * max(emission,semanticEmission) * emissionSchedule * windowEmissionScale *
             ((referenceCafe?max(nightFactor,.16f):nightFactor) * disasterTuning.w * 3.10f);
         // Authored windows become sub-pixel before their building bodies hand
         // off to the metro overview. Carry the integrated room energy on broad
@@ -3745,7 +3747,7 @@ float4 shadeSurface(PixelInput input) {
             0.79f + occupancyShift, farOccupied);
         const float3 farEmission = nightRoomMeanTint((input.assetMaterial>>16U)&3U) *
             (0.024f + farRooms * 0.21f) * farWindowBlend * nightFactor *
-            disasterTuning.w * saturate(farDensity);
+            disasterTuning.w * saturate(farDensity) * nightWindowEmissionScale();
         if(referenceRetail && (input.vegetationData.y&256U)!=0U && !clearAssetGlass) {
             float3 localLight=input.retailLowIrradiance;
             [branch] if(cinemaEnabled())localLight=minamoRetailIrradiance(input.foliageNormal,input.retailCircuits,nightFactor);

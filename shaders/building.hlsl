@@ -451,7 +451,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         float selected;float3 tint;
         nightRoomAppearance(roomUv,input.worldPosition,use,roomHash,selected,tint);
         color.rgb+=tint*selected*nightRoomRadiance(roomUv,input.worldPosition,roomHash,use)*
-            2.8f*nightFactor*disasterTuning.w;
+            2.8f*nightFactor*disasterTuning.w*nightWindowEmissionScale();
     }
     if (input.surface == SurfaceWall && nightFactor > 0.001f) {
         // Past block scale, a room-sized window quad is smaller than one
@@ -479,7 +479,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const float3 farTint=nightRoomMeanTint(farUse);
         color.rgb += farTint * (0.028f + activeFloor * 0.22f) *
             farWindowBlend * nightFactor * disasterTuning.w *
-            saturate(farDensity);
+            saturate(farDensity)*nightWindowEmissionScale();
     }
     // Shared post-process atmosphere owns distance extinction.
     const float informationViewStrength=informationViewStrengthValue();
