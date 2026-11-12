@@ -1,0 +1,1 @@
+typeset hanging banner (tarematsu); text '大感謝祭'; font Reggae One; OFL; fictional/generic wording

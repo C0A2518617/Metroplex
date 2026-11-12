@@ -1,0 +1,1 @@
+typeset hanging banner (tarematsu); text '営業中'; font Reggae One; OFL; fictional/generic wording

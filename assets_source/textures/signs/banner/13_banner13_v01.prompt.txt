@@ -1,0 +1,1 @@
+typeset hanging banner (tarematsu); text '夏の大セール'; font Mochiy Pop One; OFL; fictional/generic wording

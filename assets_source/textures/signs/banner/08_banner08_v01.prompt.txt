@@ -1,0 +1,1 @@
+typeset hanging banner (tarematsu); text 'テナント募集'; font Zen Kaku Gothic New; OFL; fictional/generic wording

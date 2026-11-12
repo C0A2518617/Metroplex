@@ -1,0 +1,1 @@
+typeset hanging banner (tarematsu); text '新メニュー'; font Shippori Mincho; OFL; fictional/generic wording

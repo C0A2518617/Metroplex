@@ -1,0 +1,1 @@
+typeset hanging banner (tarematsu); text '本日限定'; font Rampart One; OFL; fictional/generic wording
