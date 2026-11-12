@@ -24,10 +24,12 @@
                 // Put the actual train in the central composition before frame
                 // zero. Subsequent MV frames continue through the normal ticks.
                 app::keyart::prime_train(generic_rail_vehicle_runtime, rail_network);
-                (void)visual_tuning.set(graphics::VisualTuningId::PlayDof, 1);
-                (void)visual_tuning.set(graphics::VisualTuningId::PlayBlur, .32F);
-                (void)visual_tuning.set(graphics::VisualTuningId::PlayFocusDepth, 255);
-                (void)visual_tuning.set(graphics::VisualTuningId::PlayFocusRange, 95);
+                // Depth of field stays off: the capture "look" tilt-shift blurs only
+                // the far band at the top of the frame (user: blur only distance).
+                (void)visual_tuning.set(graphics::VisualTuningId::PlayDof, 0);
+                // MV captures run in photo mode, whose lens (photo_blur 1.0,
+                // autofocus) blurred the whole foreground. Keyart uses no lens.
+                photo_blur = 0.0F;
                 landscape_cache_valid = false;
                 terrain_road_dependencies.rebuild(terrain_heightfield, road_source);
                 (void)rebuild_authored_buildings();

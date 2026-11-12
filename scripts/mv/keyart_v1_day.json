@@ -37,8 +37,8 @@
   "look": {
     "lookGradeStrength": 0.75,
     "tiltShift": true,
-    "tiltShiftStrength": 0.85,
-    "tiltShiftCenter": 0.52,
-    "tiltShiftWidth": 0.36
+    "tiltShiftStrength": 0.55,
+    "tiltShiftCenter": 0.7,
+    "tiltShiftWidth": 0.9
   }
 }
