@@ -49,6 +49,8 @@ CorridorCompileResult compile_corridor_definition(const CorridorDefinition& defi
     };
     if (!definition.asset_id.valid() || definition.revision == 0U || definition.name.empty() ||
         definition.elements.empty()) return fail("corridor identity or cross section is empty");
+    if (static_cast<std::uint8_t>(definition.ownership) > static_cast<std::uint8_t>(CorridorOwnership::Private))
+        return fail("corridor ownership is invalid");
     if (!finite_nonnegative(definition.geometry_rules.minimum_curve_radius) ||
         !finite_nonnegative(definition.geometry_rules.maximum_grade) ||
         definition.geometry_rules.maximum_grade > 1.0 ||
@@ -168,6 +170,9 @@ CorridorCompileResult compile_corridor_definition(const CorridorDefinition& defi
     hash = mix(hash, bits(definition.visual_style.curb_width));
     hash = mix(hash, definition.visual_style.median ? 1U : 0U);
     hash = mix(hash, definition.visual_style.legacy_profile_code);
+    // Public definitions retain their pre-ownership content hashes and IDs.
+    if (definition.ownership != CorridorOwnership::Public)
+        hash = mix(hash, static_cast<std::uint8_t>(definition.ownership));
     runtime.content_hash = hash;
     return result;
 }

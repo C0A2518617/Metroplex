@@ -12133,7 +12133,7 @@ void persistence_tests() {
     const auto corridor_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Corridors;
     });
-    CHECK(corridor_section != save_report.sections.end() && corridor_section->version == 1U);
+    CHECK(corridor_section != save_report.sections.end() && corridor_section->version == 2U);
     const auto rail_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Rail;
     });

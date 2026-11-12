@@ -1399,9 +1399,10 @@ void write_corridor_definition(Writer& w, const corridor::CorridorDefinition& de
     w.f64(definition.visual_style.lane_visual_width); w.f64(definition.visual_style.marking_width);
     w.f64(definition.visual_style.curb_width); w.boolean(definition.visual_style.median);
     w.u32(definition.visual_style.legacy_profile_code);
+    w.u8(static_cast<std::uint8_t>(definition.ownership));
 }
 
-bool read_corridor_definition(Reader& r, corridor::CorridorDefinition& definition) {
+bool read_corridor_definition(Reader& r, corridor::CorridorDefinition& definition, std::uint32_t version) {
     std::uint8_t domain{};
     if (!r.u64(definition.asset_id.high) || !r.u64(definition.asset_id.low) || !r.u32(definition.revision) ||
         !r.string(definition.name) || !r.u8(domain) || domain > static_cast<std::uint8_t>(corridor::CorridorDomain::Rail)) {
@@ -1444,6 +1445,12 @@ bool read_corridor_definition(Reader& r, corridor::CorridorDefinition& definitio
         !r.f64(definition.visual_style.curb_width) || !r.boolean(definition.visual_style.median) ||
         !r.u32(definition.visual_style.legacy_profile_code)) return false;
     definition.visual_style.surface = static_cast<corridor::CorridorSurface>(visual_surface);
+    definition.ownership = corridor::CorridorOwnership::Public;
+    if (version >= 2U) {
+        std::uint8_t ownership{};
+        if (!r.u8(ownership) || ownership > static_cast<std::uint8_t>(corridor::CorridorOwnership::Private)) return false;
+        definition.ownership = static_cast<corridor::CorridorOwnership>(ownership);
+    }
     return corridor::compile_corridor_definition(definition).success();
 }
 
@@ -1457,10 +1464,10 @@ void write_corridors(Writer& w, const corridor::CorridorSaveState& state) {
     }
 }
 
-bool read_corridors(Reader& r, corridor::CorridorSaveState& state) {
+bool read_corridors(Reader& r, corridor::CorridorSaveState& state, std::uint32_t version) {
     if (!read_vector(r, state.embedded_definitions, 1'000'000ULL,
-        [&r](Reader&, corridor::CorridorDefinition& definition) {
-            return read_corridor_definition(r, definition);
+        [&r, version](Reader&, corridor::CorridorDefinition& definition) {
+            return read_corridor_definition(r, definition, version);
         })) return false;
     return read_vector(r, state.segment_bindings, 10'000'000ULL,
         [&r](Reader&, corridor::RoadCorridorPersistentBinding& binding) {
@@ -2474,6 +2481,7 @@ bool read_areas(Reader& reader, WorldSaveState& state) {
 using SectionBytes = std::pair<SaveSectionId, std::vector<std::uint8_t>>;
 
 std::uint32_t section_version(SaveSectionId id) noexcept {
+    if (id == SaveSectionId::Corridors) return 2U;
     if (id == SaveSectionId::Terrain) return 4U;
     if (id == SaveSectionId::Water) return 2U;
     if (id == SaveSectionId::Power) return 3U;
@@ -2650,7 +2658,14 @@ bool decode_sections(std::vector<std::uint8_t>& bytes, WorldSaveState& state, Sa
         case SaveSectionId::Economy: economy_seen = true; ok = read_economy(reader, state.economy, entry.version); break;
         case SaveSectionId::Terrain: terrain_seen = true; ok = read_terrain(reader, state.terrain, entry.version); break;
         case SaveSectionId::Roads: roads_seen = true; ok = read_roads(reader, state.roads); break;
-        case SaveSectionId::Corridors: corridors_seen = true; ok = read_corridors(reader, state.corridors); break;
+        case SaveSectionId::Corridors:
+            corridors_seen = true;
+            if (version >= 32U && entry.version < 2U) {
+                error(error_out, SaveErrorCode::UnsupportedVersion, "ownership save requires corridor section version 2");
+                return false;
+            }
+            ok = entry.version >= 1U && entry.version <= 2U && read_corridors(reader, state.corridors, entry.version);
+            break;
         case SaveSectionId::Zoning: zoning_seen = true; ok = read_zoning(reader, state.zoning, entry.version); break;
         case SaveSectionId::HousingLandUse: land_use_seen = true; ok = read_housing(reader, state.housing) && read_land_use(reader, state.land_use, entry.version); break;
         case SaveSectionId::Migration: migration_seen = true; ok = entry.version <= 2U && read_migration(reader, state.migration, entry.version); break;

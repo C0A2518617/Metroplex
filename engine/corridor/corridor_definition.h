@@ -27,6 +27,7 @@ struct CorridorAssetId {
 };
 
 enum class CorridorDomain : std::uint8_t { Road, Tram, Rail };
+enum class CorridorOwnership : std::uint8_t { Public = 0, Private = 1 };
 enum class CorridorElementType : std::uint8_t {
     VehicleLane,
     Sidewalk,
@@ -128,6 +129,7 @@ struct CorridorDefinition {
     std::uint32_t revision = 1U;
     std::string name;
     CorridorDomain domain = CorridorDomain::Road;
+    CorridorOwnership ownership = CorridorOwnership::Public;
     std::vector<CorridorElement> elements;
     // Distance from the ordered cross section's left edge to the authoritative
     // corridor centreline. Omitted keeps the legacy geometric midpoint.
