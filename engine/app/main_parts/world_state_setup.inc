@@ -1921,7 +1921,7 @@
                 request = std::move(request), &road_lod_prewarm_mutex,
                 &completed_metro_overviews, &pending_metro_overview_request,
                 &metro_overview_worker_running, &metro_overview_active_request_hash,
-                &metro_overview_active_generation]() mutable {
+                &metro_overview_active_generation, keyart_world]() mutable {
                 for (;;) {
                     CompletedMetroOverview completed{};
                     completed.generation = request.generation;
@@ -1971,6 +1971,7 @@
                                 &rail_snapshot, request.band, scene.water.get(), request.center,
                                 scene.aggregate_overlay, structure_cache.bounds,
                                 false, request.rock_focus));
+                        if (keyart_world) app::keyart::refine_overview(*completed.mesh);
                         core::log_format(core::LogLevel::Info,
                             "Landscape overview ready: generator {} band {} grid {} vertices {} river segments {} bounds_ms={:.3f}",
                             scene.terrain->config.generator_version, static_cast<unsigned>(request.band),

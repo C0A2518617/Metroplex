@@ -57,7 +57,7 @@
                         // same worker as hot updates to prime its bounded
                         // focus-independent physical sample cache.
                         auto initial = std::make_shared<std::packaged_task<graphics::MetroOverviewMesh()>>(
-                            [snapshot = capture_resident_snapshot(), landscape_bounds, coarse_center, focus] {
+                            [snapshot = capture_resident_snapshot(), landscape_bounds, coarse_center, focus, keyart_world] {
                                 auto base = (terrain::terrain_generator_is_blueprint(snapshot->config().generator_version) ||
                                     snapshot->config().generator_version==terrain::terrain_generator_new200k_version ||
                                     snapshot->config().fixture==terrain::TerrainFixture::Natural ||
@@ -65,7 +65,8 @@
                                     graphics::build_metro_resident_landscape(*snapshot, landscape_bounds, focus, true) :
                                     graphics::build_metro_overview(*snapshot, nullptr, nullptr,
                                         graphics::MetroZoomBand::Metropolitan, nullptr, coarse_center, false, {}, true, focus);
-                                if (!terrain::terrain_fixture_is_japan(snapshot->config().fixture))
+                                if (keyart_world) app::keyart::refine_overview(base);
+                                if (!keyart_world && !terrain::terrain_fixture_is_japan(snapshot->config().fixture))
                                     base.material_field=graphics::build_terrain_material_field(*snapshot,focus.x,focus.y);
                                 graphics::prepare_overview_virtual_ranges(base);
                                 graphics::prepare_overview_surface_water(base);
@@ -87,7 +88,7 @@
                             !graphics::metro_overview_covers_footprint(metro_ground_fallback.bounds, ground_footprint))) {
                         auto task = std::make_shared<std::packaged_task<ResidentLandscapeResult()>>(
                             [snapshot = capture_resident_snapshot(), landscape_bounds, coarse_center,
-                                focus, epoch = resident_landscape_epoch, landscape_revision] {
+                                focus, epoch = resident_landscape_epoch, landscape_revision, keyart_world] {
                                 auto base = (terrain::terrain_generator_is_blueprint(snapshot->config().generator_version) ||
                                     snapshot->config().generator_version==terrain::terrain_generator_new200k_version ||
                                     snapshot->config().fixture==terrain::TerrainFixture::Natural ||
@@ -95,7 +96,8 @@
                                     graphics::build_metro_resident_landscape(*snapshot, landscape_bounds, focus, true) :
                                     graphics::build_metro_overview(*snapshot, nullptr, nullptr,
                                         graphics::MetroZoomBand::Metropolitan, nullptr, coarse_center, false, {}, true, focus);
-                                if (!terrain::terrain_fixture_is_japan(snapshot->config().fixture))
+                                if (keyart_world) app::keyart::refine_overview(base);
+                                if (!keyart_world && !terrain::terrain_fixture_is_japan(snapshot->config().fixture))
                                     base.material_field=graphics::build_terrain_material_field(*snapshot,focus.x,focus.y);
                                 graphics::prepare_overview_virtual_ranges(base);
                                 graphics::prepare_overview_surface_water(base);

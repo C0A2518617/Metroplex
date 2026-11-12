@@ -6,6 +6,8 @@
 #include "engine/corridor/corridor_save.h"
 #include "engine/graphics/parcel_life_dressing.h"
 #include "engine/graphics/broadleaf_tree.h"
+#include "engine/graphics/metro_view.h"
+#include "engine/terrain/terrain_material.h"
 #include "engine/graphics/pedestrian_geometry.h"
 #include "engine/graphics/road_activity.h"
 #include "engine/graphics/regional_transport_render.h"
@@ -41,7 +43,7 @@ inline constexpr double station_x=503, station_z=334;
 inline constexpr Footprint station_site{station_x,station_z,36,25,.178092938};
 inline constexpr Footprint bus_bay{483,361,8,17,0};
 inline constexpr std::array<Footprint,3> apartments{{
-    {590, 476, 18, 17, -.10}, {790, 506, 24, 21, .13}, {380, 529, 18, 18, -.08}}};
+    {593, 477, 18, 16, -.10}, {790, 506, 24, 21, .13}, {380, 529, 18, 18, -.08}}};
 inline constexpr std::array reserved{school,grove,park,parking,rotary,station_site,bus_bay,
     apartments[0],apartments[1],apartments[2]};
 
@@ -192,10 +194,14 @@ inline void bind_roads(const Layout& layout,corridor::CorridorRuntimeState& runt
             for(auto& e:definition.elements) e.width=e.type==corridor::CorridorElementType::Sidewalk?.75:3.;
         } else {
             // Japanese residential lanes are two-way without a centre line.
-            definition.asset_id={0x4b414c414e453432ULL,1};
-            definition.name="Keyart two-way residential lane 4.2m";
-            for(auto& e:definition.elements)
-                if(e.type==corridor::CorridorElementType::VehicleLane) e.direction=corridor::CorridorDirection::Bidirectional;
+            definition.asset_id={0x4b414c414e453530ULL,1};
+            definition.name="Keyart two-way residential lane 5m";
+            for(auto& e:definition.elements) {
+                if(e.type==corridor::CorridorElementType::VehicleLane) {
+                    e.width=3.8; e.direction=corridor::CorridorDirection::Bidirectional;
+                }
+            }
+            definition.visual_style.lane_visual_width=3.8;
         }
         if(!runtime.bind_segment(layout.roads,layout.roads.segments()[i].id,std::move(definition),&error))
             throw std::runtime_error("Keyart corridor: "+error);
@@ -212,10 +218,64 @@ inline void prepare_terrain(terrain::TerrainHeightfield& field) {
     const double extent=(field.config().resolution-1)*field.config().sample_spacing;
     for(int z=-3;z<=24;++z) for(int x=-9;x<=25;++x) {
         auto& page=field.ensure_resident({x,z});
-        for(std::uint32_t j=0;j<page.resolution;++j) for(std::uint32_t i=0;i<page.resolution;++i)
-            page.heights[std::size_t(j)*page.resolution+i]=float(height(x*extent+i*page.sample_spacing,z*extent+j*page.sample_spacing));
+        page.authored_bank_distances.assign(page.heights.size(),1000000.F);
+        page.authored_water_surfaces.assign(page.heights.size(),float(field.config().water_level));
+        page.authored_flags.resize(page.heights.size());
+        page.authored_land_covers.resize(page.heights.size());
+        for(std::uint32_t j=0;j<page.resolution;++j) for(std::uint32_t i=0;i<page.resolution;++i) {
+            const auto index=std::size_t(j)*page.resolution+i;
+            const auto h=float(height(x*extent+i*page.sample_spacing,z*extent+j*page.sample_spacing));
+            page.heights[index]=h;
+            page.authored_flags[index]=1U | (unsigned(h>2 ? terrain::TerrainLandform::Foothill :
+                terrain::TerrainLandform::Terrace)<<2U);
+            page.authored_land_covers[index]=std::uint8_t(h>2 ? terrain::TerrainLandCover::Forest :
+                terrain::TerrainLandCover::Grassland);
+        }
         page.edited=true; page.dirty=true; ++page.version; page.invalidate_state_hash();
     }
+    field.notify_render_content_changed();
+}
+// A 256 km overview's 2.7 km cells miss the whole authored town and its hills.
+// Replace its ground (including the permanent fallback) with the same height
+// function as resident pages. Keep 16 m cells across the skyline and stretch
+// only the offstage outer apron. No renderer/shader or ordinary-city changes.
+inline void refine_overview(graphics::MetroOverviewMesh& mesh) {
+    const auto axis=[](double low,double high,double first,double last) {
+        std::vector<double> values{low};
+        for(double v=std::max(std::ceil(low/16)*16,first);v<high && v<=last;v+=16)
+            if(v>values.back())values.push_back(v);
+        if(high>values.back())values.push_back(high);
+        return values;
+    };
+    const auto xs=axis(mesh.bounds.minimum_x,mesh.bounds.maximum_x,-1024,2048);
+    const auto zs=axis(mesh.bounds.minimum_y,mesh.bounds.maximum_y,-256,1792);
+    mesh.terrain={}; mesh.terrain_visual.clear(); mesh.material_field.clear();
+    mesh.prepared_virtual_ranges.reset(); mesh.prepared_surface_water.reset();
+    mesh.prepared_virtual_land_count=mesh.prepared_virtual_proof_count=0;
+    mesh.prepared_virtual_vertex_count=mesh.prepared_virtual_index_count=0;
+    mesh.prepared_surface_water_parameters={};
+    for(double z:zs)for(double x:xs) {
+        const float dx=float((height(x+1,z)-height(x-1,z))*.5);
+        const float dz=float((height(x,z+1)-height(x,z-1))*.5);
+        const float inv=1/std::sqrt(1+dx*dx+dz*dz);
+        mesh.terrain.vertices.push_back({{float(x),float(height(x,z)),float(z)},
+            {-dx*inv,inv,-dz*inv},-1.F});
+        mesh.terrain_visual.push_back(terrain::pack_terrain_visual_land_cover(
+            height(x,z)>2 ? terrain::TerrainLandCover::Forest : terrain::TerrainLandCover::Grassland,.55F));
+    }
+    const auto width=static_cast<std::uint32_t>(xs.size());
+    for(std::uint32_t z=0;z+1<zs.size();++z)for(std::uint32_t x=0;x+1<width;++x) {
+        const auto a=z*width+x,b=a+1,c=a+width,d=c+1;
+        mesh.terrain.indices.insert(mesh.terrain.indices.end(),{a,c,b,b,c,d});
+    }
+    mesh.core_vertex_count=mesh.terrain.vertices.size();
+    mesh.core_index_count=mesh.terrain.indices.size();
+    mesh.horizon_skirt_vertex_count=mesh.horizon_skirt_index_count=0;
+    mesh.horizon_skirt_depth=0; mesh.depth_separation=0;
+    mesh.resolution=static_cast<std::uint32_t>(std::max(xs.size(),zs.size()));
+    mesh.water_cells=0; mesh.continuous_water_surface=false;
+    mesh.detail_pages_unrestricted=true;
+    mesh.content_hash^=0x4b41524944474533ULL;
 }
 inline bool clear(const Footprint& f,const Layout& layout,std::span<const building::ParcelRecord> lots,
     bool protect_reserved=true) {
@@ -232,7 +292,7 @@ inline bool clear(const Footprint& f,const Layout& layout,std::span<const buildi
       for(unsigned i=1;i<=16;++i) {
         const auto a=bezier(*s.curve,double(i-1)/16),b=bezier(*s.curve,double(i)/16);
         if(building::parcel_footprint_intersects_segment(f,a.x,a.y,b.x,b.y,
-            layout.shops[std::size_t(s.id-1)]?3.85:2.2)) return false;
+            layout.shops[std::size_t(s.id-1)]?4.5:3.25)) return false;
       }
     }
     for(const auto& p:lots) if(building::parcel_footprints_overlap(f,p.footprint)) return false;
@@ -339,7 +399,9 @@ inline void populate(building::ParcelBuildingSystem& system,const assets::Growab
         b.lifecycle=building::BuildingLifecycleState::Active;b.variation_seed=hash(n);b.age_ticks=300;
         state.buildings.push_back(b);
         const auto& g=a.document.growable;
-        const float scale=float(std::clamp(std::min(f.width/g.footprint_width,f.depth/g.footprint_depth)*.96,.5,2.));
+        const bool garden=!shop && !apartment && hash(id)%4==0;
+        const float scale=float(std::clamp(std::min(f.width/g.footprint_width,f.depth/g.footprint_depth)*
+            (garden?.76:.96),.35,2.));
         building::BuildingAssetBinding binding{bid,a.revision,scale};binding.player_placed=true;
         // Private lots are mineral surfaces. Keep the mixed soil/gravel and
         // driveways inside the generated documents; do not blanket them in lawn.
@@ -361,7 +423,7 @@ inline void populate(building::ParcelBuildingSystem& system,const assets::Growab
                 const double depth=layout.shops[si]?9+4*random(n+71):9+4.5*random(n+71);
                 const double t=std::min(.98,(cursor+width*.5)/length);
                 const auto p=bezier(*s.curve,t),a=bezier(*s.curve,std::max(0.,t-.005)),b=bezier(*s.curve,std::min(1.,t+.005));
-                const double heading=std::atan2(b.y-a.y,b.x-a.x),offset=(layout.shops[si]?3.75:2.1)+depth*.5+.35;
+                const double heading=std::atan2(b.y-a.y,b.x-a.x),offset=(layout.shops[si]?3.75:2.5)+depth*.5+.75;
                 Footprint f{p.x-side*std::sin(heading)*offset,p.y+side*std::cos(heading)*offset,width,depth,
                     heading+(side==1?pi:0)+(random(n+97)-.5)*(layout.shops[si]?pi/90:pi/9)};
                 if(vacant(f)) {
@@ -550,9 +612,51 @@ inline void tree(graphics::RoadRenderMesh& mesh,double x,double z,double high,do
     graphics::append_broadleaf_tree(mesh,x,height(x,z),z,high,radius,hash(n),unsigned(hash(n+1)%4),
         {.19F,.30F,.13F,1},{.34F,.43F,.20F,1});
 }
+inline void station_landmark(graphics::RoadRenderMesh& mesh) {
+    // The keyart ticket hall faces north toward the rotary; the ordinary
+    // LocalThreeCar platforms, canopy, tracks and moving train remain intact.
+    constexpr std::array<float,3> plaster{.64F,.60F,.51F},roof{.23F,.25F,.25F};
+    oriented_box(mesh,station_site,0,9,20,4.2,5.8,plaster,.15);
+    oriented_box(mesh,station_site,0,12.1,21,.18,1.8,roof,3.5);
+    const auto first=static_cast<std::uint32_t>(mesh.vertices.size());
+    const double c=std::cos(station_site.rotation),s=std::sin(station_site.rotation);
+    for(double x:{-10.8,10.8})for(const auto& yz:std::array<Point,3>{{{5.4,4.3},{9,6.4},{12.6,4.3}}}) {
+        graphics::RoadRenderVertex v{};
+        v.position[0]=float(station_x+x*c-yz.x*s);
+        v.position[1]=float(height(station_x,station_z)+yz.y);
+        v.position[2]=float(station_z+x*s+yz.x*c);
+        std::copy(roof.begin(),roof.end(),v.color);v.color[3]=1;
+        mesh.vertices.push_back(v);mesh.structural_values.push_back(0);
+    }
+    for(auto i:{0U,1U,3U,1U,4U,3U,1U,2U,4U,2U,5U,4U,0U,2U,1U,3U,4U,5U})
+        mesh.indices.push_back(first+i);
+    // Tile courses and a ridge cap retain a tiled silhouette in the close view.
+    for(double z=5.5;z<12.6;z+=.45)
+        oriented_box(mesh,station_site,0,z,21.7,.10,.10,roof,6.4-std::abs(z-9)*2.1/3.6);
+    oriented_box(mesh,station_site,0,9,21.9,.20,.24,roof,6.4);
+    for(double x:{-7.5,-4.5,4.5,7.5}) {
+        oriented_box(mesh,station_site,x,12,2.2,1.6,.10,{.70F,.61F,.40F},1.25);
+        oriented_box(mesh,station_site,x,12.12,.10,2.4,.12,roof,.8);
+    }
+    // A covered bridge on the east end, with descending flights on both real
+    // platform centrelines. All dimensions/rotation follow the rail corridor.
+    oriented_box(mesh,station_site,21,0,3, .25,14,plaster,6.4);
+    oriented_box(mesh,station_site,21,0,3.5,.18,15,roof,9.0);
+    for(double x:{19.65,22.35}) {
+        oriented_box(mesh,station_site,x,0,.12,1,14,plaster,6.65);
+        for(double z:{-6.8,0.,6.8})
+            oriented_box(mesh,station_site,x,z,.14,2.4,.14,plaster,6.65);
+    }
+    for(double z:{-5.2,5.2}) {
+        oriented_box(mesh,station_site,21,z,.25,6.4,.25,plaster);
+        for(unsigned step=0;step<22;++step)
+            oriented_box(mesh,station_site,32.5-step*.5,z,.52,.25,2.2,plaster,1.1+step*.25);
+    }
+}
 inline graphics::RoadRenderMesh landscape(const transport::RoadNetworkSource& roads,
     const building::ParcelBuildingSystem& buildings) {
     graphics::RoadRenderMesh mesh;
+    static const auto layout=make_layout();
     const auto center=static_cast<std::uint32_t>(mesh.vertices.size());
     for(unsigned i=0;i<=64;++i) {
         const double a=(i?i-1:0)*2*pi/64;
@@ -573,6 +677,7 @@ inline graphics::RoadRenderMesh landscape(const transport::RoadNetworkSource& ro
     graphics::regional_transport_art::bus(waiting_bus);
     // The ticket hall's north edge meets the rotary's south edge at z=345.
     oriented_box(mesh,station_site,-1,10.9,10,.10,2.4,{.55F,.53F,.49F},.12);
+    station_landmark(mesh);
     // Waiting taxis stand at the east curb; roof lamps make them readable.
     for(double z:{356.,361.8}) {
         append(mesh,graphics::build_parked_road_vehicle_visual(1,514.5,z,height(514.5,z)+.18,pi*.5,
@@ -612,13 +717,20 @@ inline graphics::RoadRenderMesh landscape(const transport::RoadNetworkSource& ro
         tree(mesh,x,z,16+random(i+8800)*10,7+random(i+8900)*6,i+9000);
     }
     // Garden dressing is world-local scenery, independent of the editable prop
-    // pool's 2000-object limit. Trees stay in rear corners, outside house masses.
+    // pool's 2000-object limit. One quarter of small homes reserve garden space
+    // through their binding scale; mature crowns clear the two-storey roofs.
     for(const auto& p:buildings.parcels()) {
         if(p.land_use!=building::BuildingUse::Residential)continue;
         const auto& f=p.footprint;const double sign=hash(p.id+91)%2?1.:-1.;
         const double lx=sign*f.width*.39,lz=-f.depth*.39,c=std::cos(f.rotation),s=std::sin(f.rotation);
-        if(hash(p.id)%4!=0)tree(mesh,f.center_x+lx*c-lz*s,f.center_z+lx*s+lz*c,
-            3.2+random(p.id+70)*2.8,1.1+random(p.id+71)*.9,p.id+820000);
+        const auto* home=buildings.find(p.building);
+        if(hash(p.id)%4==0 && home && home->development_level==building::DevelopmentDensity::Low)
+            tree(mesh,f.center_x+lx*c-lz*s,f.center_z+lx*s+lz*c,
+                6+random(p.id+70)*4,2.0+random(p.id+71)*1.3,p.id+820000);
+        // Continuous low frontage with a pedestrian/driveway opening.
+        const bool hedge=hash(p.id+41)%3==0;
+        oriented_box(mesh,f,-f.width*.16,f.depth*.5+.18,f.width*.64,hedge?1.15:.95,.25,
+            hedge?std::array<float,3>{.23F,.34F,.19F}:std::array<float,3>{.45F,.44F,.40F});
         if(hash(p.id+3)%3==0) {
             oriented_box(mesh,f,-sign*f.width*.39,-f.depth*.39,1.05,1.65,1.3,{.48F,.46F,.40F});
             oriented_box(mesh,f,-sign*f.width*.39,-f.depth*.39,1.2,.10,1.45,{.29F,.30F,.29F},1.65);
@@ -644,11 +756,19 @@ inline graphics::RoadRenderMesh landscape(const transport::RoadNetworkSource& ro
             const double t=double(i)/count;auto p=bezier(*s.curve,t);
             const auto a=bezier(*s.curve,std::max(0.,t-.01)),b=bezier(*s.curve,std::min(1.,t+.01));
             const double angle=std::atan2(b.y-a.y,b.x-a.x);
-            p.x-=std::sin(angle)*4.3;p.y+=std::cos(angle)*4.3;
+            const bool shops=s.id>0 && s.id<=layout.shops.size() && layout.shops[s.id-1];
+            const double offset=shops?4.1:3.0;
+            p.x-=std::sin(angle)*offset;p.y+=std::cos(angle)*offset;
             const double y=height(p.x,p.y);
             box(mesh,p.x,y,p.y,.18,8.0,.18,{.40F,.41F,.39F});
             box(mesh,p.x,y+7.5,p.y,1.8,.12,.12,{.25F,.27F,.27F});
             if(i)for(double shift:{-.6,0.,.6})cable(mesh,{previous.x+shift,previous.y},{p.x+shift,p.y},std::min(previous_y,y)+7.6);
+            if(i>0 && i<count && s.id%3==0) {
+                const Footprint trunk{p.x,p.y,.4,.4,0};
+                if(std::none_of(reserved.begin(),reserved.end(),[&](const auto& f) {
+                    return building::parcel_footprints_overlap(trunk,f);}))
+                    tree(mesh,p.x,p.y,7+random(s.id*31+i)*2,2.2,s.id*31+i+840000);
+            }
             previous=p;previous_y=y;
         }
     }
