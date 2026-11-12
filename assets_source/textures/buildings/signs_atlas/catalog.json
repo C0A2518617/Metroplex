@@ -152,6 +152,21 @@
         4
       ],
       "unused_bottom": 0
+    },
+    {
+      "kind": "banner",
+      "texture_id": 1452,
+      "file": "signs_atlas/night_signs_banner_00.png",
+      "sha256": "eaf186c334bf46fe71a9054e532987efbbeddb8f2a599d8778ef7bd659471734",
+      "size": [
+        2048,
+        2048
+      ],
+      "grid": [
+        8,
+        2
+      ],
+      "unused_bottom": 0
     }
   ],
   "cells": [
@@ -2074,6 +2089,326 @@
         0.749755859375
       ],
       "seam_error": 0.0
+    },
+    {
+      "kind": "banner",
+      "index": 0,
+      "texture_id": 1452,
+      "source": "assets_source/textures/signs/banner/00_banner00_v01.png",
+      "placeholder": false,
+      "pixel_rect": [
+        0,
+        0,
+        256,
+        1024
+      ],
+      "uv": [
+        0.000244140625,
+        0.000244140625,
+        0.124755859375,
+        0.499755859375
+      ],
+      "seam_error": null
+    },
+    {
+      "kind": "banner",
+      "index": 1,
+      "texture_id": 1452,
+      "source": "assets_source/textures/signs/banner/01_banner01_v01.png",
+      "placeholder": false,
+      "pixel_rect": [
+        256,
+        0,
+        256,
+        1024
+      ],
+      "uv": [
+        0.125244140625,
+        0.000244140625,
+        0.249755859375,
+        0.499755859375
+      ],
+      "seam_error": null
+    },
+    {
+      "kind": "banner",
+      "index": 2,
+      "texture_id": 1452,
+      "source": "assets_source/textures/signs/banner/02_banner02_v01.png",
+      "placeholder": false,
+      "pixel_rect": [
+        512,
+        0,
+        256,
+        1024
+      ],
+      "uv": [
+        0.250244140625,
+        0.000244140625,
+        0.374755859375,
+        0.499755859375
+      ],
+      "seam_error": null
+    },
+    {
+      "kind": "banner",
+      "index": 3,
+      "texture_id": 1452,
+      "source": "assets_source/textures/signs/banner/03_banner03_v01.png",
+      "placeholder": false,
+      "pixel_rect": [
+        768,
+        0,
+        256,
+        1024
+      ],
+      "uv": [
+        0.375244140625,
+        0.000244140625,
+        0.499755859375,
+        0.499755859375
+      ],
+      "seam_error": null
+    },
+    {
+      "kind": "banner",
+      "index": 4,
+      "texture_id": 1452,
+      "source": "assets_source/textures/signs/banner/04_banner04_v01.png",
+      "placeholder": false,
+      "pixel_rect": [
+        1024,
+        0,
+        256,
+        1024
+      ],
+      "uv": [
+        0.500244140625,
+        0.000244140625,
+        0.624755859375,
+        0.499755859375
+      ],
+      "seam_error": null
+    },
+    {
+      "kind": "banner",
+      "index": 5,
+      "texture_id": 1452,
+      "source": "assets_source/textures/signs/banner/05_banner05_v01.png",
+      "placeholder": false,
+      "pixel_rect": [
+        1280,
+        0,
+        256,
+        1024
+      ],
+      "uv": [
+        0.625244140625,
+        0.000244140625,
+        0.749755859375,
+        0.499755859375
+      ],
+      "seam_error": null
+    },
+    {
+      "kind": "banner",
+      "index": 6,
+      "texture_id": 1452,
+      "source": "assets_source/textures/signs/banner/06_banner06_v01.png",
+      "placeholder": false,
+      "pixel_rect": [
+        1536,
+        0,
+        256,
+        1024
+      ],
+      "uv": [
+        0.750244140625,
+        0.000244140625,
+        0.874755859375,
+        0.499755859375
+      ],
+      "seam_error": null
+    },
+    {
+      "kind": "banner",
+      "index": 7,
+      "texture_id": 1452,
+      "source": "assets_source/textures/signs/banner/07_banner07_v01.png",
+      "placeholder": false,
+      "pixel_rect": [
+        1792,
+        0,
+        256,
+        1024
+      ],
+      "uv": [
+        0.875244140625,
+        0.000244140625,
+        0.999755859375,
+        0.499755859375
+      ],
+      "seam_error": null
+    },
+    {
+      "kind": "banner",
+      "index": 8,
+      "texture_id": 1452,
+      "source": "assets_source/textures/signs/banner/08_banner08_v01.png",
+      "placeholder": false,
+      "pixel_rect": [
+        0,
+        1024,
+        256,
+        1024
+      ],
+      "uv": [
+        0.000244140625,
+        0.500244140625,
+        0.124755859375,
+        0.999755859375
+      ],
+      "seam_error": null
+    },
+    {
+      "kind": "banner",
+      "index": 9,
+      "texture_id": 1452,
+      "source": "assets_source/textures/signs/banner/09_banner09_v01.png",
+      "placeholder": false,
+      "pixel_rect": [
+        256,
+        1024,
+        256,
+        1024
+      ],
+      "uv": [
+        0.125244140625,
+        0.500244140625,
+        0.249755859375,
+        0.999755859375
+      ],
+      "seam_error": null
+    },
+    {
+      "kind": "banner",
+      "index": 10,
+      "texture_id": 1452,
+      "source": "assets_source/textures/signs/banner/10_banner10_v01.png",
+      "placeholder": false,
+      "pixel_rect": [
+        512,
+        1024,
+        256,
+        1024
+      ],
+      "uv": [
+        0.250244140625,
+        0.500244140625,
+        0.374755859375,
+        0.999755859375
+      ],
+      "seam_error": null
+    },
+    {
+      "kind": "banner",
+      "index": 11,
+      "texture_id": 1452,
+      "source": "assets_source/textures/signs/banner/11_banner11_v01.png",
+      "placeholder": false,
+      "pixel_rect": [
+        768,
+        1024,
+        256,
+        1024
+      ],
+      "uv": [
+        0.375244140625,
+        0.500244140625,
+        0.499755859375,
+        0.999755859375
+      ],
+      "seam_error": null
+    },
+    {
+      "kind": "banner",
+      "index": 12,
+      "texture_id": 1452,
+      "source": "assets_source/textures/signs/banner/12_banner12_v01.png",
+      "placeholder": false,
+      "pixel_rect": [
+        1024,
+        1024,
+        256,
+        1024
+      ],
+      "uv": [
+        0.500244140625,
+        0.500244140625,
+        0.624755859375,
+        0.999755859375
+      ],
+      "seam_error": null
+    },
+    {
+      "kind": "banner",
+      "index": 13,
+      "texture_id": 1452,
+      "source": "assets_source/textures/signs/banner/13_banner13_v01.png",
+      "placeholder": false,
+      "pixel_rect": [
+        1280,
+        1024,
+        256,
+        1024
+      ],
+      "uv": [
+        0.625244140625,
+        0.500244140625,
+        0.749755859375,
+        0.999755859375
+      ],
+      "seam_error": null
+    },
+    {
+      "kind": "banner",
+      "index": 14,
+      "texture_id": 1452,
+      "source": "assets_source/textures/signs/banner/14_banner14_v01.png",
+      "placeholder": false,
+      "pixel_rect": [
+        1536,
+        1024,
+        256,
+        1024
+      ],
+      "uv": [
+        0.750244140625,
+        0.500244140625,
+        0.874755859375,
+        0.999755859375
+      ],
+      "seam_error": null
+    },
+    {
+      "kind": "banner",
+      "index": 15,
+      "texture_id": 1452,
+      "source": "assets_source/textures/signs/banner/15_banner15_v01.png",
+      "placeholder": false,
+      "pixel_rect": [
+        1792,
+        1024,
+        256,
+        1024
+      ],
+      "uv": [
+        0.875244140625,
+        0.500244140625,
+        0.999755859375,
+        0.999755859375
+      ],
+      "seam_error": null
     }
   ]
 }

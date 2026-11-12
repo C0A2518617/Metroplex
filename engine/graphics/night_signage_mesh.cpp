@@ -38,6 +38,22 @@ bool append_night_sign_panel(RoadRenderMesh& mesh, const assets::procgen::NightS
         for(const unsigned i:{0U,1U,2U,0U,2U,3U})mesh.indices.push_back(first+i);
     };
     const float w=p.width*.5F,h=p.height*.5F,d=.075F;
+    if (p.kind==assets::procgen::NightSignKind::Banner) {
+        // Two cloth faces and two dark horizontal bars, still 16 vertices.
+        // Each bar is a double-sided strip; its four vertices span
+        // the width and 5cm depth. No extra objects or draw calls are needed.
+        quad({{{-w,-h,.003F},{w,-h,.003F},{w,h,.003F},{-w,h,.003F}}},true,true);
+        quad({{{w,-h,-.003F},{-w,-h,-.003F},{-w,h,-.003F},{w,h,-.003F}}},true);
+        for (const float ybar : {-h,h}) {
+            const auto first=static_cast<std::uint32_t>(mesh.vertices.size());
+            quad({{{-w-.06F,ybar-.025F,-.025F},{w+.06F,ybar-.025F,-.025F},
+                {w+.06F,ybar+.025F,.025F},{-w-.06F,ybar+.025F,.025F}}},false);
+            // Back faces of the thin bar reuse its vertices.
+            for (const unsigned i:{2U,1U,0U,3U,2U,0U}) mesh.indices.push_back(first+i);
+        }
+        if(!mesh.structural_values.empty())mesh.structural_values.resize(mesh.vertices.size(),254U);
+        return true;
+    }
     // Winding and UV orientation face outward on both sides of each blade.
     quad({{{-w,-h,d},{w,-h,d},{w,h,d},{-w,h,d}}},true,true);
     quad({{{w,-h,-d},{-w,-h,-d},{-w,h,-d},{w,h,-d}}},true);

@@ -2788,9 +2788,9 @@ float4 shadeSurface(PixelInput input) {
         const bool explicitTexture=(input.authoredTextureId & 0x000fffffU)!=0U;
         const uint encodedTexture = explicitTexture ? (input.authoredTextureId & 0x000fffffU) :
             ((input.roadFlags >> 24U) & 0x7fU) | (extendedRoomTexture?128U:0U);
-        // Reserved contract pages, 1442..1450. 1451 is the room atlas and has
+        // Reserved contract pages, 1442..1450 and banner 1452. 1451 is the room atlas and has
         // separate window ownership. Sign gain lives in assetMaterial[8..15].
-        const bool nightSign=explicitTexture && encodedTexture>=1442U && encodedTexture<=1450U;
+        const bool nightSign=explicitTexture && ((encodedTexture>=1442U && encodedTexture<=1450U) || encodedTexture==1452U);
         const bool masonrySurface=explicitTexture && !parcelGroundSurface &&
             (encodedTexture==1300U || encodedTexture==1320U || encodedTexture==1321U);
         const bool hedgeFoliage=explicitTexture && !parcelGroundSurface &&
@@ -2913,7 +2913,7 @@ float4 shadeSurface(PixelInput input) {
                 // Full-resolution tight cells have no gutters. Clamp the UV
                 // to the selected cell at the actual mip footprint, and stop
                 // before a mip can mix neighbouring artwork. No atlas resize.
-                const float2 cellSize=encodedTexture==1445U || encodedTexture==1446U ?
+                const float2 cellSize=encodedTexture==1445U || encodedTexture==1446U || encodedTexture==1452U ?
                     float2(256,1024) : encodedTexture>=1447U && encodedTexture<=1449U ?
                     float2(1024,576) : float2(1024,256);
                 const float2 uv=input.roadCoordinates;
@@ -3751,7 +3751,7 @@ float4 shadeSurface(PixelInput input) {
             // Printed albedo by day, steady self-emission after sunset. This
             // bypasses room occupancy, retail opening hours and aviation blink.
             // Preserve linear HDR energy for the existing bloom/tonemap pass.
-            const float signGain=clamp(float((input.assetMaterial>>8U)&255U)/16.0f,2.0f,6.0f)*0.42f*((encodedTexture>=1447U && encodedTexture<=1449U)?0.62f:1.0f);
+            const float signGain=clamp(float((input.assetMaterial>>8U)&255U)/16.0f,2.0f,6.0f)*0.42f*((encodedTexture>=1447U && encodedTexture<=1449U)?0.62f:encodedTexture==1452U?0.25f:1.0f);
             lit=reflectedLight+assetAlbedo*signGain*nightFactor*disasterTuning.w;
         }
         if (decayedWindow) lit*=.32f;

@@ -21,13 +21,16 @@ int main() {
                 format.compressed==compressed && format.emissive==emissive,"pool format round trip");
         }
     const auto atlas_bytes=texture_mip_bytes(2048,true);
-    TexturePoolCache atlas_cache(atlas_bytes);
-    const std::array<std::uint32_t,1> atlas_ids{1442U};
+    TexturePoolCache atlas_cache(atlas_bytes*4U);
+    const std::array<std::uint32_t,3> atlas_ids{1442U,1451U,1452U};
     atlas_cache.begin_frame(atlas_ids);
     const auto atlas_pool=texture_pool_index(2048,true,false);
-    check(atlas_cache.acquire(1442U,atlas_pool).has_value() &&
-        atlas_cache.allocated_bytes()==atlas_bytes && atlas_cache.reference(1442U).pool==atlas_pool+1U,
-        "full-resolution atlas has a budgeted, addressable resident slice");
+    for (const auto id : atlas_ids)
+        check(atlas_cache.acquire(id,atlas_pool).has_value() &&
+            atlas_cache.allocated_bytes()<=atlas_cache.budget() && atlas_cache.reference(id).pool==atlas_pool+1U,
+            "sign, room and banner atlases have distinct budgeted resident slices");
+    check(atlas_cache.reference(1451U).slice!=atlas_cache.reference(1452U).slice,
+        "room and banner texture IDs do not alias");
     constexpr auto slice = texture_mip_bytes(512, true);
     check(slice == 349552, "BC7 includes the two minimum-sized tail blocks");
     TexturePoolCache cache(slice * 2);

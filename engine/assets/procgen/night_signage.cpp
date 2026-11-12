@@ -65,7 +65,7 @@ std::uint32_t cell_for(NightSignKind kind, std::uint64_t key) {
 } // namespace
 
 NightSignLayout make_night_sign_layout(const AssetDocument& doc, GrowableBuildingUse use,
-    GrowableBuildingDensity density, std::uint64_t seed, float sx, float sy) {
+    GrowableBuildingDensity density, std::uint64_t seed, float sx, float sy, NightSignSideExposure exposure) {
     NightSignLayout result;
     // Mixed-use documents carry bitwise use flags. Pure housing/industry never qualify.
     const auto urban = static_cast<unsigned>(GrowableBuildingUse::Commercial) |
@@ -96,10 +96,17 @@ NightSignLayout make_night_sign_layout(const AssetDocument& doc, GrowableBuildin
     // flat tenant signs and screens would hang in front of the balconies.
     std::array<bool,2> balcony_side{false,false};
     for (unsigned side=0; side<2U; ++side) {
-        float wall=std::numeric_limits<float>::max(), widest=std::numeric_limits<float>::lowest();
-        for (float y=2.1F; y<height; y+=3.6F)
-            if (const auto f=face_at(slabs,y,side)) { wall=std::min(wall,f->plane); widest=std::max(widest,f->plane); }
-        balcony_side[side]=widest>wall+.40F;
+        // A balcony is a slab/railing jutting 0.4..2.5 m out of the wall within ONE
+        // storey, on at least two storeys. Ground-floor awnings and podium/tower
+        // setbacks (which change the plane between storeys) do not count.
+        unsigned slab_floors=0;
+        for (float y0=3.6F; y0+3.6F<height; y0+=3.6F) {
+            float lo=std::numeric_limits<float>::max(), hi=std::numeric_limits<float>::lowest();
+            for (float dy=.2F; dy<3.5F; dy+=.4F)
+                if (const auto f=face_at(slabs,y0+dy,side)) { lo=std::min(lo,f->plane); hi=std::max(hi,f->plane); }
+            if (hi-lo>.40F && hi-lo<2.5F) ++slab_floors;
+        }
+        balcony_side[side]=slab_floors>=2U;
     }
     const auto no_flat=[&](unsigned side,float y){ return balcony_side[side] && y>7.5F; };
     const auto key = mix(seed ^ 0x4e49474854534947ULL);
@@ -110,7 +117,12 @@ NightSignLayout make_night_sign_layout(const AssetDocument& doc, GrowableBuildin
     const auto add = [&](NightSignKind kind, const Face& face, unsigned side, float u,
         float y, float w, float h, bool near, std::uint64_t salt, bool projecting = false) {
         if (result.panels.size() >= night_sign_limit || w < .35F || h < .15F || y-h*.5F < .35F || y+h*.5F > height+.05F) return;
-        const float plane = face.plane + (projecting ? w*.5F : .20F);
+        if (side != 0) {
+            const float required = projecting ? 1.5F : 3.F;
+            if (!exposure.known || !std::isfinite(exposure.open_until_x_m) ||
+                exposure.open_until_x_m - face.plane < required) return;
+        }
+        const float plane = face.plane + (projecting ? w*.5F : kind == NightSignKind::Banner ? .12F : .20F);
         const std::array<float, 3> center = side == 0 ? std::array<float,3>{u,y,plane} : std::array<float,3>{plane,y,-u};
         // A blade's width points out of the wall. Its two printed faces have
         // independent upright UVs in the mesh pass.
@@ -146,9 +158,64 @@ NightSignLayout make_night_sign_layout(const AssetDocument& doc, GrowableBuildin
             }
         }
     }
+    // Blades precede banners so cloth can avoid their mounting line. Both
+    // precede small tenant strips to remain inside the shared 60-panel budget.
+    const unsigned floors=std::min(10U,static_cast<unsigned>(height/3.6F));
+    if (busy || commercial) for (unsigned side=0; side<sides; ++side) {
+        const unsigned interval=2U+static_cast<unsigned>((key>>side)&1U);
+        for (unsigned floor=0; floor<std::min(floors,9U); floor+=interval) {
+            const float y=4.F+static_cast<float>(floor)*3.6F;
+            if (const auto face=face_at(slabs,y,side)) {
+                const float w=.80F+static_cast<float>(mix(key+floor+side)%41U)*.01F;
+                add(NightSignKind::Vertical,*face,side,face->hi-.22F,y,w,w*4.F,!busy,500U+floor*3U+side,true);
+            }
+        }
+    }
+    if (height >= 9.F) {
+        const unsigned count = static_cast<unsigned>(mix(key ^ 0x42414e4e4552ULL) % 3U);
+        for (unsigned i=0; i<count; ++i) {
+            const float w=1.F+static_cast<float>(mix(key+700U+i)%41U)*.01F, h=w*4.F;
+            // Prefer the roof edge, then try storey tops down to the shop floors.
+            // At most 128 attempts even for malformed/tall imported documents.
+            for (unsigned attempt=0; attempt<128U; ++attempt) {
+                const float top=(attempt==0 ? height :
+                    (std::floor(height/3.6F)-static_cast<float>(attempt-1U))*3.6F)-.3F;
+                const float y=top-h*.5F;
+                if (top-h < .35F) break;
+                if (no_flat(0,top)) continue;
+                const auto face=face_at(slabs,y,0);
+                if (!face) continue;
+                const float u=i==0 ? face->lo+w*.5F+.55F : face->hi-w*.5F-.85F;
+                bool blocked=false;
+                // The wall must carry the whole cloth. Floor bands/slabs may stand
+                // proud of it by up to 0.40 m; the cloth then hangs in front of
+                // the proudest plane so it never intersects them.
+                float plane_lo=face->plane, plane_hi=face->plane;
+                for (float sample=top-h; sample<=top+.001F; sample+=.25F) {
+                    const auto f=face_at(slabs,sample,0);
+                    if (!f || u-w*.5F<f->lo+.15F || u+w*.5F>f->hi-.15F) { blocked=true; break; }
+                    plane_lo=std::min(plane_lo,f->plane); plane_hi=std::max(plane_hi,f->plane);
+                }
+                if (plane_hi-plane_lo>.40F) blocked=true;
+                for (const auto& p:result.panels) {
+                    if (std::abs(p.center[1]-y)>=(p.height+h)*.5F+.2F) continue;
+                    if (p.kind==NightSignKind::Vertical) {
+                        // Include blades on the neighbouring corner face.
+                        const float xspan=std::abs(p.tangent[0])*p.width*.5F+.075F;
+                        const float zspan=std::abs(p.tangent[1])*p.width*.5F+.075F;
+                        if (std::abs(p.center[0]-u)<xspan+w*.5F+.25F &&
+                            std::abs(p.center[2]-(face->plane+.12F))<zspan+.25F) blocked=true;
+                    } else if (p.tangent==std::array<float,2>{1,0} &&
+                        std::abs(p.center[0]-u)<(p.width+w)*.5F+.25F) blocked=true;
+                }
+                if (blocked) continue;
+                add(NightSignKind::Banner,Face{face->lo,face->hi,plane_hi},0,u,y,w,h,true,700U+i);
+                break;
+            }
+        }
+    }
     // 4:1 wall strips preserve the artwork ratio. Busy streets get a second
     // stacked tenant strip (each 50..90% frontage) rather than stretched signs.
-    const unsigned floors=std::min(10U,static_cast<unsigned>(height/3.6F));
     for (unsigned floor=0; floor<floors; ++floor) for (unsigned side=0; side<sides; ++side) {
         if (!busy && floor>1 && (mix(key+floor)%3U)!=0) continue;
         const float base=static_cast<float>(floor)*3.6F;
@@ -165,20 +232,10 @@ NightSignLayout make_night_sign_layout(const AssetDocument& doc, GrowableBuildin
                 const float w=std::min(bay*ratio,strips==2U?4.2F:6.4F);
                 const float u=face->lo+bay*(.5F+static_cast<float>((floor+strip)%bays));
                 bool blocked=false;
-                for (const auto& p:result.panels) if (p.kind==NightSignKind::Billboard &&
+                for (const auto& p:result.panels) if ((p.kind==NightSignKind::Billboard || p.kind==NightSignKind::Banner) &&
                     std::abs(p.center[1]-y)<(p.height+w*.25F)*.5F+.35F &&
                     p.tangent==(side==0?std::array<float,2>{1,0}:std::array<float,2>{0,-1})) blocked=true;
                 if (!blocked) add(NightSignKind::Wall,*face,side,u,y,w,w*.25F,w<4.F,300U+floor*11U+side*3U+strip);
-            }
-        }
-    }
-    if (busy || commercial) for (unsigned side=0; side<sides; ++side) {
-        const unsigned interval=2U+static_cast<unsigned>((key>>side)&1U);
-        for (unsigned floor=0; floor<std::min(floors,9U); floor+=interval) {
-            const float y=4.F+static_cast<float>(floor)*3.6F;
-            if (const auto face=face_at(slabs,y,side)) {
-                const float w=.80F+static_cast<float>(mix(key+floor+side)%41U)*.01F;
-                add(NightSignKind::Vertical,*face,side,face->hi-.22F,y,w,w*4.F,!busy,500U+floor*3U+side,true);
             }
         }
     }

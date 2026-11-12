@@ -7,6 +7,7 @@
 #include "engine/graphics/tenant_storefront.h"
 #include "engine/graphics/growable_building_mesh.h"
 #include "engine/graphics/night_signage_mesh.h"
+#include "engine/graphics/night_signage_exposure.h"
 #include "engine/graphics/growable_building_presentation.h"
 #include "shaders/retail_operations.h"
 #include "engine/graphics/building_visual_event.h"
@@ -1809,6 +1810,7 @@ static std::uint64_t building_mesh_revision(
     global_hash = mix_revision(global_hash,city_detail_tuning_revision());
     std::unordered_map<std::uint64_t, std::uint64_t> tile_hashes;
     const auto bindings = system.asset_bindings();
+    const auto& sign_exposure=night_sign_exposure_index(system);
     std::size_t binding_index = 0;
     for (const auto& building : system.buildings()) {
         if (building.lifecycle == building::BuildingLifecycleState::Demolished) continue;
@@ -1855,6 +1857,19 @@ static std::uint64_t building_mesh_revision(
         hash = mix_revision(hash, std::bit_cast<std::uint64_t>(parcel->footprint.center_z));
         hash = mix_revision(hash, std::bit_cast<std::uint64_t>(parcel->footprint.rotation));
         hash = mix_revision(hash, building.variation_seed);
+        // Side clearance can change across a tile boundary. Hash the actual
+        // local result, so neighbouring parcel edits invalidate this tile too.
+        const auto* sign_catalog=snapshot_catalog ? snapshot_catalog : system.growable_asset_catalog();
+        const bool sign_use=building.land_use==building::BuildingUse::Commercial ||
+            building.land_use==building::BuildingUse::Office || building.land_use==building::BuildingUse::Mixed;
+        if (sign_catalog && sign_use) if (const auto* doc=sign_catalog->resolve(binding->revision)) {
+            const float fit=std::max(.05F,std::min({binding->scale,
+                static_cast<float>(parcel->footprint.width)/std::max(.01F,doc->growable.footprint_width),
+                static_cast<float>(parcel->footprint.depth)/std::max(.01F,doc->growable.footprint_depth)}));
+            const auto exposure=sign_exposure.exposure(*parcel,*doc,fit,binding->offset_x,binding->offset_z);
+            hash=mix_revision(hash,exposure.known);
+            hash=mix_revision(hash,std::bit_cast<std::uint32_t>(exposure.open_until_x_m));
+        }
         const auto* fire = system.fire_state({building.id, building.generation});
         hash = mix_revision(hash, fire_damage_band(fire));
         hash = mix_revision(hash, quake_destroyed_body(building, fire) ? 1U : 0U);
@@ -2207,6 +2222,7 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
     permanent_ground_requests.reserve(building_count);
     struct SignRequest { assets::procgen::NightSignLayout layout; building::ParcelRecord parcel; float ground; };
     std::vector<SignRequest> sign_requests;
+    const auto& sign_exposure=night_sign_exposure_index(system);
     for(std::size_t building_index=0;building_index<count;++building_index) {
         const auto& building=selected.empty()?render_buildings[building_index]:*selected[building_index];
         if (building.lifecycle == building::BuildingLifecycleState::Demolished) continue;
@@ -2504,7 +2520,8 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
                 assets::GrowableBuildingUse::Commercial;
             const auto sy=effective_scale*vertical_scale*building_visual_variation(visual_seed,document->growable.use).height_factor;
             sign_requests.push_back({assets::procgen::make_night_sign_layout(*document,use,
-                document->growable.density,visual_seed,effective_scale,sy),placed_parcel,ground});
+                document->growable.density,visual_seed,effective_scale,sy,
+                sign_exposure.exposure(*parcel,*document,effective_scale,binding->offset_x,binding->offset_z)),placed_parcel,ground});
         }
         metrics.rendered_building_ids.push_back(building.id);
         ++metrics.authored_buildings;
@@ -2834,7 +2851,8 @@ bool build_growable_building_gallery_range_mesh(
         if (gallery_band<2U) {
             const auto signs=assets::procgen::make_night_sign_layout(*display_document,
                 display_document->growable.use,display_document->growable.density,gallery_seed,1.F,
-                gallery_vertical*building_visual_variation(gallery_seed,display_document->growable.use).height_factor);
+                gallery_vertical*building_visual_variation(gallery_seed,display_document->growable.use).height_factor,
+                {}); // No neighbouring-parcel snapshot in the gallery: front only.
             for(const auto& p:signs.panels) (void)append_night_sign_panel(generated,p,
                 parcel.footprint.center_x,parcel.footprint.center_z,parcel.footprint.rotation,0.F,
                 maximum_vertices,maximum_indices);
