@@ -5,7 +5,7 @@
 param(
     [Parameter(Mandatory=$true)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Cut,
     [Parameter(Mandatory=$true)][string]$Json,
-    [ValidateSet('hachiyo', 'blank', 'empty')][string]$World = 'hachiyo',
+    [ValidateSet('hachiyo', 'blank', 'empty', 'keyart')][string]$World = 'hachiyo',
     [switch]$Overwrite,
     [Nullable[uint32]]$StartFrame,
     [ValidateSet('off', 'fast')][string]$Preview
@@ -52,11 +52,16 @@ if ($null -ne $cutConfig.shots) {
     return
 }
 if ($null -ne $cutConfig.world) {
-    if ($cutConfig.world -cnotin @('hachiyo', 'blank', 'empty')) { throw 'world must be hachiyo, blank or empty' }
+    if ($cutConfig.world -cnotin @('hachiyo', 'blank', 'empty', 'keyart')) { throw 'world must be hachiyo, blank, empty or keyart' }
     $World = $cutConfig.world
 }
 $profile = Join-Path $root "out/mv/profiles/$Cut"
 New-Item -ItemType Directory -Force -Path $profile | Out-Null
+# Optional root "look" block (grading / tilt-shift) goes into the isolated profile.
+if ($null -ne $cutConfig.look) {
+    & python3 (Join-Path $root 'scripts/capture_look.py') $jsonPath --profile $profile
+    if ($LASTEXITCODE -ne 0) { throw 'capture_look.py rejected the look block' }
+}
 $watcherPath = Join-Path $root 'scripts/watch_error_dialogs.ps1'
 $watcher = Start-Process powershell.exe -WindowStyle Hidden -PassThru -ArgumentList @('-NoProfile', '-File', ('"' + $watcherPath + '"'))
 $logPath = Join-Path $profile 'Metroplex/logs/metroplex.log'
@@ -66,7 +71,7 @@ Push-Location $root
 try {
     $env:LOCALAPPDATA = $profile
     $launchArgs = @(if ($World -eq 'blank') { '--play-city=1000'; '--terrain=natural'; '--seed=1000'; '--perf-ui-soak' } else { '--play-city=hachiyo' })
-    if ($World -eq 'empty') {
+    if ($World -in @('empty', 'keyart')) {
         $seed = if ($null -ne $cutConfig.seed) { $cutConfig.seed } else { 1000 }
         if ($seed -isnot [long] -and $seed -isnot [int]) { throw 'seed must be a nonnegative integer' }
         if ($seed -lt 0) { throw 'seed must be a nonnegative integer' }
@@ -74,6 +79,7 @@ try {
         if ($terrain -cnotin @('natural', 'flat')) { throw 'terrain must be natural or flat' }
         $launchArgs = @('--mv-new-game', "--seed=$seed", '--perf-ui-soak')
         if ($terrain -eq 'flat') { $launchArgs += '--flat-terrain' }
+        if ($World -eq 'keyart') { $launchArgs += @('--keyart-world', '--flat-terrain') }
     }
     $launchArgs += @(('--mv-path="' + $jsonPath + '"'), ('--perf-profile="' + $profile + '"'))
     if ($Preview) { $launchArgs += "--mv-preview=$Preview" }

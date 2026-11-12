@@ -1,0 +1,44 @@
+{
+  "world": "keyart",
+  "fps": 1,
+  "width": 1920,
+  "height": 1080,
+  "output_dir": "out/mv/keyart_v1_day",
+  "start_hour": 15.5,
+  "hour_per_second": 0,
+  "sim_speed": 1,
+  "hide_ui": true,
+  "settle_frames": 24,
+  "frame_step": 1,
+  "interp": "linear",
+  "ease": "none",
+  "keys": [
+    {
+      "t": 0,
+      "x": 530,
+      "z": 410,
+      "height": 244.25647306231753,
+      "pitch": 0.96,
+      "yaw": -0.3,
+      "target_height": 5,
+      "fov": 0.9
+    },
+    {
+      "t": 1,
+      "x": 530,
+      "z": 410,
+      "height": 244.25647306231753,
+      "pitch": 0.96,
+      "yaw": -0.3,
+      "target_height": 5,
+      "fov": 0.9
+    }
+  ],
+  "look": {
+    "lookGradeStrength": 0.75,
+    "tiltShift": true,
+    "tiltShiftStrength": 0.85,
+    "tiltShiftCenter": 0.52,
+    "tiltShiftWidth": 0.36
+  }
+}

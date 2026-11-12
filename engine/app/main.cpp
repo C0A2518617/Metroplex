@@ -87,6 +87,7 @@
 #include "engine/graphics/regional_transport_render.h"
 #include "engine/graphics/area_render.h"
 #include "engine/app/matsuzaki_region.h"
+#include "engine/app/keyart_world.h"
 #include "engine/ui/web_command_queue.h"
 #include "engine/app/level_crossing_detection.h"
 #include "engine/graphics/road_visuals.h"

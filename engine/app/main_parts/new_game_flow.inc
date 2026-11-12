@@ -307,6 +307,20 @@
             }
             terrain_water_discard();
             reset_world_for_new_game();
+            if (keyart_world) {
+                const auto& pose = mv_path->keys.front().values;
+                camera.center_x = pose[0]; camera.center_y = pose[1];
+                camera.world_height = pose[2]; camera.pitch = pose[3]; camera.yaw = pose[4];
+                camera.target_height = pose[5]; camera.vertical_fov = pose[6];
+                camera.allow_horizon = true;
+                app::keyart::prepare_terrain(terrain_heightfield);
+                const auto layout = app::keyart::make_layout();
+                road_source = layout.roads;
+                app::keyart::bind_roads(layout, corridor_runtime);
+                app::keyart::railway(rail_network, terrain_heightfield);
+                road_distribution_layout.rebuild(road_source);
+                compile_routing();
+            }
             const bool matsuzaki_region = !render_benchmark && !playable_city_fixture &&
                 terrain::terrain_generator_is_japanese_coast(terrain_config.generator_version);
             if (matsuzaki_region) {
@@ -414,6 +428,9 @@
             environment_tick=std::numeric_limits<std::uint64_t>::max();
             city_environment=environment::Runtime{};
             environment_warnings={};
+            if (keyart_world) {
+#include "keyart_world_setup.inc"
+            }
             const bool populate_initial_settlement = matsuzaki_region &&
                 terrain_config.map_content == terrain::TerrainMapContent::Settlements;
             if (populate_initial_settlement) {

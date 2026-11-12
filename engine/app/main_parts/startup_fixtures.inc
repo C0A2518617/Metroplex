@@ -366,7 +366,7 @@
                 } else {
                     // Countryside trees are streamed through the dedicated
                     // world-tile instance layer below, not duplicated here.
-                    next_landscape = {};
+                    next_landscape = keyart_world ? app::keyart::landscape(road_source) : graphics::RoadRenderMesh{};
                     if (!city_driveway_accesses.empty()) {
                         city_driveway_accesses.clear();
                         ++city_driveway_revision;

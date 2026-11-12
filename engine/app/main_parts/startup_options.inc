@@ -55,6 +55,8 @@
         [[maybe_unused]] auto mv_path = mv_path_argument.empty() ? std::optional<app::MvPath>{} :
             std::optional<app::MvPath>{app::read_mv_path(std::filesystem::path(mv_path_argument))};
         const bool mv_new_game = launch_arguments.has_exact_flag(L"--mv-new-game");
+        const bool keyart_world = launch_arguments.has_exact_flag(L"--keyart-world");
+        if (keyart_world && !mv_new_game) throw std::runtime_error("Keyart requires --mv-new-game");
         if (mv_new_game && !mv_path) throw std::runtime_error("MV: --mv-new-game requires --mv-path");
         const auto mv_preview_argument = launch_arguments.value(L"--mv-preview=");
         if (arguments.find(L"--mv-preview=") != std::wstring::npos) {
@@ -1701,6 +1703,13 @@
                 playable_city_blueprint->config.block_spacing * 0.5;
         }
         terrain::TerrainConfig pending_terrain_config = terrain_config;
+        if (keyart_world) {
+            terrain_config.fixture = terrain::TerrainFixture::Flat;
+            terrain_config.water_level = -100.0;
+            terrain_config.sample_spacing = 2.0;
+            terrain_config.seed = app::keyart::seed;
+            pending_terrain_config = terrain_config;
+        }
         renderer.set_terrain_material(terrain_hills_enabled ? terrain::TerrainFixture::Flat : terrain_config.fixture, terrain_config.seed,
             static_cast<float>(terrain_config.water_level), terrain_debug_mode, terrain_config.generator_version);
         terrain::TerrainHeightfield terrain_heightfield(terrain_config);
@@ -2274,7 +2283,7 @@
         constexpr double standard_district_size = 4'096.0;
         constexpr double national_district_size = 262'144.0;
         const bool geographic_standard_world = !playable_city_blueprint &&
-            benchmark_city_population == 0U && !render_benchmark && !smoke_test && !road_visual_fixture;
+            benchmark_city_population == 0U && !render_benchmark && !smoke_test && !road_visual_fixture && !keyart_world;
         std::vector<world::ChunkCoord> standard_district_coords;
         if (geographic_standard_world) {
             standard_district_coords.reserve(standard_district_side * standard_district_side);
@@ -2310,6 +2319,7 @@
         visual_housing_config.development_rate = 0.0;
         land_use::ResidentialHousingSystem visual_housing(utility_world, visual_housing_config);
         auto standard_zoning_config = land_use::ZoningSystem::Config{};
+        if (keyart_world) standard_zoning_config.chunk_world_size = 512.0;
         if (geographic_standard_world)
             standard_zoning_config.chunk_world_size =
                 terrain_config.fixture == terrain::TerrainFixture::JapanFull ?
