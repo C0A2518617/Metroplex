@@ -422,3 +422,11 @@ texture|1449|night_signs_billboard_02|signs_atlas/night_signs_billboard_02.png|B
 texture|1450|night_signs_station_big_00|signs_atlas/night_signs_station_big_00.png|BaseColor|Metroplex|Night-signage contract 2026-11-12; see signs_atlas/catalog.json|project-generated|2048
 texture|1451|night_signs_window_room_00|signs_atlas/night_signs_window_room_00.png|BaseColor|Metroplex|Night-signage contract 2026-11-12; see signs_atlas/catalog.json|project-generated|2048
 texture|1452|night_signs_banner_00|signs_atlas/night_signs_banner_00.png|BaseColor|Metroplex|Night-signage contract 2026-11-12; see signs_atlas/catalog.json|project-generated|2048
+texture|1453|shrine_hinoki_v01|shrine_hinoki_v01.png|BaseColor|Metroplex|built-in image_gen; see shrine_hinoki_v01.prompt.txt|project-generated|1024
+texture|1454|shrine_vermilion_v01|shrine_vermilion_v01.png|BaseColor|Metroplex|built-in image_gen; see shrine_vermilion_v01.prompt.txt|project-generated|1024
+texture|1455|shrine_copper_v01|shrine_copper_v01.png|BaseColor|Metroplex|built-in image_gen; see shrine_copper_v01.prompt.txt|project-generated|1024
+texture|1456|shrine_kawara_v01|shrine_kawara_v01.png|BaseColor|Metroplex|built-in image_gen; see shrine_kawara_v01.prompt.txt|project-generated|1024
+texture|1457|shrine_paving_v01|shrine_paving_v01.png|BaseColor|Metroplex|built-in image_gen; see shrine_paving_v01.prompt.txt|project-generated|1024
+texture|1458|shrine_gravel_v01|shrine_gravel_v01.png|BaseColor|Metroplex|built-in image_gen; see shrine_gravel_v01.prompt.txt|project-generated|1024
+texture|1459|shrine_moss_stone_v01|shrine_moss_stone_v01.png|BaseColor|Metroplex|built-in image_gen; see shrine_moss_stone_v01.prompt.txt|project-generated|1024
+texture|1460|shrine_rope_v01|shrine_rope_v01.png|BaseColor|Metroplex|built-in image_gen; see shrine_rope_v01.prompt.txt|project-generated|1024

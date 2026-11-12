@@ -15,6 +15,7 @@
 #include "engine/graphics/building_material_palette.h"
 
 #include "engine/graphics/asset_preview.h"
+#include "engine/graphics/reference_batch/shrine.h"
 #include "engine/graphics/industrial_smoke.h"
 #include "engine/graphics/japanese_signs.h"
 #include "engine/assets/business_identity.h"
@@ -794,6 +795,7 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
     GrowableBuildingMeshMetrics* phase2_metrics = nullptr,
     LotDressingLayer layer = LotDressingLayer::All,
     building::TenantAppearance tenant_appearance=building::TenantAppearance::Unspecified) {
+    if (document.provenance == "Metroplex procedural building: arch-ka-shrine") return;
     const CityDetailTuningScope tuning_scope;
     const auto detail_tuning = city_detail_tuning();
     const auto prop_chance = [detail_tuning](std::uint64_t value, std::uint64_t salt,
@@ -2496,7 +2498,7 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
         const bool tenant_panel_found=apply_tenant_signage(generated,tenant_body_first,tenant_appearance,building.id);
         if (output_body_spans != nullptr)
             body_spans.push_back({building.id, tenant_body_first, generated.vertices.size() - tenant_body_first});
-        if(!tenant_panel_found && (layer!=GrowableMeshLayer::NearDetails && layer!=GrowableMeshLayer::MidDetails) &&
+        if(!shrine::owns(*document) && !tenant_panel_found && (layer!=GrowableMeshLayer::NearDetails && layer!=GrowableMeshLayer::MidDetails) &&
             generated.vertices.size()+4<=maximum_vertices && generated.indices.size()+6<=maximum_indices &&
             building.lifecycle!=building::BuildingLifecycleState::UnderConstruction) {
             append_tenant_identity_plaque(generated,placed_parcel.footprint,

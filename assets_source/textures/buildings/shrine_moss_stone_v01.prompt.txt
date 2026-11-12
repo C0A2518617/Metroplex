@@ -1,0 +1,2 @@
+Square seamless tileable 1024x1024 game albedo texture of moss flecked weathered grey stone. Orthographic flat surface, subtle low saturation, uniform diffuse color, no baked shadows, no directional lighting, no objects, no text or symbols.
+Built-in image_gen; resized to 1024, saturation 0.75, brightness 0.82, 64px edge blend.

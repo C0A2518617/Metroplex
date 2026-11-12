@@ -1,4 +1,5 @@
 #include "engine/graphics/asset_preview.h"
+#include "engine/graphics/reference_batch/shrine.h"
 #include "engine/graphics/asset_sky_visibility.h"
 #include "engine/graphics/broadleaf_tree.h"
 #include "engine/graphics/parcel_life_dressing.h"
@@ -1064,6 +1065,7 @@ bool build_asset_preview_mesh(const std::filesystem::path& asset_root,
         fail(error,"invalid preview limits"); return false;
     }
     if (!assets::validate(document,error)) return false;
+    if (shrine::owns(document)) return shrine::build(document,output,error,limits);
     std::vector<std::uint32_t> texture_slots;
     if (!resolve_texture_slots(asset_root,document,texture_slots,error)) return false;
     RoadRenderMesh generated;
