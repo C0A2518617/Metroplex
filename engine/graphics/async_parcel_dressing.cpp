@@ -86,8 +86,12 @@ ParcelLifeDressingContext context_for(const building::ParcelRecord& parcel,
     context.detail_density=options.detail_density;
     context.authored_surface_override=options.authored_surface_override;
     context.landscaped_backland=terrain.config().generator_version==terrain::terrain_generator_new200k_version;
-    context.ground_boundary=plan.property(parcel,system.parcels(),
-        parcel_ground::property_extension(building, terrain.config().generator_version));
+    // Keyart imports complete shared-edge properties, rather than isolated
+    // building footprints. Extending these again creates diagonal mineral
+    // patches across gardens, fields and the centre of a block.
+    context.ground_boundary=options.authored_surface_override ? parcel_ground::corners(parcel.footprint) :
+        plan.property(parcel,system.parcels(),
+            parcel_ground::property_extension(building, terrain.config().generator_version));
     bool supported=context.ground_boundary.size()>=3;
     for (std::size_t i=0;i<context.ground_boundary.size()&&supported;++i) {
         const auto a=context.ground_boundary[i],b=context.ground_boundary[(i+1)%context.ground_boundary.size()];
@@ -302,10 +306,10 @@ struct AsyncParcelDressing::State {
                     hash=mix(hash,only_surfaces);
                     // Density and cards affect optional props only; distant
                     // durable ground contains no optional vertices to flatten.
+                    hash=mix(hash,input->options.authored_surface_override?1U:0U);
                     if(!only_surfaces) {
                         hash=mix(hash,std::bit_cast<std::uint32_t>(input->options.detail_density));
                         hash=mix(hash,input->options.mid_cards?1U:0U);
-                        hash=mix(hash,input->options.authored_surface_override?1U:0U);
                     }
                     if (const auto presentation=resolve_presentation_binding(input->catalog,building,*parcel,input->buildings->asset_binding(building.id),generated_buildings_only())) {
                         const auto* binding=&*presentation;

@@ -1,5 +1,5 @@
                 const auto keyart_started = std::chrono::steady_clock::now();
-                const auto layout = app::keyart::make_layout();
+                const auto& layout = app::keyart::make_layout();
                 app::keyart::populate(parcel_buildings, growable_building_catalog, layout);
                 // Occupancy belongs to completed entities. The modest aggregate
                 // population supplies people/road activity without growing a city.
@@ -42,6 +42,14 @@
                     }
                 }
                 for (const auto& id : used_specs) core::log_format(core::LogLevel::Info, "Keyart asset: {}", id);
+                std::array<std::size_t,8> land_counts{};
+                const auto& land = app::keyart::land_plan();
+                for (const auto& plot : land.plots) ++land_counts[static_cast<unsigned>(plot.use)];
+                core::log_format(core::LogLevel::Info,
+                    "Keyart land: {} blocks, {} field blocks; {} homes, {} apartments, {} shops, {} vegetable fields, {} greenhouses, {} orchards, {} parking lots, {} vacant lots; {} flag approaches, {} alley spans",
+                    land.residential_blocks, land.field_blocks, land_counts[0], land_counts[1], land_counts[2],
+                    land_counts[3], land_counts[4], land_counts[5], land_counts[6], land_counts[7], land.approaches.size(),
+                    std::count(layout.alleys.begin(), layout.alleys.end(), true));
                 core::log_format(core::LogLevel::Info,
                     "Keyart ready: {} buildings, {} roads, {} trees, {} residents; placement {:.1f} ms",
                     parcel_buildings.buildings().size(), road_source.segments().size(), placed_props.size(),
