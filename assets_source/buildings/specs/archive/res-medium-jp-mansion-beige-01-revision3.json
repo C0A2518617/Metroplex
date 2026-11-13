@@ -1,0 +1,88 @@
+{
+  "id": "res-medium-jp-mansion-beige-01",
+  "revision": 3,
+  "name": "Beige Slab Mansion",
+  "extends": "slab-apartment",
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 44,
+  "lot_depth": 19,
+  "frontage": 44,
+  "seed": 81205,
+  "variants_count": 3,
+  "variants": 3,
+  "ground": "lobby",
+  "site": {
+    "kind": "landscaped",
+    "boundary": "none",
+    "carport": false,
+    "life": "light"
+  },
+  "masses": [
+    {
+      "width": 40,
+      "depth": 10,
+      "x": 0,
+      "z": -1,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.3,
+      "span": 3.6,
+      "crown": "default",
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.0,
+          "finish": "sprayed-plaster",
+          "color": "#cdb894",
+          "window": "sliding",
+          "window_width": 1.7,
+          "window_height": 1.9,
+          "sill": 0.3,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.08,
+            "color": "#3a3d40",
+            "depth": 0.15
+          }
+        },
+        {
+          "count": 5,
+          "height": 3.0,
+          "finish": "sprayed-plaster",
+          "color": "#cdb894",
+          "window": "sliding",
+          "window_width": 1.7,
+          "window_height": 1.9,
+          "sill": 0.3,
+          "balcony": "continuous",
+          "divider_height": 1.8,
+          "balcony_side": {"kind": "wall", "height": 1.8, "color": "#cdb894"},
+          "gallery_front": true,
+          "divider_pitch": 3.6,
+          "divider_color": "#7fb8b0",
+          "balcony_depth": 1.2,
+          "guard_material": "lattice",
+          "rail_frame_color": "#252729",
+          "window_frame": {
+            "width": 0.08,
+            "color": "#3a3d40",
+            "depth": 0.15
+          }
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": 12,
+    "water_heaters": 0,
+    "meters": 0,
+    "downpipes": 2,
+    "rooftop_tank": false,
+    "entrance_canopy": true,
+    "bicycle": false,
+    "roof_sign_box": true
+  }
+}

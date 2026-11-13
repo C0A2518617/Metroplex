@@ -124,7 +124,7 @@ enum class BalconyKind : std::uint8_t { None, Railing, SolidParapet, PerforatedP
 enum class GuardMaterial : std::uint8_t { Default, Glass, Perforated, Lattice, Solid };
 enum class CrownKind : std::uint8_t { Default, Parapet, Louvres, Penthouse };
 enum class SiteKind : std::uint8_t { Default, Landscaped, DanchiCourt };
-enum class RoofKind : std::uint8_t { Gable, Hip, Shed, Flat, FlatParapet, Sawtooth, Mansard, Butterfly };
+enum class RoofKind : std::uint8_t { Gable, Hip, Shed, Flat, FlatParapet, Sawtooth, Mansard, Butterfly, RearShed };
 enum class RoofMaterial : std::uint8_t { Kawara, Slate, FoldedMetal, Corrugated, Membrane, MetalDark };
 
 enum class GroundFloorKind : std::uint8_t {
@@ -183,6 +183,7 @@ struct StoreySpec {             // one entry applies to `count` storeys
     bool pilasters = false, emphasized_mullions = false, side_tall_windows = false;
     bool gallery_solid = false, highside_ribbon = false, gallery_front = false;
     bool balcony_boxes = false, box_slab = true, window_sill_rail = false;
+    bool balcony_rear = false, opposite_balcony = false;
     float box_pitch = 2.4F, box_width = 0.F, box_depth = 1.F, box_ac_probability = 0.F, box_laundry_probability = 0.F;
     std::string box_divider_color, gallery_pillar_color, gallery_guard_color, divider_color, rail_frame_color;
     float divider_pitch = 0.F, standing_seam_width = 0.F;
@@ -207,6 +208,11 @@ struct LoadingEntranceSpec {
 
 struct TowerTexture { std::string id, tint; float scale_m = 2.F; };
 struct TowerTextures { TowerTexture wall, slab, spandrel, balcony_floor, balcony_ceiling, louver, interior, podium; };
+struct ApartmentEntry {
+    float x = 0.F;              // offset from the centre of the mass
+    float width = 1.1F;
+    bool rear = false;
+};
 struct MassSpec {               // one box volume; multiple masses allowed (setbacks, wings)
     TowerTextures tower_textures;
     float width = 8, depth = 10;  // metres; must fit the lot
@@ -225,7 +231,12 @@ struct MassSpec {               // one box volume; multiple masses allowed (setb
     std::uint8_t podium_storeys = 0;
     CrownKind crown = CrownKind::Default;
     float corner_cut = 0;
-    bool corner_windows = false, terrace_rail = false;
+    bool corner_windows = false, roof_follow_footprint = false;
+    bool terrace_rail = false;
+    bool soffit = false;
+    std::optional<std::vector<ApartmentEntry>> apartment_entries;
+    std::uint8_t windowless_sides = 0;
+    std::uint8_t gallery_stairs = 0; // bit 0 left, bit 1 right, when facing the front
     std::vector<LoadingEntranceSpec> loading_entrances;
     std::uint8_t gallery_units = 0; // 0 retains legacy automatic layout
 };
@@ -260,6 +271,10 @@ enum class SiteGate : std::uint8_t { Auto, Left, Centre, Right };
 constexpr std::size_t kStandardObjectLimit = 512U;
 constexpr std::size_t kTowerObjectLimit = 768U;
 
+struct PlantingBed {
+    float x = 0.F, z = 0.F, width = 1.F, depth = 1.F;
+};
+
 struct BuildingSpec {
     bool tower_budget = false; // opt-in, high density level 3 towers only
     std::string id;              // stable slug, e.g. "res-low-mokuzo-01"
@@ -288,10 +303,15 @@ struct BuildingSpec {
     std::string site_yard; // empty preserves legacy house grounds
     std::optional<bool> site_carport;
     bool street_wall = false;
+    std::vector<PlantingBed> planting_beds;
     // Resolved shape variants after the first; each has variant_index set.
     std::uint16_t variants_count = 1, variant_index = 0;
     std::vector<BuildingSpec> resolved_variants;
 };
+
+[[nodiscard]] inline float ground_foundation_height(const BuildingSpec& spec) noexcept {
+    return spec.use == Use::Residential && spec.density == Density::Low ? .40F : .15F;
+}
 
 struct ValidationIssue { std::string path, message; };
 
@@ -364,6 +384,7 @@ void append_roof(DocumentBuilder&, const BuildingSpec&, const MassSpec&, const B
 void append_attachments(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&, SiteDiagnostics* = nullptr);      // C
 void append_site(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&, SiteDiagnostics* = nullptr);
 void append_site_life(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&, SiteDiagnostics* = nullptr);
+void append_gallery_stairs(DocumentBuilder&, const BuildingSpec&);
 void append_hedge_cards(DocumentBuilder&);
 void append_decay_overlays(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&);   // C: ivy, debris, fallen gutters ([cond>=N])
 
@@ -378,5 +399,6 @@ void append_decay_overlays(DocumentBuilder&, const BuildingSpec&, const Building
 [[nodiscard]] BuildingSpec presentation_storeys(const BuildingSpec&, std::uint16_t floors);
 // All specs embedded at build time (plus METROPLEX_BUILDING_SPECS_DIR override in dev).
 [[nodiscard]] std::vector<BuildingSpec> load_builtin_specs(std::vector<ValidationIssue>* issues = nullptr);
+[[nodiscard]] std::vector<BuildingSpec> load_archived_specs();
 
 } // namespace metroplex::assets::procgen

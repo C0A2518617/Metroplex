@@ -1,0 +1,107 @@
+{
+  "id": "res-medium-timber-01",
+  "revision": 4,
+  "name": "焦茶板張りと格子片廊下の二階アパート",
+  "extends": "timber-apartment",
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 9,
+  "lot_depth": 14,
+  "frontage": 9,
+  "seed": 8012213,
+  "variants_count": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 5.632,
+        "max": 6.4
+      },
+      "depth": {
+        "min": 7.565,
+        "max": 8.5
+      },
+      "x": 0,
+      "z": 0.3,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
+          "finish": "board",
+          "color": {
+            "any": [
+              "#655f5b",
+              "#56514d",
+              "#726052"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
+          "window_height": 1.95,
+          "sill": 0.2,
+          "balcony": "continuous",
+          "balcony_depth": 0.95,
+          "guard_material": {
+            "any": [
+              "lattice",
+              "perforated"
+            ]
+          },
+          "side_tall_windows": true
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "slate",
+      "roof_pitch_deg": {
+        "min": 24,
+        "max": 30
+      },
+      "eave": 0.3,
+      "span": {
+        "min": 2.75,
+        "max": 3.3
+      },
+      "gallery_units": 2
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 2,
+      "max": 3
+    },
+    "water_heaters": {
+      "min": 2,
+      "max": 3
+    },
+    "external_stair": false
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        [
+          "hedge",
+          3
+        ],
+        [
+          "cb-decorative",
+          1
+        ],
+        [
+          "none",
+          1
+        ]
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
+}

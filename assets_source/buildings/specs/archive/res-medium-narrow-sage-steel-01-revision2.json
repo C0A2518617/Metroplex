@@ -1,0 +1,104 @@
+{
+  "id": "res-medium-narrow-sage-steel-01",
+  "revision": 2,
+  "name": "青磁色外壁の三階軽量鉄骨アパート",
+  "extends": "steel-apartment",
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 5.9,
+  "lot_depth": 8.8,
+  "frontage": 5.7,
+  "seed": 1108202605,
+  "variants_count": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 4.224,
+        "max": 4.8
+      },
+      "depth": {
+        "min": 6.23,
+        "max": 7
+      },
+      "x": 0,
+      "z": 0.1,
+      "base": 0,
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": {
+        "min": 7,
+        "max": 13
+      },
+      "eave": 0.18,
+      "span": {
+        "min": 2.15,
+        "max": 2.7
+      },
+      "storeys": [
+        {
+          "count": 3,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
+          "finish": "fibre-siding",
+          "color": {
+            "any": [
+              "#7d8386",
+              "#6e7477",
+              "#899093"
+            ]
+          },
+          "window": "sliding",
+          "window_width": {
+            "min": 1.092,
+            "max": 1.2
+          },
+          "window_height": 1.2,
+          "sill": 0.8,
+          "balcony": "continuous",
+          "balcony_depth": 0.65,
+          "guard_material": {
+            "any": [
+              "perforated",
+              "solid"
+            ]
+          },
+          "cornice": true,
+          "spandrel_color": {
+            "any": [
+              "#5b6460",
+              "#6a5e54"
+            ]
+          }
+        }
+      ],
+      "gallery_units": 2
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 3,
+      "max": 4
+    },
+    "water_heaters": {
+      "min": 3,
+      "max": 4
+    },
+    "bicycle_shelter": false,
+    "external_stair": false
+  },
+  "site": {
+    "kind": "default",
+    "boundary": {
+      "any": [
+        "none",
+        "welded-mesh"
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
+}

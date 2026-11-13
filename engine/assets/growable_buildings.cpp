@@ -1773,6 +1773,17 @@ static std::vector<PublishedBuildingAsset> register_builtin_buildings(
             }
             result.insert(result.end(),std::make_move_iterator(generated.begin()),std::make_move_iterator(generated.end()));
         }
+        if (legacy_revisions) {
+            for (const auto& family : procgen::load_archived_specs()) {
+                const auto add_revision = [&](const procgen::BuildingSpec& spec) {
+                    auto document = procgen::generate_building(spec);
+                    const AssetRevision revision{document.id, spec.revision};
+                    legacy_revisions->push_back({revision, std::move(document)});
+                };
+                add_revision(family);
+                for (const auto& variant : family.resolved_variants) add_revision(variant);
+            }
+        }
     }
     return result;
 }

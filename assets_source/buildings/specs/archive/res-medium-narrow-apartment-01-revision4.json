@@ -1,0 +1,103 @@
+{
+  "id": "res-medium-narrow-apartment-01",
+  "revision": 4,
+  "name": "細い敷地の三階アパート",
+  "extends": "steel-apartment",
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 5,
+  "lot_depth": 7.5,
+  "frontage": 5,
+  "seed": 840201,
+  "variants_count": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 3.696,
+        "max": 4.2
+      },
+      "depth": {
+        "min": 5.518,
+        "max": 6.2
+      },
+      "z": -0.1,
+      "eave": 0.1,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "gallery_units": 2,
+      "storeys": [
+        {
+          "count": 3,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
+          "finish": "sprayed-plaster",
+          "color": {
+            "any": [
+              "#7a8389",
+              "#94989f",
+              "#767f89"
+            ]
+          },
+          "window": "sliding",
+          "window_width": {
+            "min": 1.046,
+            "max": 1.15
+          },
+          "window_height": 1.2,
+          "sill": 0.8,
+          "balcony": "continuous",
+          "balcony_depth": 0.35,
+          "guard_material": "lattice",
+          "gallery_front": true,
+          "gallery_guard_color": "#545c5b",
+          "window_frame": {
+            "width": 0.12,
+            "color": "#454a49",
+            "depth": 0.15
+          }
+        }
+      ],
+      "roof_pitch_deg": 0,
+      "span": {
+        "min": 2.75,
+        "max": 3.3
+      },
+      "roof_edge_band": {
+        "color": "#555b58",
+        "depth": 0.35
+      }
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "water_heaters": {
+      "min": 1,
+      "max": 2
+    },
+    "meters": 2,
+    "downpipes": 1,
+    "laundry_poles": false,
+    "bicycle": false,
+    "bicycle_shelter": false,
+    "external_stair": false,
+    "entrance_canopy": true
+  },
+  "site": {
+    "kind": "default",
+    "boundary": {
+      "any": [
+        "none",
+        "welded-mesh"
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
+}

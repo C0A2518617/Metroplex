@@ -1,0 +1,122 @@
+{
+  "id": "res-medium-narrow-indigo-gable-01",
+  "revision": 3,
+  "name": "藍色サイディングの三階アパート",
+  "extends": "timber-apartment",
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 5,
+  "lot_depth": 7.5,
+  "frontage": 5,
+  "seed": 1108202602,
+  "variants_count": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 3.608,
+        "max": 4.1
+      },
+      "depth": {
+        "min": 5.073,
+        "max": 5.7
+      },
+      "x": 0,
+      "z": 0.2,
+      "base": 0,
+      "roof": "gable",
+      "roof_material": "slate",
+      "roof_pitch_deg": {
+        "min": 22,
+        "max": 28
+      },
+      "eave": 0.18,
+      "span": {
+        "min": 2.75,
+        "max": 3.3
+      },
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
+          "finish": "fibre-siding",
+          "color": {
+            "any": [
+              "#737a80",
+              "#666c71",
+              "#7f868d"
+            ]
+          },
+          "window": "sliding",
+          "window_width": {
+            "min": 1.092,
+            "max": 1.2
+          },
+          "window_height": 1.2,
+          "sill": 0.8,
+          "balcony": "none"
+        },
+        {
+          "count": 2,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
+          "finish": "fibre-siding",
+          "color": {
+            "any": [
+              "#5a5f64",
+              "#4c5055",
+              "#666b71"
+            ]
+          },
+          "window": "sliding",
+          "window_width": {
+            "min": 1.092,
+            "max": 1.2
+          },
+          "window_height": 1.2,
+          "sill": 0.8,
+          "balcony": "continuous",
+          "balcony_depth": 0.5,
+          "guard_material": {
+            "any": [
+              "lattice",
+              "perforated"
+            ]
+          },
+          "side_tall_windows": true
+        }
+      ],
+      "gallery_units": 1
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 2,
+      "max": 3
+    },
+    "water_heaters": {
+      "min": 2,
+      "max": 3
+    },
+    "bicycle": false,
+    "bicycle_shelter": false,
+    "external_stair": false
+  },
+  "site": {
+    "kind": "default",
+    "boundary": {
+      "any": [
+        "none",
+        "welded-mesh"
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
+}

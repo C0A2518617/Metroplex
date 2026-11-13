@@ -18,6 +18,9 @@ constexpr const char* embedded_specs[] = {
 #include "procgen_specs.inc"
     nullptr
 };
+constexpr std::string_view embedded_archived_specs[] = {
+#include "procgen_specs_archive.inc"
+};
 std::filesystem::path spec_override() {
 #ifdef _MSC_VER
     wchar_t* value=nullptr; std::size_t count=0;
@@ -143,11 +146,10 @@ BuildingSpec presentation_storeys(const BuildingSpec& source, std::uint16_t floo
         fixed_height += it->height * it->count;
     }
     repeat->height = std::max(3.0F, repeat->height);
-    const float roof_rise = (mass.roof == RoofKind::Flat || mass.roof == RoofKind::FlatParapet)
-        ? (mass.roof == RoofKind::FlatParapet ? .6F : .15F)
+    const float roof_rise = c_detail::flat(mass) ? (mass.roof == RoofKind::FlatParapet ? .6F : .15F)
+        : mass.roof == RoofKind::RearShed ? c_detail::rear_shed_rise(*tallest)
         : std::tan(mass.roof_pitch_deg * .01745329252F) * tallest->width * .5F;
-    const float foundation = mass.base == 0.F ?
-        (source.use == Use::Residential && source.density == Density::Low ? .4F : .15F) : 0.F;
+    const float foundation = mass.base == 0.F ? ground_foundation_height(source) : 0.F;
     const float height_limit = 8.F * std::min(tallest->width, tallest->depth) - roof_rise - foundation;
     const auto allowed = static_cast<unsigned>(std::max(1.F,
         std::floor((height_limit - fixed_height) / repeat->height)));
@@ -228,14 +230,20 @@ AssetDocument generate_building(const BuildingSpec& source, SiteDiagnostics* dia
     }
     for(const auto& mass:spec.masses) {
         BuildingFrame roof_frame=frame; roof_frame.mass=&mass;
-        roof_frame.eave_height=mass.base+(mass.base==0.F?(spec.use==Use::Residential && spec.density==Density::Low?.4F:.15F):0.F);
+        roof_frame.eave_height=mass.base+(mass.base==0.F?ground_foundation_height(spec):0.F);
         for(const auto& storey:mass.storeys) roof_frame.eave_height+=storey.height*static_cast<float>(storey.count);
-        roof_frame.roof_top=roof_frame.eave_height+((mass.roof==RoofKind::Flat || mass.roof==RoofKind::FlatParapet)?(mass.roof==RoofKind::FlatParapet?.6F:.15F):std::tan(mass.roof_pitch_deg*.01745329252F)*(mass.roof==RoofKind::Gable && !mass.roof_ridge.empty() && ((mass.roof_ridge=="long") == (mass.width>mass.depth))?mass.depth:mass.width)*.5F);
+        const bool rotated_gable=mass.roof==RoofKind::Gable && !mass.roof_ridge.empty() &&
+            ((mass.roof_ridge=="long") == (mass.width>mass.depth));
+        const float rise=c_detail::flat(mass)?(mass.roof==RoofKind::FlatParapet?.6F:.15F)
+            : mass.roof==RoofKind::RearShed?c_detail::rear_shed_rise(mass)
+            : std::tan(mass.roof_pitch_deg*.01745329252F)*(rotated_gable?mass.depth:mass.width)*.5F;
+        roof_frame.roof_top=roof_frame.eave_height+rise;
         roof_frame.sides={{{0,mass.x-mass.width*.5F,mass.x+mass.width*.5F,mass.z+mass.depth*.5F},{1,mass.x-mass.width*.5F,mass.x+mass.width*.5F,mass.z-mass.depth*.5F},{2,mass.z-mass.depth*.5F,mass.z+mass.depth*.5F,mass.x-mass.width*.5F},{3,mass.z-mass.depth*.5F,mass.z+mass.depth*.5F,mass.x+mass.width*.5F}}};
         append_roof(builder,spec,mass,roof_frame);
     }
     const auto first_tenant_sign=doc.objects.size(); signs::append_tenant_signs(builder,spec);
     if(spec.street_wall) fit_street_objects(doc,first_tenant_sign,spec);
+    append_gallery_stairs(builder,spec);
     append_attachments(builder,spec,frame,diagnostics); append_decay_overlays(builder,spec,frame);
     append_site_life(builder,spec,frame,diagnostics); append_hedge_cards(builder); appearance_variants(doc,spec.variants);
     std::string error; if(!validate(doc,&error)) throw std::runtime_error("generated building "+spec.id+": "+error);
@@ -267,6 +275,19 @@ std::vector<BuildingSpec> load_builtin_specs(std::vector<ValidationIssue>* outpu
             parse(content,utf8_path(path.filename()));
         }
     } else for(std::size_t i=0;embedded_specs[i];++i) parse(embedded_specs[i],"embedded["+std::to_string(i)+"]");
+    return result;
+}
+std::vector<BuildingSpec> load_archived_specs() {
+    std::vector<BuildingSpec> result;
+    result.reserve(std::size(embedded_archived_specs));
+    for (const auto json : embedded_archived_specs) {
+        BuildingSpec spec;
+        std::vector<ValidationIssue> issues;
+        if (!parse_building_spec(json, spec, issues))
+            throw std::runtime_error("Invalid archived building spec: " + issues.front().path +
+                ": " + issues.front().message);
+        result.push_back(std::move(spec));
+    }
     return result;
 }
 } // namespace metroplex::assets::procgen

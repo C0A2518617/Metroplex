@@ -1,7 +1,7 @@
 {
   "id": "res-medium-balcony-01",
-  "revision": 4,
-  "name": "赤茶タイルとガラスバルコニーの六階住宅",
+  "revision": 5,
+  "name": "角バルコニーの六階棟",
   "extends": "rc-apartment",
   "use": "residential",
   "density": "medium",
@@ -14,21 +14,27 @@
   "variants": 3,
   "masses": [
     {
-      "width": {
-        "min": 11.44,
-        "max": 13
-      },
-      "depth": {
-        "min": 9.79,
-        "max": 11
-      },
+      "width": 14.94,
+      "depth": 13.18,
+      "x": 0.0,
+      "z": -0.6266,
+      "base": 0,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 3.8,
+      "apartment_entries": [
+        {
+          "x": 0,
+          "width": 1.9
+        }
+      ],
+      "corner_cut": 1.977,
+      "corner_windows": true,
+      "roof_follow_footprint": true,
       "storeys": [
         {
-          "count": 6,
-          "height": {
-            "min": 2.85,
-            "max": 2.98
-          },
           "finish": "ceramic-tile",
           "color": {
             "any": [
@@ -39,44 +45,54 @@
           },
           "window": "tall",
           "window_width": {
-            "min": 1.456,
+            "min": 1.424,
             "max": 1.6
           },
           "window_height": 2,
           "sill": 0.2,
-          "balcony": "railing",
-          "balcony_depth": {
-            "min": 0.95,
-            "max": 1.1
-          },
-          "guard_material": {
+          "count": 1,
+          "height": 2.73083,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#666560",
+            "depth": 0.14
+          }
+        },
+        {
+          "finish": "ceramic-tile",
+          "color": {
             "any": [
-              "glass",
-              "lattice"
+              "#938984",
+              "#847b77",
+              "#a09590"
             ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.424,
+            "max": 1.6
+          },
+          "window_height": 2,
+          "sill": 0.2,
+          "count": 5,
+          "height": 2.73083,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#666560",
+            "depth": 0.14
+          },
+          "balcony": "railing",
+          "balcony_depth": 1.12,
+          "guard_material": "glass",
+          "rail_frame_color": "#666560",
+          "window_sill_wall": {
+            "width_extra": 0.14,
+            "depth": 0.14,
+            "color": "#666560"
           },
           "side_tall_windows": true
         }
-      ],
-      "roof": "flat-parapet",
-      "roof_material": "membrane",
-      "eave": 0.2,
-      "z": -0.7,
-      "crown": "penthouse",
-      "span": {
-        "min": 3.55,
-        "max": 4.1
-      },
-      "roof_pitch_deg": 0,
-      "podium_storeys": 1,
-      "podium_finish": "exposed-concrete",
-      "podium_color": {
-        "any": [
-          "#807b70",
-          "#716c61",
-          "#8d887d"
-        ]
-      }
+      ]
     }
   ],
   "attachments": {
@@ -84,33 +100,40 @@
       "min": 3,
       "max": 4
     },
-    "rooftop_tank": true,
+    "rooftop_tank": false,
     "water_heaters": 0,
     "downpipes": 0,
     "laundry_poles": false,
     "bicycle": false,
-    "external_stair": false
+    "external_stair": false,
+    "roof_sign_box": false,
+    "rooftop_cooling": true,
+    "antenna": false,
+    "satellite_dish": false,
+    "bicycle_shelter": true,
+    "garden_trees": 1,
+    "entrance_canopy": false
   },
   "site": {
     "kind": "landscaped",
-    "boundary": {
-      "any": [
-        [
-          "hedge",
-          3
-        ],
-        [
-          "cb-decorative",
-          1
-        ],
-        [
-          "none",
-          1
-        ]
-      ]
-    },
-    "gate": "centre",
+    "boundary": "none",
+    "life": "light",
     "carport": false,
-    "street_wall": false
-  }
+    "street_wall": false,
+    "planting_beds": [
+      {
+        "x": -4.482,
+        "z": 7.755,
+        "width": 3.2,
+        "depth": 1.15
+      },
+      {
+        "x": 4.482,
+        "z": 7.755,
+        "width": 3.2,
+        "depth": 1.15
+      }
+    ]
+  },
+  "ground": "residential"
 }

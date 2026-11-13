@@ -9,6 +9,88 @@ using namespace c_detail;
 // Shared multiplier for calibrating hedge foliage under game lighting.
 constexpr std::array<float,4> kHedgeTint{.60F,.36F,.30F,1.F};
 
+void append_gallery_stairs(DocumentBuilder& b,const BuildingSpec& spec) {
+    for (const auto& mass:spec.masses) {
+        if (!mass.gallery_stairs) continue;
+        const auto& first=mass.storeys.front();
+        const auto& gallery=first.count>1U || mass.storeys.size()==1U ? first : mass.storeys[1];
+        const float sign=gallery.gallery_front?1.F:-1.F;
+        const float face=mass.z+sign*mass.depth*.5F;
+        const float landing_z=face+sign*gallery.balcony_depth*.5F;
+        const float landing_depth=gallery.balcony_depth;
+        const auto steel=b.material(Semantic::Metal,"gallery stair painted steel","",{.30F,.33F,.33F,1.F},.60F,.12F);
+        const auto treads=b.material(Semantic::Ground,"gallery stair non-slip treads","concrete001",{.58F,.60F,.59F,1.F});
+        for (float side:{-1.F,1.F}) {
+            if (!(mass.gallery_stairs & (side<0.F?1U:2U))) continue;
+            const float edge=mass.x+side*mass.width*.5F;
+            const auto pos=[&](float x,float y,float z){return P{edge+side*x,y,landing_z+sign*z};};
+            const auto deck=[&](const char* label,float x,float y,float z,float w,float d) {
+                b.box(label,pos(x,y-.065F,z),{w,.13F,d},treads);
+            };
+            const auto rod=[&](const char* name,P a,P c) {
+                const auto delta=plus(c,scale(a,-1.F));
+                b.oriented_box(name,scale(plus(a,c),.5F),{.045F,length(delta),.045F},rod_rotation(delta),steel);
+            };
+            const auto guard=[&](float x,float y,float z,float end_y,float end_z) {
+                rod("[lod:mid] gallery stair handrail",pos(x,y+1.02F,z),pos(x,end_y+1.02F,end_z));
+                const auto a=pos(x,y+.52F,z), c=pos(x,end_y+.52F,end_z);
+                const auto spacing=scale(plus(c,scale(a,-1.F)),.25F);
+                // Each element is one thin post. A stepped array would also
+                // replicate the two coordinate offsets independently.
+                for (unsigned i=0;i<5U;++i)
+                    b.box("[lod:near] gallery stair upright",plus(a,scale(spacing,static_cast<float>(i))),
+                        {.035F,1.0F,.035F},steel);
+            };
+            float base=ground_foundation_height(spec);
+            for (std::size_t group=0;group<mass.storeys.size();++group) {
+                const auto& floor=mass.storeys[group];
+                const unsigned flights=floor.count-(group+1U==mass.storeys.size()?1U:0U);
+                if (flights) {
+                    const auto begin=b.document().objects.size();
+                    const float rise=floor.height*.5F;
+                    const unsigned steps=static_cast<unsigned>(std::ceil(rise/.187F));
+                    const float run=static_cast<float>(steps)*.24F;
+                    const float start=-landing_depth*.5F, turn=start-run, middle=base+rise, top=middle+rise;
+                    for (unsigned j=0;j<steps;++j) {
+                        const float delta=static_cast<float>(j)*.24F+.12F;
+                        const float height=rise*static_cast<float>(j+1U)/static_cast<float>(steps);
+                        deck("[lod:mid] gallery stair tread",1.47F,base+height,start-delta,.92F,.24F);
+                        deck("[lod:mid] gallery stair tread",.50F,middle+height,turn+delta,.92F,.24F);
+                    }
+                    const float mid=turn-.46F;
+                    deck("[lod:body] gallery stair return landing",.985F,middle,mid,1.95F,.92F);
+                    // The upper flight returns to the gallery and the next
+                    // lower flight starts beside it on this same landing.
+                    deck("[lod:body] gallery stair access landing",.9075F,top,0.F,2.115F,landing_depth);
+                    for (float edge_x:{.055F,1.93F}) {
+                        const float low=base+(edge_x<1.F?rise:0.F);
+                        const float high=low+rise;
+                        guard(edge_x,low,edge_x<1.F?turn:start,high,edge_x<1.F?start:turn);
+                        const auto a=pos(edge_x,low-.14F,edge_x<1.F?turn:start);
+                        const auto c=pos(edge_x,high-.14F,edge_x<1.F?start:turn);
+                        rod("[lod:mid] gallery stair stringer",a,c);
+                        guard(edge_x,middle,turn,middle,turn-.92F);
+                    }
+                    rod("[lod:mid] gallery stair landing guard",pos(.055F,middle+1.02F,turn-.92F),
+                        pos(1.93F,middle+1.02F,turn-.92F));
+                    guard(1.94F,top,-landing_depth*.5F+.04F,top,landing_depth*.5F-.05F);
+                    rod("[lod:mid] gallery access landing guard",pos(-.15F,top+1.02F,landing_depth*.5F-.05F),
+                        pos(1.94F,top+1.02F,landing_depth*.5F-.05F));
+                    for (std::size_t i=begin;i<b.document().objects.size();++i) {
+                        auto& object=b.document().objects[i];
+                        object.array_count[1]=flights;
+                        object.array_spacing[1]=flights>1U?floor.height:0.F;
+                    }
+                    base+=floor.height*static_cast<float>(flights);
+                }
+            }
+            const float footing=base*.5F;
+            for (float z:{.12F,-3.25F})
+                b.box("[lod:body] gallery stair support",pos(1.95F,footing,z),{.10F,base,.10F},steel);
+        }
+    }
+}
+
 void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFrame& frame, SiteDiagnostics* diagnostics) {
     if (!frame.mass || spec.street_wall) {
         if (diagnostics) { diagnostics->early_return = !frame.mass ? "no_main_mass" : "street_wall";

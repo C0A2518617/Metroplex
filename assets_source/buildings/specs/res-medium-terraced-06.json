@@ -1,7 +1,7 @@
 {
   "id": "res-medium-terraced-06",
-  "revision": 4,
-  "name": "砂色タイルと緑の上階の段状テラス住宅",
+  "revision": 5,
+  "name": "道路側へ段を下げる六階棟",
   "extends": "rc-apartment",
   "use": "residential",
   "density": "medium",
@@ -13,21 +13,25 @@
   "variants_count": 4,
   "masses": [
     {
-      "width": {
-        "min": 17.48,
-        "max": 19
-      },
-      "depth": {
-        "min": 14.25,
-        "max": 15
-      },
-      "x": 0,
-      "z": -0.8,
+      "width": 18.8,
+      "depth": 16.84,
+      "x": 0.0,
+      "z": -0.6708,
       "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 8.5,
+      "apartment_entries": [
+        {
+          "x": 0,
+          "width": 1.9
+        }
+      ],
+      "terrace_rail": true,
       "storeys": [
         {
-          "count": 3,
-          "height": 2.95,
           "finish": "ceramic-tile",
           "color": {
             "any": [
@@ -38,95 +42,133 @@
           },
           "window": "tall",
           "window_width": {
-            "min": 1.456,
+            "min": 1.424,
             "max": 1.6
           },
           "window_height": 2,
           "sill": 0.2,
-          "balcony": "solid-parapet",
-          "balcony_depth": {
-            "min": 1.1,
-            "max": 1.25
-          },
-          "guard_material": "solid"
-        }
-      ],
-      "roof": "flat",
-      "roof_material": "membrane",
-      "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": {
-        "min": 4.75,
-        "max": 5.3
-      },
-      "terrace_rail": true,
-      "podium_storeys": 1,
-      "podium_finish": "exposed-concrete",
-      "podium_color": {
-        "any": [
-          "#817e73",
-          "#726f64",
-          "#8e8b80"
-        ]
-      }
-    },
-    {
-      "width": {
-        "min": 11.96,
-        "max": 13
-      },
-      "depth": {
-        "min": 8.55,
-        "max": 9
-      },
-      "x": -1,
-      "z": -2,
-      "base": 8.85,
-      "storeys": [
+          "count": 1,
+          "height": 2.8975,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#4e5754",
+            "depth": 0.14
+          }
+        },
         {
-          "count": 2,
-          "height": {
-            "min": 2.95,
-            "max": 3.08
-          },
-          "finish": "metal-siding",
+          "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#787e7e",
-              "#696f6f",
-              "#858b8b"
+              "#a8adb5",
+              "#9a9fa6",
+              "#b4bac2"
             ]
           },
           "window": "tall",
           "window_width": {
-            "min": 1.456,
+            "min": 1.424,
             "max": 1.6
           },
           "window_height": 2,
           "sill": 0.2,
-          "balcony": "railing",
-          "balcony_depth": {
-            "min": 0.95,
-            "max": 1.1
+          "count": 3,
+          "height": 2.8975,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#4e5754",
+            "depth": 0.14
           },
-          "guard_material": {
+          "balcony": "railing",
+          "balcony_depth": 1.12,
+          "guard_material": "glass",
+          "rail_frame_color": "#4e5754"
+        }
+      ]
+    },
+    {
+      "width": 18.8,
+      "depth": 14.02772,
+      "x": 0.0,
+      "z": -2.07694,
+      "base": 11.74,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 8.5,
+      "apartment_entries": [],
+      "terrace_rail": true,
+      "storeys": [
+        {
+          "finish": "ceramic-tile",
+          "color": {
             "any": [
-              "glass",
-              "lattice"
+              "#a8adb5",
+              "#9a9fa6",
+              "#b4bac2"
             ]
           },
-          "side_tall_windows": true
+          "window": "tall",
+          "window_width": {
+            "min": 1.424,
+            "max": 1.6
+          },
+          "window_height": 2,
+          "sill": 0.2,
+          "count": 1,
+          "height": 2.8975,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#4e5754",
+            "depth": 0.14
+          },
+          "opposite_balcony": false
         }
-      ],
+      ]
+    },
+    {
+      "width": 18.8,
+      "depth": 11.21544,
+      "x": 0.0,
+      "z": -3.48308,
+      "base": 14.6375,
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.2,
-      "span": {
-        "min": 4.25,
-        "max": 4.8
-      },
-      "crown": "penthouse"
+      "eave": 0,
+      "span": 8.5,
+      "apartment_entries": [],
+      "storeys": [
+        {
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#a8adb5",
+              "#9a9fa6",
+              "#b4bac2"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.424,
+            "max": 1.6
+          },
+          "window_height": 2,
+          "sill": 0.2,
+          "count": 1,
+          "height": 2.8975,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#4e5754",
+            "depth": 0.14
+          },
+          "balcony": "railing",
+          "balcony_depth": 1.12,
+          "guard_material": "glass",
+          "rail_frame_color": "#4e5754",
+          "opposite_balcony": false
+        }
+      ]
     }
   ],
   "attachments": {
@@ -139,30 +181,36 @@
       "max": 2
     },
     "rooftop_tank": false,
-    "garden_trees": 2,
+    "garden_trees": 1,
     "bicycle": false,
-    "external_stair": false
+    "external_stair": false,
+    "roof_sign_box": false,
+    "rooftop_cooling": false,
+    "antenna": false,
+    "satellite_dish": false,
+    "bicycle_shelter": true,
+    "entrance_canopy": false
   },
   "site": {
     "kind": "landscaped",
-    "boundary": {
-      "any": [
-        [
-          "hedge",
-          3
-        ],
-        [
-          "cb-decorative",
-          1
-        ],
-        [
-          "none",
-          1
-        ]
-      ]
-    },
-    "gate": "centre",
+    "boundary": "none",
+    "life": "light",
     "carport": false,
-    "street_wall": false
-  }
+    "street_wall": false,
+    "planting_beds": [
+      {
+        "x": -5.64,
+        "z": 9.667,
+        "width": 3.2,
+        "depth": 1.15
+      },
+      {
+        "x": 5.64,
+        "z": 9.667,
+        "width": 3.2,
+        "depth": 1.15
+      }
+    ]
+  },
+  "ground": "residential"
 }

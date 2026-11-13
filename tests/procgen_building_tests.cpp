@@ -277,6 +277,35 @@ void check_wall_attachments(const BuildingSpec& spec,const AssetDocument& doc) {
         if (closest>1.2F) throw std::runtime_error(doc.name+": wall attachment is detached: "+name);
     }
 }
+void apartment_access_checks() {
+    constexpr auto json=R"({"id":"midrise-access","name":"Midrise access","density":"medium","lot_width":14,"lot_depth":14,"frontage":14,
+        "masses":[{"width":8,"depth":8,"roof":"flat","eave":0,"gallery_stairs":"right","gallery_units":2,
+            "apartment_entries":[{"x":-2,"width":1.1},{"x":2,"width":1.1}],
+            "storeys":[{"height":2.8},{"count":3,"height":2.8,"balcony":"continuous","balcony_depth":1.0,"opposite_balcony":true}]}]})";
+    BuildingSpec spec; std::vector<ValidationIssue> issues;
+    require(parse_building_spec(json,spec,issues),"midrise access fixture rejected");
+    const auto doc=generate_building(spec);
+    check_bounds(doc);
+    const auto landing=std::find_if(doc.objects.begin(),doc.objects.end(),[](const auto& o){
+        return o.name=="[lod:body] gallery stair access landing";
+    });
+    require(landing!=doc.objects.end(),"gallery stairs must connect to an upper gallery");
+    require(landing->position[0]-landing->dimensions[0]*.5F<=3.851F &&
+        landing->position[0]+landing->dimensions[0]*.5F>=5.93F,
+        "landing must reach the gallery and the next flight");
+    const float level=landing->position[1]+landing->dimensions[1]*.5F;
+    require(std::abs(level-2.95F)<.001F,"gallery stair landing must match the finished floor");
+    require(std::count_if(doc.objects.begin(),doc.objects.end(),[](const auto& o){
+        return o.name=="[lod:body] apartment entry landing";
+    })==2,"each street entrance needs its own landing");
+    require(std::any_of(doc.objects.begin(),doc.objects.end(),[](const auto& o){
+        return o.name=="[lod:mid] balcony slab" && o.position[2]>4.F;
+    }),"balcony opposite rear gallery missing");
+    spec.lot_width=11.F; spec.frontage=11.F;
+    issues.clear();
+    require(!validate_building_spec(spec,issues) && has_issue(issues,"$.masses[0].gallery_stairs"),
+        "gallery stair must reserve enough side yard");
+}
 void facade_checks() {
     BuildingSpec spec; spec.id="fixture"; spec.name="Fixture";
     MassSpec mass; StoreySpec storey; storey.count=2; storey.balcony=BalconyKind::Railing;
@@ -727,6 +756,23 @@ void generated_checks() {
     set_environment("METROPLEX_GENERATED_BUILDINGS","off"); GrowableBuildingCatalog old; old.reset_to_builtins();
     set_environment("METROPLEX_GENERATED_BUILDINGS","mix"); GrowableBuildingCatalog mixed; mixed.reset_to_builtins();
     set_environment("METROPLEX_GENERATED_BUILDINGS","only"); GrowableBuildingCatalog current; current.reset_to_builtins();
+    for (const auto& archived : load_archived_specs()) {
+        const auto check_revision = [&](const BuildingSpec& spec) {
+            const auto archived_document = generate_building(spec);
+            const AssetRevision revision{archived_document.id, spec.revision};
+            require(old.resolve(revision) && mixed.resolve(revision) && current.resolve(revision),
+                "saved procedural building revision must resolve in every catalog mode");
+            require(std::none_of(current.assets().begin(), current.assets().end(),
+                [&](const auto& entry) { return entry.revision == revision; }),
+                "archived procedural building must be excluded from selection");
+            const auto latest = std::find_if(current.assets().begin(), current.assets().end(),
+                [&](const auto& entry) { return entry.revision.id == revision.id; });
+            require(latest != current.assets().end() && latest->revision.revision > revision.revision,
+                "current procedural building must have a newer revision with the same identity");
+        };
+        check_revision(archived);
+        for (const auto& variant : archived.resolved_variants) check_revision(variant);
+    }
     for(const auto& item:old.assets()) {
         for(std::uint64_t revision=1;revision<=item.revision.revision;++revision) {
             const AssetRevision reference{item.revision.id,revision};
@@ -750,7 +796,7 @@ void generated_checks() {
 }
 }
 int main() {
-    try { gable_geometry_checks(); parser_checks(); apartment_extension_checks(); balcony_side_geometry_checks(); builder_checks(); presentation_storey_checks(); facade_checks(); vocabulary_checks(); extended_spec_checks(); house_side_parking_checks(); site_checks(); shape_variant_checks(); archetype_checks(); generated_checks(); }
+    try { gable_geometry_checks(); parser_checks(); apartment_extension_checks(); balcony_side_geometry_checks(); builder_checks(); presentation_storey_checks(); facade_checks(); apartment_access_checks(); vocabulary_checks(); extended_spec_checks(); house_side_parking_checks(); site_checks(); shape_variant_checks(); archetype_checks(); generated_checks(); }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
     return 0;
 }

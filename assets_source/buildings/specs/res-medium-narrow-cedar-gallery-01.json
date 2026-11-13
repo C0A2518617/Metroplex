@@ -1,47 +1,38 @@
 {
   "id": "res-medium-narrow-cedar-gallery-01",
-  "revision": 4,
-  "name": "杉板外壁と切妻の二階アパート",
+  "revision": 5,
+  "name": "木造の小さな片廊下棟",
   "extends": "timber-apartment",
   "use": "residential",
   "density": "medium",
   "level": 2,
-  "lot_width": 6,
-  "lot_depth": 9,
-  "frontage": 5.8,
+  "lot_width": 8.0,
+  "lot_depth": 10.5,
+  "frontage": 7.8,
   "seed": 1108202606,
   "variants_count": 4,
   "masses": [
     {
-      "width": {
-        "min": 4.312,
-        "max": 4.9
-      },
-      "depth": {
-        "min": 6.23,
-        "max": 7
-      },
-      "x": 0,
-      "z": 0.2,
+      "width": 5.19,
+      "depth": 8.54,
+      "x": 0.845,
+      "z": 0.0,
       "base": 0,
       "roof": "gable",
-      "roof_material": "slate",
-      "roof_pitch_deg": {
-        "min": 20,
-        "max": 26
-      },
-      "eave": 0.18,
-      "span": {
-        "min": 2.2,
-        "max": 2.75
-      },
+      "roof_material": "kawara",
+      "roof_pitch_deg": 21.83947,
+      "eave": 0.16,
+      "span": 3.6,
+      "apartment_entries": [
+        {
+          "x": 0.42,
+          "width": 1.08
+        }
+      ],
+      "roof_ridge": "long",
+      "gallery_stairs": "left",
       "storeys": [
         {
-          "count": 2,
-          "height": {
-            "min": 2.75,
-            "max": 2.88
-          },
           "finish": "board",
           "color": {
             "any": [
@@ -52,25 +43,55 @@
           },
           "window": "sliding",
           "window_width": {
-            "min": 1.274,
+            "min": 1.246,
             "max": 1.4
           },
           "window_height": 1.5,
           "sill": 0.5,
-          "balcony": "continuous",
-          "balcony_depth": 0.7,
-          "guard_material": "lattice",
-          "gallery_front": true,
-          "gallery_guard_color": "#4f514d",
+          "count": 1,
+          "height": 2.77,
           "window_frame": {
-            "width": 0.12,
-            "color": "#494743",
-            "depth": 0.15
+            "width": 0.052,
+            "color": "#50453a",
+            "depth": 0.14
+          }
+        },
+        {
+          "finish": "board",
+          "color": {
+            "any": [
+              "#8c847e",
+              "#7d7670",
+              "#99908a"
+            ]
+          },
+          "window": "sliding",
+          "window_width": {
+            "min": 1.246,
+            "max": 1.4
+          },
+          "window_height": 1.5,
+          "sill": 0.5,
+          "count": 1,
+          "height": 2.77,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#50453a",
+            "depth": 0.14
+          },
+          "balcony": "continuous",
+          "balcony_depth": 0.96,
+          "guard_material": "solid",
+          "rail_frame_color": "#50453a",
+          "gallery_front": false,
+          "opposite_balcony": true,
+          "balcony_side": {
+            "kind": "rail",
+            "height": 1.1
           }
         }
       ],
-      "gallery_units": 2,
-      "roof_ridge": "long"
+      "gallery_units": 1
     }
   ],
   "attachments": {
@@ -85,18 +106,21 @@
     "meters": 4,
     "bicycle_shelter": false,
     "external_stair": false,
-    "downpipes": 1
+    "downpipes": 1,
+    "roof_sign_box": false,
+    "rooftop_tank": false,
+    "rooftop_cooling": false,
+    "antenna": false,
+    "satellite_dish": false,
+    "garden_trees": 0,
+    "entrance_canopy": false
   },
   "site": {
     "kind": "default",
-    "boundary": {
-      "any": [
-        "none",
-        "welded-mesh"
-      ]
-    },
-    "gate": "right",
+    "boundary": "none",
+    "life": "light",
     "carport": false,
     "street_wall": false
-  }
+  },
+  "ground": "residential"
 }

@@ -1,34 +1,34 @@
 {
   "id": "arch-rc-apartment",
-  "name": "RC???????",
+  "name": "公園沿いの厚い五階棟",
   "use": "residential",
   "density": "medium",
   "level": 2,
   "lot_width": 20,
-  "lot_depth": 15,
+  "lot_depth": 15.5,
   "frontage": 20,
   "seed": 10007,
   "extends": "rc-apartment",
   "masses": [
     {
-      "width": {
-        "min": 15.52,
-        "max": 16
-      },
-      "depth": {
-        "min": 9.7,
-        "max": 10
-      },
-      "x": 0,
-      "z": -0.7,
+      "width": 16.5,
+      "depth": 12.74,
+      "x": 0.0,
+      "z": -0.3588,
       "base": 0,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 4.0,
+      "apartment_entries": [
+        {
+          "x": 0,
+          "width": 1.9
+        }
+      ],
       "storeys": [
         {
-          "count": 1,
-          "height": {
-            "min": 3.05,
-            "max": 3.15
-          },
           "finish": "exposed-concrete",
           "color": {
             "any": [
@@ -40,15 +40,16 @@
           "window": "sliding",
           "window_width": 1.6,
           "window_height": 1.1,
-          "sill": 0.9,
-          "balcony": "none"
+          "sill": 0.85,
+          "count": 1,
+          "height": 2.897,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#484b47",
+            "depth": 0.14
+          }
         },
         {
-          "count": 3,
-          "height": {
-            "min": 2.85,
-            "max": 2.95
-          },
           "finish": "ceramic-tile",
           "color": {
             "any": [
@@ -61,23 +62,61 @@
           "window_width": 1.6,
           "window_height": 2,
           "sill": 0.2,
-          "balcony": "solid-parapet",
-          "balcony_depth": 1.1,
-          "guard_material": "solid",
-          "pilasters": true,
+          "count": 4,
+          "height": 2.897,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#484b47",
+            "depth": 0.14
+          },
+          "balcony": "railing",
+          "balcony_depth": 1.12,
+          "guard_material": "glass",
+          "rail_frame_color": "#484b47",
+          "balcony_boxes": {
+            "pitch": 4,
+            "depth": 0.88,
+            "rail_kind": "glass",
+            "width": 2.85,
+            "laundry_pole": 0.38
+          },
           "side_tall_windows": true
         }
-      ],
-      "roof": "flat-parapet",
-      "roof_material": "membrane",
-      "roof_pitch_deg": 0,
-      "eave": 0.2,
-      "span": 4,
-      "crown": "parapet",
-      "podium_storeys": 1,
-      "podium_finish": "ceramic-tile",
-      "podium_color": "#a39c93"
+      ]
     }
   ],
-  "revision": 2
+  "revision": 3,
+  "ground": "residential",
+  "site": {
+    "kind": "landscaped",
+    "boundary": "none",
+    "life": "light",
+    "carport": false,
+    "street_wall": false,
+    "planting_beds": [
+      {
+        "x": -4.95,
+        "z": 7.037,
+        "width": 3.2,
+        "depth": 0.82
+      },
+      {
+        "x": 4.95,
+        "z": 7.037,
+        "width": 3.2,
+        "depth": 0.82
+      }
+    ]
+  },
+  "attachments": {
+    "external_stair": false,
+    "roof_sign_box": false,
+    "rooftop_tank": false,
+    "rooftop_cooling": false,
+    "antenna": false,
+    "satellite_dish": false,
+    "bicycle_shelter": true,
+    "garden_trees": 1,
+    "entrance_canopy": false
+  }
 }

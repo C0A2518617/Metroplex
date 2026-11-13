@@ -1,7 +1,7 @@
 {
   "id": "res-medium-tile-04",
-  "revision": 4,
-  "name": "焦茶タイルと付け柱の四階マンション",
+  "revision": 5,
+  "name": "深いロッジアの四階棟",
   "extends": "rc-apartment",
   "use": "residential",
   "density": "medium",
@@ -13,24 +13,24 @@
   "variants_count": 4,
   "masses": [
     {
-      "width": {
-        "min": 14.08,
-        "max": 16
-      },
-      "depth": {
-        "min": 8.9,
-        "max": 10
-      },
-      "x": 0,
-      "z": -0.7,
+      "width": 16.08,
+      "depth": 11.32,
+      "x": 0.0,
+      "z": -0.4784,
       "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 4.5,
+      "apartment_entries": [
+        {
+          "x": 0,
+          "width": 1.9
+        }
+      ],
       "storeys": [
         {
-          "count": 1,
-          "height": {
-            "min": 3.05,
-            "max": 3.18
-          },
           "finish": "exposed-concrete",
           "color": {
             "any": [
@@ -41,19 +41,20 @@
           },
           "window": "sliding",
           "window_width": {
-            "min": 1.456,
+            "min": 1.424,
             "max": 1.6
           },
           "window_height": 1.1,
-          "sill": 0.9,
-          "balcony": "none"
+          "sill": 0.85,
+          "count": 1,
+          "height": 2.895,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#433f3c",
+            "depth": 0.14
+          }
         },
         {
-          "count": 3,
-          "height": {
-            "min": 2.85,
-            "max": 2.98
-          },
           "finish": "ceramic-tile",
           "color": {
             "any": [
@@ -64,39 +65,33 @@
           },
           "window": "tall",
           "window_width": {
-            "min": 1.456,
+            "min": 1.424,
             "max": 1.6
           },
           "window_height": 2,
           "sill": 0.2,
-          "balcony": "solid-parapet",
-          "balcony_depth": {
-            "min": 0.95,
-            "max": 1.1
+          "count": 3,
+          "height": 2.895,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#433f3c",
+            "depth": 0.14
           },
+          "balcony": "solid-parapet",
+          "balcony_depth": 1.12,
           "guard_material": "solid",
-          "pilasters": true,
+          "rail_frame_color": "#433f3c",
+          "window_sill_wall": {
+            "width_extra": 0.14,
+            "depth": 0.14,
+            "color": "#433f3c"
+          },
           "side_tall_windows": true
         }
       ],
-      "roof": "flat-parapet",
-      "roof_material": "membrane",
-      "roof_pitch_deg": 0,
-      "eave": 0.2,
-      "span": {
-        "min": 3.75,
-        "max": 4.3
-      },
-      "crown": "parapet",
       "podium_storeys": 1,
-      "podium_finish": "ceramic-tile",
-      "podium_color": {
-        "any": [
-          "#a39c93",
-          "#948d85",
-          "#b0a89e"
-        ]
-      }
+      "podium_finish": "exposed-concrete",
+      "podium_color": "#8f8a81"
     }
   ],
   "attachments": {
@@ -108,28 +103,36 @@
       "min": 2,
       "max": 3
     },
-    "external_stair": false
+    "external_stair": false,
+    "roof_sign_box": false,
+    "rooftop_tank": false,
+    "rooftop_cooling": false,
+    "antenna": false,
+    "satellite_dish": false,
+    "bicycle_shelter": true,
+    "garden_trees": 1,
+    "entrance_canopy": false
   },
   "site": {
     "kind": "landscaped",
-    "boundary": {
-      "any": [
-        [
-          "hedge",
-          3
-        ],
-        [
-          "cb-decorative",
-          1
-        ],
-        [
-          "none",
-          1
-        ]
-      ]
-    },
-    "gate": "centre",
+    "boundary": "none",
+    "life": "light",
     "carport": false,
-    "street_wall": false
-  }
+    "street_wall": false,
+    "planting_beds": [
+      {
+        "x": -4.824,
+        "z": 6.549,
+        "width": 3.2,
+        "depth": 1.043
+      },
+      {
+        "x": 4.824,
+        "z": 6.549,
+        "width": 3.2,
+        "depth": 1.043
+      }
+    ]
+  },
+  "ground": "residential"
 }
