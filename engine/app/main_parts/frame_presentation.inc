@@ -1796,6 +1796,10 @@
                             (void)completed->update_traffic(routing.all_segment_statistics());
                             road_cache = std::move(*completed);
                             initial_road_build.reset(); initial_road_pages.reset();
+                            // Publish the editable city into shared road buffers. Treating
+                            // every baked page as an edit creates thousands of standalone
+                            // GPU allocations and consumes the building-detail budget.
+                            renderer.reset_road_lod(active_road_lod);
                             page_upload_required = true;
                             core::log(core::LogLevel::Info, "Hachiyo editable road cache ready; replacing baked pages");
                         } else if (failed) {
