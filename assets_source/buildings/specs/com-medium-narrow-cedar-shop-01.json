@@ -1,8 +1,8 @@
 {
   "id": "com-medium-narrow-cedar-shop-01",
   "extends": "shop-house",
-  "revision": 4,
-  "name": "杉板の二階店舗併用住宅",
+  "revision": 5,
+  "name": "平入り瓦と杉板の二階小料理屋",
   "use": "commercial",
   "density": "medium",
   "level": 2,
@@ -12,113 +12,113 @@
   "seed": 9611083101,
   "masses": [
     {
-      "width": {
-        "min": 3.48,
-        "max": 4
-      },
-      "depth": {
-        "min": 5.046,
-        "max": 5.8
-      },
-      "x": 0,
-      "z": -0.25,
+      "width": 3.7,
+      "depth": 5.5,
+      "x": -0.4,
+      "z": 0.06,
       "base": 0,
-      "roof": {
-        "any": [
-          "gable",
-          "hip"
-        ]
-      },
-      "roof_material": "kawara",
-      "roof_pitch_deg": {
-        "min": 24,
-        "max": 30
-      },
-      "eave": 0.4,
-      "span": {
-        "min": 2.444,
-        "max": 2.912
-      },
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 3.02,
-            "max": 3.18
-          },
+          "height": 3.1,
           "finish": "mortar",
           "color": {
             "any": [
-              "#65605b",
-              "#776957",
-              "#76837a"
+              "#a2998a",
+              "#8f8578",
+              "#9c9381"
             ]
           },
-          "window": "sliding",
-          "window_width": {
-            "min": 1.125,
-            "max": 1.288
-          },
-          "window_height": {
-            "min": 1.08,
-            "max": 1.236
-          },
-          "sill": 0.9,
+          "window": "small",
+          "window_width": 0.68,
+          "window_height": 0.65,
+          "sill": 1.85,
           "balcony": "none"
-        },
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.09,
+      "span": 3.0,
+      "windowless_sides": [
+        "left"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 0.85,
+          "count": 1,
+          "width": 0.9,
+          "height": 2.04,
+          "personnel": true
+        }
+      ]
+    },
+    {
+      "width": 3.6,
+      "depth": 5.15,
+      "x": -0.43,
+      "z": -0.115,
+      "base": 3.25,
+      "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 2.72,
-            "max": 2.88
-          },
-          "finish": "board",
+          "height": 2.1,
+          "finish": "cedar",
           "color": {
             "any": [
-              "#79716d",
-              "#69635e",
-              "#8c847e"
+              "#63584d",
+              "#6f6050",
+              "#70594a"
             ]
           },
-          "window": {
-            "any": [
-              "sliding",
-              "sliding-grille"
-            ]
-          },
-          "window_width": {
-            "min": 1.125,
-            "max": 1.288
-          },
-          "window_height": {
-            "min": 1.08,
-            "max": 1.236
-          },
-          "sill": 0.9,
+          "window": "sliding-grille",
+          "window_width": 2.55,
+          "window_height": 1.18,
+          "sill": 0.48,
           "balcony": "none",
+          "siding_seams": true,
           "window_frame": {
-            "width": 0.12,
-            "color": "#393b3a",
-            "depth": 0.16
+            "width": 0.11,
+            "depth": 0.16,
+            "color": "#403631"
           }
         }
+      ],
+      "roof": "gable",
+      "roof_material": "kawara",
+      "roof_pitch_deg": {
+        "min": 23.5,
+        "max": 27.5
+      },
+      "eave": 0.32,
+      "span": 3.0,
+      "eave_gable": 0.18,
+      "roof_ridge": "short",
+      "windowless_sides": [
+        "left"
       ]
     }
   ],
   "attachments": {
     "ac_units": 1,
-    "meters": {
-      "min": 1,
-      "max": 2
-    },
-    "downpipes": 1
+    "meters": 1,
+    "downpipes": 1,
+    "antenna": false,
+    "planters": false,
+    "water_heaters": 0
   },
   "site": {
+    "kind": "default",
+    "boundary": "none",
     "carport": false,
-    "street_wall": true
+    "street_wall": false,
+    "life": "light"
   },
   "storefront": {
     "type": "izakaya",
+    "bays": 1,
     "signs": [
       {
         "kind": "noren",

@@ -1,8 +1,7 @@
 {
   "id": "com-medium-concrete-tenants-11",
-  "extends": "pencil-building",
-  "revision": 3,
-  "name": "打放し壁とパンチング縁の雑居ビル",
+  "revision": 4,
+  "name": "斜めの外階段を見せる打放しテナント",
   "use": "commercial",
   "density": "medium",
   "level": 2,
@@ -10,111 +9,128 @@
   "lot_depth": 20,
   "frontage": 16,
   "seed": 730211,
+  "variants": 6,
+  "variants_count": 5,
+  "ground": "shop",
   "masses": [
     {
-      "width": {
-        "min": 10.266,
-        "max": 11.8
-      },
-      "depth": {
-        "min": 12.18,
-        "max": 14
-      },
-      "x": 0,
-      "z": -0.5,
+      "width": 11.8,
+      "depth": 14,
+      "x": -0.4,
+      "z": -0.1,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 3.52,
-            "max": 3.68
-          },
-          "finish": "ceramic-tile",
-          "color": {
-            "any": [
-              "#575751",
-              "#4f6366",
-              "#665b53"
-            ]
-          },
+          "height": 3.8,
+          "finish": "exposed-concrete",
+          "color": "#9c9a94",
           "window": "fixed",
-          "window_width": {
-            "min": 1.44,
-            "max": 1.648
-          },
-          "window_height": {
-            "min": 1.35,
-            "max": 1.545
-          },
-          "sill": 0.8,
-          "balcony": "none"
-        },
+          "window_width": 1.75,
+          "window_height": 1.6,
+          "sill": 0.95
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.05,
+      "span": 4.5,
+      "windowless_sides": [
+        "left",
+        "right"
+      ],
+      "loading_entrances": [
         {
-          "count": {
-            "min": 4,
-            "max": 5
-          },
-          "height": {
-            "min": 3.02,
-            "max": 3.18
-          },
+          "side": "back",
+          "position": 3.1,
+          "count": 1,
+          "width": 1.05,
+          "height": 2.16,
+          "personnel": true
+        }
+      ]
+    },
+    {
+      "width": {
+        "min": 8.75,
+        "max": 9
+      },
+      "depth": 13.85,
+      "x": -1.8,
+      "z": -0.18,
+      "base": 3.95,
+      "storeys": [
+        {
+          "count": 4,
+          "height": 3.1,
           "finish": "exposed-concrete",
           "color": {
             "any": [
-              "#929d98",
-              "#7c8988",
-              "#a0a38f"
+              "#a3a29a",
+              "#959a94",
+              "#a3a59d"
             ]
           },
           "window": "tall",
           "window_width": {
-            "min": 1.17,
-            "max": 1.339
+            "min": 1.2,
+            "max": 1.44
           },
-          "window_height": {
-            "min": 1.8,
-            "max": 2.06
-          },
+          "window_height": 2.12,
           "sill": 0.35,
-          "balcony": {
-            "chance": 0.7,
-            "value": "perforated-panel"
-          },
+          "balcony": "perforated-panel",
+          "balcony_depth": 0.58,
+          "guard_material": "perforated",
           "side_tall_windows": true,
-          "balcony_depth": {
-            "min": 0.6,
-            "max": 0.75
-          },
-          "guard_material": "perforated"
+          "window_frame": {
+            "width": 0.1,
+            "depth": 0.16,
+            "color": "#514e47"
+          }
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": {
-        "min": 0.112,
-        "max": 0.15
-      },
-      "span": {
-        "min": 3.572,
-        "max": 4.256
-      },
-      "crown": {
-        "any": [
-          "louvres",
-          "parapet"
-        ]
-      }
+      "eave": 0.09,
+      "span": 4.7
+    },
+    {
+      "width": 2.8,
+      "depth": 11.5,
+      "x": 3.96,
+      "z": -1.2,
+      "base": 3.95,
+      "storeys": [
+        {
+          "count": 4,
+          "height": 3.1,
+          "finish": "metal-siding",
+          "color": "#626a67",
+          "window": "louvre",
+          "window_width": 0.85,
+          "window_height": 1.6,
+          "sill": 0.64
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.02,
+      "span": 6.8,
+      "windowless_sides": [
+        "left",
+        "back"
+      ]
     }
   ],
-  "ground": "shop",
   "storefront": {
     "type": "cafe",
     "bays": 2,
     "signs": [
       {
-        "kind": "fascia",
+        "kind": "awning",
         "text": "喫茶 こもれ路",
         "style": "tent"
       },
@@ -122,38 +138,19 @@
         "kind": "projecting",
         "text": "テナント募集",
         "style": "red-white"
-      },
-      {
-        "kind": "lit-box",
-        "text": "若葉径学習塾",
-        "style": "green-white"
       }
     ]
   },
   "attachments": {
-    "ac_units": {
-      "min": 1,
-      "max": 2
-    },
-    "meters": {
-      "min": 2,
-      "max": 3
-    },
-    "downpipes": {
-      "min": 1,
-      "max": 2
-    },
-    "ducts": true,
-    "planters": false,
-    "bicycle": false,
-    "vending_machine": false,
-    "rooftop_tank": false
+    "ac_units": 2,
+    "water_heaters": 0,
+    "meters": 3,
+    "downpipes": 2
   },
-  "variants": 6,
   "site": {
     "kind": "landscaped",
+    "boundary": "none",
     "carport": false,
     "street_wall": false
-  },
-  "variants_count": 5
+  }
 }

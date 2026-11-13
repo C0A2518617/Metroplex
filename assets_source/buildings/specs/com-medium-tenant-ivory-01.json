@@ -1,7 +1,7 @@
 {
   "id": "com-medium-tenant-ivory-01",
-  "revision": 1,
-  "name": "Tenant Ivory",
+  "revision": 2,
+  "name": "丸柱のある角入り口の五階貸店舗",
   "extends": "pencil-building",
   "use": "commercial",
   "density": "medium",
@@ -15,61 +15,96 @@
   "ground": "shop",
   "masses": [
     {
-      "width": 6.5,
-      "depth": 14,
-      "x": 0,
-      "z": 0,
+      "width": {
+        "min": 6.12,
+        "max": 6.2
+      },
+      "depth": 13.4,
+      "x": 0.4,
+      "z": -0.15,
+      "base": 0,
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.1,
-      "crown": "penthouse",
+      "eave": 0,
+      "span": 2.2,
       "storeys": [
         {
           "count": 1,
-          "height": 3.4,
-          "finish": "sprayed-plaster",
-          "color": "#d9d7cf",
+          "height": 3.5,
+          "finish": "exposed-concrete",
+          "color": "#a6a299",
           "window": "fixed",
-          "window_width": 1.7,
-          "window_height": 1.9,
-          "sill": 0.8,
-          "balcony": "none"
+          "window_width": 1.45,
+          "window_height": 2.3,
+          "sill": 0.4
         },
         {
           "count": 4,
-          "height": 3.4,
+          "height": 3.25,
           "finish": "sprayed-plaster",
-          "color": "#d9d7cf",
-          "window": "fixed",
-          "window_width": 1.7,
-          "window_height": 1.9,
-          "sill": 0.8,
-          "balcony": "none",
-          "tenant_window_text": "??",
-          "tenant_projecting_text": "??",
-          "tenant_style": "navy-white"
+          "color": {
+            "any": [
+              "#d5d0c1",
+              "#c8c2b6"
+            ]
+          },
+          "window": "ribbon",
+          "window_width": 2.55,
+          "window_height": 1.57,
+          "sill": 0.71,
+          "window_frame": {
+            "width": 0.08,
+            "color": "#44413d",
+            "depth": 0.2
+          },
+          "window_sill_wall": {
+            "width_extra": 0.38,
+            "depth": 0.15,
+            "color": "#aeab9d"
+          }
+        }
+      ],
+      "corner_cut": 0.82,
+      "corner_windows": true,
+      "roof_follow_footprint": true,
+      "windowless_sides": [
+        "left",
+        "back"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": -1.55,
+          "count": 1,
+          "width": 0.95,
+          "height": 2.1,
+          "personnel": true
         }
       ]
     }
   ],
   "attachments": {
-    "rooftop_tank": false,
-    "rooftop_cooling": true,
-    "ac_units": 3,
-    "entrance_canopy": false,
-    "bicycle": false,
-    "external_stair": true
+    "ac_units": 2,
+    "meters": 2,
+    "downpipes": 1
   },
   "storefront": {
     "type": "glass-sash",
     "bays": 1,
     "signs": [
       {
-        "kind": "fascia",
-        "text": "Aoba",
-        "style": "navy-mincho"
+        "kind": "projecting",
+        "text": "白庭ビル",
+        "style": "ink-white"
       }
     ]
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": "none",
+    "life": "none",
+    "carport": false,
+    "street_wall": false
   }
 }

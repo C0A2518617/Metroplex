@@ -1,0 +1,58 @@
+{
+  "id": "arch-roadside-shop",
+  "name": "????????",
+  "use": "commercial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 24,
+  "lot_depth": 26,
+  "frontage": 24,
+  "seed": 10014,
+  "extends": "roadside-shop",
+  "masses": [
+    {
+      "width": {
+        "min": 18.43,
+        "max": 19
+      },
+      "depth": {
+        "min": 15.52,
+        "max": 16
+      },
+      "x": 0,
+      "z": -1.5,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.75,
+            "max": 3.85
+          },
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#6e7a78",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "fixed",
+          "window_width": 1.6,
+          "window_height": 1.5,
+          "sill": 0.8,
+          "balcony": "none"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 4.5,
+      "corner_cut": 0.8,
+      "corner_windows": true,
+      "crown": "parapet"
+    }
+  ],
+  "revision": 2
+}

@@ -1,7 +1,7 @@
 {
   "id": "com-medium-tenant-gray-01",
-  "revision": 1,
-  "name": "Tenant Gray",
+  "revision": 2,
+  "name": "段板が並ぶコンクリートの六階貸店舗",
   "extends": "pencil-building",
   "use": "commercial",
   "density": "medium",
@@ -15,61 +15,92 @@
   "ground": "shop",
   "masses": [
     {
-      "width": 9,
-      "depth": 15,
-      "x": 0,
-      "z": 0,
+      "width": 9.0,
+      "depth": 15.0,
+      "x": -0.15,
+      "z": -0.25,
+      "base": 0,
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0.1,
-      "crown": "parapet",
+      "span": 4.06,
       "storeys": [
         {
           "count": 1,
-          "height": 3.4,
+          "height": 3.6,
           "finish": "exposed-concrete",
-          "color": "#b9bab8",
+          "color": "#a5a5a0",
           "window": "fixed",
-          "window_width": 1.7,
-          "window_height": 1.9,
-          "sill": 0.8,
-          "balcony": "none"
+          "window_width": 1.64,
+          "window_height": 1.7,
+          "sill": 0.68
         },
         {
           "count": 5,
-          "height": 3.4,
+          "height": 3.3,
           "finish": "exposed-concrete",
-          "color": "#b9bab8",
-          "window": "fixed",
-          "window_width": 1.7,
-          "window_height": 1.9,
-          "sill": 0.8,
-          "balcony": "none",
-          "tenant_window_text": "??",
-          "tenant_projecting_text": "??",
+          "color": "#a5a5a0",
+          "window": "ribbon",
+          "window_width": 3.45,
+          "window_height": 1.52,
+          "sill": 0.63,
+          "balcony": "continuous",
+          "balcony_depth": 0.86,
+          "gallery_front": true,
+          "guard_material": "glass",
+          "gallery_pillar_spacing": 8.9,
+          "gallery_pillar_width": 0.12,
+          "rail_frame_color": "#656966",
+          "window_frame": {
+            "width": 0.08,
+            "color": "#44413d",
+            "depth": 0.2
+          },
+          "tenant_window_text": "貸店舗",
           "tenant_style": "navy-white"
+        }
+      ],
+      "roof_edge_band": {
+        "color": "#858984",
+        "depth": 0.14
+      },
+      "windowless_sides": [
+        "left"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 2.8,
+          "count": 1,
+          "width": 1.15,
+          "height": 2.15,
+          "personnel": true
         }
       ]
     }
   ],
   "attachments": {
-    "rooftop_tank": false,
-    "rooftop_cooling": true,
-    "ac_units": 3,
-    "entrance_canopy": false,
-    "bicycle": false,
-    "external_stair": true
+    "ac_units": 2,
+    "meters": 2,
+    "downpipes": 2
   },
   "storefront": {
     "type": "glass-sash",
-    "bays": 1,
+    "bays": 2,
     "signs": [
       {
         "kind": "fascia",
-        "text": "Aoba",
-        "style": "navy-mincho"
+        "text": "青葉商会",
+        "style": "ink-white"
       }
     ]
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": "none",
+    "life": "none",
+    "carport": false,
+    "street_wall": false
   }
 }

@@ -1,8 +1,8 @@
 {
   "id": "com-medium-narrow-stepped-slate-01",
   "extends": "pencil-building",
-  "revision": 3,
-  "name": "青灰色の後退する四階店舗ビル",
+  "revision": 4,
+  "name": "斜めに二段後退する四階電器店",
   "use": "commercial",
   "density": "medium",
   "level": 2,
@@ -14,166 +14,153 @@
   "variants": 4,
   "masses": [
     {
-      "width": {
-        "min": 6.324,
-        "max": 6.8
-      },
-      "depth": {
-        "min": 8.835,
-        "max": 9.5
-      },
-      "x": 0,
-      "z": -0.5,
+      "width": 6.55,
+      "depth": 9.5,
+      "x": -0.57,
+      "z": 0.1,
       "base": 0,
-      "roof": "flat",
-      "roof_material": "membrane",
-      "roof_pitch_deg": 0,
-      "eave": {
-        "min": 0.09,
-        "max": 0.12
-      },
-      "span": {
-        "min": 3.008,
-        "max": 3.584
-      },
       "storeys": [
         {
           "count": 1,
           "height": 3.4,
           "finish": "ceramic-tile",
-          "color": {
-            "any": [
-              "#3e484d",
-              "#4f6366",
-              "#66605c"
-            ]
-          },
-          "window": "fixed",
-          "window_width": {
-            "min": 1.125,
-            "max": 1.288
-          },
-          "window_height": {
-            "min": 1.08,
-            "max": 1.236
-          },
-          "sill": 0.9,
+          "color": "#555d60",
+          "window": "small",
+          "window_width": 0.75,
+          "window_height": 0.67,
+          "sill": 2.08,
           "balcony": "none"
         },
         {
           "count": 1,
-          "height": 3,
-          "finish": {
-            "any": [
-              "mortar",
-              "sprayed-plaster"
-            ]
-          },
+          "height": 3.0,
+          "finish": "mortar",
           "color": {
             "any": [
-              "#a5a6a0",
-              "#676f72",
-              "#677b7a"
+              "#9c9b95",
+              "#8e928f",
+              "#aaa59d"
             ]
           },
-          "window": {
-            "any": [
-              "fixed",
-              "tall"
-            ]
-          },
-          "window_width": {
-            "min": 1.44,
-            "max": 1.648
-          },
-          "window_height": {
-            "min": 1.26,
-            "max": 1.442
-          },
-          "sill": 0.9,
+          "window": "ribbon",
+          "window_width": 2.0,
+          "window_height": 1.34,
+          "sill": 0.96,
           "balcony": "none"
         }
       ],
-      "terrace_rail": true
-    },
-    {
-      "width": {
-        "min": 4.836,
-        "max": 5.2
-      },
-      "depth": {
-        "min": 5.766,
-        "max": 6.2
-      },
-      "x": 0,
-      "z": -1.7,
-      "base": 6.55,
-      "roof": "flat-parapet",
+      "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": {
-        "min": 0.06,
-        "max": 0.08
-      },
-      "span": {
-        "min": 2.444,
-        "max": 2.912
-      },
+      "eave": 0.09,
+      "span": 2.8,
+      "terrace_rail": true,
+      "windowless_sides": [
+        "left"
+      ],
+      "loading_entrances": [
+        {
+          "side": "right",
+          "position": -2.8,
+          "count": 1,
+          "width": 1.15,
+          "height": 2.15,
+          "personnel": true
+        }
+      ]
+    },
+    {
+      "width": 5.7,
+      "depth": 8.25,
+      "x": -0.145,
+      "z": -0.525,
+      "base": 6.55,
       "storeys": [
         {
-          "count": 2,
-          "height": {
-            "min": 2.82,
-            "max": 2.98
-          },
+          "count": 1,
+          "height": 3.0,
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#526875",
-              "#676f72",
-              "#6f7b7a"
+              "#607681",
+              "#62747c",
+              "#727d83"
             ]
           },
-          "window": {
-            "any": [
-              "fixed",
-              "tall"
-            ]
-          },
-          "window_width": {
-            "min": 1.08,
-            "max": 1.236
-          },
-          "window_height": {
-            "min": 1.44,
-            "max": 1.648
-          },
-          "sill": 0.6,
-          "balcony": "none"
+          "window": "tall",
+          "window_width": 1.4,
+          "window_height": 1.91,
+          "sill": 0.57,
+          "balcony": "none",
+          "siding_seams": true
         }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.08,
+      "span": 2.6,
+      "terrace_rail": true,
+      "windowless_sides": [
+        "left"
       ]
+    },
+    {
+      "width": {
+        "min": 4.95,
+        "max": 5.15
+      },
+      "depth": {
+        "min": 7.15,
+        "max": 7.35
+      },
+      "x": 0.13,
+      "z": -0.975,
+      "base": 9.55,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.92,
+          "finish": "standing-seam",
+          "color": "#626d72",
+          "window": "fixed",
+          "window_width": 2.52,
+          "window_height": 1.73,
+          "sill": 0.59,
+          "balcony": "none",
+          "siding_seams": true,
+          "standing_seam_width": 0.055
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "span": 4.0,
+      "windowless_sides": [
+        "left"
+      ],
+      "roof_edge_band": {
+        "color": "#4c555b",
+        "depth": 0.12
+      }
     }
   ],
   "attachments": {
-    "ac_units": {
-      "min": 2,
-      "max": 3
-    },
-    "meters": {
-      "min": 3,
-      "max": 4
-    },
-    "downpipes": {
-      "min": 1,
-      "max": 2
-    }
+    "ac_units": 2,
+    "meters": 1,
+    "downpipes": 1
   },
   "site": {
     "kind": "landscaped",
+    "boundary": "none",
     "carport": false,
-    "street_wall": false
+    "street_wall": false,
+    "life": "light"
   },
   "storefront": {
+    "type": "glass-sash",
+    "bays": 2,
     "signs": [
       {
         "kind": "fascia",
