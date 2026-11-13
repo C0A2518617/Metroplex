@@ -6,6 +6,8 @@
 
 `scripts/hachiyo_perf_loop.py` は既存ベンチマークの Hachiyo 章だけを Mid・1920×1080・内部解像度100%で実行する。既定は停止した準備120フレームと等速計測30秒。毎回存在しない出力先を指定し、ビルド・ゲーム・他のGPU計測を同時に走らせない。
 
+遠距離ガラスの描画順の近似は通常プレイで既定オン、Cinematic・写真モード・決定的キャプチャでは既定オフ。起動前に `METROPLEX_EXPERIMENTAL_GLASS_FAR_UNSORTED=0` で無効、`=1` で撮影を含め強制有効にして比較できる。遠景の透明な面が重なる箇所では表示が変わる場合がある。
+
 ```powershell
 build.bat build
 python3 scripts/hachiyo_perf_loop.py --output out/hachiyo-loop/baseline

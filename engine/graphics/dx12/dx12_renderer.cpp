@@ -577,7 +577,9 @@ void Dx12Renderer::create_shadow_resources() {
     std::array<wchar_t,3> glass_far_value{};
     const auto glass_far_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_GLASS_FAR_UNSORTED",
         glass_far_value.data(),static_cast<DWORD>(glass_far_value.size()));
-    experimental_glass_far_unsorted_=glass_far_length==1U && glass_far_value[0]==L'1';
+    glass_far_unsorted_mode_=glass_far_length<glass_far_value.size() ?
+        glass_far_unsorted_mode(std::wstring_view(glass_far_value.data(),glass_far_length)) :
+        GlassFarUnsortedMode::disabled;
     std::array<wchar_t,64> glass_far_pixels_value{};
     const auto glass_far_pixels_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_GLASS_FAR_PIXELS",
         glass_far_pixels_value.data(),static_cast<DWORD>(glass_far_pixels_value.size()));
@@ -11940,7 +11942,9 @@ void Dx12Renderer::render_frame() {
         const auto depth_row_index=camera_.projection==CameraProjection::Perspective ? 12U : 8U;
         const std::span<const float,4> depth_row(detail_camera_constants.data()+depth_row_index,4);
         double far_depth=250.0;
-        if (experimental_glass_far_unsorted_ && camera_.projection==CameraProjection::Perspective) {
+        const bool glass_far_unsorted=glass_far_unsorted_enabled(glass_far_unsorted_mode_,cinematic_,
+            presentation_photo_,deterministic_capture_);
+        if (glass_far_unsorted && camera_.projection==CameraProjection::Perspective) {
             // The unjittered vertical clip row is focal length times a unit camera-up vector.
             const double focal=std::hypot(double(detail_camera_constants[4]),double(detail_camera_constants[5]),double(detail_camera_constants[6]));
             if (scene_extent_.height && std::isfinite(focal) && focal>0.0)
@@ -11979,7 +11983,7 @@ void Dx12Renderer::render_frame() {
                     block_visibility=glass_block_visibility(block,glass_frustum);
                     block_depth_safe=glass_block_depth_proven(block,camera_.center_x,camera_.center_y,depth_row);
                     ++frame_metrics_.glass_blocks_tested;
-                    if (experimental_glass_far_unsorted_ && camera_.projection==CameraProjection::Perspective &&
+                    if (glass_far_unsorted && camera_.projection==CameraProjection::Perspective &&
                         block_visibility!=GlassBlockVisibility::outside &&
                         authored_glass_block_ranges_.size()==authored_glass_blocks_.size() &&
                         authored_glass_block_ranges_[slot/glass_range_block_size] &&

@@ -1,8 +1,21 @@
 #pragma once
 #include "engine/graphics/mesh_visibility.h"
 #include <optional>
+#include <string_view>
 
 namespace metroplex::graphics {
+// Automatic preserves exact glass ordering in photo/cinematic captures.
+// Explicit enable remains available for visual A/B captures.
+enum class GlassFarUnsortedMode { automatic, disabled, forced };
+inline constexpr GlassFarUnsortedMode glass_far_unsorted_mode(std::wstring_view setting) noexcept {
+    return setting.empty() ? GlassFarUnsortedMode::automatic :
+        setting == L"1" ? GlassFarUnsortedMode::forced : GlassFarUnsortedMode::disabled;
+}
+inline constexpr bool glass_far_unsorted_enabled(GlassFarUnsortedMode mode, bool cinematic,
+    bool photo, bool deterministic_capture) noexcept {
+    return mode == GlassFarUnsortedMode::forced || (mode == GlassFarUnsortedMode::automatic &&
+        !cinematic && !photo && !deterministic_capture);
+}
 // Metadata only: slots retain their original order and index offsets.
 inline constexpr std::size_t glass_range_block_size = 128;
 struct GlassRangeBlock {

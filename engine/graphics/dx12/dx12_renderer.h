@@ -575,7 +575,9 @@ public:
     void set_glass_sort_cache(bool enabled) noexcept { experimental_glass_sort_cache_ = enabled; clear_glass_sort_cache(); }
     void set_glass_collection(bool enabled) noexcept { experimental_glass_collection_ = enabled; }
     void set_glass_indirect(bool enabled) noexcept { experimental_glass_indirect_ = enabled; }
-    void set_glass_far_unsorted(bool enabled) noexcept { experimental_glass_far_unsorted_ = enabled; }
+    void set_glass_far_unsorted(bool enabled) noexcept {
+        glass_far_unsorted_mode_ = enabled ? GlassFarUnsortedMode::forced : GlassFarUnsortedMode::disabled;
+    }
     void set_glass_indirect_max_bytes(std::size_t bytes) noexcept { glass_indirect_max_bytes_ = bytes; }
     void set_actor_vertex_fast_path(bool enabled) noexcept { actor_vertex_fast_path_ = enabled; }
     // Diagnostic A/B policy. Set before publishing the first actor templates.
@@ -1719,7 +1721,7 @@ private:
     bool experimental_glass_sort_cache_ = true;
     bool experimental_glass_collection_ = true;
     bool experimental_glass_indirect_ = false;
-    bool experimental_glass_far_unsorted_ = false;
+    GlassFarUnsortedMode glass_far_unsorted_mode_ = GlassFarUnsortedMode::automatic;
     double experimental_glass_far_pixels_ = 12.0;
     std::size_t glass_indirect_max_bytes_ = 32U * 1024U * 1024U;
     Microsoft::WRL::ComPtr<ID3D12CommandSignature> glass_indirect_signature_;

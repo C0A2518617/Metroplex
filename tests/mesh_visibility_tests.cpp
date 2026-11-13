@@ -27,6 +27,17 @@
 #include <iostream>
 #include <random>
 
+static_assert(metroplex::graphics::glass_far_unsorted_mode(L"") == metroplex::graphics::GlassFarUnsortedMode::automatic);
+static_assert(metroplex::graphics::glass_far_unsorted_mode(L"0") == metroplex::graphics::GlassFarUnsortedMode::disabled);
+static_assert(metroplex::graphics::glass_far_unsorted_mode(L"1") == metroplex::graphics::GlassFarUnsortedMode::forced);
+static_assert(metroplex::graphics::glass_far_unsorted_mode(L"yes") == metroplex::graphics::GlassFarUnsortedMode::disabled);
+static_assert(metroplex::graphics::glass_far_unsorted_enabled(metroplex::graphics::GlassFarUnsortedMode::automatic,false,false,false));
+static_assert(!metroplex::graphics::glass_far_unsorted_enabled(metroplex::graphics::GlassFarUnsortedMode::automatic,true,false,false));
+static_assert(!metroplex::graphics::glass_far_unsorted_enabled(metroplex::graphics::GlassFarUnsortedMode::automatic,false,true,false));
+static_assert(!metroplex::graphics::glass_far_unsorted_enabled(metroplex::graphics::GlassFarUnsortedMode::automatic,false,false,true));
+static_assert(metroplex::graphics::glass_far_unsorted_enabled(metroplex::graphics::GlassFarUnsortedMode::forced,true,true,true));
+static_assert(!metroplex::graphics::glass_far_unsorted_enabled(metroplex::graphics::GlassFarUnsortedMode::disabled,false,false,false));
+
 namespace metroplex::graphics::virtual_material_cache {
 inline int reference_choose_level(const TerrainRange& r,std::span<const float,20> c,unsigned width,unsigned height,unsigned* rejection=nullptr) {
     if(rejection)*rejection=0;
