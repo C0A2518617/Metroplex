@@ -267,6 +267,9 @@ AssetDocument generate_building(const BuildingSpec& source, SiteDiagnostics* dia
     if(!validate_building_spec(source,issues)) throw std::invalid_argument(issues.front().path+": "+issues.front().message);
     const BuildingSpec spec=prepare_building_site(source);
     AssetDocument doc; doc.id=identity(spec.variant_index==0 ? spec.id : spec.id+"/variant/"+std::to_string(spec.variant_index)); doc.name=spec.name; doc.provenance="Metroplex procedural building: "+spec.id;
+    // The shrine bypasses procedural meshes. Carry its renderer version in the
+    // provenance while retaining revision zero for the editable document.
+    if (spec.id=="arch-ka-shrine" && spec.revision>=2U) doc.provenance+="@courtyard";
     doc.growable={true,use(spec.use),density(spec.density),spec.level,spec.lot_width,spec.lot_depth,spec.frontage,.85F,1.15F,"japan"};
     const auto generation_seed=spec.variant_index==0 ? spec.seed : hash_id(std::to_string(spec.variant_index),spec.seed);
     DocumentBuilder builder(doc,generation_seed,spec.tower_budget ? kTowerObjectLimit : kStandardObjectLimit); BuildingFrame frame; append_massing_and_facade(builder,spec,frame,diagnostics);

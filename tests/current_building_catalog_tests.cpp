@@ -55,6 +55,7 @@ int main(int argc,char** argv) try {
     assets::GrowableBuildingCatalog procedural;
     procedural.reset_to_builtins(assets::BuiltinBuildingRevisions::Current,
         assets::GeneratedBuildingMode::Only);
+    bool shrine_revisions_checked=false;
     for (const auto& asset:procedural.assets()) {
         if (!asset.document.provenance.starts_with("Metroplex procedural building: ")) continue;
         graphics::RoadRenderMesh mesh;
@@ -62,7 +63,17 @@ int main(int argc,char** argv) try {
         require(graphics::build_asset_preview_mesh(argv[1],asset.document,mesh,&error),
             "generated material/mesh rejected: "+error);
         require(!mesh.indices.empty(),"generated mesh is empty");
+        if (asset.document.provenance == "Metroplex procedural building: arch-ka-shrine@courtyard") {
+            const auto* original=procedural.resolve({asset.revision.id,1U});
+            require(original && original->provenance == "Metroplex procedural building: arch-ka-shrine",
+                "original shrine revision lost its dedicated renderer");
+            graphics::RoadRenderMesh original_mesh;
+            require(graphics::build_asset_preview_mesh(argv[1],*original,original_mesh,&error),error);
+            require(mesh.indices.size() > original_mesh.indices.size(),"shrine courtyard mesh was not updated");
+            shrine_revisions_checked=true;
+        }
     }
+    require(shrine_revisions_checked,"shrine revision is missing");
     // Reserved grocery atlas IDs are valid generic textures for tagged
     // procedural materials, while legacy materials retain their strict gate.
     const auto first_generated=std::find_if(procedural.assets().begin(),procedural.assets().end(),

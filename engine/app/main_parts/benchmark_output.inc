@@ -825,11 +825,11 @@
             while (start < ids.size()) {
                 const auto end = ids.find(',', start);
                 const auto id = ids.substr(start, end == std::string::npos ? end : end - start);
-                const auto provenance = "Metroplex procedural building: " + id;
                 auto found = catalog.end();
                 int shape = 0;
                 for (auto it = catalog.begin(); it != catalog.end(); ++it) {
-                    if (it->document.provenance == provenance && shape++ == spec_shot_shape) { found = it; break; }
+                    if (it->document.provenance.starts_with("Metroplex procedural building: ") &&
+                        app::keyart::spec_id(it->document) == id && shape++ == spec_shot_shape) { found = it; break; }
                 }
                 if (found == catalog.end()) throw std::runtime_error("unknown spec shot ID or shape: " + id);
                 const auto index = static_cast<std::size_t>(found - catalog.begin());

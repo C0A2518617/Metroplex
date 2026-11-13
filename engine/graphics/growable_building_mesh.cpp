@@ -797,7 +797,7 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
     GrowableBuildingMeshMetrics* phase2_metrics = nullptr,
     LotDressingLayer layer = LotDressingLayer::All,
     building::TenantAppearance tenant_appearance=building::TenantAppearance::Unspecified) {
-    if (document.provenance == "Metroplex procedural building: arch-ka-shrine") return;
+    if (shrine::owns(document)) return;
     const CityDetailTuningScope tuning_scope;
     const auto detail_tuning = city_detail_tuning();
     const auto prop_chance = [detail_tuning](std::uint64_t value, std::uint64_t salt,

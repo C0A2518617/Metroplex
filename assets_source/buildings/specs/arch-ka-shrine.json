@@ -1,7 +1,7 @@
 {
   "id": "arch-ka-shrine",
-  "revision": 1,
-  "name": "Key Art Shrine",
+  "revision": 2,
+  "name": "Courtyard Shrine",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -12,7 +12,7 @@
   "variants": 0,
   "masses": [
     {
-      "width": 8,
+      "width": 6.8,
       "depth": 6,
       "roof": "gable",
       "roof_material": "kawara",
@@ -22,7 +22,7 @@
       "storeys": [
         {
           "count": 1,
-          "height": 3.2,
+          "height": 3.3,
           "finish": "board",
           "color": "#76604a",
           "window": "sliding",
@@ -32,12 +32,12 @@
           "balcony": "none"
         }
       ],
-      "z": -7,
-      "x": -5.5
+      "z": -5.4,
+      "x": 0
     },
     {
-      "width": 3,
-      "depth": 3,
+      "width": 5,
+      "depth": 4.4,
       "roof": "hip",
       "roof_material": "kawara",
       "roof_pitch_deg": 20,
@@ -56,8 +56,8 @@
           "balcony": "none"
         }
       ],
-      "x": 8.5,
-      "z": 0
+      "x": -8.5,
+      "z": -7.5
     }
   ],
   "ground": "residential",
