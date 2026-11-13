@@ -1,0 +1,74 @@
+{
+  "id": "com-low-ka-shop2-awning-01",
+  "revision": 1,
+  "name": "Key Art Awning Shop",
+  "use": "commercial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 7,
+  "lot_depth": 11,
+  "frontage": 7,
+  "seed": 261138,
+  "variants": 0,
+  "masses": [
+    {
+      "width": 6.2,
+      "depth": 8,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 3,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.2,
+          "finish": "mortar",
+          "color": "#c9bda8",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.8,
+          "sill": 0.25,
+          "balcony": "none"
+        },
+        {
+          "count": 1,
+          "height": 2.9,
+          "finish": "mortar",
+          "color": "#d2c7b5",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.8,
+          "sill": 0.25,
+          "balcony": "none"
+        }
+      ],
+      "z": -0.7
+    }
+  ],
+  "ground": "shop",
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 1,
+    "signs": [
+      {
+        "kind": "awning",
+        "text": "Mori",
+        "style": "green-white"
+      },
+      {
+        "kind": "projecting",
+        "text": "Mori",
+        "style": "green-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 1
+  },
+  "site": {
+    "kind": "default",
+    "carport": false,
+    "street_wall": false
+  }
+}

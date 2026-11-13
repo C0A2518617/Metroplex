@@ -1,6 +1,6 @@
 {
   "id": "com-low-ka-shop2-awning-01",
-  "revision": 1,
+  "revision": 2,
   "name": "Key Art Awning Shop",
   "use": "commercial",
   "density": "low",
@@ -12,38 +12,54 @@
   "variants": 0,
   "masses": [
     {
-      "width": 6.2,
-      "depth": 8,
-      "roof": "flat-parapet",
-      "roof_material": "membrane",
-      "roof_pitch_deg": 0,
-      "eave": 0,
-      "span": 3,
+      "width": 5.6,
+      "depth": 7.8,
+      "x": -0.45,
+      "z": 0.1,
+      "base": 0,
       "storeys": [
         {
           "count": 1,
           "height": 3.2,
-          "finish": "mortar",
-          "color": "#c9bda8",
-          "window": "sliding",
-          "window_width": 1.6,
-          "window_height": 1.8,
-          "sill": 0.25,
+          "finish": "ceramic-tile",
+          "color": "#cfbfab",
+          "window": "small",
+          "window_width": 0.72,
+          "window_height": 0.6,
+          "sill": 1.62,
           "balcony": "none"
         },
         {
           "count": 1,
-          "height": 2.9,
-          "finish": "mortar",
-          "color": "#d2c7b5",
-          "window": "sliding",
+          "height": 2.49,
+          "finish": "ceramic-tile",
+          "color": "#d8cbb9",
+          "window": "ribbon",
           "window_width": 1.6,
-          "window_height": 1.8,
-          "sill": 0.25,
-          "balcony": "none"
+          "window_height": 0.95,
+          "sill": 1.04,
+          "balcony": "none",
+          "emphasized_mullions": true,
+          "window_frame": {
+            "width": 0.085,
+            "color": "#53544b",
+            "depth": 0.13
+          }
         }
       ],
-      "z": -0.7
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 2.75,
+      "windowless_sides": [
+        "left",
+        "right"
+      ],
+      "roof_edge_band": {
+        "color": "#777368",
+        "depth": 0.12
+      }
     }
   ],
   "ground": "shop",
@@ -64,7 +80,8 @@
     ]
   },
   "attachments": {
-    "ac_units": 1
+    "ac_units": 1,
+    "downpipes": 1
   },
   "site": {
     "kind": "default",

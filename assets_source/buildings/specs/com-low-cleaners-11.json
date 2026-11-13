@@ -1,8 +1,8 @@
 {
   "id": "com-low-cleaners-11",
   "extends": "shop-house",
-  "revision": 4,
-  "name": "青灰金属壁と手すり壁の洗濯取次店住宅",
+  "revision": 5,
+  "name": "縦ルーバーと脇搬入のクリーニング取次店住宅",
   "use": "commercial",
   "density": "low",
   "level": 1,
@@ -12,111 +12,100 @@
   "seed": 730111,
   "masses": [
     {
-      "width": {
-        "min": 4.35,
-        "max": 5
-      },
-      "depth": {
-        "min": 4.872,
-        "max": 5.6
-      },
-      "x": 0,
-      "z": -0.5,
+      "width": 3.6,
+      "depth": 5.6,
+      "x": 0.95,
+      "z": 0,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 3.02,
-            "max": 3.18
-          },
-          "finish": "ceramic-tile",
-          "color": {
-            "any": [
-              "#d0c9b7",
-              "#4f6366",
-              "#66605c"
-            ]
-          },
+          "height": 3.23,
+          "finish": "standing-seam",
+          "color": "#53676b",
           "window": "small",
-          "window_width": {
-            "min": 0.63,
-            "max": 0.721
-          },
-          "window_height": {
-            "min": 0.585,
-            "max": 0.67
-          },
-          "sill": 1.5,
-          "balcony": "none"
-        },
-        {
-          "count": 1,
-          "height": {
-            "min": 2.82,
-            "max": 2.98
-          },
-          "finish": "metal-siding",
-          "color": {
-            "any": [
-              "#7f969e",
-              "#767d83",
-              "#758e87"
-            ]
-          },
-          "window": {
-            "any": [
-              "sliding",
-              "sliding-grille"
-            ]
-          },
-          "window_width": {
-            "min": 1.44,
-            "max": 1.648
-          },
-          "window_height": {
-            "min": 1.08,
-            "max": 1.236
-          },
-          "sill": 0.85,
-          "balcony": {
-            "chance": 0.7,
-            "value": "solid-parapet"
-          },
-          "spandrel_color": {
-            "any": [
-              "#526e79",
-              "#526b83"
-            ]
-          },
-          "balcony_depth": {
-            "min": 0.52,
-            "max": 0.65
-          },
-          "guard_material": "solid"
+          "window_width": 0.7,
+          "window_height": 0.46,
+          "sill": 1.8,
+          "standing_seam_width": 0.032
         }
       ],
       "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": {
-        "min": 0.112,
-        "max": 0.15
-      },
-      "span": {
-        "min": 2.82,
-        "max": 3.36
-      },
-      "crown": {
-        "any": [
-          "parapet",
-          "louvres"
-        ]
-      }
+      "eave": 0.16,
+      "span": 2.1,
+      "windowless_sides": [
+        "left"
+      ]
+    },
+    {
+      "width": 2.16,
+      "depth": 4.42,
+      "x": -0.82,
+      "z": -0.31,
+      "base": 0.05,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.62,
+          "finish": "standing-seam",
+          "color": "#78624e",
+          "window": "fixed",
+          "window_width": 1.31,
+          "window_height": 0.77,
+          "sill": 1.22,
+          "standing_seam_width": 0.065,
+          "window_frame": {
+            "width": 0.055,
+            "color": "#454848",
+            "depth": 0.1
+          }
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.09,
+      "span": 2.4,
+      "windowless_sides": [
+        "right"
+      ]
+    },
+    {
+      "width": 3.15,
+      "depth": 4.15,
+      "x": 1.06,
+      "z": -0.46,
+      "base": 3.38,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.78,
+          "finish": "standing-seam",
+          "color": "#71878c",
+          "window": "sliding",
+          "window_width": 1.72,
+          "window_height": 0.83,
+          "sill": 0.98,
+          "standing_seam_width": 0.038,
+          "window_frame": {
+            "width": 0.055,
+            "color": "#454848",
+            "depth": 0.1
+          }
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "span": 3.0
     }
   ],
   "storefront": {
     "type": "shutter",
+    "bays": 1,
     "signs": [
       {
         "kind": "fascia",
@@ -126,23 +115,309 @@
     ]
   },
   "attachments": {
-    "ac_units": 1,
-    "meters": {
-      "min": 1,
-      "max": 2
-    },
-    "downpipes": {
-      "min": 1,
-      "max": 2
-    },
-    "bicycle": true,
-    "laundry_poles": false
+    "ac_units": 0,
+    "meters": 0,
+    "water_heaters": 0,
+    "downpipes": 0,
+    "planters": false,
+    "antenna": false,
+    "bicycle": false,
+    "truck_yard": true
   },
   "variants": 5,
   "site": {
-    "kind": "landscaped",
     "carport": false,
-    "street_wall": false
+    "street_wall": false,
+    "boundary": "none",
+    "kind": "landscaped"
   },
-  "variants_count": 4
+  "variants_count": 4,
+  "shapes": [
+    {},
+    {
+      "masses": [
+        {
+          "width": 3.74,
+          "depth": 5.55,
+          "x": 0.86,
+          "z": 0.03,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.23,
+              "finish": "standing-seam",
+              "color": "#53676b",
+              "window": "small",
+              "window_width": 0.7,
+              "window_height": 0.46,
+              "sill": 1.8,
+              "standing_seam_width": 0.032
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.16,
+          "span": 2.1,
+          "windowless_sides": [
+            "left"
+          ]
+        },
+        {
+          "width": 2.1,
+          "depth": 4.65,
+          "x": -0.8,
+          "z": -0.18,
+          "base": 0.05,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.66,
+              "finish": "standing-seam",
+              "color": "#78624e",
+              "window": "fixed",
+              "window_width": 1.31,
+              "window_height": 0.77,
+              "sill": 1.22,
+              "standing_seam_width": 0.065,
+              "window_frame": {
+                "width": 0.055,
+                "color": "#454848",
+                "depth": 0.1
+              }
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.09,
+          "span": 2.4,
+          "windowless_sides": [
+            "right"
+          ]
+        },
+        {
+          "width": 3.28,
+          "depth": 4.0,
+          "x": 1.02,
+          "z": -0.52,
+          "base": 3.38,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.78,
+              "finish": "standing-seam",
+              "color": "#71878c",
+              "window": "fixed",
+              "window_width": 0.58,
+              "window_height": 1.48,
+              "sill": 0.82,
+              "standing_seam_width": 0.038,
+              "window_frame": {
+                "width": 0.055,
+                "color": "#454848",
+                "depth": 0.1
+              }
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.1,
+          "span": 1.2
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 3.49,
+          "depth": 5.6,
+          "x": 1.01,
+          "z": 0.25,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.23,
+              "finish": "standing-seam",
+              "color": "#53676b",
+              "window": "small",
+              "window_width": 0.7,
+              "window_height": 0.46,
+              "sill": 1.8,
+              "standing_seam_width": 0.032
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.16,
+          "span": 2.1,
+          "windowless_sides": [
+            "left"
+          ]
+        },
+        {
+          "width": 2.18,
+          "depth": 4.26,
+          "x": -0.82,
+          "z": -0.19,
+          "base": 0.05,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.72,
+              "finish": "standing-seam",
+              "color": "#78624e",
+              "window": "fixed",
+              "window_width": 1.31,
+              "window_height": 0.77,
+              "sill": 1.22,
+              "standing_seam_width": 0.065,
+              "window_frame": {
+                "width": 0.055,
+                "color": "#454848",
+                "depth": 0.1
+              }
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.09,
+          "span": 2.4,
+          "windowless_sides": [
+            "right"
+          ]
+        },
+        {
+          "width": 3.02,
+          "depth": 3.88,
+          "x": 0.97,
+          "z": -0.45,
+          "base": 3.38,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.78,
+              "finish": "standing-seam",
+              "color": "#71878c",
+              "window": "fixed",
+              "window_width": 1.6,
+              "window_height": 0.52,
+              "sill": 1.7,
+              "standing_seam_width": 0.038,
+              "window_frame": {
+                "width": 0.055,
+                "color": "#454848",
+                "depth": 0.1
+              }
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.1,
+          "span": 2.8
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 3.45,
+          "depth": 5.32,
+          "x": 1.03,
+          "z": 0.08,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.23,
+              "finish": "standing-seam",
+              "color": "#53676b",
+              "window": "small",
+              "window_width": 0.7,
+              "window_height": 0.46,
+              "sill": 1.8,
+              "standing_seam_width": 0.032
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.16,
+          "span": 2.1,
+          "windowless_sides": [
+            "left"
+          ]
+        },
+        {
+          "width": 2.26,
+          "depth": 5.4,
+          "x": -0.82,
+          "z": -0.1,
+          "base": 0.05,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.46,
+              "finish": "standing-seam",
+              "color": "#78624e",
+              "window": "fixed",
+              "window_width": 1.31,
+              "window_height": 0.77,
+              "sill": 1.22,
+              "standing_seam_width": 0.065,
+              "window_frame": {
+                "width": 0.055,
+                "color": "#454848",
+                "depth": 0.1
+              }
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.09,
+          "span": 2.4,
+          "windowless_sides": [
+            "right"
+          ]
+        },
+        {
+          "width": 2.85,
+          "depth": 3.9,
+          "x": 1.16,
+          "z": -0.66,
+          "base": 3.38,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.78,
+              "finish": "standing-seam",
+              "color": "#71878c",
+              "window": "small",
+              "window_width": 0.69,
+              "window_height": 0.63,
+              "sill": 1.53,
+              "standing_seam_width": 0.038,
+              "window_frame": {
+                "width": 0.055,
+                "color": "#454848",
+                "depth": 0.1
+              }
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.1,
+          "span": 2.8
+        }
+      ]
+    }
+  ]
 }
