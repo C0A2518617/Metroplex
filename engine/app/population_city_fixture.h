@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/graphics/landscape_foliage.h"
+
 #include "engine/building/parcel_building.h"
 #include "engine/graphics/road_render.h"
 #include "engine/graphics/individual_visual.h"
@@ -412,6 +414,9 @@ struct PopulationCityLandscapeMetrics {
 
 struct PopulationCityLandscapeResult {
     graphics::RoadRenderMesh mesh;
+    graphics::LandscapeFoliage foliage;
+    graphics::RoadRenderMesh foliage_pick_mesh;
+    std::vector<graphics::IndividualVisualRange> foliage_pick_ranges;
     std::vector<graphics::IndividualVisualRange> trees;
     std::vector<graphics::IndividualVisualRange> vehicles;
     PopulationCityLandscapeMetrics metrics{};

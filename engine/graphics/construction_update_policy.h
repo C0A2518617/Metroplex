@@ -5,6 +5,7 @@
 #include <cmath>
 #include <limits>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace metroplex::graphics {
 // Only independent updates may publish one body+ground pair at a time.
@@ -58,10 +59,19 @@ inline double construction_tile_distance(std::uint64_t key, double focus_x, doub
 template<class Entry>
 std::vector<std::size_t> construction_spatial_groups(std::vector<Entry>& uploads,
     const std::unordered_map<std::uint64_t,std::uint64_t>& groups,
-    double focus_x = 0.0, double focus_z = 0.0, bool prioritize_focus = false) {
+    double focus_x = 0.0, double focus_z = 0.0, bool prioritize_focus = false,
+    const std::unordered_set<std::uint64_t>* initial_groups = nullptr) {
     std::stable_sort(uploads.begin(),uploads.end(),[&](const auto& a,const auto& b){
         const auto x=groups.find(a.first),y=groups.find(b.first);
-        if(x==groups.end() || y==groups.end())return x!=groups.end() && y==groups.end();
+        if (initial_groups) {
+            const bool xp=x==groups.end() || initial_groups->contains(x->second);
+            const bool yp=y==groups.end() || initial_groups->contains(y->second);
+            if (xp!=yp) return xp;
+        }
+        if(x==groups.end() || y==groups.end()) {
+            if (initial_groups) return x==groups.end() && y!=groups.end();
+            return x!=groups.end() && y==groups.end();
+        }
         if (x->second == y->second) return false;
         if (prioritize_focus) {
             const auto dx = construction_tile_distance(x->second,focus_x,focus_z);
@@ -74,7 +84,8 @@ std::vector<std::size_t> construction_spatial_groups(std::vector<Entry>& uploads
     for(std::size_t i=0;i<uploads.size();++i) {
         if(i+1U==uploads.size()) {ends.push_back(i+1U);break;}
         const auto a=groups.find(uploads[i].first),b=groups.find(uploads[i+1U].first);
-        if(a!=groups.end() && (b==groups.end() || a->second!=b->second))ends.push_back(i+1U);
+        if ((a==groups.end()) != (b==groups.end()) ||
+            (a!=groups.end() && b!=groups.end() && a->second!=b->second)) ends.push_back(i+1U);
     }
     return ends;
 }

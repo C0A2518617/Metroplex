@@ -3,6 +3,8 @@
 #include "engine/graphics/cpu_phase_timer.h"
 #include "engine/graphics/geometry_checksum.h"
 #include "engine/graphics/async_building_base.h"
+#include "engine/graphics/building_base_package.h"
+#include "world_package_fingerprint.h"
 #include "engine/graphics/growable_building_presentation.h"
 #include "engine/graphics/authored_surface_tags.h"
 #include "engine/graphics/city_detail_tuning.h"
@@ -468,6 +470,8 @@ struct AsyncBuildingBase::State {
         GrowableDetailFocus body_focus{};
         BuildingBaseView view{};
         bool report_progress = false;
+        std::filesystem::path package_path;
+        bool write_package = false;
     };
     struct Output { BuildingBaseResult result; std::uint64_t sequence = 0; };
     std::atomic<std::uint64_t> sequence{0};
@@ -516,6 +520,35 @@ struct AsyncBuildingBase::State {
                 }
                 const auto tuning_revision = city_detail_tuning_revision();
                 const CityDetailTuningScope coordinator_tuning(tuning_revision);
+                auto package_path=input->package_path;
+                std::uint64_t package_fingerprint=combine(input->terrain->render_content_hash(),tuning_revision);
+#ifdef METROPLEX_WORLD_PACKAGE_SOURCE_HASH
+                package_fingerprint=combine(package_fingerprint,METROPLEX_WORLD_PACKAGE_SOURCE_HASH);
+#else
+                // Never trust an unversioned package in builds without the source fingerprint.
+                package_path.clear();
+#endif
+                if (!package_path.empty()) for (const auto& asset : input->catalog.assets()) {
+                    package_fingerprint=combine(package_fingerprint,assets::deterministic_hash(asset.document));
+                    if (!asset.document.mesh_path.empty()) {
+                        std::ifstream file(input->root / asset.document.mesh_path,std::ios::binary);
+                        if (!file) { package_path.clear();break; }
+                        std::array<char,65536> bytes{};
+                        while (file) {
+                            file.read(bytes.data(),static_cast<std::streamsize>(bytes.size()));
+                            const auto count=file.gcount();
+                            if (count>0) package_fingerprint=combine(package_fingerprint,
+                                geometry_checksum(std::as_bytes(std::span(bytes.data(),static_cast<std::size_t>(count)))));
+                        }
+                        if (!file.eof()) { package_path.clear();break; }
+                    }
+                }
+                if (input->write_package && !input->package_path.empty() && package_path.empty())
+                    throw std::runtime_error("Cannot fingerprint a referenced building mesh for package export");
+                auto package = !package_path.empty() && !input->write_package ?
+                    read_building_package(package_path,package_fingerprint) :
+                    std::unordered_map<std::uint64_t,BuildingPackageEntry>{};
+                std::unordered_map<std::uint64_t,std::uint64_t> package_revisions;
                 auto revisions = growable_building_tile_revisions(*input->buildings,
                     input->terrain.get(), input->tick, &grounding, &input->catalog);
                 std::vector<std::size_t> execution_order(revisions.size());
@@ -687,7 +720,15 @@ struct AsyncBuildingBase::State {
                     const auto lod=tile_lod(input->view,coordinate,tile_members,
                         *input->buildings,input->catalog,*input->terrain,previous,asset_heights);
                     const auto revision=combine(combine(item.revision,identity),static_cast<unsigned>(lod));
-                    if(found!=cache.end() && found->second->revision==revision) {
+                    const auto semantic_revision=combine(item.revision,static_cast<unsigned>(lod));
+                    package_revisions.emplace(coordinate.key(),semantic_revision);
+                    auto packaged=package.find(coordinate.key());
+                    if(found==cache.end() && packaged!=package.end() && packaged->second.semantic_revision==semantic_revision) {
+                        auto tile=std::const_pointer_cast<BuildingBaseTile>(packaged->second.tile);
+                        tile->revision=revision;cache.emplace(coordinate.key(),tile);
+                        scene->tiles[slot]=std::move(tile);++scene->reused_tiles;++scene->package_tiles;
+                        if (input->report_progress) report_tile(input->sequence,scene->tiles[slot]);
+                    } else if(found!=cache.end() && found->second->revision==revision) {
                         scene->tiles[slot]=found->second;++scene->reused_tiles;
                         if (input->report_progress) report_tile(input->sequence,found->second);
                     } else if (parallel_geometry) {
@@ -715,6 +756,13 @@ struct AsyncBuildingBase::State {
                         combine(graphics::geometry_checksum(std::as_bytes(std::span(tile->mesh.vertices))),
                             graphics::geometry_checksum(std::as_bytes(std::span(tile->mesh.indices)))) : tile->geometry_checksum;
                     scene->content_hash=combine(combine(scene->content_hash,tile->tile.key()),checksum);
+                }
+                if (input->write_package && !package_path.empty()) {
+                    std::vector<BuildingPackageEntry> entries;entries.reserve(scene->tiles.size());
+                    for (const auto& tile : scene->tiles)
+                        entries.push_back({package_revisions.at(tile->tile.key()),tile});
+                    if (!write_building_package(package_path,package_fingerprint,entries))
+                        throw std::runtime_error("Failed to write building package");
                 }
                 scene->worker_cpu_ms+=current_thread_cpu_ms()-worker_cpu_started;
                 std::sort(scene->metrics.rendered_building_ids.begin(), scene->metrics.rendered_building_ids.end());
@@ -752,7 +800,8 @@ void AsyncBuildingBase::request_shared(std::shared_ptr<const building::ParcelBui
     const assets::GrowableBuildingCatalog& catalog, const std::filesystem::path& root,
     const terrain::TerrainHeightfield& terrain, std::uint64_t tick, std::uint64_t scene_epoch,
     GrowableMeshLayer layer, GrowableDetailFocus body_focus,
-    std::shared_ptr<const terrain::TerrainHeightfield> terrain_snapshot, BuildingBaseView view, bool report_progress) {
+    std::shared_ptr<const terrain::TerrainHeightfield> terrain_snapshot, BuildingBaseView view, bool report_progress,
+    std::filesystem::path package_path, bool write_package) {
     if (!buildings) throw std::invalid_argument("building snapshot is null");
     auto& state = *state_;
     if (terrain_snapshot) state.terrain_snapshot=std::move(terrain_snapshot);
@@ -767,6 +816,7 @@ void AsyncBuildingBase::request_shared(std::shared_ptr<const building::ParcelBui
     snapshot->body_focus=body_focus;
     snapshot->view=view;
     snapshot->report_progress=report_progress;
+    snapshot->package_path=std::move(package_path);snapshot->write_package=write_package;
     snapshot->reset_generation = state.reset_generation;
     snapshot->sequence = ++state.sequence;
     state.clear_progress();

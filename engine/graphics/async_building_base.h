@@ -56,7 +56,7 @@ struct BuildingBaseScene {
     std::vector<std::shared_ptr<const BuildingBaseTile>> tiles;
     // Relative to the last scene returned by poll(), including tile moves.
     std::vector<BuildingDetailTile> removed_tiles;
-    std::size_t rebuilt_tiles = 0, reused_tiles = 0;
+    std::size_t rebuilt_tiles = 0, reused_tiles = 0, package_tiles = 0;
     double build_ms = 0;
     double geometry_ms=0, tags_ms=0, compression_ms=0;
     double geometry_cpu_ms=0, compression_cpu_ms=0, worker_cpu_ms=0, compression_wait_ms=0;
@@ -86,7 +86,8 @@ public:
         GrowableMeshLayer layer = GrowableMeshLayer::CompactBase,
         GrowableDetailFocus body_focus = {},
         std::shared_ptr<const terrain::TerrainHeightfield> terrain_snapshot = {},
-        BuildingBaseView view = {}, bool report_progress = false);
+        BuildingBaseView view = {}, bool report_progress = false,
+        std::filesystem::path package_path = {}, bool write_package = false);
     // Bounded immutable staging hints for the current request. A hint is never
     // a publication: callers must still commit only a complete valid scene.
     [[nodiscard]] std::shared_ptr<const BuildingBaseTile> poll_progress();

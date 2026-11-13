@@ -4311,6 +4311,9 @@ struct LandscapeWriter {
     std::vector<graphics::IndividualVisualRange>* trees = nullptr;
     std::vector<graphics::IndividualVisualRange>* vehicles = nullptr;
     bool single_winding_foliage = false;
+    graphics::LandscapeFoliage* foliage = nullptr;
+    graphics::RoadRenderMesh* foliage_pick_mesh = nullptr;
+    std::vector<graphics::IndividualVisualRange>* foliage_pick_ranges = nullptr;
     struct TrunkRange { double x=0,y=0,z=0; std::size_t first_vertex=0,first_index=0,end_vertex=0,end_index=0; bool valid=false; } last_trunk;
     std::unordered_set<std::uint64_t> tree_ids;
     std::unordered_set<std::uint64_t> vehicle_ids;
@@ -4524,6 +4527,36 @@ struct LandscapeWriter {
                 remember_tree(cx,last_trunk.y,cz,shape_seed,first_vertex,first_index);
             last_trunk.valid=false;
             return false;
+        }
+        const auto variant = std::find(graphics::landscape_foliage_segments.begin(),
+            graphics::landscape_foliage_segments.end(), segments);
+        if (foliage && variant != graphics::landscape_foliage_segments.end()) {
+            const auto encode = [](float value) {
+                return static_cast<std::uint32_t>(std::lround(std::clamp(value, 0.F, 1.F) * 65535.F));
+            };
+            foliage->by_segments[variant - graphics::landscape_foliage_segments.begin()].push_back({
+                {static_cast<float>(cx),static_cast<float>(y),static_cast<float>(cz)},
+                static_cast<float>(radius),static_cast<float>(height),static_cast<std::uint32_t>(shape_seed & 255U),
+                encode(color[0]) | (encode(color[1]) << 16U), encode(color[2]) | (encode(color[3]) << 16U)});
+            if (selectable) {
+                auto& pick = *foliage_pick_mesh;
+                const auto pick_vertex = pick.vertices.size(), pick_index = pick.indices.size();
+                if (has_trunk) {
+                    pick.vertices.insert(pick.vertices.end(), mesh.vertices.begin()+first_vertex, mesh.vertices.end());
+                    pick.structural_values.resize(pick.vertices.size(), 0U);
+                    for (auto index = first_index; index < mesh.indices.size(); ++index)
+                        pick.indices.push_back(static_cast<std::uint32_t>(pick_vertex + mesh.indices[index] - first_vertex));
+                }
+                graphics::append_compact_foliage_crown(pick,cx,y,cz,radius,height,color,shape_seed,segments,false);
+                auto id=mix(shape_seed ^ static_cast<std::uint64_t>(std::llround(cx*100.0)) ^
+                    (static_cast<std::uint64_t>(std::llround(cz*100.0))<<1U) ^ 0x545245454C414E44ULL);
+                while (!id || !tree_ids.insert(id).second) id=mix(id+0x9e3779b97f4a7c15ULL);
+                foliage_pick_ranges->push_back(graphics::make_individual_visual_range(pick,id,1U,
+                    {static_cast<float>(cx),static_cast<float>(has_trunk ? last_trunk.y : y),static_cast<float>(cz)},
+                    pick_vertex,pick_index));
+            }
+            last_trunk.valid=false;
+            return true;
         }
         graphics::append_compact_foliage_crown(mesh,cx,y,cz,radius,height,color,shape_seed,segments,
             !single_winding_foliage);
@@ -7240,6 +7273,11 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
     // The standalone gameplay landscape uses CullNone in colour and depth.
     writer.single_winding_foliage = blueprint.config.enable_megaregion &&
         parcel_surface_owner == PopulationCityParcelSurfaceOwner::ParcelLife && !include_rail_visuals;
+    if (writer.single_winding_foliage) {
+        writer.foliage = &result.foliage;
+        writer.foliage_pick_mesh = &result.foliage_pick_mesh;
+        writer.foliage_pick_ranges = &result.foliage_pick_ranges;
+    }
     writer.trees=&result.trees;
     writer.vehicles=&result.vehicles;
     const bool owns_private_ground=parcel_surface_owner==PopulationCityParcelSurfaceOwner::LandscapePreview;

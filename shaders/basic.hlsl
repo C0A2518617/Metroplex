@@ -868,6 +868,25 @@ PixelInput residentFoliageVertex(VertexInput input, bool depthOnly) {
 }
 
 PixelInput foliageInstancedVS(VertexInput input, FoliageInstanceInput instance) {
+    if (clipPad == 0x4c464f4cU) {
+        // Landscape crown cards share a radius-normalized mesh. Its vertex
+        // alpha stores the relative card centre height until instancing.
+        const float phase = float(instance.landCover) * (6.283185307179586f / 255.0f);
+        float sine, cosine;
+        sincos(phase, sine, cosine);
+        const float2 p = input.position.xz * instance.scale;
+        input.position.xz = float2(p.x*cosine-p.y*sine,p.x*sine+p.y*cosine) + instance.translation.xz;
+        input.position.y = instance.translation.y + clamp(input.vertexColor.a * instance.yaw +
+            input.position.y * instance.scale, 0.0f, instance.yaw);
+        const float4 tint = float4(instance.stableId.x & 65535U, instance.stableId.x >> 16U,
+            instance.stableId.y & 65535U, instance.stableId.y >> 16U) / 65535.0f;
+        input.vertexColor = float4(input.vertexColor.rgb * tint.rgb, tint.a);
+        input.assetMaterial |= instance.landCover;
+        PixelInput output = main(input);
+        const float2 normal = output.foliageNormal.xz;
+        output.foliageNormal.xz = float2(normal.x*cosine-normal.y*sine,normal.x*sine+normal.y*cosine);
+        return output;
+    }
     const bool depthOnly=residentFoliageDepthOnly(instance.stableId.x);
     if (clipPad == vegetation_resident_colour_marker ||
         clipPad == vegetation_resident_shadow_marker) {

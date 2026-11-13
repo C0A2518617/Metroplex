@@ -1017,6 +1017,13 @@ int main() {
     if(sun_shadow_dependency_changes({}, {},dependency_new,{1,2,4,5,6},true)!=1U ||
         sun_shadow_dependency_changes(dependency_old,dependency_ends,
             dependency_old,dependency_ends,false)!=1U)return 70;
+    std::array<float,20> projection{};
+    projection[0]=projection[5]=projection[10]=projection[15]=1.F;
+    std::array<std::int32_t,4> projected{};
+    if (!sun_shadow_project_bounds(projection,{-0.5F,-0.5F,0.F},{0.5F,0.5F,1.F},100U,projected) ||
+        projected[0]>25 || projected[1]>25 || projected[2]<75 || projected[3]<75) return 179;
+    projection[15]=0.F;
+    if (sun_shadow_project_bounds(projection,{-0.5F,-0.5F,0.F},{0.5F,0.5F,1.F},100U,projected)) return 180;
     auto redraw=update_shadow_cascade_cache_keys(shadow_cached,shadow_keys,3,true);
     if(!redraw[0]||!redraw[1]||!redraw[2])return 34;
     shadow_keys={std::vector<std::uint64_t>{1,11,1,8},shadow_cached[1],shadow_cached[2]};

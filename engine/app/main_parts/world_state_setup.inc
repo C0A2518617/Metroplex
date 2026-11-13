@@ -1653,6 +1653,17 @@
             road_lod_scene = std::move(scene);
             return road_lod_scene;
         };
+        // Render-only baked Far pages bridge startup while the fully editable
+        // page cache is rebuilt on a worker. Scene edits invalidate the bridge.
+        struct InitialRoadBuild {
+            std::mutex mutex;
+            std::unique_ptr<graphics::RoadRenderPageCache> cache;
+            std::string error;
+            bool done = false;
+            std::uint64_t road_stamp = 0U, terrain_hash = 0U, driveway_revision = 0U, edit_generation = 0U;
+        };
+        std::shared_ptr<InitialRoadBuild> initial_road_build;
+        std::optional<app::HachiyoRoadPackage> initial_road_pages;
         // Capture before the HUD becomes interactive, not on the first zoom.
         // Edits/load cancel the scene; all camera-only LOD requests share it.
         road_lod_signature = road_lod_content_signature();
@@ -1891,6 +1902,12 @@
                     }
                     source.catalog = overview_catalog;
                     source.asset_root = runtime_paths.asset_root;
+                    if (hachiyo_city_fixture && playable_city_blueprint &&
+                        playable_city_blueprint->config == app::hachiyo_city_config() && source.terrain &&
+                        source.terrain->edited_page_coords().empty()) {
+                        source.baked_bounds_path = runtime_paths.asset_root / "worlds/hachiyo-overview-bounds.mpx";
+                        source.bake_bounds = launch_arguments.has_exact_flag(L"--bake-hachiyo-overview-bounds");
+                    }
                     source.facilities = capture_metro_overview_facilities();
                     return source; });
                 scene->aggregate_overlay=visual_scene!=L"terrain-showcase";
@@ -1972,7 +1989,12 @@
                             if (source.buildings) {
                                 std::vector<graphics::GrowableBuildingPhysicalBounds> bounds;
                                 bool landscape_bounds_cancelled = false;
-                                const bool bounds_captured = graphics::capture_growable_building_physical_bounds(
+                                const auto revision = source.baked_bounds_path.empty() ? 0U :
+                                    graphics::growable_building_body_revision(*source.buildings,
+                                        source.terrain.get(), source.tick, nullptr, source.catalog.get());
+                                const bool loaded = revision && !source.bake_bounds && app::load_hachiyo_overview_bounds(
+                                    source.baked_bounds_path, revision, bounds);
+                                const bool bounds_captured = loaded || graphics::capture_growable_building_physical_bounds(
                                         *source.buildings, *source.catalog, source.asset_root,
                                         source.terrain.get(), source.tick, bounds, nullptr, &error, landscape_stop_token,
                                         &landscape_bounds_cancelled);
@@ -1981,6 +2003,10 @@
                                 if (landscape_bounds_cancelled)
                                     throw graphics::MetroOverviewCancelled{};
                                 check_landscape_stop();
+                                if (loaded) core::log(core::LogLevel::Info, "Hachiyo prebuilt overview bounds loaded");
+                                else if (source.bake_bounds && revision && app::write_hachiyo_overview_bounds(
+                                    source.baked_bounds_path, revision, bounds))
+                                    core::log(core::LogLevel::Info, "Hachiyo prebuilt overview bounds written");
                                 structures.reserve(bounds.size() + source.facilities.size());
                                 for (const auto& bound : bounds) {
                                     check_landscape_stop();

@@ -1351,8 +1351,11 @@ int main(int argc,char** argv) {
         stage(renderer,1,20,new_mesh,256);
         require(capture(renderer, directory / "ready_uncommitted.png") == old_pixels,
             "ready replacement changed geometry before batch commit");
+        const auto partial_before=renderer.authored_upload_metrics().shadow_partial;
         require(commit(renderer, {{1,20}}), "replacement commit failed");
         const auto new_pixels = capture(renderer,directory / "replacement.png");
+        require(renderer.authored_upload_metrics().shadow_partial>partial_before,
+            "localized tile replacement did not use a partial static shadow update");
         require(new_pixels != old_pixels && new_pixels != empty, "replacement did not change actual geometry");
         require(renderer.verify_authored_building_tile(1,20,new_mesh,new_tags), "replacement GPU contents differ");
         renderer.set_shadow_cache(false);

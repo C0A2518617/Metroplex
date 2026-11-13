@@ -3,6 +3,7 @@
 #include <algorithm>
 #include "engine/graphics/geometry_checksum.h"
 #include "engine/graphics/async_building_base.h"
+#include "engine/graphics/building_base_package.h"
 #include "engine/graphics/tile_vertex_dictionary.h"
 #include "engine/graphics/tile_mesh_compaction.h"
 #include "engine/graphics/actor_mesh_welding.h"
@@ -226,6 +227,29 @@ void verify_memory_storage() {
         require((vertex.attribute>>24U)==254U,"shared shape lost surface tag");
     }
 }
+void verify_building_package() {
+    const auto path=std::filesystem::temp_directory_path()/"metroplex-building-package-test.mpx";
+    auto tile=std::make_shared<graphics::BuildingBaseTile>();
+    tile->tile={-3,7};tile->lod=graphics::BuildingBaseLod::Far;
+    tile->mesh.vertices.resize(3);tile->mesh.indices={0,1,2};tile->surface_tags={2,3,4};
+    tile->metrics.authored_buildings=1;tile->metrics.rendered_building_ids={42};
+    const std::array<graphics::BuildingPackageEntry,1> input{{{123,tile}}};
+    require(graphics::write_building_package(path,456,input),"building package write failed");
+    const auto loaded=graphics::read_building_package(path,456);
+    require(loaded.size()==1 && loaded.at(tile->tile.key()).semantic_revision==123 &&
+        loaded.at(tile->tile.key()).tile->mesh.indices==tile->mesh.indices &&
+        loaded.at(tile->tile.key()).tile->surface_tags==tile->surface_tags &&
+        loaded.at(tile->tile.key()).tile->metrics.rendered_building_ids==tile->metrics.rendered_building_ids &&
+        loaded.at(tile->tile.key()).tile->metrics.authored_buildings==1,
+        "building package round trip changed tile data");
+    require(graphics::read_building_package(path,457).empty(),"stale building package accepted");
+    {
+        std::fstream file(path,std::ios::binary|std::ios::in|std::ios::out);
+        file.seekp(-1,std::ios::end);const char byte=0x42;file.write(&byte,1);
+    }
+    require(graphics::read_building_package(path,456).empty(),"corrupt building package accepted");
+    std::filesystem::remove(path);
+}
 void verify_construction_groups() {
     std::vector<std::pair<std::uint64_t,int>> uploads{{3,30},{1,10},{4,40},{2,20},{5,50},{6,60}};
     const std::unordered_map<std::uint64_t,std::uint64_t> coordinates{{1,10},{2,10},{3,20},{4,20}};
@@ -244,6 +268,13 @@ void verify_construction_groups() {
         prioritized[0].first==2 && prioritized[1].first==4 && prioritized[2].first==1 &&
         prioritized[3].first==3 && prioritized[4].first==5,
         "camera priority split a body/ground pair or misplaced the facility tail");
+    std::vector<std::pair<std::uint64_t,int>> first_view{{1,1},{2,2},{3,3},{4,4},{5,5}};
+    const std::unordered_set<std::uint64_t> visible_groups{tile_key(4,0)};
+    const auto first_view_ends=graphics::construction_spatial_groups(first_view,tile_groups,
+        -64.0,64.0,true,&visible_groups);
+    require(first_view_ends==std::vector<std::size_t>{1,3,5} && first_view[0].first==5 &&
+        first_view[1].first==1 && first_view[2].first==3 && first_view[3].first==2 && first_view[4].first==4,
+        "first-view ordering did not keep facilities and complete visible groups first");
     require(graphics::construction_tile_distance(tile_key(-1,0),-64.0,64.0)==0.0,
         "negative tile coordinate decoded incorrectly");
     require(graphics::construction_upload_slice_ms(0,false)==1.5 &&
@@ -449,6 +480,7 @@ int main(int argc,char** argv) {
     if(argc==2 && std::string_view(argv[1])=="--benchmark-catalog") {
         benchmark_catalog_copy();return 0;
     }
+    verify_building_package();
     verify_construction_groups();
     verify_dictionary_growth();
     verify_local_lamp_tiles();
@@ -632,6 +664,36 @@ int main(int argc,char** argv) {
         (void)drain(progress_worker);
         progress_worker.invalidate();
         require(!progress_worker.poll_progress(),"invalidated request retained progress tiles");
+        graphics::RoadCamera progress_camera{};
+        progress_camera.center_x=12000.0; progress_camera.center_y=12000.0;
+        const auto progress_view=graphics::building_base_view(progress_camera,1080);
+        graphics::AsyncBuildingBase view_reference, view_prioritized;
+        view_reference.request_shared(std::make_shared<const building::ParcelBuildingSystem>(system),catalog,root,
+            terrain,720,1,graphics::GrowableMeshLayer::CompactBase,{},terrain.render_world_snapshot(),progress_view);
+        view_prioritized.request_shared(std::make_shared<const building::ParcelBuildingSystem>(system),catalog,root,
+            terrain,720,1,graphics::GrowableMeshLayer::CompactBase,{},terrain.render_world_snapshot(),progress_view,true);
+        const auto reference_scene=drain(view_reference);
+        const auto prioritized_scene=drain(view_prioritized);
+        require(reference_scene->revision==prioritized_scene->revision &&
+            reference_scene->content_hash==prioritized_scene->content_hash,
+            "camera-priority execution changed canonical scene identity");
+        const auto worker_package_path=std::filesystem::temp_directory_path()/"metroplex-building-worker-test.mpx";
+        graphics::AsyncBuildingBase package_writer;
+        package_writer.request_shared(std::make_shared<const building::ParcelBuildingSystem>(system),catalog,root,
+            terrain,720,1,graphics::GrowableMeshLayer::CompactBase,{},terrain.render_world_snapshot(),{},false,
+            worker_package_path,true);
+        const auto exported_scene=drain(package_writer);
+        graphics::AsyncBuildingBase package_reader;
+        package_reader.request_shared(std::make_shared<const building::ParcelBuildingSystem>(system),catalog,root,
+            terrain,720,1,graphics::GrowableMeshLayer::CompactBase,{},terrain.render_world_snapshot(),{},false,
+            worker_package_path,false);
+        const auto imported_scene=drain(package_reader);
+        require(imported_scene->package_tiles==exported_scene->tiles.size() &&
+            imported_scene->content_hash==exported_scene->content_hash &&
+            imported_scene->revision==exported_scene->revision,
+            "building worker package changed canonical geometry or missed tiles");
+        geometry_equal(*imported_scene,system,catalog,root,terrain,720);
+        std::filesystem::remove(worker_package_path);
         graphics::AsyncBuildingBase serial_worker(false);
         serial_worker.request_shared(std::make_shared<const building::ParcelBuildingSystem>(system),catalog,root,terrain,720,1,graphics::GrowableMeshLayer::CompactBase,{},terrain.render_world_snapshot());const auto serial_first=drain(serial_worker);
         require(serial_first && serial_first->content_hash==first->content_hash && serial_first->revision==first->revision,

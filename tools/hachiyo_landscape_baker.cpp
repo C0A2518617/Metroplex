@@ -18,6 +18,19 @@ int main(int argc, char** argv) {
         std::cerr << "Failed to write Hachiyo landscape package\n";
         return 1;
     }
+    metroplex::graphics::RoadRenderPageCache roads(32.0);
+    roads.set_terrain(&terrain);
+    roads.set_driveway_accesses(landscape.driveway_accesses);
+    (void)roads.set_detail_level(metroplex::graphics::CorridorRenderLod::Far);
+    roads.mark_all_dirty(blueprint.roads);
+    (void)roads.rebuild_geometry(blueprint.roads);
+    auto road_path = std::filesystem::path(argv[1]).parent_path() / "hachiyo-roads.mpx";
+    const auto key = metroplex::app::hachiyo_road_package_key(blueprint.roads, terrain,
+        landscape.driveway_accesses, roads.page_size());
+    if (!metroplex::app::write_hachiyo_road_package(road_path, key, roads.pages())) {
+        std::cerr << "Failed to write Hachiyo road package\n";
+        return 1;
+    }
     std::cout << "Packed Hachiyo landscape: " << landscape.mesh.vertices.size() << " vertices, "
               << landscape.mesh.indices.size() << " indices\n";
 }

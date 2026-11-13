@@ -29,6 +29,7 @@
 #include "engine/graphics/virtual_material_range_types.h"
 #include "engine/graphics/terrain_visualization.h"
 #include "engine/graphics/terrain_vegetation.h"
+#include "engine/graphics/landscape_foliage.h"
 #include "engine/graphics/vegetation_visibility.h"
 #include "engine/graphics/vegetation_render_data.h"
 #include "engine/graphics/vegetation_facility_exclusion.h"
@@ -457,6 +458,7 @@ public:
         const RoadRenderMesh& mesh, std::span<const std::uint8_t> surface_tags);
     void set_terrain_vegetation_tiles(std::span<const TerrainVegetationTile> tiles);
     void set_terrain_vegetation_scene(std::shared_ptr<const PreparedVegetationScene> scene);
+    void set_landscape_foliage(const LandscapeFoliage& foliage);
     void set_terrain_vegetation_exclusions(std::span<const building::ParcelFootprint> footprints,
         std::shared_ptr<const PreparedVegetationScene> safe_scene,
         std::span<const land_use::PlacedArea> areas = {});
@@ -598,7 +600,7 @@ public:
     // Publishing an empty scene still retains residency for ordinary play.
     void clear_actor_instance_residency();
     void set_full_authored_uploads(bool enabled) noexcept { full_authored_uploads_ = enabled; }
-    struct AuthoredUploadMetrics { std::uint64_t requested = 0, transferred = 0, updates = 0, spatial_reused = 0, spatial_rebuilt = 0; double spatial_ms = 0; std::uint64_t shadow_reused = 0, shadow_rendered = 0; };
+    struct AuthoredUploadMetrics { std::uint64_t requested = 0, transferred = 0, updates = 0, spatial_reused = 0, spatial_rebuilt = 0; double spatial_ms = 0; std::uint64_t shadow_reused = 0, shadow_rendered = 0, shadow_partial = 0; };
     [[nodiscard]] const AuthoredUploadMetrics& authored_upload_metrics() const { return authored_upload_metrics_; }
     // Explicit test-only readback, after rendering; never part of normal frames.
     [[nodiscard]] bool verify_authored_uploads();
@@ -1421,7 +1423,9 @@ private:
         const GpuRoadPage& page) const noexcept;
     template<class Visible>
     void draw_road_pages(DrawPass pass, std::size_t slot, Visible&& visible);
-    bool draw_road_pages_gpu(const std::array<float, 20>& camera, ID3D12PipelineState* road_pipeline);
+    bool draw_road_pages_gpu(const std::array<float, 20>& camera, ID3D12PipelineState* road_pipeline,
+        D3D12_CPU_DESCRIPTOR_HANDLE scene_rtv, D3D12_CPU_DESCRIPTOR_HANDLE dsv,
+        bool terrain = false, const RoadRenderBounds* terrain_ready_bounds = nullptr);
     struct RoadPageDraw {
         std::array<D3D12_VERTEX_BUFFER_VIEW, 2> vertices;
         D3D12_INDEX_BUFFER_VIEW indices;
@@ -1432,9 +1436,16 @@ private:
     std::array<std::array<std::unique_ptr<Dx12Buffer>, 4>, frame_count> road_page_draw_uploads_;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> road_visibility_root_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_visibility_pipeline_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> road_compact_pipeline_;
     std::array<std::unique_ptr<Dx12Buffer>, frame_count> road_visibility_bounds_uploads_;
     std::array<Microsoft::WRL::ComPtr<ID3D12Resource>, frame_count> road_visibility_outputs_;
+    std::array<Microsoft::WRL::ComPtr<ID3D12Resource>, frame_count> road_visibility_scratch_;
     std::array<std::size_t, frame_count> road_visibility_output_sizes_{};
+    std::array<std::unique_ptr<Dx12Buffer>, frame_count> terrain_visibility_draw_uploads_;
+    std::array<std::unique_ptr<Dx12Buffer>, frame_count> terrain_visibility_bounds_uploads_;
+    std::array<Microsoft::WRL::ComPtr<ID3D12Resource>, frame_count> terrain_visibility_outputs_;
+    std::array<Microsoft::WRL::ComPtr<ID3D12Resource>, frame_count> terrain_visibility_scratch_;
+    std::array<std::size_t, frame_count> terrain_visibility_output_sizes_{};
     bool road_visibility_gpu_enabled_ = true;
     bool road_page_indirect_enabled_ = true;
     std::unordered_map<RoadRenderPageId, GpuRoadPage, RoadRenderPageIdHash> road_pages_;
@@ -1462,6 +1473,7 @@ private:
         std::unique_ptr<Dx12Buffer> indices;
         std::unique_ptr<Dx12Buffer> visual_values;
         RoadRenderBounds bounds{};
+        MeshVisibilityRange visibility_bounds{};
         std::uint32_t index_count = 0;
         std::size_t used_bytes = 0;
         // Staging borrows unchanged geometry until the complete layout commits.
@@ -1661,6 +1673,14 @@ private:
     void stage_resident_vegetation();
     void update_resident_vegetation_visibility();
     void draw_resident_vegetation(std::span<const VegetationDraw> draws, bool shadow, bool depth_prepass = false);
+    void draw_landscape_foliage(const std::array<float, 20>& constants, bool shadow);
+    struct LandscapeFoliageGpu {
+        std::unique_ptr<Dx12Buffer> vertices, indices, traffic, instances;
+        std::array<std::uint32_t, 3> index_counts{};
+        std::vector<MeshVisibilityRange> cells;
+    };
+    std::array<LandscapeFoliageGpu, landscape_foliage_segments.size()> landscape_foliage_;
+    std::uint64_t landscape_foliage_revision_ = 0;
     std::unique_ptr<Dx12Buffer> riparian_vertex_buffer_;
     std::unique_ptr<Dx12Buffer> riparian_index_buffer_;
     std::unique_ptr<Dx12Buffer> riparian_traffic_buffer_;
@@ -1808,6 +1828,13 @@ private:
     std::array<std::vector<std::uint64_t>, shadow_cascade_count_> shadow_cache_keys_;
     std::array<std::vector<std::uint64_t>, shadow_cascade_count_> shadow_key_scratch_;
     std::array<std::array<std::size_t,5>,shadow_cascade_count_> shadow_key_segment_ends_{};
+    struct ShadowTileSnapshot {
+        std::uint64_t key = 0;
+        std::array<float,3> minimum{}, maximum{};
+        std::vector<std::uint64_t> signature;
+    };
+    std::array<std::vector<ShadowTileSnapshot>,shadow_cascade_count_> shadow_tile_snapshots_;
+    std::array<std::array<std::size_t,2>,shadow_cascade_count_> shadow_tile_key_offsets_{};
     std::uint64_t active_road_pages_revision_ = 1U, active_terrain_pages_revision_ = 1U;
     struct RoadShadowDependencies {
         std::uint64_t publication = 0, revision = 0;

@@ -332,6 +332,26 @@ add_library(metroplex_station_pedestrian_simulation OBJECT
 target_include_directories(metroplex_station_pedestrian_simulation PRIVATE "${PROJECT_SOURCE_DIR}")
 target_compile_features(metroplex_station_pedestrian_simulation PRIVATE cxx_std_20)
 
+# Derived world packages must be rebuilt when any engine recipe or generated
+# procedural specification changes. Only package consumers include this header.
+file(GLOB_RECURSE METROPLEX_WORLD_PACKAGE_INPUTS CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/engine/*.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/*.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets_source/buildings/specs/*.json"
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets_source/buildings/archetypes/*.json")
+list(SORT METROPLEX_WORLD_PACKAGE_INPUTS)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${METROPLEX_WORLD_PACKAGE_INPUTS})
+set(METROPLEX_WORLD_PACKAGE_INPUT_HASHES "")
+foreach(package_input IN LISTS METROPLEX_WORLD_PACKAGE_INPUTS)
+    file(SHA256 "${package_input}" package_input_hash)
+    string(APPEND METROPLEX_WORLD_PACKAGE_INPUT_HASHES "${package_input_hash}")
+endforeach()
+string(SHA256 METROPLEX_WORLD_PACKAGE_FINGERPRINT "${METROPLEX_WORLD_PACKAGE_INPUT_HASHES}")
+string(SUBSTRING "${METROPLEX_WORLD_PACKAGE_FINGERPRINT}" 0 16 METROPLEX_WORLD_PACKAGE_FINGERPRINT)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
+configure_file(cmake/WorldPackageFingerprint.h.in
+    "${CMAKE_CURRENT_BINARY_DIR}/generated/world_package_fingerprint.h" @ONLY)
+
 add_library(metroplex_engine STATIC ${METROPLEX_ENGINE_SOURCES})
 target_link_libraries(metroplex_engine PRIVATE metroplex_station_pedestrian_simulation)
 target_link_libraries(metroplex_engine PUBLIC metroplex_ui_contracts metroplex_profiling)
@@ -582,14 +602,18 @@ add_executable(metroplex_hachiyo_landscape_baker EXCLUDE_FROM_ALL tools/hachiyo_
 target_link_libraries(metroplex_hachiyo_landscape_baker PRIVATE metroplex_engine)
 if(WIN32 AND NOT CMAKE_CROSSCOMPILING)
     set(hachiyo_landscape_package "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets/worlds/hachiyo-landscape.mpx")
-    add_custom_command(OUTPUT "${hachiyo_landscape_package}"
+    set(hachiyo_road_package "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets/worlds/hachiyo-roads.mpx")
+    add_custom_command(OUTPUT "${hachiyo_landscape_package}" "${hachiyo_road_package}"
         COMMAND $<TARGET_FILE:metroplex_hachiyo_landscape_baker> "${hachiyo_landscape_package}"
         DEPENDS metroplex_hachiyo_landscape_baker
         COMMENT "Baking the Hachiyo landscape package"
         VERBATIM)
-    add_custom_target(metroplex_hachiyo_landscape_package DEPENDS "${hachiyo_landscape_package}")
+    add_custom_target(metroplex_hachiyo_landscape_package DEPENDS "${hachiyo_landscape_package}" "${hachiyo_road_package}")
     add_dependencies(metroplex metroplex_hachiyo_landscape_package)
-    install(FILES "${hachiyo_landscape_package}" DESTINATION bin/assets/worlds)
+    install(FILES "${hachiyo_landscape_package}" "${hachiyo_road_package}" DESTINATION bin/assets/worlds)
+    # Exported from the final executable with --bake-hachiyo-buildings.
+    install(FILES "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets/worlds/hachiyo-buildings.mpx"
+        DESTINATION bin/assets/worlds OPTIONAL)
 endif()
 
 foreach(experience_suite progression rail session_recovery interaction input)

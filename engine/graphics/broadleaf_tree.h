@@ -17,7 +17,7 @@ inline constexpr std::uint32_t compact_foliage_crown_marker = 1U << 29U;
 
 inline void append_compact_foliage_crown(RoadRenderMesh& mesh,double x,double y,
     double z,double radius,double height,std::array<float,4> color,
-    std::uint64_t seed,unsigned segments, bool double_winding = true) {
+    std::uint64_t seed,unsigned segments, bool double_winding = true, bool normalized_prototype = false) {
     constexpr double tau=6.28318530717958647692;
     // Exactly the old hull's index cost (24 * segments), but disconnected,
     // masked branchlets break its opaque sphere silhouette.
@@ -45,12 +45,15 @@ inline void append_compact_foliage_crown(RoadRenderMesh& mesh,double x,double y,
         for(const auto& q:std::array<std::array<double,2>,4>{{{{-1,-1}},{{1,-1}},{{1,1}},{{-1,1}}}}) {
             RoadRenderVertex v{};
             v.position[0]=static_cast<float>(cx+ux*q[0]*extent+vx*q[1]*width);
-            v.position[1]=static_cast<float>(std::clamp(cy+uy*q[0]*extent+vy*q[1]*width,y,y+height));
+            const auto vertical_offset = uy*q[0]*extent+vy*q[1]*width;
+            v.position[1]=static_cast<float>(normalized_prototype ? vertical_offset :
+                std::clamp(cy+vertical_offset,y,y+height));
             v.position[2]=static_cast<float>(cz+uz*q[0]*extent+vz*q[1]*width);
             std::copy(color.begin(),color.end(),v.color);
             const float shade=static_cast<float>(.58+.24*t+.10*std::sin(card*1.32));
             for(unsigned c=0;c<3;++c) v.color[c]*=shade;
             v.road_coordinates[0]=static_cast<float>(q[0]);v.road_coordinates[1]=static_cast<float>(q[1]);
+            if (normalized_prototype) v.color[3] = static_cast<float>(cy);
             v.asset_material=foliage_normal_material_marker|(1U<<26U)|compact_foliage_crown_marker|
                 static_cast<std::uint32_t>(seed&255U)|(160U<<8U)|(nu<<16U)|(nv<<21U);
             mesh.vertices.push_back(v);mesh.structural_values.push_back(254U);
