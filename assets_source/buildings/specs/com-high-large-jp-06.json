@@ -1,38 +1,138 @@
 {
   "id": "com-high-large-jp-06",
-  "name": "Japanese com large 06",
   "extends": "supermarket",
+  "revision": 2,
+  "name": "駐車階の換気帯が見える食品・生活館",
   "use": "commercial",
   "density": "high",
   "level": 3,
   "lot_width": 44,
-  "lot_depth": 31,
+  "lot_depth": 40,
   "frontage": 44,
   "seed": 91105,
   "masses": [
     {
       "width": 40,
       "depth": 25,
+      "x": 0,
+      "z": 3.5,
+      "base": 0,
       "storeys": [
         {
-          "count": 5,
-          "height": 3.2,
+          "count": 1,
+          "height": 4.4,
+          "finish": "ceramic-tile",
+          "color": "#525759",
+          "window": "louvre",
+          "window_width": 3.2,
+          "window_height": 2.35,
+          "sill": 0.13
+        },
+        {
+          "count": 2,
+          "height": 3.9,
           "finish": "precast",
-          "color": "#c8b9a8",
-          "window": "ribbon",
-          "window_width": 1.6,
-          "window_height": 1.8,
-          "sill": 0.8,
-          "balcony": "none",
-          "cornice": true,
-          "spandrel_color": "#a7a39a"
+          "color": "#b5b9b0",
+          "window": "tall",
+          "window_width": 1.8,
+          "window_height": 2.1,
+          "sill": 0.72
         }
       ],
-      "roof": "flat-parapet",
+      "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.2,
-      "span": 3.0
+      "eave": 0,
+      "span": 14,
+      "windowless_sides": [
+        "right"
+      ]
+    },
+    {
+      "width": 35,
+      "depth": 25,
+      "x": -2.5,
+      "z": 3.5,
+      "base": 12.2,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 3.5,
+          "finish": "precast",
+          "color": "#abaeaa",
+          "window": "ribbon",
+          "window_width": 3.3,
+          "window_height": 1.1,
+          "sill": 0.94,
+          "spandrel_color": "#333a3a"
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 8,
+      "windowless_sides": [
+        "right"
+      ]
+    },
+    {
+      "width": 5,
+      "depth": 22,
+      "x": 17.5,
+      "z": 2,
+      "base": 12.2,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 5,
+          "finish": "standing-seam",
+          "color": "#5f6869",
+          "window": "small",
+          "window_width": 0.7,
+          "window_height": 0.45,
+          "sill": 1.4,
+          "standing_seam_width": 0.075
+        }
+      ],
+      "roof": "rear-shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 4.6,
+      "eave": 0,
+      "span": 8,
+      "windowless_sides": [
+        "front",
+        "back",
+        "left",
+        "right"
+      ]
     }
-  ]
+  ],
+  "ground": "shop",
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 4,
+    "signs": []
+  },
+  "attachments": {
+    "ac_units": 2,
+    "meters": 2,
+    "downpipes": 2,
+    "planters": false,
+    "rooftop_cooling": false,
+    "roof_fence": {
+      "kind": "rail",
+      "height": 0.79
+    }
+  },
+  "variants": 6,
+  "site": {
+    "kind": "danchi-court",
+    "paving": "paving-grey",
+    "boundary": "none",
+    "carport": false,
+    "street_wall": false,
+    "life": "none"
+  },
+  "variants_count": 1
 }

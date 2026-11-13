@@ -1,0 +1,172 @@
+{
+  "id": "com-high-slender-retail-05",
+  "extends": "pencil-building",
+  "revision": 4,
+  "name": "紺の縦長壁と角窓の飲食タワー",
+  "use": "commercial",
+  "density": "high",
+  "level": 3,
+  "lot_width": 14,
+  "lot_depth": 20,
+  "frontage": 14,
+  "seed": 730305,
+  "masses": [
+    {
+      "width": {
+        "min": 9.048,
+        "max": 10.4
+      },
+      "depth": {
+        "min": 12.615,
+        "max": 14.5
+      },
+      "x": 0,
+      "z": -0.5,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.92,
+            "max": 4.08
+          },
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#726c67",
+              "#4f6366",
+              "#665b53"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 1.62,
+            "max": 1.854
+          },
+          "window_height": {
+            "min": 1.35,
+            "max": 1.545
+          },
+          "sill": 0.8,
+          "balcony": "none"
+        },
+        {
+          "count": {
+            "min": 7,
+            "max": 8
+          },
+          "height": {
+            "min": 3.12,
+            "max": 3.28
+          },
+          "finish": "metal-siding",
+          "color": {
+            "any": [
+              "#5e6469",
+              "#697275",
+              "#6b6f77"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.125,
+            "max": 1.288
+          },
+          "window_height": {
+            "min": 1.935,
+            "max": 2.215
+          },
+          "sill": 0.4,
+          "balcony": "none",
+          "side_tall_windows": true,
+          "spandrel_color": {
+            "any": [
+              "#6a7f87",
+              "#3c6575"
+            ]
+          },
+          "tenant_window_text": "居酒屋",
+          "tenant_style": "navy-white"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 3.76,
+        "max": 4.48
+      },
+      "corner_cut": {
+        "min": 0.63,
+        "max": 0.7
+      },
+      "corner_windows": true,
+      "podium_storeys": 1,
+      "podium_finish": "ceramic-tile",
+      "podium_color": {
+        "any": [
+          "#726c67",
+          "#4f6366",
+          "#665b53"
+        ]
+      },
+      "crown": {
+        "any": [
+          "penthouse",
+          "parapet"
+        ]
+      }
+    }
+  ],
+  "ground": "shop",
+  "storefront": {
+    "type": "izakaya",
+    "bays": 1,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "居酒屋 つき穂",
+        "style": "navy-white"
+      },
+      {
+        "kind": "rooftop",
+        "text": "居酒屋 つき穂",
+        "style": "navy-white"
+      },
+      {
+        "kind": "projecting",
+        "text": "居酒屋 つき穂",
+        "style": "navy-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 3
+    },
+    "meters": {
+      "min": 3,
+      "max": 5
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 3
+    },
+    "rooftop_tank": false,
+    "ducts": true,
+    "ladder": false,
+    "planters": false,
+    "vending_machine": true
+  },
+  "variants": 6,
+  "site": {
+    "carport": false,
+    "street_wall": true
+  },
+  "variants_count": 6
+}
