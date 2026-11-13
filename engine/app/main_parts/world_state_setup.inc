@@ -1660,10 +1660,11 @@
             std::unique_ptr<graphics::RoadRenderPageCache> cache;
             std::string error;
             bool done = false;
-            std::uint64_t road_stamp = 0U, terrain_hash = 0U, driveway_revision = 0U, edit_generation = 0U;
+            std::uint64_t road_stamp = 0U, terrain_hash = 0U, driveway_revision = 0U, edit_generation = 0U, tuning = 0U, signature = 0U;
         };
         std::shared_ptr<InitialRoadBuild> initial_road_build;
         std::optional<app::HachiyoRoadPackage> initial_road_pages;
+        std::optional<std::uint64_t> initial_road_package_key;
         // Capture before the HUD becomes interactive, not on the first zoom.
         // Edits/load cancel the scene; all camera-only LOD requests share it.
         road_lod_signature = road_lod_content_signature();

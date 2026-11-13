@@ -611,8 +611,9 @@ if(WIN32 AND NOT CMAKE_CROSSCOMPILING)
     add_custom_target(metroplex_hachiyo_landscape_package DEPENDS "${hachiyo_landscape_package}" "${hachiyo_road_package}")
     add_dependencies(metroplex metroplex_hachiyo_landscape_package)
     install(FILES "${hachiyo_landscape_package}" "${hachiyo_road_package}" DESTINATION bin/assets/worlds)
-    # Exported from the final executable with --bake-hachiyo-buildings.
+    # Exported from the final executable by scripts/bake_hachiyo_world.ps1.
     install(FILES "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets/worlds/hachiyo-buildings.mpx"
+        "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets/worlds/hachiyo-overview-bounds.mpx"
         DESTINATION bin/assets/worlds OPTIONAL)
 endif()
 

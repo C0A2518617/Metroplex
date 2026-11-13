@@ -1,6 +1,8 @@
 #include "engine/app/hachiyo_landscape_package.h"
 
 #include "engine/core/atomic_file.h"
+#include "engine/core/log.h"
+#include "engine/graphics/city_detail_tuning.h"
 #include "engine/graphics/geometry_checksum.h"
 #include "world_package_fingerprint.h"
 
@@ -189,16 +191,24 @@ void HachiyoRoadPackage::rebuild_views() {
 
 std::uint64_t hachiyo_road_package_key(const transport::RoadNetworkSource& roads,
     const terrain::TerrainHeightfield& terrain, std::span<const graphics::RoadDrivewayAccess> driveways,
-    double page_size) {
+    std::span<const transport::RoadSegmentCorridorBinding> bindings, double page_size) {
     std::uint64_t hash = METROPLEX_WORLD_PACKAGE_SOURCE_HASH;
     const auto mix = [&](std::uint64_t value) {
         hash ^= value + 0x9e3779b97f4a7c15ULL + (hash << 6U) + (hash >> 2U);
     };
     mix(roads.state_hash()); mix(terrain.render_content_hash()); mix(std::bit_cast<std::uint64_t>(page_size));
+    mix(graphics::city_detail_tuning_revision());
     mix(driveways.size());
     for (const auto& access : driveways) {
         mix(access.segment_id); mix(std::bit_cast<std::uint64_t>(access.center.x));
         mix(std::bit_cast<std::uint64_t>(access.center.y)); mix(std::bit_cast<std::uint64_t>(access.width));
+    }
+    std::vector<transport::RoadSegmentCorridorBinding> ordered(bindings.begin(), bindings.end());
+    std::sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b) { return a.segment_id < b.segment_id; });
+    mix(ordered.size());
+    for (const auto& binding : ordered) {
+        mix(binding.segment_id); mix(binding.runtime ? binding.runtime->content_hash : 0U);
+        mix(binding.use_runtime_simulation ? 1U : 0U);
     }
     return hash;
 }
@@ -231,12 +241,19 @@ bool write_hachiyo_road_package(const std::filesystem::path& path, std::uint64_t
 
 std::optional<HachiyoRoadPackage> load_hachiyo_road_package(const std::filesystem::path& path, std::uint64_t key) {
     std::error_code error; const auto bytes = std::filesystem::file_size(path, error);
-    if (error || bytes > 4ULL * 1024U * 1024U * 1024U) return std::nullopt;
+    if (error || bytes > 4ULL * 1024U * 1024U * 1024U) {
+        core::log_format(core::LogLevel::Info, "Hachiyo road package unavailable: {}", error.message());
+        return std::nullopt;
+    }
     std::ifstream stream(path, std::ios::binary);
     std::array<std::uint64_t, 3> header{};
     if (!transfer(stream, std::span{header}) || header[0] != 0x4d5058524f414401ULL ||
         header[1] != key || header[2] == 0 || header[2] > maximum_metadata_items ||
-        header[2] > bytes / 64U) return std::nullopt;
+        header[2] > bytes / 64U) {
+        core::log_format(core::LogLevel::Info, "Hachiyo road package header rejected: stored_key={} expected_key={} pages={}",
+            header[1], key, header[2]);
+        return std::nullopt;
+    }
     HachiyoRoadPackage result; result.pages.resize(static_cast<std::size_t>(header[2]));
     std::uint64_t revision = 0x8000000000000000ULL;
     for (auto& page : result.pages) {
@@ -255,7 +272,10 @@ std::optional<HachiyoRoadPackage> load_hachiyo_road_package(const std::filesyste
             page.traffic_values.size() != page.mesh.vertices.size() ||
             page.structural_values.size() != page.mesh.vertices.size() ||
             std::any_of(page.mesh.indices.begin(), page.mesh.indices.end(),
-                [&](auto index) { return index >= page.mesh.vertices.size(); })) return std::nullopt;
+                [&](auto index) { return index >= page.mesh.vertices.size(); })) {
+            core::log_format(core::LogLevel::Warning, "Hachiyo road package rejected page {}", revision - 0x8000000000000000ULL);
+            return std::nullopt;
+        }
         page.segment_count = static_cast<std::size_t>(counts[0]);
         page.junction_count = static_cast<std::size_t>(counts[1]);
         page.geometry_revision = ++revision; page.traffic_revision = revision;

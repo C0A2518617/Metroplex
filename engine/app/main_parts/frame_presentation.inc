@@ -1768,7 +1768,9 @@
                         road_source.committed_change_stamp() != initial_road_build->road_stamp ||
                         terrain_heightfield.render_content_hash() != initial_road_build->terrain_hash ||
                         city_driveway_revision != initial_road_build->driveway_revision ||
-                        metro_edit_generation != initial_road_build->edit_generation || !corridor_runtime.bindings().empty() ||
+                        metro_edit_generation != initial_road_build->edit_generation ||
+                        road_lod_content_signature() != initial_road_build->signature ||
+                        graphics::city_detail_tuning_revision() != initial_road_build->tuning ||
                         (transport_view && transport_view_mode >= 4U) ||
                         weather_state == graphics::WeatherState::Snow || snow_cover.amount() > .01;
                     if (invalidate) {
@@ -1788,6 +1790,10 @@
                         if (completed) {
                             completed->set_terrain(&terrain_heightfield);
                             completed->set_corridor_bindings(corridor_runtime.bindings());
+                            completed->set_selected(selected);
+                            (void)completed->set_traffic_visible(transport_view && transport_view_mode >= 4U,
+                                weather_state == graphics::WeatherState::Snow || snow_cover.amount() > .01);
+                            (void)completed->update_traffic(routing.all_segment_statistics());
                             road_cache = std::move(*completed);
                             initial_road_build.reset(); initial_road_pages.reset();
                             page_upload_required = true;
@@ -1828,37 +1834,58 @@
                             terrain_cutout_source_hash = road_geometry_hash;
                         }
                     }
-                    if (!initial_road_build && rendered_frames == 0U && hachiyo_city_fixture &&
-                        road_cache.page_size() == 32.0 && corridor_runtime.bindings().empty() &&
+                    if (hachiyo_city_fixture && !initial_road_build && rendered_frames <= 1U) {
+                        core::log_format(core::LogLevel::Info,
+                            "Hachiyo road package eligibility: frame={} pages={} page_size={} corridors={} terrain_match={} edited_pages={} selected={} traffic_view={} snow={} tuning={}",
+                            rendered_frames, road_cache.pages().size(), road_cache.page_size(), corridor_runtime.bindings().size(),
+                            terrain_heightfield.config() == app::hachiyo_landscape_terrain_config(),
+                            terrain_heightfield.edited_page_coords().size(), selected.has_value(),
+                            transport_view && transport_view_mode >= 4U,
+                            weather_state == graphics::WeatherState::Snow || snow_cover.amount() > .01,
+                            graphics::city_detail_tuning_revision());
+                    }
+                    if (initial_road_pages && !initial_road_build && rendered_frames == 0U && hachiyo_city_fixture &&
+                        road_cache.page_size() == 32.0 &&
                         terrain_heightfield.config() == app::hachiyo_landscape_terrain_config() &&
                         terrain_heightfield.edited_page_coords().empty() && !selected &&
                         !(transport_view && transport_view_mode >= 4U) &&
                         weather_state != graphics::WeatherState::Snow && snow_cover.amount() <= .01) {
                         const auto key = app::hachiyo_road_package_key(road_source, terrain_heightfield,
-                            city_driveway_accesses, road_cache.page_size());
-                        auto package = app::load_hachiyo_road_package(
-                            runtime_paths.asset_root / "worlds/hachiyo-roads.mpx", key);
-                        if (package) {
+                            city_driveway_accesses, corridor_runtime.bindings(), road_cache.page_size());
+                        if (initial_road_package_key == key) {
                             auto scene = std::make_shared<RoadLodSceneSnapshot>();
                             scene->roads = road_source; scene->terrain = terrain_heightfield.capture_persistent_state();
                             scene->driveway_accesses = city_driveway_accesses;
+                            scene->corridors.reserve(corridor_runtime.bindings().size());
+                            for (const auto& binding : corridor_runtime.bindings()) {
+                                if (binding.runtime) scene->corridors.push_back({binding.segment_id, *binding.runtime,
+                                    binding.use_runtime_simulation});
+                            }
                             auto build = std::make_shared<InitialRoadBuild>();
                             build->road_stamp = road_source.committed_change_stamp();
                             build->terrain_hash = terrain_heightfield.render_content_hash();
                             build->driveway_revision = city_driveway_revision;
                             build->edit_generation = metro_edit_generation;
+                            build->tuning = graphics::city_detail_tuning_revision();
+                            build->signature = road_lod_content_signature();
                             const auto lod = active_road_lod;
                             const auto page_size = road_cache.page_size();
                             const std::array<double,3U> focus{std::floor(camera.center_x/128.0)*128.0,
                                 std::floor(camera.center_y/128.0)*128.0,640.0};
                             road_lod_prewarm_jobs.submit_named("initial road authority", [build, scene, lod, page_size, focus] {
                                 try {
+                                    const graphics::CityDetailTuningScope tuning_scope(build->tuning);
                                     terrain::TerrainHeightfield snapshot(scene->terrain.config);
                                     std::string error;
                                     if (!snapshot.restore_persistent_state(scene->terrain, &error))
                                         throw std::runtime_error("initial road terrain snapshot invalid: " + error);
                                     auto cache = std::make_unique<graphics::RoadRenderPageCache>(page_size);
-                                    cache->set_terrain(&snapshot); cache->set_driveway_accesses(scene->driveway_accesses);
+                                    std::vector<transport::RoadSegmentCorridorBinding> bindings;
+                                    bindings.reserve(scene->corridors.size());
+                                    for (const auto& binding : scene->corridors)
+                                        bindings.push_back({binding.segment_id, &binding.runtime, binding.use_runtime_simulation});
+                                    cache->set_terrain(&snapshot); cache->set_corridor_bindings(bindings);
+                                    cache->set_driveway_accesses(scene->driveway_accesses);
                                     (void)cache->set_detail_level(lod); (void)cache->set_detail_focus(focus);
                                     cache->mark_all_dirty(scene->roads); (void)cache->rebuild_geometry(scene->roads);
                                     std::scoped_lock lock(build->mutex); build->cache = std::move(cache); build->done = true;
@@ -1866,13 +1893,13 @@
                                     std::scoped_lock lock(build->mutex); build->error = error.what(); build->done = true;
                                 }
                             });
-                            initial_road_build = std::move(build); initial_road_pages = std::move(*package);
-                            initial_road_pages->rebuild_views();
+                            initial_road_build = std::move(build);
                             page_upload_required = true; geometry_dirty = false;
                             core::log(core::LogLevel::Info, "Hachiyo baked road pages loaded; editable roads building asynchronously");
                         }
                     }
                     if (!initial_road_build) {
+                    initial_road_pages.reset(); initial_road_package_key.reset();
                     const auto& update = [&]() -> const auto& {
                         core::HitchScope hitch_scope_6("road-geometry", "roads", road_source.segments().size());
                         return road_cache.rebuild_geometry(road_source);

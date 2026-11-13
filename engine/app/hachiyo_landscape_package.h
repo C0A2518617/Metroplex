@@ -24,7 +24,7 @@ struct HachiyoRoadPackage {
 };
 [[nodiscard]] std::uint64_t hachiyo_road_package_key(const transport::RoadNetworkSource& roads,
     const terrain::TerrainHeightfield& terrain, std::span<const graphics::RoadDrivewayAccess> driveways,
-    double page_size);
+    std::span<const transport::RoadSegmentCorridorBinding> bindings, double page_size);
 [[nodiscard]] bool write_hachiyo_road_package(const std::filesystem::path& path, std::uint64_t key,
     std::span<const graphics::RoadRenderPage* const> pages);
 [[nodiscard]] std::optional<HachiyoRoadPackage> load_hachiyo_road_package(
