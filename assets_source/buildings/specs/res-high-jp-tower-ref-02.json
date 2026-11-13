@@ -1,6 +1,6 @@
 {
   "id": "res-high-jp-tower-ref-02",
-  "revision": 6,
+  "revision": 7,
   "name": "res-high-jp-tower-ref-02",
   "use": "residential",
   "density": "high",
@@ -26,95 +26,58 @@
   },
   "masses": [
     {
-      "width": 30.0,
-      "depth": 24.0,
+      "width": 36,
+      "depth": 31,
       "base": 0,
       "roof": "flat",
       "roof_material": "membrane",
       "eave": 0,
       "storeys": [
         {
-          "count": 3,
-          "height": 3.4,
+          "count": 1,
+          "height": 3.0,
           "finish": "precast",
           "color": "#c7c8c4",
           "window": "ribbon",
-          "window_height": 2.7,
+          "window_height": 2.6,
+          "sill": 0.25,
+          "window_width": 4.0,
+          "tower_facade": true
+        },
+        {
+          "count": 2,
+          "height": 3.0,
+          "finish": "precast",
+          "color": "#c7c8c4",
+          "window": "ribbon",
+          "window_height": 2.6,
           "sill": 0.25,
           "window_width": 4.0
-        },
-        {
-          "count": 9,
-          "height": 3.15,
-          "finish": "curtain",
-          "color": "#35474e",
-          "window": "ribbon",
-          "window_height": 2.4,
-          "sill": 0.3,
-          "tower_facade": true,
-          "slab_color": "#d2d3ce",
-          "guard_color": "#2b2f33",
-          "fin_spacing": 0,
-          "tower_balcony": true,
-          "balcony_depth": 1
         }
       ],
-      "crown": "default",
       "podium_storeys": 3,
       "tower_textures": {
-        "wall": {
-          "id": "jp_tower_tile_beige_v01",
-          "tint": "#ffffff",
-          "scale_m": 1.2
-        },
-        "slab": {
-          "id": "jp_tower_tile_beige_v01",
-          "tint": "#ffffff",
-          "scale_m": 1.2
-        },
-        "spandrel": {
-          "id": "jp_tower_spandrel_v01",
-          "tint": "#ffffff",
-          "scale_m": 2.4
-        },
-        "balcony_floor": {
-          "id": "jp_tower_balcony_coating_v01",
-          "tint": "#ffffff",
-          "scale_m": 2
-        },
-        "balcony_ceiling": {
-          "id": "jp_tower_concrete_v01",
-          "tint": "#ffffff",
-          "scale_m": 2
-        },
-        "louver": {
-          "id": "jp_tower_louver_v01",
-          "tint": "#ffffff",
-          "scale_m": 2
-        },
-        "interior": {
-          "id": "jp_tower_interior_v01",
-          "tint": "#ffffff",
-          "scale_m": 4
-        },
         "podium": {
           "id": "jp_tower_podium_granite_v01",
           "tint": "#ffffff",
           "scale_m": 1.2
         }
-      }
+      },
+      "z": -1.5,
+      "corner_cut": 5,
+      "roof_follow_footprint": true
     },
     {
-      "width": 29.2,
-      "depth": 23.2,
-      "base": 38.55,
-      "roof": "flat",
+      "width": 32,
+      "depth": 27,
+      "base": 9.15,
+      "roof": "flat-parapet",
       "roof_material": "membrane",
       "eave": 0,
       "storeys": [
         {
-          "count": 9,
-          "height": 3.15,
+          "count": 32,
+          "height": 3.2,
           "finish": "curtain",
           "color": "#35474e",
           "window": "ribbon",
@@ -125,10 +88,27 @@
           "guard_color": "#2b2f33",
           "fin_spacing": 0,
           "tower_balcony": true,
-          "balcony_depth": 1
+          "balcony_depth": 1.35,
+          "tower_balcony_long_faces": true
+        },
+        {
+          "count": 4,
+          "height": 3.075,
+          "finish": "curtain",
+          "color": "#35474e",
+          "window": "ribbon",
+          "window_height": 2.4,
+          "sill": 0.3,
+          "tower_facade": true,
+          "slab_color": "#d2d3ce",
+          "guard_color": "#2b2f33",
+          "fin_spacing": 0,
+          "tower_balcony": true,
+          "balcony_depth": 1.35,
+          "tower_balcony_long_faces": true
         }
       ],
-      "crown": "default",
+      "crown": "penthouse",
       "tower_textures": {
         "wall": {
           "id": "jp_tower_tile_beige_v01",
@@ -164,149 +144,12 @@
           "id": "jp_tower_interior_v01",
           "tint": "#ffffff",
           "scale_m": 4
-        },
-        "podium": {
-          "id": "jp_tower_podium_granite_v01",
-          "tint": "#ffffff",
-          "scale_m": 1.2
         }
-      }
-    },
-    {
-      "width": 28.4,
-      "depth": 22.4,
-      "base": 66.9,
-      "roof": "flat",
-      "roof_material": "membrane",
-      "eave": 0,
-      "storeys": [
-        {
-          "count": 9,
-          "height": 3.15,
-          "finish": "curtain",
-          "color": "#35474e",
-          "window": "ribbon",
-          "window_height": 2.4,
-          "sill": 0.3,
-          "tower_facade": true,
-          "slab_color": "#d2d3ce",
-          "guard_color": "#2b2f33",
-          "fin_spacing": 0,
-          "tower_balcony": true,
-          "balcony_depth": 1
-        }
-      ],
-      "crown": "default",
-      "tower_textures": {
-        "wall": {
-          "id": "jp_tower_tile_beige_v01",
-          "tint": "#ffffff",
-          "scale_m": 1.2
-        },
-        "slab": {
-          "id": "jp_tower_tile_beige_v01",
-          "tint": "#ffffff",
-          "scale_m": 1.2
-        },
-        "spandrel": {
-          "id": "jp_tower_spandrel_v01",
-          "tint": "#ffffff",
-          "scale_m": 2.4
-        },
-        "balcony_floor": {
-          "id": "jp_tower_balcony_coating_v01",
-          "tint": "#ffffff",
-          "scale_m": 2
-        },
-        "balcony_ceiling": {
-          "id": "jp_tower_concrete_v01",
-          "tint": "#ffffff",
-          "scale_m": 2
-        },
-        "louver": {
-          "id": "jp_tower_louver_v01",
-          "tint": "#ffffff",
-          "scale_m": 2
-        },
-        "interior": {
-          "id": "jp_tower_interior_v01",
-          "tint": "#ffffff",
-          "scale_m": 4
-        },
-        "podium": {
-          "id": "jp_tower_podium_granite_v01",
-          "tint": "#ffffff",
-          "scale_m": 1.2
-        }
-      }
-    },
-    {
-      "width": 27.6,
-      "depth": 21.6,
-      "base": 95.25,
-      "roof": "flat",
-      "roof_material": "membrane",
-      "eave": 0,
-      "storeys": [
-        {
-          "count": 9,
-          "height": 3.15,
-          "finish": "curtain",
-          "color": "#35474e",
-          "window": "ribbon",
-          "window_height": 2.4,
-          "sill": 0.3,
-          "tower_facade": true,
-          "slab_color": "#d2d3ce",
-          "guard_color": "#2b2f33",
-          "fin_spacing": 0,
-          "tower_balcony": true,
-          "balcony_depth": 1
-        }
-      ],
-      "crown": "louvres",
-      "tower_textures": {
-        "wall": {
-          "id": "jp_tower_tile_beige_v01",
-          "tint": "#ffffff",
-          "scale_m": 1.2
-        },
-        "slab": {
-          "id": "jp_tower_tile_beige_v01",
-          "tint": "#ffffff",
-          "scale_m": 1.2
-        },
-        "spandrel": {
-          "id": "jp_tower_spandrel_v01",
-          "tint": "#ffffff",
-          "scale_m": 2.4
-        },
-        "balcony_floor": {
-          "id": "jp_tower_balcony_coating_v01",
-          "tint": "#ffffff",
-          "scale_m": 2
-        },
-        "balcony_ceiling": {
-          "id": "jp_tower_concrete_v01",
-          "tint": "#ffffff",
-          "scale_m": 2
-        },
-        "louver": {
-          "id": "jp_tower_louver_v01",
-          "tint": "#ffffff",
-          "scale_m": 2
-        },
-        "interior": {
-          "id": "jp_tower_interior_v01",
-          "tint": "#ffffff",
-          "scale_m": 4
-        },
-        "podium": {
-          "id": "jp_tower_podium_granite_v01",
-          "tint": "#ffffff",
-          "scale_m": 1.2
-        }
-      }
+      },
+      "z": -1.5,
+      "corner_cut": 4,
+      "corner_windows": true,
+      "roof_follow_footprint": true
     }
   ],
   "variants": 3

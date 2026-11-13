@@ -1,6 +1,6 @@
 {
   "id": "res-low-ka-shop-house-01",
-  "revision": 1,
+  "revision": 2,
   "name": "Key Art Shop House",
   "use": "commercial",
   "density": "low",
@@ -12,40 +12,97 @@
   "variants": 0,
   "masses": [
     {
-      "width": 6,
-      "depth": 8,
-      "roof": "gable",
-      "roof_material": "kawara",
-      "roof_pitch_deg": 25,
-      "eave": 0.4,
-      "span": 3,
+      "width": 5.9,
+      "depth": 5.5,
+      "x": 0,
+      "z": 0.35,
+      "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": 3,
-          "finish": "mortar",
-          "color": "#c5b8a1",
-          "window": "sliding",
-          "window_width": 1.6,
-          "window_height": 1.8,
-          "sill": 0.25,
+          "height": 2.9,
+          "finish": "exposed-concrete",
+          "color": "#c1b6a7",
+          "window": "small",
+          "window_width": 0.68,
+          "window_height": 0.62,
+          "sill": 1.3,
           "balcony": "none"
-        },
-        {
-          "count": 1,
-          "height": 2.8,
-          "finish": "board",
-          "color": "#d1c5ad",
-          "window": "sliding",
-          "window_width": 1.6,
-          "window_height": 1.8,
-          "sill": 0.25,
-          "balcony": "railing",
-          "balcony_depth": 0.8,
-          "guard_material": "lattice"
         }
       ],
-      "z": -0.7
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 3.3
+    },
+    {
+      "width": 4.6,
+      "depth": 2.5,
+      "x": -0.55,
+      "z": -3.65,
+      "base": 0.04,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.01,
+          "finish": "mortar",
+          "color": "#bfb3a1",
+          "window": "sliding",
+          "window_width": 1.38,
+          "window_height": 1.12,
+          "sill": 0.82,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.065,
+            "color": "#656055",
+            "depth": 0.1
+          }
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 3.7,
+      "windowless_sides": [
+        "front"
+      ]
+    },
+    {
+      "width": 4.6,
+      "depth": 5.6,
+      "x": -0.55,
+      "z": -1.0,
+      "base": 3.05,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.94,
+          "finish": "cedar",
+          "color": "#8f755b",
+          "window": "sliding",
+          "window_width": 2.62,
+          "window_height": 2.02,
+          "sill": 0.12,
+          "balcony": "railing",
+          "balcony_depth": 0.8,
+          "guard_material": "lattice",
+          "rail_frame_color": "#65513d",
+          "window_frame": {
+            "width": 0.085,
+            "color": "#49443c",
+            "depth": 0.13
+          }
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "metal-dark",
+      "roof_pitch_deg": 27,
+      "eave": 0.25,
+      "span": 4,
+      "eave_gable": 0.84,
+      "roof_ridge": "long"
     }
   ],
   "ground": "shop-house",
@@ -54,7 +111,8 @@
     "bays": 1
   },
   "attachments": {
-    "ac_units": 1
+    "ac_units": 1,
+    "downpipes": 1
   },
   "site": {
     "kind": "default",

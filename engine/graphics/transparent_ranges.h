@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/graphics/mesh_visibility.h"
+#include <cstring>
 #include <optional>
 #include <string_view>
 
@@ -81,6 +82,20 @@ inline std::vector<GlassRangeBlock> glass_range_blocks(std::span<const MeshVisib
         blocks.push_back(block);
     }
     return blocks;
+}
+template<class Index>
+void pack_glass_indices(std::span<const Index> indices, std::span<MeshVisibilityRange> ranges,
+    std::vector<std::byte>& storage) {
+    std::size_t index_count = 0;
+    for (const auto& range : ranges) index_count += range.count;
+    storage.resize(index_count * sizeof(Index));
+    std::size_t offset = 0;
+    for (auto& range : ranges) {
+        const auto bytes = std::as_bytes(indices.subspan(range.first, range.count));
+        std::memcpy(storage.data() + offset * sizeof(Index), bytes.data(), bytes.size());
+        range.first = static_cast<std::uint32_t>(offset);
+        offset += range.count;
+    }
 }
 inline GlassBlockVisibility glass_block_visibility(const GlassRangeBlock& block,
     const MeshVisibilityFrustum& frustum) noexcept {

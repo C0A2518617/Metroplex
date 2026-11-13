@@ -1,0 +1,137 @@
+{
+  "id": "com-medium-narrow-shop-01",
+  "extends": "pencil-building",
+  "name": "細い敷地の店舗付き雑居ビル",
+  "revision": 3,
+  "use": "commercial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 5,
+  "lot_depth": 7.5,
+  "frontage": 5,
+  "seed": 840202,
+  "ground": "shop",
+  "variants": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 3.654,
+        "max": 4.2
+      },
+      "depth": {
+        "min": 5.394,
+        "max": 6.2
+      },
+      "z": -0.15,
+      "eave": {
+        "min": 0.075,
+        "max": 0.1
+      },
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "span": {
+        "min": 2.35,
+        "max": 2.8
+      },
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.22,
+            "max": 3.38
+          },
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "warm-gray",
+              "#5c6566",
+              "#665b53"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 1.08,
+            "max": 1.236
+          },
+          "window_height": {
+            "min": 1.17,
+            "max": 1.339
+          },
+          "sill": 0.8
+        },
+        {
+          "count": {
+            "min": 2,
+            "max": 3
+          },
+          "height": {
+            "min": 2.82,
+            "max": 2.98
+          },
+          "finish": {
+            "any": [
+              "mortar",
+              "sprayed-plaster"
+            ]
+          },
+          "color": {
+            "any": [
+              "#829391",
+              "#9a8a7a",
+              "#7f878d"
+            ]
+          },
+          "window": {
+            "any": [
+              "sliding",
+              "sliding-grille"
+            ]
+          },
+          "window_width": {
+            "min": 1.08,
+            "max": 1.236
+          },
+          "window_height": {
+            "min": 1.08,
+            "max": 1.236
+          },
+          "sill": 0.8,
+          "tenant_window_text": "喫茶",
+          "tenant_style": "navy-white"
+        }
+      ]
+    }
+  ],
+  "storefront": {
+    "type": {
+      "any": [
+        "glass-sash",
+        "shutter"
+      ]
+    },
+    "bays": 1,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "喫茶",
+        "style": "navy-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "meters": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": 1
+  },
+  "variants_count": 5,
+  "site": {
+    "carport": false,
+    "street_wall": true
+  }
+}

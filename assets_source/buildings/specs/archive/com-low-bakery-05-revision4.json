@@ -1,0 +1,133 @@
+{
+  "id": "com-low-bakery-05",
+  "extends": "shop-house",
+  "revision": 4,
+  "name": "赤煉瓦とマンサード屋根の横長パン店",
+  "use": "commercial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 16,
+  "lot_depth": 10,
+  "frontage": 16,
+  "seed": 730105,
+  "masses": [
+    {
+      "width": {
+        "min": 10.962,
+        "max": 12.6
+      },
+      "depth": {
+        "min": 5.568,
+        "max": 6.4
+      },
+      "x": 0,
+      "z": -0.5,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.22,
+            "max": 3.38
+          },
+          "finish": "brick",
+          "color": {
+            "any": [
+              "#978c88",
+              "#786f6c",
+              "#867d79"
+            ]
+          },
+          "window": "small",
+          "window_width": {
+            "min": 0.675,
+            "max": 0.772
+          },
+          "window_height": {
+            "min": 0.63,
+            "max": 0.721
+          },
+          "sill": 1.4,
+          "balcony": "none"
+        },
+        {
+          "count": 1,
+          "height": {
+            "min": 2.82,
+            "max": 2.98
+          },
+          "finish": "brick",
+          "color": {
+            "any": [
+              "#aba09a",
+              "#807773",
+              "#ada29c"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.035,
+            "max": 1.184
+          },
+          "window_height": {
+            "min": 1.665,
+            "max": 1.906
+          },
+          "sill": 0.45,
+          "balcony": "none",
+          "pilasters": true,
+          "spandrel_color": {
+            "any": [
+              "#665346",
+              "#805847"
+            ]
+          }
+        }
+      ],
+      "roof": "mansard",
+      "roof_material": "slate",
+      "roof_pitch_deg": {
+        "min": 27,
+        "max": 33
+      },
+      "eave": {
+        "min": 0.24,
+        "max": 0.32
+      },
+      "span": {
+        "min": 2.82,
+        "max": 3.36
+      }
+    }
+  ],
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 2,
+    "signs": [
+      {
+        "kind": "awning",
+        "text": "パン工房 ほの枝",
+        "style": "tent"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 1,
+    "meters": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
+    "ducts": true
+  },
+  "variants": 5,
+  "site": {
+    "kind": "landscaped",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 4
+}

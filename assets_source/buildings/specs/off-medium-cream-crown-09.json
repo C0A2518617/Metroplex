@@ -1,8 +1,7 @@
 {
-  "extends": "ribbon-office",
   "id": "off-medium-cream-crown-09",
-  "revision": 4,
-  "name": "オリーブ基壇とクリーム色の冠・上階バルコニーの",
+  "revision": 5,
+  "name": "三階の基壇から上棟を引いたテラス事務所",
   "use": "office",
   "density": "medium",
   "level": 2,
@@ -10,183 +9,132 @@
   "lot_depth": 20,
   "frontage": 22,
   "seed": 83041013,
+  "variants_count": 5,
+  "variants": 4,
+  "ground": "lobby",
+  "office_curtain_wall": true,
   "masses": [
     {
-      "width": {
-        "min": 17.64,
-        "max": 18
-      },
-      "depth": {
-        "min": 15.092,
-        "max": 15.4
-      },
-      "x": 0,
-      "z": 0.5,
+      "width": 18,
+      "depth": 15.4,
+      "x": -0.25,
+      "z": 0.25,
       "base": 0,
       "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.1,
-      "span": {
-        "min": 5.952,
-        "max": 6.72
-      },
+      "eave": 0,
+      "span": 4.0,
       "storeys": [
         {
-          "count": 2,
-          "height": 3.6,
+          "count": 1,
+          "height": 4.1,
           "finish": "ceramic-tile",
-          "color": {
-            "any": [
-              "#69705a",
-              "#727458",
-              "#687368"
-            ]
-          },
+          "color": "#777b63",
+          "window": "fixed",
+          "window_width": 2.15,
+          "window_height": 2.35,
+          "sill": 0.55
+        },
+        {
+          "count": 2,
+          "height": 3.25,
+          "finish": "ceramic-tile",
+          "color": "#888972",
           "window": "ribbon",
-          "window_width": {
-            "min": 2.16,
-            "max": 2.4
-          },
-          "window_height": {
-            "min": 1.786,
-            "max": 1.9
-          },
-          "sill": 0.65,
-          "balcony": "none",
-          "emphasized_mullions": true
+          "window_width": 2.4,
+          "window_height": 1.66,
+          "sill": 0.69,
+          "emphasized_mullions": true,
+          "side_tall_windows": true
         }
       ],
-      "terrace_rail": true
+      "terrace_rail": true,
+      "terrace_planters": true,
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 4.8,
+          "count": 1,
+          "width": 1.6,
+          "height": 2.3,
+          "personnel": true
+        }
+      ]
     },
     {
-      "width": {
-        "min": 12.848,
-        "max": 14.6
-      },
+      "width": 12.8,
       "depth": {
-        "min": 10.98,
-        "max": 12.2
+        "min": 11.25,
+        "max": 11.8
       },
-      "x": 0.7,
-      "z": -0.7,
-      "base": 7.2,
-      "roof": {
-        "any": [
-          "flat",
-          "flat-parapet"
-        ]
-      },
+      "x": 0.65,
+      "z": -0.65,
+      "base": 10.6,
+      "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.1,
-      "span": {
-        "min": 4.836,
-        "max": 5.46
-      },
+      "eave": 0,
+      "span": 3.9,
       "storeys": [
         {
           "count": 4,
-          "height": {
-            "min": 3.09,
-            "max": 3.21
-          },
+          "height": 3.2,
           "finish": "precast",
-          "color": {
-            "any": [
-              "#b7b1a5",
-              "#9ea58e",
-              "#a6b4ad"
-            ]
-          },
-          "window": "ribbon",
-          "window_width": {
-            "min": 1.98,
-            "max": 2.2
-          },
-          "window_height": {
-            "min": 1.692,
-            "max": 1.8
-          },
-          "sill": 0.75,
-          "balcony": "none",
-          "spandrel_color": {
-            "any": [
-              "#9b8967",
-              "#a48d65",
-              "#948c6e"
-            ]
-          }
-        },
-        {
-          "count": 1,
-          "height": {
-            "min": 3.09,
-            "max": 3.21
-          },
-          "finish": "precast",
-          "color": {
-            "any": [
-              "#a7a196",
-              "#88988d",
-              "#9ca59c"
-            ]
-          },
+          "color": "#d3c7ac",
           "window": "tall",
           "window_width": {
-            "min": 1.62,
-            "max": 1.8
+            "min": 2.0,
+            "max": 2.65
           },
-          "window_height": {
-            "min": 1.974,
-            "max": 2.1
-          },
-          "sill": 0.3,
-          "balcony": {
-            "chance": 0.65,
-            "value": "railing"
-          },
-          "guard_material": {
-            "any": [
-              "glass",
-              "perforated"
-            ]
-          },
-          "balcony_depth": 0.7
+          "window_height": 2.05,
+          "sill": 0.56,
+          "pilasters": true,
+          "window_frame": {
+            "width": 0.075,
+            "depth": 0.17,
+            "color": "#4e5350"
+          }
         }
       ],
-      "crown": {
-        "any": [
-          "parapet",
-          "louvres"
-        ]
-      }
+      "roof_edge_band": {
+        "color": "#ddd3bc",
+        "depth": 0.24
+      },
+      "crown": "penthouse"
     }
   ],
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 1,
+    "signs": []
+  },
   "attachments": {
-    "ac_units": {
-      "min": 0,
-      "max": 1
-    },
-    "meters": {
-      "min": 2,
-      "max": 3
-    },
-    "downpipes": {
-      "min": 1,
-      "max": 2
-    },
-    "garden_trees": {
-      "min": 0,
-      "max": 2
-    },
-    "bicycle": false
+    "entrance_canopy": true,
+    "ac_units": 1,
+    "water_heaters": 0,
+    "meters": 1,
+    "downpipes": 2,
+    "rooftop_cooling": true,
+    "truck_yard": true
   },
   "site": {
     "kind": "landscaped",
-    "gate": "centre",
-    "carport": false,
-    "street_wall": false
-  },
-  "variants_count": 5
+    "boundary": "none",
+    "life": "none",
+    "planting_beds": [
+      {
+        "x": -6.0,
+        "z": 8.9,
+        "width": 3.8,
+        "depth": 0.95
+      },
+      {
+        "x": -5.0,
+        "z": -8.4,
+        "width": 3.5,
+        "depth": 0.95
+      }
+    ]
+  }
 }

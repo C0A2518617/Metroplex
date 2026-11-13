@@ -1,38 +1,218 @@
 {
   "id": "com-medium-large-jp-03",
-  "name": "Japanese com large 03",
+  "name": "中央階段が街に開く五階テナント棟",
   "extends": "supermarket",
   "use": "commercial",
   "density": "medium",
   "level": 2,
-  "lot_width": 38,
-  "lot_depth": 28,
-  "frontage": 38,
+  "lot_width": 32,
+  "lot_depth": 27,
+  "frontage": 32,
   "seed": 91102,
   "masses": [
     {
-      "width": 34,
-      "depth": 22,
+      "width": 27.135,
+      "depth": 18.06,
+      "x": -0.604,
+      "z": -0.084,
+      "base": 0,
       "storeys": [
         {
-          "count": 5,
-          "height": 3.2,
-          "finish": "precast",
-          "color": "#c8b9a8",
+          "count": 1,
+          "height": 4.0,
+          "finish": "exposed-concrete",
+          "color": "#a29486",
+          "window": "small",
+          "window_width": 0.648,
+          "window_height": 0.65,
+          "sill": 2.1,
+          "balcony": "none",
+          "highside_ribbon": false
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.08,
+      "span": 4.86,
+      "windowless_sides": [
+        "right",
+        "left",
+        "back"
+      ],
+      "terrace_rail": true,
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 8.4,
+          "count": 1,
+          "width": 2.4,
+          "height": 2.5,
+          "personnel": false
+        },
+        {
+          "side": "back",
+          "position": -8.6,
+          "count": 1,
+          "width": 1.1,
+          "height": 2.2,
+          "personnel": true
+        }
+      ]
+    },
+    {
+      "width": 12.879,
+      "depth": 16.632,
+      "x": 6.362,
+      "z": -0.294,
+      "base": 4.15,
+      "storeys": [
+        {
+          "count": 4,
+          "height": 3.4,
+          "finish": "metal-siding",
+          "color": "#a38a74",
           "window": "ribbon",
-          "window_width": 1.6,
-          "window_height": 1.8,
+          "window_width": 2.8755,
+          "window_height": 1.75,
           "sill": 0.8,
           "balcony": "none",
-          "cornice": true,
-          "spandrel_color": "#a7a39a"
+          "emphasized_mullions": false
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.2,
-      "span": 3.0
+      "eave": 0.07,
+      "span": 5.0,
+      "windowless_sides": [
+        "left",
+        "right"
+      ]
+    },
+    {
+      "width": 11.664,
+      "depth": 16.632,
+      "x": -8.3395,
+      "z": -0.294,
+      "base": 4.15,
+      "storeys": [
+        {
+          "count": 3,
+          "height": 3.4,
+          "finish": "precast",
+          "color": "#c3b9ac",
+          "window": "fixed",
+          "window_width": 2.268,
+          "window_height": 2.04,
+          "sill": 0.55,
+          "balcony": "none"
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.05,
+      "span": 5.0,
+      "windowless_sides": [
+        "right",
+        "left"
+      ],
+      "terrace_rail": true
+    },
+    {
+      "width": 11.664,
+      "depth": 15.624,
+      "x": -8.3395,
+      "z": -0.798,
+      "base": 14.35,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.85,
+          "finish": "precast",
+          "color": "#c3b9ac",
+          "window": "fixed",
+          "window_width": 2.268,
+          "window_height": 1.75,
+          "sill": 0.55,
+          "balcony": "none"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.08,
+      "span": 5.0,
+      "windowless_sides": [
+        "right",
+        "left"
+      ]
+    },
+    {
+      "width": 2.592,
+      "depth": 4.2,
+      "x": -1.2115,
+      "z": -6.51,
+      "base": 4.15,
+      "storeys": [
+        {
+          "count": 4,
+          "height": 3.34,
+          "finish": "standing-seam",
+          "color": "#62544d",
+          "window": "fixed",
+          "window_width": 1.4175,
+          "window_height": 2.25,
+          "sill": 0.55,
+          "balcony": "none",
+          "emphasized_mullions": true,
+          "window_frame": {
+            "width": 0.08,
+            "depth": 0.1,
+            "color": "#554d45"
+          }
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 4.05,
+      "windowless_sides": [
+        "left",
+        "right",
+        "back"
+      ]
     }
-  ]
+  ],
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 3,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "まちの店",
+        "style": "ink-white"
+      }
+    ]
+  },
+  "attachments": {
+    "rooftop_cooling": false,
+    "vending_machine": false,
+    "planters": false,
+    "bicycle": false,
+    "ac_units": 1,
+    "meters": 2,
+    "downpipes": 1,
+    "truck_yard": true
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": "none",
+    "carport": false,
+    "street_wall": false,
+    "life": "light"
+  },
+  "revision": 2
 }

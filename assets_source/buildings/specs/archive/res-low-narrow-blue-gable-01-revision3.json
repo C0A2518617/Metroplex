@@ -1,0 +1,132 @@
+{
+  "id": "res-low-narrow-blue-gable-01",
+  "revision": 3,
+  "name": "群青外壁と高い切妻の二階家",
+  "extends": "siding-house",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 6.8,
+  "lot_depth": 9.8,
+  "frontage": 6.5,
+  "seed": 1108202707,
+  "variants_count": 4,
+  "variants": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 4.664,
+        "max": 5.3
+      },
+      "depth": {
+        "min": 6.408,
+        "max": 7.2
+      },
+      "x": 0,
+      "z": -0.4,
+      "base": 0,
+      "roof": {
+        "any": [
+          [
+            "gable",
+            3
+          ],
+          [
+            "hip",
+            1
+          ]
+        ]
+      },
+      "roof_material": "slate",
+      "roof_pitch_deg": {
+        "min": 31,
+        "max": 37
+      },
+      "eave": 0.3,
+      "span": {
+        "min": 2.75,
+        "max": 3.3
+      },
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
+          "finish": "fibre-siding",
+          "color": {
+            "any": [
+              "#afb4ba",
+              "#a0a5aa",
+              "#bcc0c7"
+            ]
+          },
+          "window": "sliding",
+          "window_width": {
+            "min": 1.092,
+            "max": 1.2
+          },
+          "window_height": 1.2,
+          "sill": 0.8,
+          "balcony": "none"
+        },
+        {
+          "count": 1,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
+          "finish": "metal-siding",
+          "color": {
+            "any": [
+              "#737579",
+              "#64666a",
+              "#7b7d82"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 0.91,
+            "max": 1
+          },
+          "window_height": 1.6,
+          "sill": 0.6,
+          "balcony": "none"
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "meters": 1,
+    "downpipes": 2,
+    "entrance_canopy": true,
+    "garden_trees": 0,
+    "laundry_poles": false,
+    "bicycle": false,
+    "garden_shed": false,
+    "planters": true
+  },
+  "site": {
+    "kind": "default",
+    "boundary": {
+      "any": [
+        [
+          "cb-decorative",
+          3
+        ],
+        [
+          "none",
+          1
+        ]
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
+}

@@ -9,7 +9,9 @@ namespace metroplex::assets {
 struct AssetUuid { std::array<std::uint32_t,4> words{}; friend bool operator==(const AssetUuid&,const AssetUuid&)=default; };
 struct AssetRevision { AssetUuid id{}; std::uint64_t revision=0; friend bool operator==(const AssetRevision&,const AssetRevision&)=default; };
 enum class AssetBuilderType : std::uint8_t { Building, StationComponent, Prop, Vehicle, Infrastructure };
-enum class AssetObjectKind : std::uint8_t { Box, Plane, Cylinder, ImportedMesh, Sphere };
+enum class AssetObjectKind : std::uint8_t {
+    Box, Plane, Cylinder, ImportedMesh, Sphere, ParkBench, TreePlanter, BronzeRail, StoneParapet
+};
 enum class AssetAlphaMode : std::uint8_t { Opaque, Mask };
 enum class GrowableBuildingUse : std::uint8_t {
     None = 0U,
@@ -80,6 +82,30 @@ struct AssetDocument {
     std::vector<AssetObject> objects;
     AssetPreview preview{};
 };
+constexpr bool is_building_component(AssetObjectKind kind) noexcept {
+    return kind >= AssetObjectKind::ParkBench && kind <= AssetObjectKind::StoneParapet;
+}
+constexpr bool is_building_span(AssetObjectKind kind) noexcept {
+    return kind == AssetObjectKind::BronzeRail || kind == AssetObjectKind::StoneParapet;
+}
+// Point components use start as their base and yaw as their facing. Spans use
+// the two level endpoints, measured in the asset's unscaled local coordinates.
+bool position_building_component(AssetObject&, std::array<float,3> start,
+    std::array<float,3> end, float yaw) noexcept;
+bool append_building_component(AssetDocument&, AssetObjectKind, std::array<float,3> start,
+    std::array<float,3> end = {}, float yaw = 0.F, std::string* error = nullptr);
+struct BuildingComponentPart {
+    std::array<float,3> center{}, size{};
+    unsigned material = 0;
+    bool near_only = false;
+    AssetObjectKind kind = AssetObjectKind::Box;
+    bool foliage = false;
+};
+struct BuildingComponentParts {
+    std::array<BuildingComponentPart, 40> parts{};
+    std::size_t count = 0;
+};
+BuildingComponentParts building_component_parts(const AssetObject&) noexcept;
 AssetUuid make_test_asset_uuid(std::uint64_t seed) noexcept;
 // Editor metadata identity only; never use for simulation/save state.
 AssetUuid make_asset_uuid() noexcept;

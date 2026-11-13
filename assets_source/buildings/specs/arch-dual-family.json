@@ -1,6 +1,6 @@
 {
   "id": "arch-dual-family",
-  "name": "?????",
+  "name": "段違いの二世帯住宅",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -11,92 +11,88 @@
   "extends": "dual-family",
   "masses": [
     {
-      "width": {
-        "min": 11.058,
-        "max": 11.4
-      },
-      "depth": {
-        "min": 8.536,
-        "max": 8.8
-      },
-      "x": 0,
-      "z": -0.5,
+      "width": 11.2,
+      "depth": 8.6,
+      "x": -0.05,
+      "z": -0.2,
       "base": 0,
-      "storeys": [
-        {
-          "count": 1,
-          "height": {
-            "min": 2.85,
-            "max": 2.95
-          },
-          "finish": "ceramic-tile",
-          "color": {
-            "any": [
-              "#665f5c",
-              "warm-gray",
-              "ivory"
-            ]
-          },
-          "window": "sliding",
-          "window_width": 1.8,
-          "window_height": 1.1,
-          "sill": 0.9,
-          "balcony": "none"
-        }
-      ],
       "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.18,
-      "span": 4.2,
-      "terrace_rail": true,
-      "podium_storeys": 1,
-      "podium_finish": "ceramic-tile",
-      "podium_color": "#665f5c"
-    },
-    {
-      "width": {
-        "min": 8.148,
-        "max": 8.4
-      },
-      "depth": {
-        "min": 6.984,
-        "max": 7.2
-      },
-      "x": -0.8,
-      "z": -0.9,
-      "base": 2.9,
+      "eave": 0.16,
+      "span": 3.5,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 2.85,
-            "max": 2.95
-          },
-          "finish": "mortar",
-          "color": {
-            "any": [
-              "#cfc5a7",
-              "warm-gray",
-              "ivory"
-            ]
-          },
-          "window": "tall",
-          "window_width": 1.6,
-          "window_height": 2,
-          "sill": 0.2,
-          "balcony": "railing",
-          "balcony_depth": 0.7,
-          "guard_material": "lattice",
-          "side_tall_windows": true
+          "height": 2.81,
+          "finish": "ceramic-tile",
+          "color": "#716a5f",
+          "window": "sliding",
+          "window_width": 1.65,
+          "window_height": 1.53,
+          "sill": 0.6,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.08,
+            "depth": 0.13,
+            "color": "#615a4e"
+          }
         }
       ],
+      "terrace_rail": true
+    },
+    {
+      "width": 8.2,
+      "depth": 7,
+      "x": -0.85,
+      "z": -0.9,
+      "base": 2.81,
       "roof": "hip",
       "roof_material": "slate",
       "roof_pitch_deg": 20,
       "eave": 0.4,
-      "span": 4.2
+      "span": 3.2,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.14,
+          "finish": "mortar",
+          "color": "#c7beaa",
+          "window": "tall",
+          "window_width": 1.55,
+          "window_height": 1.69,
+          "sill": 0.66,
+          "balcony": "none",
+          "side_tall_windows": true,
+          "window_frame": {
+            "width": 0.09,
+            "depth": 0.17,
+            "color": "#414643"
+          }
+        }
+      ],
+      "roof_ridge": "long"
     }
   ],
-  "revision": 2
+  "revision": 3,
+  "attachments": {
+    "house_details": true,
+    "entrance_canopy": true,
+    "porch_column": true,
+    "downpipes": 2,
+    "water_heaters": 2,
+    "ac_units": 1,
+    "meters": 2,
+    "garden_trees": 1
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": "cb-decorative",
+    "gate": "right",
+    "life": "light",
+    "carport": false,
+    "street_wall": false,
+    "yard": "detached",
+    "wall_height": 0.9
+  }
 }

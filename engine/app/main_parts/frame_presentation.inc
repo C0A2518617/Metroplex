@@ -1763,6 +1763,51 @@
                     renderer.update_water_pages(water_cache.pages()); water_upload_required = false;
                     frame_phases.water_upload_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-upload_started).count();
                 }
+                if (initial_road_build) {
+                    const bool invalidate = geometry_dirty || city_driveway_accesses_dirty || selected.has_value() ||
+                        road_source.committed_change_stamp() != initial_road_build->road_stamp ||
+                        terrain_heightfield.render_content_hash() != initial_road_build->terrain_hash ||
+                        city_driveway_revision != initial_road_build->driveway_revision ||
+                        metro_edit_generation != initial_road_build->edit_generation ||
+                        road_lod_content_signature() != initial_road_build->signature ||
+                        graphics::city_detail_tuning_revision() != initial_road_build->tuning ||
+                        (transport_view && transport_view_mode >= 4U) ||
+                        weather_state == graphics::WeatherState::Snow || snow_cover.amount() > .01;
+                    if (invalidate) {
+                        initial_road_build.reset(); initial_road_pages.reset(); geometry_dirty = true;
+                    } else {
+                        std::unique_ptr<graphics::RoadRenderPageCache> completed;
+                        bool failed = false;
+                        {
+                            std::scoped_lock lock(initial_road_build->mutex);
+                            if (initial_road_build->done) {
+                                completed = std::move(initial_road_build->cache);
+                                failed = !completed;
+                                if (failed) core::log_format(core::LogLevel::Warning,
+                                    "Initial road worker failed: {}", initial_road_build->error);
+                            }
+                        }
+                        if (completed) {
+                            completed->set_terrain(&terrain_heightfield);
+                            completed->set_corridor_bindings(corridor_runtime.bindings());
+                            completed->set_selected(selected);
+                            (void)completed->set_traffic_visible(transport_view && transport_view_mode >= 4U,
+                                weather_state == graphics::WeatherState::Snow || snow_cover.amount() > .01);
+                            (void)completed->update_traffic(routing.all_segment_statistics());
+                            road_cache = std::move(*completed);
+                            initial_road_build.reset(); initial_road_pages.reset();
+                            // Publish the editable city into shared road buffers. Treating
+                            // every baked page as an edit creates thousands of standalone
+                            // GPU allocations and consumes the building-detail budget.
+                            renderer.reset_road_lod(active_road_lod);
+                            page_upload_required = true;
+                            core::log(core::LogLevel::Info, "Hachiyo editable road cache ready; replacing baked pages");
+                        } else if (failed) {
+                            initial_road_build.reset(); initial_road_pages.reset(); geometry_dirty = true;
+                        }
+                    }
+                }
+                bool road_focus_dirty = false;
                 if (road_source.segments().size()>=8192U) {
                     const auto desired=visual_road_lod_for_camera(camera.world_height,active_road_lod);
                     if (road_cache.set_detail_level(desired)) {
@@ -1770,23 +1815,95 @@
                         renderer.reset_road_lod(desired);
                         geometry_dirty=true;
                     }
-                    if (road_cache.set_detail_focus(std::array<double,3U>{
+                    road_focus_dirty = road_cache.advance_detail_focus(std::array<double,3U>{
                         std::floor(camera.center_x/128.0)*128.0,
-                        std::floor(camera.center_y/128.0)*128.0,640.0})) geometry_dirty=true;
-                } else if (road_cache.set_detail_focus(std::nullopt)) geometry_dirty=true;
-                if (geometry_dirty || city_driveway_accesses_dirty) {
-                    road_cache.set_driveway_accesses(city_driveway_accesses);
-                    city_driveway_accesses_dirty = false;
-                    const auto road_geometry_hash = road_source_content_hash();
-                    if (road_geometry_hash != terrain_cutout_source_hash) {
-                        core::HitchScope hitch_scope_5("road-terrain-visual", "roads", road_source.segments().size());
-                        refresh_terrain_visual(camera.world_height, 0U);
-                        if (terrain_cache.metrics().pages_created != 0U ||
-                            terrain_cache.metrics().pages_updated != 0U ||
-                            terrain_cache.metrics().gpu_upload_bytes != 0U)
-                            terrain_upload_required = true;
-                        terrain_cutout_source_hash = road_geometry_hash;
+                        std::floor(camera.center_y/128.0)*128.0,640.0},
+                        rendered_frames == 0U ? std::numeric_limits<std::size_t>::max() : 24U);
+                } else road_focus_dirty = road_cache.set_detail_focus(std::nullopt);
+                if (initial_road_build && (geometry_dirty || city_driveway_accesses_dirty || road_focus_dirty)) {
+                    initial_road_build.reset(); initial_road_pages.reset(); geometry_dirty = true;
+                }
+                if (geometry_dirty || city_driveway_accesses_dirty || road_focus_dirty) {
+                    if (city_driveway_accesses_dirty || geometry_dirty) {
+                        road_cache.set_driveway_accesses(city_driveway_accesses);
+                        city_driveway_accesses_dirty = false;
+                        const auto road_geometry_hash = road_source_content_hash();
+                        if (road_geometry_hash != terrain_cutout_source_hash) {
+                            core::HitchScope hitch_scope_5("road-terrain-visual", "roads", road_source.segments().size());
+                            refresh_terrain_visual(camera.world_height, 0U);
+                            if (terrain_cache.metrics().pages_created != 0U ||
+                                terrain_cache.metrics().pages_updated != 0U ||
+                                terrain_cache.metrics().gpu_upload_bytes != 0U)
+                                terrain_upload_required = true;
+                            terrain_cutout_source_hash = road_geometry_hash;
+                        }
                     }
+                    if (hachiyo_city_fixture && !initial_road_build && rendered_frames <= 1U) {
+                        core::log_format(core::LogLevel::Info,
+                            "Hachiyo road package eligibility: frame={} pages={} page_size={} corridors={} terrain_match={} edited_pages={} selected={} traffic_view={} snow={} tuning={}",
+                            rendered_frames, road_cache.pages().size(), road_cache.page_size(), corridor_runtime.bindings().size(),
+                            terrain_heightfield.config() == app::hachiyo_landscape_terrain_config(),
+                            terrain_heightfield.edited_page_coords().size(), selected.has_value(),
+                            transport_view && transport_view_mode >= 4U,
+                            weather_state == graphics::WeatherState::Snow || snow_cover.amount() > .01,
+                            graphics::city_detail_tuning_revision());
+                    }
+                    if (initial_road_pages && !initial_road_build && rendered_frames == 0U && hachiyo_city_fixture &&
+                        road_cache.page_size() == 32.0 &&
+                        terrain_heightfield.config() == app::hachiyo_landscape_terrain_config() &&
+                        terrain_heightfield.edited_page_coords().empty() && !selected &&
+                        !(transport_view && transport_view_mode >= 4U) &&
+                        weather_state != graphics::WeatherState::Snow && snow_cover.amount() <= .01) {
+                        const auto key = app::hachiyo_road_package_key(road_source, terrain_heightfield,
+                            city_driveway_accesses, corridor_runtime.bindings(), road_cache.page_size());
+                        if (initial_road_package_key == key) {
+                            auto scene = std::make_shared<RoadLodSceneSnapshot>();
+                            scene->roads = road_source; scene->terrain = terrain_heightfield.capture_persistent_state();
+                            scene->driveway_accesses = city_driveway_accesses;
+                            scene->corridors.reserve(corridor_runtime.bindings().size());
+                            for (const auto& binding : corridor_runtime.bindings()) {
+                                if (binding.runtime) scene->corridors.push_back({binding.segment_id, *binding.runtime,
+                                    binding.use_runtime_simulation});
+                            }
+                            auto build = std::make_shared<InitialRoadBuild>();
+                            build->road_stamp = road_source.committed_change_stamp();
+                            build->terrain_hash = terrain_heightfield.render_content_hash();
+                            build->driveway_revision = city_driveway_revision;
+                            build->edit_generation = metro_edit_generation;
+                            build->tuning = graphics::city_detail_tuning_revision();
+                            build->signature = road_lod_content_signature();
+                            const auto lod = active_road_lod;
+                            const auto page_size = road_cache.page_size();
+                            const std::array<double,3U> focus{std::floor(camera.center_x/128.0)*128.0,
+                                std::floor(camera.center_y/128.0)*128.0,640.0};
+                            road_lod_prewarm_jobs.submit_named("initial road authority", [build, scene, lod, page_size, focus] {
+                                try {
+                                    const graphics::CityDetailTuningScope tuning_scope(build->tuning);
+                                    terrain::TerrainHeightfield snapshot(scene->terrain.config);
+                                    std::string error;
+                                    if (!snapshot.restore_persistent_state(scene->terrain, &error))
+                                        throw std::runtime_error("initial road terrain snapshot invalid: " + error);
+                                    auto cache = std::make_unique<graphics::RoadRenderPageCache>(page_size);
+                                    std::vector<transport::RoadSegmentCorridorBinding> bindings;
+                                    bindings.reserve(scene->corridors.size());
+                                    for (const auto& binding : scene->corridors)
+                                        bindings.push_back({binding.segment_id, &binding.runtime, binding.use_runtime_simulation});
+                                    cache->set_terrain(&snapshot); cache->set_corridor_bindings(bindings);
+                                    cache->set_driveway_accesses(scene->driveway_accesses);
+                                    (void)cache->set_detail_level(lod); (void)cache->set_detail_focus(focus);
+                                    cache->mark_all_dirty(scene->roads); (void)cache->rebuild_geometry(scene->roads);
+                                    std::scoped_lock lock(build->mutex); build->cache = std::move(cache); build->done = true;
+                                } catch (const std::exception& error) {
+                                    std::scoped_lock lock(build->mutex); build->error = error.what(); build->done = true;
+                                }
+                            });
+                            initial_road_build = std::move(build);
+                            page_upload_required = true; geometry_dirty = false;
+                            core::log(core::LogLevel::Info, "Hachiyo baked road pages loaded; editable roads building asynchronously");
+                        }
+                    }
+                    if (!initial_road_build) {
+                    initial_road_pages.reset(); initial_road_package_key.reset();
                     const auto& update = [&]() -> const auto& {
                         core::HitchScope hitch_scope_6("road-geometry", "roads", road_source.segments().size());
                         return road_cache.rebuild_geometry(road_source);
@@ -1802,21 +1919,15 @@
                         benchmark_drainage_sections = std::max(
                             benchmark_drainage_sections, update.drainage_sections);
                     }
-                    {
-                        core::HitchScope hitch_scope_7("road-visual-snapshot", "roads", road_source.segments().size());
-                        road_visual_snapshot = graphics::build_road_visual_snapshot(road_source, road_visual_registry,
-                            road_cache.page_size(), {camera.center_x, camera.center_y}, camera.distance);
-                    }
                     core::log_format(core::LogLevel::Info, "Road render update: {} dirty segments, {} pages, {:.3f} ms, {} upload bytes",
                         update.dirty_segments, update.rebuilt_pages, update.total_update_ms, update.geometry_upload_bytes);
-                    core::log_format(core::LogLevel::Info, "Road visual snapshot: {} nodes, {} segments, hash {:016x}, {} bytes",
-                        road_visual_snapshot.nodes.size(), road_visual_snapshot.segments.size(), road_visual_snapshot.state_hash(), road_visual_snapshot.memory_bytes());
                     if (!pending_traffic_invalidation.empty()) {
                         road_cache.invalidate_traffic(pending_traffic_invalidation);
                         pending_traffic_invalidation.clear();
                     }
                     page_upload_required = true;
                     geometry_dirty = false;
+                    }
                 }
                 const auto run_render_prewarm = [&] {
                 if (road_source.segments().size()>=8192U) return;
@@ -1974,7 +2085,11 @@
                     }
                 }
                 };
-                if (!simulation_priority_mode && page_upload_required) { renderer.update_road_pages(road_cache.pages()); page_upload_required = false; }
+                if (!simulation_priority_mode && page_upload_required) {
+                    renderer.update_road_pages(initial_road_pages ?
+                        std::span<const graphics::RoadRenderPage* const>(initial_road_pages->views) : road_cache.pages());
+                    page_upload_required = false;
+                }
                 if (!simulation_priority_mode) {
                     pump_construction_update();
                     if (construction_recheck) (void)rebuild_authored_buildings();
@@ -2792,11 +2907,20 @@
 #else
                         true;
 #endif
-                    const bool scene_ready = construction_scene_ready && !authored_building_upload_required &&
-                        !building_upload_required && !page_upload_required &&
+                    // The installed resident ground already supports the first
+                    // playable view while the camera-dependent overview builds.
+                    const bool ground_ready = !game_active || metro_overview_hash != 0U ||
+                        (hachiyo_city_fixture && metro_ground_fallback_hash != 0U &&
+                            graphics::metro_overview_covers_footprint(metro_ground_fallback.bounds,
+                                camera_ground_footprint));
+                    const bool initial_view_ready = construction_first_view_ready &&
+                        graphics::metro_overview_covers_footprint(construction_first_view_bounds,
+                            camera_ground_footprint,0.0);
+                    const bool scene_ready = (construction_scene_ready || initial_view_ready) &&
+                        !authored_building_upload_required && !building_upload_required && !page_upload_required &&
                         !terrain_upload_required && !water_upload_required &&
-                        renderer.building_detail_body_ready(construction_epoch) &&
-                        (!game_active || metro_overview_hash != 0U);
+                        (initial_view_ready || renderer.building_detail_body_ready(construction_epoch)) &&
+                        ground_ready;
                     const auto presentation = city_presentation_gate.observe(
                         std::chrono::steady_clock::now(), scene_ready, interface_ready);
                     if (presentation == app::CityPresentationGate::Result::TimedOut)
@@ -2823,6 +2947,7 @@
                         window.show();
                         startup_loading.finish();
                         startup_loading_active = false;
+                        if (construction_update) construction_update->loading = false;
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
                         // Release the DOM overlay immediately after the same
                         // scene/GPU barrier, without waiting for a timed snapshot.
@@ -3111,7 +3236,7 @@
                             throw std::runtime_error("UI screenshot preview failed: " +
                                 preview_result->error);
                         if (ui_screenshot_view == L"new-world" ||
-                            (ui_screenshot_view.empty() &&
+                            (ui_screenshot_view.empty() && !asset_builder_mode &&
                                 (player_ui.screen == ui::UiScreen::MainMenu ||
                                     player_ui.screen == ui::UiScreen::DemoEnding))) {
                             // Full-screen system layers own an opaque background.

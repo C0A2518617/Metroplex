@@ -1,148 +1,156 @@
 {
   "extends": "small-office",
   "id": "off-low-narrow-stepped-studio-01",
-  "revision": 3,
-  "name": "後退した青屋根の事務所",
+  "revision": 4,
+  "name": "二段後退と青い片流れの事務所",
   "use": "office",
   "density": "low",
   "level": 1,
-  "lot_width": 9,
-  "lot_depth": 13,
+  "lot_width": 9.2,
+  "lot_depth": 12.6,
   "frontage": 8.4,
   "seed": 9611083112,
   "ground": "lobby",
   "masses": [
     {
-      "width": {
-        "min": 7.644,
-        "max": 7.8
-      },
-      "depth": {
-        "min": 10.29,
-        "max": 10.5
-      },
-      "x": 0,
-      "z": -0.6,
+      "width": 7.4,
+      "depth": 9.4,
+      "x": 0.35,
+      "z": -0.25,
       "base": 0,
       "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.12,
-      "span": {
-        "min": 3.162,
-        "max": 3.57
-      },
-      "storeys": [
-        {
-          "count": 2,
-          "height": 3,
-          "finish": "exposed-concrete",
-          "color": {
-            "any": [
-              "#8b908c",
-              "#94948a",
-              "#849393"
-            ]
-          },
-          "window": "sliding",
-          "window_width": {
-            "min": 1.35,
-            "max": 1.5
-          },
-          "window_height": {
-            "min": 1.175,
-            "max": 1.25
-          },
-          "sill": 0.9,
-          "balcony": "none"
-        }
-      ],
-      "terrace_rail": true
-    },
-    {
-      "width": {
-        "min": 5.104,
-        "max": 5.8
-      },
-      "depth": {
-        "min": 6.03,
-        "max": 6.7
-      },
-      "x": 0,
-      "z": -2,
-      "base": 6,
-      "roof": {
-        "any": [
-          [
-            "shed",
-            3
-          ],
-          [
-            "gable",
-            1
-          ]
-        ]
-      },
-      "roof_material": "folded-metal",
-      "roof_pitch_deg": {
-        "min": 8,
-        "max": 15
-      },
-      "eave": 0.2,
-      "span": {
-        "min": 2.697,
-        "max": 3.045
-      },
+      "eave": 0,
+      "span": 1.65,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 2.74,
-            "max": 2.86
+          "height": 3.0,
+          "finish": "exposed-concrete",
+          "color": "#aba8a0",
+          "window": "fixed",
+          "window_width": 1.44,
+          "window_height": 1.08,
+          "sill": 0.92,
+          "window_frame": {
+            "width": 0.08,
+            "color": "#474a48",
+            "depth": 0.17
+          }
+        }
+      ],
+      "terrace_rail": true,
+      "terrace_planters": true,
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": -2.55,
+          "width": 1.1,
+          "height": 2.15,
+          "personnel": true
+        }
+      ]
+    },
+    {
+      "width": 7.38,
+      "depth": {
+        "min": 7.88,
+        "max": 7.92
+      },
+      "x": 0.35,
+      "z": {
+        "min": -0.98,
+        "max": -0.94
+      },
+      "base": 3.0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 2.14,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.0,
+          "finish": "brick",
+          "color": {
+            "any": [
+              "#9a7971",
+              "#90746d",
+              "#a07f75"
+            ]
           },
+          "window": "tall",
+          "window_width": 1.08,
+          "window_height": 1.8,
+          "sill": 0.6,
+          "window_frame": {
+            "width": 0.08,
+            "color": "#3e4547",
+            "depth": 0.15
+          }
+        }
+      ],
+      "terrace_rail": true,
+      "terrace_planters": true
+    },
+    {
+      "width": 5.5,
+      "depth": 6.04,
+      "x": 1.285,
+      "z": -1.88,
+      "base": 6.0,
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": {
+        "min": 7.4,
+        "max": 8.3
+      },
+      "eave": 0,
+      "span": 2.33,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.91,
           "finish": "metal-siding",
           "color": {
             "any": [
-              "#5f666a",
-              "#656f70",
-              "#556078"
+              "#596779",
+              "#536775",
+              "#637486"
             ]
           },
-          "window": "fixed",
+          "window": "tall",
           "window_width": {
-            "min": 0.99,
-            "max": 1.1
+            "min": 1.59,
+            "max": 1.71
           },
-          "window_height": {
-            "min": 1.41,
-            "max": 1.5
+          "window_height": 1.98,
+          "sill": 0.42,
+          "window_frame": {
+            "width": 0.08,
+            "color": "#3e484e",
+            "depth": 0.18
           },
-          "sill": 0.65,
-          "balcony": "none"
+          "side_tall_windows": true
         }
       ]
     }
   ],
   "attachments": {
-    "ac_units": {
-      "min": 1,
-      "max": 2
-    },
-    "meters": {
-      "min": 1,
-      "max": 2
-    },
-    "downpipes": {
-      "min": 1,
-      "max": 2
-    },
+    "ac_units": 1,
+    "meters": 1,
+    "downpipes": 1,
     "garden_trees": 0,
     "planters": true,
+    "bicycle": false,
     "rooftop_cooling": false,
     "entrance_canopy": true
   },
   "site": {
     "kind": "landscaped",
+    "boundary": "none",
     "gate": "centre",
     "carport": false,
     "street_wall": false

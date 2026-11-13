@@ -1,38 +1,143 @@
 {
   "id": "res-medium-large-jp-03",
-  "name": "Japanese res large 03",
+  "name": "中央コアの八階建て",
   "extends": "slab-apartment",
   "use": "residential",
   "density": "medium",
   "level": 2,
   "lot_width": 35,
-  "lot_depth": 17,
+  "lot_depth": 18.0,
   "frontage": 35,
   "seed": 91002,
   "masses": [
     {
-      "width": 31,
-      "depth": 11,
-      "storeys": [
-        {
-          "count": 7,
-          "height": 3.2,
-          "finish": "sprayed-plaster",
-          "color": "#aaa9a3",
-          "window": "ribbon",
-          "window_width": 1.6,
-          "window_height": 2.0,
-          "sill": 0.4,
-          "balcony": "continuous",
-          "balcony_depth": 0.8,
-          "cornice": true
-        }
-      ],
+      "width": 22.5,
+      "depth": 13.18,
+      "x": 0.0,
+      "z": -1.3666,
+      "base": 0,
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.2,
-      "span": 3.0
+      "eave": 0,
+      "span": 5.0,
+      "apartment_entries": [
+        {
+          "x": -4.95,
+          "width": 2.2
+        }
+      ],
+      "storeys": [
+        {
+          "finish": "sprayed-plaster",
+          "color": "#aaa9a3",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 2.0,
+          "sill": 0.4,
+          "count": 1,
+          "height": 3.01063,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#474c50",
+            "depth": 0.14
+          }
+        },
+        {
+          "finish": "sprayed-plaster",
+          "color": "#aaa9a3",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 2.0,
+          "sill": 0.4,
+          "count": 7,
+          "height": 3.01063,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#474c50",
+            "depth": 0.14
+          },
+          "balcony": "railing",
+          "balcony_depth": 1.12,
+          "guard_material": "glass",
+          "rail_frame_color": "#474c50",
+          "window_sill_wall": {
+            "width_extra": 0.14,
+            "depth": 0.14,
+            "color": "#474c50"
+          }
+        }
+      ]
+    },
+    {
+      "width": 3.0,
+      "depth": 2.0,
+      "x": 0.0,
+      "z": 6.2234,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 5.0,
+      "apartment_entries": [],
+      "windowless_sides": [
+        "back",
+        "left",
+        "right"
+      ],
+      "storeys": [
+        {
+          "finish": "precast",
+          "color": "#a5ada7",
+          "window": "fixed",
+          "window_width": 0.58,
+          "window_height": 1.48,
+          "sill": 0.67,
+          "count": 1,
+          "height": 3.01063,
+          "window_frame": {
+            "width": 0.05,
+            "color": "#474c50",
+            "depth": 0.14
+          }
+        },
+        {
+          "finish": "precast",
+          "color": "#a5ada7",
+          "window": "fixed",
+          "window_width": 0.58,
+          "window_height": 1.48,
+          "sill": 0.67,
+          "count": 7,
+          "height": 3.01063,
+          "window_frame": {
+            "width": 0.05,
+            "color": "#474c50",
+            "depth": 0.14
+          }
+        }
+      ]
     }
-  ]
+  ],
+  "revision": 2,
+  "ground": "residential",
+  "site": {
+    "kind": "landscaped",
+    "boundary": "none",
+    "life": "light",
+    "carport": false,
+    "street_wall": false
+  },
+  "attachments": {
+    "external_stair": false,
+    "roof_sign_box": false,
+    "rooftop_tank": false,
+    "rooftop_cooling": true,
+    "antenna": false,
+    "satellite_dish": false,
+    "bicycle_shelter": true,
+    "garden_trees": 1,
+    "entrance_canopy": false
+  }
 }

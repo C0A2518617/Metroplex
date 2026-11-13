@@ -1,131 +1,106 @@
 {
   "extends": "podium-office",
   "id": "off-high-shallow-office-01",
-  "name": "浅い区画の事務所ビル",
-  "revision": 3,
+  "revision": 4,
+  "name": "浅い区画の三連窓オフィス",
   "use": "office",
+  "office_curtain_wall": true,
   "density": "high",
   "level": 3,
   "lot_width": 13,
   "lot_depth": 10,
   "frontage": 13,
   "seed": 840207,
+  "variants_count": 6,
   "variants": 4,
   "masses": [
     {
-      "width": {
-        "min": 10.032,
-        "max": 11.4
-      },
-      "depth": {
-        "min": 7.74,
-        "max": 8.6
-      },
-      "z": -0.1,
-      "eave": 0.1,
-      "roof": {
-        "any": [
-          "flat",
-          "flat-parapet"
-        ]
-      },
+      "width": 10.8,
+      "depth": 7.8,
+      "x": -0.55,
+      "z": -0.25,
+      "base": 0,
+      "roof": "flat",
       "roof_material": "membrane",
-      "span": {
-        "min": 2.79,
-        "max": 3.15
-      },
+      "eave": 0,
+      "span": 3.1,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 3.54,
-            "max": 3.66
-          },
+          "height": 4.05,
           "finish": "exposed-concrete",
-          "color": {
-            "any": [
-              "#8e958d",
-              "#87939a",
-              "#9a9185"
-            ]
-          },
+          "color": "#6e7779",
           "window": "fixed",
-          "window_width": {
-            "min": 1.44,
-            "max": 1.6
-          },
-          "window_height": {
-            "min": 1.316,
-            "max": 1.4
-          },
-          "sill": 0.8
+          "window_width": 1.6,
+          "window_height": 2.15,
+          "sill": 0.64
         },
         {
           "count": {
             "min": 8,
             "max": 10
           },
-          "height": {
-            "min": 2.94,
-            "max": 3.06
-          },
+          "height": 2.9,
           "finish": "ceramic-tile",
-          "color": {
-            "any": [
-              "#76787a",
-              "#737b81",
-              "#757e88"
-            ]
-          },
+          "color": "#657987",
           "window": "fixed",
           "window_width": {
-            "min": 1.35,
-            "max": 1.5
+            "min": 1.82,
+            "max": 2.05
           },
-          "window_height": {
-            "min": 1.316,
-            "max": 1.4
-          },
-          "sill": 0.8
+          "window_height": 1.48,
+          "sill": 0.75,
+          "window_frame": {
+            "width": 0.07,
+            "depth": 0.17,
+            "color": "#35434a"
+          }
         }
       ],
-      "crown": {
-        "any": [
-          "parapet",
-          "louvres",
-          "penthouse"
-        ]
-      }
+      "crown": "penthouse",
+      "windowless_sides": [
+        "right"
+      ],
+      "loading_entrances": [
+        {
+          "side": "right",
+          "position": -2.35,
+          "count": 1,
+          "width": 1.2,
+          "height": 2.1,
+          "personnel": true
+        }
+      ]
     }
   ],
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 1,
+    "signs": []
+  },
   "attachments": {
-    "ac_units": {
-      "min": 1,
-      "max": 2
-    },
-    "meters": {
-      "min": 1,
-      "max": 2
-    },
-    "downpipes": {
-      "min": 0,
-      "max": 1
-    },
-    "garden_trees": {
-      "min": 0,
-      "max": 2
-    },
+    "entrance_canopy": true,
+    "rooftop_cooling": true,
+    "ac_units": 0,
+    "water_heaters": 0,
+    "meters": 0,
+    "downpipes": 0,
+    "garden_trees": 0,
+    "planters": false,
     "bicycle": false
   },
-  "variants_count": 6,
   "site": {
+    "kind": "danchi-court",
+    "boundary": "none",
     "gate": "centre",
+    "life": "none",
     "carport": false,
-    "street_wall": {
-      "chance": 0.6
-    }
-  },
-  "storefront": {
-    "type": "small-office"
+    "street_wall": false,
+    "planting_beds": [],
+    "paving": "paving-grey",
+    "grass_ratio": 0,
+    "bicycles": 0,
+    "shelter": false,
+    "slide": false
   }
 }

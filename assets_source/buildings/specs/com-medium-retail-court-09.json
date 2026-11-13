@@ -1,8 +1,8 @@
 {
   "id": "com-medium-retail-court-09",
   "extends": "pencil-building",
-  "revision": 4,
-  "name": "砂色基壇と緑タイルの段状テラス店舗",
+  "revision": 5,
+  "name": "街路から中庭へ入る段状商店街",
   "use": "commercial",
   "density": "medium",
   "level": 2,
@@ -12,207 +12,187 @@
   "seed": 730209,
   "masses": [
     {
-      "width": {
-        "min": 20.46,
-        "max": 22
-      },
-      "depth": {
-        "min": 16.74,
-        "max": 18
-      },
-      "x": 0,
-      "z": -0.6,
+      "width": 7.7,
+      "depth": 8.5,
+      "x": -7.45,
+      "z": 4.2,
       "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 4.45,
       "storeys": [
         {
           "count": 1,
           "height": 3.6,
           "finish": "precast",
-          "color": {
-            "any": [
-              "#bcb5a9",
-              "#8c9c93",
-              "#a49c88"
-            ]
-          },
+          "color": "#aa9a81",
           "window": "fixed",
-          "window_width": {
-            "min": 1.62,
-            "max": 1.854
-          },
-          "window_height": {
-            "min": 1.35,
-            "max": 1.545
-          },
-          "sill": 0.8,
-          "balcony": "none"
-        }
-      ],
-      "roof": "flat-parapet",
-      "roof_material": "membrane",
-      "roof_pitch_deg": 0,
-      "eave": {
-        "min": 0.112,
-        "max": 0.15
-      },
-      "span": {
-        "min": 4.7,
-        "max": 5.6
-      },
-      "terrace_rail": true
-    },
-    {
-      "width": {
-        "min": 14.88,
-        "max": 16
-      },
-      "depth": {
-        "min": 11.16,
-        "max": 12
-      },
-      "x": -1,
-      "z": -2,
-      "base": 3.6,
-      "storeys": [
+          "window_width": 2.15,
+          "window_height": 2.55,
+          "sill": 0.32
+        },
         {
           "count": 2,
-          "height": 3.1,
+          "height": 3.0,
           "finish": "ceramic-tile",
-          "color": {
-            "any": [
-              "#76866f",
-              "#687370",
-              "#8a9174"
-            ]
-          },
+          "color": "#7a8270",
           "window": "ribbon",
-          "window_width": {
-            "min": 1.62,
-            "max": 1.854
-          },
-          "window_height": {
-            "min": 1.395,
-            "max": 1.597
-          },
-          "sill": 0.8,
-          "balcony": "none",
-          "emphasized_mullions": true
+          "window_width": 2.4,
+          "window_height": 1.75,
+          "sill": 0.55
         }
       ],
+      "terrace_rail": true,
+      "windowless_sides": [
+        "left",
+        "back"
+      ]
+    },
+    {
+      "width": 7.1,
+      "depth": 8.5,
+      "x": 7.65,
+      "z": 4.2,
+      "base": 0,
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": {
-        "min": 0.112,
-        "max": 0.15
-      },
-      "span": {
-        "min": 3.76,
-        "max": 4.48
-      },
-      "terrace_rail": true
-    },
-    {
-      "width": {
-        "min": 9.3,
-        "max": 10
-      },
-      "depth": {
-        "min": 7.44,
-        "max": 8
-      },
-      "x": -2,
-      "z": -2.5,
-      "base": 9.8,
+      "eave": 0,
+      "span": 4.25,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 3.02,
-            "max": 3.18
-          },
-          "finish": "board",
+          "height": 3.6,
+          "finish": "precast",
+          "color": "#a99f8e",
+          "window": "fixed",
+          "window_width": 2.15,
+          "window_height": 2.55,
+          "sill": 0.32
+        },
+        {
+          "count": 1,
+          "height": 3.0,
+          "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#665b48",
-              "#687370",
-              "#8a9174"
+              "#8a8a75",
+              "#7a8071"
             ]
           },
-          "window": "tall",
-          "window_width": {
-            "min": 1.26,
-            "max": 1.442
-          },
-          "window_height": {
-            "min": 1.8,
-            "max": 2.06
-          },
-          "sill": 0.35,
-          "balcony": "none"
+          "window": "ribbon",
+          "window_width": 2.45,
+          "window_height": 1.6,
+          "sill": 0.55
         }
       ],
+      "windowless_sides": [
+        "right",
+        "back"
+      ]
+    },
+    {
+      "width": 22.5,
+      "depth": 9.35,
+      "x": 0,
+      "z": -4.725,
+      "base": 0,
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": {
-        "min": 0.112,
-        "max": 0.15
+      "eave": 0,
+      "span": 5.5,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.6,
+          "finish": "precast",
+          "color": "#a3937d",
+          "window": "fixed",
+          "window_width": 2.3,
+          "window_height": 2.25,
+          "sill": 0.44
+        },
+        {
+          "count": 2,
+          "height": 3.0,
+          "finish": "ceramic-tile",
+          "color": "#8b8476",
+          "window": "ribbon",
+          "window_width": 2.5,
+          "window_height": 1.63,
+          "sill": 0.6
+        }
+      ],
+      "windowless_sides": [
+        "left",
+        "right",
+        "back"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 7.9,
+          "count": 1,
+          "width": 1.65,
+          "height": 2.35,
+          "personnel": false
+        }
+      ]
+    },
+    {
+      "width": {
+        "min": 4.7,
+        "max": 5.1
       },
-      "span": {
-        "min": 3.76,
-        "max": 4.48
-      },
-      "crown": {
-        "any": [
-          "parapet",
-          "louvres"
-        ]
-      }
+      "depth": 5.35,
+      "x": -7.35,
+      "z": 2.7,
+      "base": 9.75,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 2.6,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.0,
+          "finish": "cedar",
+          "color": "#876c56",
+          "window": "tall",
+          "window_width": 1.3,
+          "window_height": 1.9,
+          "sill": 0.45
+        }
+      ]
     }
   ],
-  "ground": "shop",
+  "ground": "lobby",
   "storefront": {
-    "bays": {
-      "min": 2,
-      "max": 3
-    },
+    "type": "glass-sash",
+    "bays": 2,
     "signs": [
       {
         "kind": "fascia",
-        "text": "時計眼鏡 かすみ坂",
-        "style": "ink-white"
-      },
-      {
-        "kind": "rooftop",
         "text": "時計眼鏡 かすみ坂",
         "style": "ink-white"
       }
     ]
   },
   "attachments": {
-    "ac_units": {
-      "min": 1,
-      "max": 2
-    },
-    "meters": {
-      "min": 2,
-      "max": 3
-    },
-    "downpipes": {
-      "min": 1,
-      "max": 2
-    },
-    "ducts": false,
-    "planters": true,
-    "bicycle": false,
-    "vending_machine": false,
-    "rooftop_tank": false,
+    "ac_units": 2,
+    "meters": 2,
+    "downpipes": 2,
     "garden_trees": 2
   },
   "variants": 4,
   "site": {
     "kind": "landscaped",
+    "boundary": "none",
+    "life": "none",
     "carport": false,
     "street_wall": false
   },

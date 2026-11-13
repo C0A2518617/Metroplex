@@ -1,59 +1,223 @@
 {
   "id": "ind-medium-large-jp-06",
-  "name": "Japanese ind large 06",
-  "extends": "warehouse",
+  "revision": 2,
+  "name": "両翼の荷捌き庭を持つ三層保冷倉庫",
   "use": "industrial",
   "density": "medium",
   "level": 2,
-  "lot_width": 84,
-  "lot_depth": 41,
-  "frontage": 84,
+  "lot_width": 93,
+  "lot_depth": 75,
+  "frontage": 93,
   "seed": 91305,
+  "ground": "loading",
+  "variants_count": 1,
+  "variants": 5,
+  "site": {
+    "kind": "default",
+    "boundary": "none",
+    "gate": "centre",
+    "life": "none",
+    "carport": false,
+    "street_wall": false,
+    "planting_beds": [
+      {
+        "x": 33.6,
+        "z": 19.1,
+        "width": 1.15,
+        "depth": 24
+      }
+    ]
+  },
+  "attachments": {
+    "loading_shutters": 1,
+    "meters": 1,
+    "downpipes": 3,
+    "truck_yard": true,
+    "entrance_canopy": false
+  },
   "masses": [
     {
-      "width": 80,
+      "width": 32.5,
       "depth": 35,
-      "loading_entrances": [
-        {
-          "side": "front",
-          "position": 0,
-          "count": 4,
-          "width": 4.0
-        }
-      ],
+      "x": -23.75,
+      "z": -12.0,
+      "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": 4.0,
-          "finish": "metal-siding",
-          "color": "#c8b9a8",
-          "window": "ribbon",
-          "window_width": 1.6,
-          "window_height": 1.3,
-          "sill": 2.5,
-          "balcony": "none",
-          "cornice": true,
-          "highside_ribbon": true
+          "height": 5.55,
+          "finish": "precast",
+          "color": "#a1a7ab",
+          "window": "small",
+          "window_width": 0.82,
+          "window_height": 0.56,
+          "sill": 3.71
         },
         {
           "count": 2,
-          "height": 4.0,
+          "height": 4.27,
           "finish": "metal-siding",
-          "color": "#c8b9a8",
-          "window": "ribbon",
-          "window_width": 1.6,
-          "window_height": 1.3,
-          "sill": 2.5,
-          "balcony": "none",
-          "cornice": true,
-          "highside_ribbon": true
+          "color": "#a9b7bb",
+          "window": "small",
+          "window_width": 0.76,
+          "window_height": 0.55,
+          "sill": 3.04
+        }
+      ],
+      "roof": "rear-shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 2.1,
+      "eave": 0,
+      "span": 16,
+      "loading_entrances": [
+        {
+          "side": "front",
+          "position": -4.6,
+          "count": 4,
+          "width": 3.8,
+          "height": 2.75
+        }
+      ],
+      "windowless_sides": [
+        "left",
+        "right",
+        "back"
+      ]
+    },
+    {
+      "width": 33.5,
+      "depth": 34.7,
+      "x": 23.25,
+      "z": -12.15,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 5.55,
+          "finish": "exposed-concrete",
+          "color": "#8b9394",
+          "window": "fixed",
+          "window_width": 1.25,
+          "window_height": 0.62,
+          "sill": 3.65
+        },
+        {
+          "count": 2,
+          "height": 4.27,
+          "finish": "metal-siding",
+          "color": "#a7b4b7",
+          "window": "fixed",
+          "window_width": 1.65,
+          "window_height": 0.8,
+          "sill": 2.65
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.2,
-      "span": 3.0
+      "eave": 0.08,
+      "span": 15.3,
+      "loading_entrances": [
+        {
+          "side": "front",
+          "position": -4.55,
+          "count": 2,
+          "width": 4.4,
+          "height": 2.75
+        },
+        {
+          "side": "front",
+          "position": 13.4,
+          "count": 1,
+          "width": 1.1,
+          "height": 2.4,
+          "personnel": true
+        }
+      ],
+      "windowless_sides": [
+        "left",
+        "back",
+        "right"
+      ]
+    },
+    {
+      "width": 14,
+      "depth": 29,
+      "x": -0.5,
+      "z": -15.0,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 5.55,
+          "finish": "precast",
+          "color": "#707d84",
+          "window": "small",
+          "window_width": 0.72,
+          "window_height": 0.55,
+          "sill": 3.65
+        },
+        {
+          "count": 2,
+          "height": 4.27,
+          "finish": "metal-siding",
+          "color": "#95a4ab",
+          "window": "small",
+          "window_width": 0.72,
+          "window_height": 0.55,
+          "sill": 2.7
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 5,
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 2.2,
+          "count": 1,
+          "width": 1.1,
+          "height": 2.4,
+          "personnel": true
+        }
+      ],
+      "windowless_sides": [
+        "front",
+        "left",
+        "right",
+        "back"
+      ]
+    },
+    {
+      "width": 4.6,
+      "depth": 4.2,
+      "x": 36.6,
+      "z": 2.9,
+      "base": 14.33,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2,
+          "finish": "metal-siding",
+          "color": "#5c727d",
+          "window": "tall",
+          "window_width": 1.2,
+          "window_height": 1.42,
+          "sill": 0.37
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.08,
+      "span": 6.5,
+      "windowless_sides": [
+        "left",
+        "back",
+        "right"
+      ]
     }
   ]
 }

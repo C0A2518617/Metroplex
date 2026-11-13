@@ -1,8 +1,7 @@
 {
   "id": "res-low-setback-11",
-  "revision": 4,
+  "revision": 5,
   "name": "墨色の下階と木色の上階の狭小テラス住宅",
-  "extends": "narrow-three",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -12,128 +11,290 @@
   "seed": 8012011,
   "variants_count": 4,
   "variants": 4,
+  "ground": "residential",
   "masses": [
     {
-      "width": {
-        "min": 4.232,
-        "max": 4.6
-      },
-      "depth": {
-        "min": 6.84,
-        "max": 7.2
-      },
-      "x": 0,
-      "z": -0.4,
-      "base": 0,
-      "storeys": [
-        {
-          "count": 2,
-          "height": 2.8,
-          "finish": "metal-siding",
-          "color": {
-            "any": [
-              "#565a5d",
-              "#525456",
-              "#58575b"
-            ]
-          },
-          "window": "fixed",
-          "window_width": {
-            "min": 0.819,
-            "max": 0.9
-          },
-          "window_height": 1.5,
-          "sill": 0.7,
-          "balcony": "none"
-        }
-      ],
+      "width": 4.64,
+      "depth": 7.25,
+      "x": -0.24,
+      "z": -0.27,
       "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": {
-        "min": 3.15,
-        "max": 3.7
-      },
-      "terrace_rail": true
-    },
-    {
-      "width": {
-        "min": 3.128,
-        "max": 3.4
-      },
-      "depth": {
-        "min": 4.75,
-        "max": 5
-      },
-      "x": 0,
-      "z": -1.1,
-      "base": 5.6,
+      "eave": 0.05,
+      "span": 3.15,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 2.65,
-            "max": 2.78
-          },
-          "finish": "board",
-          "color": {
-            "any": [
-              "#aaa299",
-              "#9b948b",
-              "#b7afa5"
-            ]
-          },
-          "window": "sliding",
-          "window_width": {
-            "min": 1.183,
-            "max": 1.3
-          },
-          "window_height": 1.25,
-          "sill": 0.7,
-          "balcony": "none"
+          "height": 2.67,
+          "finish": "metal-siding",
+          "color": "#424749",
+          "window": "small",
+          "window_width": 0.86,
+          "window_height": 0.72,
+          "sill": 1.3
+        },
+        {
+          "count": 1,
+          "height": 2.73,
+          "finish": "metal-siding",
+          "color": "#424749",
+          "window": "ribbon",
+          "window_width": 2.3,
+          "window_height": 0.7,
+          "sill": 0.96
         }
       ],
-      "roof": "shed",
-      "roof_material": "folded-metal",
-      "roof_pitch_deg": {
-        "min": 10,
-        "max": 16
-      },
-      "eave": 0.18,
-      "span": {
-        "min": 3.15,
-        "max": 3.7
-      }
+      "terrace_rail": true
+    },
+    {
+      "width": 3.2,
+      "depth": 4.87,
+      "x": -0.7,
+      "z": -1.09,
+      "roof": "rear-shed",
+      "roof_material": "metal-dark",
+      "roof_pitch_deg": 9.1,
+      "eave": 0,
+      "span": 2.7,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.63,
+          "finish": "board",
+          "color": "#937353",
+          "window": "sliding",
+          "window_width": 1.72,
+          "window_height": 1.85,
+          "sill": 0.3,
+          "window_frame": {
+            "width": 0.06,
+            "depth": 0.11,
+            "color": "#4a4339"
+          }
+        }
+      ],
+      "base": 5.4
     }
   ],
   "attachments": {
-    "ac_units": {
-      "min": 1,
-      "max": 2
-    },
+    "ac_units": 1,
+    "water_heaters": 1,
+    "meters": 1,
     "downpipes": 2,
     "entrance_canopy": true,
-    "garden_shed": false,
-    "garden_trees": 0,
-    "planters": true
+    "porch_column": true
   },
   "site": {
     "kind": "default",
-    "boundary": {
-      "any": [
-        [
-          "cb-decorative",
-          3
-        ],
-        [
-          "none",
-          1
-        ]
-      ]
-    },
+    "boundary": "none",
     "gate": "right",
+    "life": "none",
     "carport": false,
     "street_wall": false
-  }
+  },
+  "shapes": [
+    {},
+    {
+      "masses": [
+        {
+          "width": 4.64,
+          "depth": 7.25,
+          "x": -0.24,
+          "z": -0.27,
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.05,
+          "span": 3.15,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.67,
+              "finish": "metal-siding",
+              "color": "#424749",
+              "window": "small",
+              "window_width": 0.86,
+              "window_height": 0.72,
+              "sill": 1.3
+            },
+            {
+              "count": 1,
+              "height": 2.73,
+              "finish": "metal-siding",
+              "color": "#424749",
+              "window": "ribbon",
+              "window_width": 2.3,
+              "window_height": 0.7,
+              "sill": 0.96
+            }
+          ],
+          "terrace_rail": true
+        },
+        {
+          "width": 3.2,
+          "depth": 5.02,
+          "x": -0.7,
+          "z": -1.015,
+          "roof": "rear-shed",
+          "roof_material": "metal-dark",
+          "roof_pitch_deg": 9.1,
+          "eave": 0,
+          "span": 2.7,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.63,
+              "finish": "board",
+              "color": "#937353",
+              "window": "sliding",
+              "window_width": 1.72,
+              "window_height": 1.85,
+              "sill": 0.26,
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#4a4339"
+              }
+            }
+          ],
+          "base": 5.4
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 4.64,
+          "depth": 7.25,
+          "x": -0.24,
+          "z": -0.27,
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.05,
+          "span": 3.15,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.67,
+              "finish": "metal-siding",
+              "color": "#424749",
+              "window": "small",
+              "window_width": 0.86,
+              "window_height": 0.72,
+              "sill": 1.3
+            },
+            {
+              "count": 1,
+              "height": 2.73,
+              "finish": "metal-siding",
+              "color": "#424749",
+              "window": "ribbon",
+              "window_width": 2.3,
+              "window_height": 0.7,
+              "sill": 0.96
+            }
+          ],
+          "terrace_rail": true
+        },
+        {
+          "width": 3.2,
+          "depth": 4.76,
+          "x": -0.7,
+          "z": -1.145,
+          "roof": "rear-shed",
+          "roof_material": "metal-dark",
+          "roof_pitch_deg": 9.1,
+          "eave": 0,
+          "span": 2.7,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.63,
+              "finish": "board",
+              "color": "#937353",
+              "window": "sliding",
+              "window_width": 1.72,
+              "window_height": 1.85,
+              "sill": 0.36,
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#4a4339"
+              }
+            }
+          ],
+          "base": 5.4
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 4.64,
+          "depth": 7.25,
+          "x": -0.24,
+          "z": -0.27,
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.05,
+          "span": 3.15,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.67,
+              "finish": "metal-siding",
+              "color": "#424749",
+              "window": "small",
+              "window_width": 0.86,
+              "window_height": 0.72,
+              "sill": 1.3
+            },
+            {
+              "count": 1,
+              "height": 2.73,
+              "finish": "metal-siding",
+              "color": "#424749",
+              "window": "ribbon",
+              "window_width": 2.3,
+              "window_height": 0.7,
+              "sill": 0.96
+            }
+          ],
+          "terrace_rail": true
+        },
+        {
+          "width": 3.2,
+          "depth": 4.9,
+          "x": -0.7,
+          "z": -1.075,
+          "roof": "rear-shed",
+          "roof_material": "metal-dark",
+          "roof_pitch_deg": 9.1,
+          "eave": 0,
+          "span": 2.7,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.63,
+              "finish": "board",
+              "color": "#937353",
+              "window": "sliding",
+              "window_width": 1.72,
+              "window_height": 1.85,
+              "sill": 0.32,
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#4a4339"
+              }
+            }
+          ],
+          "base": 5.4
+        }
+      ]
+    }
+  ]
 }

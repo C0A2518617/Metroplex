@@ -1,7 +1,7 @@
 {
   "id": "res-medium-white-pencil-01",
-  "revision": 1,
-  "name": "White Pencil",
+  "revision": 2,
+  "name": "一階一戸の縦長マンション",
   "extends": "midrise-apartment",
   "use": "residential",
   "density": "medium",
@@ -12,41 +12,145 @@
   "seed": 21005,
   "variants_count": 2,
   "variants": 3,
-  "ground": "lobby",
+  "ground": "residential",
   "masses": [
     {
-      "width": 7.5,
-      "depth": 14,
-      "x": 0,
-      "z": 0,
+      "width": 7.6,
+      "depth": 12.21,
+      "x": 0.0,
+      "z": -1.6227,
+      "base": 0,
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.1,
-      "crown": "parapet",
+      "eave": 0,
+      "span": 5.4,
+      "apartment_entries": [],
       "storeys": [
         {
-          "count": 8,
-          "height": 3.0,
           "finish": "sprayed-plaster",
           "color": "#e3e2dd",
           "window": "sliding",
-          "window_width": 1.5,
+          "window_width": {
+            "min": 1.335,
+            "max": 1.5
+          },
           "window_height": 1.8,
           "sill": 0.3,
-          "balcony": "continuous",
-          "balcony_depth": 0.8,
-          "guard_material": "perforated"
+          "count": 1,
+          "height": 3.31062,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#4b5253",
+            "depth": 0.14
+          }
+        },
+        {
+          "finish": "sprayed-plaster",
+          "color": "#e3e2dd",
+          "window": "sliding",
+          "window_width": {
+            "min": 1.335,
+            "max": 1.5
+          },
+          "window_height": 1.8,
+          "sill": 0.29,
+          "count": 7,
+          "height": 3.31062,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#4b5253",
+            "depth": 0.14
+          },
+          "balcony": "railing",
+          "balcony_depth": 1.12,
+          "guard_material": "glass",
+          "rail_frame_color": "#4b5253",
+          "balcony_boxes": {
+            "pitch": 4,
+            "depth": 0.88,
+            "rail_kind": "glass",
+            "width": 2.85,
+            "laundry_pole": 0.38
+          },
+          "side_tall_windows": true
+        }
+      ]
+    },
+    {
+      "width": 2.25,
+      "depth": 2.0,
+      "x": 2.052,
+      "z": 5.4823,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 5.4,
+      "apartment_entries": [
+        {
+          "x": 0,
+          "width": 1.12
+        }
+      ],
+      "windowless_sides": [
+        "back",
+        "left",
+        "right"
+      ],
+      "storeys": [
+        {
+          "finish": "precast",
+          "color": "#abb5b0",
+          "window": "fixed",
+          "window_width": 0.58,
+          "window_height": 1.48,
+          "sill": 0.67,
+          "count": 1,
+          "height": 3.31062,
+          "window_frame": {
+            "width": 0.05,
+            "color": "#4b5253",
+            "depth": 0.14
+          }
+        },
+        {
+          "finish": "precast",
+          "color": "#abb5b0",
+          "window": "fixed",
+          "window_width": 0.58,
+          "window_height": 1.48,
+          "sill": 0.67,
+          "count": 7,
+          "height": 3.39562,
+          "window_frame": {
+            "width": 0.05,
+            "color": "#4b5253",
+            "depth": 0.14
+          }
         }
       ]
     }
   ],
   "attachments": {
-    "rooftop_tank": true,
+    "rooftop_tank": false,
     "rooftop_cooling": true,
     "ac_units": 3,
-    "entrance_canopy": true,
+    "entrance_canopy": false,
     "bicycle": false,
-    "external_stair": false
+    "external_stair": false,
+    "roof_sign_box": false,
+    "antenna": false,
+    "satellite_dish": false,
+    "bicycle_shelter": false,
+    "garden_trees": 0
+  },
+  "site": {
+    "kind": "default",
+    "boundary": "none",
+    "life": "light",
+    "carport": false,
+    "street_wall": false
   }
 }

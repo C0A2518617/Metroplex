@@ -1,0 +1,151 @@
+{
+  "id": "res-low-dual-family-08",
+  "revision": 4,
+  "name": "焦茶タイルと淡砂壁のテラス付き二世帯住宅",
+  "extends": "dual-family",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 14.6,
+  "lot_depth": 13,
+  "frontage": 14.6,
+  "seed": 8011708,
+  "variants_count": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 10.488,
+        "max": 11.4
+      },
+      "depth": {
+        "min": 8.36,
+        "max": 8.8
+      },
+      "x": 0,
+      "z": -0.5,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.9,
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#665f5c",
+              "#756d69",
+              "#535f61"
+            ]
+          },
+          "window": "sliding",
+          "window_width": {
+            "min": 1.638,
+            "max": 1.8
+          },
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "none"
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.18,
+      "span": {
+        "min": 3.95,
+        "max": 4.5
+      },
+      "terrace_rail": true,
+      "podium_storeys": 1,
+      "podium_finish": "ceramic-tile",
+      "podium_color": {
+        "any": [
+          "#665f5c",
+          "#57514e",
+          "#736b68"
+        ]
+      }
+    },
+    {
+      "width": {
+        "min": 7.728,
+        "max": 8.4
+      },
+      "depth": {
+        "min": 6.84,
+        "max": 7.2
+      },
+      "x": -0.8,
+      "z": -0.9,
+      "base": 2.9,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 2.85,
+            "max": 2.98
+          },
+          "finish": "mortar",
+          "color": {
+            "any": [
+              "#7c8a78",
+              "#6b8080",
+              "#979475"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
+          "window_height": 2,
+          "sill": 0.2,
+          "balcony": "railing",
+          "balcony_depth": {
+            "min": 0.55,
+            "max": 0.7
+          },
+          "guard_material": "lattice",
+          "side_tall_windows": true
+        }
+      ],
+      "roof": "hip",
+      "roof_material": "slate",
+      "roof_pitch_deg": {
+        "min": 16,
+        "max": 22
+      },
+      "eave": 0.4,
+      "span": {
+        "min": 3.95,
+        "max": 4.5
+      }
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "water_heaters": {
+      "min": 1,
+      "max": 2
+    },
+    "garden_trees": {
+      "min": 1,
+      "max": 2
+    },
+    "garden_shed": false
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        "cb-decorative",
+        "hedge"
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
+}

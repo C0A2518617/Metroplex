@@ -1,0 +1,103 @@
+{
+  "id": "res-medium-jp-oldapt-01",
+  "name": "Japanese Old Rental Apartment",
+  "extends": "rc-apartment",
+  "revision": 1,
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 32,
+  "lot_depth": 19,
+  "frontage": 32,
+  "seed": 41004,
+  "variants_count": 4,
+  "variants": 3,
+  "ground": "residential",
+  "site": {
+    "kind": "default",
+    "boundary": "none",
+    "carport": false
+  },
+  "masses": [
+    {
+      "width": 23.4,
+      "depth": 9.5,
+      "x": -2.5,
+      "z": -1,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_edge_band": {"color":"#8fb8ac", "depth":0.3},
+      "eave": 0.15,
+      "span": 5.5,
+      "gallery_units": 4,
+      "storeys": [
+        {
+          "count": 5,
+          "height": 2.9,
+          "finish": "sprayed-plaster",
+          "color": "#cdb894",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.5,
+          "sill": 0.65,
+          "balcony": "continuous",
+          "divider_pitch": 3.6,
+          "divider_color": "#8fb8ac",
+          "divider_height": 1.5,
+          "balcony_side": {"kind": "wall", "height": 1.8, "color": "#cdb894"},
+          "balcony_depth": 1.2,
+          "gallery_front": true,
+          "gallery_pillar_spacing": 5.5,
+          "guard_material": "lattice",
+          "spandrel_color": "#8fb8ac",
+          "gallery_guard_color": "#8fb8ac",
+          "window_frame": {
+            "width": 0.1,
+            "color": "#292b2c",
+            "depth": 0.2
+          }
+        }
+      ]
+    },
+    {
+      "wall_sign": {"side":"front", "width":1.2, "height":8, "color":"#d8d8d2"},
+      "width": 4.2,
+      "depth": 10.3,
+      "x": 11.3,
+      "z": -0.6,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "eave": 0.1,
+      "span": 3.5,
+      "storeys": [
+        {
+          "count": 5,
+          "height": 2.9,
+          "finish": "sprayed-plaster",
+          "color": "#cdb894",
+          "window": "small",
+          "window_width": 0.8,
+          "window_height": 1.2,
+          "sill": 1.0,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.1,
+            "color": "#292b2c",
+            "depth": 0.2
+          }
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": 3,
+    "water_heaters": 2,
+    "meters": 2,
+    "downpipes": 3,
+    "antenna": true,
+    "laundry_poles": false,
+    "bicycle": false,
+    "entrance_canopy": false,
+    "bicycle_shelter": false
+  }
+}

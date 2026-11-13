@@ -45,6 +45,14 @@ class BenchmarkTests(unittest.TestCase):
                 f.write('resident_instances=90\n')
             with self.assertRaises(ValueError):
                 benchmark.parse_results(path, benchmark.CHAPTERS[3], 'Mid', 1920, 1080)
+            with (path / 'perf.txt').open('a') as f:
+                f.write('authored_building_instances=100\nauthored_building_instances_sample_mean=10\n')
+            result = benchmark.parse_results(path, benchmark.CHAPTERS[3], 'Mid', 1920, 1080)
+            self.assertEqual(result['authored_building_instances'], 10)
+            with (path / 'perf.txt').open('a') as f:
+                f.write('fixture_representation_mismatch_frames=1\n')
+            with self.assertRaises(ValueError):
+                benchmark.parse_results(path, benchmark.CHAPTERS[3], 'Mid', 1920, 1080)
 
     def test_skipped_final_chapter_is_not_a_total_score(self):
         with tempfile.TemporaryDirectory() as tmp:

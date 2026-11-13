@@ -1,6 +1,6 @@
 {
   "id": "arch-small-office",
-  "name": "??????",
+  "name": "隅切りと水平基壇の三階事務所",
   "use": "office",
   "density": "low",
   "level": 1,
@@ -11,70 +11,103 @@
   "extends": "small-office",
   "masses": [
     {
-      "width": {
-        "min": 8.73,
-        "max": 9
-      },
-      "depth": {
-        "min": 9.894,
-        "max": 10.2
-      },
-      "x": 0,
-      "z": 0.2,
+      "width": 8.8,
+      "depth": 9.6,
+      "x": -0.25,
+      "z": -0.2,
       "base": 0,
-      "roof": "flat-parapet",
+      "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.1,
-      "span": 3.2,
+      "eave": 0,
+      "span": 2.75,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 3.25,
-            "max": 3.35
-          },
-          "finish": "ceramic-tile",
-          "color": {
-            "any": [
-              "#736c68",
-              "warm-gray",
-              "ivory"
-            ]
-          },
+          "height": 3.25,
+          "finish": "precast",
+          "color": "#a29c91",
           "window": "fixed",
-          "window_width": 1.9,
-          "window_height": 1.9,
-          "sill": 0.65,
-          "balcony": "none"
-        },
+          "window_width": 1.7,
+          "window_height": 1.4,
+          "sill": 0.85,
+          "window_frame": {
+            "width": 0.07,
+            "depth": 0.14,
+            "color": "#373c3b"
+          }
+        }
+      ],
+      "podium_storeys": 1,
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": -2.9,
+          "width": 1.0,
+          "height": 2.15,
+          "personnel": true
+        }
+      ]
+    },
+    {
+      "width": 8.8,
+      "depth": 9.15,
+      "x": -0.25,
+      "z": -0.425,
+      "base": 3.4,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 2.05,
+      "storeys": [
         {
           "count": 2,
-          "height": {
-            "min": 2.9,
-            "max": 3.0
-          },
+          "height": 3.1,
           "finish": "ceramic-tile",
-          "color": {
-            "any": [
-              "#736c68",
-              "warm-gray",
-              "ivory"
-            ]
-          },
+          "color": "#756f65",
           "window": "tall",
-          "window_width": 1.35,
-          "window_height": 1.95,
-          "sill": 0.5,
-          "balcony": "none",
+          "window_width": 1.18,
+          "window_height": 1.93,
+          "sill": 0.62,
+          "window_frame": {
+            "width": 0.07,
+            "depth": 0.14,
+            "color": "#373c3b"
+          },
           "pilasters": true
         }
       ],
-      "crown": "parapet",
-      "podium_storeys": 1,
-      "podium_finish": "precast",
-      "podium_color": "#b7afa5"
+      "corner_cut": 0.8,
+      "roof_follow_footprint": true
     }
   ],
-  "revision": 2
+  "revision": 3,
+  "ground": "lobby",
+  "storefront": {
+    "signs": []
+  },
+  "attachments": {
+    "ac_units": 2,
+    "meters": 2,
+    "downpipes": 1,
+    "bicycle": false,
+    "garden_trees": 0,
+    "entrance_canopy": true
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": "none",
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false,
+    "planting_beds": [
+      {
+        "x": 4.9,
+        "z": 1.0,
+        "width": 0.85,
+        "depth": 2.5
+      }
+    ]
+  }
 }

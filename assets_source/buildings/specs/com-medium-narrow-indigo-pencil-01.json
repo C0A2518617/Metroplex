@@ -1,8 +1,8 @@
 {
   "id": "com-medium-narrow-indigo-pencil-01",
   "extends": "pencil-building",
-  "revision": 3,
-  "name": "藍色タイルの三階ペンシル店舗",
+  "revision": 4,
+  "name": "縦長展示窓の三階眼鏡店",
   "use": "commercial",
   "density": "medium",
   "level": 2,
@@ -15,100 +15,102 @@
   "masses": [
     {
       "width": {
-        "min": 3.567,
+        "min": 4.0,
         "max": 4.1
       },
-      "depth": {
-        "min": 5.22,
-        "max": 6
-      },
+      "depth": 5.6,
       "x": 0,
-      "z": -0.25,
+      "z": 0.03,
       "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.2,
+          "finish": "ceramic-tile",
+          "color": "#606a72",
+          "window": "small",
+          "window_width": 0.65,
+          "window_height": 0.6,
+          "sill": 2.0,
+          "balcony": "none"
+        },
+        {
+          "count": 1,
+          "height": 3.1,
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#4e5e70",
+              "#535e71",
+              "#5b606e"
+            ]
+          },
+          "window": "tall",
+          "window_width": 2.36,
+          "window_height": 2.54,
+          "sill": 0.28,
+          "balcony": "none",
+          "side_tall_windows": true,
+          "window_frame": {
+            "width": 0.1,
+            "depth": 0.19,
+            "color": "#41454d"
+          }
+        },
+        {
+          "count": 1,
+          "height": 2.5,
+          "finish": "ceramic-tile",
+          "color": "#586473",
+          "window": "fixed",
+          "window_width": 1.58,
+          "window_height": 0.73,
+          "sill": 1.56,
+          "balcony": "none",
+          "side_tall_windows": true
+        }
+      ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": {
-        "min": 0.06,
-        "max": 0.08
+        "min": 0.08,
+        "max": 0.1
       },
-      "span": {
-        "min": 2.35,
-        "max": 2.8
+      "span": 3.55,
+      "windowless_sides": [
+        "left"
+      ],
+      "roof_edge_band": {
+        "color": "#4c5663",
+        "depth": 0.11
       },
-      "storeys": [
+      "loading_entrances": [
         {
+          "side": "back",
+          "position": 0.7,
           "count": 1,
-          "height": {
-            "min": 3.12,
-            "max": 3.28
-          },
-          "finish": "ceramic-tile",
-          "color": {
-            "any": [
-              "#4e5257",
-              "#4f6366",
-              "#665b53"
-            ]
-          },
-          "window": "fixed",
-          "window_width": {
-            "min": 1.125,
-            "max": 1.288
-          },
-          "window_height": {
-            "min": 1.08,
-            "max": 1.236
-          },
-          "sill": 0.9,
-          "balcony": "none"
-        },
-        {
-          "count": 2,
-          "height": {
-            "min": 2.82,
-            "max": 2.98
-          },
-          "finish": "ceramic-tile",
-          "color": {
-            "any": [
-              "#5b6065",
-              "#656c70",
-              "#565d60"
-            ]
-          },
-          "window": "tall",
-          "window_width": {
-            "min": 0.9,
-            "max": 1.03
-          },
-          "window_height": {
-            "min": 1.53,
-            "max": 1.751
-          },
-          "sill": 0.55,
-          "balcony": "none",
-          "side_tall_windows": true
+          "width": 0.9,
+          "height": 2.1,
+          "personnel": true
         }
       ]
     }
   ],
   "attachments": {
-    "ac_units": {
-      "min": 1,
-      "max": 2
-    },
-    "meters": {
-      "min": 2,
-      "max": 3
-    },
+    "ac_units": 1,
+    "meters": 1,
     "downpipes": 1
   },
   "site": {
+    "kind": "default",
+    "boundary": "none",
     "carport": false,
-    "street_wall": true
+    "street_wall": false,
+    "life": "light"
   },
   "storefront": {
+    "type": "glass-sash",
     "bays": 1,
     "signs": [
       {

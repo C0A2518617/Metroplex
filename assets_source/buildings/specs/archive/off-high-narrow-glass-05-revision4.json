@@ -1,0 +1,140 @@
+{
+  "extends": "podium-office",
+  "id": "off-high-narrow-glass-05",
+  "revision": 4,
+  "name": "緑灰の細身ガラスと角窓・ルーバー冠の塔",
+  "use": "office",
+  "density": "high",
+  "level": 3,
+  "lot_width": 18,
+  "lot_depth": 24,
+  "frontage": 18,
+  "seed": 83041018,
+  "variants": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 12.672,
+        "max": 14.4
+      },
+      "depth": {
+        "min": 17.28,
+        "max": 19.2
+      },
+      "x": -0.3,
+      "z": 0.6,
+      "base": 0,
+      "roof": {
+        "any": [
+          "flat",
+          "flat-parapet"
+        ]
+      },
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "span": {
+        "min": 2.976,
+        "max": 3.36
+      },
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 4.04,
+            "max": 4.16
+          },
+          "finish": "curtain",
+          "color": "#405158",
+          "window": "fixed",
+          "window_width": {
+            "min": 2.07,
+            "max": 2.3
+          },
+          "window_height": {
+            "min": 2.303,
+            "max": 2.45
+          },
+          "sill": 0.65,
+          "balcony": "none",
+          "tower_facade": true,
+          "slab_color": "#d8d8d2",
+          "spandrel_color": "#a9aeac"
+        },
+        {
+          "count": {
+            "min": 8,
+            "max": 10
+          },
+          "height": {
+            "min": 3.14,
+            "max": 3.26
+          },
+          "finish": "curtain",
+          "color": "#405158",
+          "window": "tall",
+          "window_width": {
+            "min": 1.98,
+            "max": 2.2
+          },
+          "window_height": {
+            "min": 2.35,
+            "max": 2.5
+          },
+          "sill": 0.25,
+          "balcony": "none",
+          "spandrel_color": "#a9aeac",
+          "tower_facade": true,
+          "slab_color": "#d8d8d2"
+        }
+      ],
+      "corner_cut": {
+        "min": 0.48,
+        "max": 0.6
+      },
+      "corner_windows": true,
+      "podium_storeys": 1,
+      "podium_finish": "precast",
+      "podium_color": {
+        "any": [
+          "#9d9e8e",
+          "#a6a28c",
+          "#96a195"
+        ]
+      },
+      "crown": {
+        "any": [
+          "parapet",
+          "louvres",
+          "penthouse"
+        ]
+      }
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 0,
+      "max": 1
+    },
+    "meters": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
+    "garden_trees": {
+      "min": 0,
+      "max": 2
+    },
+    "bicycle": false
+  },
+  "site": {
+    "kind": "landscaped",
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 6
+}

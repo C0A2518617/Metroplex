@@ -1,8 +1,8 @@
 {
   "id": "com-medium-laundry-08",
   "extends": "roadside-shop",
-  "revision": 4,
-  "name": "青灰サイディングと折板屋根のランドリー",
+  "revision": 5,
+  "name": "片流れの乾燥室が付く路面ランドリー",
   "use": "commercial",
   "density": "medium",
   "level": 2,
@@ -12,103 +12,110 @@
   "seed": 730208,
   "masses": [
     {
-      "width": {
-        "min": 14.79,
-        "max": 17
-      },
-      "depth": {
-        "min": 13.05,
-        "max": 15
-      },
-      "x": 0,
-      "z": -1,
+      "width": 12.2,
+      "depth": 14.2,
+      "x": -2.1,
+      "z": -0.6,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 3.52,
-            "max": 3.68
-          },
+          "height": 3.5,
           "finish": "ceramic-tile",
           "color": {
             "any": [
               "#677c83",
-              "#4f6366",
-              "#66605c"
+              "#667174",
+              "#777b7b"
             ]
           },
-          "window": "fixed",
-          "window_width": {
-            "min": 1.62,
-            "max": 1.854
-          },
-          "window_height": {
-            "min": 1.35,
-            "max": 1.545
-          },
-          "sill": 0.8,
-          "balcony": "none"
+          "window": "louvre",
+          "window_width": 1.2,
+          "window_height": 0.65,
+          "sill": 2.1,
+          "balcony": "none",
+          "highside_ribbon": true
         },
         {
           "count": 2,
-          "height": {
-            "min": 3.02,
-            "max": 3.18
-          },
-          "finish": "metal-siding",
+          "height": 3.1,
+          "finish": "standing-seam",
           "color": {
             "any": [
-              "#90a8ac",
-              "#718e96",
-              "#8b9b92"
+              "#8a9fa2",
+              "#75919c",
+              "#9ca9a6"
             ]
           },
           "window": "ribbon",
-          "window_width": {
-            "min": 1.8,
-            "max": 2.06
-          },
-          "window_height": {
-            "min": 0.99,
-            "max": 1.133
-          },
-          "sill": 1.2,
+          "window_width": 2.9,
+          "window_height": 1.02,
+          "sill": 1.52,
           "balcony": "none",
-          "spandrel_color": {
-            "any": [
-              "#4d7180",
-              "#718e96"
-            ]
-          }
+          "siding_seams": true,
+          "standing_seam_width": 0.055
         }
       ],
-      "roof": {
-        "any": [
-          "butterfly",
-          "shed"
-        ]
-      },
+      "roof": "rear-shed",
       "roof_material": "folded-metal",
       "roof_pitch_deg": {
-        "min": 7,
-        "max": 13
+        "min": 3.6,
+        "max": 4.2
       },
-      "eave": {
-        "min": 0.225,
-        "max": 0.3
-      },
+      "eave": 0,
       "span": {
-        "min": 4.23,
-        "max": 5.04
-      }
+        "min": 3.75,
+        "max": 4.0
+      },
+      "windowless_sides": [
+        "right"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 4.6,
+          "count": 1,
+          "width": 1.55,
+          "height": 2.2,
+          "personnel": true
+        }
+      ]
+    },
+    {
+      "width": 4.2,
+      "depth": 13,
+      "x": 6.1,
+      "z": -1.2,
+      "base": 0.01,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.2,
+          "finish": "metal-siding",
+          "color": "#596669",
+          "window": "louvre",
+          "window_width": 1.08,
+          "window_height": 0.62,
+          "sill": 2.05,
+          "balcony": "none",
+          "highside_ribbon": true,
+          "siding_seams": true
+        }
+      ],
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 9.0,
+      "eave": 0.11,
+      "span": 4.0,
+      "windowless_sides": [
+        "front",
+        "left"
+      ]
     }
   ],
   "storefront": {
-    "bays": {
-      "min": 2,
-      "max": 3
-    },
+    "type": "glass-sash",
+    "bays": 3,
     "signs": [
       {
         "kind": "fascia",
@@ -123,26 +130,24 @@
     ]
   },
   "attachments": {
+    "vending_machine": false,
+    "bicycle_shelter": false,
+    "bicycle": true,
+    "planters": false,
     "ac_units": {
       "min": 1,
       "max": 2
     },
-    "meters": {
-      "min": 2,
-      "max": 3
-    },
-    "downpipes": {
-      "min": 1,
-      "max": 2
-    },
-    "rooftop_cooling": false,
-    "ducts": true
+    "meters": 2,
+    "downpipes": 2
   },
   "variants": 6,
   "site": {
     "kind": "landscaped",
+    "boundary": "none",
     "carport": false,
-    "street_wall": false
+    "street_wall": false,
+    "life": "light"
   },
   "variants_count": 5
 }

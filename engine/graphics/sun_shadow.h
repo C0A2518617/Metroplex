@@ -11,6 +11,36 @@ namespace metroplex::graphics {
 
 inline constexpr std::size_t sun_shadow_cascade_count = 3;
 
+// Conservative pixel bounds for a world-space caster in the current light
+// projection. Return false for invalid or perspective-crossing bounds so the
+// caller can redraw the whole slice. Extra world space covers authored foliage
+// sway; pixel padding covers rasterization and floating-point rounding.
+inline bool sun_shadow_project_bounds(const std::array<float,20>& matrix,
+    const std::array<float,3>& minimum, const std::array<float,3>& maximum,
+    unsigned resolution, std::array<std::int32_t,4>& rect) noexcept {
+    if (!resolution) return false;
+    double lo_x = 1.0, lo_y = 1.0, hi_x = -1.0, hi_y = -1.0;
+    for (unsigned i=0; i<8; ++i) {
+        std::array<double,4> p{};
+        for (unsigned axis=0; axis<3; ++axis) {
+            if (!std::isfinite(minimum[axis]) || !std::isfinite(maximum[axis]) || minimum[axis]>maximum[axis]) return false;
+            p[axis] = (i & (1U<<axis)) ? maximum[axis]+.125 : minimum[axis]-.125;
+        }
+        p[0]-=matrix[16]; p[2]-=matrix[17]; p[3]=1.0;
+        double x=0, y=0, w=0;
+        for (unsigned j=0; j<4; ++j) { x+=matrix[j]*p[j]; y+=matrix[4+j]*p[j]; w+=matrix[12+j]*p[j]; }
+        if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(w) || w<=1e-6) return false;
+        x/=w; y/=w;
+        lo_x=std::min(lo_x,x); hi_x=std::max(hi_x,x);
+        lo_y=std::min(lo_y,y); hi_y=std::max(hi_y,y);
+    }
+    const auto pixel = [resolution](double ndc) { return (ndc*.5+.5)*resolution; };
+    const auto edge = [resolution](double n) { return static_cast<std::int32_t>(std::clamp(n,0.0,static_cast<double>(resolution))); };
+    rect={edge(std::floor(pixel(lo_x))-4), edge(std::floor(pixel(-hi_y))-4),
+          edge(std::ceil(pixel(hi_x))+4), edge(std::ceil(pixel(-lo_y))+4)};
+    return true;
+}
+
 // Exact, segmented dependency comparison for diagnostics. Segment lengths may
 // change during publication: compare corresponding segments, never shifted
 // offsets in the complete key. Bits 1..5 denote config, light, static geometry,

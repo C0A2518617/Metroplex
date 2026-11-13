@@ -1,7 +1,7 @@
 {
   "id": "res-low-ka-gable-slate-01",
-  "revision": 1,
-  "name": "Key Art Gable Slate House",
+  "revision": 2,
+  "name": "袖壁で入口庭を囲う平入りスレート住宅",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -14,66 +14,87 @@
   "ground": "residential",
   "masses": [
     {
-      "width": 6.0,
+      "width": 6,
       "depth": 7.2,
       "x": 0,
-      "z": -0.5,
+      "z": -0.55,
       "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 2.2,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.76,
+          "finish": "mortar",
+          "color": "#c9c7be",
+          "window": "sliding",
+          "window_width": 1.85,
+          "window_height": 1.25,
+          "sill": 0.62,
+          "balcony": "none",
+          "highside_ribbon": true,
+          "window_frame": {
+            "width": 0.07,
+            "depth": 0.13,
+            "color": "#615a4e"
+          }
+        }
+      ]
+    },
+    {
+      "width": 6,
+      "depth": 7.2,
+      "x": 0,
+      "z": -0.55,
+      "base": 3.16,
       "roof": "gable",
       "roof_material": "slate",
       "roof_pitch_deg": 20,
       "eave": 0.4,
-      "span": 2.6,
+      "span": 3.45,
       "storeys": [
         {
           "count": 1,
-          "height": 2.75,
-          "finish": "sprayed-plaster",
-          "color": "#d8d8d2",
-          "window": "sliding",
-          "window_width": 1.65,
-          "window_height": 1.8,
-          "sill": 0.3,
+          "height": 2.7,
+          "finish": "mortar",
+          "color": "#d1cfc6",
+          "window": "ribbon",
+          "window_width": 1.92,
+          "window_height": 0.7,
+          "sill": 1.31,
           "balcony": "none",
+          "side_tall_windows": true,
           "window_frame": {
             "width": 0.08,
-            "color": "#282b2c",
-            "depth": 0.12
+            "depth": 0.15,
+            "color": "#595b57"
           }
-        },
-        {
-          "count": 1,
-          "height": 2.75,
-          "finish": "sprayed-plaster",
-          "color": "#d8d8d2",
-          "window": "sliding",
-          "window_width": 1.65,
-          "window_height": 1.8,
-          "sill": 0.3,
-          "balcony": "railing",
-          "window_frame": {
-            "width": 0.08,
-            "color": "#282b2c",
-            "depth": 0.12
-          },
-          "balcony_depth": 0.45,
-          "guard_material": "lattice",
-          "rail_frame_color": "#303132"
         }
+      ],
+      "roof_ridge": "short",
+      "eave_gable": 0.3,
+      "windowless_sides": [
+        "right"
       ]
     }
   ],
   "attachments": {
+    "entrance_canopy": true,
+    "porch_column": true,
     "ac_units": 1,
-    "water_heaters": 0,
-    "meters": 0,
-    "downpipes": 1,
-    "garden_trees": 0,
-    "laundry_poles": true
+    "water_heaters": 1,
+    "meters": 1,
+    "downpipes": 2,
+    "laundry_poles": false
   },
   "site": {
-    "kind": "default",
+    "kind": "landscaped",
     "boundary": "none",
+    "gate": "right",
+    "life": "light",
     "carport": false,
     "street_wall": false
   }

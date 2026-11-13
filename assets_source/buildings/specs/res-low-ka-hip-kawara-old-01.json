@@ -1,7 +1,7 @@
 {
   "id": "res-low-ka-hip-kawara-old-01",
-  "revision": 1,
-  "name": "Key Art Hip Kawara Old House",
+  "revision": 2,
+  "name": "下屋と木戸袋の古い寄棟住宅",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -17,64 +17,109 @@
       "width": 7.5,
       "depth": 7.2,
       "x": 0,
-      "z": -0.5,
-      "base": 0,
-      "roof": "hip",
-      "roof_material": "kawara",
-      "roof_pitch_deg": 22,
-      "eave": 0.6,
-      "span": 2.6,
+      "z": -0.6,
       "storeys": [
         {
           "count": 1,
-          "height": 2.75,
+          "height": 2.65,
           "finish": "sprayed-plaster",
           "color": "#b9a68a",
           "window": "sliding",
-          "window_width": 1.65,
-          "window_height": 1.8,
-          "sill": 0.3,
+          "window_width": 1.57,
+          "window_height": 1.18,
+          "sill": 0.86,
           "balcony": "none",
           "window_frame": {
-            "width": 0.08,
-            "color": "#282b2c",
-            "depth": 0.12
+            "width": 0.065,
+            "color": "#392d26",
+            "depth": 0.1
+          },
+          "window_shutter": {
+            "kind": "storm",
+            "color": "#66513b",
+            "open": 1.0
           }
         },
         {
           "count": 1,
-          "height": 2.75,
+          "height": 2.98,
           "finish": "sprayed-plaster",
           "color": "#b9a68a",
           "window": "sliding",
-          "window_width": 1.65,
-          "window_height": 1.8,
-          "sill": 0.3,
+          "window_width": 1.55,
+          "window_height": 1.52,
+          "sill": 0.75,
           "balcony": "railing",
           "window_frame": {
-            "width": 0.08,
-            "color": "#282b2c",
-            "depth": 0.12
+            "width": 0.065,
+            "color": "#3c3633",
+            "depth": 0.1
           },
-          "balcony_depth": 0.45,
+          "balcony_depth": 0.54,
+          "rail_frame_color": "#4f514d",
           "guard_material": "lattice",
-          "rail_frame_color": "#303132"
+          "balcony_boxes": {
+            "pitch": 4.0,
+            "width": 1.95,
+            "depth": 0.54
+          }
         }
+      ],
+      "roof": "hip",
+      "roof_material": "kawara",
+      "roof_pitch_deg": 22,
+      "eave": 0.5,
+      "span": 3.25,
+      "base": 0.04
+    },
+    {
+      "width": 2.05,
+      "depth": 2.0,
+      "x": -2.55,
+      "z": 2.45,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.45,
+          "finish": "board",
+          "color": "#6b5240",
+          "window": "small",
+          "window_width": 0.75,
+          "window_height": 0.64,
+          "sill": 1.0,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.065,
+            "color": "#4f4138",
+            "depth": 0.1
+          }
+        }
+      ],
+      "roof": "hip",
+      "roof_material": "kawara",
+      "roof_pitch_deg": 18,
+      "eave": 0.48,
+      "span": 2.35,
+      "windowless_sides": [
+        "front",
+        "back",
+        "right"
       ]
     }
   ],
   "attachments": {
-    "ac_units": 1,
+    "ac_units": 0,
     "water_heaters": 0,
     "meters": 0,
     "downpipes": 1,
-    "garden_trees": 1,
-    "laundry_poles": true
+    "garden_trees": 0,
+    "laundry_poles": false
   },
   "site": {
     "kind": "landscaped",
     "boundary": "none",
-    "carport": false,
-    "street_wall": false
+    "gate": "auto",
+    "life": "none",
+    "carport": false
   }
 }

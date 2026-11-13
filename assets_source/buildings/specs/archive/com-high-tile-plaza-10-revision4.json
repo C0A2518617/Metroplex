@@ -1,0 +1,210 @@
+{
+  "id": "com-high-tile-plaza-10",
+  "extends": "station-retail",
+  "revision": 4,
+  "name": "焦茶タイル基壇とグレージュ塔の角地商業",
+  "use": "commercial",
+  "density": "high",
+  "level": 3,
+  "lot_width": 42,
+  "lot_depth": 36,
+  "frontage": 42,
+  "seed": 730310,
+  "masses": [
+    {
+      "width": {
+        "min": 31.62,
+        "max": 34
+      },
+      "depth": {
+        "min": 24.18,
+        "max": 26
+      },
+      "x": 0,
+      "z": -1,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 4,
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#5c5653",
+              "#4f6366",
+              "#66605c"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 1.62,
+            "max": 1.854
+          },
+          "window_height": {
+            "min": 1.35,
+            "max": 1.545
+          },
+          "sill": 0.8,
+          "balcony": "none"
+        },
+        {
+          "count": 3,
+          "height": 3.4,
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#716050",
+              "#827264",
+              "#6c7b78"
+            ]
+          },
+          "window": "ribbon",
+          "window_width": {
+            "min": 1.8,
+            "max": 2.06
+          },
+          "window_height": {
+            "min": 1.485,
+            "max": 1.7
+          },
+          "sill": 0.8,
+          "balcony": "none",
+          "emphasized_mullions": true
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 6.58,
+        "max": 7.84
+      },
+      "terrace_rail": true
+    },
+    {
+      "width": {
+        "min": 19.53,
+        "max": 21
+      },
+      "depth": {
+        "min": 16.74,
+        "max": 18
+      },
+      "x": 3,
+      "z": -2.5,
+      "base": 14.2,
+      "storeys": [
+        {
+          "count": {
+            "min": 5,
+            "max": 6
+          },
+          "height": {
+            "min": 3.22,
+            "max": 3.38
+          },
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#a29a92",
+              "#827264",
+              "#6c7b78"
+            ]
+          },
+          "window": {
+            "any": [
+              "fixed",
+              "tall"
+            ]
+          },
+          "window_width": {
+            "min": 1.53,
+            "max": 1.751
+          },
+          "window_height": {
+            "min": 1.62,
+            "max": 1.854
+          },
+          "sill": 0.7,
+          "balcony": "none",
+          "spandrel_color": {
+            "any": [
+              "#6d5a4c",
+              "#827264"
+            ]
+          }
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 5.17,
+        "max": 6.16
+      },
+      "corner_cut": {
+        "min": 1.17,
+        "max": 1.3
+      },
+      "corner_windows": true,
+      "crown": {
+        "any": [
+          "parapet",
+          "louvres"
+        ]
+      }
+    }
+  ],
+  "storefront": {
+    "bays": {
+      "min": 2,
+      "max": 3
+    },
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "まちの店",
+        "style": "ink-white"
+      },
+      {
+        "kind": "rooftop",
+        "text": "まちの店",
+        "style": "ink-white"
+      },
+      {
+        "kind": "lit-box",
+        "text": "ご案内",
+        "style": "backlit"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 3
+    },
+    "meters": {
+      "min": 3,
+      "max": 5
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 3
+    },
+    "planters": false
+  },
+  "variants": 5,
+  "site": {
+    "carport": false,
+    "street_wall": true
+  },
+  "variants_count": 6
+}

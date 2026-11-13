@@ -1,0 +1,342 @@
+{
+  "id": "com-low-tavern-10",
+  "extends": "shop-house",
+  "revision": 6,
+  "name": "低い下屋にガラス戸を納めた居酒屋",
+  "use": "commercial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 6,
+  "lot_depth": 8,
+  "frontage": 6,
+  "seed": 730110,
+  "masses": [
+    {
+      "width": 4,
+      "depth": 4.8,
+      "x": 0.55,
+      "z": 0.2,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.96,
+          "finish": "board",
+          "color": "#554637",
+          "window": "small",
+          "window_width": 0.64,
+          "window_height": 0.49,
+          "sill": 1.5,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.065,
+            "color": "#4f4237",
+            "depth": 0.12
+          }
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.14,
+      "span": 3.5,
+      "roof_edge_band": {
+        "color": "#55534b",
+        "depth": 0.1
+      },
+      "windowless_sides": [
+        "right"
+      ]
+    },
+    {
+      "width": 3.68,
+      "depth": 4.05,
+      "x": 0.53,
+      "z": -0.175,
+      "base": 3.11,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.44,
+          "finish": "cedar",
+          "color": "#584b3c",
+          "window": "sliding",
+          "window_width": 1.2,
+          "window_height": 0.84,
+          "sill": 1.04,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.09,
+            "color": "#393732",
+            "depth": 0.12
+          }
+        }
+      ],
+      "roof": "hip",
+      "roof_material": "kawara",
+      "roof_pitch_deg": 16,
+      "eave": 0.24,
+      "span": 3.1,
+      "windowless_sides": [
+        "right"
+      ]
+    }
+  ],
+  "storefront": {
+    "type": "glass-sash",
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "居酒屋 つき穂",
+        "style": "navy-white"
+      },
+      {
+        "kind": "noren",
+        "text": "居酒屋 つき穂",
+        "style": "navy-white"
+      }
+    ],
+    "bays": 1
+  },
+  "attachments": {
+    "ac_units": 0,
+    "water_heaters": 0,
+    "meters": 0,
+    "downpipes": 1,
+    "antenna": false,
+    "planters": false
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": "none",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 4,
+  "ground": "shop-house",
+  "shapes": [
+    {},
+    {
+      "masses": [
+        {
+          "width": 4,
+          "depth": 4.8,
+          "x": 0.55,
+          "z": 0.2,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.96,
+              "finish": "board",
+              "color": "#554637",
+              "window": "small",
+              "window_width": 0.64,
+              "window_height": 0.49,
+              "sill": 1.5,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.065,
+                "color": "#4f4237",
+                "depth": 0.12
+              }
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.14,
+          "span": 3.5,
+          "roof_edge_band": {
+            "color": "#55534b",
+            "depth": 0.1
+          },
+          "windowless_sides": [
+            "right"
+          ]
+        },
+        {
+          "width": 3.7,
+          "depth": 3.92,
+          "x": 0.56,
+          "z": -0.12,
+          "base": 3.11,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.44,
+              "finish": "cedar",
+              "color": "#584b3c",
+              "window": "fixed",
+              "window_width": 0.79,
+              "window_height": 0.84,
+              "sill": 1.04,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.09,
+                "color": "#393732",
+                "depth": 0.12
+              }
+            }
+          ],
+          "roof": "gable",
+          "roof_material": "kawara",
+          "roof_pitch_deg": 15,
+          "eave": 0.24,
+          "span": 1.42,
+          "windowless_sides": [
+            "right"
+          ],
+          "roof_ridge": "short",
+          "eave_gable": 0.18
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 4,
+          "depth": 4.8,
+          "x": 0.55,
+          "z": 0.2,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.96,
+              "finish": "board",
+              "color": "#554637",
+              "window": "small",
+              "window_width": 0.64,
+              "window_height": 0.49,
+              "sill": 1.5,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.065,
+                "color": "#4f4237",
+                "depth": 0.12
+              }
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.22,
+          "span": 3.5,
+          "roof_edge_band": {
+            "color": "#55534b",
+            "depth": 0.1
+          },
+          "windowless_sides": [
+            "right"
+          ]
+        },
+        {
+          "width": 3.23,
+          "depth": 3.92,
+          "x": 0.17,
+          "z": -0.24,
+          "base": 3.11,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.44,
+              "finish": "cedar",
+              "color": "#584b3c",
+              "window": "sliding-grille",
+              "window_width": 1.52,
+              "window_height": 0.84,
+              "sill": 1.04,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.09,
+                "color": "#393732",
+                "depth": 0.12
+              }
+            }
+          ],
+          "roof": "hip",
+          "roof_material": "kawara",
+          "roof_pitch_deg": 18,
+          "eave": 0.24,
+          "span": 2.4,
+          "windowless_sides": [
+            "right"
+          ]
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 4,
+          "depth": 4.49,
+          "x": 0.55,
+          "z": 0.045,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.96,
+              "finish": "board",
+              "color": "#554637",
+              "window": "fixed",
+              "window_width": 0.64,
+              "window_height": 0.49,
+              "sill": 1.5,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.065,
+                "color": "#4f4237",
+                "depth": 0.12
+              }
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 3.15,
+          "corner_cut": 0.32,
+          "roof_follow_footprint": true,
+          "windowless_sides": [
+            "right"
+          ]
+        },
+        {
+          "width": 3.68,
+          "depth": 3.6,
+          "x": 0.53,
+          "z": -0.25,
+          "base": 3.11,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.44,
+              "finish": "cedar",
+              "color": "#584b3c",
+              "window": "sliding",
+              "window_width": 0.64,
+              "window_height": 0.56,
+              "sill": 1.24,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.09,
+                "color": "#393732",
+                "depth": 0.12
+              }
+            }
+          ],
+          "roof": "rear-shed",
+          "roof_material": "kawara",
+          "roof_pitch_deg": 9.5,
+          "eave": 0,
+          "span": 1.48,
+          "windowless_sides": [
+            "right"
+          ]
+        }
+      ]
+    }
+  ]
+}

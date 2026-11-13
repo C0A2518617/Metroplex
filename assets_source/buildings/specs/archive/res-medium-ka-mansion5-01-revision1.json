@@ -1,0 +1,61 @@
+{
+  "id": "res-medium-ka-mansion5-01",
+  "revision": 1,
+  "name": "Key Art 5 Storey Mansion",
+  "use": "residential",
+  "density": "medium",
+  "level": 1,
+  "lot_width": 16,
+  "lot_depth": 18,
+  "frontage": 16,
+  "seed": 261137,
+  "variants": 0,
+  "masses": [
+    {
+      "width": 14,
+      "depth": 11,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 3,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3,
+          "finish": "sprayed-plaster",
+          "color": "#d1c9b9",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.8,
+          "sill": 0.25,
+          "balcony": "none"
+        },
+        {
+          "count": 4,
+          "height": 3,
+          "finish": "sprayed-plaster",
+          "color": "#d1c9b9",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.8,
+          "sill": 0.25,
+          "balcony": "solid-parapet",
+          "balcony_depth": 0.8,
+          "guard_material": "lattice"
+        }
+      ],
+      "z": -1
+    }
+  ],
+  "ground": "residential",
+  "attachments": {
+    "ac_units": 3,
+    "laundry_poles": true
+  },
+  "site": {
+    "kind": "default",
+    "carport": false,
+    "street_wall": false
+  }
+}

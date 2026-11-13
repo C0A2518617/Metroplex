@@ -59,10 +59,12 @@ def parse_results(directory, chapter, quality, width, height):
                 raise ValueError(f'建設操作{i}が失敗: {report.get(f"build_script_step_{i}_reason", "記録なし")}')
     if chapter['id'] == '04_hachiyo':
         buildings = int(report['fixture_buildings'])
-        instance_counts = (float(report['resident_instances']), float(report['authored_building_instances']))
+        instance_counts = (float(report['resident_instances']), float(report.get(
+            'authored_building_instances_sample_mean', report['authored_building_instances'])))
         represented = sum(instance_counts)
         if (buildings <= 0 or any(not math.isfinite(value) or value < 0 for value in instance_counts) or
-                abs(represented - buildings) > .01 or int(report['authored_building_skipped_limits']) != 0):
+                abs(represented - buildings) > .01 or int(report['authored_building_skipped_limits']) != 0 or
+                int(report.get('fixture_representation_mismatch_frames', '0')) != 0):
             raise ValueError('Hachiyoの建物が揃っていないため計測を無効にしました')
     def percentile(p):
         return frames[math.ceil(len(frames) * p) - 1]
@@ -92,7 +94,8 @@ def parse_results(directory, chapter, quality, width, height):
                   scene_ready_required=report.get('perf_require_ready_scene') == '1',
                   fixture_buildings=int(report.get('fixture_buildings', '0')),
                   resident_instances=float(report.get('resident_instances', '0')),
-                  authored_building_instances=int(report.get('authored_building_instances', '0')),
+                  authored_building_instances=float(report.get('authored_building_instances_sample_mean',
+                                                               report.get('authored_building_instances', '0'))),
                   graphics=report['graphics'], render_purpose=report['visual_render_purpose'],
                   render_scale_minimum=render_scale_minimum,
                   gpu_budget_tier_frames={str(i): int(report.get(f'gpu_budget_tier_{i}_frames', 0)) for i in range(4)},
@@ -177,13 +180,15 @@ def write_report(output, state):
 
 
 def run_chapter(exe, chapter, directory, quality, width, height, seconds, warmup, timeout, cancel, skip,
-                completion_grace_seconds=12):
+                completion_grace_seconds=12, *, require_hachiyo_ready=False):
     if not math.isfinite(completion_grace_seconds) or completion_grace_seconds < 0:
         raise ValueError('completion_grace_seconds must be finite and nonnegative')
     directory.mkdir(parents=True, exist_ok=False)
     profile = directory / 'profile'
     profile.mkdir()
     command = command_for(exe, chapter, directory, quality, width, height, seconds, warmup)
+    if require_hachiyo_ready and chapter['id'] == '04_hachiyo':
+        command.extend(('--perf-require-ready-scene', '--perf-require-ready-building-details'))
     (directory / 'command.json').write_text(json.dumps(command, ensure_ascii=False, indent=2), encoding='utf-8')
     env = dict(os.environ, LOCALAPPDATA=str(profile))
     started = time.monotonic()
@@ -242,6 +247,20 @@ def run_chapter(exe, chapter, directory, quality, width, height, seconds, warmup
     if not post_capture_forced_termination and process.returncode != 0:
         raise RuntimeError(f'Process exit code {process.returncode}')
     result = parse_results(directory, chapter, quality, width, height)
+    if require_hachiyo_ready and chapter['id'] == '04_hachiyo':
+        report = read_pairs(directory / 'perf.txt')
+        try:
+            ready = int(report['perf_ready_building_detail_ready'])
+            wanted = int(report['perf_ready_building_detail_wanted'])
+        except (KeyError, ValueError) as exc:
+            raise ValueError('Hachiyoの詳細準備記録がありません') from exc
+        if (report.get('perf_require_ready_scene') != '1' or
+                int(report.get('perf_ready_scene_frame', '0')) <= 0 or
+                report.get('perf_require_ready_building_details') != '1' or
+                ready < 0 or wanted < 0 or ready != wanted or
+                report.get('perf_ready_building_detail_worker_idle') != '1'):
+            raise ValueError('Hachiyoの詳細準備完了を確認できませんでした')
+        result.update(detail_ready_at_start=ready, detail_wanted_at_start=wanted)
     result.update(process_exit_code=process.returncode,
                   post_capture_forced_termination=post_capture_forced_termination,
                   owned_process_elapsed_seconds=elapsed)

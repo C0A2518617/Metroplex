@@ -1,0 +1,316 @@
+{
+  "id": "com-low-cafe-04",
+  "extends": "shop-house",
+  "revision": 5,
+  "name": "片流れの上階とガラス縁の喫茶店",
+  "use": "commercial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 10,
+  "lot_depth": 11,
+  "frontage": 10,
+  "seed": 730104,
+  "masses": [
+    {
+      "width": 7,
+      "depth": 7,
+      "x": -0.25,
+      "z": 0.2,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.05,
+          "finish": "exposed-concrete",
+          "color": "#c4b9a5",
+          "window": "fixed",
+          "window_width": 1.45,
+          "window_height": 1.12,
+          "sill": 0.83,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.065,
+            "color": "#57554c",
+            "depth": 0.12
+          }
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 2.9,
+      "corner_cut": 0.43,
+      "corner_windows": true,
+      "roof_follow_footprint": true
+    },
+    {
+      "width": 5.3,
+      "depth": 5.45,
+      "x": -0.73,
+      "z": -0.23,
+      "base": 3.2,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.74,
+          "finish": "cedar",
+          "color": "#53736d",
+          "window": "tall",
+          "window_width": 0.81,
+          "window_height": 1.63,
+          "sill": 0.52,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.08,
+            "color": "#343f3d",
+            "depth": 0.12
+          },
+          "side_tall_windows": true
+        }
+      ],
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 12,
+      "eave": 0.16,
+      "span": 2.16
+    }
+  ],
+  "storefront": {
+    "type": "cafe",
+    "signs": [
+      {
+        "kind": "awning",
+        "text": "喫茶 こもれ路",
+        "style": "tent"
+      }
+    ],
+    "bays": 2
+  },
+  "attachments": {
+    "ac_units": 0,
+    "water_heaters": 0,
+    "meters": 0,
+    "downpipes": 1,
+    "antenna": false,
+    "planters": false,
+    "truck_yard": true
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": "none",
+    "carport": false,
+    "street_wall": false,
+    "planting_beds": [
+      {
+        "width": 0.8,
+        "depth": 1.25,
+        "x": -4.25,
+        "z": 0.9
+      }
+    ]
+  },
+  "variants_count": 4,
+  "ground": "shop-house",
+  "shapes": [
+    {},
+    {
+      "masses": [
+        {
+          "width": 7,
+          "depth": 7,
+          "x": -0.25,
+          "z": 0.2,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.05,
+              "finish": "exposed-concrete",
+              "color": "#c4b9a5",
+              "window": "fixed",
+              "window_width": 1.45,
+              "window_height": 1.12,
+              "sill": 0.83,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.065,
+                "color": "#57554c",
+                "depth": 0.12
+              }
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.14,
+          "span": 2.08
+        },
+        {
+          "width": 5.3,
+          "depth": 5.45,
+          "x": -0.41,
+          "z": -0.23,
+          "base": 3.2,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.74,
+              "finish": "cedar",
+              "color": "#53736d",
+              "window": "tall",
+              "window_width": 0.81,
+              "window_height": 1.63,
+              "sill": 0.52,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.08,
+                "color": "#343f3d",
+                "depth": 0.12
+              },
+              "side_tall_windows": true
+            }
+          ],
+          "roof": "rear-shed",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 11.5,
+          "eave": 0,
+          "span": 2.0
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 7,
+          "depth": 7,
+          "x": -0.25,
+          "z": 0.2,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.05,
+              "finish": "exposed-concrete",
+              "color": "#c4b9a5",
+              "window": "fixed",
+              "window_width": 1.45,
+              "window_height": 1.12,
+              "sill": 0.83,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.065,
+                "color": "#57554c",
+                "depth": 0.12
+              }
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.29,
+          "span": 2.08
+        },
+        {
+          "width": 4.95,
+          "depth": 4.85,
+          "x": 0.32,
+          "z": -0.6,
+          "base": 3.2,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.74,
+              "finish": "cedar",
+              "color": "#53736d",
+              "window": "tall",
+              "window_width": 0.81,
+              "window_height": 1.63,
+              "sill": 0.52,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.08,
+                "color": "#343f3d",
+                "depth": 0.12
+              },
+              "side_tall_windows": true
+            }
+          ],
+          "roof": "shed",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 12,
+          "eave": 0.32,
+          "span": 3.05
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 7,
+          "depth": 7,
+          "x": -0.25,
+          "z": 0.2,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.05,
+              "finish": "exposed-concrete",
+              "color": "#c4b9a5",
+              "window": "fixed",
+              "window_width": 1.45,
+              "window_height": 1.12,
+              "sill": 0.83,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.065,
+                "color": "#57554c",
+                "depth": 0.12
+              }
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 2.03,
+          "corner_cut": 0.6,
+          "corner_windows": true,
+          "roof_follow_footprint": true
+        },
+        {
+          "width": 5.55,
+          "depth": 5.45,
+          "x": -0.25,
+          "z": -0.23,
+          "base": 3.2,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.74,
+              "finish": "cedar",
+              "color": "#53736d",
+              "window": "fixed",
+              "window_width": 0.81,
+              "window_height": 1.63,
+              "sill": 0.78,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.08,
+                "color": "#343f3d",
+                "depth": 0.12
+              },
+              "side_tall_windows": true
+            }
+          ],
+          "roof": "shed",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 10,
+          "eave": 0.16,
+          "span": 1.57
+        }
+      ]
+    }
+  ]
+}

@@ -1,8 +1,8 @@
 {
   "id": "com-low-ramen-08",
   "extends": "shop-house",
-  "revision": 4,
-  "name": "飴色塗壁と縦長格子窓の麺店住宅",
+  "revision": 6,
+  "name": "高い妻面と縦格子の麺店",
   "use": "commercial",
   "density": "low",
   "level": 1,
@@ -12,105 +12,70 @@
   "seed": 730108,
   "masses": [
     {
-      "width": {
-        "min": 4.176,
-        "max": 4.8
-      },
-      "depth": {
-        "min": 4.785,
-        "max": 5.5
-      },
-      "x": 0,
-      "z": -0.5,
+      "width": 4.7,
+      "depth": 5.5,
+      "x": 0.54,
+      "z": 0.25,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 3.02,
-            "max": 3.18
-          },
+          "height": 3.1,
           "finish": "board",
-          "color": {
-            "any": [
-              "#65605b",
-              "#595550",
-              "#67615d"
-            ]
-          },
+          "color": "#594437",
           "window": "small",
-          "window_width": {
-            "min": 0.63,
-            "max": 0.721
-          },
-          "window_height": {
-            "min": 0.585,
-            "max": 0.67
-          },
-          "sill": 1.5,
+          "window_width": 0.62,
+          "window_height": 0.53,
+          "sill": 1.82,
           "balcony": "none"
         },
         {
           "count": 1,
-          "height": {
-            "min": 2.82,
-            "max": 2.98
-          },
-          "finish": {
-            "any": [
-              "mortar",
-              "sprayed-plaster"
-            ]
-          },
-          "color": {
-            "any": [
-              "#b7b0a5",
-              "#a29b92",
-              "#8d857f"
-            ]
-          },
-          "window": {
-            "any": [
-              "sliding",
-              "sliding-grille"
-            ]
-          },
-          "window_width": {
-            "min": 1.08,
-            "max": 1.236
-          },
-          "window_height": {
-            "min": 1.215,
-            "max": 1.391
-          },
-          "sill": 0.8,
+          "height": 2.68,
+          "finish": "sprayed-plaster",
+          "color": "#baa584",
+          "window": "fixed",
+          "window_width": 0.65,
+          "window_height": 1.47,
+          "sill": 0.57,
           "balcony": "none",
-          "side_tall_windows": true
+          "window_frame": {
+            "width": 0.08,
+            "color": "#4e3e32",
+            "depth": 0.12
+          },
+          "window_grille": {
+            "kind": "bars",
+            "spacing": 0.23,
+            "width": 0.035,
+            "color": "#594537"
+          }
         }
       ],
-      "roof": {
-        "any": [
-          "gable",
-          "hip"
-        ]
-      },
+      "roof": "gable",
       "roof_material": "kawara",
-      "roof_pitch_deg": {
-        "min": 31,
-        "max": 37
-      },
-      "eave": {
-        "min": 0.285,
-        "max": 0.38
-      },
-      "span": {
-        "min": 2.35,
-        "max": 2.8
-      }
+      "roof_pitch_deg": 35,
+      "eave": 0.25,
+      "span": 1.85,
+      "roof_ridge": "long",
+      "eave_gable": 0.23,
+      "windowless_sides": [
+        "right"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": -1.1,
+          "count": 1,
+          "width": 1.0,
+          "height": 2.05,
+          "personnel": true
+        }
+      ]
     }
   ],
   "storefront": {
-    "type": "wood-lattice",
+    "type": "glass-sash",
     "signs": [
       {
         "kind": "fascia",
@@ -122,24 +87,287 @@
         "text": "麺処 小波坂",
         "style": "red-white"
       }
-    ]
+    ],
+    "bays": 1
   },
   "attachments": {
-    "ac_units": 1,
-    "meters": {
-      "min": 1,
-      "max": 2
-    },
-    "downpipes": {
-      "min": 1,
-      "max": 2
-    },
-    "ducts": true
+    "ac_units": 0,
+    "water_heaters": 0,
+    "meters": 0,
+    "downpipes": 1,
+    "antenna": false,
+    "planters": false
   },
   "variants": 5,
   "site": {
+    "kind": "landscaped",
+    "boundary": "none",
     "carport": false,
-    "street_wall": true
+    "street_wall": false
   },
-  "variants_count": 4
+  "variants_count": 4,
+  "ground": "shop-house",
+  "shapes": [
+    {},
+    {
+      "masses": [
+        {
+          "width": 4.7,
+          "depth": 5.5,
+          "x": 0.54,
+          "z": 0.25,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.1,
+              "finish": "board",
+              "color": "#594437",
+              "window": "small",
+              "window_width": 0.62,
+              "window_height": 0.53,
+              "sill": 1.82,
+              "balcony": "none"
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.12,
+          "span": 3.45,
+          "windowless_sides": [
+            "right"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": -1.1,
+              "count": 1,
+              "width": 1.0,
+              "height": 2.05,
+              "personnel": true
+            }
+          ]
+        },
+        {
+          "width": 4.27,
+          "depth": 5.42,
+          "x": 0.74,
+          "z": 0.22,
+          "base": 3.25,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.68,
+              "finish": "sprayed-plaster",
+              "color": "#baa584",
+              "window": "fixed",
+              "window_width": 0.57,
+              "window_height": 1.47,
+              "sill": 0.57,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.08,
+                "color": "#4e3e32",
+                "depth": 0.12
+              },
+              "window_grille": {
+                "kind": "bars",
+                "spacing": 0.23,
+                "width": 0.035,
+                "color": "#594537"
+              }
+            }
+          ],
+          "roof": "gable",
+          "roof_material": "kawara",
+          "roof_pitch_deg": 38,
+          "eave": 0.2,
+          "span": 1.15,
+          "roof_ridge": "long",
+          "eave_gable": 0.21,
+          "windowless_sides": [
+            "right"
+          ]
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 4.7,
+          "depth": 4.3,
+          "x": 0.54,
+          "z": 0.85,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.1,
+              "finish": "board",
+              "color": "#594437",
+              "window": "small",
+              "window_width": 0.62,
+              "window_height": 0.53,
+              "sill": 1.82,
+              "balcony": "none"
+            },
+            {
+              "count": 1,
+              "height": 2.68,
+              "finish": "sprayed-plaster",
+              "color": "#baa584",
+              "window": "fixed",
+              "window_width": 0.95,
+              "window_height": 1.47,
+              "sill": 0.57,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.08,
+                "color": "#4e3e32",
+                "depth": 0.12
+              },
+              "window_grille": {
+                "kind": "bars",
+                "spacing": 0.23,
+                "width": 0.035,
+                "color": "#594537"
+              }
+            }
+          ],
+          "roof": "gable",
+          "roof_material": "kawara",
+          "roof_pitch_deg": 35,
+          "eave": 0.25,
+          "span": 3.45,
+          "roof_ridge": "short",
+          "eave_gable": 0.23,
+          "windowless_sides": [
+            "right"
+          ]
+        },
+        {
+          "width": 2.63,
+          "depth": 2.08,
+          "x": 1.02,
+          "z": -1.31,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.5,
+              "finish": "cedar",
+              "color": "#594437",
+              "window": "small",
+              "window_width": 0.62,
+              "window_height": 0.53,
+              "sill": 1.82,
+              "balcony": "none"
+            }
+          ],
+          "roof": "rear-shed",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 7,
+          "eave": 0,
+          "span": 3,
+          "windowless_sides": [
+            "right"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": -0.45,
+              "count": 1,
+              "width": 1.0,
+              "height": 2.05,
+              "personnel": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 4.7,
+          "depth": 5.5,
+          "x": 0.54,
+          "z": 0.25,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.1,
+              "finish": "board",
+              "color": "#594437",
+              "window": "small",
+              "window_width": 0.62,
+              "window_height": 0.53,
+              "sill": 1.82,
+              "balcony": "none"
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.12,
+          "span": 3.45,
+          "windowless_sides": [
+            "right"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": -1.1,
+              "count": 1,
+              "width": 1.0,
+              "height": 2.05,
+              "personnel": true
+            }
+          ]
+        },
+        {
+          "width": 4.7,
+          "depth": 5.05,
+          "x": 0.54,
+          "z": 0.025,
+          "base": 3.25,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.68,
+              "finish": "sprayed-plaster",
+              "color": "#baa584",
+              "window": "sliding-grille",
+              "window_width": 0.88,
+              "window_height": 1.47,
+              "sill": 0.57,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.08,
+                "color": "#4e3e32",
+                "depth": 0.12
+              },
+              "window_grille": {
+                "kind": "bars",
+                "spacing": 0.23,
+                "width": 0.035,
+                "color": "#594537"
+              }
+            }
+          ],
+          "roof": "gable",
+          "roof_material": "kawara",
+          "roof_pitch_deg": 34,
+          "eave": 0.24,
+          "span": 1.83,
+          "roof_ridge": "long",
+          "eave_gable": 0.2,
+          "windowless_sides": [
+            "right"
+          ]
+        }
+      ]
+    }
+  ]
 }

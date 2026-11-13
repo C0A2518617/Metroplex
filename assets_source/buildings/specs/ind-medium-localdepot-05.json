@@ -1,112 +1,147 @@
 {
-  "extends": "warehouse",
   "id": "ind-medium-localdepot-05",
-  "revision": 4,
+  "revision": 5,
   "name": "黄土色の谷屋根集配倉庫",
   "use": "industrial",
   "density": "medium",
   "level": 2,
   "lot_width": 18,
-  "lot_depth": 22,
+  "lot_depth": 25,
   "frontage": 18,
   "seed": 4102005,
+  "ground": "loading",
   "variants_count": 5,
   "variants": 4,
   "site": {
-    "gate": {
-      "any": [
-        "centre",
-        "right"
-      ]
-    },
+    "kind": "default",
+    "boundary": "none",
+    "gate": "centre",
+    "life": "none",
     "carport": false,
-    "street_wall": false
+    "street_wall": false,
+    "planting_beds": [
+      {
+        "x": 4.1,
+        "z": 7.95,
+        "width": 0.9,
+        "depth": 6.8
+      }
+    ]
+  },
+  "attachments": {
+    "loading_shutters": 1,
+    "meters": 1,
+    "downpipes": 3,
+    "truck_yard": true,
+    "entrance_canopy": true
   },
   "masses": [
     {
-      "width": {
-        "min": 11.008,
-        "max": 12.8
-      },
-      "depth": {
-        "min": 11.7,
-        "max": 13
-      },
-      "x": {
-        "min": -0.25,
-        "max": 0.25
-      },
-      "z": {
-        "min": -2.25,
-        "max": -1.85
-      },
+      "width": 12.8,
+      "depth": 13,
+      "x": 0,
+      "z": -3.0,
       "base": 0,
       "storeys": [
         {
-          "count": 2,
-          "height": {
-            "min": 3.98,
-            "max": 4.26
-          },
-          "finish": "metal-siding",
-          "color": {
-            "any": [
-              "#b0ab9e",
-              "#908c82",
-              "#b4afa2"
-            ]
-          },
+          "count": 1,
+          "height": 3.78,
+          "finish": "brick",
+          "color": "#68584b",
           "window": "small",
+          "window_width": 0.77,
+          "window_height": 0.5,
+          "sill": 2.9,
+          "cornice": true
+        },
+        {
+          "count": 1,
+          "height": 3.67,
+          "finish": "metal-siding",
+          "color": "#ad925c",
+          "window": "fixed",
           "window_width": {
-            "min": 0.704,
-            "max": 0.832
+            "min": 0.76,
+            "max": 0.91
           },
-          "window_height": 0.65,
-          "sill": 2.85,
-          "balcony": "none"
+          "window_height": 0.8,
+          "sill": 1.8,
+          "window_frame": {
+            "width": 0.09,
+            "depth": 0.18,
+            "color": "#313c3c"
+          },
+          "highside_ribbon": true
         }
       ],
       "roof": "butterfly",
-      "roof_material": {
-        "any": [
-          "corrugated",
-          "folded-metal"
-        ]
-      },
+      "roof_material": "folded-metal",
       "roof_pitch_deg": {
-        "min": 7,
-        "max": 13
+        "min": 12.8,
+        "max": 13.9
       },
-      "eave": 0.25,
+      "eave": 0.19,
       "span": {
-        "min": 5.58,
-        "max": 6.944
+        "min": 4.1,
+        "max": 4.8
       },
-      "podium_storeys": 1,
-      "podium_finish": "brick",
-      "podium_color": {
-        "any": [
-          "#615c57",
-          "#504c48",
-          "#6d6152"
-        ]
-      }
+      "loading_entrances": [
+        {
+          "side": "front",
+          "position": -3.0,
+          "count": 1,
+          "width": 3.2,
+          "height": 2.75
+        },
+        {
+          "side": "back",
+          "position": 0,
+          "count": 1,
+          "width": 1.05,
+          "height": 2.4,
+          "personnel": true
+        }
+      ],
+      "windowless_sides": [
+        "right"
+      ]
+    },
+    {
+      "width": 2.1,
+      "depth": 3.8,
+      "x": 5.24,
+      "z": 0.9,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.72,
+          "finish": "brick",
+          "color": "#5c5147",
+          "window": "fixed",
+          "window_width": 0.75,
+          "window_height": 0.52,
+          "sill": 1.9
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.13,
+      "span": 3,
+      "loading_entrances": [
+        {
+          "side": "front",
+          "position": 0.36,
+          "count": 1,
+          "width": 0.95,
+          "height": 2.4,
+          "personnel": true
+        }
+      ],
+      "windowless_sides": [
+        "left"
+      ]
     }
-  ],
-  "storefront": {
-    "bays": 2
-  },
-  "attachments": {
-    "loading_shutters": 2,
-    "meters": {
-      "min": 1,
-      "max": 2
-    },
-    "downpipes": {
-      "min": 2,
-      "max": 3
-    },
-    "external_stair": false,
-    "bicycle_shelter": false
-  }
+  ]
 }

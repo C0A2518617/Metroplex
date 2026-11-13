@@ -1,0 +1,97 @@
+{
+  "extends": "warehouse",
+  "id": "ind-low-gable-03",
+  "revision": 4,
+  "name": "砂色の切妻資材倉庫",
+  "use": "industrial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 20,
+  "lot_depth": 24,
+  "frontage": 20,
+  "seed": 4101003,
+  "variants_count": 5,
+  "variants": 4,
+  "site": {
+    "gate": {
+      "any": [
+        "centre",
+        "right"
+      ]
+    },
+    "carport": false,
+    "street_wall": false
+  },
+  "masses": [
+    {
+      "width": {
+        "min": 12.384,
+        "max": 14.4
+      },
+      "depth": {
+        "min": 14.4,
+        "max": 16
+      },
+      "x": {
+        "min": -1.45,
+        "max": -0.95
+      },
+      "z": {
+        "min": -2.25,
+        "max": -1.85
+      },
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 4.68,
+            "max": 4.96
+          },
+          "finish": "metal-siding",
+          "color": {
+            "any": [
+              "#b3aca1",
+              "#938d84",
+              "#b7b0a5"
+            ]
+          },
+          "window": "small",
+          "window_width": {
+            "min": 0.616,
+            "max": 0.728
+          },
+          "window_height": 0.6,
+          "sill": 3.5,
+          "balcony": "none"
+        }
+      ],
+      "roof": "gable",
+      "roof_material": {
+        "any": [
+          "corrugated",
+          "folded-metal"
+        ]
+      },
+      "roof_pitch_deg": {
+        "min": 21,
+        "max": 27
+      },
+      "eave": 0.5,
+      "span": {
+        "min": 6.3,
+        "max": 7.84
+      }
+    }
+  ],
+  "attachments": {
+    "ac_units": 0,
+    "meters": 1,
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
+    "external_stair": false,
+    "bicycle_shelter": false
+  }
+}

@@ -1,102 +1,115 @@
 {
-  "extends": "warehouse",
   "id": "ind-medium-narrow-ochre-store-01",
-  "revision": 3,
+  "revision": 4,
   "name": "黄土色切妻の二階小型倉庫",
   "use": "industrial",
   "density": "medium",
   "level": 2,
-  "lot_width": 5,
-  "lot_depth": 7.5,
-  "frontage": 5,
+  "lot_width": 5.5,
+  "lot_depth": 11.8,
+  "frontage": 5.5,
   "seed": 9611083120,
+  "ground": "loading",
   "variants_count": 4,
   "variants": 4,
   "site": {
+    "kind": "default",
     "boundary": "none",
     "gate": "centre",
+    "life": "none",
     "carport": false,
-    "street_wall": false
+    "street_wall": false,
+    "planting_beds": [
+      {
+        "x": 0.65,
+        "z": 3.6,
+        "width": 0.8,
+        "depth": 2.8
+      }
+    ]
+  },
+  "attachments": {
+    "loading_shutters": 1,
+    "meters": 1,
+    "downpipes": 2,
+    "truck_yard": true,
+    "entrance_canopy": true
   },
   "masses": [
     {
-      "width": {
-        "min": 3.69,
-        "max": 4.1
-      },
-      "depth": {
-        "min": 5.13,
-        "max": 5.7
-      },
-      "x": {
-        "min": -0.08,
-        "max": 0.08
-      },
-      "z": {
-        "min": -0.41,
-        "max": -0.29
-      },
+      "width": 4.1,
+      "depth": 5.7,
+      "x": -0.21,
+      "z": -1.95,
       "base": 0,
-      "roof": "gable",
-      "roof_material": {
-        "any": [
-          "corrugated",
-          "folded-metal"
-        ]
-      },
-      "roof_pitch_deg": {
-        "min": 20,
-        "max": 26
-      },
-      "eave": 0.2,
-      "span": {
-        "min": 2.34,
-        "max": 2.912
-      },
       "storeys": [
         {
-          "count": 2,
-          "height": {
-            "min": 3.08,
-            "max": 3.36
-          },
+          "count": 1,
+          "height": 3.35,
           "finish": "fibre-siding",
-          "color": {
-            "any": [
-              "#a19b91",
-              "#847f77",
-              "#a7a196"
-            ]
-          },
+          "color": "#ab915d",
           "window": "small",
+          "window_width": 0.63,
+          "window_height": 0.48,
+          "sill": 2.55
+        },
+        {
+          "count": 1,
+          "height": 3.06,
+          "finish": "fibre-siding",
+          "color": "#b49b6f",
+          "window": "fixed",
           "window_width": {
-            "min": 0.704,
-            "max": 0.832
+            "min": 0.62,
+            "max": 0.76
           },
-          "window_height": 0.7,
-          "sill": 1.8,
-          "balcony": "none"
+          "window_height": 0.72,
+          "sill": 1.47,
+          "window_frame": {
+            "width": 0.09,
+            "depth": 0.18,
+            "color": "#313c3c"
+          }
         }
       ],
+      "roof": "gable",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": {
+        "min": 22.5,
+        "max": 23.8
+      },
+      "eave": 0.1,
+      "span": 1.6,
       "loading_entrances": [
         {
           "side": "front",
+          "position": -0.61,
+          "count": 1,
+          "width": 2.5,
+          "height": 2.5
+        },
+        {
+          "side": "front",
+          "position": 1.37,
+          "count": 1,
+          "width": 1.0,
+          "height": 2.4,
+          "personnel": true
+        },
+        {
+          "side": "back",
           "position": 0,
           "count": 1,
-          "width": 2.8
+          "width": 0.95,
+          "height": 2.4,
+          "personnel": true
         }
-      ]
+      ],
+      "windowless_sides": [
+        "right"
+      ],
+      "roof_ridge": "long",
+      "eave_gable": 0.4
     }
-  ],
-  "attachments": {
-    "ac_units": 0,
-    "meters": 1,
-    "downpipes": {
-      "min": 1,
-      "max": 2
-    },
-    "external_stair": false,
-    "truck_yard": false,
-    "bicycle_shelter": false
-  }
+  ]
 }

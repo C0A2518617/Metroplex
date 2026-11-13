@@ -1,139 +1,132 @@
 {
-  "extends": "small-office",
   "id": "off-medium-narrow-copper-school-01",
-  "revision": 3,
-  "name": "銅褐色タイルの学習事務所",
+  "revision": 4,
+  "name": "片流れ屋根と一段引いた教室を持つ事務所",
   "use": "office",
   "density": "medium",
   "level": 2,
-  "lot_width": 6,
-  "lot_depth": 9,
+  "lot_width": 6.2,
+  "lot_depth": 9.5,
   "frontage": 5.5,
   "seed": 9611083115,
+  "variants_count": 5,
+  "variants": 4,
+  "office_curtain_wall": true,
   "ground": "lobby",
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 1,
+    "signs": []
+  },
   "masses": [
     {
-      "width": {
-        "min": 4.4,
-        "max": 5
-      },
-      "depth": {
-        "min": 6.3,
-        "max": 7
-      },
+      "width": 5.0,
+      "depth": 7.0,
       "x": 0,
-      "z": -0.35,
+      "z": 0,
       "base": 0,
-      "roof": {
-        "any": [
-          "gable",
-          "hip"
-        ]
-      },
-      "roof_material": "folded-metal",
-      "roof_pitch_deg": {
-        "min": 16,
-        "max": 23
-      },
-      "eave": 0.22,
-      "span": {
-        "min": 2.418,
-        "max": 2.73
-      },
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 2.05,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 3.14,
-            "max": 3.26
-          },
+          "height": 3.2,
           "finish": "exposed-concrete",
-          "color": {
-            "any": [
-              "#706d68",
-              "#797166",
-              "#69706f"
-            ]
-          },
+          "color": "#8f847c",
           "window": "fixed",
-          "window_width": {
-            "min": 1.125,
-            "max": 1.25
-          },
-          "window_height": {
-            "min": 1.128,
-            "max": 1.2
-          },
-          "sill": 0.9,
-          "balcony": "none"
+          "window_width": 1.2,
+          "window_height": 1.34,
+          "sill": 1.12,
+          "window_frame": {
+            "width": 0.09,
+            "depth": 0.17,
+            "color": "#53433c"
+          }
         },
         {
-          "count": 2,
-          "height": {
-            "min": 2.84,
-            "max": 2.96
+          "count": 1,
+          "height": 2.9,
+          "finish": "ceramic-tile",
+          "color": "#977259",
+          "window": "sliding",
+          "window_width": {
+            "min": 1.43,
+            "max": 1.6
           },
+          "window_height": 1.35,
+          "sill": 0.9,
+          "window_frame": {
+            "width": 0.09,
+            "depth": 0.17,
+            "color": "#514a44"
+          }
+        }
+      ],
+      "terrace_rail": false,
+      "windowless_sides": [
+        "left"
+      ]
+    },
+    {
+      "width": 5.0,
+      "depth": 6.16,
+      "x": 0,
+      "z": -0.38,
+      "base": 6.4,
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": {
+        "min": 11.5,
+        "max": 13
+      },
+      "eave": 0.08,
+      "span": 4.6,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.6,
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#968b87",
-              "#857b78",
-              "#a79d96"
+              "#986f59",
+              "#a17e62",
+              "#93725e"
             ]
           },
           "window": "sliding",
           "window_width": {
-            "min": 1.215,
-            "max": 1.35
+            "min": 2.05,
+            "max": 2.3
           },
-          "window_height": {
-            "min": 1.269,
-            "max": 1.35
-          },
-          "sill": 0.9,
-          "balcony": "none",
-          "tenant_window_text": "若葉径学習塾",
-          "tenant_style": {
-            "any": [
-              "green-white",
-              "navy-white"
-            ]
+          "window_height": 1.37,
+          "sill": 0.83,
+          "window_frame": {
+            "width": 0.09,
+            "depth": 0.17,
+            "color": "#514a44"
           }
         }
+      ],
+      "windowless_sides": [
+        "left"
       ]
     }
   ],
   "attachments": {
-    "ac_units": {
-      "min": 1,
-      "max": 2
-    },
-    "meters": {
-      "min": 1,
-      "max": 2
-    },
-    "downpipes": {
-      "min": 1,
-      "max": 2
-    },
-    "garden_trees": 0,
-    "planters": true,
-    "bicycle": false
+    "ac_units": 1,
+    "meters": 1,
+    "downpipes": 1,
+    "water_heaters": 0,
+    "entrance_canopy": true
   },
   "site": {
     "kind": "landscaped",
-    "gate": "centre",
-    "carport": false,
-    "street_wall": false
-  },
-  "storefront": {
-    "signs": [
-      {
-        "kind": "fascia",
-        "text": "若葉径学習塾",
-        "style": "green-white"
-      }
-    ]
-  },
-  "variants_count": 5
+    "boundary": "none",
+    "life": "none",
+    "street_wall": false,
+    "carport": false
+  }
 }

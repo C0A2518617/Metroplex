@@ -1,6 +1,6 @@
 {
   "id": "arch-steel-apartment",
-  "name": "????????",
+  "name": "三階の片廊下アパート",
   "use": "residential",
   "density": "medium",
   "level": 2,
@@ -11,24 +11,25 @@
   "extends": "steel-apartment",
   "masses": [
     {
-      "width": {
-        "min": 11.64,
-        "max": 12
-      },
-      "depth": {
-        "min": 9.7,
-        "max": 10
-      },
-      "x": 0,
-      "z": 0.3,
+      "width": 13.28,
+      "depth": 11.1,
+      "x": -0.89,
+      "z": -0.392,
       "base": 0,
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 4.94436,
+      "eave": 0.18,
+      "span": 3.1,
+      "apartment_entries": [
+        {
+          "x": 0,
+          "width": 1.9
+        }
+      ],
+      "gallery_stairs": "right",
       "storeys": [
         {
-          "count": 3,
-          "height": {
-            "min": 2.8,
-            "max": 2.9
-          },
           "finish": "metal-siding",
           "color": {
             "any": [
@@ -41,18 +42,69 @@
           "window_width": 1.6,
           "window_height": 1.95,
           "sill": 0.2,
+          "count": 1,
+          "height": 2.86667,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#596161",
+            "depth": 0.14
+          }
+        },
+        {
+          "finish": "metal-siding",
+          "color": {
+            "any": [
+              "#707c7c",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "tall",
+          "window_width": 1.6,
+          "window_height": 1.95,
+          "sill": 0.2,
+          "count": 2,
+          "height": 2.86667,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#596161",
+            "depth": 0.14
+          },
           "balcony": "continuous",
-          "balcony_depth": 1.2,
+          "balcony_depth": 0.96,
           "guard_material": "perforated",
-          "side_tall_windows": true
+          "rail_frame_color": "#596161",
+          "gallery_front": true,
+          "opposite_balcony": true,
+          "gallery_pillar_spacing": 3.1,
+          "gallery_pillar_width": 0.1,
+          "balcony_side": {
+            "kind": "rail",
+            "height": 1.1
+          }
         }
       ],
-      "roof": "shed",
-      "roof_material": "folded-metal",
-      "roof_pitch_deg": 13,
-      "eave": 0.3,
-      "span": 3.6
+      "gallery_units": 4
     }
   ],
-  "revision": 2
+  "revision": 3,
+  "ground": "residential",
+  "site": {
+    "kind": "landscaped",
+    "boundary": "none",
+    "life": "light",
+    "carport": false,
+    "street_wall": false
+  },
+  "attachments": {
+    "external_stair": false,
+    "roof_sign_box": false,
+    "rooftop_tank": false,
+    "rooftop_cooling": false,
+    "antenna": false,
+    "satellite_dish": false,
+    "bicycle_shelter": true,
+    "garden_trees": 1,
+    "entrance_canopy": false
+  }
 }

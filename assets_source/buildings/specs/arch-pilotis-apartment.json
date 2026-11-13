@@ -1,12 +1,170 @@
 {
   "id": "arch-pilotis-apartment",
-  "name": "?????????",
+  "revision": 2,
+  "name": "片側に通り庭を通す十四階住宅",
   "use": "residential",
   "density": "high",
   "level": 3,
   "lot_width": 20,
-  "lot_depth": 16,
+  "lot_depth": 17,
   "frontage": 20,
   "seed": 10010,
-  "extends": "pilotis-apartment"
+  "variants_count": 1,
+  "variants": 4,
+  "ground": "lobby",
+  "site": {
+    "kind": "danchi-court",
+    "paving": "paving-grey",
+    "grass_ratio": 0.08,
+    "bicycles": 3,
+    "shelter": true,
+    "slide": false,
+    "boundary": "none",
+    "gate": "left",
+    "life": "light",
+    "carport": false,
+    "planting_beds": [
+      {
+        "x": -6.25,
+        "z": 6.55,
+        "width": 2.5,
+        "depth": 1.0
+      },
+      {
+        "x": 5.0,
+        "z": -7.2,
+        "width": 3.0,
+        "depth": 1.0
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 2,
+    "water_heaters": 2,
+    "meters": 2,
+    "downpipes": 2,
+    "entrance_canopy": true
+  },
+  "masses": [
+    {
+      "width": 11.6,
+      "depth": 10.4,
+      "x": -2.2,
+      "z": -0.62,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 4.8,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.38,
+          "finish": "exposed-concrete",
+          "color": "#888985",
+          "window": "sliding",
+          "window_width": 0.84,
+          "window_height": 1.05,
+          "sill": 0.88
+        }
+      ]
+    },
+    {
+      "width": 2.0,
+      "depth": 10.0,
+      "x": 7,
+      "z": -0.79,
+      "base": 0.05,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 5,
+      "windowless_sides": [
+        "front",
+        "left",
+        "right",
+        "back"
+      ],
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.48,
+          "finish": "exposed-concrete",
+          "color": "#777976",
+          "window": "sliding",
+          "window_width": 0.52,
+          "window_height": 1.05,
+          "sill": 0.88
+        }
+      ]
+    },
+    {
+      "width": 12.0,
+      "depth": 10.25,
+      "x": -2,
+      "z": -0.62,
+      "base": 3.53,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 3.6,
+      "soffit": true,
+      "windowless_sides": [
+        "right"
+      ],
+      "storeys": [
+        {
+          "count": 13,
+          "height": 2.99,
+          "finish": "exposed-concrete",
+          "color": "#aaa9a1",
+          "window": "sliding",
+          "window_width": 1.4,
+          "window_height": 0.96,
+          "sill": 1.16,
+          "emphasized_mullions": true
+        }
+      ]
+    },
+    {
+      "width": 4.0,
+      "depth": 10.25,
+      "x": 6,
+      "z": -0.62,
+      "base": 3.53,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 4.1,
+      "soffit": true,
+      "windowless_sides": [
+        "left"
+      ],
+      "storeys": [
+        {
+          "count": 13,
+          "height": 2.99,
+          "finish": "precast",
+          "color": "#8e9392",
+          "window": "tall",
+          "window_width": 2.38,
+          "window_height": 2.12,
+          "sill": 0.16,
+          "balcony": "railing",
+          "balcony_depth": 1.35,
+          "rail_frame_color": "#303333",
+          "balcony_boxes": {
+            "depth": 1.35,
+            "pitch": 4,
+            "width": 3.2,
+            "rail_kind": "solid"
+          }
+        }
+      ]
+    }
+  ]
 }

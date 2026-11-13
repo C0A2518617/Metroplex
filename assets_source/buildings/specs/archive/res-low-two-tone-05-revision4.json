@@ -1,0 +1,129 @@
+{
+  "id": "res-low-two-tone-05",
+  "revision": 4,
+  "name": "レンガ基壇と砂色外壁のマンサード住宅",
+  "extends": "siding-house",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 12,
+  "lot_depth": 12.8,
+  "frontage": 12,
+  "seed": 8011405,
+  "variants_count": 5,
+  "variants": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 7.92,
+        "max": 9
+      },
+      "depth": {
+        "min": 7.654,
+        "max": 8.6
+      },
+      "x": 0,
+      "z": -0.8,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 2.85,
+            "max": 2.98
+          },
+          "finish": "brick",
+          "color": {
+            "any": [
+              "#877c7a",
+              "#786f6c",
+              "#948885"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 1.183,
+            "max": 1.3
+          },
+          "window_height": 1.4,
+          "sill": 0.7,
+          "balcony": "none"
+        },
+        {
+          "count": 1,
+          "height": {
+            "min": 2.85,
+            "max": 2.98
+          },
+          "finish": "fibre-siding",
+          "color": {
+            "any": [
+              "#877c7a",
+              "#79706d",
+              "#938984"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
+          "window_height": 2,
+          "sill": 0.2,
+          "balcony": {
+            "chance": 0.78,
+            "value": "perforated-panel"
+          },
+          "balcony_depth": {
+            "min": 0.7,
+            "max": 0.85
+          },
+          "guard_material": "perforated"
+        }
+      ],
+      "roof": "mansard",
+      "roof_material": "slate",
+      "roof_pitch_deg": {
+        "min": 28,
+        "max": 34
+      },
+      "eave": 0.35,
+      "span": {
+        "min": 3.35,
+        "max": 3.9
+      },
+      "podium_storeys": 1,
+      "podium_finish": "brick",
+      "podium_color": {
+        "any": [
+          "#877c7a",
+          "#786f6c",
+          "#948885"
+        ]
+      }
+    }
+  ],
+  "attachments": {
+    "meters": 1,
+    "downpipes": 2,
+    "garden_trees": {
+      "min": 1,
+      "max": 2
+    },
+    "entrance_canopy": true,
+    "garden_shed": true,
+    "planters": true
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        "cb-decorative",
+        "hedge"
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
+}

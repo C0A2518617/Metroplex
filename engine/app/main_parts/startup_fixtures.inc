@@ -244,6 +244,7 @@
         std::shared_ptr<const graphics::PreparedVegetationScene> displayed_vegetation_scene;
         double landscape_build_ms = 0.0, parcel_dressing_build_ms = 0.0;
         graphics::RoadRenderMesh cached_landscape_mesh;
+        graphics::RoadRenderMesh landscape_foliage_pick_mesh;
         graphics::IndividualPickIndex landscape_tree_pick_index;
         graphics::IndividualPickIndex landscape_vehicle_pick_index;
         graphics::IndividualPickIndex parcel_vehicle_pick_index,parcel_person_pick_index,parcel_tree_pick_index;
@@ -322,6 +323,9 @@
                 graphics::RoadRenderMesh next_landscape;
                 std::vector<graphics::IndividualVisualRange> next_landscape_trees;
                 std::vector<graphics::IndividualVisualRange> next_landscape_vehicles;
+                graphics::LandscapeFoliage next_foliage;
+                graphics::RoadRenderMesh next_foliage_pick_mesh;
+                std::vector<graphics::IndividualVisualRange> next_foliage_pick_ranges;
                 population_city_landscape_metrics = {};
                 terrain_vegetation_metrics = {};
                 if (playable_city_blueprint) {
@@ -334,6 +338,15 @@
                             return ready;
                         }
                         prepared_fixture_landscape.reset();
+                        if (hachiyo_city_fixture && !playable_city_capture) {
+                            auto package = app::load_hachiyo_landscape_package(
+                                runtime_paths.asset_root / "worlds/hachiyo-landscape.mpx",
+                                playable_city_blueprint->config, terrain_heightfield);
+                            if (package) {
+                                core::log(core::LogLevel::Info, "Hachiyo prebuilt landscape loaded");
+                                return std::move(*package);
+                            }
+                        }
                         return app::build_population_city_landscape_mesh(
                             *playable_city_blueprint, &terrain_heightfield, false,
                             budget.vertices, budget.indices);
@@ -363,6 +376,9 @@
                     next_landscape = std::move(landscape.mesh);
                     next_landscape_trees = std::move(landscape.trees);
                     next_landscape_vehicles = std::move(landscape.vehicles);
+                    next_foliage = std::move(landscape.foliage);
+                    next_foliage_pick_mesh = std::move(landscape.foliage_pick_mesh);
+                    next_foliage_pick_ranges = std::move(landscape.foliage_pick_ranges);
                 } else {
                     // Countryside trees are streamed through the dedicated
                     // world-tile instance layer below, not duplicated here.
@@ -382,6 +398,9 @@
                 }
                 cached_landscape_mesh = std::move(next_landscape);
                 landscape_tree_pick_index.update(&cached_landscape_mesh,std::move(next_landscape_trees));
+                landscape_foliage_pick_mesh = std::move(next_foliage_pick_mesh);
+                landscape_tree_pick_index.add(&landscape_foliage_pick_mesh, next_foliage_pick_ranges);
+                renderer.set_landscape_foliage(next_foliage);
                 landscape_vehicle_pick_index.update(&cached_landscape_mesh,std::move(next_landscape_vehicles));
                 ++static_individual_revision;
                 landscape_terrain_revision = terrain_revision;

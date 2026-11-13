@@ -82,6 +82,22 @@ constexpr DXGI_FORMAT ssao_format = DXGI_FORMAT_R16G16B16A16_FLOAT;
 constexpr std::size_t staged_road_allocation_limit = 2U;
 constexpr std::size_t staged_road_creation_limit = 3U;
 constexpr std::size_t staged_resource_creation_limit = 6U;
+bool aerial_vehicle_coverage_enabled() {
+    static const bool enabled = [] {
+        wchar_t value[2]{};
+        return GetEnvironmentVariableW(L"METROPLEX_AERIAL_VEHICLE_COVERAGE", value, 2U) != 1U ||
+            value[0] != L'0';
+    }();
+    return enabled;
+}
+bool max_distant_glass_enabled() {
+    static const bool enabled = [] {
+        wchar_t value[2]{};
+        return GetEnvironmentVariableW(L"METROPLEX_MAX_DISTANT_GLASS", value, 2U) == 1U &&
+            value[0] == L'1';
+    }();
+    return enabled;
+}
 bool stable_shadow_snap_enabled() {
     std::array<wchar_t,3> value{};
     const auto length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_COARSE_SHADOW_SNAP",
@@ -570,6 +586,10 @@ void Dx12Renderer::create_shadow_resources() {
     const auto glass_sort_cache_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_GLASS_SORT_CACHE",
         glass_sort_cache_value.data(),static_cast<DWORD>(glass_sort_cache_value.size()));
     experimental_glass_sort_cache_=!(glass_sort_cache_length==1U && glass_sort_cache_value[0]==L'0');
+    wchar_t road_indirect_value[2]{};
+    road_page_indirect_enabled_ =
+        GetEnvironmentVariableW(L"METROPLEX_ROAD_PAGE_INDIRECT", road_indirect_value, 2U) != 1U ||
+        road_indirect_value[0] != L'0';
     std::array<wchar_t,3> glass_indirect_value{};
     const auto glass_indirect_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_GLASS_INDIRECT",
         glass_indirect_value.data(),static_cast<DWORD>(glass_indirect_value.size()));
@@ -1397,6 +1417,7 @@ void Dx12Renderer::create_graphics_pipeline() {
     const auto aerial_authored_prepass_shader = read_binary_file(shader_directory / "aerial_authored_prepass_ps.cso");
     const auto aerial_glass_pixel_shader = read_binary_file(shader_directory / "aerial_glass_ps.cso");
     const auto aerial_actor_pixel_shader = read_binary_file(shader_directory / "aerial_actor_ps.cso");
+    const auto aerial_vehicle_coverage_shader = read_binary_file(shader_directory / "aerial_vehicle_coverage_ps.cso");
     const auto stock_actor_vertex_shader = read_binary_file(shader_directory / "aerial_actor_vs.cso");
     const auto aerial_actor_transparent_shader = read_binary_file(shader_directory / "aerial_actor_transparent_ps.cso");
     const auto opaque_overlay_pixel_shader = read_binary_file(
@@ -1900,6 +1921,13 @@ void Dx12Renderer::create_graphics_pipeline() {
     aerial_actor_description.PS={aerial_actor_pixel_shader.data(),aerial_actor_pixel_shader.size()};
     throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&aerial_actor_description,
         IID_PPV_ARGS(&aerial_actor_pipeline_state_)),"CreateGraphicsPipelineState(aerial actors)");
+    auto aerial_vehicle_coverage=aerial_actor_description;
+    aerial_vehicle_coverage.PS={aerial_vehicle_coverage_shader.data(),aerial_vehicle_coverage_shader.size()};
+    throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&aerial_vehicle_coverage,
+        IID_PPV_ARGS(&aerial_vehicle_coverage_pipeline_state_)),"CreateGraphicsPipelineState(aerial vehicle coverage)");
+    aerial_vehicle_coverage.VS={stock_actor_vertex_shader.data(),stock_actor_vertex_shader.size()};
+    throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&aerial_vehicle_coverage,
+        IID_PPV_ARGS(&stock_vehicle_coverage_pipeline_state_)),"CreateGraphicsPipelineState(stock vehicle coverage)");
     auto actor_instance_shadow=actor_shadow_description;
     actor_instance_shadow.InputLayout=actor_instance_description.InputLayout;
     actor_instance_shadow.VS=actor_instance_description.VS;
@@ -2674,31 +2702,11 @@ void Dx12Renderer::create_building_textures() {
     }
     texture_pool_runtime_ = std::make_unique<TexturePoolRuntime>(device_.Get(),
         shipping::RuntimePaths::from_process().asset_root, registry, legacy_redirects, pool_budget);
-    for (auto* heap : {road_texture_heap_.Get(), building_texture_heap_.Get()})
+    for (auto* heap : {road_texture_heap_.Get(), building_texture_heap_.Get()}) {
         texture_pool_runtime_->write_descriptors(device_.Get(), heap, 8U, frame_index_);
-    write_scene_sampling_descriptors();
-    // Road textures are already initialized. Expose the Mid prop atlas from
-    // the building array at t8 in both heaps: parcel tiles mix road/ground
-    // material IDs and cards in one draw, with no duplicate mesh submission.
-    if (building_texture_array_ && building_texture_slices_ != 0U) {
-        D3D12_SHADER_RESOURCE_VIEW_DESC prop_atlas{};
-        prop_atlas.Format = texture_format;
-        prop_atlas.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
-        prop_atlas.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-        prop_atlas.Texture2DArray.MipLevels = building_texture_array_->GetDesc().MipLevels;
-        prop_atlas.Texture2DArray.FirstArraySlice =
-            building_texture_slices_ >= 121U ? 120U : 0U;
-        prop_atlas.Texture2DArray.ArraySize = 1U;
-        const auto descriptor_step = device_->GetDescriptorHandleIncrementSize(
-            D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-        for (auto* heap : {road_texture_heap_.Get(), building_texture_heap_.Get()}) {
-            if (!heap) continue;
-            auto handle = heap->GetCPUDescriptorHandleForHeapStart();
-            handle.ptr += static_cast<SIZE_T>(5U) * descriptor_step;
-            device_->CreateShaderResourceView(building_texture_array_.Get(),
-                &prop_atlas, handle);
-        }
+        write_prop_atlas_fallback(heap);
     }
+    write_scene_sampling_descriptors();
     // One road-array slice is exposed independently at t9 in both heaps.
     // Public-space tiles also contain authored building/ground materials, so
     // their sign artwork cannot assume that the interchangeable t0 is roads.
@@ -3073,6 +3081,10 @@ void Dx12Renderer::create_material_normal_maps() {
                 std::format("normal map unavailable: {}; using flat normal", path.string()));
         }
         core::log(core::LogLevel::Info, "normal maps: source decoded or flat fallback");
+        // The source is RGB normal data. Alpha records mean normal length
+        // for filtered specular, independently of the PNG's alpha channel.
+        for (std::size_t alpha = 3U; alpha < base.size(); alpha += bytes_per_pixel)
+            base[alpha] = std::byte{255};
         std::array<std::vector<std::byte>, mip_levels> mips{};
         mips[0] = std::move(base);
         for (UINT level = 1U; level < mip_levels; ++level) {
@@ -3091,8 +3103,10 @@ void Dx12Renderer::create_material_normal_maps() {
                             const auto source_offset =
                                 (static_cast<std::size_t>(2U * y + oy) * source_width +
                                     2U * x + ox) * bytes_per_pixel;
+                            const float mean_length = std::to_integer<unsigned>(
+                                source[source_offset + 3U]) / 255.0F;
                             for (UINT channel = 0U; channel < 3U; ++channel)
-                                normal[channel] += (std::to_integer<unsigned>(
+                                normal[channel] += mean_length * (std::to_integer<unsigned>(
                                     source[source_offset + channel]) / 255.0F * 2.0F - 1.0F);
                         }
                     const float length = std::sqrt(normal[0] * normal[0] +
@@ -3105,7 +3119,8 @@ void Dx12Renderer::create_material_normal_maps() {
                         destination[offset + channel] = std::byte{static_cast<unsigned char>(
                             std::clamp(std::round((normal[channel] * .5F + .5F) * 255.0F),
                                 0.0F, 255.0F))};
-                    destination[offset + 3U] = std::byte{255};
+                    destination[offset + 3U] = std::byte{static_cast<unsigned char>(
+                        std::clamp(std::round(length * (255.0F / 4.0F)), 0.0F, 255.0F))};
                 }
         }
         core::log(core::LogLevel::Info, "normal maps: normalized mip chain complete");
@@ -3261,6 +3276,8 @@ void Dx12Renderer::set_road_mesh(const RoadRenderMesh& mesh) {
     legacy_lamp_positions_ = collect_lamp_positions(mesh);
     if (!initialized_) throw std::logic_error("road mesh upload requires an initialized renderer");
     wait_idle();
+    ++active_road_pages_revision_;
+    ++active_terrain_pages_revision_;
     // Reset only resources owned by the legacy road/world mesh. Overview and
     // building DEFAULT buffers may have pending uploads of their own, so their
     // state and copy queues must survive this public API call.
@@ -3365,6 +3382,262 @@ D3D12_INDEX_BUFFER_VIEW Dx12Renderer::road_page_index_view(const GpuRoadPage& pa
     return indices;
 }
 
+bool Dx12Renderer::draw_road_pages_gpu(const std::array<float, 20>& camera,
+    ID3D12PipelineState* road_pipeline, D3D12_CPU_DESCRIPTOR_HANDLE scene_rtv,
+    D3D12_CPU_DESCRIPTOR_HANDLE dsv, bool terrain, const RoadRenderBounds* terrain_ready_bounds) {
+    // Keep the GPU path available for controlled A/B until measured.
+    static const bool requested = [] {
+        wchar_t value[2]{};
+        return GetEnvironmentVariableW(L"METROPLEX_ROAD_GPU_VISIBILITY", value, 2U) == 1U &&
+            value[0] == L'1';
+    }();
+    static const bool occlusion_requested = [] {
+        wchar_t value[2]{};
+        return GetEnvironmentVariableW(L"METROPLEX_ROAD_GPU_OCCLUSION", value, 2U) == 1U && value[0] == L'1';
+    }();
+    static const bool terrain_requested = [] {
+        wchar_t value[2]{};
+        return GetEnvironmentVariableW(L"METROPLEX_TERRAIN_GPU_VISIBILITY", value, 2U) == 1U && value[0] == L'1';
+    }();
+    const auto pass = terrain ? DrawPass::Terrain : DrawPass::Roads;
+    if (!(terrain ? terrain_requested : requested) || !road_page_indirect_enabled_ || !road_visibility_gpu_enabled_ ||
+        (terrain ? terrain_pages_.size() : road_pages_.size()) < 32U)
+        return false;
+    static_assert(sizeof(RoadPageDraw) == 72U && offsetof(RoadPageDraw, draw) == 48U);
+    struct Bounds { std::array<float, 4> minimum, maximum; };
+    std::vector<Bounds> bounds;
+    auto& draws = road_page_draw_scratch_;
+    draws.clear();
+    bounds.reserve(terrain ? terrain_pages_.size() : road_pages_.size());
+    if (terrain) for (const auto& [id, page] : terrain_pages_) {
+        (void)id;
+        if (!page.vertices || !page.indices || !page.visual_values || !page.index_count) continue;
+        if (terrain_ready_bounds &&
+            (page.bounds.minimum_x < terrain_ready_bounds->minimum_x || page.bounds.maximum_x > terrain_ready_bounds->maximum_x ||
+             page.bounds.minimum_y < terrain_ready_bounds->minimum_y || page.bounds.maximum_y > terrain_ready_bounds->maximum_y)) continue;
+        draws.push_back({{page.vertices->vertex_buffer_view(sizeof(TerrainRenderVertex)),
+            page.visual_values->vertex_buffer_view(sizeof(std::uint8_t))}, page.indices->index_buffer_view(),
+            {page.index_count, 1U, 0U, 0, 0U}});
+        const auto& b = page.visibility_bounds;
+        bounds.push_back({{b.minimum[0], b.minimum[1], b.minimum[2], 0.F},
+            {b.maximum[0], b.maximum[1], b.maximum[2], 0.F}});
+    }
+    else for (const auto& [id, page] : road_pages_) {
+        (void)id;
+        const bool ready = page.packed ? packed_road_vertices_ && packed_road_indices_ &&
+            packed_road_traffic_ : page.vertices && page.indices && page.traffic;
+        if (!ready || !page.index_count) continue;
+        draws.push_back({road_page_vertex_views(page), road_page_index_view(page),
+            {page.index_count, 1U, 0U, 0, 0U}});
+        const auto& b = page.visibility_bounds;
+        bounds.push_back({{b.minimum[0], b.minimum[1], b.minimum[2], 0.F},
+            {b.maximum[0], b.maximum[1], b.maximum[2], 0.F}});
+    }
+    if (draws.size() < 32U) return false;
+    if ((mv_pass_mask_ & (1U << static_cast<unsigned>(pass))) == 0U) return true;
+    try {
+        if (!road_page_draw_signature_) {
+            std::array<D3D12_INDIRECT_ARGUMENT_DESC, 4> args{};
+            args[0].Type = args[1].Type = D3D12_INDIRECT_ARGUMENT_TYPE_VERTEX_BUFFER_VIEW;
+            args[0].VertexBuffer.Slot = 0U; args[1].VertexBuffer.Slot = 1U;
+            args[2].Type = D3D12_INDIRECT_ARGUMENT_TYPE_INDEX_BUFFER_VIEW;
+            args[3].Type = D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED;
+            const D3D12_COMMAND_SIGNATURE_DESC desc{sizeof(RoadPageDraw),
+                static_cast<UINT>(args.size()), args.data(), 0U};
+            throw_if_failed(device_->CreateCommandSignature(&desc, nullptr,
+                IID_PPV_ARGS(&road_page_draw_signature_)), "CreateCommandSignature(road pages)");
+        }
+        if (!road_visibility_pipeline_) {
+            std::array<D3D12_ROOT_PARAMETER, 6> params{};
+            params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV; params[0].Descriptor.ShaderRegister = 0U;
+            params[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV; params[1].Descriptor.ShaderRegister = 1U;
+            params[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_UAV; params[2].Descriptor.ShaderRegister = 0U;
+            params[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+            params[3].Constants = {0U, 0U, 24U};
+            params[4].ParameterType = D3D12_ROOT_PARAMETER_TYPE_UAV; params[4].Descriptor.ShaderRegister = 1U;
+            D3D12_DESCRIPTOR_RANGE depth_range{};
+            depth_range.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV; depth_range.NumDescriptors = 1U;
+            depth_range.BaseShaderRegister = 2U;
+            params[5].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+            params[5].DescriptorTable = {1U, &depth_range};
+            D3D12_ROOT_SIGNATURE_DESC root{};
+            root.NumParameters = static_cast<UINT>(params.size()); root.pParameters = params.data();
+            ComPtr<ID3DBlob> blob, errors;
+            throw_if_failed(D3D12SerializeRootSignature(&root, D3D_ROOT_SIGNATURE_VERSION_1,
+                &blob, &errors), "SerializeRootSignature(road visibility)");
+            throw_if_failed(device_->CreateRootSignature(0U, blob->GetBufferPointer(), blob->GetBufferSize(),
+                IID_PPV_ARGS(&road_visibility_root_)), "CreateRootSignature(road visibility)");
+            const auto shader = read_binary_file(executable_directory() / "shaders" / "road_visibility_cs.cso");
+            D3D12_COMPUTE_PIPELINE_STATE_DESC desc{};
+            desc.pRootSignature = road_visibility_root_.Get(); desc.CS = {shader.data(), shader.size()};
+            throw_if_failed(device_->CreateComputePipelineState(&desc,
+                IID_PPV_ARGS(&road_visibility_pipeline_)), "CreateComputePipelineState(road visibility)");
+            const auto compact_shader = read_binary_file(executable_directory() / "shaders" / "road_compact_cs.cso");
+            desc.CS = {compact_shader.data(), compact_shader.size()};
+            throw_if_failed(device_->CreateComputePipelineState(&desc,
+                IID_PPV_ARGS(&road_compact_pipeline_)), "CreateComputePipelineState(road compaction)");
+        }
+        const auto command_bytes = std::as_bytes(std::span(draws));
+        const auto bounds_bytes = std::as_bytes(std::span(bounds));
+        auto& upload = terrain ? terrain_visibility_draw_uploads_[frame_index_] : road_page_draw_uploads_[frame_index_][0];
+        auto& bounds_upload = terrain ? terrain_visibility_bounds_uploads_[frame_index_] : road_visibility_bounds_uploads_[frame_index_];
+        if (!upload || upload->size_bytes() < command_bytes.size())
+            upload = std::make_unique<Dx12Buffer>(device_.Get(), rhi::BufferDesc{
+                align_up(command_bytes.size(), 64U * 1024U), true}, std::span<const std::byte>{});
+        if (!bounds_upload || bounds_upload->size_bytes() < bounds_bytes.size())
+            bounds_upload = std::make_unique<Dx12Buffer>(device_.Get(), rhi::BufferDesc{
+                align_up(bounds_bytes.size(), 64U * 1024U), true}, std::span<const std::byte>{});
+        auto& output = terrain ? terrain_visibility_outputs_[frame_index_] : road_visibility_outputs_[frame_index_];
+        auto& scratch = terrain ? terrain_visibility_scratch_[frame_index_] : road_visibility_scratch_[frame_index_];
+        auto& output_size = terrain ? terrain_visibility_output_sizes_[frame_index_] : road_visibility_output_sizes_[frame_index_];
+        const auto required_output = command_bytes.size() + sizeof(std::uint32_t);
+        bool new_output = !output || !scratch || output_size < required_output;
+        if (new_output) {
+            D3D12_HEAP_PROPERTIES heap{}; heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+            D3D12_RESOURCE_DESC desc{}; desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+            desc.Width = align_up(required_output, 64U * 1024U); desc.Height = 1U;
+            desc.DepthOrArraySize = desc.MipLevels = 1U; desc.SampleDesc.Count = 1U;
+            desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR; desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+            ComPtr<ID3D12Resource> replacement;
+            throw_if_failed(device_->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc,
+                D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr, IID_PPV_ARGS(&replacement)),
+                "CreateCommittedResource(road visibility)");
+            ComPtr<ID3D12Resource> scratch_replacement;
+            throw_if_failed(device_->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc,
+                D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr, IID_PPV_ARGS(&scratch_replacement)),
+                "CreateCommittedResource(road visibility scratch)");
+            output = std::move(replacement); scratch = std::move(scratch_replacement);
+            output_size = desc.Width;
+        }
+        upload->update(command_bytes); bounds_upload->update(bounds_bytes);
+        auto depth_table = descriptor_table_start(post_process_srv_heaps_[0].Get());
+        depth_table.ptr += post_process_srv_descriptor_size_;
+        const bool use_occlusion = !terrain && occlusion_requested && depth_buffer_ && scene_extent_.width && scene_extent_.height;
+        D3D12_RESOURCE_BARRIER depth_barrier{};
+        depth_barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        depth_barrier.Transition = {depth_buffer_.Get(), D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+            D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE};
+        // The compute root binds the depth SRV even when the shader's
+        // occlusion branch is disabled. Keep its resource state valid for
+        // GPU-based validation as well as drivers that inspect all bindings.
+        command_list_->OMSetRenderTargets(0U, nullptr, FALSE, nullptr);
+        command_list_->ResourceBarrier(1U, &depth_barrier);
+        D3D12_RESOURCE_BARRIER barrier{}; barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        barrier.Transition.pResource = output.Get(); barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+        barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT;
+        barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+        if (!new_output) command_list_->ResourceBarrier(1U, &barrier);
+        command_list_->SetPipelineState(road_visibility_pipeline_.Get());
+        command_list_->SetComputeRootSignature(road_visibility_root_.Get());
+        command_list_->SetComputeRootShaderResourceView(0U, upload->native_resource()->GetGPUVirtualAddress());
+        command_list_->SetComputeRootShaderResourceView(1U, bounds_upload->native_resource()->GetGPUVirtualAddress());
+        command_list_->SetComputeRootUnorderedAccessView(2U, scratch->GetGPUVirtualAddress());
+        command_list_->SetComputeRootUnorderedAccessView(4U, output->GetGPUVirtualAddress());
+        command_list_->SetComputeRootDescriptorTable(5U, depth_table);
+        command_list_->SetComputeRoot32BitConstants(3U, 20U, camera.data(), 0U);
+        command_list_->SetComputeRoot32BitConstant(3U, static_cast<UINT>(draws.size()), 20U);
+        command_list_->SetComputeRoot32BitConstant(3U, scene_extent_.width, 21U);
+        command_list_->SetComputeRoot32BitConstant(3U, scene_extent_.height, 22U);
+        command_list_->SetComputeRoot32BitConstant(3U, use_occlusion ? 1U : 0U, 23U);
+        command_list_->Dispatch(static_cast<UINT>((draws.size() + 63U) / 64U), 1U, 1U);
+        D3D12_RESOURCE_BARRIER scratch_barrier{}; scratch_barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+        scratch_barrier.UAV.pResource = scratch.Get();
+        command_list_->ResourceBarrier(1U, &scratch_barrier);
+        command_list_->SetPipelineState(road_compact_pipeline_.Get());
+        command_list_->Dispatch(static_cast<UINT>((draws.size() + 63U) / 64U), 1U, 1U);
+        std::swap(depth_barrier.Transition.StateBefore, depth_barrier.Transition.StateAfter);
+        command_list_->ResourceBarrier(1U, &depth_barrier);
+        command_list_->OMSetRenderTargets(1U, &scene_rtv, FALSE, &dsv);
+        std::swap(barrier.Transition.StateBefore, barrier.Transition.StateAfter);
+        command_list_->ResourceBarrier(1U, &barrier);
+        command_list_->SetPipelineState(road_pipeline);
+        command_list_->ExecuteIndirect(road_page_draw_signature_.Get(), static_cast<UINT>(draws.size()),
+            output.Get(), 0U, output.Get(), command_bytes.size());
+        ++frame_metrics_.api_draw_calls;
+        ++frame_metrics_.api_draw_passes[static_cast<std::size_t>(pass)];
+        // GPU results are intentionally not read back; these are submitted upper bounds.
+        frame_metrics_.draw_calls += draws.size();
+        if (terrain) {
+            frame_metrics_.visible_terrain_pages += draws.size();
+            frame_metrics_.detailed_terrain_draws += draws.size();
+        } else frame_metrics_.visible_pages += draws.size();
+        for (const auto& draw : draws) frame_metrics_.triangles += draw.draw.IndexCountPerInstance / 3U;
+        return true;
+    } catch (const std::exception& error) {
+        core::log_format(core::LogLevel::Warning, "GPU road visibility unavailable: {}", error.what());
+        road_visibility_gpu_enabled_ = false;
+        return false;
+    }
+}
+
+template<class Visible>
+void Dx12Renderer::draw_road_pages(DrawPass pass, std::size_t slot, Visible&& visible) {
+    static_assert(sizeof(D3D12_VERTEX_BUFFER_VIEW) == 16U);
+    static_assert(offsetof(RoadPageDraw, indices) == 32U);
+    static_assert(offsetof(RoadPageDraw, draw) == 48U);
+    const bool ground_pass = pass == DrawPass::Roads;
+    const auto count = [&](const RoadPageDraw& item) {
+        if (!ground_pass) return;
+        ++frame_metrics_.draw_calls;
+        ++frame_metrics_.visible_pages;
+        frame_metrics_.triangles += item.draw.IndexCountPerInstance / 3U;
+    };
+    const auto draw_direct = [&](const RoadPageDraw& item) {
+        command_list_->IASetVertexBuffers(0U, 2U, item.vertices.data());
+        command_list_->IASetIndexBuffer(&item.indices);
+        counted_draw_indexed(pass, item.draw.IndexCountPerInstance, 1U, 0U, 0, 0U);
+    };
+    auto& draws = road_page_draw_scratch_;
+    draws.clear();
+    for (const auto& [id, page] : road_pages_) {
+        (void)id;
+        const bool ready = page.packed ? packed_road_vertices_ && packed_road_indices_ &&
+            packed_road_traffic_ : page.vertices && page.indices && page.traffic;
+        if (!ready || !page.index_count || !visible(page)) continue;
+        const RoadPageDraw item{road_page_vertex_views(page), road_page_index_view(page),
+            {page.index_count, 1U, 0U, 0, 0U}};
+        count(item);
+        if (road_page_indirect_enabled_) draws.push_back(item);
+        else draw_direct(item);
+    }
+    constexpr std::size_t minimum_indirect_draws = 32U;
+    if (draws.size() < minimum_indirect_draws) {
+        for (const auto& item : draws) draw_direct(item);
+        return;
+    }
+    if ((mv_pass_mask_ & (1U << static_cast<unsigned>(pass))) == 0U) return;
+    try {
+        if (!road_page_draw_signature_) {
+            std::array<D3D12_INDIRECT_ARGUMENT_DESC, 4> args{};
+            args[0].Type = args[1].Type = D3D12_INDIRECT_ARGUMENT_TYPE_VERTEX_BUFFER_VIEW;
+            args[0].VertexBuffer.Slot = 0U;
+            args[1].VertexBuffer.Slot = 1U;
+            args[2].Type = D3D12_INDIRECT_ARGUMENT_TYPE_INDEX_BUFFER_VIEW;
+            args[3].Type = D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED;
+            const D3D12_COMMAND_SIGNATURE_DESC desc{sizeof(RoadPageDraw),
+                static_cast<UINT>(args.size()), args.data(), 0U};
+            throw_if_failed(device_->CreateCommandSignature(&desc, nullptr,
+                IID_PPV_ARGS(&road_page_draw_signature_)), "CreateCommandSignature(road pages)");
+        }
+        // A separate argument buffer per cascade and frame slot prevents a
+        // later draw from changing arguments already recorded by this frame.
+        auto& upload = road_page_draw_uploads_[frame_index_][slot];
+        const auto bytes = std::as_bytes(std::span(draws));
+        if (!upload || upload->size_bytes() < bytes.size())
+            upload = std::make_unique<Dx12Buffer>(device_.Get(),
+                rhi::BufferDesc{align_up(bytes.size(), 64U * 1024U), true}, std::span<const std::byte>{});
+        upload->update(bytes);
+        command_list_->ExecuteIndirect(road_page_draw_signature_.Get(),
+            static_cast<UINT>(draws.size()), upload->native_resource(), 0U, nullptr, 0U);
+        ++frame_metrics_.api_draw_calls;
+        ++frame_metrics_.api_draw_passes[static_cast<std::size_t>(pass)];
+    } catch (const std::exception& error) {
+        core::log_format(core::LogLevel::Warning, "Road indirect draw unavailable: {}", error.what());
+        road_page_indirect_enabled_ = false;
+        for (const auto& item : draws) draw_direct(item);
+    }
+}
+
 void Dx12Renderer::update_road_pages(std::span<const RoadRenderPage* const> pages) {
     if (!initialized_) throw std::logic_error("road page upload requires an initialized renderer");
     if (std::any_of(pages.begin(), pages.end(), [](const auto* page) { return page == nullptr; }))
@@ -3381,6 +3654,7 @@ void Dx12Renderer::update_road_pages(std::span<const RoadRenderPage* const> page
     }
     for (const auto& [id, page] : road_pages_) { (void)page; if (!incoming.contains(id)) changed = true; }
     if (!changed) return;
+    ++active_road_pages_revision_;
     // A large initial city has thousands of independently cullable pages but
     // only a few MiB of road data. Keep page metadata/draws independent while
     // placing their immutable initial streams in three shared resources. This
@@ -4046,6 +4320,7 @@ bool Dx12Renderer::activate_staged_road_lod(CorridorRenderLod lod) {
     const auto index=road_lod_index(lod);
     auto& staged=staged_road_pages_[index];
     if(staged.empty()||!staged_road_lod_ready_[index])return false;
+    ++active_road_pages_revision_;
     const auto previous_index=road_lod_index(active_road_lod_);
     if(previous_index==index) {
         for(auto& [id,page]:road_pages_) {
@@ -4077,6 +4352,7 @@ bool Dx12Renderer::activate_staged_road_lod(CorridorRenderLod lod) {
 }
 
 void Dx12Renderer::reset_road_lod(CorridorRenderLod lod) noexcept {
+    ++active_road_pages_revision_;
     for (auto& [id, page] : road_pages_) {
         (void)id;
         retire_default_buffer(page.vertices);
@@ -4194,6 +4470,22 @@ bool Dx12Renderer::update_terrain_pages(std::span<const TerrainRenderPage* const
         auto& gpu = staged_terrain_pages_[page->id];
         gpu.contains_edited_terrain = page->contains_edited_terrain;
         if (!gpu.vertices || gpu.source_version != page->source_version) {
+            auto& visibility = gpu.visibility_bounds;
+            visibility.minimum.fill(std::numeric_limits<float>::infinity());
+            visibility.maximum.fill(-std::numeric_limits<float>::infinity());
+            for (const auto& vertex : page->mesh.vertices) {
+                bool valid = true;
+                for (unsigned axis = 0; axis < 3U; ++axis) valid &= std::isfinite(vertex.position[axis]);
+                if (!valid) {
+                    visibility.minimum.fill(-std::numeric_limits<float>::infinity());
+                    visibility.maximum.fill(std::numeric_limits<float>::infinity());
+                    break;
+                }
+                for (unsigned axis = 0; axis < 3U; ++axis) {
+                    visibility.minimum[axis] = std::min(visibility.minimum[axis], vertex.position[axis]);
+                    visibility.maximum[axis] = std::max(visibility.maximum[axis], vertex.position[axis]);
+                }
+            }
             const auto vertex_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(page->mesh.vertices.data()),
                 page->mesh.vertices.size() * sizeof(TerrainRenderVertex));
             const auto index_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(page->mesh.indices.data()),
@@ -4255,6 +4547,8 @@ bool Dx12Renderer::update_terrain_pages(std::span<const TerrainRenderPage* const
         }
     }
     if (complete) {
+        if (terrain_pages_.size() != pages.size() || !staged_terrain_pages_.empty())
+            ++active_terrain_pages_revision_;
         decltype(terrain_pages_) next;
         next.reserve(pages.size());
         for (const auto* page:pages) {
@@ -4655,11 +4949,64 @@ bool Dx12Renderer::authored_building_tile_ready(std::uint64_t key, std::uint64_t
          (found->second.staging && found->second.ready && found->second.next_revision == revision));
 }
 
+void Dx12Renderer::write_prop_atlas_fallback(ID3D12DescriptorHeap* heap) {
+    if (!heap) return;
+    D3D12_SHADER_RESOURCE_VIEW_DESC view{};
+    view.Format = DXGI_FORMAT_BC7_UNORM_SRGB;
+    view.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
+    view.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    view.Texture2DArray.MipLevels = building_texture_array_ ? building_texture_array_->GetDesc().MipLevels : 1U;
+    view.Texture2DArray.FirstArraySlice = building_texture_slices_ >= 121U ? 120U : 0U;
+    view.Texture2DArray.ArraySize = 1U;
+    auto handle = heap->GetCPUDescriptorHandleForHeapStart();
+    handle.ptr += static_cast<SIZE_T>(5U) * device_->GetDescriptorHandleIncrementSize(
+        D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+    device_->CreateShaderResourceView(building_texture_array_.Get(), &view, handle);
+}
+
+Dx12Renderer::PreparedAuthoredBuildingTile Dx12Renderer::prepare_authored_building_tile(
+    const RoadRenderMesh& mesh, std::span<const std::uint8_t> surface_tags) {
+    PreparedAuthoredBuildingTile result;
+    if (mesh.indices.empty()) return result;
+    if (surface_tags.size() != mesh.vertices.size())
+        throw std::invalid_argument("authored tile surface tag count");
+    result.texture_ids = requested_texture_ids(mesh);
+    result.colour_ranges = contiguous_mesh_visibility_ranges(mesh,512U);
+    if (mesh.vertices.size()>=1024U) {
+        const auto started = std::chrono::steady_clock::now();
+        result.compact = compact_tile_mesh(mesh,surface_tags);
+        result.dictionary = result.compact.dictionary.surface_tags_packed &&
+            result.compact.bytes() < mesh.vertices.size()*sizeof(RoadRenderVertex) +
+                mesh.indices.size()*sizeof(std::uint32_t)+surface_tags.size();
+        result.packing_ms = std::chrono::duration<double,std::milli>(
+            std::chrono::steady_clock::now()-started).count();
+    }
+    const auto classify_started=std::chrono::steady_clock::now();
+    result.glass_ranges=transparent_mesh_ranges(mesh,mesh.indices,[&](std::uint32_t vertex) {
+        return is_authored_clear_glazing(surface_tags[vertex],mesh.vertices[vertex].road_profile,
+            mesh.vertices[vertex].asset_material) ||
+            is_vehicle_clear_glazing(surface_tags[vertex],mesh.vertices[vertex].road_flags);
+    });
+    const auto& compact = result.compact;
+    if (result.dictionary && compact.shared_shape_mode())
+        pack_glass_indices(std::span(compact.shared_shape_indices), result.glass_ranges, result.glass_indices);
+    else if (result.dictionary && compact.narrow_indices)
+        pack_glass_indices(std::span(compact.indices16), result.glass_ranges, result.glass_indices);
+    else if (result.dictionary)
+        pack_glass_indices(std::span(compact.indices32), result.glass_ranges, result.glass_indices);
+    else
+        pack_glass_indices(std::span(mesh.indices), result.glass_ranges, result.glass_indices);
+    result.glass_blocks = glass_range_blocks(result.glass_ranges);
+    result.classification_ms = std::chrono::duration<double,std::milli>(
+        std::chrono::steady_clock::now()-classify_started).count();
+    return result;
+}
+
 bool Dx12Renderer::stage_authored_building_tile(std::uint64_t key, std::uint64_t revision,
     const RoadRenderMesh& mesh, const MeshVisibilityRange& bounds,
     std::span<const std::uint8_t> surface_tags,
     std::span<const MeshVisibilityRange> smoke_ranges, std::size_t budget, bool loading,
-    CompactedTileMesh* prepared, double preparation_ms) {
+    PreparedAuthoredBuildingTile* prepared) {
     if (!initialized_) return false;
     const bool empty = mesh.indices.empty();
     if ((!empty && (mesh.vertices.empty() || surface_tags.size() != mesh.vertices.size())) ||
@@ -4680,6 +5027,7 @@ bool Dx12Renderer::stage_authored_building_tile(std::uint64_t key, std::uint64_t
     } charge{authored_tile_frame_ms_, authored_tile_metrics_.stage_cpu_ms, started};
     auto& tile = authored_building_tiles_[key];
     const auto cancel = [&] {
+        material_requests_dirty_ = true;
         for (auto& buffer : tile.next_buffers) retire_default_buffer(buffer);
         authored_tile_metrics_.staging_bytes -= tile.next_bytes;
         tile.next_bytes = 0;
@@ -4687,6 +5035,8 @@ bool Dx12Renderer::stage_authored_building_tile(std::uint64_t key, std::uint64_t
         tile.sizes = {};tile.next_compact={};tile.next_dictionary_enabled=false;tile.next_narrow_indices=false;tile.next_shared_shapes=false;
         tile.next_smoke_ranges.clear();
         tile.next_glass_ranges.clear();
+        tile.next_glass_blocks.clear();
+        tile.next_glass_indices = {};
         tile.next_colour_ranges = std::vector<MeshVisibilityRange>{};
         tile.staging = tile.ready = false;
         ++authored_tile_metrics_.cancelled;
@@ -4697,32 +5047,32 @@ bool Dx12Renderer::stage_authored_building_tile(std::uint64_t key, std::uint64_t
     }
     if (tile.staging && tile.next_revision != revision) cancel();
     if (tile.staging && tile.ready) return true;
+    // Delay unprepared work once this frame has already used its slice.
+    const std::size_t frame_byte_limit = (loading ? 32U : 8U) * 1024U * 1024U;
+    const double frame_time_limit_ms = construction_upload_slice_ms(frame_metrics_.wait_for_frame_ms,loading);
+    if (!empty && (budget == 0U || authored_tile_frame_bytes_ >= frame_byte_limit ||
+        authored_tile_frame_ms_ >= frame_time_limit_ms)) return false;
     if (!tile.staging) {
-        tile.next_texture_ids = requested_texture_ids(mesh);
-        tile.next_dictionary_enabled=false;tile.next_narrow_indices=false;tile.next_shared_shapes=false;
-        if(!empty && mesh.vertices.size()>=1024U) {
-            const auto packing_started=std::chrono::steady_clock::now();
-            // Prepared storage belongs to this exact immutable mesh/tag pair.
-            // Consume it only when starting a new transaction; subsequent
-            // budget slices retain next_compact without any owner-thread copy.
-            tile.next_compact=prepared ? std::move(*prepared) : compact_tile_mesh(mesh,surface_tags);
-            tile.next_dictionary_enabled=tile.next_compact.dictionary.surface_tags_packed && tile.next_compact.bytes()<
-                mesh.vertices.size()*sizeof(RoadRenderVertex)+mesh.indices.size()*sizeof(std::uint32_t)+surface_tags.size();
-            tile.next_shared_shapes=tile.next_dictionary_enabled && tile.next_compact.shared_shape_mode();
-            tile.next_narrow_indices=tile.next_dictionary_enabled && !tile.next_shared_shapes && tile.next_compact.narrow_indices;
+        auto data = prepared ? std::move(*prepared) : prepare_authored_building_tile(mesh,surface_tags);
+        material_requests_dirty_ = true;
+        tile.next_texture_ids = std::move(data.texture_ids);
+        tile.next_compact = std::move(data.compact);
+        tile.next_dictionary_enabled = data.dictionary;
+        tile.next_shared_shapes = data.dictionary && tile.next_compact.shared_shape_mode();
+        tile.next_narrow_indices = data.dictionary && !tile.next_shared_shapes && tile.next_compact.narrow_indices;
+        if (!empty && mesh.vertices.size()>=1024U) {
             authored_tile_metrics_.compact_source_vertices+=mesh.vertices.size();
-            authored_tile_metrics_.compact_stored_vertices+=tile.next_dictionary_enabled ?
+            authored_tile_metrics_.compact_stored_vertices+=data.dictionary ?
                 tile.next_compact.dictionary.vertices.size() : mesh.vertices.size();
             authored_tile_metrics_.compact_source_indices_bytes+=mesh.indices.size()*sizeof(std::uint32_t);
-            authored_tile_metrics_.compact_stored_indices_bytes+=tile.next_dictionary_enabled ?
+            authored_tile_metrics_.compact_stored_indices_bytes+=data.dictionary ?
                 tile.next_compact.index_bytes().size() : mesh.indices.size()*sizeof(std::uint32_t);
-            if(!tile.next_dictionary_enabled)tile.next_compact={};
+            if (!data.dictionary) tile.next_compact={};
             ++authored_tile_metrics_.dictionary_tiles;
             authored_tile_metrics_.dictionary_source_bytes+=mesh.vertices.size()*sizeof(RoadRenderVertex);
-            authored_tile_metrics_.dictionary_stored_bytes+=tile.next_dictionary_enabled ?
+            authored_tile_metrics_.dictionary_stored_bytes+=data.dictionary ?
                 tile.next_compact.vertex_bytes() : mesh.vertices.size()*sizeof(RoadRenderVertex);
-            authored_tile_metrics_.dictionary_build_ms+=prepared ? preparation_ms :
-                std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-packing_started).count();
+            authored_tile_metrics_.dictionary_build_ms+=data.packing_ms;
         }
         tile.staging = true;
         tile.next_revision = revision;
@@ -4730,25 +5080,21 @@ bool Dx12Renderer::stage_authored_building_tile(std::uint64_t key, std::uint64_t
         tile.next_bounds = bounds;
         tile.next_bounds.first = 0;
         tile.next_bounds.count = tile.next_count;
-        tile.next_colour_ranges = contiguous_mesh_visibility_ranges(mesh,512U);
         tile.next_smoke_ranges.assign(smoke_ranges.begin(), smoke_ranges.end());
-        tile.next_glass_ranges.clear();
-        const auto classify_started=std::chrono::steady_clock::now();
-        tile.next_glass_ranges=transparent_mesh_ranges(mesh,mesh.indices,[&](std::uint32_t vertex) {
-            return is_authored_clear_glazing(surface_tags[vertex],mesh.vertices[vertex].road_profile,
-                mesh.vertices[vertex].asset_material) ||
-                is_vehicle_clear_glazing(surface_tags[vertex],mesh.vertices[vertex].road_flags);
-        });
-        authored_tile_metrics_.classification_ms+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-classify_started).count();
+        tile.next_colour_ranges = std::move(data.colour_ranges);
+        tile.next_glass_ranges = std::move(data.glass_ranges);
+        tile.next_glass_blocks = std::move(data.glass_blocks);
+        tile.next_glass_indices = std::move(data.glass_indices);
+        authored_tile_metrics_.classification_ms+=data.classification_ms;
     }
-    const std::array<std::span<const std::byte>,4> sources=empty ?
-        std::array<std::span<const std::byte>,4>{} :
-        std::array<std::span<const std::byte>,4>{tile.next_dictionary_enabled ?
+    const std::array<std::span<const std::byte>,5> sources=empty ?
+        std::array<std::span<const std::byte>,5>{} :
+        std::array<std::span<const std::byte>,5>{tile.next_dictionary_enabled ?
             tile.next_compact.gpu_vertices() : std::as_bytes(std::span(mesh.vertices)),
             tile.next_dictionary_enabled ? tile.next_compact.index_bytes() : std::as_bytes(std::span(mesh.indices)),
             tile.next_dictionary_enabled ? std::as_bytes(tile.next_compact.gpu_surface_tags()) : std::as_bytes(surface_tags),
-            tile.next_compact.gpu_attributes()};
-    if(tile.sizes==std::array<std::size_t,4>{}) {
+            tile.next_compact.gpu_attributes(), tile.next_glass_indices};
+    if(tile.sizes==std::array<std::size_t,5>{}) {
         for (std::size_t i = 0; i < sources.size(); ++i) {
             tile.sizes[i] = sources[i].size();
             authored_tile_metrics_.requested += sources[i].size();
@@ -4760,11 +5106,7 @@ bool Dx12Renderer::stage_authored_building_tile(std::uint64_t key, std::uint64_t
     // Initial city loading uses a wider CPU time slice without increasing
     // the shared byte/resource caps or changing ordinary interactive updates.
     // Counters remain shared across all tile calls in this rendered frame.
-    const std::size_t frame_byte_limit = (loading ? 32U : 8U) * 1024U * 1024U;
-    const double frame_time_limit_ms = construction_upload_slice_ms(frame_metrics_.wait_for_frame_ms,loading);
     const std::size_t creation_limit = loading ? 48U : staged_resource_creation_limit;
-    if (budget == 0 || authored_tile_frame_bytes_ >= frame_byte_limit ||
-        authored_tile_frame_ms_ >= frame_time_limit_ms) return false;
     budget = std::min(budget, frame_byte_limit - authored_tile_frame_bytes_);
     begin_prewarm_frame();
     const auto exhausted = [&] {
@@ -4817,6 +5159,7 @@ bool Dx12Renderer::stage_authored_building_tile(std::uint64_t key, std::uint64_t
     }
     tile.ready = true;
     tile.next_compact={}; // Keep only the one currently uploading tile expanded.
+    tile.next_glass_indices = {};
     return true;
 }
 
@@ -4852,6 +5195,7 @@ bool Dx12Renderer::commit_authored_building_tiles(
         tile.texture_ids = std::move(tile.next_texture_ids);
         tile.smoke_ranges = std::move(tile.next_smoke_ranges);
         tile.glass_ranges = std::move(tile.next_glass_ranges);
+        tile.glass_blocks = std::move(tile.next_glass_blocks);
         tile.revision = revision;
         tile.published = true;
         tile.staging = tile.ready = false;
@@ -4860,19 +5204,24 @@ bool Dx12Renderer::commit_authored_building_tiles(
         ++authored_tile_metrics_.updates;
         changed = true;
     }
-    if (changed) ++authored_tile_revision_;
+    if (changed) {
+        ++authored_tile_revision_;
+        material_requests_dirty_ = true;
+    }
     return true;
 }
 
 void Dx12Renderer::set_authored_building_tiles_visible(bool visible) noexcept {
     if (authored_building_tiles_visible_ == visible) return;
     authored_building_tiles_visible_ = visible;
+    material_requests_dirty_ = true;
     ++authored_tile_revision_;
 }
 
 void Dx12Renderer::cancel_authored_building_tile_updates() {
     for (auto& [key, tile] : authored_building_tiles_) {
         if (!tile.staging) continue;
+        material_requests_dirty_ = true;
         for (auto& buffer : tile.next_buffers) retire_default_buffer(buffer);
         authored_tile_metrics_.staging_bytes -= tile.next_bytes;
         tile.next_bytes = 0;
@@ -4880,6 +5229,8 @@ void Dx12Renderer::cancel_authored_building_tile_updates() {
         tile.sizes = {};tile.next_compact={};tile.next_dictionary_enabled=false;tile.next_narrow_indices=false;tile.next_shared_shapes=false;
         tile.next_smoke_ranges.clear();
         tile.next_glass_ranges.clear();
+        tile.next_glass_blocks.clear();
+        tile.next_glass_indices = {};
         tile.next_colour_ranges = std::vector<MeshVisibilityRange>{};
         tile.staging = tile.ready = false;
         ++authored_tile_metrics_.cancelled;
@@ -4894,6 +5245,7 @@ BuildingBodyProof Dx12Renderer::request_authored_body_source(std::uint64_t sourc
 }
 
 void Dx12Renderer::clear_authored_building_tiles() {
+    material_requests_dirty_ = true;
     body_wanted_={};body_published_={};body_scene_complete_=false;
     for (auto& [key, tile] : authored_building_tiles_) {
         for (auto& buffer : tile.buffers) retire_default_buffer(buffer);
@@ -4911,19 +5263,23 @@ bool Dx12Renderer::verify_authored_building_tile(std::uint64_t key, std::uint64_
     if (!has_authored_building_tile(key, revision)) return false;
     const auto& tile = authored_building_tiles_.at(key);
     if (tile.count != mesh.indices.size()) return false;
-    if(tile.dictionary) {
-        const auto compact=compact_tile_mesh(mesh,surface_tags);
-        if (tile.shared_shapes!=compact.shared_shape_mode() ||
-            tile.narrow_indices!=(compact.narrow_indices && !compact.shared_shape_mode())) return false;
-        const std::array<Dx12Buffer*,4> buffers{tile.buffers[0].get(),tile.buffers[0].get(),tile.buffers[0].get(),tile.buffers[0].get()};
-        const std::array<std::span<const std::byte>,4> sources{compact.gpu_vertices(),
-            compact.index_bytes(),std::as_bytes(compact.gpu_surface_tags()),compact.gpu_attributes()};
-        return verify_buffer_uploads(buffers,sources,tile.offsets);
-    }
-    const std::array<Dx12Buffer*, 3> buffers{tile.buffers[0].get(), tile.buffers[0].get(), tile.buffers[0].get()};
-    const std::array<std::span<const std::byte>, 3> sources{std::as_bytes(std::span(mesh.vertices)),
-        std::as_bytes(std::span(mesh.indices)), std::as_bytes(surface_tags)};
-    return verify_buffer_uploads(buffers, sources,std::span(tile.offsets.data(),3));
+    const auto prepared = prepare_authored_building_tile(mesh, surface_tags);
+    const auto& compact = prepared.compact;
+    const bool shared_shapes = prepared.dictionary && compact.shared_shape_mode();
+    const bool narrow_indices = prepared.dictionary && !shared_shapes && compact.narrow_indices;
+    if (tile.dictionary != prepared.dictionary || tile.shared_shapes != shared_shapes ||
+        tile.narrow_indices != narrow_indices) return false;
+    std::array<Dx12Buffer*, 5> buffers;
+    buffers.fill(tile.buffers[0].get());
+    const std::array<std::span<const std::byte>, 5> sources = mesh.indices.empty() ?
+        std::array<std::span<const std::byte>, 5>{} :
+        std::array<std::span<const std::byte>, 5>{
+            tile.dictionary ? compact.gpu_vertices() : std::as_bytes(std::span(mesh.vertices)),
+            tile.dictionary ? compact.index_bytes() : std::as_bytes(std::span(mesh.indices)),
+            tile.dictionary ? std::as_bytes(compact.gpu_surface_tags()) : std::as_bytes(surface_tags),
+            tile.dictionary ? compact.gpu_attributes() : std::span<const std::byte>{},
+            prepared.glass_indices};
+    return verify_buffer_uploads(buffers, sources, tile.offsets);
 }
 
 void Dx12Renderer::discard_building_details(std::span<const std::uint64_t> keys) {
@@ -4941,10 +5297,15 @@ void Dx12Renderer::discard_building_details(std::span<const std::uint64_t> keys)
         building_details_.erase(found);
         changed = true;
     }
-    if (changed) ++building_detail_revision_;
+    if (changed) {
+        ++building_detail_revision_;
+        material_requests_dirty_ = true;
+    }
 }
 
 void Dx12Renderer::clear_building_details() {
+    material_requests_dirty_ = true;
+    building_detail_capacity_rejections_.clear();
     for (auto& [key,tile] : building_details_) {
         retire_default_buffer(tile.vertices);
         retire_default_buffer(tile.indices);
@@ -4959,6 +5320,7 @@ void Dx12Renderer::clear_building_details() {
 }
 
 void Dx12Renderer::refresh_building_details() noexcept {
+    material_requests_dirty_ = true;
     ++building_detail_generation_;
     if (building_detail_generation_ == 0U) building_detail_generation_ = 1U;
     // Do not touch ready resources here. stage_building_detail uploads a new
@@ -4971,6 +5333,7 @@ void Dx12Renderer::refresh_building_details() noexcept {
         tile.progress = {};
         tile.traffic_values.clear();
         tile.next_smoke_ranges.clear();
+        tile.next_texture_ids.clear();
         tile.next_overlay_pass_bins = {};
         tile.staging_indices.clear();
         tile.next_bytes = 0;
@@ -4982,6 +5345,7 @@ void Dx12Renderer::select_building_details(std::span<const std::uint64_t> keys) 
     if (selected_building_details_.size() != keys.size() ||
         !std::equal(keys.begin(),keys.end(),selected_building_details_.begin())) {
         selected_building_details_.assign(keys.begin(),keys.end());
+        material_requests_dirty_ = true;
         ++building_detail_revision_;
     }
     for (auto& [key,tile] : building_details_) {
@@ -5022,17 +5386,51 @@ bool Dx12Renderer::stage_building_detail(std::uint64_t key, const RoadRenderMesh
         (existing->second.staging_indices.empty() ? mesh.indices.size() : existing->second.staging_indices.size());
     const auto bytes = align_up(mesh.vertices.size()*sizeof(RoadRenderVertex),4096U) +
         align_up(staged_count*sizeof(std::uint32_t),4096U) + align_up(mesh.vertices.size(),4096U);
-    constexpr std::size_t capacity = 256U*1024U*1024U;
-    if (bytes > capacity) return false;
+    constexpr std::size_t minimum_capacity = 256U*1024U*1024U;
+    constexpr std::size_t maximum_capacity = 1536U*1024U*1024U;
+    // Retain the established minimum on small adapters, but let a larger
+    // active working set use a conservative share of available local memory.
+    // CurrentUsage already includes the resident cache, so add its bytes back
+    // before deriving the cache's total limit. Leave substantial headroom for
+    // the rest of the renderer and for allocations outside this process.
+    std::size_t resident_bytes = 0U;
+    for (const auto& [id, resident] : building_details_) {
+        (void)id;
+        resident_bytes += resident.bytes + resident.next_bytes;
+    }
+    std::size_t capacity = minimum_capacity;
+    ComPtr<IDXGIAdapter3> detail_adapter;
+    DXGI_QUERY_VIDEO_MEMORY_INFO detail_memory{};
+    if (factory_ && device_ &&
+        SUCCEEDED(factory_->EnumAdapterByLuid(device_->GetAdapterLuid(), IID_PPV_ARGS(&detail_adapter))) &&
+        SUCCEEDED(detail_adapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &detail_memory))) {
+        const auto reserve = std::max<std::uint64_t>(512ULL*1024ULL*1024ULL, detail_memory.Budget / 5U);
+        const auto available = detail_memory.Budget > detail_memory.CurrentUsage &&
+            detail_memory.Budget - detail_memory.CurrentUsage > reserve ?
+            detail_memory.Budget - detail_memory.CurrentUsage - reserve : 0U;
+        const auto adaptive = std::min<std::uint64_t>(maximum_capacity,
+            static_cast<std::uint64_t>(resident_bytes) + available / 2U);
+        capacity = std::max(minimum_capacity, static_cast<std::size_t>(adaptive));
+    }
+    const std::size_t tile_capacity = std::clamp<std::size_t>(selected_building_details_.size(), 128U, 512U);
+    const auto reject_capacity = [&](const char* reason, std::size_t used, std::size_t limit) {
+        if (building_detail_capacity_rejections_.insert(key).second)
+            core::log_format(core::LogLevel::Warning,
+                "Building detail staging capacity: key={} reason={} incoming={} used={} limit={} resident={} selected={}",
+                key, reason, bytes, used, limit, building_details_.size(), selected_building_details_.size());
+        return false;
+    };
+    if (bytes > minimum_capacity) return reject_capacity("tile_size", 0U, minimum_capacity);
     if (!building_details_.contains(key)) {
         std::size_t used = 0;
         for (const auto& [id,tile] : building_details_) used += tile.bytes;
-        while (building_details_.size() >= 128U || used + bytes > capacity) {
+        while (building_details_.size() >= tile_capacity || used + bytes > capacity) {
             auto victim = building_details_.end();
             for (auto it=building_details_.begin(); it!=building_details_.end(); ++it)
                 if (!it->second.active && (victim==building_details_.end() ||
                     it->second.last_used < victim->second.last_used)) victim=it;
-            if (victim==building_details_.end()) return false;
+            if (victim==building_details_.end())
+                return reject_capacity("all_residents_active", used, capacity);
             used -= victim->second.bytes;
             retire_default_buffer(victim->second.vertices);
             retire_default_buffer(victim->second.indices);
@@ -5045,15 +5443,18 @@ bool Dx12Renderer::stage_building_detail(std::uint64_t key, const RoadRenderMesh
         // Resident and replacement buffers overlap transactionally. A new
         // tile must respect the same explicit transient ceiling as a refresh;
         // otherwise camera motion during a city rebuild could bypass it.
-        constexpr std::size_t transient_capacity = capacity + 128U*1024U*1024U;
+        const std::size_t transient_capacity = capacity + 128U*1024U*1024U;
         std::size_t transient_used = 0;
         for (const auto& [id, resident] : building_details_) {
             (void)id;
             transient_used += resident.bytes + resident.next_bytes;
         }
-        if (transient_used + bytes > transient_capacity) return false;
+        if (transient_used + bytes > transient_capacity)
+            return reject_capacity("transient_insert", transient_used, transient_capacity);
         auto& tile = building_details_[key];
+        material_requests_dirty_ = true;
         tile.bytes = bytes;
+        tile.bounds = mesh_vertex_bounds(mesh.vertices);
         tile.texture_ids = requested_texture_ids(mesh);
         tile.traffic_values = std::move(prepared_traffic);
         tile.smoke_ranges = std::move(prepared_smoke);
@@ -5069,18 +5470,25 @@ bool Dx12Renderer::stage_building_detail(std::uint64_t key, const RoadRenderMesh
         if (replacing) {
             // A complete old tile and a complete replacement coexist only
             // during upload. Bound that temporary overlap separately from the
-            // 256 MiB resident cache instead of silently counting one copy.
-            constexpr std::size_t transient_capacity = capacity + 128U*1024U*1024U;
+            // resident cache instead of silently counting one copy.
+            const std::size_t transient_capacity = capacity + 128U*1024U*1024U;
             std::size_t used = 0;
             for (const auto& [id, resident] : building_details_) {
                 (void)id;
                 used += resident.bytes + resident.next_bytes;
             }
-            if (used + bytes > transient_capacity) return false;
+            if (used + bytes > transient_capacity)
+                return reject_capacity("transient_replacement", used, transient_capacity);
             tile.next_bytes = bytes;
         } else tile.bytes = bytes;
-        if (replacing) tile.next_texture_ids = requested_texture_ids(mesh);
-        else tile.texture_ids = requested_texture_ids(mesh);
+        material_requests_dirty_ = true;
+        if (replacing) {
+            tile.next_bounds = mesh_vertex_bounds(mesh.vertices);
+            tile.next_texture_ids = requested_texture_ids(mesh);
+        } else {
+            tile.bounds = mesh_vertex_bounds(mesh.vertices);
+            tile.texture_ids = requested_texture_ids(mesh);
+        }
         tile.traffic_values = std::move(prepared_traffic);
         if (replacing) {
             tile.next_smoke_ranges = std::move(prepared_smoke);
@@ -5140,12 +5548,14 @@ bool Dx12Renderer::stage_building_detail(std::uint64_t key, const RoadRenderMesh
     for (std::size_t i=0;i<3;++i) if (tile.progress[i]!=sources[i].size()) return false;
     tile.count = static_cast<std::uint32_t>(mesh.indices.size());
     if (replacing) {
+        material_requests_dirty_ = true;
         retire_default_buffer(tile.vertices);
         retire_default_buffer(tile.indices);
         retire_default_buffer(tile.traffic);
         tile.vertices = std::move(tile.next_vertices);
         tile.indices = std::move(tile.next_indices);
         tile.traffic = std::move(tile.next_traffic);
+        tile.bounds = tile.next_bounds;
         tile.smoke_ranges = std::move(tile.next_smoke_ranges);
         tile.colour_ranges = std::move(tile.next_colour_ranges);
         tile.texture_ids = std::move(tile.next_texture_ids);
@@ -5156,6 +5566,7 @@ bool Dx12Renderer::stage_building_detail(std::uint64_t key, const RoadRenderMesh
     tile.ready = true;
     tile.generation = building_detail_generation_;
     tile.city_epoch = city_epoch;
+    building_detail_capacity_rejections_.erase(key);
     // Upload staging owns its copy now; do not retain a second CPU tag array
     // for every ready facade tile while fine visibility metadata is resident.
     std::vector<std::uint8_t>{}.swap(tile.traffic_values);
@@ -5168,6 +5579,7 @@ void Dx12Renderer::set_authored_building_mesh(const RoadRenderMesh& mesh) {
     clear_glass_sort_cache();
     if (!initialized_) return;
     authored_texture_requests_ = requested_texture_ids(mesh);
+    material_requests_dirty_ = true;
     ++authored_visibility_revision_;
     if (mesh.vertices.empty() || mesh.indices.empty()) {
         retire_default_buffer(authored_building_vertex_buffer_);
@@ -5775,6 +6187,110 @@ void Dx12Renderer::draw_resident_vegetation(std::span<const VegetationDraw> draw
     command_list_->SetPipelineState(shadow?foliage_instance_shadow_pipeline_state_.Get():foliage_instance_pipeline_state_.Get());
 }
 
+void Dx12Renderer::set_landscape_foliage(const LandscapeFoliage& foliage) {
+    if (!initialized_) return;
+    ++landscape_foliage_revision_;
+    for (std::size_t variant = 0; variant < foliage.by_segments.size(); ++variant) {
+        auto& gpu = landscape_foliage_[variant];
+        gpu.cells.clear();
+        const auto& source = foliage.by_segments[variant];
+        if (source.empty()) {
+            retire_default_buffer(gpu.instances);
+            continue;
+        }
+        const auto upload = [&](auto& buffer, const auto& data) {
+            const auto bytes = std::as_bytes(std::span{data});
+            replace_default_buffer(buffer, align_up(bytes.size(), 4096U));
+            queue_default_upload(*buffer, bytes, 0U, false);
+        };
+        if (!gpu.vertices) {
+            RoadRenderMesh prototype;
+            append_compact_foliage_crown(prototype, 0.0, 0.0, 0.0, 1.0, 1.0,
+                {1.F,1.F,1.F,1.F}, 0U, landscape_foliage_segments[variant], false, true);
+            gpu.index_counts = {static_cast<std::uint32_t>(prototype.indices.size()),
+                static_cast<std::uint32_t>(prototype.indices.size()/12U*6U),
+                static_cast<std::uint32_t>(prototype.indices.size()/24U*6U)};
+            // Preserve the full crown's cards, ordered so each LOD prefix
+            // keeps cards spread evenly from the base to the tip.
+            const auto cards = prototype.indices.size() / 6U;
+            std::vector<std::uint32_t> ordered;
+            ordered.reserve(prototype.indices.size());
+            for (unsigned phase : {0U,2U,1U,3U})
+                for (std::size_t card = phase; card < cards; card += 4U)
+                    ordered.insert(ordered.end(), prototype.indices.begin()+card*6U,
+                        prototype.indices.begin()+(card+1U)*6U);
+            upload(gpu.vertices, prototype.vertices);
+            upload(gpu.indices, ordered);
+            upload(gpu.traffic, prototype.structural_values);
+        }
+        std::map<std::pair<int, int>, std::vector<LandscapeFoliageInstance>> cells;
+        for (const auto& tree : source)
+            cells[{static_cast<int>(std::floor(tree.position[0]/32.F)),
+                static_cast<int>(std::floor(tree.position[2]/32.F))}].push_back(tree);
+        std::vector<LandscapeFoliageInstance> instances;
+        instances.reserve(source.size());
+        for (const auto& [coordinate, trees] : cells) {
+            (void)coordinate;
+            MeshVisibilityRange range;
+            range.first = static_cast<std::uint32_t>(instances.size());
+            range.count = static_cast<std::uint32_t>(trees.size());
+            range.minimum.fill(std::numeric_limits<float>::infinity());
+            range.maximum.fill(-std::numeric_limits<float>::infinity());
+            for (const auto& tree : trees) {
+                const auto radius = tree.radius + .15F;
+                const std::array low{tree.position[0]-radius, tree.position[1], tree.position[2]-radius};
+                const std::array high{tree.position[0]+radius, tree.position[1]+tree.height, tree.position[2]+radius};
+                for (unsigned axis = 0; axis < 3; ++axis) {
+                    range.minimum[axis] = std::min(range.minimum[axis], low[axis]);
+                    range.maximum[axis] = std::max(range.maximum[axis], high[axis]);
+                }
+                range.optional_fade_end = std::max(range.optional_fade_end, tree.radius * 2.F);
+                instances.push_back(tree);
+            }
+            gpu.cells.push_back(range);
+        }
+        upload(gpu.instances, instances);
+    }
+}
+
+void Dx12Renderer::draw_landscape_foliage(const std::array<float, 20>& constants, bool shadow) {
+    auto* pipeline = shadow ? foliage_instance_shadow_pipeline_state_.Get() : foliage_instance_pipeline_state_.Get();
+    if (!pipeline || std::none_of(landscape_foliage_.begin(), landscape_foliage_.end(),
+            [](const auto& batch) { return !batch.cells.empty(); })) return;
+    const MeshVisibilityFrustum frustum(constants, !shadow);
+    const auto eye = camera_.eye_position();
+    const auto projection_scale = extent_.height / (2.0*std::tan(camera_.vertical_fov*.5));
+    command_list_->SetPipelineState(pipeline);
+    command_list_->SetGraphicsRoot32BitConstant(3U, landscape_foliage_instance_marker, 5U);
+    for (const auto& gpu : landscape_foliage_) {
+        if (!gpu.instances) continue;
+        const D3D12_VERTEX_BUFFER_VIEW views[]{gpu.vertices->vertex_buffer_view(sizeof(RoadRenderVertex)),
+            gpu.traffic->vertex_buffer_view(sizeof(std::uint8_t)),
+            gpu.instances->vertex_buffer_view(sizeof(LandscapeFoliageInstance))};
+        const auto indices = gpu.indices->index_buffer_view();
+        command_list_->IASetVertexBuffers(0U, 3U, views);
+        command_list_->IASetIndexBuffer(&indices);
+        for (const auto& range : gpu.cells) {
+            if (disaster_shake_[3]<=0.F && !frustum.visible(range)) continue;
+            double distance_squared = 0.0;
+            for (unsigned axis = 0; axis < 3; ++axis) {
+                const auto distance = eye[axis]-std::clamp(eye[axis], double(range.minimum[axis]), double(range.maximum[axis]));
+                distance_squared += distance*distance;
+            }
+            const auto pixels = range.optional_fade_end * projection_scale /
+                std::sqrt(std::max(1.0,distance_squared));
+            const unsigned lod = shadow || deterministic_capture_ || presentation_photo_ || pixels >= 24.0 ?
+                0U : pixels >= 8.0 ? 1U : 2U;
+            const auto count = gpu.index_counts[lod];
+            counted_draw_indexed(shadow ? DrawPass::ShadowStatic : DrawPass::Vegetation,
+                count, range.count, 0U, 0, range.first);
+            ++frame_metrics_.draw_calls;
+            frame_metrics_.triangles += static_cast<std::size_t>(count)*range.count/3U;
+        }
+    }
+    command_list_->SetGraphicsRoot32BitConstant(3U, 0U, 5U);
+}
+
 void Dx12Renderer::set_terrain_vegetation_tiles(
     std::span<const TerrainVegetationTile> tiles) {
     if (!initialized_) return;
@@ -6189,6 +6705,7 @@ void Dx12Renderer::set_rail_mesh(const RoadRenderMesh& mesh) {
 void Dx12Renderer::set_rail_train_mesh(const RoadRenderMesh& mesh) {
     if (!initialized_) return;
     train_texture_requests_ = requested_texture_ids(mesh);
+    material_requests_dirty_ = true;
     pending_rail_train_ = mesh;
     ++rail_train_revision_;
 }
@@ -6196,6 +6713,7 @@ void Dx12Renderer::set_rail_train_mesh(const RoadRenderMesh& mesh) {
 void Dx12Renderer::set_rail_train_mesh(RoadRenderMesh&& mesh) {
     if (!initialized_) return;
     train_texture_requests_ = requested_texture_ids(mesh);
+    material_requests_dirty_ = true;
     pending_rail_train_ = std::move(mesh);
     ++rail_train_revision_;
 }
@@ -7607,7 +8125,7 @@ void Dx12Renderer::read_gpu_timestamp(std::uint32_t frame) {
         static_cast<double>(values[1] - values[0]) * 1000.0 / static_cast<double>(timestamp_frequency_) : 0.0;
     const auto previous_budget_tier = gpu_budget_status().tier;
     gpu_budget_controller_.observe(static_cast<float>(frame_metrics_.gpu_frame_ms),
-        visual_tuning_.get(VisualTuningId::GpuTimeBudgetMs));
+        gpu_time_budget_ms());
     if (gpu_budget_status().tier != previous_budget_tier) {
         temporal_history_valid_ = false;
         vegetation_visibility_dirty_ = true;
@@ -8498,6 +9016,7 @@ void Dx12Renderer::render_frame() {
         return offset;
     };
     std::vector<std::vector<std::uint32_t>> actor_glass_indices(road_actor_instance_templates_.size());
+    std::vector<std::vector<std::uint32_t>> actor_opaque_indices(road_actor_instance_templates_.size());
     for (std::size_t template_key = 0U; template_key < road_actor_instance_templates_.size(); ++template_key) {
         auto& actor_template = road_actor_instance_templates_[template_key];
         const auto& geometry = actor_template.geometry;
@@ -8522,6 +9041,7 @@ void Dx12Renderer::render_frame() {
                     is_vehicle_clear_glazing(tag, value.road_flags);
             };
             auto& glass = actor_glass_indices[template_key];
+            auto& opaque = actor_opaque_indices[template_key];
             const auto& source = mesh.indices;
             for (std::size_t first = 0U; known && first + 2U < source.size(); first += 3U) {
                 if (source[first] >= mesh.vertices.size() || source[first + 1U] >= mesh.vertices.size() ||
@@ -8529,9 +9049,19 @@ void Dx12Renderer::render_frame() {
                 if (may_be_transparent(source[first]) || may_be_transparent(source[first + 1U]) ||
                     may_be_transparent(source[first + 2U]))
                     glass.insert(glass.end(), source.begin() + first, source.begin() + first + 3U);
+                // Only exclude a triangle when every vertex carries the same
+                // explicit clear-glazing semantic. Mixed triangles stay in
+                // the opaque list to preserve the shader's coverage rules.
+                const auto clear_glazing = [&](std::uint32_t vertex) {
+                    return is_vehicle_clear_glazing(mesh.structural_values[vertex],
+                        mesh.vertices[vertex].road_flags);
+                };
+                if (!(clear_glazing(source[first]) && clear_glazing(source[first + 1U]) &&
+                    clear_glazing(source[first + 2U])))
+                    opaque.insert(opaque.end(), source.begin() + first, source.begin() + first + 3U);
             }
             actor_template.glass_slice = known && source.size() % 3U == 0U;
-            if (!actor_template.glass_slice) glass.clear();
+            if (!actor_template.glass_slice) { glass.clear(); opaque.clear(); }
         }
         actor_template.vertex_offset = append_geometry_slice(geometry->vertices.size(), sizeof(RoadRenderVertex));
         actor_template.index_stride = static_cast<std::uint32_t>(
@@ -8542,6 +9072,12 @@ void Dx12Renderer::render_frame() {
         if (!glass.empty()) actor_template.glass_index_offset =
             append_geometry_slice(glass.size(), actor_template.index_stride);
         actor_template.glass_index_count = static_cast<std::uint32_t>(glass.size());
+        const auto& opaque = actor_opaque_indices[template_key];
+        actor_template.opaque_index_count = static_cast<std::uint32_t>(opaque.size());
+        if (actor_template.glass_slice && opaque.size() < geometry->indices.size() && !opaque.empty())
+            actor_template.opaque_index_offset = append_geometry_slice(opaque.size(), actor_template.index_stride);
+        else
+            actor_template.opaque_index_count = 0U; // zero means use the complete index list
     }
     if (actor_geometry_bytes != 0U) {
         if (actor_geometry_bytes > std::numeric_limits<UINT>::max())
@@ -8553,6 +9089,10 @@ void Dx12Renderer::render_frame() {
             if (!geometry || geometry->vertices.empty() || geometry->indices.empty() ||
                 actor_template.packed_geometry) continue;
             const auto& glass = actor_glass_indices[template_key];
+            const auto& opaque = actor_opaque_indices[template_key];
+            if (actor_template.opaque_index_count)
+                write_index_storage(std::span(packed).subspan(actor_template.opaque_index_offset,
+                    opaque.size() * actor_template.index_stride), opaque, actor_template.index_stride);
             if (!glass.empty())
                 write_index_storage(std::span(packed).subspan(actor_template.glass_index_offset,
                     glass.size() * actor_template.index_stride), glass, actor_template.index_stride);
@@ -8613,41 +9153,61 @@ void Dx12Renderer::render_frame() {
     throw_if_failed(command_list_->Reset(command_allocators_[frame_index_].Get(), pipeline_state_.Get()), "Reset command list");
     if (texture_pool_runtime_) {
         const auto material_requests_started=std::chrono::steady_clock::now();
-        std::vector<std::uint32_t> material_requests = authored_texture_requests_;
-        const auto append = [&](const auto& ids) { material_requests.insert(material_requests.end(), ids.begin(), ids.end()); };
         if (preview_texture_request_revision_ != preview_revision_) {
             preview_texture_requests_ = requested_texture_ids(pending_preview_);
             preview_texture_request_revision_ = preview_revision_;
+            material_requests_dirty_ = true;
         }
         if (props_texture_request_revision_ != props_revision_) {
             props_texture_requests_ = requested_texture_ids(pending_props_);
             props_texture_request_revision_ = props_revision_;
+            material_requests_dirty_ = true;
         }
-        append(preview_texture_requests_);
-        append(props_texture_requests_);
-        append(train_texture_requests_);
-        if (authored_building_tiles_visible_) for (const auto& [key, tile] : authored_building_tiles_) {
-            (void)key;
-            if (tile.published) append(tile.texture_ids);
-            if (tile.staging) append(tile.next_texture_ids);
-        }
-        for (const auto& [key, tile] : building_details_) if (tile.active) {
-            (void)key; append(tile.texture_ids); append(tile.next_texture_ids);
+        if (material_requests_dirty_) {
+            material_requests_ = authored_texture_requests_;
+            const auto append = [&](const auto& ids) {
+                material_requests_.insert(material_requests_.end(), ids.begin(), ids.end());
+            };
+            append(preview_texture_requests_);
+            append(props_texture_requests_);
+            append(train_texture_requests_);
+            if (authored_building_tiles_visible_) for (const auto& [key, tile] : authored_building_tiles_) {
+                (void)key;
+                if (tile.published) append(tile.texture_ids);
+                if (tile.staging) append(tile.next_texture_ids);
+            }
+            for (const auto& [key, tile] : building_details_) if (tile.active) {
+                (void)key;
+                append(tile.texture_ids);
+                append(tile.next_texture_ids);
+            }
         }
         const auto old_evictions = texture_pool_runtime_->metrics().evictions;
         const auto material_stage_started=std::chrono::steady_clock::now();
         frame_metrics_.material_requests_cpu_ms=std::chrono::duration<double,std::milli>(
             material_stage_started-material_requests_started).count();
-        texture_pool_runtime_->stage(device_.Get(), command_list_.Get(), frame_index_, material_requests);
+        texture_pool_runtime_->stage(device_.Get(), command_list_.Get(), frame_index_,
+            material_requests_, material_requests_dirty_);
+        material_requests_dirty_ = false;
         const auto& materials = texture_pool_runtime_->metrics();
         if (materials.upload_bytes || old_evictions != materials.evictions) ++texture_pool_generation_;
         const auto material_descriptors_started=std::chrono::steady_clock::now();
         frame_metrics_.material_stage_cpu_ms=std::chrono::duration<double,std::milli>(
             material_descriptors_started-material_stage_started).count();
+        // The staging heaps are CPU-only. Copy this frame's table SRV into the
+        // shader-visible frame heap, updating array views only on replacement.
+        const auto pool_generation = texture_pool_runtime_->pool_resource_generation();
+        const bool pool_views_changed = texture_pool_descriptor_generation_ != pool_generation;
+        const auto atlas = texture_pool_runtime_->reference(121U);
+        const auto atlas_key = atlas.resident ? (std::uint64_t(atlas.pool) << 32U) | atlas.slice : 0U;
         for (auto* heap : {road_texture_heap_.Get(), building_texture_heap_.Get()}) {
-            texture_pool_runtime_->write_descriptors(device_.Get(), heap, 8U, frame_index_);
-            texture_pool_runtime_->write_legacy_alias(device_.Get(), heap, 5U, 121U);
+            texture_pool_runtime_->write_descriptors(device_.Get(), heap, 8U, frame_index_, pool_views_changed);
+            if ((pool_views_changed || prop_atlas_reference_key_ != atlas_key) &&
+                !texture_pool_runtime_->write_legacy_alias(device_.Get(), heap, 5U, 121U))
+                write_prop_atlas_fallback(heap);
         }
+        texture_pool_descriptor_generation_ = pool_generation;
+        prop_atlas_reference_key_ = atlas_key;
         frame_metrics_.material_descriptors_cpu_ms=std::chrono::duration<double,std::milli>(
             std::chrono::steady_clock::now()-material_descriptors_started).count();
         frame_metrics_.material_pool_bytes = materials.allocated_bytes;
@@ -8772,7 +9332,7 @@ void Dx12Renderer::render_frame() {
         debris_buffer_revisions_[0] = debris_revision_;
     }
     flush_default_uploads();
-    const auto bind_authored_tile = [&](const auto& tile,ID3D12PipelineState* ordinary) {
+    const auto bind_authored_tile = [&](const auto& tile,ID3D12PipelineState* ordinary, bool glass = false) {
         command_list_->SetPipelineState(tile.shared_shapes ? tile_shared_shape_pipelines_.at(ordinary).Get() :
             tile.dictionary ? tile_dictionary_pipelines_.at(ordinary).Get() : ordinary);
         if(tile.dictionary)command_list_->SetGraphicsRootShaderResourceView(9U,
@@ -8783,7 +9343,8 @@ void Dx12Renderer::render_frame() {
         views[0].BufferLocation+=tile.offsets[0];views[0].SizeInBytes=static_cast<UINT>(tile.used_sizes[0]);
         views[1].BufferLocation+=tile.offsets[2];views[1].SizeInBytes=static_cast<UINT>(tile.used_sizes[2]);
         auto indices=tile.buffers[0]->index_buffer_view();
-        indices.BufferLocation+=tile.offsets[1];indices.SizeInBytes=static_cast<UINT>(tile.used_sizes[1]);
+        const auto index_stream = glass ? 4U : 1U;
+        indices.BufferLocation+=tile.offsets[index_stream];indices.SizeInBytes=static_cast<UINT>(tile.used_sizes[index_stream]);
         indices.Format=tile.narrow_indices ? DXGI_FORMAT_R16_UINT : DXGI_FORMAT_R32_UINT;
         if (!tile.shared_shapes) command_list_->IASetVertexBuffers(0U,tile.dictionary ? 1U : 2U,views);
         command_list_->IASetIndexBuffer(&indices);
@@ -8806,8 +9367,20 @@ void Dx12Renderer::render_frame() {
         terrain_debug_mode_==terrain::TerrainMaterialDebugMode::None && disaster_shake_[3]<=0.F;
     const bool aerial_materials=use_overview_materials && building_budget.material_scale<.5F &&
         facade_feature_pixels<=.71F;
-    const bool aerial_building_materials=use_overview_materials && building_light_shader_override_!=0 &&
-        facade_feature_pixels<=(building_light_shader ? 3.4F : 1.0F);
+    const bool distant_vehicle_detail = facade_feature_pixels > 0.F && facade_feature_pixels <= 1.F &&
+        terrain_debug_mode_==terrain::TerrainMaterialDebugMode::None && disaster_shake_[3]<=0.F;
+    const bool aerial_vehicle_coverage=aerial_vehicle_coverage_enabled() &&
+        (use_overview_materials || distant_vehicle_detail) &&
+        visual_tuning_.get(VisualTuningId::RenderPurpose)!=3.F && !presentation_photo_ &&
+        photo_effects_[1]<=0.F && !deterministic_capture_ &&
+        camera_.world_height > road_activity_individual_fade_start_height;
+    const bool max_aerial_building_materials = visual_tuning_.get(VisualTuningId::RenderPurpose)==5.F &&
+        !presentation_photo_ && !deterministic_capture_ && photo_effects_[1]<=0.F &&
+        terrain_debug_mode_==terrain::TerrainMaterialDebugMode::None && disaster_shake_[3]<=0.F &&
+        facade_feature_pixels>0.F && facade_feature_pixels<=.65F;
+    const bool aerial_building_materials=building_light_shader_override_!=0 &&
+        ((use_overview_materials && facade_feature_pixels<=(building_light_shader ? 3.4F : 1.0F)) ||
+            max_aerial_building_materials);
     const bool overview_road_materials=use_overview_materials && !presentation_photo_ &&
         photo_effects_[1]<=0.F &&
         (building_budget.material_scale<=.5F || building_budget.tier>=2U) &&
@@ -8883,7 +9456,8 @@ void Dx12Renderer::render_frame() {
         const MeshVisibilityFrustum frustum(constants,!shadows);
         for (const auto& [key,tile] : building_details_) {
             if (!tile.active || !tile.ready || !tile.count ||
-                !building_detail_publication_.accepts(tile.city_epoch)) continue;
+                !building_detail_publication_.accepts(tile.city_epoch) ||
+                (authored_culling_ && disaster_shake_[3]<=0.F && !frustum.visible(tile.bounds))) continue;
             const D3D12_VERTEX_BUFFER_VIEW views[]{
                 tile.vertices->vertex_buffer_view(sizeof(RoadRenderVertex)),
                 tile.traffic->vertex_buffer_view(sizeof(std::uint8_t))};
@@ -9392,9 +9966,44 @@ void Dx12Renderer::render_frame() {
     const auto shadow_bounds_visible = [&](const RoadRenderBounds& bounds) {
         return shadow_bounds_visible_for(bounds, light_camera, shadow_span);
     };
+    const auto detail_shadow_ready = [&](const auto& page) {
+        if (!page.vertices || !page.indices || !page.visual_values || page.index_count == 0U)
+            return false;
+        const auto& ready = metro_ground_fallback_.detail_ready_bounds;
+        return no_landscape_overview || metro_ground_fallback_.detail_pages_unrestricted || !metro_bounds_valid(ready) ||
+            (page.bounds.minimum_x >= ready.minimum_x && page.bounds.maximum_x <= ready.maximum_x &&
+             page.bounds.minimum_y >= ready.minimum_y && page.bounds.maximum_y <= ready.maximum_y);
+    };
+    const bool coverage_enabled = adaptive_ground_ready && draw_detailed_terrain;
+    const auto& ready_bounds = metro_ground_fallback_.detail_ready_bounds;
+    const std::array<double, 4> coverage_ready_bounds{ready_bounds.minimum_x, ready_bounds.minimum_y,
+        ready_bounds.maximum_x, ready_bounds.maximum_y};
+    if (shadow_enabled && (terrain_shadow_coverage_publication_ != active_terrain_pages_revision_ ||
+        terrain_shadow_coverage_enabled_ != coverage_enabled ||
+        terrain_shadow_coverage_unrestricted_ != metro_ground_fallback_.detail_pages_unrestricted ||
+        terrain_shadow_coverage_no_overview_ != no_landscape_overview ||
+        terrain_shadow_coverage_ready_bounds_ != coverage_ready_bounds)) {
+        std::vector<RoadRenderBounds> detail_shadow_bounds;
+        if (coverage_enabled) {
+            detail_shadow_bounds.reserve(terrain_pages_.size());
+            for (const auto& [id, page] : terrain_pages_) {
+                (void)id;
+                if (detail_shadow_ready(page)) detail_shadow_bounds.push_back(page.bounds);
+            }
+        }
+        terrain_shadow_coverage_ = build_terrain_shadow_coverage(detail_shadow_bounds);
+        terrain_shadow_coverage_has_pages_ = !detail_shadow_bounds.empty();
+        terrain_shadow_coverage_publication_ = active_terrain_pages_revision_;
+        terrain_shadow_coverage_enabled_ = coverage_enabled;
+        terrain_shadow_coverage_unrestricted_ = metro_ground_fallback_.detail_pages_unrestricted;
+        terrain_shadow_coverage_no_overview_ = no_landscape_overview;
+        terrain_shadow_coverage_ready_bounds_ = coverage_ready_bounds;
+    }
     // Exact dependency snapshot: resource versions include in-place writes and
     // pool reuse; no hash collision or tolerated camera/light drift is involved.
     std::array<bool,shadow_cascade_count_> render_shadow_cascade{};
+    std::array<bool,shadow_cascade_count_> partial_shadow_cascade{};
+    std::array<D3D12_RECT,shadow_cascade_count_> partial_shadow_rects{};
     frame_metrics_.shadow_invalidation_reasons.fill(0U);
     if (shadow_enabled) {
         for(UINT cascade=0;cascade<active_cascades;++cascade) {
@@ -9415,6 +10024,7 @@ void Dx12Renderer::render_frame() {
         // Do not include the unused overnight example schedule in this key.
         shadow_key.push_back(retail_shadow_signature(light_constants[27]*24.0F,5U));
         shadow_key.push_back(active_cascades);
+        shadow_key.push_back(landscape_foliage_revision_);
         shadow_key.push_back(visual_quality_);
         shadow_key.push_back(cinematic_);
         shadow_key.push_back(shadow_cascade_resolution(cascade));
@@ -9452,36 +10062,59 @@ void Dx12Renderer::render_frame() {
             return shadow_bounds_visible_for(value,cascade_cameras[cascade],
                 cascade_cameras[cascade].world_height);
         };
-        const auto terrain_count_offset = shadow_key.size();
-        shadow_key.push_back(0);
+        shadow_key.push_back(adaptive_ground_ready);
         if (adaptive_ground_ready) {
-            ++shadow_key[terrain_count_offset];
             buffer(metro_ground_fallback_.terrain_vertices);
             buffer(metro_ground_fallback_.terrain_indices);
             shadow_key.push_back(metro_ground_fallback_.content_hash);
             shadow_key.push_back(metro_ground_fallback_.detail_pages_unrestricted);
             bounds(metro_ground_fallback_.detail_ready_bounds);
-            // The coverage layout is global: even an off-cascade page can
-            // change its origin, cell size, or fail-closed size limit.
-            if (draw_detailed_terrain) {
-                const auto coverage_count_offset = shadow_key.size();
-                shadow_key.push_back(0);
-                for (const auto& [id, page] : terrain_pages_) {
-                    (void)id;
-                    if (!page.vertices || !page.indices || !page.visual_values ||
-                        page.index_count == 0U) continue;
-                    ++shadow_key[coverage_count_offset];
-                    bounds(page.bounds);
-                }
-            }
         }
-        if (draw_detailed_terrain && !exact_flat_terrain_ && terrain_shadow_pipeline_state_)
-        for (const auto& [id,page] : terrain_pages_) {
-            if (!cascade_visible(page.bounds) || !page.vertices || !page.indices ||
-                !page.visual_values || page.index_count == 0U) continue;
-            ++shadow_key[terrain_count_offset];
-            buffer(page.vertices); buffer(page.indices); buffer(page.visual_values);
-            shadow_key.push_back(page.index_count); bounds(page.bounds);
+        // Track only pages in the light footprint. The fallback coverage grid
+        // header is global: changes to its coordinate mapping or validity can
+        // affect the shader even when the changed page is far away.
+        const bool local_terrain = draw_detailed_terrain && !exact_flat_terrain_;
+        auto& terrain_dependencies = terrain_shadow_dependencies_[cascade];
+        const auto& terrain_camera = cascade_cameras[cascade];
+        const std::array<double, 3> terrain_footprint{terrain_camera.center_x, terrain_camera.center_y,
+            terrain_camera.world_height / std::max(.07F, shadow_sun_y)};
+        if (terrain_dependencies.publication != active_terrain_pages_revision_ ||
+            terrain_dependencies.enabled != local_terrain ||
+            (local_terrain && terrain_dependencies.footprint != terrain_footprint)) {
+            auto& pages = terrain_shadow_dependencies_scratch_;
+            pages.clear();
+            if (local_terrain) for (const auto& [id, page] : terrain_pages_) {
+                (void)id;
+                if (!page.vertices || !page.indices || !page.visual_values || !page.index_count ||
+                    !cascade_visible(page.bounds)) continue;
+                pages.push_back({page.vertices->revision(), page.indices->revision(),
+                    page.visual_values->revision(), page.index_count,
+                    std::bit_cast<std::uint64_t>(page.bounds.minimum_x),
+                    std::bit_cast<std::uint64_t>(page.bounds.minimum_y),
+                    std::bit_cast<std::uint64_t>(page.bounds.maximum_x),
+                    std::bit_cast<std::uint64_t>(page.bounds.maximum_y)});
+            }
+            std::sort(pages.begin(), pages.end());
+            if (pages != terrain_dependencies.pages) {
+                pages.swap(terrain_dependencies.pages);
+                ++terrain_dependencies.revision;
+            }
+            terrain_dependencies.publication = active_terrain_pages_revision_;
+            terrain_dependencies.footprint = terrain_footprint;
+            terrain_dependencies.enabled = local_terrain;
+        }
+        shadow_key.push_back(local_terrain ? terrain_dependencies.revision : 0U);
+        if (local_terrain && adaptive_ground_ready) {
+            shadow_key.push_back(terrain_shadow_coverage_has_pages_);
+            for (std::size_t i = 0; i < terrain_shadow_coverage_header_words; ++i)
+                shadow_key.push_back(terrain_shadow_coverage_[i]);
+        }
+        if (local_terrain) {
+            // detail_shadow_ready also depends on the fallback's readiness
+            // bounds even when the fallback itself is not drawable.
+            shadow_key.push_back(no_landscape_overview);
+            shadow_key.push_back(metro_ground_fallback_.detail_pages_unrestricted);
+            bounds(metro_ground_fallback_.detail_ready_bounds);
         }
         const bool overview_rocks_shadow_ready = zoom_band <= MetroZoomBand::Block &&
             opaque_overlay_shadow_pipeline_state_ && metro_overview_.overlay_vertices &&
@@ -9498,21 +10131,37 @@ void Dx12Renderer::render_frame() {
             shadow_key.push_back(metro_overview_.rock_index_first);
             shadow_key.push_back(metro_overview_.rock_index_count);
         }
-        const auto road_count_offset = shadow_key.size();
-        shadow_key.push_back(0);
-        if (draw_local_roads && road_shadow_pipeline_state_)
-        for (const auto& [id,page] : road_pages_) {
-            const bool ready = page.packed ? packed_road_vertices_ && packed_road_indices_ &&
-                packed_road_traffic_ : page.vertices && page.indices && page.traffic;
-            if (!cascade_visible(page.bounds) || !ready || page.index_count == 0U) continue;
-            ++shadow_key[road_count_offset];
-            if (page.packed) {
-                buffer(packed_road_vertices_); buffer(packed_road_indices_); buffer(packed_road_traffic_);
-                shadow_key.push_back(page.packed_vertex_offset);
-                shadow_key.push_back(page.packed_index_offset);
-            } else { buffer(page.vertices); buffer(page.indices); buffer(page.traffic); }
-            shadow_key.push_back(page.index_count); bounds(page.bounds);
+        const bool include_roads = draw_local_roads && road_shadow_pipeline_state_;
+        auto& road_dependencies = road_shadow_dependencies_[cascade];
+        const auto& cascade_camera = cascade_cameras[cascade];
+        const std::array<double, 3> road_footprint{cascade_camera.center_x, cascade_camera.center_y,
+            cascade_camera.world_height / std::max(.07F, shadow_sun_y)};
+        if (road_dependencies.publication != active_road_pages_revision_ ||
+            road_dependencies.enabled != include_roads ||
+            (include_roads && road_dependencies.footprint != road_footprint)) {
+            auto& caster_pages = road_shadow_dependencies_scratch_;
+            caster_pages.clear();
+            if (include_roads) for (const auto& [id, page] : road_pages_) {
+                const auto* vertices = page.packed ? packed_road_vertices_.get() : page.vertices.get();
+                const auto* indices = page.packed ? packed_road_indices_.get() : page.indices.get();
+                const auto* traffic = page.packed ? packed_road_traffic_.get() : page.traffic.get();
+                if (!vertices || !indices || !traffic || !page.index_count || !cascade_visible(page.bounds)) continue;
+                caster_pages.push_back({vertices->revision(), indices->revision(),
+                    page.packed ? page.traffic_revision : traffic->revision(),
+                    page.packed ? page.packed_vertex_offset : 0U,
+                    page.packed ? page.packed_index_offset : 0U,
+                    page.packed ? page.packed_traffic_offset : 0U, page.index_count});
+            }
+            std::sort(caster_pages.begin(), caster_pages.end());
+            if (caster_pages != road_dependencies.pages) {
+                caster_pages.swap(road_dependencies.pages);
+                ++road_dependencies.revision;
+            }
+            road_dependencies.publication = active_road_pages_revision_;
+            road_dependencies.footprint = road_footprint;
+            road_dependencies.enabled = include_roads;
         }
+        shadow_key.push_back(road_dependencies.revision);
         // A completed rail publication changes this logical revision. It is
         // safe to invalidate the shadow cache once for that publication,
         // including off-cascade changes, and avoids hashing every indexed
@@ -9591,7 +10240,8 @@ void Dx12Renderer::render_frame() {
         const auto detail_offset=shadow_key.size();shadow_key.push_back(0U);
         if(stable_visual_detail_band_<=VisualDetailBand::Mid) for(const auto& [id,tile]:building_details_) {
             if(!tile.active || !tile.ready || !tile.count ||
-                !building_detail_publication_.accepts(tile.city_epoch))continue;
+                !building_detail_publication_.accepts(tile.city_epoch) ||
+                (authored_culling_ && disaster_shake_[3]<=0.F && !detail_shadow_frustum.visible(tile.bounds)))continue;
             bool included=false;
             for(const auto& range:tile.colour_ranges) {
                 if(authored_culling_ && disaster_shake_[3]<=0.F && !detail_shadow_frustum.visible(range))continue;
@@ -9606,7 +10256,9 @@ void Dx12Renderer::render_frame() {
         // disabled light-space depth clip), rather than invalidating every
         // cascade for each independently committed city tile.
         shadow_key.push_back(authored_building_tiles_visible_);
+        const auto tile_key_begin=shadow_key.size();
         const auto authored_caster_count=shadow_key.size();shadow_key.push_back(0U);
+        std::vector<ShadowTileSnapshot> tile_snapshots;
         if(authored_building_tiles_visible_) {
             const MeshVisibilityFrustum caster_frustum(cascade_constants[cascade],false);
             for(const auto& [key,tile]:authored_building_tiles_) {
@@ -9614,10 +10266,17 @@ void Dx12Renderer::render_frame() {
                     (authored_culling_ && disaster_shake_[3]<=0.F && !caster_frustum.visible(tile.bounds)))continue;
                 ++shadow_key[authored_caster_count];
                 shadow_key.push_back(key);shadow_key.push_back(tile.revision);shadow_key.push_back(tile.count);
-                for(const auto& range:tile.colour_ranges)shadow_key.push_back(optional_range_faded(range,
-                    cascade_constants[cascade][16],cascade_constants[cascade][17],visual_tuning_.get(VisualTuningId::SmallPropFadeDistance)));
+                ShadowTileSnapshot snapshot{key,tile.bounds.minimum,tile.bounds.maximum,{tile.revision,tile.count}};
+                for(const auto& range:tile.colour_ranges) {
+                    const auto faded=optional_range_faded(range,cascade_constants[cascade][16],
+                        cascade_constants[cascade][17],visual_tuning_.get(VisualTuningId::SmallPropFadeDistance));
+                    shadow_key.push_back(faded);
+                    snapshot.signature.push_back(faded);
+                }
+                tile_snapshots.push_back(std::move(snapshot));
             }
         }
+        const auto tile_key_end=shadow_key.size();
         if(wind_hdr_v1_enabled_)shadow_key.push_back(wind_hdr_v1_revision_);
         // This exact monotonic revision advances on every authored mesh set,
         // including clear/repartition. No per-frame scan or hash is required.
@@ -9637,6 +10296,53 @@ void Dx12Renderer::render_frame() {
         frame_metrics_.shadow_invalidation_reasons[cascade]=sun_shadow_dependency_changes(
             shadow_cache_keys_[cascade],shadow_key_segment_ends_[cascade],
             shadow_key,segment_ends,shadow_cache_enabled_);
+        auto& old_tiles=shadow_tile_snapshots_[cascade];
+        const auto old_offsets=shadow_tile_key_offsets_[cascade];
+        const auto& old_key=shadow_cache_keys_[cascade];
+        // A partial update is safe only when every dependency outside the
+        // authored-tile section is bit-for-bit identical, including the light
+        // matrix. Redraw all casters in the cleared area, not just changed ones.
+        if (frame_metrics_.shadow_invalidation_reasons[cascade]==(2U<<4U) &&
+            disaster_shake_[3]<=0.F && old_offsets[0]<=old_offsets[1] &&
+            old_offsets[1]<=old_key.size() && tile_key_begin<=tile_key_end &&
+            std::equal(old_key.begin(),old_key.begin()+old_offsets[0],shadow_key.begin(),shadow_key.begin()+tile_key_begin) &&
+            std::equal(old_key.begin()+old_offsets[1],old_key.end(),shadow_key.begin()+tile_key_end,shadow_key.end())) {
+            std::sort(tile_snapshots.begin(),tile_snapshots.end(),[](const auto& a,const auto& b){return a.key<b.key;});
+            std::array<std::int32_t,4> dirty{static_cast<std::int32_t>(shadow_cascade_resolution(cascade)),
+                static_cast<std::int32_t>(shadow_cascade_resolution(cascade)),0,0};
+            bool valid=true, changed=false;
+            const auto include=[&](const ShadowTileSnapshot& tile) {
+                std::array<std::int32_t,4> rect{};
+                if (!sun_shadow_project_bounds(cascade_constants[cascade],tile.minimum,tile.maximum,
+                    shadow_cascade_resolution(cascade),rect)) { valid=false; return; }
+                dirty[0]=std::min(dirty[0],rect[0]); dirty[1]=std::min(dirty[1],rect[1]);
+                dirty[2]=std::max(dirty[2],rect[2]); dirty[3]=std::max(dirty[3],rect[3]);
+            };
+            std::size_t a=0,b=0;
+            while(a<old_tiles.size() || b<tile_snapshots.size()) {
+                if(b==tile_snapshots.size() || (a<old_tiles.size() && old_tiles[a].key<tile_snapshots[b].key)) {
+                    changed=true; include(old_tiles[a++]);
+                } else if(a==old_tiles.size() || tile_snapshots[b].key<old_tiles[a].key) {
+                    changed=true; include(tile_snapshots[b++]);
+                } else {
+                    if(old_tiles[a].signature!=tile_snapshots[b].signature ||
+                        old_tiles[a].minimum!=tile_snapshots[b].minimum || old_tiles[a].maximum!=tile_snapshots[b].maximum) {
+                        changed=true; include(old_tiles[a]); include(tile_snapshots[b]);
+                    }
+                    ++a; ++b;
+                }
+            }
+            const auto resolution=static_cast<std::int64_t>(shadow_cascade_resolution(cascade));
+            const auto area=static_cast<std::int64_t>(dirty[2]-dirty[0])*(dirty[3]-dirty[1]);
+            if(valid && changed && dirty[0]<dirty[2] && dirty[1]<dirty[3] && area<resolution*resolution) {
+                partial_shadow_cascade[cascade]=true;
+                partial_shadow_rects[cascade]={dirty[0],dirty[1],dirty[2],dirty[3]};
+                ++authored_upload_metrics_.shadow_partial;
+            }
+        }
+        std::sort(tile_snapshots.begin(),tile_snapshots.end(),[](const auto& a,const auto& b){return a.key<b.key;});
+        old_tiles.swap(tile_snapshots);
+        shadow_tile_key_offsets_[cascade]={tile_key_begin,tile_key_end};
         shadow_key_segment_ends_[cascade]=segment_ends;
         }
         // The segmented diagnostic comparison is already exact. Reuse it
@@ -9657,26 +10363,10 @@ void Dx12Renderer::render_frame() {
         std::count(render_shadow_cascade.begin(),
             render_shadow_cascade.begin() + active_cascades, true));
     if (shadow_enabled && render_any_shadow) {
-        std::vector<RoadRenderBounds> detail_shadow_bounds;
-        const auto detail_shadow_ready = [&](const auto& page) {
-            if (!page.vertices || !page.indices || !page.visual_values || page.index_count == 0U)
-                return false;
-            const auto& ready = metro_ground_fallback_.detail_ready_bounds;
-            return no_landscape_overview || metro_ground_fallback_.detail_pages_unrestricted || !metro_bounds_valid(ready) ||
-                (page.bounds.minimum_x >= ready.minimum_x && page.bounds.maximum_x <= ready.maximum_x &&
-                 page.bounds.minimum_y >= ready.minimum_y && page.bounds.maximum_y <= ready.maximum_y);
-        };
-        if (adaptive_ground_ready && draw_detailed_terrain) {
-            detail_shadow_bounds.reserve(terrain_pages_.size());
-            for (const auto& [id,page] : terrain_pages_) {
-                (void)id;
-                if (detail_shadow_ready(page)) detail_shadow_bounds.push_back(page.bounds);
-            }
-        }
-        const auto coverage = build_terrain_shadow_coverage(detail_shadow_bounds);
+        const auto& coverage = terrain_shadow_coverage_;
         // Unsupported/disconnected huge layouts keep the complete fallback
         // caster. Never clip ground without the matching detailed replacement.
-        const bool exact_shadow_coverage = detail_shadow_bounds.empty() || coverage.size() > 8U;
+        const bool exact_shadow_coverage = !terrain_shadow_coverage_has_pages_ || coverage.size() > 8U;
         if (adaptive_ground_ready && draw_detailed_terrain) {
             const auto bytes = std::as_bytes(std::span(coverage));
             auto& coverage_buffer = terrain_shadow_coverage_buffers_[frame_index_];
@@ -9703,11 +10393,12 @@ void Dx12Renderer::render_frame() {
         shadow_dsv.ptr += cascade * device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
         command_list_->OMSetRenderTargets(0U, nullptr, FALSE, &shadow_dsv);
         command_list_->ClearDepthStencilView(shadow_dsv, D3D12_CLEAR_FLAG_DEPTH,
-            1.0F, 0U, 0U, nullptr);
+            1.0F, 0U, partial_shadow_cascade[cascade] ? 1U : 0U,
+            partial_shadow_cascade[cascade] ? &partial_shadow_rects[cascade] : nullptr);
         const D3D12_VIEWPORT shadow_viewport{0.0F, 0.0F,
             static_cast<float>(shadow_cascade_resolution(cascade)), static_cast<float>(shadow_cascade_resolution(cascade)), 0.0F, 1.0F};
-        const D3D12_RECT shadow_scissor{0, 0,
-            static_cast<LONG>(shadow_cascade_resolution(cascade)), static_cast<LONG>(shadow_cascade_resolution(cascade))};
+        const D3D12_RECT shadow_scissor=partial_shadow_cascade[cascade] ? partial_shadow_rects[cascade] :
+            D3D12_RECT{0, 0, static_cast<LONG>(shadow_cascade_resolution(cascade)), static_cast<LONG>(shadow_cascade_resolution(cascade))};
         command_list_->RSSetViewports(1U, &shadow_viewport);
         command_list_->RSSetScissorRects(1U, &shadow_scissor);
         command_list_->SetGraphicsRoot32BitConstants(0U, 20U,
@@ -9778,17 +10469,8 @@ void Dx12Renderer::render_frame() {
         if (draw_local_roads && road_shadow_pipeline_state_) {
             command_list_->SetPipelineState(gpu_budget_status().material_scale < .5F ?
                 road_shadow_culled_pipeline_state_.Get() : road_shadow_pipeline_state_.Get());
-            for (const auto& [id, page] : road_pages_) {
-                (void)id;
-                const bool ready = page.packed ? packed_road_vertices_ && packed_road_indices_ &&
-                    packed_road_traffic_ : page.vertices && page.indices && page.traffic;
-                if (!ready || page.index_count == 0U || !shadow_bounds_visible(page.bounds)) continue;
-                const auto views = road_page_vertex_views(page);
-                const auto index_view = road_page_index_view(page);
-                command_list_->IASetVertexBuffers(0U, 2U, views.data());
-                command_list_->IASetIndexBuffer(&index_view);
-                counted_draw_indexed(DrawPass::ShadowStatic, page.index_count, 1U, 0U, 0, 0U);
-            }
+            draw_road_pages(DrawPass::ShadowStatic, 1U + cascade,
+                [&](const auto& page) { return shadow_bounds_visible(page.bounds); });
             // The static rail color path uses these same RoadRenderVertex and
             // semantic-byte streams. Draw it with the shared depth shader so
             // stations, rails and opaque validation actors cast real sun
@@ -9870,6 +10552,7 @@ void Dx12Renderer::render_frame() {
             }
             if (resident_vegetation_mode_)
                 draw_resident_vegetation(vegetation_shadow_draws_[cascade],true);
+            draw_landscape_foliage(light_camera_constants, true);
             // Following shared basic-pipeline shadow draws also use roads.
             if (road_texture_heap_) {
 
@@ -11293,7 +11976,15 @@ void Dx12Renderer::render_frame() {
         terrain_debug_mode_ != terrain::TerrainMaterialDebugMode::OverviewAlbedo) {
         bind_terrain_constants(0U);
         command_list_->SetPipelineState(select_terrain_pipeline(terrain_detail_pipeline_state_.Get()));
-        for (const auto& [id, page] : terrain_pages_) {
+        const auto& terrain_page_ready_bounds = metro_ground_fallback_.detail_ready_bounds;
+        const auto* restricted_bounds = !no_landscape_overview && !metro_ground_fallback_.detail_pages_unrestricted &&
+            metro_bounds_valid(terrain_page_ready_bounds) ? &terrain_page_ready_bounds : nullptr;
+        // A material-cache fill has four render targets; the visibility helper
+        // restores the single scene target after reading depth.
+        const bool terrain_gpu_drawn = !atlas_active && material_cache_action != TerrainMaterialCachePolicy::Action::Fill &&
+            draw_road_pages_gpu(camera_constants,
+            select_terrain_pipeline(terrain_detail_pipeline_state_.Get()), scene_rtv, dsv, true, restricted_bounds);
+        if (!terrain_gpu_drawn) for (const auto& [id, page] : terrain_pages_) {
             (void)id;
             if (!page.vertices || !page.indices || !page.visual_values || page.index_count == 0U) continue;
             if (!ground_bounds_visible(page.bounds)) continue;
@@ -11550,6 +12241,9 @@ void Dx12Renderer::render_frame() {
             command_list_->SetPipelineState(pipeline);
             for(std::size_t template_key=0U;
                 template_key<road_actor_instance_templates_.size();++template_key) {
+                const bool coverage=aerial_vehicle_coverage &&
+                    road_actor_instance_template_is_vehicle(static_cast<std::uint32_t>(template_key));
+                if (transparent && coverage) continue;
                 // Exported authored pedestrians are opaque (alpha is always 1).
                 // Their transparent pass discarded every pixel but still ran
                 // the full vertex animation and rasterization workload.
@@ -11565,10 +12259,16 @@ void Dx12Renderer::render_frame() {
                     if(std::all_of(begin,begin+count,[](const auto& instance){return instance.tint[3]>=1.F;}))
                         continue;
                 }
-                const bool stock=aerial_materials && actor_vertex_fast_path_ &&
+                const bool stock=(aerial_materials || coverage) && actor_vertex_fast_path_ &&
                     road_actor_instance_templates_[template_key].stock_vertex_compatible;
-                command_list_->SetPipelineState(stock ? (transparent ? stock_actor_transparent_pipeline_state_.Get() :
-                    stock_actor_pipeline_state_.Get()) : pipeline);
+                auto* actor_pipeline = pipeline;
+                if (coverage)
+                    actor_pipeline=stock ? stock_vehicle_coverage_pipeline_state_.Get() :
+                        aerial_vehicle_coverage_pipeline_state_.Get();
+                else if (stock)
+                    actor_pipeline=transparent ? stock_actor_transparent_pipeline_state_.Get() :
+                        stock_actor_pipeline_state_.Get();
+                command_list_->SetPipelineState(actor_pipeline);
                 const auto geometry_address = actor_template.packed_geometry->native_resource()->GetGPUVirtualAddress();
                 const D3D12_VERTEX_BUFFER_VIEW views[]{
                     {geometry_address + actor_template.vertex_offset,
@@ -11610,15 +12310,19 @@ void Dx12Renderer::render_frame() {
                     if (result.applied) continue;
                 }
                 command_list_->IASetVertexBuffers(0U,3U,views);command_list_->IASetIndexBuffer(&indices);
-                if(!transparent&&template_key<road_actor_authored_pedestrian_base) {
+                if(!transparent&&!coverage&&template_key<road_actor_authored_pedestrian_base) {
+                    const D3D12_INDEX_BUFFER_VIEW opaque_indices{geometry_address + actor_template.opaque_index_offset,
+                        actor_template.opaque_index_count * actor_template.index_stride, indices.Format};
+                    const auto opaque_count = actor_template.opaque_index_count ? actor_template.opaque_index_count : actor_template.index_count;
+                    if (actor_template.opaque_index_count) command_list_->IASetIndexBuffer(&opaque_indices);
                     const auto first=actor_template.instance_offsets[frame_index_][0U]/sizeof(GpuRoadActorInstance);
                     for(UINT i=0U;i<count;) {
                         if(actor_template.maximum_source_alpha*road_actor_instance_scratch_[first+i].tint[3]<.999F) {++i;continue;}
                         const UINT begin=i++;
                         while(i<count&&!(actor_template.maximum_source_alpha*road_actor_instance_scratch_[first+i].tint[3]<.999F))++i;
-                        counted_draw_indexed(transparent ? DrawPass::TransportTransparent : DrawPass::TransportOpaque, actor_template.index_count,i-begin,0U,0,begin);
+                        counted_draw_indexed(transparent ? DrawPass::TransportTransparent : DrawPass::TransportOpaque, opaque_count,i-begin,0U,0,begin);
                         ++frame_metrics_.draw_calls;++frame_metrics_.compact_actor_draws;
-                        frame_metrics_.triangles+=actor_template.index_count/3U*(i-begin);
+                        frame_metrics_.triangles+=opaque_count/3U*(i-begin);
                     }
                     continue;
                 }
@@ -11673,27 +12377,14 @@ void Dx12Renderer::render_frame() {
     command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP,
         timestamp_start + 40U);
     if (draw_local_roads && !road_pages_.empty()) {
-        command_list_->SetPipelineState(overview_road_materials ? overview_road_pipeline_state_.Get() : road_pipeline_state_.Get());
+        auto* road_pipeline = overview_road_materials ? overview_road_pipeline_state_.Get() : road_pipeline_state_.Get();
+        command_list_->SetPipelineState(road_pipeline);
         // Road surfaces must cover the same visible horizon as the ground.
         // The shorter optional-detail range otherwise leaves visible streets empty.
         const MeshVisibilityFrustum road_frustum(camera_constants);
-        for (const auto& [id, page] : road_pages_) {
-            (void)id;
-            const bool ready = page.packed ? packed_road_vertices_ && packed_road_indices_ &&
-                packed_road_traffic_ : page.vertices && page.indices && page.traffic;
-            // Actual XYZ geometry bounds include bridges, slopes, poles and
-            // wires. A target-plane footprint with a whole-page margin drew
-            // hundreds of off-screen pages in a large city.
-            if (!ready || page.index_count == 0U || !road_frustum.visible(page.visibility_bounds)) continue;
-            const auto vertex_views = road_page_vertex_views(page);
-            const auto index_view = road_page_index_view(page);
-            command_list_->IASetVertexBuffers(0, 2, vertex_views.data());
-            command_list_->IASetIndexBuffer(&index_view);
-            counted_draw_indexed(DrawPass::Roads, page.index_count, 1, 0, 0, 0);
-            ++frame_metrics_.draw_calls;
-            ++frame_metrics_.visible_pages;
-            frame_metrics_.triangles += page.index_count / 3U;
-        }
+        if (!draw_road_pages_gpu(camera_constants, road_pipeline, scene_rtv, dsv))
+            draw_road_pages(DrawPass::Roads, 0U,
+                [&](const auto& page) { return road_frustum.visible(page.visibility_bounds); });
     } else if (draw_local_roads && vertex_buffer_ && index_buffer_ && traffic_buffer_ && index_count_ > 0U) {
         command_list_->SetPipelineState(overview_road_materials ? overview_road_pipeline_state_.Get() : road_pipeline_state_.Get());
         const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
@@ -11792,6 +12483,7 @@ void Dx12Renderer::render_frame() {
         }
         if (resident_vegetation_mode_)
             draw_resident_vegetation(vegetation_color_draws_,false);
+        draw_landscape_foliage(camera_constants, false);
     }
     frame_metrics_.scene_detail_triangles[1] = frame_metrics_.triangles - vegetation_triangles_begin;
     frame_metrics_.vegetation_split_triangles[2] = frame_metrics_.scene_detail_triangles[1] -
@@ -11834,17 +12526,26 @@ void Dx12Renderer::render_frame() {
         visual_tuning_.get(VisualTuningId::GlassSceneReflection) > .5F;
     bool visible_building_glass = false;
     if (glass_reflections_enabled && draw_buildings) {
+        const MeshVisibilityFrustum glass_frustum(camera_constants,true);
+        const MeshVisibilityFrustum tile_frustum(detail_camera_constants,true);
+        const auto visible_panes = [&](const auto& ranges) {
+            return std::any_of(ranges.begin(), ranges.end(), [&](const auto& range) {
+                return !frame_metrics_.glass_range_cull_active || !range.glass_cull_safe ||
+                    glass_frustum.visible(range);
+            });
+        };
         visible_building_glass = authored_glass_index_count_ > 0U &&
             authored_building_vertex_buffer_ && authored_building_traffic_buffer_ &&
-            authored_glass_index_buffer_ && !authored_glass_ranges_.empty();
+            authored_glass_index_buffer_ && visible_panes(authored_glass_ranges_);
         if (!visible_building_glass && authored_building_tiles_visible_) {
-            const MeshVisibilityFrustum frustum(detail_camera_constants,true);
             for (const auto& [key,tile] : authored_building_tiles_) {
                 (void)key;
                 if (!tile.published || !tile.count || tile.glass_ranges.empty() ||
-                    (authored_culling_ && disaster_shake_[3]<=0.F && !frustum.visible(tile.bounds))) continue;
-                visible_building_glass = true;
-                break;
+                    (authored_culling_ && disaster_shake_[3]<=0.F && !tile_frustum.visible(tile.bounds))) continue;
+                if (visible_panes(tile.glass_ranges)) {
+                    visible_building_glass = true;
+                    break;
+                }
             }
         }
     }
@@ -11942,13 +12643,31 @@ void Dx12Renderer::render_frame() {
         const auto depth_row_index=camera_.projection==CameraProjection::Perspective ? 12U : 8U;
         const std::span<const float,4> depth_row(detail_camera_constants.data()+depth_row_index,4);
         double far_depth=250.0;
-        const bool glass_far_unsorted=glass_far_unsorted_enabled(glass_far_unsorted_mode_,cinematic_,
-            presentation_photo_,deterministic_capture_);
+        const bool max_distant_glass = max_distant_glass_enabled() &&
+            visual_tuning_.get(VisualTuningId::RenderPurpose)==5.F &&
+            glass_far_unsorted_mode_==GlassFarUnsortedMode::automatic && !presentation_photo_ &&
+            photo_effects_[1]<=0.F && !deterministic_capture_;
+        const bool glass_far_unsorted=max_distant_glass ||
+            glass_far_unsorted_enabled(glass_far_unsorted_mode_,cinematic_,
+                presentation_photo_,deterministic_capture_);
         if (glass_far_unsorted && camera_.projection==CameraProjection::Perspective) {
             // The unjittered vertical clip row is focal length times a unit camera-up vector.
             const double focal=std::hypot(double(detail_camera_constants[4]),double(detail_camera_constants[5]),double(detail_camera_constants[6]));
             if (scene_extent_.height && std::isfinite(focal) && focal>0.0)
-                far_depth=double(scene_extent_.height)*focal/experimental_glass_far_pixels_;
+                far_depth=double(scene_extent_.height)*focal/(max_distant_glass ?
+                    std::min(6.0,experimental_glass_far_pixels_) : experimental_glass_far_pixels_);
+        }
+        if (glass_sort_tile_revision_ != authored_tile_revision_ ||
+            glass_sort_legacy_count_ != authored_glass_ranges_.size()) {
+            clear_glass_sort_cache();
+            glass_sort_tile_revision_ = authored_tile_revision_;
+            glass_sort_legacy_count_ = authored_glass_ranges_.size();
+            glass_sort_range_count_ = glass_sort_legacy_count_;
+            if (authored_building_tiles_visible_) for (auto& [key, tile] : authored_building_tiles_) {
+                if (!tile.published) continue;
+                tile.glass_sort_base = glass_sort_range_count_;
+                glass_sort_range_count_ += tile.glass_ranges.size();
+            }
         }
         const auto enumerate=[&](const auto& visit) {
             if (authored_glass_index_count_ && authored_building_vertex_buffer_ &&
@@ -11970,39 +12689,46 @@ void Dx12Renderer::render_frame() {
         const bool early_cull=experimental_glass_collection_ && frame_metrics_.glass_range_cull_active;
         enumerate([&](const AuthoredBuildingTileGpu* tile,std::uint64_t key,const auto& ranges) {
             tiles_present |= tile!=nullptr;
+            legacy |= tile==nullptr;
+            tile_zero |= tile!=nullptr && key==0U;
+            const auto ordinal_base = tile ? tile->glass_sort_base : 0U;
+            const auto& blocks = tile ? tile->glass_blocks : authored_glass_blocks_;
             bool have_first=false;
             std::uint32_t previous_first=0;
             std::size_t slot=0;
             GlassBlockVisibility block_visibility=GlassBlockVisibility::partial;
             bool block_depth_safe=false;
-            const bool use_blocks=early_cull && experimental_glass_blocks_ && tile==nullptr &&
-                authored_glass_blocks_.size()==ranges.size()/glass_range_block_size+(ranges.size()%glass_range_block_size!=0U);
+            const bool use_blocks=early_cull && experimental_glass_blocks_ &&
+                blocks.size()==ranges.size()/glass_range_block_size+(ranges.size()%glass_range_block_size!=0U);
             while (slot<ranges.size()) {
                 if (use_blocks && slot%glass_range_block_size==0U) {
-                    const auto& block=authored_glass_blocks_[slot/glass_range_block_size];
+                    const auto block_index = slot/glass_range_block_size;
+                    const auto& block=blocks[block_index];
                     block_visibility=glass_block_visibility(block,glass_frustum);
                     block_depth_safe=glass_block_depth_proven(block,camera_.center_x,camera_.center_y,depth_row);
                     ++frame_metrics_.glass_blocks_tested;
                     if (glass_far_unsorted && camera_.projection==CameraProjection::Perspective &&
                         block_visibility!=GlassBlockVisibility::outside &&
-                        authored_glass_block_ranges_.size()==authored_glass_blocks_.size() &&
-                        authored_glass_block_ranges_[slot/glass_range_block_size] &&
-                        std::uint64_t(authored_glass_block_ranges_[slot/glass_range_block_size]->first)+
-                            authored_glass_block_ranges_[slot/glass_range_block_size]->count<=authored_glass_index_count_ &&
+                        (tile || (authored_glass_block_ranges_.size()==blocks.size() &&
+                            authored_glass_block_ranges_[block_index] &&
+                            std::uint64_t(authored_glass_block_ranges_[block_index]->first)+
+                                authored_glass_block_ranges_[block_index]->count<=authored_glass_index_count_)) &&
                         block_depth_safe) {
                         const auto min_depth=glass_block_min_depth(block,camera_.center_x,camera_.center_y,depth_row);
                         if (min_depth && *min_depth>far_depth) {
-                            const auto span=*authored_glass_block_ranges_[slot/glass_range_block_size];
-                            if (!far_draws.empty() && std::uint64_t(far_draws.back().first)+far_draws.back().count==span.first &&
+                            const auto& last = ranges[slot + block.count - 1U];
+                            const auto span = tile ? GlassIndexRange{ranges[slot].first,
+                                last.first + last.count - ranges[slot].first} : *authored_glass_block_ranges_[block_index];
+                            if (!far_draws.empty() && far_draws.back().tile==tile &&
+                                std::uint64_t(far_draws.back().first)+far_draws.back().count==span.first &&
                                 std::uint64_t(far_draws.back().count)+span.count<=std::numeric_limits<UINT>::max())
                                 far_draws.back().count+=span.count;
-                            else far_draws.push_back(span);
+                            else far_draws.push_back({tile, span.first, span.count});
                             ++frame_metrics_.glass_far_blocks;
                             frame_metrics_.glass_far_ranges+=block.count;
                             frame_metrics_.glass_range_candidates+=block.count;
                             if (block_visibility==GlassBlockVisibility::inside)
                                 frame_metrics_.glass_bulk_accepted_ranges+=block.count;
-                            legacy=true;
                             distinct_keys &= !have_first || ranges[slot].first>previous_first;
                             previous_first=ranges[slot+block.count-1].first; have_first=true;
                             slot+=block.count;
@@ -12015,7 +12741,6 @@ void Dx12Renderer::render_frame() {
                         frame_metrics_.glass_range_culled+=block.count;
                         frame_metrics_.glass_bulk_culled_ranges+=block.count;
                         frame_metrics_.glass_bulk_depth_proven_ranges+=block.count;
-                        legacy=true;
                         distinct_keys &= block.strictly_increasing_first &&
                             (!have_first || ranges[slot].first>previous_first);
                         previous_first=ranges[slot+block.count-1].first; have_first=true;
@@ -12029,12 +12754,11 @@ void Dx12Renderer::render_frame() {
                         block.strictly_increasing_first) {
                         frame_metrics_.glass_range_candidates+=block.count;
                         frame_metrics_.glass_bulk_accepted_ranges+=block.count;
-                        legacy=true;
                         distinct_keys &= !have_first || ranges[slot].first>previous_first;
                         previous_first=ranges[slot+block.count-1].first; have_first=true;
                         for (std::size_t j=0;j<block.count;++j) {
                             const auto& range=ranges[slot+j];
-                            draws.push_back({tile,&range,key,depth_of(range)});
+                            draws.push_back({tile,&range,key,depth_of(range),ordinal_base+slot+j});
                         }
                         slot+=block.count;
                         continue;
@@ -12043,8 +12767,6 @@ void Dx12Renderer::render_frame() {
                 const auto& range=ranges[slot++];
                 ++frame_metrics_.glass_range_candidates;
                 if (!range.glass_cull_safe) ++frame_metrics_.glass_range_conservative;
-                legacy |= tile==nullptr;
-                tile_zero |= tile!=nullptr && key==0U;
                 // A repeated or unordered first index may create an equivalent
                 // comparator key. Keep the original sort input in that case.
                 if (have_first && range.first<=previous_first) distinct_keys=false;
@@ -12061,7 +12783,7 @@ void Dx12Renderer::render_frame() {
                     ++frame_metrics_.glass_range_culled;
                 } else {
                     if (block_visibility==GlassBlockVisibility::inside) ++frame_metrics_.glass_bulk_accepted_ranges;
-                    draws.push_back({tile,&range,key,depth});
+                    draws.push_back({tile,&range,key,depth,ordinal_base+slot-1U});
                 }
             }
         });
@@ -12077,7 +12799,9 @@ void Dx12Renderer::render_frame() {
             frame_metrics_.glass_bulk_culled_ranges=frame_metrics_.glass_bulk_accepted_ranges=0;
             frame_metrics_.glass_bulk_depth_proven_ranges=0;
             enumerate([&](const AuthoredBuildingTileGpu* tile,std::uint64_t key,const auto& ranges) {
-                for (const auto& range:ranges) draws.push_back({tile,&range,key,depth_of(range)});
+                const auto ordinal_base = tile ? tile->glass_sort_base : 0U;
+                for (std::size_t i = 0; i < ranges.size(); ++i)
+                    draws.push_back({tile,&ranges[i],key,depth_of(ranges[i]),ordinal_base+i});
             });
         }
         if (frame_metrics_.glass_range_cull_active && (!early_cull || !distinct_keys)) {
@@ -12094,18 +12818,15 @@ void Dx12Renderer::render_frame() {
             if (a.depth!=b.depth) return a.depth>b.depth;
             return std::tie(a.key,a.range->first)<std::tie(b.key,b.range->first);
         };
-        bool ordered=false, eligible=experimental_glass_sort_cache_ && !draws.empty() && !tiles_present &&
-            finite_depths && distinct_keys && !authored_glass_ranges_.empty();
+        bool ordered=false, eligible=experimental_glass_sort_cache_ && !draws.empty() &&
+            finite_depths && distinct_keys && !(legacy && tile_zero);
         constexpr std::size_t cache_limit=64U*1024U*1024U;
-        const auto visible_glass_count=draws.size(), range_count=authored_glass_ranges_.size();
+        const auto visible_glass_count=draws.size(), range_count=glass_sort_range_count_;
         // Half the limit leaves room for transient vector reallocation as well as retained capacity.
         if (range_count>cache_limit/2U/sizeof(std::uint32_t) ||
             visible_glass_count>cache_limit/2U/(sizeof(GlassDraw)+3U*sizeof(std::uint32_t)) ||
             range_count*sizeof(std::uint32_t)+visible_glass_count*(sizeof(GlassDraw)+3U*sizeof(std::uint32_t))>cache_limit/2U ||
             visible_glass_count>=std::numeric_limits<std::uint32_t>::max()) eligible=false;
-        const auto row_index=camera_.projection==CameraProjection::Perspective ? 12U : 8U;
-        std::array<float,3> row{};
-        for (std::size_t i=0;i<row.size();++i) row[i]=detail_camera_constants[row_index+i];
         if (eligible) {
             try {
                 // Discard old capacities before growing, bounding even transient allocations.
@@ -12122,18 +12843,13 @@ void Dx12Renderer::render_frame() {
                     (glass_sort_ordinals_.capacity()+glass_sort_existing_.capacity()+glass_sort_new_.capacity())*sizeof(std::uint32_t)+
                     glass_sort_output_.capacity()*sizeof(GlassDraw);
                 if (allocated>cache_limit) throw std::length_error("glass sort cache size");
-                // With no tiles, enumeration can only have produced references
-                // into authored_glass_ranges_; this vector cannot change here.
                 for (std::size_t i=0;i<visible_glass_count && eligible;++i) {
-                    const auto& draw=draws[i];
-                    const auto ordinal=static_cast<std::size_t>(draw.range-authored_glass_ranges_.data());
-                    // The only legacy source is enumerated once, and its
-                    // strictly increasing first keys were verified above.
-                    glass_sort_slots_[ordinal]=static_cast<std::uint32_t>(i+1U);
+                    glass_sort_slots_[draws[i].ordinal]=static_cast<std::uint32_t>(i+1U);
                 }
-                const bool same_row=glass_sort_cache_valid_ && glass_sort_projection_==camera_.projection && glass_sort_row_==row;
                 bool same_visible_order=false;
-                if (eligible && same_row) {
+                // A change in camera direction can leave the relative order
+                // intact. Check using current depths before merging new draws.
+                if (eligible && glass_sort_cache_valid_) {
                     for (const auto ordinal:glass_sort_ordinals_) {
                         if (ordinal>=range_count) { eligible=false; break; }
                         const auto slot=glass_sort_slots_[ordinal];
@@ -12142,8 +12858,8 @@ void Dx12Renderer::render_frame() {
                     if (eligible) {
                         if (glass_sort_existing_.size()!=visible_glass_count) {
                             for (std::size_t i=0;i<visible_glass_count;++i) {
-                                const auto ordinal=static_cast<std::size_t>(draws[i].range-authored_glass_ranges_.data());
-                                if (glass_sort_slots_[ordinal]) glass_sort_new_.push_back(static_cast<std::uint32_t>(i));
+                                if (glass_sort_slots_[draws[i].ordinal])
+                                    glass_sort_new_.push_back(static_cast<std::uint32_t>(i));
                             }
                         }
                         const auto slot_less=[&](auto a,auto b) { return glass_less(draws[a],draws[b]); };
@@ -12177,9 +12893,9 @@ void Dx12Renderer::render_frame() {
                     if (!same_visible_order) {
                         glass_sort_ordinals_.clear();
                         for (const auto& draw:draws)
-                            glass_sort_ordinals_.push_back(static_cast<std::uint32_t>(draw.range-authored_glass_ranges_.data()));
+                            glass_sort_ordinals_.push_back(static_cast<std::uint32_t>(draw.ordinal));
                     }
-                    glass_sort_row_=row; glass_sort_projection_=camera_.projection; glass_sort_cache_valid_=true;
+                    glass_sort_cache_valid_=true;
                 }
             } catch (const std::bad_alloc&) { release_glass_sort_cache(); eligible=false; }
               catch (const std::length_error&) { release_glass_sort_cache(); eligible=false; }
@@ -12192,7 +12908,11 @@ void Dx12Renderer::render_frame() {
         frame_metrics_.glass_sort_cache_fallback=experimental_glass_sort_cache_ && !ordered;
         frame_metrics_.glass_sort_ms=elapsed(phase_start);
         phase_start=std::chrono::steady_clock::now();
-        if (!far_draws.empty()) {
+        const auto bind_glass_geometry = [&](const AuthoredBuildingTileGpu* tile) {
+            if (tile) {
+                bind_authored_tile(*tile, glass_pipeline, true);
+                return;
+            }
             command_list_->SetPipelineState(glass_pipeline);
             const D3D12_VERTEX_BUFFER_VIEW views[]{
                 authored_building_vertex_buffer_->vertex_buffer_view(sizeof(RoadRenderVertex)),
@@ -12200,7 +12920,16 @@ void Dx12Renderer::render_frame() {
             const auto indices=authored_glass_index_buffer_->index_buffer_view();
             command_list_->IASetVertexBuffers(0U,2U,views);
             command_list_->IASetIndexBuffer(&indices);
+        };
+        if (!far_draws.empty()) {
+            const AuthoredBuildingTileGpu* bound = nullptr;
+            bool bound_any = false;
             for (const auto& span:far_draws) {
+                if (!bound_any || bound != span.tile) {
+                    bind_glass_geometry(span.tile);
+                    bound = span.tile;
+                    bound_any = true;
+                }
                 counted_draw_indexed(DrawPass::Glass,span.count,1U,span.first,0,0U);
                 ++frame_metrics_.glass_far_draws;
                 ++frame_metrics_.glass_logical_draws;
@@ -12288,16 +13017,7 @@ void Dx12Renderer::render_frame() {
                 frame_metrics_.glass_binding_run_max=std::max(frame_metrics_.glass_binding_run_max,run.ranges);
                 frame_metrics_.glass_binding_run_draw_max=std::max(frame_metrics_.glass_binding_run_draw_max,run.count);
                 if (run.count==1) ++frame_metrics_.glass_binding_single_draw_runs;
-                if (run.tile) bind_authored_tile(*run.tile,glass_pipeline);
-                else {
-                    command_list_->SetPipelineState(glass_pipeline);
-                    const D3D12_VERTEX_BUFFER_VIEW views[]{
-                        authored_building_vertex_buffer_->vertex_buffer_view(sizeof(RoadRenderVertex)),
-                        authored_building_traffic_buffer_->vertex_buffer_view(sizeof(std::uint8_t))};
-                    const auto indices=authored_glass_index_buffer_->index_buffer_view();
-                    command_list_->IASetVertexBuffers(0U,2U,views);
-                    command_list_->IASetIndexBuffer(&indices);
-                }
+                bind_glass_geometry(run.tile);
                 if (run.count==1) {
                     const auto& arg=indirect_args[run.first];
                     counted_draw_indexed(DrawPass::Glass,arg.IndexCountPerInstance,1U,arg.StartIndexLocation,0,0U);
@@ -12319,13 +13039,7 @@ void Dx12Renderer::render_frame() {
         } else if (!tiles_present && !draws.empty()) {
         // The common resident path has one immutable legacy buffer binding.
         // Preserve the same sorted order and contiguous-index coalescing.
-        command_list_->SetPipelineState(glass_pipeline);
-        const D3D12_VERTEX_BUFFER_VIEW views[]{
-            authored_building_vertex_buffer_->vertex_buffer_view(sizeof(RoadRenderVertex)),
-            authored_building_traffic_buffer_->vertex_buffer_view(sizeof(std::uint8_t))};
-        const auto indices=authored_glass_index_buffer_->index_buffer_view();
-        command_list_->IASetVertexBuffers(0U,2U,views);
-        command_list_->IASetIndexBuffer(&indices);
+        bind_glass_geometry(nullptr);
         const bool glass_pass_enabled=(mv_pass_mask_ & (1U << static_cast<unsigned>(DrawPass::Glass))) != 0U;
         std::size_t submitted=0, triangles=0;
         for (std::size_t i=0;i<draws.size();) {
@@ -12368,16 +13082,7 @@ void Dx12Renderer::render_frame() {
                 finish_binding_run();
                 binding_run=0; binding_run_draws=0;
                 ++frame_metrics_.glass_binding_runs;
-                if (draw.tile) bind_authored_tile(*draw.tile,glass_pipeline);
-                else {
-                    command_list_->SetPipelineState(glass_pipeline);
-                    const D3D12_VERTEX_BUFFER_VIEW views[]{
-                        authored_building_vertex_buffer_->vertex_buffer_view(sizeof(RoadRenderVertex)),
-                        authored_building_traffic_buffer_->vertex_buffer_view(sizeof(std::uint8_t))};
-                    const auto indices=authored_glass_index_buffer_->index_buffer_view();
-                    command_list_->IASetVertexBuffers(0U,2U,views);
-                    command_list_->IASetIndexBuffer(&indices);
-                }
+                bind_glass_geometry(draw.tile);
                 bound=draw.tile;bound_any=true;
             }
             const auto first=draw.range->first;
@@ -12410,6 +13115,7 @@ void Dx12Renderer::render_frame() {
         // Do not retain references into tiles across streaming updates.
         indirect_runs.clear();
         indirect_args.clear();
+        far_draws.clear();
         draws.clear();
     }
 
@@ -13876,6 +14582,22 @@ void Dx12Renderer::shutdown() noexcept {
     try { wait_idle(); } catch (...) { core::log(core::LogLevel::Error, "DirectX 12 wait during shutdown failed"); }
     for (auto& upload : glass_indirect_uploads_) upload.reset();
     glass_indirect_signature_.Reset();
+    for (auto& frame : road_page_draw_uploads_)
+        for (auto& upload : frame) upload.reset();
+    road_page_draw_signature_.Reset();
+    road_visibility_pipeline_.Reset();
+    road_compact_pipeline_.Reset();
+    road_visibility_root_.Reset();
+    for (auto& upload : road_visibility_bounds_uploads_) upload.reset();
+    for (auto& output : road_visibility_outputs_) output.Reset();
+    for (auto& scratch : road_visibility_scratch_) scratch.Reset();
+    road_visibility_output_sizes_.fill(0U);
+    for (auto& upload : terrain_visibility_draw_uploads_) upload.reset();
+    for (auto& upload : terrain_visibility_bounds_uploads_) upload.reset();
+    for (auto& output : terrain_visibility_outputs_) output.Reset();
+    for (auto& scratch : terrain_visibility_scratch_) scratch.Reset();
+    terrain_visibility_output_sizes_.fill(0U);
+    road_page_draw_scratch_.clear();
     std::fill(std::begin(fence_values_), std::end(fence_values_), 0ULL);
     std::fill(std::begin(timestamp_pending_), std::end(timestamp_pending_), false);
     last_resolved_gpu_end_ = 0U;
@@ -13946,11 +14668,23 @@ void Dx12Renderer::shutdown() noexcept {
     authored_tile_metrics_ = {};
     authored_building_tiles_visible_ = false;
     authored_tile_revision_ = 0;
+    ++active_road_pages_revision_;
+    ++active_terrain_pages_revision_;
+    road_shadow_dependencies_ = {};
+    road_shadow_dependencies_scratch_.clear();
+    terrain_shadow_dependencies_ = {};
+    terrain_shadow_dependencies_scratch_.clear();
+    terrain_shadow_coverage_publication_ = 0;
+    terrain_shadow_coverage_.clear();
+    for (auto& tiles : shadow_tile_snapshots_) tiles.clear();
+    shadow_tile_key_offsets_ = {};
+    glass_sort_tile_revision_ = UINT64_MAX;
     authored_tile_budget_frame_ = UINT64_MAX;
     authored_tile_frame_bytes_ = 0;
     authored_tile_frame_ms_ = 0;
     building_detail_publication_ = {};
     building_details_.clear();
+    building_detail_capacity_rejections_.clear();
     selected_building_details_.clear();
     authored_building_index_buffer_.reset();
     authored_glass_index_buffer_.reset();
@@ -13997,6 +14731,10 @@ void Dx12Renderer::shutdown() noexcept {
     preview_texture_requests_.clear(); props_texture_requests_.clear();
     preview_texture_request_revision_ = props_texture_request_revision_ = UINT64_MAX;
     texture_pool_generation_ = 0;
+    texture_pool_descriptor_generation_ = UINT64_MAX;
+    prop_atlas_reference_key_ = UINT64_MAX;
+    material_requests_dirty_ = true;
+    material_requests_.clear();
     building_texture_array_.Reset();
     building_normal_map_.Reset();
     building_texture_heap_.Reset();
@@ -14095,6 +14833,7 @@ void Dx12Renderer::shutdown() noexcept {
     for(auto& pipeline:authored_prepass_pipeline_states_)pipeline.Reset();
     for(auto& pipeline:authored_light_pipeline_states_)pipeline.Reset();
     foliage_instance_pipeline_state_.Reset();
+    for (auto& batch : landscape_foliage_) batch = {};
     foliage_instance_shadow_pipeline_state_.Reset();
     foliage_billboard_pipeline_state_.Reset();
     for(auto& pipeline:foliage_prepass_pipeline_states_)pipeline.Reset();
@@ -14153,6 +14892,8 @@ void Dx12Renderer::shutdown() noexcept {
     road_actor_shadow_pipeline_state_.Reset();
     road_actor_instance_pipeline_state_.Reset();
     road_actor_instance_transparent_pipeline_state_.Reset();
+    aerial_vehicle_coverage_pipeline_state_.Reset();
+    stock_vehicle_coverage_pipeline_state_.Reset();
     road_actor_instance_shadow_pipeline_state_.Reset();
     preview_pipeline_state_.Reset();
     terrain_normal_pipelines_.clear();

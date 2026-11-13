@@ -355,6 +355,36 @@ int main(int argc,char** argv) {
     const auto nonfinite = write_obj(root, "nonfinite.obj", "v 0 0 nan\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
 
     RoadRenderMesh mesh{}; std::string error;
+    {
+        using namespace metroplex::assets;
+        auto park=document("");
+        const std::array<float,3> start{2.F,.07F,3.F},end{5.F,.07F,7.F};
+        CHECK(append_building_component(park,AssetObjectKind::BronzeRail,start,end,0.F,&error));
+        CHECK(append_building_component(park,AssetObjectKind::ParkBench,{0.F,.07F,0.F},{},90.F,&error));
+        const auto rail=park.objects.front();
+        CHECK(std::abs(rail.dimensions[0]-5.F)<.001F);
+        CHECK(rail.position[0]==3.5F && rail.position[2]==5.F);
+        auto moved=rail;
+        CHECK(!position_building_component(moved,start,{5.F,.5F,7.F},0.F));
+        CHECK(position_building_component(moved,start,{8.F,.07F,11.F},0.F));
+        CHECK(moved.dimensions[0]==10.F && building_component_parts(moved).count>building_component_parts(rail).count);
+        const auto project=root/"park.massetproj";
+        CHECK(save_document(project,park,&error));
+        AssetDocument loaded;
+        CHECK(load_document(project,loaded,&error) && deterministic_hash(loaded)==deterministic_hash(park));
+        std::vector<std::byte> bytes;
+        AssetRevision ref{park.id,1};
+        CHECK(encode_runtime(loaded,ref,bytes,&error) && decode_runtime(bytes,loaded,ref,&error));
+        CHECK(loaded.objects.front().kind==AssetObjectKind::BronzeRail);
+        RoadRenderMesh full,body,detail;
+        AssetPreviewLimits compact; compact.compact_facade_panels=true;
+        AssetPreviewLimits near; near.facade_detail_only=true;
+        CHECK(metroplex::graphics::build_asset_preview_mesh(root,loaded,full,&error));
+        CHECK(metroplex::graphics::build_asset_preview_mesh(root,loaded,body,&error,compact));
+        CHECK(metroplex::graphics::build_asset_preview_mesh(root,loaded,detail,&error,near));
+        CHECK(!body.indices.empty() && !detail.indices.empty() &&
+            body.indices.size()+detail.indices.size()==full.indices.size());
+    }
     // Matching theme/use and familiar part names do not opt user models into
     // the new aperture-wall topology. Preserve all six faces without its marker.
     for(const auto* name : {"Living room glazing","Side window surround jambs",
@@ -455,6 +485,39 @@ int main(int argc,char** argv) {
         limits.mid_detail_only=false;
         CHECK(metroplex::graphics::build_asset_preview_mesh(root,tagged,result,&error,limits));
         CHECK(has(result,30.F) && has(result,40.F));
+    }
+    {
+        auto coping=box;
+        coping.provenance="Metroplex procedural building: chamfer test";
+        coping.objects.front().name="[lod:mid] C roof overhanging metal coping";
+        coping.objects.front().dimensions={4.F,.045F,.27F};
+        coping.objects.front().position={0.F,0.F,0.F};
+        AssetPreviewLimits limits;
+        limits.facade_detail_only=true;
+        limits.mid_detail_only=true;
+        RoadRenderMesh middle, near;
+        CHECK(metroplex::graphics::build_asset_preview_mesh(root,coping,middle,&error,limits));
+        limits.mid_detail_only=false;
+        CHECK(metroplex::graphics::build_asset_preview_mesh(root,coping,near,&error,limits));
+        CHECK(middle.vertices.size()==24U && middle.indices.size()==36U);
+        CHECK(near.vertices.size()==40U && near.indices.size()==60U);
+        unsigned bevel_triangles=0;
+        for (std::size_t i=0;i+2U<near.indices.size();i+=3U) {
+            CHECK(near.indices[i]<near.vertices.size() && near.indices[i+1]<near.vertices.size() &&
+                near.indices[i+2]<near.vertices.size());
+            const auto& a=near.vertices[near.indices[i]].position;
+            const auto& b=near.vertices[near.indices[i+1]].position;
+            const auto& c=near.vertices[near.indices[i+2]].position;
+            const std::array<float,3> ab{b[0]-a[0],b[1]-a[1],b[2]-a[2]};
+            const std::array<float,3> ac{c[0]-a[0],c[1]-a[1],c[2]-a[2]};
+            const std::array<float,3> normal{ab[1]*ac[2]-ab[2]*ac[1],
+                ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]};
+            const float outward=normal[0]*a[0]+normal[1]*a[1]+normal[2]*a[2];
+            CHECK(std::isfinite(outward) && outward>0.F);
+            if (normal[1]>0.F && (std::abs(normal[0])+std::abs(normal[2]))>0.F)
+                ++bevel_triangles;
+        }
+        CHECK(bevel_triangles==8U);
     }
     {
         auto pane=procedural_document(metroplex::assets::AssetObjectKind::Plane);
@@ -2935,12 +2998,14 @@ int main(int argc,char** argv) {
         brightEdgeHistory.maximum<1.0F);
     CHECK(shader.find("uint windowRoomHash(PixelInput input")!=std::string::npos);
     CHECK(shader.find("opening * 0x165667b1U")!=std::string::npos);
-    CHECK(shader.find("windowCurtainTransmission(input.roadCoordinates, roomHash)")!=std::string::npos);
-    // Room occupancy now fades around the deterministic threshold instead of
-    // abruptly flipping every window that crosses it.
-    CHECK(shader.find("smoothstep(roomRandom - 0.035f")!=std::string::npos);
-    CHECK(shader.find("morningHome")!=std::string::npos &&
-        shader.find("eveningHome")!=std::string::npos);
+    CHECK(shader.find("float windowCurtainTransmission(float2 uv, uint roomHash)")!=std::string::npos &&
+        shader.find("windowCurtainTransmission(input.roadCoordinates,room)")!=std::string::npos);
+    // Close and aerial windows share the dusk schedule and blend individual
+    // occupancy into its mean when the window detail becomes subpixel.
+    const auto nightWindowShader=read_text(source_root/"shaders"/"night_window.hlsli");
+    CHECK(shader.find("nightRoomAppearance(input.roadCoordinates,input.worldPosition,use,windowRoomHash")!=std::string::npos &&
+        nightWindowShader.find("schedule=lerp(chance*1.05f,step(float(room&65535U)/65535.0f,chance)*brightness,detail)")!=std::string::npos &&
+        nightWindowShader.find("lerp(chance,dusk,eveningLightWeight())*nightNearDensity(use)")!=std::string::npos);
     // Dark window photography is now treated as a pane mask over a neutral
     // absorptive base, then receives analytic environment radiance. Preserve
     // that current glass contract instead of checking the removed lift scalar.
@@ -3087,7 +3152,7 @@ int main(int argc,char** argv) {
         buildingShader.find("cameraRelativeWorld.xz-=cameraOriginXZ")!=std::string::npos &&
         buildingShader.find("normalize(cameraEyeRelative-cameraRelativeWorld)")!=
             std::string::npos &&
-        buildingShader.find("if(debugMode==19U) return glazing")!=std::string::npos);
+        buildingShader.find("if(debugMode==19U) return chosen")!=std::string::npos);
     const auto attachmentBegin=buildingShader.find(
         "else if (surface == SurfaceAttachment)");
     const auto attachmentEnd=buildingShader.find("else if",attachmentBegin+1U);
@@ -3334,16 +3399,10 @@ int main(int argc,char** argv) {
             "window_residential_curtain_light_01.png") &&
         std::filesystem::exists(source_root/"assets_source"/"textures"/"buildings"/
             "window_office_dim_light_01.png"));
-    CHECK(shader.find("const bool residentialInterior = lightWindowTexture == 16U")!=
-            std::string::npos &&
-        shader.find("smoothstep(0.024f, 0.105f, emissiveLuminance)")!=
-            std::string::npos &&
-        shader.find("smoothstep(0.016f, 0.060f, emissiveLuminance)")!=
-            std::string::npos &&
-        shader.find("const float windowOpeningMask")!=std::string::npos &&
-        shader.find("const float3 interiorChroma")!=std::string::npos &&
-        shader.find("windowCurtainTransmission(input.roadCoordinates, roomHash)")!=
-            std::string::npos);
+    CHECK(shader.find("if (windowGraphic && emission > 0.0f && nightFactor > 0.001f")!=std::string::npos &&
+        shader.find("authoredEmissionMask=lerp(.70f,opening,detail)*")!=std::string::npos &&
+        shader.find("nightRoomRadiance(input.roadCoordinates,input.worldPosition,roomHash,use)")!=std::string::npos &&
+        nightWindowShader.find("float sampleNightRoom(float2 uv,uint room,uint use)")!=std::string::npos);
     CHECK(rendererSource.find("texture_root / \"foliage_broadleaf_spray_02.png\", texture_root / \"bark_zelkova_01.png\"")!=
             std::string::npos &&
         rendererSource.find("if ((slice==13U || slice==25U) && chain.back().size()==4U)")!=std::string::npos &&

@@ -1,7 +1,7 @@
 {
   "id": "com-medium-tenant-slate-01",
-  "revision": 1,
-  "name": "Tenant Slate",
+  "revision": 2,
+  "name": "斜めの入口を持つ四階テナント",
   "extends": "pencil-building",
   "use": "commercial",
   "density": "medium",
@@ -15,61 +15,133 @@
   "ground": "shop",
   "masses": [
     {
-      "width": 5.5,
-      "depth": 12,
-      "x": 0,
-      "z": 0,
-      "roof": "flat-parapet",
+      "width": {
+        "min": 5.4,
+        "max": 5.5
+      },
+      "depth": 11.75,
+      "x": -0.47,
+      "z": -0.1,
+      "base": 0,
+      "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.1,
-      "crown": "parapet",
+      "eave": 0,
+      "span": 3.55,
       "storeys": [
         {
           "count": 1,
-          "height": 3.5,
+          "height": 3.55,
           "finish": "ceramic-tile",
-          "color": "#bcbcb8",
+          "color": "#706d67",
           "window": "fixed",
-          "window_width": 1.7,
-          "window_height": 1.9,
-          "sill": 0.8,
-          "balcony": "none"
+          "window_width": 1.0,
+          "window_height": 1.8,
+          "sill": 0.6
         },
         {
-          "count": 3,
-          "height": 3.5,
+          "count": 1,
+          "height": 3.4,
           "finish": "ceramic-tile",
-          "color": "#bcbcb8",
-          "window": "fixed",
-          "window_width": 1.7,
+          "color": "#73777a",
+          "window": "tall",
+          "window_width": 1.36,
           "window_height": 1.9,
-          "sill": 0.8,
-          "balcony": "none",
-          "tenant_window_text": "??",
-          "tenant_projecting_text": "??",
-          "tenant_style": "navy-white"
+          "sill": 0.51,
+          "window_frame": {
+            "width": 0.08,
+            "color": "#44413d",
+            "depth": 0.2
+          }
+        },
+        {
+          "count": 1,
+          "height": 3.4,
+          "finish": "ceramic-tile",
+          "color": "#777c80",
+          "window": "fixed",
+          "window_width": 2.52,
+          "window_height": 1.22,
+          "sill": 0.94,
+          "window_frame": {
+            "width": 0.08,
+            "color": "#44413d",
+            "depth": 0.2
+          }
         }
+      ],
+      "corner_cut": 0.98,
+      "corner_windows": true,
+      "roof_follow_footprint": true,
+      "terrace_rail": true,
+      "windowless_sides": [
+        "right"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 1.1,
+          "count": 1,
+          "width": 0.9,
+          "height": 2.1,
+          "personnel": true
+        }
+      ]
+    },
+    {
+      "width": 4.2,
+      "depth": 8.55,
+      "x": -0.44,
+      "z": -0.35,
+      "base": 10.5,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.05,
+      "span": 3.4,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.2,
+          "finish": "metal-siding",
+          "color": "#656768",
+          "window": "tall",
+          "window_width": 1.3,
+          "window_height": 1.9,
+          "sill": 0.56,
+          "window_frame": {
+            "width": 0.08,
+            "color": "#44413d",
+            "depth": 0.16
+          }
+        }
+      ],
+      "windowless_sides": [
+        "right"
       ]
     }
   ],
   "attachments": {
-    "rooftop_tank": true,
-    "rooftop_cooling": true,
-    "ac_units": 3,
-    "entrance_canopy": false,
-    "bicycle": false,
-    "external_stair": true
+    "ac_units": 2,
+    "meters": 2,
+    "downpipes": 1
   },
   "storefront": {
     "type": "glass-sash",
     "bays": 1,
     "signs": [
       {
-        "kind": "fascia",
-        "text": "Aoba",
-        "style": "navy-mincho"
+        "kind": "wall-lettering",
+        "text": "衣と小物 夕凪",
+        "style": "ink-white"
       }
     ]
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": "none",
+    "life": "none",
+    "carport": false,
+    "street_wall": false
   }
 }

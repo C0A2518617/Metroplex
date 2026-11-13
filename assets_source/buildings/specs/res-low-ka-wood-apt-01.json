@@ -1,7 +1,7 @@
 {
   "id": "res-low-ka-wood-apt-01",
-  "revision": 1,
-  "name": "Key Art Timber Apartment",
+  "revision": 2,
+  "name": "妻入りの板張り木造アパート",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -13,58 +13,76 @@
   "masses": [
     {
       "width": 6.5,
-      "depth": 8,
+      "depth": 6.4,
+      "x": 0.3,
+      "z": -1.6,
+      "base": 0,
       "roof": "gable",
       "roof_material": "slate",
       "roof_pitch_deg": 25,
-      "eave": 0.35,
-      "span": 3,
+      "eave": 0.4,
+      "span": 2.72,
       "storeys": [
         {
           "count": 1,
-          "height": 2.8,
+          "height": 2.7,
           "finish": "board",
-          "color": "#b8aa97",
-          "window": "sliding",
-          "window_width": 1.6,
-          "window_height": 1.8,
-          "sill": 0.25,
-          "balcony": "none"
+          "color": "#aa9071",
+          "window": "fixed",
+          "window_width": 1.25,
+          "window_height": 1.35,
+          "sill": 0.74,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.07,
+            "color": "#343638",
+            "depth": 0.16
+          }
         },
         {
           "count": 1,
-          "height": 2.8,
+          "height": 2.7,
           "finish": "board",
-          "color": "#b8aa97",
-          "window": "sliding",
-          "window_width": 1.6,
-          "window_height": 1.8,
-          "sill": 0.25,
+          "color": "#a48867",
+          "window": "fixed",
+          "window_width": 1.4,
+          "window_height": 1.26,
+          "sill": 0.83,
           "balcony": "continuous",
-          "balcony_depth": 0.8,
-          "guard_material": "lattice"
+          "gallery_front": true,
+          "balcony_depth": 1.2,
+          "guard_material": "lattice",
+          "gallery_pillar_spacing": 2.9,
+          "gallery_pillar_width": 0.095,
+          "rail_frame_color": "#484340",
+          "window_frame": {
+            "width": 0.07,
+            "color": "#343638",
+            "depth": 0.16
+          }
         }
       ],
-      "x": 0.65,
-      "z": -0.5,
-      "gallery_units": 2
+      "roof_ridge": "long",
+      "eave_gable": 0.54,
+      "gallery_units": 2,
+      "windowless_sides": [
+        "left"
+      ]
     }
   ],
-  "ground": "open-gallery",
+  "ground": "residential",
   "attachments": {
-    "outer_stair": {
-      "side": "left",
-      "width": 0.8,
-      "floors": 2,
-      "material": "steel",
-      "rail_height": 1.0
-    },
     "ac_units": 2,
-    "laundry_poles": true
+    "laundry_poles": true,
+    "water_heaters": 2,
+    "meters": 2,
+    "downpipes": 2
   },
   "site": {
     "kind": "default",
     "carport": false,
-    "street_wall": false
+    "street_wall": false,
+    "boundary": "none",
+    "gate": "auto"
   }
 }

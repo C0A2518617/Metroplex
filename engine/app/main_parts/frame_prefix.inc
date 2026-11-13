@@ -207,6 +207,8 @@
             // resets and overwrites them. This makes tail-latency captures
             // actionable instead of reporting only an unexplained percentile.
             const auto previous_render_metrics = renderer.frame_metrics();
+            const auto previous_authored_buildings = authored_building_metrics.authored_buildings;
+            const auto previous_fixture_buildings = parcel_buildings.buildings().size();
             const double previous_simulation_ms = last_simulation_ms;
             auto previous_frame_phases = frame_phases;
             previous_frame_phases.loop_prefix_ms = std::chrono::duration<double, std::milli>(

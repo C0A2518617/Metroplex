@@ -1,0 +1,52 @@
+{
+  "id": "res-medium-gray-corridor-01",
+  "revision": 1,
+  "name": "Gray Corridor",
+  "extends": "steel-apartment",
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 14,
+  "lot_depth": 20,
+  "frontage": 14,
+  "seed": 21006,
+  "variants_count": 2,
+  "variants": 3,
+  "ground": "residential",
+  "masses": [
+    {
+      "width": 11,
+      "depth": 7,
+      "x": 0,
+      "z": 0,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "crown": "parapet",
+      "storeys": [
+        {
+          "count": 6,
+          "height": 3.1,
+          "finish": "exposed-concrete",
+          "color": "#c6c7c5",
+          "window": "sliding",
+          "window_width": 1.5,
+          "window_height": 1.8,
+          "sill": 0.3,
+          "balcony": "continuous",
+          "balcony_depth": 0.8,
+          "guard_material": "solid"
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "rooftop_tank": false,
+    "rooftop_cooling": true,
+    "ac_units": 3,
+    "entrance_canopy": false,
+    "bicycle": false,
+    "external_stair": false
+  }
+}

@@ -1,6 +1,6 @@
 {
   "id": "res-high-jp-tower-compact-02",
-  "revision": 4,
+  "revision": 6,
   "name": "res-high-jp-tower-compact-02",
   "use": "residential",
   "density": "high",
@@ -26,77 +26,37 @@
   },
   "masses": [
     {
-      "width": 22,
-      "depth": 18,
+      "width": 25,
+      "depth": 19.2,
+      "z": -1.4,
       "base": 0,
       "roof": "flat",
       "roof_material": "membrane",
       "eave": 0,
+      "podium_storeys": 2,
       "storeys": [
         {
-          "count": 2,
-          "height": 3.4,
+          "count": 1,
+          "height": 3.8,
           "finish": "precast",
-          "color": "#c7c8c4",
+          "color": "#bcbab3",
           "window": "ribbon",
-          "window_height": 2.7,
-          "sill": 0.25,
-          "window_width": 4.0
+          "window_height": 2.8,
+          "sill": 0.35,
+          "window_width": 3.75
         },
         {
-          "count": 20,
-          "height": 3.15,
+          "count": 1,
+          "height": 2.65,
           "finish": "curtain",
-          "color": "#35474e",
+          "color": "#475252",
           "window": "ribbon",
-          "window_height": 2.4,
+          "window_height": 1.9,
           "sill": 0.3,
-          "tower_facade": true,
-          "slab_color": "#d2d3ce",
-          "guard_color": "#2b2f33",
-          "fin_spacing": 0,
-          "tower_balcony": true,
-          "balcony_depth": 1
+          "tower_facade": true
         }
       ],
-      "crown": "default",
-      "podium_storeys": 3,
       "tower_textures": {
-        "wall": {
-          "id": "jp_tower_cement_panel_v01",
-          "tint": "#ffffff",
-          "scale_m": 1.2
-        },
-        "slab": {
-          "id": "jp_tower_cement_panel_v01",
-          "tint": "#ffffff",
-          "scale_m": 1.2
-        },
-        "spandrel": {
-          "id": "jp_tower_spandrel_v01",
-          "tint": "#ffffff",
-          "scale_m": 2.4
-        },
-        "balcony_floor": {
-          "id": "jp_tower_balcony_coating_v01",
-          "tint": "#ffffff",
-          "scale_m": 2
-        },
-        "balcony_ceiling": {
-          "id": "jp_tower_concrete_v01",
-          "tint": "#ffffff",
-          "scale_m": 2
-        },
-        "louver": {
-          "id": "jp_tower_louver_v01",
-          "tint": "#ffffff",
-          "scale_m": 2
-        },
-        "interior": {
-          "id": "jp_tower_interior_v01",
-          "tint": "#ffffff",
-          "scale_m": 4
-        },
         "podium": {
           "id": "jp_tower_podium_granite_v01",
           "tint": "#ffffff",
@@ -105,33 +65,31 @@
       }
     },
     {
-      "width": 20.4,
-      "depth": 16.4,
-      "base": 69.95,
+      "width": 23,
+      "depth": 18,
+      "x": 0,
+      "z": -1.5,
+      "base": 6.6,
       "roof": "flat",
       "roof_material": "membrane",
       "eave": 0,
       "storeys": [
         {
-          "count": {
-            "min": 4,
-            "max": 7
-          },
-          "height": 3.15,
+          "count": 6,
+          "height": 3.1,
           "finish": "curtain",
-          "color": "#35474e",
+          "color": "#3f4b4e",
           "window": "ribbon",
           "window_height": 2.4,
           "sill": 0.3,
           "tower_facade": true,
           "slab_color": "#d2d3ce",
           "guard_color": "#2b2f33",
-          "fin_spacing": 0,
           "tower_balcony": true,
-          "balcony_depth": 1
+          "balcony_depth": 1.15,
+          "tower_balcony_long_faces": true
         }
       ],
-      "crown": "louvres",
       "tower_textures": {
         "wall": {
           "id": "jp_tower_cement_panel_v01",
@@ -167,13 +125,252 @@
           "id": "jp_tower_interior_v01",
           "tint": "#ffffff",
           "scale_m": 4
+        }
+      },
+      "terrace_rail": true,
+      "terrace_planters": true
+    },
+    {
+      "width": 20,
+      "depth": 18,
+      "x": -1.5,
+      "z": -1.5,
+      "base": 25.2,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "eave": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.1,
+          "finish": "curtain",
+          "color": "#3f4b4e",
+          "window": "ribbon",
+          "window_height": 2.4,
+          "sill": 0.3,
+          "tower_facade": true,
+          "slab_color": "#d2d3ce",
+          "guard_color": "#2b2f33",
+          "tower_balcony": true,
+          "balcony_depth": 1.15,
+          "tower_balcony_long_faces": true
         },
-        "podium": {
-          "id": "jp_tower_podium_granite_v01",
+        {
+          "count": 6,
+          "height": 3.1,
+          "finish": "curtain",
+          "color": "#3f4b4e",
+          "window": "ribbon",
+          "window_height": 2.4,
+          "sill": 0.3,
+          "tower_facade": true,
+          "slab_color": "#d2d3ce",
+          "guard_color": "#2b2f33",
+          "tower_balcony": true,
+          "balcony_depth": 1.15,
+          "tower_balcony_long_faces": true
+        }
+      ],
+      "tower_textures": {
+        "wall": {
+          "id": "jp_tower_cement_panel_v01",
           "tint": "#ffffff",
           "scale_m": 1.2
+        },
+        "slab": {
+          "id": "jp_tower_cement_panel_v01",
+          "tint": "#ffffff",
+          "scale_m": 1.2
+        },
+        "spandrel": {
+          "id": "jp_tower_spandrel_v01",
+          "tint": "#ffffff",
+          "scale_m": 2.4
+        },
+        "balcony_floor": {
+          "id": "jp_tower_balcony_coating_v01",
+          "tint": "#ffffff",
+          "scale_m": 2
+        },
+        "balcony_ceiling": {
+          "id": "jp_tower_concrete_v01",
+          "tint": "#ffffff",
+          "scale_m": 2
+        },
+        "louver": {
+          "id": "jp_tower_louver_v01",
+          "tint": "#ffffff",
+          "scale_m": 2
+        },
+        "interior": {
+          "id": "jp_tower_interior_v01",
+          "tint": "#ffffff",
+          "scale_m": 4
         }
-      }
+      },
+      "terrace_rail": true,
+      "terrace_planters": true
+    },
+    {
+      "width": 17,
+      "depth": 18,
+      "x": -3,
+      "z": -1.5,
+      "base": 46.9,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "eave": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.1,
+          "finish": "curtain",
+          "color": "#3f4b4e",
+          "window": "ribbon",
+          "window_height": 2.4,
+          "sill": 0.3,
+          "tower_facade": true,
+          "slab_color": "#d2d3ce",
+          "guard_color": "#2b2f33",
+          "tower_balcony": true,
+          "balcony_depth": 1.15,
+          "tower_balcony_long_faces": true
+        },
+        {
+          "count": 6,
+          "height": 3.1,
+          "finish": "curtain",
+          "color": "#3f4b4e",
+          "window": "ribbon",
+          "window_height": 2.4,
+          "sill": 0.3,
+          "tower_facade": true,
+          "slab_color": "#d2d3ce",
+          "guard_color": "#2b2f33",
+          "tower_balcony": true,
+          "balcony_depth": 1.15,
+          "tower_balcony_long_faces": true
+        }
+      ],
+      "tower_textures": {
+        "wall": {
+          "id": "jp_tower_cement_panel_v01",
+          "tint": "#ffffff",
+          "scale_m": 1.2
+        },
+        "slab": {
+          "id": "jp_tower_cement_panel_v01",
+          "tint": "#ffffff",
+          "scale_m": 1.2
+        },
+        "spandrel": {
+          "id": "jp_tower_spandrel_v01",
+          "tint": "#ffffff",
+          "scale_m": 2.4
+        },
+        "balcony_floor": {
+          "id": "jp_tower_balcony_coating_v01",
+          "tint": "#ffffff",
+          "scale_m": 2
+        },
+        "balcony_ceiling": {
+          "id": "jp_tower_concrete_v01",
+          "tint": "#ffffff",
+          "scale_m": 2
+        },
+        "louver": {
+          "id": "jp_tower_louver_v01",
+          "tint": "#ffffff",
+          "scale_m": 2
+        },
+        "interior": {
+          "id": "jp_tower_interior_v01",
+          "tint": "#ffffff",
+          "scale_m": 4
+        }
+      },
+      "terrace_rail": true,
+      "terrace_planters": true
+    },
+    {
+      "width": 14,
+      "depth": 18,
+      "x": -4.5,
+      "z": -1.5,
+      "base": 68.6,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "eave": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.16,
+          "finish": "curtain",
+          "color": "#3f4b4e",
+          "window": "ribbon",
+          "window_height": 2.4,
+          "sill": 0.3,
+          "tower_facade": true,
+          "slab_color": "#d2d3ce",
+          "guard_color": "#2b2f33",
+          "tower_balcony": true,
+          "balcony_depth": 1.15,
+          "tower_balcony_long_faces": true
+        },
+        {
+          "count": 4,
+          "height": 3.16,
+          "finish": "curtain",
+          "color": "#3f4b4e",
+          "window": "ribbon",
+          "window_height": 2.4,
+          "sill": 0.3,
+          "tower_facade": true,
+          "slab_color": "#d2d3ce",
+          "guard_color": "#2b2f33",
+          "tower_balcony": true,
+          "balcony_depth": 1.15,
+          "tower_balcony_long_faces": true
+        }
+      ],
+      "tower_textures": {
+        "wall": {
+          "id": "jp_tower_cement_panel_v01",
+          "tint": "#ffffff",
+          "scale_m": 1.2
+        },
+        "slab": {
+          "id": "jp_tower_cement_panel_v01",
+          "tint": "#ffffff",
+          "scale_m": 1.2
+        },
+        "spandrel": {
+          "id": "jp_tower_spandrel_v01",
+          "tint": "#ffffff",
+          "scale_m": 2.4
+        },
+        "balcony_floor": {
+          "id": "jp_tower_balcony_coating_v01",
+          "tint": "#ffffff",
+          "scale_m": 2
+        },
+        "balcony_ceiling": {
+          "id": "jp_tower_concrete_v01",
+          "tint": "#ffffff",
+          "scale_m": 2
+        },
+        "louver": {
+          "id": "jp_tower_louver_v01",
+          "tint": "#ffffff",
+          "scale_m": 2
+        },
+        "interior": {
+          "id": "jp_tower_interior_v01",
+          "tint": "#ffffff",
+          "scale_m": 4
+        }
+      },
+      "crown": "louvres"
     }
   ],
   "variants": 4

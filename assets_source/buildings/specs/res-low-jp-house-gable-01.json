@@ -1,7 +1,7 @@
 {
   "id": "res-low-jp-house-gable-01",
-  "revision": 5,
-  "name": "Japanese Gable House",
+  "revision": 6,
+  "name": "横軒と隅のロッジアの家",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -14,61 +14,71 @@
   "ground": "residential",
   "masses": [
     {
-      "width": 9,
-      "depth": 6.6,
+      "width": 8.82,
+      "depth": 6.65,
       "x": 1.1,
-      "z": -1,
-      "roof": "gable",
-      "roof_ridge": "long",
-      "roof_material": "metal-dark",
-      "roof_pitch_deg": 20,
-      "eave": 0.6,
-      "span": 2.6,
+      "z": -1.5,
       "storeys": [
         {
           "count": 1,
-          "height": 2.75,
+          "height": 2.71,
           "finish": "sprayed-plaster",
           "color": "#e0d8c4",
           "window": "sliding",
-          "window_width": 1.7,
-          "window_height": 2.0,
-          "sill": 0.15,
+          "window_width": 1.45,
+          "window_height": 1.44,
+          "sill": 0.5,
           "balcony": "none",
           "window_frame": {
-            "width": 0.08,
-            "color": "#1e2022",
-            "depth": 0.12
+            "width": 0.065,
+            "color": "#26292a",
+            "depth": 0.1
           },
           "window_header": {
-            "depth": 0.22,
+            "depth": 0.19,
             "color": "#343536"
-          }
-        },
-        {
-          "count": 1,
-          "height": 2.75,
-          "finish": "sprayed-plaster",
-          "color": "#e0d8c4",
-          "window": "sliding",
-          "window_width": 1.7,
-          "window_height": 2.0,
-          "sill": 0.15,
-          "balcony": "railing",
-          "balcony_depth": 0.6,
-          "guard_material": "lattice",
-          "rail_frame_color": "#292c2e",
-          "window_frame": {
-            "width": 0.08,
-            "color": "#1e2022",
-            "depth": 0.12
-          },
-          "window_header": {
-            "depth": 0.22,
-            "color": "#1e2022"
           }
         }
       ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 3.75
+    },
+    {
+      "width": 7.98,
+      "depth": 5.87,
+      "x": 0.64,
+      "z": -1.95,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.91,
+          "finish": "sprayed-plaster",
+          "color": "#e0d8c4",
+          "window": "sliding",
+          "window_width": 1.52,
+          "window_height": 1.11,
+          "sill": 1.0,
+          "balcony": "railing",
+          "window_frame": {
+            "width": 0.065,
+            "color": "#25282a",
+            "depth": 0.1
+          },
+          "balcony_depth": 0.8,
+          "guard_material": "lattice",
+          "rail_frame_color": "#292c2e"
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "metal-dark",
+      "roof_pitch_deg": 20,
+      "eave": 0.6,
+      "span": 4.0,
+      "base": 3.27,
+      "roof_ridge": "long",
       "eave_gable": 0.4
     }
   ],
@@ -78,16 +88,16 @@
     "meters": 1,
     "downpipes": 2,
     "entrance_canopy": true,
-    "garden_trees": 1,
-    "planters": true,
-    "porch_column": true,
+    "garden_trees": 0,
+    "planters": false,
+    "porch_column": false,
     "house_details": true
   },
   "site": {
     "kind": "landscaped",
     "yard": "detached",
     "boundary": "cb-decorative",
-    "gate": "right",
+    "gate": "auto",
     "carport": true,
     "street_wall": false,
     "life": "light",
@@ -100,62 +110,71 @@
       "frontage": 12,
       "masses": [
         {
-          "width": 9,
-          "depth": 6.6,
+          "width": 8.82,
+          "depth": 6.65,
           "x": 1.1,
-          "z": -1,
-          "roof": "gable",
-          "roof_ridge": "long",
-          "roof_material": "metal-dark",
-          "roof_pitch_deg": 20,
-          "eave": 0.6,
-          "span": 2.6,
+          "z": -1.5,
           "storeys": [
             {
               "count": 1,
-              "height": 2.75,
+              "height": 2.71,
               "finish": "sprayed-plaster",
               "color": "#e0d8c4",
               "window": "sliding",
-              "window_width": 1.7,
-              "window_height": 2.0,
-              "sill": 0.15,
+              "window_width": 1.45,
+              "window_height": 1.44,
+              "sill": 0.5,
               "balcony": "none",
               "window_frame": {
-                "width": 0.08,
-                "color": "#1e2022",
-                "depth": 0.12
+                "width": 0.065,
+                "color": "#26292a",
+                "depth": 0.1
               },
               "window_header": {
-                "depth": 0.22,
+                "depth": 0.19,
                 "color": "#343536"
-              },
-              "rail_frame_color": "#292c2e"
-            },
-            {
-              "count": 1,
-              "height": 2.75,
-              "finish": "sprayed-plaster",
-              "color": "#e0d8c4",
-              "window": "sliding",
-              "window_width": 1.7,
-              "window_height": 2.0,
-              "sill": 0.15,
-              "balcony": "railing",
-              "balcony_depth": 0.6,
-              "guard_material": "lattice",
-              "rail_frame_color": "#292c2e",
-              "window_frame": {
-                "width": 0.08,
-                "color": "#1e2022",
-                "depth": 0.12
-              },
-              "window_header": {
-                "depth": 0.22,
-                "color": "#1e2022"
               }
             }
           ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 3.75
+        },
+        {
+          "width": 7.98,
+          "depth": 5.87,
+          "x": 0.64,
+          "z": -1.95,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.91,
+              "finish": "sprayed-plaster",
+              "color": "#e0d8c4",
+              "window": "sliding",
+              "window_width": 1.52,
+              "window_height": 1.11,
+              "sill": 1.0,
+              "balcony": "railing",
+              "window_frame": {
+                "width": 0.065,
+                "color": "#25282a",
+                "depth": 0.1
+              },
+              "balcony_depth": 0.8,
+              "guard_material": "lattice",
+              "rail_frame_color": "#292c2e"
+            }
+          ],
+          "roof": "gable",
+          "roof_material": "metal-dark",
+          "roof_pitch_deg": 20,
+          "eave": 0.6,
+          "span": 4.0,
+          "base": 3.27,
+          "roof_ridge": "long",
           "eave_gable": 0.4
         }
       ],
@@ -169,62 +188,71 @@
       "frontage": 12,
       "masses": [
         {
-          "width": 9,
-          "depth": 6.6,
+          "width": 8.82,
+          "depth": 6.65,
           "x": 1.1,
-          "z": -1,
-          "roof": "gable",
-          "roof_ridge": "long",
-          "roof_material": "metal-dark",
-          "roof_pitch_deg": 20,
-          "eave": 0.6,
-          "span": 2.6,
+          "z": -1.5,
           "storeys": [
             {
               "count": 1,
-              "height": 2.75,
+              "height": 2.71,
               "finish": "sprayed-plaster",
               "color": "#c5c6c3",
               "window": "sliding",
-              "window_width": 1.7,
-              "window_height": 2.0,
-              "sill": 0.15,
+              "window_width": 1.45,
+              "window_height": 1.44,
+              "sill": 0.5,
               "balcony": "none",
               "window_frame": {
-                "width": 0.08,
-                "color": "#1e2022",
-                "depth": 0.12
+                "width": 0.065,
+                "color": "#26292a",
+                "depth": 0.1
               },
               "window_header": {
-                "depth": 0.22,
+                "depth": 0.19,
                 "color": "#343536"
-              },
-              "rail_frame_color": "#292c2e"
-            },
-            {
-              "count": 1,
-              "height": 2.75,
-              "finish": "sprayed-plaster",
-              "color": "#c5c6c3",
-              "window": "sliding",
-              "window_width": 1.7,
-              "window_height": 2.0,
-              "sill": 0.15,
-              "balcony": "railing",
-              "balcony_depth": 0.6,
-              "guard_material": "lattice",
-              "rail_frame_color": "#292c2e",
-              "window_frame": {
-                "width": 0.08,
-                "color": "#1e2022",
-                "depth": 0.12
-              },
-              "window_header": {
-                "depth": 0.22,
-                "color": "#1e2022"
               }
             }
           ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 3.75
+        },
+        {
+          "width": 7.98,
+          "depth": 5.74,
+          "x": 1.53,
+          "z": -2.015,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.91,
+              "finish": "sprayed-plaster",
+              "color": "#c5c6c3",
+              "window": "sliding",
+              "window_width": 1.52,
+              "window_height": 1.11,
+              "sill": 1.25,
+              "balcony": "railing",
+              "window_frame": {
+                "width": 0.065,
+                "color": "#25282a",
+                "depth": 0.1
+              },
+              "balcony_depth": 0.93,
+              "guard_material": "lattice",
+              "rail_frame_color": "#292c2e"
+            }
+          ],
+          "roof": "gable",
+          "roof_material": "metal-dark",
+          "roof_pitch_deg": 20,
+          "eave": 0.6,
+          "span": 4.0,
+          "base": 3.27,
+          "roof_ridge": "long",
           "eave_gable": 0.4
         }
       ],
@@ -238,62 +266,71 @@
       "frontage": 8.4,
       "masses": [
         {
-          "width": 7,
-          "depth": 6,
+          "width": 7.0,
+          "depth": 5.96,
           "x": 0,
-          "z": -1,
-          "roof": "gable",
-          "roof_ridge": "long",
-          "roof_material": "metal-dark",
-          "roof_pitch_deg": 20,
-          "eave": 0.6,
-          "span": 2.6,
+          "z": -0.79,
           "storeys": [
             {
               "count": 1,
-              "height": 2.75,
+              "height": 2.71,
               "finish": "sprayed-plaster",
               "color": "#cdb894",
               "window": "sliding",
-              "window_width": 1.7,
-              "window_height": 2.0,
-              "sill": 0.15,
+              "window_width": 1.45,
+              "window_height": 1.44,
+              "sill": 0.5,
               "balcony": "none",
               "window_frame": {
-                "width": 0.08,
-                "color": "#1e2022",
-                "depth": 0.12
+                "width": 0.065,
+                "color": "#26292a",
+                "depth": 0.1
               },
               "window_header": {
-                "depth": 0.22,
+                "depth": 0.19,
                 "color": "#343536"
-              },
-              "rail_frame_color": "#292c2e"
-            },
-            {
-              "count": 1,
-              "height": 2.75,
-              "finish": "sprayed-plaster",
-              "color": "#cdb894",
-              "window": "sliding",
-              "window_width": 1.7,
-              "window_height": 2.0,
-              "sill": 0.15,
-              "balcony": "railing",
-              "balcony_depth": 0.6,
-              "guard_material": "lattice",
-              "rail_frame_color": "#292c2e",
-              "window_frame": {
-                "width": 0.08,
-                "color": "#1e2022",
-                "depth": 0.12
-              },
-              "window_header": {
-                "depth": 0.22,
-                "color": "#1e2022"
               }
             }
           ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 3.75
+        },
+        {
+          "width": 6.18,
+          "depth": 5.29,
+          "x": -0.4,
+          "z": -1.185,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.91,
+              "finish": "sprayed-plaster",
+              "color": "#cdb894",
+              "window": "sliding",
+              "window_width": 1.52,
+              "window_height": 1.11,
+              "sill": 1.35,
+              "balcony": "railing",
+              "window_frame": {
+                "width": 0.065,
+                "color": "#25282a",
+                "depth": 0.1
+              },
+              "balcony_depth": 0.69,
+              "guard_material": "lattice",
+              "rail_frame_color": "#292c2e"
+            }
+          ],
+          "roof": "gable",
+          "roof_material": "metal-dark",
+          "roof_pitch_deg": 20,
+          "eave": 0.6,
+          "span": 4.0,
+          "base": 3.27,
+          "roof_ridge": "long",
           "eave_gable": 0.4
         }
       ],
@@ -307,62 +344,71 @@
       "frontage": 8.4,
       "masses": [
         {
-          "width": 7,
-          "depth": 6,
+          "width": 7.0,
+          "depth": 5.96,
           "x": 0,
-          "z": -1,
-          "roof": "gable",
-          "roof_ridge": "long",
-          "roof_material": "metal-dark",
-          "roof_pitch_deg": 20,
-          "eave": 0.6,
-          "span": 2.6,
+          "z": -0.79,
           "storeys": [
             {
               "count": 1,
-              "height": 2.75,
+              "height": 2.71,
               "finish": "sprayed-plaster",
               "color": "#d8d8d2",
               "window": "sliding",
-              "window_width": 1.7,
-              "window_height": 2.0,
-              "sill": 0.15,
+              "window_width": 1.45,
+              "window_height": 1.44,
+              "sill": 0.5,
               "balcony": "none",
               "window_frame": {
-                "width": 0.08,
-                "color": "#1e2022",
-                "depth": 0.12
+                "width": 0.065,
+                "color": "#26292a",
+                "depth": 0.1
               },
               "window_header": {
-                "depth": 0.22,
+                "depth": 0.19,
                 "color": "#343536"
-              },
-              "rail_frame_color": "#29394b"
-            },
-            {
-              "count": 1,
-              "height": 2.75,
-              "finish": "sprayed-plaster",
-              "color": "#d8d8d2",
-              "window": "sliding",
-              "window_width": 1.7,
-              "window_height": 2.0,
-              "sill": 0.15,
-              "balcony": "railing",
-              "balcony_depth": 0.6,
-              "guard_material": "lattice",
-              "rail_frame_color": "#29394b",
-              "window_frame": {
-                "width": 0.08,
-                "color": "#1e2022",
-                "depth": 0.12
-              },
-              "window_header": {
-                "depth": 0.22,
-                "color": "#1e2022"
               }
             }
           ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 3.75
+        },
+        {
+          "width": 6.18,
+          "depth": 5.09,
+          "x": 0,
+          "z": -1.285,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.91,
+              "finish": "sprayed-plaster",
+              "color": "#d8d8d2",
+              "window": "sliding",
+              "window_width": 1.52,
+              "window_height": 1.11,
+              "sill": 0.85,
+              "balcony": "railing",
+              "window_frame": {
+                "width": 0.065,
+                "color": "#25282a",
+                "depth": 0.1
+              },
+              "balcony_depth": 0.89,
+              "guard_material": "lattice",
+              "rail_frame_color": "#29394b"
+            }
+          ],
+          "roof": "gable",
+          "roof_material": "metal-dark",
+          "roof_pitch_deg": 20,
+          "eave": 0.6,
+          "span": 4.0,
+          "base": 3.27,
+          "roof_ridge": "long",
           "eave_gable": 0.4
         }
       ],

@@ -1,44 +1,39 @@
 {
   "id": "res-medium-narrow-slate-corner-01",
-  "revision": 3,
-  "name": "青灰コンクリートの隅切り四階住宅",
+  "revision": 4,
+  "name": "角地の隅切り四階棟",
   "extends": "rc-apartment",
   "use": "residential",
   "density": "medium",
   "level": 2,
   "lot_width": 6.8,
-  "lot_depth": 9.8,
+  "lot_depth": 10.0,
   "frontage": 6.6,
   "seed": 1108202607,
   "variants_count": 4,
   "masses": [
     {
-      "width": {
-        "min": 5.016,
-        "max": 5.7
-      },
-      "depth": {
-        "min": 6.853,
-        "max": 7.7
-      },
-      "x": 0,
-      "z": -0.2,
+      "width": 5.47,
+      "depth": 8.01,
+      "x": 0.0,
+      "z": -0.0995,
       "base": 0,
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.18,
-      "span": {
-        "min": 2.55,
-        "max": 3.1
-      },
+      "eave": 0,
+      "span": 3.6,
+      "apartment_entries": [
+        {
+          "x": 0,
+          "width": 1.15
+        }
+      ],
+      "corner_cut": 1.1487,
+      "corner_windows": true,
+      "roof_follow_footprint": true,
       "storeys": [
         {
-          "count": 1,
-          "height": {
-            "min": 2.75,
-            "max": 2.88
-          },
           "finish": "exposed-concrete",
           "color": {
             "any": [
@@ -49,19 +44,20 @@
           },
           "window": "fixed",
           "window_width": {
-            "min": 0.91,
+            "min": 0.89,
             "max": 1
           },
           "window_height": 1.6,
           "sill": 0.6,
-          "balcony": "none"
+          "count": 1,
+          "height": 2.57125,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#40474c",
+            "depth": 0.14
+          }
         },
         {
-          "count": 3,
-          "height": {
-            "min": 2.75,
-            "max": 2.88
-          },
           "finish": "exposed-concrete",
           "color": {
             "any": [
@@ -72,31 +68,31 @@
           },
           "window": "tall",
           "window_width": {
-            "min": 1.274,
+            "min": 1.246,
             "max": 1.4
           },
           "window_height": 1.9,
           "sill": 0.3,
+          "count": 3,
+          "height": 2.57125,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#40474c",
+            "depth": 0.14
+          },
           "balcony": "railing",
-          "balcony_depth": {
-            "min": 0.55,
-            "max": 0.7
-          },
-          "guard_material": {
-            "any": [
-              "glass",
-              "lattice"
-            ]
-          },
-          "side_tall_windows": true
+          "balcony_depth": 0.965,
+          "guard_material": "glass",
+          "rail_frame_color": "#40474c",
+          "balcony_boxes": {
+            "pitch": 3.6,
+            "depth": 0.88,
+            "rail_kind": "glass",
+            "width": 2.85,
+            "laundry_pole": 0.38
+          }
         }
-      ],
-      "corner_cut": {
-        "min": 0.5,
-        "max": 0.58
-      },
-      "corner_windows": true,
-      "crown": "parapet"
+      ]
     }
   ],
   "attachments": {
@@ -110,18 +106,21 @@
     },
     "laundry_poles": false,
     "bicycle_shelter": false,
-    "external_stair": false
+    "external_stair": false,
+    "roof_sign_box": false,
+    "rooftop_tank": false,
+    "rooftop_cooling": false,
+    "antenna": false,
+    "satellite_dish": false,
+    "garden_trees": 0,
+    "entrance_canopy": false
   },
   "site": {
     "kind": "default",
-    "boundary": {
-      "any": [
-        "none",
-        "welded-mesh"
-      ]
-    },
-    "gate": "centre",
+    "boundary": "none",
+    "life": "light",
     "carport": false,
     "street_wall": false
-  }
+  },
+  "ground": "residential"
 }

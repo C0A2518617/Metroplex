@@ -1,47 +1,37 @@
 {
   "id": "res-medium-narrow-charcoal-shed-01",
-  "revision": 3,
-  "name": "墨色金属張りの二階アパート",
+  "revision": 4,
+  "name": "片流れの二階アパート",
   "extends": "steel-apartment",
   "use": "residential",
   "density": "medium",
   "level": 2,
-  "lot_width": 4.9,
-  "lot_depth": 7.4,
-  "frontage": 4.7,
+  "lot_width": 7.5,
+  "lot_depth": 8.5,
+  "frontage": 7.3,
   "seed": 1108202601,
   "variants_count": 4,
   "masses": [
     {
-      "width": {
-        "min": 3.52,
-        "max": 4.0
-      },
-      "depth": {
-        "min": 5.162,
-        "max": 5.8
-      },
-      "x": 0,
-      "z": 0.1,
+      "width": 4.83,
+      "depth": 6.16,
+      "x": -0.915,
+      "z": 0.0,
       "base": 0,
       "roof": "shed",
       "roof_material": "folded-metal",
-      "roof_pitch_deg": {
-        "min": 8,
-        "max": 14
-      },
-      "eave": 0.18,
-      "span": {
-        "min": 2.75,
-        "max": 3.3
-      },
+      "roof_pitch_deg": 9.51729,
+      "eave": 0.12,
+      "span": 3.6,
+      "apartment_entries": [
+        {
+          "x": -0.42,
+          "width": 1.08
+        }
+      ],
+      "gallery_stairs": "right",
       "storeys": [
         {
-          "count": 2,
-          "height": {
-            "min": 2.75,
-            "max": 2.88
-          },
           "finish": "metal-siding",
           "color": {
             "any": [
@@ -52,18 +42,51 @@
           },
           "window": "sliding",
           "window_width": {
-            "min": 1.092,
+            "min": 1.068,
             "max": 1.2
           },
           "window_height": 1.2,
           "sill": 0.8,
-          "balcony": "continuous",
-          "balcony_depth": 0.55,
-          "guard_material": {
+          "count": 1,
+          "height": 2.615,
+          "window_frame": {
+            "width": 0.05,
+            "color": "#404749",
+            "depth": 0.14
+          }
+        },
+        {
+          "finish": "metal-siding",
+          "color": {
             "any": [
-              "perforated",
-              "solid"
+              "#515355",
+              "#45484a",
+              "#545759"
             ]
+          },
+          "window": "sliding",
+          "window_width": {
+            "min": 1.068,
+            "max": 1.2
+          },
+          "window_height": 1.2,
+          "sill": 0.8,
+          "count": 1,
+          "height": 2.615,
+          "window_frame": {
+            "width": 0.05,
+            "color": "#404749",
+            "depth": 0.14
+          },
+          "balcony": "continuous",
+          "balcony_depth": 0.96,
+          "guard_material": "perforated",
+          "rail_frame_color": "#404749",
+          "gallery_front": false,
+          "opposite_balcony": true,
+          "balcony_side": {
+            "kind": "rail",
+            "height": 1.1
           }
         }
       ],
@@ -83,18 +106,21 @@
     "downpipes": 1,
     "laundry_poles": false,
     "bicycle_shelter": false,
-    "external_stair": false
+    "external_stair": false,
+    "roof_sign_box": false,
+    "rooftop_tank": false,
+    "rooftop_cooling": false,
+    "antenna": false,
+    "satellite_dish": false,
+    "garden_trees": 0,
+    "entrance_canopy": false
   },
   "site": {
     "kind": "default",
-    "boundary": {
-      "any": [
-        "none",
-        "welded-mesh"
-      ]
-    },
-    "gate": "right",
+    "boundary": "none",
+    "life": "light",
     "carport": false,
     "street_wall": false
-  }
+  },
+  "ground": "residential"
 }

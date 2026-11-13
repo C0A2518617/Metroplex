@@ -1,0 +1,111 @@
+{
+  "id": "res-low-hip-03",
+  "revision": 4,
+  "name": "グレージュ壁と縦長窓の寄棟住宅",
+  "extends": "siding-house",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 13.8,
+  "lot_depth": 12.6,
+  "frontage": 13.8,
+  "seed": 8011203,
+  "variants_count": 5,
+  "variants": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 9.504,
+        "max": 10.8
+      },
+      "depth": {
+        "min": 7.832,
+        "max": 8.8
+      },
+      "x": 0,
+      "z": -0.5,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": {
+            "min": 2.85,
+            "max": 2.98
+          },
+          "finish": "sprayed-plaster",
+          "color": {
+            "any": [
+              "#9b9985",
+              "#7b8b7d",
+              "#9a908b"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
+          "window_height": 2,
+          "sill": 0.2,
+          "balcony": {
+            "chance": 0.78,
+            "value": "solid-parapet"
+          },
+          "balcony_depth": {
+            "min": 0.75,
+            "max": 0.9
+          },
+          "guard_material": "solid",
+          "side_tall_windows": true,
+          "spandrel_color": "#786a59"
+        }
+      ],
+      "roof": "hip",
+      "roof_material": "kawara",
+      "roof_pitch_deg": {
+        "min": 14,
+        "max": 20
+      },
+      "eave": 0.6,
+      "span": {
+        "min": 3.55,
+        "max": 4.1
+      },
+      "podium_storeys": 1,
+      "podium_finish": "ceramic-tile",
+      "podium_color": {
+        "any": [
+          "#5d645a",
+          "#706055",
+          "#55646b"
+        ]
+      }
+    }
+  ],
+  "attachments": {
+    "meters": 1,
+    "downpipes": 2,
+    "satellite_dish": true,
+    "planters": true,
+    "garden_trees": {
+      "min": 1,
+      "max": 2
+    },
+    "entrance_canopy": true,
+    "laundry_poles": false,
+    "bicycle": false,
+    "garden_shed": true
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        "cb-decorative",
+        "hedge"
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
+}

@@ -2,12 +2,337 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <stdexcept>
 
 namespace metroplex::assets::procgen {
 using namespace c_detail;
 
 // Shared multiplier for calibrating hedge foliage under game lighting.
 constexpr std::array<float,4> kHedgeTint{.60F,.36F,.30F,1.F};
+
+void append_gallery_stairs(DocumentBuilder& b,const BuildingSpec& spec) {
+    for (const auto& mass:spec.masses) {
+        if (!mass.gallery_stairs) continue;
+        const auto& first=mass.storeys.front();
+        const auto& gallery=first.count>1U || mass.storeys.size()==1U ? first : mass.storeys[1];
+        const float sign=gallery.gallery_front?1.F:-1.F;
+        const float face=mass.z+sign*mass.depth*.5F;
+        const float landing_z=face+sign*gallery.balcony_depth*.5F;
+        const float landing_depth=gallery.balcony_depth;
+        const auto steel=b.material(Semantic::Metal,"gallery stair painted steel","",{.30F,.33F,.33F,1.F},.60F,.12F);
+        const auto treads=b.material(Semantic::Ground,"gallery stair non-slip treads","concrete001",{.58F,.60F,.59F,1.F});
+        for (float side:{-1.F,1.F}) {
+            if (!(mass.gallery_stairs & (side<0.F?1U:2U))) continue;
+            const float edge=mass.x+side*mass.width*.5F;
+            const auto pos=[&](float x,float y,float z){return P{edge+side*x,y,landing_z+sign*z};};
+            const auto deck=[&](const char* label,float x,float y,float z,float w,float d) {
+                b.box(label,pos(x,y-.065F,z),{w,.13F,d},treads);
+            };
+            const auto rod=[&](const char* name,P a,P c) {
+                const auto delta=plus(c,scale(a,-1.F));
+                b.oriented_box(name,scale(plus(a,c),.5F),{.045F,length(delta),.045F},rod_rotation(delta),steel);
+            };
+            const auto guard=[&](float x,float y,float z,float end_y,float end_z) {
+                rod("[lod:mid] gallery stair handrail",pos(x,y+1.02F,z),pos(x,end_y+1.02F,end_z));
+                const auto a=pos(x,y+.52F,z), c=pos(x,end_y+.52F,end_z);
+                const auto spacing=scale(plus(c,scale(a,-1.F)),.25F);
+                // Each element is one thin post. A stepped array would also
+                // replicate the two coordinate offsets independently.
+                for (unsigned i=0;i<5U;++i)
+                    b.box("[lod:near] gallery stair upright",plus(a,scale(spacing,static_cast<float>(i))),
+                        {.035F,1.0F,.035F},steel);
+            };
+            float base=ground_foundation_height(spec);
+            for (std::size_t group=0;group<mass.storeys.size();++group) {
+                const auto& floor=mass.storeys[group];
+                const unsigned flights=floor.count-(group+1U==mass.storeys.size()?1U:0U);
+                if (flights) {
+                    const auto begin=b.document().objects.size();
+                    const float rise=floor.height*.5F;
+                    const unsigned steps=static_cast<unsigned>(std::ceil(rise/.187F));
+                    const float run=static_cast<float>(steps)*.24F;
+                    const float start=-landing_depth*.5F, turn=start-run, middle=base+rise, top=middle+rise;
+                    for (unsigned j=0;j<steps;++j) {
+                        const float delta=static_cast<float>(j)*.24F+.12F;
+                        const float height=rise*static_cast<float>(j+1U)/static_cast<float>(steps);
+                        deck("[lod:mid] gallery stair tread",1.47F,base+height,start-delta,.92F,.24F);
+                        deck("[lod:mid] gallery stair tread",.50F,middle+height,turn+delta,.92F,.24F);
+                    }
+                    const float mid=turn-.46F;
+                    deck("[lod:body] gallery stair return landing",.985F,middle,mid,1.95F,.92F);
+                    // The upper flight returns to the gallery and the next
+                    // lower flight starts beside it on this same landing.
+                    deck("[lod:body] gallery stair access landing",.9075F,top,0.F,2.115F,landing_depth);
+                    for (float edge_x:{.055F,1.93F}) {
+                        const float low=base+(edge_x<1.F?rise:0.F);
+                        const float high=low+rise;
+                        guard(edge_x,low,edge_x<1.F?turn:start,high,edge_x<1.F?start:turn);
+                        const auto a=pos(edge_x,low-.14F,edge_x<1.F?turn:start);
+                        const auto c=pos(edge_x,high-.14F,edge_x<1.F?start:turn);
+                        rod("[lod:mid] gallery stair stringer",a,c);
+                        guard(edge_x,middle,turn,middle,turn-.92F);
+                    }
+                    rod("[lod:mid] gallery stair landing guard",pos(.055F,middle+1.02F,turn-.92F),
+                        pos(1.93F,middle+1.02F,turn-.92F));
+                    guard(1.94F,top,-landing_depth*.5F+.04F,top,landing_depth*.5F-.05F);
+                    rod("[lod:mid] gallery access landing guard",pos(-.15F,top+1.02F,landing_depth*.5F-.05F),
+                        pos(1.94F,top+1.02F,landing_depth*.5F-.05F));
+                    for (std::size_t i=begin;i<b.document().objects.size();++i) {
+                        auto& object=b.document().objects[i];
+                        object.array_count[1]=flights;
+                        object.array_spacing[1]=flights>1U?floor.height:0.F;
+                    }
+                    base+=floor.height*static_cast<float>(flights);
+                }
+            }
+            const float footing=base*.5F;
+            for (float z:{.12F,-3.25F})
+                b.box("[lod:body] gallery stair support",pos(1.95F,footing,z),{.10F,base,.10F},steel);
+        }
+    }
+}
+
+static void append_forecourt_park(DocumentBuilder& b, const MassSpec& podium,
+    float front, float depth, float grade) {
+    const float x = podium.x;
+    const auto lawn = b.material(Semantic::Ground,"shade garden groundcover","",
+        {.26F,.31F,.19F,1.F},.95F,.01F);
+    const auto planting = b.material(Semantic::Vegetation,"park mixed ground foliage","",
+        {.44F,.56F,.32F,1.F});
+    const auto gravel = b.material(Semantic::Ground,"dark flamed granite ribbons",
+        "jp_tower_podium_granite_v01",{.61F,.61F,.56F,1.F},.87F,.03F,0.F,1.4F);
+    const auto stone = b.material(Semantic::Trim,"pale garden edging","jp_tower_podium_granite_v01",
+        {.82F,.78F,.69F,1.F},.73F,.04F,0.F,1.4F);
+    const auto metal = b.material(Semantic::Metal,"dark path light housing","",
+        {.23F,.21F,.17F,1.F},.43F,.25F);
+    const auto light = b.material(Semantic::Emissive,"recessed amber path lighting","",
+        {1.F,.75F,.41F,1.F},.55F,.02F,.70F);
+    const auto component = [&](AssetObjectKind kind, std::array<float,3> a,
+        std::array<float,3> c = {}, float yaw = 0.F) {
+        std::string error;
+        if (!append_building_component(b.document(),kind,a,c,yaw,&error)) throw std::runtime_error(error);
+    };
+    const float crossing = front + depth - 1.15F;
+    b.box("[lod:body] public sidewalk extension",{x,grade+.007F,crossing},
+        {podium.width,.014F,2.3F},gravel);
+    for (float side : {-1.F,1.F}) {
+        const auto xx = [=](float offset) { return x+side*offset; };
+        const float garden_z = front+depth*.54F;
+        b.box("[lod:body] planted pocket park",{xx(15.F),grade+.07F,garden_z},
+            {10.8F,.14F,depth*.36F},lawn);
+        b.box("[lod:mid] inner garden curb",{xx(9.57F),grade+.08F,garden_z},
+            {.11F,.16F,depth*.36F},stone);
+        for (float dz : {-1.F,1.F}) {
+            b.box("[lod:mid] transverse garden curb",{xx(15.F),grade+.08F,garden_z+dz*depth*.18F},
+                {10.9F,.16F,.11F},stone);
+        }
+        component(AssetObjectKind::StoneParapet,{xx(20.45F),grade,garden_z-depth*.18F},
+            {xx(20.45F),grade,garden_z+depth*.18F});
+        component(AssetObjectKind::TreePlanter,{xx(12.3F),grade+.14F,garden_z-.50F});
+        component(AssetObjectKind::TreePlanter,{xx(17.8F),grade+.14F,garden_z+.50F});
+        component(AssetObjectKind::ParkBench,{xx(12.25F),grade,garden_z+depth*.18F+.55F},{},0.F);
+        component(AssetObjectKind::ParkBench,{xx(17.50F),grade,garden_z+depth*.18F+.55F},{},0.F);
+        component(AssetObjectKind::ParkBench,{xx(17.50F),grade,garden_z-depth*.18F-.58F},{},180.F);
+        for (float px : {10.3F,14.65F,19.5F}) {
+            for (float dz : {-1.30F,.75F}) {
+                const float variation = (px < 15.F ? 1.F : .85F)*(dz < 0.F ? .90F : 1.F);
+                b.box("[lod:mid][shared:foliage] shade groundcover clump",{xx(px),grade+.29F,garden_z+dz},
+                    {1.18F*variation,.50F*variation,.90F*variation},planting);
+            }
+        }
+        b.box("[lod:body] granite promenade stripe",{xx(7.5F),grade+.006F,front+depth*.50F},
+            {.19F,.012F,depth-.02F},gravel);
+        for (float dz : {depth*.39F,depth*.71F,depth*.92F}) {
+            b.box("[lod:mid] recessed park wayfinding bollard",{xx(8.02F),grade+.32F,front+dz},
+                {.13F,.64F,.13F},metal);
+            b.box("[lod:near] warm park bollard lens",{xx(8.02F),grade+.57F,front+dz},
+                {.135F,.038F,.135F},light);
+        }
+    }
+    component(AssetObjectKind::BronzeRail,{x+4.55F,grade,front+1.50F},
+        {x+11.65F,grade,front+1.50F});
+}
+
+static void append_raised_forecourt(DocumentBuilder& b, const BuildingSpec& spec, const MassSpec& podium) {
+    const auto paving = b.material(Semantic::Ground, "forecourt paving", "commercial_square_tile_offwhite_v01",
+        {.72F,.70F,.65F,1.F}, .86F,.04F,0.F,2.4F);
+    const auto stone = b.material(Semantic::Trim, "honed entrance stone", "jp_tower_podium_granite_v01",
+        {.94F,.91F,.85F,1.F},.68F,.06F,0.F,1.2F);
+    const auto light_stone = b.material(Semantic::Trim, "light stone entrance surround", "concrete001",
+        {.90F,.86F,.77F,1.F},.68F,.06F,0.F,1.2F);
+    const auto bronze = b.material(Semantic::Metal, "satin bronze entrance fittings", "",
+        {.38F,.30F,.21F,1.F},.40F,.32F);
+    const auto wood = b.material(Semantic::Trim, "warm timber ceiling and lobby panels", "",
+        {.42F,.29F,.18F,1.F},.57F,.07F);
+    const auto glass = b.material(Semantic::ShopGlass, "recessed lobby clear glazing", "",
+        {.73F,.80F,.81F,.16F},.15F,.26F);
+    const auto lamp = b.material(Semantic::Emissive, "warm lobby strip light", "",
+        {1.F,.78F,.49F,1.F},.60F,.02F,.82F);
+    const auto soil = b.material(Semantic::Ground, "planter soil", "", {.25F,.20F,.15F,1.F});
+    const auto bark = b.material(Semantic::Trim, "forecourt tree bark", "trunk_bark", {.55F,.48F,.39F,1.F});
+    const auto foliage = b.material(Semantic::Vegetation, "forecourt tree foliage", "foliage_tree", {1.F,1.F,1.F,1.F});
+    b.document().materials[foliage].alpha_mode = AssetAlphaMode::Mask;
+    b.document().materials[foliage].alpha_cutoff = .50F;
+    b.document().materials[foliage].double_sided = true;
+    const float x = podium.x, front = podium.z + podium.depth * .5F;
+    const float depth = spec.lot_depth * .5F - front;
+    constexpr float grade = .07F;
+    const float floor = ground_foundation_height(spec);
+    const float head = floor + podium.storeys.front().height - .28F;
+    b.box("[lod:body] street forecourt paving", {x,grade*.5F,front+depth*.5F},
+        {podium.width,grade,depth}, paving);
+
+    constexpr float landing_depth = 1.45F, tread = .36F, stair_width = 6.4F;
+    constexpr float landing_half_width = 4.4F;
+    b.box("[lod:body] raised entrance landing", {x,floor*.5F,front+landing_depth*.5F},
+        {landing_half_width*2.F,floor,landing_depth}, stone);
+    // The landing is the fourth level above the paving.
+    for (unsigned step = 0; step < 3U; ++step) {
+        const float top = grade + (floor-grade) * float(3U-step) / 4.F;
+        b.box("[lod:body] entrance stair tread",
+            {x,top*.5F,front+landing_depth+tread*(float(step)+.5F)}, {stair_width,top,tread}, stone);
+        b.box("[lod:mid] stone stair nosing", {x,top-.022F,front+landing_depth+tread*float(step+1U)},
+            {stair_width,.038F,.025F}, light_stone);
+    }
+
+    constexpr float run = 7.2F, thickness = .12F;
+    const float rise = floor - grade;
+    const float angle = std::atan2(rise,run) * degrees;
+    b.oriented_box("[lod:body] transverse entrance ramp",
+        {x+landing_half_width+run*.5F,(floor+grade-thickness)*.5F,front+landing_depth*.5F},
+        {std::hypot(run,rise),thickness,landing_depth}, {0.F,0.F,-angle}, stone);
+
+    const float canopy_depth = spec.park_forecourt ? 4.05F : 3.25F;
+    const float canopy_width = spec.park_forecourt ? 11.8F : 9.6F;
+    b.box("[lod:body] projecting lobby canopy", {x,head+.18F,front+canopy_depth*.5F},
+        {canopy_width,.40F,canopy_depth+.04F}, light_stone);
+    b.box("[lod:body] canopy bronze fascia", {x,head+.10F,front+canopy_depth+.025F},
+        {canopy_width,.16F,.06F}, bronze);
+    b.box("[lod:body] sheltered timber soffit", {x,head-.045F,front+canopy_depth*.5F},
+        {canopy_width-.27F,.06F,canopy_depth-.12F}, wood);
+    for (float offset : {-.72F,0.F,.72F}) {
+        b.box("[lod:mid] recessed canopy light", {x,head-.082F,front+canopy_depth*(.5F+offset*.5F)},
+            {canopy_width-.90F,.018F,.035F}, lamp);
+    }
+    if (spec.park_forecourt) {
+        b.box("[lod:body] floating canopy upper stone edge",{x,head+.35F,front+canopy_depth*.5F},
+            {canopy_width+.15F,.08F,canopy_depth+.12F},stone);
+        b.box("[lod:mid] warm canopy perimeter light",{x,head+.035F,front+canopy_depth+.063F},
+            {canopy_width-.24F,.032F,.032F},lamp);
+        for (float direction : {-1.F,1.F}) {
+            const float pier = x+direction*(canopy_width*.5F-.52F);
+            b.box("[lod:body] honed granite canopy pier",{pier,(grade+head)*.5F,front+2.62F},
+                {.39F,head-grade,.66F},light_stone);
+            b.box("[lod:mid] bronze canopy pier reveal",{pier+direction*.21F,(grade+head)*.5F,front+2.62F},
+                {.045F,head-grade,.55F},bronze);
+        }
+        for (float z : {.35F,.88F,1.41F,1.94F,2.47F,3.F,3.53F}) {
+            b.box("[lod:near] recessed timber soffit seam",{x,head-.080F,front+z},
+                {canopy_width-.42F,.011F,.018F},bronze);
+        }
+    }
+
+    const float half_opening = raised_lobby_opening_width*.5F;
+    const float height = head-floor;
+    constexpr float vestibule = 1.35F;
+    constexpr float room_depth = 3.65F;
+    const float glass_z = front-vestibule;
+    const float back = front-room_depth;
+    b.box("[lod:body] lobby stone floor", {x,floor-.05F,front-room_depth*.5F},
+        {raised_lobby_opening_width,.10F,room_depth}, light_stone);
+    b.box("[lod:body] lobby ceiling", {x,head-.04F,front-room_depth*.5F},
+        {raised_lobby_opening_width,.09F,room_depth}, wood);
+    b.box("[lod:body] lobby timber back wall", {x,(floor+head)*.5F,back},
+        {raised_lobby_opening_width,height,.16F}, wood);
+    b.box("[lod:mid] lit stone behind lobby", {x-1.50F,floor+height*.52F,back+.10F},
+        {3.35F,height*.81F,.07F}, light_stone);
+    b.box("[lod:mid] lobby desk", {x-1.55F,floor+.52F,back+.67F}, {2.45F,1.04F,.64F}, stone);
+    b.box("[lod:mid] lobby desk timber top", {x-1.55F,floor+1.045F,back+.67F},
+        {2.55F,.085F,.73F}, wood);
+    if (spec.park_forecourt) {
+        const auto wall_panel = b.material(Semantic::Trim,"lobby walnut fins","",
+            {.28F,.17F,.10F,1.F},.54F,.08F);
+        const auto leather = b.material(Semantic::Trim,"lobby saddle leather","",
+            {.49F,.29F,.16F,1.F},.78F,.04F);
+        const auto top_light = b.material(Semantic::Emissive,"backlit reception stone","",
+            {.83F,.63F,.43F,1.F},.71F,.04F,.21F);
+        b.box("[lod:mid] illuminated reception plinth",{x-1.55F,floor+.50F,back+1.005F},
+            {2.32F,.79F,.030F},top_light);
+        b.box("[lod:mid] backlit stone recess trim",{x-1.5F,floor+height*.84F,back+.16F},
+            {3.27F,.035F,.04F},lamp);
+        auto& slats=b.box("[lod:mid] vertical walnut lobby slats",{x+.55F,floor+height*.51F,back+.13F},
+            {.044F,height*.94F,.085F},wall_panel);
+        slats.array_count[0]=22U; slats.array_spacing[0]=.15F;
+        b.box("[lod:mid] lobby leather banquette seat",{x+2.3F,floor+.42F,back+.69F},
+            {2.1F,.25F,.58F},leather);
+        b.box("[lod:mid] lobby leather banquette back",{x+2.3F,floor+.68F,back+.44F},
+            {2.1F,.49F,.16F},leather);
+        b.box("[lod:mid] lobby stone side table",{x+2.4F,floor+.39F,back+1.35F},
+            {.72F,.11F,.40F},light_stone);
+        b.box("[lod:near] lobby side table bronze foot",{x+2.4F,floor+.18F,back+1.35F},
+            {.11F,.36F,.12F},bronze);
+    }
+    for (float direction : {-1.F,1.F}) {
+        b.box("[lod:body] stone lobby portal pier", {x+direction*(half_opening+.25F),(floor+head)*.5F,front+.12F},
+            {.52F,height,.70F}, light_stone);
+        b.box("[lod:body] lobby stone side reveal", {x+direction*(half_opening-.09F),(floor+head)*.5F,front-room_depth*.5F},
+            {.18F,height,room_depth}, light_stone);
+        b.box("[lod:mid] warm lobby ceiling light", {x,head-.10F,glass_z-.9F+direction*.57F},
+            {raised_lobby_opening_width-.65F,.04F,.11F}, lamp);
+
+        const float railing_x = x+direction*(stair_width*.5F-.13F);
+        const float railing_run = tread*3.F;
+        b.oriented_box("[lod:mid] bronze stair handrail",
+            {railing_x,(floor+grade)*.5F+.87F,front+landing_depth+railing_run*.5F},
+            {.048F,.048F,std::hypot(railing_run,rise)}, {std::atan2(rise,railing_run)*degrees,0.F,0.F}, bronze);
+        for (float t : {.06F,.94F}) {
+            const float base = t<.5F ? grade+rise*.75F : grade+rise*.25F;
+            const float top = floor-rise*t+.87F;
+            b.box("[lod:mid] stair handrail post",
+                {railing_x,(base+top)*.5F,front+landing_depth+railing_run*t},
+                {.036F,top-base,.036F}, bronze);
+        }
+    }
+    constexpr float door_height = 2.34F;
+    constexpr float door_width = 2.20F;
+    for (float direction : {-1.F,1.F}) {
+        const float side_width = half_opening-door_width*.5F-.17F;
+        b.pane("[lod:body] fixed lobby glass", {x+direction*(door_width*.5F+side_width*.5F),(floor+head)*.5F,glass_z},
+            side_width-.055F,height-.09F,0.F,glass);
+        b.pane("[lod:body] sliding lobby entrance door",
+            {x+direction*door_width*.25F,floor+door_height*.5F,glass_z+.018F}, door_width*.5F-.06F,door_height-.065F,0.F,glass);
+        b.box("[lod:body] lobby door jamb", {x+direction*door_width*.5F,(floor+head)*.5F,glass_z+.025F},
+            {.058F,height,.095F}, bronze);
+    }
+    b.pane("[lod:body] lobby transom glazing", {x,(floor+door_height+head)*.5F,glass_z},
+        door_width-.06F,head-floor-door_height-.05F,0.F,glass);
+    b.box("[lod:body] lobby sliding door header", {x,floor+door_height,glass_z+.028F}, {door_width,.10F,.12F}, bronze);
+    b.box("[lod:body] sliding door meeting stile", {x,floor+door_height*.5F,glass_z+.04F}, {.038F,door_height,.07F}, bronze);
+    b.box("[lod:body] bronze glazing head", {x,head-.027F,glass_z+.02F},
+        {raised_lobby_opening_width-.25F,.065F,.085F}, bronze);
+
+    if (spec.park_forecourt) {
+        append_forecourt_park(b,podium,front,depth,grade);
+        return;
+    }
+    for (float side : {-1.F,1.F}) {
+        const float tree_x = x + side * 14.5F, tree_z = front + 2.05F;
+        b.box("[lod:body] raised tree planter", {tree_x,.23F,tree_z}, {3.2F,.46F,2.2F}, stone);
+        b.box("[lod:body] planter stone coping", {tree_x,.47F,tree_z}, {3.27F,.08F,2.26F}, light_stone);
+        b.box("[lod:body] tree planter soil", {tree_x,.512F,tree_z}, {2.98F,.018F,1.98F}, soil);
+        b.cylinder("[lod:body] forecourt tree trunk", {tree_x,1.68F,tree_z}, .10F, 2.34F, bark, 8);
+        for (float yaw : {15.F,75.F,135.F}) {
+            b.pane("[lod:body] forecourt tree canopy",
+                {tree_x,2.98F,tree_z},2.7F,2.8F,yaw+side*9.F,foliage);
+        }
+        if (spec.forecourt_benches) {
+            std::string error;
+            if (!append_building_component(b.document(), AssetObjectKind::ParkBench,
+                    {tree_x, grade, front + 3.65F}, {}, 0.F, &error))
+                throw std::runtime_error(error);
+        }
+    }
+}
 
 void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFrame& frame, SiteDiagnostics* diagnostics) {
     if (!frame.mass || spec.street_wall) {
@@ -17,6 +342,10 @@ void append_site(DocumentBuilder& b, const BuildingSpec& spec, const BuildingFra
     }
     DetailMaterials m(b);
     const auto& mass=*frame.mass;
+    if (spec.raised_forecourt) {
+        append_raised_forecourt(b, spec, mass);
+        return;
+    }
     const float half=spec.lot_width*.5F, front=spec.lot_depth*.5F;
     const float gap=front-(mass.z+mass.depth*.5F);
     const bool home=spec.use==Use::Residential && spec.density==Density::Low;

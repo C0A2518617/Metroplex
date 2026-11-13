@@ -868,6 +868,25 @@ PixelInput residentFoliageVertex(VertexInput input, bool depthOnly) {
 }
 
 PixelInput foliageInstancedVS(VertexInput input, FoliageInstanceInput instance) {
+    if (clipPad == 0x4c464f4cU) {
+        // Landscape crown cards share a radius-normalized mesh. Its vertex
+        // alpha stores the relative card centre height until instancing.
+        const float phase = float(instance.landCover) * (6.283185307179586f / 255.0f);
+        float sine, cosine;
+        sincos(phase, sine, cosine);
+        const float2 p = input.position.xz * instance.scale;
+        input.position.xz = float2(p.x*cosine-p.y*sine,p.x*sine+p.y*cosine) + instance.translation.xz;
+        input.position.y = instance.translation.y + clamp(input.vertexColor.a * instance.yaw +
+            input.position.y * instance.scale, 0.0f, instance.yaw);
+        const float4 tint = float4(instance.stableId.x & 65535U, instance.stableId.x >> 16U,
+            instance.stableId.y & 65535U, instance.stableId.y >> 16U) / 65535.0f;
+        input.vertexColor = float4(input.vertexColor.rgb * tint.rgb, tint.a);
+        input.assetMaterial |= instance.landCover;
+        PixelInput output = main(input);
+        const float2 normal = output.foliageNormal.xz;
+        output.foliageNormal.xz = float2(normal.x*cosine-normal.y*sine,normal.x*sine+normal.y*cosine);
+        return output;
+    }
     const bool depthOnly=residentFoliageDepthOnly(instance.stableId.x);
     if (clipPad == vegetation_resident_colour_marker ||
         clipPad == vegetation_resident_shadow_marker) {
@@ -4474,12 +4493,20 @@ float4 shadeSurface(PixelInput input) {
             }
         }
         const float3 roadAlbedo = lit;
+        float asphaltNormalLength=1.0f;
+        float asphaltNormalStrength=0.0f;
         if (materialTuning.w <= 1.0f && materialTuning.y > 0.0f &&
             input.roadProfile != 0U && input.traffic == 0U && normal.y > .7f) {
-            const float3 mapped = roadNormalMap.Sample(roadTextureSampler,
-                input.worldPosition.xz / 3.6f).xyz * 2.0f - 1.0f;
-            normal = normalize(normal + float3(mapped.x, 0.0f, mapped.y) *
-                (.32f * materialTuning.y));
+            const float2 asphaltUv=input.worldPosition.xz/3.6f;
+            const float4 detail=roadNormalMap.Sample(roadTextureSampler,asphaltUv);
+            const float2 mapped=detail.xy*2.0f-1.0f;
+            asphaltNormalStrength=.32f*materialTuning.y;
+            if (cinemaEnabled() && materialResponse.y > .001f) {
+                const float footprint=max(length(ddx(asphaltUv)),length(ddy(asphaltUv)));
+                asphaltNormalStrength*=1.0f-smoothstep(.06f,.24f,footprint);
+                asphaltNormalLength=detail.a;
+            }
+            normal=normalize(normal+float3(mapped.x,0.0f,mapped.y)*asphaltNormalStrength);
         }
         const float shadow = directionalShadowFactor(input.worldPosition, normal);
         const float ndotl = saturate(dot(normal, normalize(sunDirection)));
@@ -4510,6 +4537,9 @@ float4 shadeSurface(PixelInput input) {
             materialTuning.x, .12f, .96f);
         float roadF0;
         roughness = roadWeatheringRoughness(input, roughness, roadWetness, roadSnow, roadF0);
+        if (asphaltNormalLength<1.0f)
+            roughness=cinemaFilteredRoughness(roughness,asphaltNormalLength,
+                asphaltNormalStrength*saturate(materialResponse.y));
         // Exact fragment-to-eye ray; the former fixed +Y view ignored the camera.
         const float3 roadView = normalize(cameraEyeRelative - input.cameraRelativePosition);
         const float roadSpec = cinemaSpecularLobe(normal, roadView,

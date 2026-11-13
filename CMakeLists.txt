@@ -42,17 +42,50 @@ if(NOT METROPLEX_CPU_CONTRACTS_ONLY)
         add_subdirectory(tools/rmlui_probe)
     endif()
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    # MSVC rejects individual string literals above 16 KiB. Retain the exact
+    # source bytes of larger specs in a nul-terminated character array.
+    set(METROPLEX_PROCGEN_LARGE_SPECS "${CMAKE_CURRENT_BINARY_DIR}/generated/procgen_large_specs.inc")
+    file(WRITE "${METROPLEX_PROCGEN_LARGE_SPECS}" "// Generated large procedural building specifications\n")
+    function(metroplex_embedded_spec source symbol output)
+        file(READ "${source}" spec_text)
+        string(LENGTH "${spec_text}" spec_length)
+        if(spec_length GREATER 15000)
+            file(READ "${source}" spec_hex HEX)
+            string(REPEAT "." 64 line_width)
+            string(REGEX REPLACE "(${line_width})" "\\1\n" spec_hex "${spec_hex}")
+            string(REGEX REPLACE "([0-9a-f][0-9a-f])" "'\\\\x\\1'," spec_bytes "${spec_hex}")
+            file(APPEND "${METROPLEX_PROCGEN_LARGE_SPECS}"
+                "constexpr char ${symbol}[] = {\n${spec_bytes}\n'\\0'};\n")
+            set(${output} "${symbol}" PARENT_SCOPE)
+        else()
+            if(spec_text MATCHES "\\)MP_SPEC\"")
+                message(FATAL_ERROR "Reserved raw string delimiter in ${source}")
+            endif()
+            set(${output} "R\"MP_SPEC(${spec_text})MP_SPEC\"" PARENT_SCOPE)
+        endif()
+    endfunction()
     file(GLOB METROPLEX_PROCGEN_SPECS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets_source/buildings/specs/*.json")
     list(SORT METROPLEX_PROCGEN_SPECS)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${METROPLEX_PROCGEN_SPECS})
     set(METROPLEX_PROCGEN_INCLUDE "${CMAKE_CURRENT_BINARY_DIR}/generated/procgen_specs.inc")
     file(WRITE "${METROPLEX_PROCGEN_INCLUDE}" "// Generated from assets_source/buildings/specs/*.json\n")
     foreach(spec_file IN LISTS METROPLEX_PROCGEN_SPECS)
-        file(READ "${spec_file}" spec_text)
-        if(spec_text MATCHES "\\)MP_SPEC\"")
-            message(FATAL_ERROR "Reserved raw string delimiter in ${spec_file}")
-        endif()
-        file(APPEND "${METROPLEX_PROCGEN_INCLUDE}" "R\"MP_SPEC(${spec_text})MP_SPEC\",\n")
+        get_filename_component(spec_id "${spec_file}" NAME_WE)
+        string(MAKE_C_IDENTIFIER "current_${spec_id}" spec_symbol)
+        metroplex_embedded_spec("${spec_file}" "${spec_symbol}" spec_data)
+        file(APPEND "${METROPLEX_PROCGEN_INCLUDE}" "${spec_data},\n")
+    endforeach()
+    file(GLOB METROPLEX_PROCGEN_ARCHIVED_SPECS CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/assets_source/buildings/specs/archive/*.json")
+    list(SORT METROPLEX_PROCGEN_ARCHIVED_SPECS)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${METROPLEX_PROCGEN_ARCHIVED_SPECS})
+    set(METROPLEX_PROCGEN_ARCHIVE_INCLUDE "${CMAKE_CURRENT_BINARY_DIR}/generated/procgen_specs_archive.inc")
+    file(WRITE "${METROPLEX_PROCGEN_ARCHIVE_INCLUDE}" "// Generated from assets_source/buildings/specs/archive/*.json\n")
+    foreach(spec_file IN LISTS METROPLEX_PROCGEN_ARCHIVED_SPECS)
+        get_filename_component(spec_id "${spec_file}" NAME_WE)
+        string(MAKE_C_IDENTIFIER "archived_${spec_id}" spec_symbol)
+        metroplex_embedded_spec("${spec_file}" "${spec_symbol}" spec_data)
+        file(APPEND "${METROPLEX_PROCGEN_ARCHIVE_INCLUDE}" "${spec_data},\n")
     endforeach()
     file(GLOB METROPLEX_PROCGEN_ARCHETYPES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets_source/buildings/archetypes/*.json")
     list(SORT METROPLEX_PROCGEN_ARCHETYPES)
@@ -138,6 +171,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/assets/high_commercial.cpp
     engine/assets/older_neighborhood.cpp
     engine/app/population_city_fixture.cpp
+    engine/app/hachiyo_landscape_package.cpp
     engine/app/rail_vertical_slice.cpp
     engine/app/render_benchmark_rail_fixture.cpp
     engine/core/log.cpp
@@ -330,6 +364,26 @@ add_library(metroplex_station_pedestrian_simulation OBJECT
     engine/rail/station_pedestrian_runtime.cpp)
 target_include_directories(metroplex_station_pedestrian_simulation PRIVATE "${PROJECT_SOURCE_DIR}")
 target_compile_features(metroplex_station_pedestrian_simulation PRIVATE cxx_std_20)
+
+# Derived world packages must be rebuilt when any engine recipe or generated
+# procedural specification changes. Only package consumers include this header.
+file(GLOB_RECURSE METROPLEX_WORLD_PACKAGE_INPUTS CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/engine/*.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/*.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets_source/buildings/specs/*.json"
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets_source/buildings/archetypes/*.json")
+list(SORT METROPLEX_WORLD_PACKAGE_INPUTS)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${METROPLEX_WORLD_PACKAGE_INPUTS})
+set(METROPLEX_WORLD_PACKAGE_INPUT_HASHES "")
+foreach(package_input IN LISTS METROPLEX_WORLD_PACKAGE_INPUTS)
+    file(SHA256 "${package_input}" package_input_hash)
+    string(APPEND METROPLEX_WORLD_PACKAGE_INPUT_HASHES "${package_input_hash}")
+endforeach()
+string(SHA256 METROPLEX_WORLD_PACKAGE_FINGERPRINT "${METROPLEX_WORLD_PACKAGE_INPUT_HASHES}")
+string(SUBSTRING "${METROPLEX_WORLD_PACKAGE_FINGERPRINT}" 0 16 METROPLEX_WORLD_PACKAGE_FINGERPRINT)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
+configure_file(cmake/WorldPackageFingerprint.h.in
+    "${CMAKE_CURRENT_BINARY_DIR}/generated/world_package_fingerprint.h" @ONLY)
 
 add_library(metroplex_engine STATIC ${METROPLEX_ENGINE_SOURCES})
 target_link_libraries(metroplex_engine PRIVATE metroplex_station_pedestrian_simulation)
@@ -576,6 +630,25 @@ target_link_libraries(metroplex_growth_lab PRIVATE metroplex_engine)
 # Explicit developer probe, excluded from product and default builds.
 add_executable(metroplex_performance_probe EXCLUDE_FROM_ALL tools/performance_probe.cpp)
 target_link_libraries(metroplex_performance_probe PRIVATE metroplex_engine)
+
+add_executable(metroplex_hachiyo_landscape_baker EXCLUDE_FROM_ALL tools/hachiyo_landscape_baker.cpp)
+target_link_libraries(metroplex_hachiyo_landscape_baker PRIVATE metroplex_engine)
+if(WIN32 AND NOT CMAKE_CROSSCOMPILING)
+    set(hachiyo_landscape_package "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets/worlds/hachiyo-landscape.mpx")
+    set(hachiyo_road_package "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets/worlds/hachiyo-roads.mpx")
+    add_custom_command(OUTPUT "${hachiyo_landscape_package}" "${hachiyo_road_package}"
+        COMMAND $<TARGET_FILE:metroplex_hachiyo_landscape_baker> "${hachiyo_landscape_package}"
+        DEPENDS metroplex_hachiyo_landscape_baker
+        COMMENT "Baking the Hachiyo landscape package"
+        VERBATIM)
+    add_custom_target(metroplex_hachiyo_landscape_package DEPENDS "${hachiyo_landscape_package}" "${hachiyo_road_package}")
+    add_dependencies(metroplex metroplex_hachiyo_landscape_package)
+    install(FILES "${hachiyo_landscape_package}" "${hachiyo_road_package}" DESTINATION bin/assets/worlds)
+    # Exported from the final executable by scripts/bake_hachiyo_world.ps1.
+    install(FILES "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets/worlds/hachiyo-buildings.mpx"
+        "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets/worlds/hachiyo-overview-bounds.mpx"
+        DESTINATION bin/assets/worlds OPTIONAL)
+endif()
 
 foreach(experience_suite progression rail session_recovery interaction input)
     if(experience_suite STREQUAL "session_recovery")

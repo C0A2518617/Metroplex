@@ -1,0 +1,129 @@
+{
+  "extends": "small-office",
+  "id": "off-medium-narrow-teal-clinic-01",
+  "revision": 4,
+  "name": "青緑の片流れ医院",
+  "use": "office",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 5,
+  "lot_depth": 7.5,
+  "frontage": 5,
+  "seed": 9611083114,
+  "ground": "lobby",
+  "masses": [
+    {
+      "width": {
+        "min": 3.608,
+        "max": 4.1
+      },
+      "depth": {
+        "min": 5.31,
+        "max": 5.9
+      },
+      "x": 0,
+      "z": -0.25,
+      "base": 0,
+      "roof": {
+        "any": [
+          [
+            "shed",
+            3
+          ],
+          [
+            "gable",
+            1
+          ]
+        ]
+      },
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": {
+        "min": 8,
+        "max": 15
+      },
+      "eave": 0.18,
+      "span": {
+        "min": 2.325,
+        "max": 2.625
+      },
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.14,
+            "max": 3.26
+          },
+          "finish": "sprayed-plaster",
+          "color": "#99948a",
+          "window": "fixed",
+          "window_width": {
+            "min": 1.26,
+            "max": 1.4
+          },
+          "window_height": {
+            "min": 1.316,
+            "max": 1.4
+          },
+          "sill": 0.95,
+          "balcony": "none"
+        },
+        {
+          "count": 1,
+          "height": {
+            "min": 3.14,
+            "max": 3.26
+          },
+          "finish": "metal-siding",
+          "color": "#82918d",
+          "window": "fixed",
+          "window_width": {
+            "min": 1.26,
+            "max": 1.4
+          },
+          "window_height": {
+            "min": 1.316,
+            "max": 1.4
+          },
+          "sill": 0.95,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.12,
+            "color": "#424a49",
+            "depth": 0.16
+          }
+        }
+      ],
+      "wall_sign": {
+        "side": "right",
+        "width": 0.6,
+        "height": 1.7,
+        "color": "#d3c9ac"
+      }
+    }
+  ],
+  "attachments": {
+    "ac_units": 1,
+    "meters": 1,
+    "downpipes": 1,
+    "entrance_canopy": true,
+    "garden_trees": 0,
+    "planters": true,
+    "bicycle": false
+  },
+  "site": {
+    "kind": "landscaped",
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  },
+  "storefront": {
+    "signs": [
+      {
+        "kind": "lit-box",
+        "text": "しら穂歯科",
+        "style": "backlit"
+      }
+    ]
+  },
+  "variants_count": 5
+}

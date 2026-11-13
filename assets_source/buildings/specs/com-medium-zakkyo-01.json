@@ -1,8 +1,8 @@
 {
   "id": "com-medium-zakkyo-01",
   "extends": "pencil-building",
-  "revision": 4,
-  "name": "青灰タイルと砂色塔屋のあおば雑居ビル",
+  "revision": 5,
+  "name": "二つの小間口と奥の上階を持つ路地雑居",
   "use": "commercial",
   "density": "medium",
   "level": 1,
@@ -12,40 +12,26 @@
   "seed": 105,
   "masses": [
     {
-      "width": {
-        "min": 10.23,
-        "max": 11
-      },
-      "depth": {
-        "min": 9.3,
-        "max": 10
-      },
-      "x": 0,
-      "z": 0,
+      "width": 10.9,
+      "depth": 10.3,
+      "x": -0.2,
+      "z": 0.14,
       "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 3.33,
       "storeys": [
         {
           "count": 1,
           "height": 3.5,
           "finish": "exposed-concrete",
-          "color": {
-            "any": [
-              "#827f73",
-              "#838781",
-              "#8a877c"
-            ]
-          },
-          "window": "fixed",
-          "window_width": {
-            "min": 1.44,
-            "max": 1.648
-          },
-          "window_height": {
-            "min": 1.35,
-            "max": 1.545
-          },
-          "sill": 0.8,
-          "balcony": "none"
+          "color": "#9c9484",
+          "window": "small",
+          "window_width": 0.75,
+          "window_height": 0.63,
+          "sill": 1.72
         },
         {
           "count": 3,
@@ -53,130 +39,104 @@
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#6f8188",
-              "#6f787b",
-              "#7c8e80"
+              "#6f7b81",
+              "#717978"
             ]
           },
-          "window": "ribbon",
-          "window_width": {
-            "min": 1.89,
-            "max": 2.163
+          "window": "fixed",
+          "window_width": 2.34,
+          "window_height": 1.45,
+          "sill": 0.68,
+          "window_frame": {
+            "width": 0.08,
+            "color": "#44413d",
+            "depth": 0.18
           },
-          "window_height": {
-            "min": 1.26,
-            "max": 1.442
-          },
-          "sill": 0.8,
-          "balcony": "none",
-          "spandrel_color": {
-            "any": [
-              "#4c616e",
-              "#4d6e7b"
-            ]
-          },
-          "tenant_window_text": "喫茶",
-          "tenant_style": "navy-white"
+          "spandrel_color": "#555f63",
+          "emphasized_mullions": true
         }
       ],
-      "roof": "flat-parapet",
-      "roof_material": "membrane",
-      "roof_pitch_deg": 0,
-      "eave": {
-        "min": 0.112,
-        "max": 0.15
-      },
-      "span": {
-        "min": 3.572,
-        "max": 4.256
-      },
-      "terrace_rail": true
+      "terrace_rail": true,
+      "windowless_sides": [
+        "right"
+      ],
+      "loading_entrances": [
+        {
+          "side": "right",
+          "position": -3.65,
+          "count": 1,
+          "width": 1.25,
+          "height": 2.15,
+          "personnel": true
+        }
+      ]
     },
     {
       "width": {
-        "min": 7.068,
-        "max": 7.6
+        "min": 5.15,
+        "max": 5.5
       },
-      "depth": {
-        "min": 6.51,
-        "max": 7
-      },
-      "x": 1,
-      "z": -0.7,
-      "base": 12.2,
-      "storeys": [
-        {
-          "count": 1,
-          "height": {
-            "min": 2.82,
-            "max": 2.98
-          },
-          "finish": {
-            "any": [
-              "mortar",
-              "sprayed-plaster"
-            ]
-          },
-          "color": {
-            "any": [
-              "#b3aca1",
-              "#6f787b",
-              "#7c8e80"
-            ]
-          },
-          "window": {
-            "any": [
-              "fixed",
-              "tall"
-            ]
-          },
-          "window_width": {
-            "min": 1.26,
-            "max": 1.442
-          },
-          "window_height": {
-            "min": 1.44,
-            "max": 1.648
-          },
-          "sill": 0.6,
-          "balcony": "none"
-        }
-      ],
+      "depth": 6.5,
+      "x": 2.18,
+      "z": -0.68,
+      "base": 12.35,
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": {
-        "min": 0.112,
-        "max": 0.15
-      },
-      "span": {
-        "min": 3.29,
-        "max": 3.92
-      },
-      "crown": {
-        "any": [
-          "penthouse",
-          "parapet"
-        ]
-      }
+      "eave": 0.08,
+      "span": 2.3,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.9,
+          "finish": "sprayed-plaster",
+          "color": "#b3a18b",
+          "window": "fixed",
+          "window_width": 1.55,
+          "window_height": 1.52,
+          "sill": 0.7,
+          "window_frame": {
+            "width": 0.08,
+            "color": "#44413d",
+            "depth": 0.16
+          },
+          "window_header": {
+            "depth": 0.15,
+            "color": "#9e8f7c"
+          }
+        }
+      ]
     }
   ],
   "attachments": {
-    "ac_units": {
-      "min": 1,
-      "max": 2
-    },
-    "meters": {
-      "min": 3,
-      "max": 4
-    }
+    "ac_units": 2,
+    "meters": 3,
+    "downpipes": 2,
+    "ducts": true
   },
   "storefront": {
-    "bays": 2
+    "type": "wood-lattice",
+    "bays": 2,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "喫茶 あおば",
+        "style": "navy-white"
+      },
+      {
+        "kind": "fascia",
+        "text": "小路雑貨",
+        "style": "ink-white"
+      }
+    ]
   },
   "site": {
+    "kind": "landscaped",
+    "boundary": "none",
+    "life": "none",
     "carport": false,
-    "street_wall": true
+    "street_wall": false
   },
-  "variants_count": 5
+  "variants_count": 5,
+  "ground": "shop"
 }

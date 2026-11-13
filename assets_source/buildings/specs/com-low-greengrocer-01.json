@@ -1,8 +1,8 @@
 {
   "id": "com-low-greengrocer-01",
   "extends": "shop-house",
-  "revision": 4,
-  "name": "黄土塗壁と瓦屋根の青果店住宅",
+  "revision": 6,
+  "name": "軒下に二つの売台を並べる青果店",
   "use": "commercial",
   "density": "low",
   "level": 1,
@@ -12,117 +12,285 @@
   "seed": 730101,
   "masses": [
     {
-      "width": {
-        "min": 6.612,
-        "max": 7.6
-      },
-      "depth": {
-        "min": 5.916,
-        "max": 6.8
-      },
-      "x": 0,
-      "z": -0.5,
+      "width": 7.2,
+      "depth": 6.4,
+      "x": -0.4,
+      "z": 0.2,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 3.02,
-            "max": 3.18
-          },
+          "height": 3.08,
           "finish": "ceramic-tile",
-          "color": {
-            "any": [
-              "#777f62",
-              "#4f6366",
-              "#66605c"
-            ]
-          },
+          "color": "#788466",
           "window": "small",
-          "window_width": {
-            "min": 0.63,
-            "max": 0.721
-          },
-          "window_height": {
-            "min": 0.585,
-            "max": 0.67
-          },
-          "sill": 1.5,
+          "window_width": 0.72,
+          "window_height": 0.54,
+          "sill": 1.55,
           "balcony": "none"
         },
         {
           "count": 1,
-          "height": {
-            "min": 2.82,
-            "max": 2.98
-          },
-          "finish": {
-            "any": [
-              "mortar",
-              "sprayed-plaster"
-            ]
-          },
-          "color": {
-            "any": [
-              "#c3bdb0",
-              "#8f986c",
-              "#a59c94"
-            ]
-          },
-          "window": {
-            "any": [
-              "sliding",
-              "sliding-grille"
-            ]
-          },
-          "window_width": {
-            "min": 1.62,
-            "max": 1.854
-          },
-          "window_height": {
-            "min": 1.08,
-            "max": 1.236
-          },
-          "sill": 0.85,
+          "height": 2.42,
+          "finish": "mortar",
+          "color": "#bfa678",
+          "window": "sliding",
+          "window_width": 1.52,
+          "window_height": 0.98,
+          "sill": 0.95,
           "balcony": "none",
-          "side_tall_windows": true
+          "window_frame": {
+            "width": 0.07,
+            "color": "#665746",
+            "depth": 0.12
+          }
         }
       ],
-      "roof": {
-        "any": [
-          "gable",
-          "hip"
-        ]
-      },
+      "roof": "hip",
       "roof_material": "kawara",
-      "roof_pitch_deg": {
-        "min": 25,
-        "max": 31
-      },
-      "eave": {
-        "min": 0.36,
-        "max": 0.48
-      },
-      "span": {
-        "min": 2.914,
-        "max": 3.472
-      }
+      "roof_pitch_deg": 28,
+      "eave": 0.39,
+      "span": 3.06,
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 1.9,
+          "count": 1,
+          "width": 1.15,
+          "height": 2.1,
+          "personnel": true
+        }
+      ]
     }
   ],
   "attachments": {
-    "ac_units": 1,
-    "meters": {
-      "min": 1,
-      "max": 2
-    },
-    "downpipes": {
-      "min": 1,
-      "max": 2
-    }
+    "ac_units": 0,
+    "water_heaters": 0,
+    "meters": 0,
+    "downpipes": 1,
+    "antenna": false,
+    "planters": false,
+    "truck_yard": true
   },
   "site": {
+    "kind": "landscaped",
+    "boundary": "none",
     "carport": false,
-    "street_wall": true
+    "street_wall": false
   },
-  "variants_count": 4
+  "variants_count": 4,
+  "ground": "shop-house",
+  "shapes": [
+    {},
+    {
+      "masses": [
+        {
+          "width": 7.2,
+          "depth": 6.4,
+          "x": -0.4,
+          "z": 0.2,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.08,
+              "finish": "ceramic-tile",
+              "color": "#788466",
+              "window": "small",
+              "window_width": 0.72,
+              "window_height": 0.54,
+              "sill": 1.55,
+              "balcony": "none"
+            },
+            {
+              "count": 1,
+              "height": 2.42,
+              "finish": "mortar",
+              "color": "#bfa678",
+              "window": "sliding-grille",
+              "window_width": 1.21,
+              "window_height": 0.98,
+              "sill": 0.95,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.07,
+                "color": "#665746",
+                "depth": 0.12
+              }
+            }
+          ],
+          "roof": "gable",
+          "roof_material": "kawara",
+          "roof_pitch_deg": 28,
+          "eave": 0.39,
+          "span": 2.03,
+          "roof_ridge": "long",
+          "eave_gable": 0.3,
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 1.9,
+              "count": 1,
+              "width": 1.15,
+              "height": 2.1,
+              "personnel": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 7.2,
+          "depth": 6.4,
+          "x": -0.4,
+          "z": 0.2,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.08,
+              "finish": "ceramic-tile",
+              "color": "#788466",
+              "window": "small",
+              "window_width": 0.72,
+              "window_height": 0.54,
+              "sill": 1.55,
+              "balcony": "none"
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.1,
+          "span": 3.1,
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 1.9,
+              "count": 1,
+              "width": 1.15,
+              "height": 2.1,
+              "personnel": true
+            }
+          ]
+        },
+        {
+          "width": 7.2,
+          "depth": 5.8,
+          "x": -0.4,
+          "z": -0.1,
+          "base": 3.23,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.42,
+              "finish": "mortar",
+              "color": "#bfa678",
+              "window": "sliding",
+              "window_width": 1.31,
+              "window_height": 0.98,
+              "sill": 0.95,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.07,
+                "color": "#665746",
+                "depth": 0.12
+              }
+            }
+          ],
+          "roof": "hip",
+          "roof_material": "kawara",
+          "roof_pitch_deg": 27,
+          "eave": 0.35,
+          "span": 2.1
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 7.2,
+          "depth": 6.4,
+          "x": -0.4,
+          "z": 0.2,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.08,
+              "finish": "ceramic-tile",
+              "color": "#788466",
+              "window": "small",
+              "window_width": 0.72,
+              "window_height": 0.54,
+              "sill": 1.55,
+              "balcony": "none"
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.24,
+          "span": 3.2,
+          "roof_edge_band": {
+            "color": "#6d735c",
+            "depth": 0.12
+          },
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 1.9,
+              "count": 1,
+              "width": 1.15,
+              "height": 2.1,
+              "personnel": true
+            }
+          ]
+        },
+        {
+          "width": 5.8,
+          "depth": 5.65,
+          "x": 0.23,
+          "z": -0.12,
+          "base": 3.23,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.42,
+              "finish": "mortar",
+              "color": "#bfa678",
+              "window": "sliding",
+              "window_width": 1.72,
+              "window_height": 0.98,
+              "sill": 0.75,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.07,
+                "color": "#665746",
+                "depth": 0.12
+              }
+            }
+          ],
+          "roof": "hip",
+          "roof_material": "kawara",
+          "roof_pitch_deg": 31,
+          "eave": 0.29,
+          "span": 2.5
+        }
+      ]
+    }
+  ],
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 2,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "青果 あお枝",
+        "style": "green-white"
+      }
+    ]
+  }
 }

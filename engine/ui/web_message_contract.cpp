@@ -271,7 +271,8 @@ std::string_view allowed_keys(std::string_view type) noexcept {
         "sideMaterial topMaterial bottomMaterial segments targetAppearance appearanceSlot "
         "appearanceName appearanceWeight appearanceTexture appearanceReflectivity appearanceRoughness "
         "appearanceEmission appearanceTextureScale appearanceAlphaMode appearanceAlphaCutoff "
-        "appearanceDoubleSided appearanceR appearanceG appearanceB";
+        "appearanceDoubleSided appearanceR appearanceG appearanceB "
+        "componentKind startX startY startZ endX endY endZ yaw";
     if (type == "trainSelection") return "type action selectionToken";
     if (type == "stationExtension") return "type action stationId cars previewRevision";
     if (type == "stationModule") return "type action stationId kind slotId moduleId previewRevision";
@@ -614,7 +615,19 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "tutorialSelect") valid = string_is("course", {"FirstSteps", "CityFoundation", "FirstCity"});
     else if (type == "tutorialFinance") valid = string_is("action", {"closed", "debt", "maintenance", "tax", "citizen"});
     else if (type == "roadBuilder") valid = string_is("action", {"addElement", "close", "duplicateElement", "editAsset", "moveElement", "openPreset", "removeElement", "save", "selectAsset", "selectElement", "selectNarrowLane", "setAccess", "setDirection", "setName", "setSpeed", "setWidth", "setZoning", "toggleMode"});
-    else if (type == "assetBuilder") valid = string_is("action", {"addAppearance", "addBox", "addCylinder", "addPlane", "clearStationPreset", "clearTrainPreset", "close", "deleteAppearance", "deleteObject", "duplicateAppearance", "duplicateObject", "generateStation", "generateTrain", "load", "loadProject", "loadStationPreset", "loadTrainPreset", "new", "open", "place", "preview", "publish", "save", "saveAs", "select", "selectAppearance", "selectAppearanceSlot", "selectObject", "setAppearance"});
+    else if (type == "assetBuilder") {
+        valid = string_is("action", {"addAppearance", "addBox", "addCylinder", "addPlane", "clearStationPreset",
+            "clearTrainPreset", "close", "deleteAppearance", "deleteObject", "duplicateAppearance",
+            "duplicateObject", "frameAsset", "frameEntrance", "generateStation", "generateTrain", "load", "loadProject", "loadStationPreset",
+            "loadTowerMk2", "loadTrainPreset", "moveComponent", "new", "open", "place", "placeComponent",
+            "preview", "publish", "save", "saveAs", "select", "selectAppearance", "selectAppearanceSlot",
+            "selectObject", "setAppearance"});
+        if (string_is("action", {"placeComponent", "moveComponent"})) {
+            valid = valid && number_is("componentKind",5.0,8.0,true) && number_is("yaw",-36000.0,36000.0);
+            for (const auto* axis : {"startX","startY","startZ","endX","endY","endZ"})
+                valid = valid && number_is(axis,-100000.0,100000.0);
+        }
+    }
     else if (type == "trainSelection") {
         const auto* token = find_field(fields, "selectionToken");
         valid = string_is("action", {"clear", "delete", "cabView"}) &&

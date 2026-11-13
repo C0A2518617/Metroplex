@@ -1,0 +1,156 @@
+{
+  "extends": "podium-office",
+  "id": "off-high-ivory-shoulder-02",
+  "revision": 4,
+  "name": "赤茶の三層肩と象牙色縦窓のオフィス",
+  "use": "office",
+  "density": "high",
+  "level": 3,
+  "lot_width": 26,
+  "lot_depth": 30,
+  "frontage": 26,
+  "seed": 83041015,
+  "variants": 5,
+  "masses": [
+    {
+      "width": {
+        "min": 21.168,
+        "max": 21.6
+      },
+      "depth": {
+        "min": 24.108,
+        "max": 24.6
+      },
+      "x": 0,
+      "z": 1,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "span": {
+        "min": 7,
+        "max": 7.5
+      },
+      "storeys": [
+        {
+          "count": 3,
+          "height": 3.65,
+          "finish": "brick",
+          "color": {
+            "any": [
+              "#8e8480",
+              "#978d88",
+              "#877e7a"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 1.89,
+            "max": 2.1
+          },
+          "window_height": {
+            "min": 1.833,
+            "max": 1.95
+          },
+          "sill": 0.8,
+          "balcony": "none",
+          "pilasters": true
+        }
+      ],
+      "terrace_rail": true
+    },
+    {
+      "width": {
+        "min": 14.96,
+        "max": 17
+      },
+      "depth": {
+        "min": 17.46,
+        "max": 19.4
+      },
+      "x": 0.7,
+      "z": -0.7,
+      "base": 10.95,
+      "roof": {
+        "any": [
+          "flat",
+          "flat-parapet"
+        ]
+      },
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "span": {
+        "min": 5.3,
+        "max": 5.8
+      },
+      "storeys": [
+        {
+          "count": {
+            "min": 8,
+            "max": 10
+          },
+          "height": {
+            "min": 3.24,
+            "max": 3.36
+          },
+          "finish": "precast",
+          "color": {
+            "any": [
+              "#b6aa90",
+              "#9cafa9",
+              "#9faabb"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.305,
+            "max": 1.45
+          },
+          "window_height": {
+            "min": 2.115,
+            "max": 2.25
+          },
+          "sill": 0.4,
+          "balcony": "none",
+          "pilasters": true,
+          "side_tall_windows": true
+        }
+      ],
+      "crown": {
+        "any": [
+          "parapet",
+          "louvres",
+          "penthouse"
+        ]
+      }
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 0,
+      "max": 1
+    },
+    "meters": {
+      "min": 3,
+      "max": 4
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
+    "garden_trees": {
+      "min": 0,
+      "max": 2
+    },
+    "bicycle": false
+  },
+  "site": {
+    "kind": "landscaped",
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 6
+}

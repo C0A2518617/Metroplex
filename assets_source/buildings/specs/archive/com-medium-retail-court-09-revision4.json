@@ -1,0 +1,220 @@
+{
+  "id": "com-medium-retail-court-09",
+  "extends": "pencil-building",
+  "revision": 4,
+  "name": "砂色基壇と緑タイルの段状テラス店舗",
+  "use": "commercial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 28,
+  "lot_depth": 26,
+  "frontage": 28,
+  "seed": 730209,
+  "masses": [
+    {
+      "width": {
+        "min": 20.46,
+        "max": 22
+      },
+      "depth": {
+        "min": 16.74,
+        "max": 18
+      },
+      "x": 0,
+      "z": -0.6,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.6,
+          "finish": "precast",
+          "color": {
+            "any": [
+              "#bcb5a9",
+              "#8c9c93",
+              "#a49c88"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 1.62,
+            "max": 1.854
+          },
+          "window_height": {
+            "min": 1.35,
+            "max": 1.545
+          },
+          "sill": 0.8,
+          "balcony": "none"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 4.7,
+        "max": 5.6
+      },
+      "terrace_rail": true
+    },
+    {
+      "width": {
+        "min": 14.88,
+        "max": 16
+      },
+      "depth": {
+        "min": 11.16,
+        "max": 12
+      },
+      "x": -1,
+      "z": -2,
+      "base": 3.6,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 3.1,
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#76866f",
+              "#687370",
+              "#8a9174"
+            ]
+          },
+          "window": "ribbon",
+          "window_width": {
+            "min": 1.62,
+            "max": 1.854
+          },
+          "window_height": {
+            "min": 1.395,
+            "max": 1.597
+          },
+          "sill": 0.8,
+          "balcony": "none",
+          "emphasized_mullions": true
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 3.76,
+        "max": 4.48
+      },
+      "terrace_rail": true
+    },
+    {
+      "width": {
+        "min": 9.3,
+        "max": 10
+      },
+      "depth": {
+        "min": 7.44,
+        "max": 8
+      },
+      "x": -2,
+      "z": -2.5,
+      "base": 9.8,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.02,
+            "max": 3.18
+          },
+          "finish": "board",
+          "color": {
+            "any": [
+              "#665b48",
+              "#687370",
+              "#8a9174"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.26,
+            "max": 1.442
+          },
+          "window_height": {
+            "min": 1.8,
+            "max": 2.06
+          },
+          "sill": 0.35,
+          "balcony": "none"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 3.76,
+        "max": 4.48
+      },
+      "crown": {
+        "any": [
+          "parapet",
+          "louvres"
+        ]
+      }
+    }
+  ],
+  "ground": "shop",
+  "storefront": {
+    "bays": {
+      "min": 2,
+      "max": 3
+    },
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "時計眼鏡 かすみ坂",
+        "style": "ink-white"
+      },
+      {
+        "kind": "rooftop",
+        "text": "時計眼鏡 かすみ坂",
+        "style": "ink-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "meters": {
+      "min": 2,
+      "max": 3
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
+    "ducts": false,
+    "planters": true,
+    "bicycle": false,
+    "vending_machine": false,
+    "rooftop_tank": false,
+    "garden_trees": 2
+  },
+  "variants": 4,
+  "site": {
+    "kind": "landscaped",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 5
+}

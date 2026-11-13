@@ -1,1 +1,17 @@
 #assetBuilderModal button{color:#f0f2e9;background:#2b3e49;border:1px solid;border-color:#78909d #0b141a #0b141a #78909d;border-radius:2px;padding:7px 9px;cursor:pointer;box-shadow:1px 1px 0 #0009}#assetBuilderModal button:hover{background:#354b58}#assetBuilderModal input,#assetBuilderModal select{box-sizing:border-box;width:100%;color:#f0f2e9;background:#101a20;border:1px solid;border-color:#0b141a #78909d #78909d #0b141a;border-radius:0;padding:6px}#assetBuilderModal label{display:grid;gap:3px;color:#b5c0c4}#assetBuilderModal h2{color:#fff}#assetBuilderModal fieldset{display:grid;gap:8px;border:1px solid #78909d;border-radius:0;padding:10px}#assetBuilderModal legend{color:#66c8e8;padding:0 5px}#assetBuilderModal .asset-grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}#assetBuilderModal .asset-actions{display:flex;flex-wrap:wrap;gap:5px}#assetBuilderModal #assetBuilderClose{color:#f0f2e9;background:#2b3e49;font-size:18px;line-height:1;padding:5px 9px}#assetBuilderModal #assetBuilderStatus{color:#b5c0c4;background:#101a20;border:1px solid #0b141a;border-radius:0;padding:8px;min-height:18px}#assetBuilderModal .asset-section-title{margin:10px 0 3px;color:#66c8e8;font-weight:700}#assetBuilderModal #assetObjectList button[aria-current="true"]{background:#173b5d}
+#assetComponentPlan{width:100%;height:auto;display:block;border:1px solid #708994;touch-action:none;cursor:crosshair}
+#assetComponentHint{margin:0;color:#b9cbd0}
+#assetComponentEnd[hidden],#assetComponentYawLabel[hidden],#assetPrimitiveFields[hidden]{display:none}
+#assetPrimitiveFields{display:grid;gap:8px}
+#assetObjectList{max-height:155px;overflow:auto;align-content:start}
+#assetBuilderModal button:disabled{opacity:.45;cursor:default}
+.asset-builder-mode #assetBuilderOpen{position:fixed;top:12px;right:12px;z-index:79}
+.asset-builder-mode #assetComponentPlan{cursor:crosshair!important}
+.asset-builder-mode :is(#assetBuilderModal,#assetBuilderOpen) button,
+.asset-builder-mode #assetBuilderOpen{cursor:pointer!important}
+.asset-builder-mode #assetBuilderModal input{cursor:text!important}
+@media(max-width:1000px){
+  .asset-builder-mode #assetBuilderModal>div{grid-template-columns:minmax(0,1fr)!important}
+  .asset-builder-mode #assetBuilderModal aside{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .asset-builder-mode #assetBuilderList{grid-column:1/-1;max-height:100px;overflow:auto}
+}

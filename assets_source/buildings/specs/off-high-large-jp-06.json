@@ -1,7 +1,7 @@
 {
   "id": "off-high-large-jp-06",
-  "name": "Japanese off large 06",
-  "extends": "podium-office",
+  "revision": 2,
+  "name": "三つの折れ面に陶製縦フィンが並ぶオフィス",
   "use": "office",
   "density": "high",
   "level": 3,
@@ -9,30 +9,164 @@
   "lot_depth": 30,
   "frontage": 50,
   "seed": 91205,
+  "variants_count": 1,
+  "variants": 6,
+  "ground": "lobby",
+  "office_curtain_wall": true,
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 1,
+    "signs": []
+  },
+  "site": {
+    "kind": "danchi-court",
+    "boundary": "none",
+    "life": "none",
+    "street_wall": false,
+    "carport": false,
+    "paving": "paving-grey",
+    "grass_ratio": 0,
+    "bicycles": 0,
+    "shelter": false,
+    "slide": false
+  },
+  "attachments": {
+    "entrance_canopy": true,
+    "rooftop_cooling": true,
+    "meters": 1
+  },
   "masses": [
     {
       "width": 46,
       "depth": 24,
-      "storeys": [
-        {
-          "count": 15,
-          "height": 3.2,
-          "finish": "precast",
-          "color": "#c8b9a8",
-          "window": "ribbon",
-          "window_width": 1.6,
-          "window_height": 1.8,
-          "sill": 0.8,
-          "balcony": "none",
-          "cornice": true,
-          "spandrel_color": "#a7a39a"
-        }
-      ],
-      "roof": "flat-parapet",
+      "x": 0,
+      "z": 0,
+      "base": 0,
+      "span": 6.2,
+      "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.2,
-      "span": 3.0
+      "eave": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 4.6,
+          "finish": "exposed-concrete",
+          "color": "#77706a",
+          "window": "fixed",
+          "window_width": 4.6,
+          "window_height": 2.95,
+          "sill": 0.56,
+          "emphasized_mullions": true
+        }
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": -19.0,
+          "count": 1,
+          "width": 1.8,
+          "height": 2.4,
+          "personnel": true
+        }
+      ]
+    },
+    {
+      "width": 16,
+      "depth": 22.0,
+      "x": 0,
+      "z": -1.0,
+      "base": 4.6,
+      "span": 4.5,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "storeys": [
+        {
+          "count": 14,
+          "height": 3.1,
+          "finish": "ceramic-tile",
+          "color": "#9b543e",
+          "window": "fixed",
+          "window_width": 3.45,
+          "window_height": 2.63,
+          "sill": 0.23,
+          "window_frame": {
+            "width": 0.14,
+            "depth": 0.19,
+            "color": "#864735"
+          }
+        }
+      ],
+      "windowless_sides": [
+        "left",
+        "right"
+      ]
+    },
+    {
+      "width": 15,
+      "depth": 23.2,
+      "x": -15.5,
+      "z": -0.4,
+      "base": 4.6,
+      "span": 4.5,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "storeys": [
+        {
+          "count": 14,
+          "height": 3.1,
+          "finish": "ceramic-tile",
+          "color": "#9b543e",
+          "window": "fixed",
+          "window_width": 3.45,
+          "window_height": 2.63,
+          "sill": 0.23,
+          "window_frame": {
+            "width": 0.14,
+            "depth": 0.19,
+            "color": "#864735"
+          }
+        }
+      ],
+      "windowless_sides": [
+        "right"
+      ]
+    },
+    {
+      "width": 15,
+      "depth": 24,
+      "x": 15.5,
+      "z": 0,
+      "base": 4.6,
+      "span": 4.5,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "storeys": [
+        {
+          "count": 14,
+          "height": 3.1,
+          "finish": "ceramic-tile",
+          "color": "#9b543e",
+          "window": "fixed",
+          "window_width": 3.45,
+          "window_height": 2.63,
+          "sill": 0.23,
+          "window_frame": {
+            "width": 0.14,
+            "depth": 0.19,
+            "color": "#864735"
+          }
+        }
+      ],
+      "windowless_sides": [
+        "left"
+      ]
     }
   ]
 }

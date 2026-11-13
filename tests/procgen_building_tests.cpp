@@ -1,6 +1,7 @@
 #include "engine/assets/procgen/procgen_contract.h"
 #include "engine/assets/procgen/signs_kit.h"
 #include "engine/assets/procgen/c_detail.h"
+#include "engine/assets/procgen/night_signage.h"
 #include "engine/assets/growable_buildings.h"
 #include "engine/assets/material_runtime.h"
 #include <algorithm>
@@ -277,6 +278,35 @@ void check_wall_attachments(const BuildingSpec& spec,const AssetDocument& doc) {
         if (closest>1.2F) throw std::runtime_error(doc.name+": wall attachment is detached: "+name);
     }
 }
+void apartment_access_checks() {
+    constexpr auto json=R"({"id":"midrise-access","name":"Midrise access","density":"medium","lot_width":14,"lot_depth":14,"frontage":14,
+        "masses":[{"width":8,"depth":8,"roof":"flat","eave":0,"gallery_stairs":"right","gallery_units":2,
+            "apartment_entries":[{"x":-2,"width":1.1},{"x":2,"width":1.1}],
+            "storeys":[{"height":2.8},{"count":3,"height":2.8,"balcony":"continuous","balcony_depth":1.0,"opposite_balcony":true}]}]})";
+    BuildingSpec spec; std::vector<ValidationIssue> issues;
+    require(parse_building_spec(json,spec,issues),"midrise access fixture rejected");
+    const auto doc=generate_building(spec);
+    check_bounds(doc);
+    const auto landing=std::find_if(doc.objects.begin(),doc.objects.end(),[](const auto& o){
+        return o.name=="[lod:body] gallery stair access landing";
+    });
+    require(landing!=doc.objects.end(),"gallery stairs must connect to an upper gallery");
+    require(landing->position[0]-landing->dimensions[0]*.5F<=3.851F &&
+        landing->position[0]+landing->dimensions[0]*.5F>=5.93F,
+        "landing must reach the gallery and the next flight");
+    const float level=landing->position[1]+landing->dimensions[1]*.5F;
+    require(std::abs(level-2.95F)<.001F,"gallery stair landing must match the finished floor");
+    require(std::count_if(doc.objects.begin(),doc.objects.end(),[](const auto& o){
+        return o.name=="[lod:body] apartment entry landing";
+    })==2,"each street entrance needs its own landing");
+    require(std::any_of(doc.objects.begin(),doc.objects.end(),[](const auto& o){
+        return o.name=="[lod:mid] balcony slab" && o.position[2]>4.F;
+    }),"balcony opposite rear gallery missing");
+    spec.lot_width=11.F; spec.frontage=11.F;
+    issues.clear();
+    require(!validate_building_spec(spec,issues) && has_issue(issues,"$.masses[0].gallery_stairs"),
+        "gallery stair must reserve enough side yard");
+}
 void facade_checks() {
     BuildingSpec spec; spec.id="fixture"; spec.name="Fixture";
     MassSpec mass; StoreySpec storey; storey.count=2; storey.balcony=BalconyKind::Railing;
@@ -363,6 +393,30 @@ void extended_spec_checks() {
     require(!validate_building_spec(spec,issues),"out-of-face loading entrance accepted");
     spec.masses[0].loading_entrances[0].position=0.F; spec.storefront.signs[0].roof_mass=std::uint8_t{7}; issues.clear();
     require(!validate_building_spec(spec,issues),"invalid roof mass accepted");
+}
+void service_entrance_checks() {
+    constexpr auto json=R"({"id":"service-entry","name":"Service entry","use":"commercial","density":"medium",
+        "lot_width":20,"lot_depth":20,"frontage":20,"ground":"shop","masses":[{"width":12,"depth":10,
+        "eave":0,"roof":"flat","storeys":[{"height":5}],"loading_entrances":[
+            {"side":"back","position":-2,"width":3.5,"height":4.3},
+            {"side":"back","position":2,"width":1.05,"height":2.15,"personnel":true}]}]})";
+    BuildingSpec spec;
+    std::vector<ValidationIssue> issues;
+    require(parse_building_spec(json,spec,issues),"service entry fixture rejected");
+    const auto doc=generate_building(spec);
+    check_bounds(doc);
+    const auto count=[&](std::string_view name) {
+        return std::count_if(doc.objects.begin(),doc.objects.end(),[&](const auto& o){return o.name.find(name)!=std::string::npos;});
+    };
+    require(count("Shop bay structural pier")>0 && count("loading shutter slats")==1 && count("personnel door pull")==1,
+        "storefront, loading shutter and personnel entry must coexist");
+    const auto back_dock=std::find_if(doc.objects.begin(),doc.objects.end(),[](const auto& o) {
+        return o.name=="[lod:body] entrance door" && o.rotation_degrees[1]==180.F && o.position[0]<0.F;
+    });
+    require(back_dock!=doc.objects.end() && std::abs(back_dock->dimensions[2]-4.25F)<.001F,
+        "back dock did not receive the authored opening height");
+    spec.masses[0].loading_entrances[0].height=5.F;
+    require(!validate_building_spec(spec,issues),"overheight dock was accepted");
 }
 void house_side_parking_checks() {
     constexpr auto json=R"({"id":"house-side-test","name":"House","lot_width":11,"lot_depth":15,"frontage":11,"attachments":{"house_details":true},"site":{"carport":true},"masses":[{"width":7.2,"depth":7.2,"x":1.55,"z":-1,"eave":0.3,"storeys":[{"count":2}]}]})";
@@ -555,7 +609,14 @@ void site_checks() {
     require(std::none_of(no_equipment.objects.begin(),no_equipment.objects.end(),[](const auto& object){return object.name.find("800mm condenser")!=std::string::npos || object.name.find("water heater")!=std::string::npos || object.name.find("meter cabinet")!=std::string::npos;}),"explicit zero equipment ignored");
     choices.use=Use::Commercial; choices.ground=GroundFloorKind::Shop;
     const auto commercial=generate_building(choices);
-    require(std::any_of(commercial.objects.begin(),commercial.objects.end(),[](const auto& object){return object.name.find("automatic rooftop lettering")!=std::string::npos;}),"automatic rooftop sign missing");
+    require(std::any_of(commercial.objects.begin(),commercial.objects.end(),
+        [](const auto& object){return is_automatic_rooftop_sign(object.name);}),
+        "automatic rooftop parts must still resolve in saved documents");
+    require(!is_automatic_rooftop_sign("[lod:mid] C detail rooftop safety post"),
+        "rooftop equipment must not be hidden with automatic signs");
+    if (!automatic_building_signage_enabled())
+        require(make_night_sign_layout(commercial,GrowableBuildingUse::Commercial,GrowableBuildingDensity::Medium,
+            1U,1.F,1.F,{100.F,true}).panels.empty(),"automatic signage must remain off on commercial buildings");
     spec.use=Use::Industrial; spec.site_boundary=SiteBoundary::WeldedMesh;
     check_bounds(generate_building(spec));
     spec.use=Use::Residential; spec.density=Density::Medium;
@@ -613,21 +674,103 @@ void budget_class_checks() {
     rejected=false; try { tower.box("overflow",{0,0,0},{1,1,1},0); } catch (const std::length_error&) { rejected=true; }
     require(rejected,"tower builder exceeded its limit");
 }
+void rebuilt_tower_geometry_checks(const std::vector<BuildingSpec>& specs) {
+    const auto tower=[&](std::string_view id) {
+        const auto spec=std::find_if(specs.begin(),specs.end(),[&](const auto& entry) { return entry.id==id; });
+        if (spec==specs.end()) throw std::runtime_error(std::string(id)+" missing from the game catalog");
+        return generate_building(*spec);
+    };
+    const auto count=[](const AssetDocument& doc,std::string_view name) {
+        return std::count_if(doc.objects.begin(),doc.objects.end(),
+            [&](const auto& object) { return object.name==name; });
+    };
+    const auto slender=tower("res-high-jp-tower-compact-01");
+    require(count(slender,"[lod:body] tower recess return")==2 &&
+        count(slender,"[lod:body] C roof footprint deck")==3,
+        "slender tower must retain the recess in the body and roof");
+    const auto stepped=tower("res-high-jp-tower-compact-02");
+    require(count(stepped,"[lod:body] setback terrace planter")==3 &&
+        count(stepped,"[lod:body] terrace entrance threshold")==3,
+        "stepped tower must retain all three planted terraces and entrances");
+    const auto twin=tower("res-high-jp-tower-ref-01");
+    require(std::count_if(twin.objects.begin(),twin.objects.end(),
+        [](const auto& object) { return object.kind==AssetObjectKind::ParkBench; })==2,
+        "shared forecourt must retain its two benches");
+    const auto octagon=tower("res-high-jp-tower-ref-02");
+    require(count(octagon,"[lod:body] C roof chamfer deck infill")==8 &&
+        count(octagon,"[lod:body] chamfered corner window")>=4,
+        "octagonal tower must retain its clipped roof and glazed corners");
+    const auto compact=tower("off-high-jp-tower-compact-01");
+    const auto roof=std::find_if(compact.objects.begin(),compact.objects.end(),
+        [](const auto& object) { return object.name=="[lod:body] C roof rear shed roof panel"; });
+    require(roof!=compact.objects.end() && roof->rotation_degrees[0]>7.F &&
+        roof->rotation_degrees[0]<9.F,"office roof must rise gently toward the rear");
+    require(count(compact,"[lod:body] service core metal spine")==1 &&
+        count(compact,"[lod:body] service core intake panel")>=3,
+        "office service elevation must retain its recessed spine and intake panels");
+    const auto bridge=tower("off-high-jp-tower-ref-01");
+    require(count(bridge,"[lod:body] raised mass soffit")==1,"office opening must have an overhead soffit");
+    require(count(bridge,"[lod:body] bridge soffit fascia")==2,"office opening must retain its soffit framing");
+    for (const auto* office:{&compact,&bridge}) {
+        require(make_night_sign_layout(*office,GrowableBuildingUse::Office,GrowableBuildingDensity::High,
+            1U,1.F,1.F,{100.F,true}).panels.empty(),"office must not receive automatic commercial signs");
+        require(std::none_of(office->objects.begin(),office->objects.end(),[](const auto& object) {
+            return object.name.find("rooftop sign")!=std::string::npos ||
+                object.name.find("rooftop lettering")!=std::string::npos;
+        }),"office must not generate an automatic rooftop sign");
+    }
+    for (const auto& object:bridge.objects) {
+        // The whole centre of the opening stays clear at its mid-height,
+        // including arrayed facade details and the less detailed body mesh.
+        c_detail::P half{};
+        for (unsigned axis=0;axis<3;++axis) {
+            c_detail::P extent{};
+            extent[axis]=object.dimensions[axis]*.5F;
+            const auto rotated=c_detail::rotate(extent,object.rotation_degrees);
+            for (unsigned i=0;i<3;++i) half[i]+=std::abs(rotated[i]);
+        }
+        for (unsigned y=0;y<object.array_count[1];++y) {
+            const float level=object.position[1]+y*object.array_spacing[1];
+            if (std::abs(level-123.F)>half[1]) continue;
+            for (unsigned x=0;x<object.array_count[0];++x) {
+                const float edge=object.position[0]+x*object.array_spacing[0];
+                require(std::abs(edge)-half[0]>=8.F,"office opening is blocked at mid-height");
+            }
+        }
+    }
+}
 void generated_checks() {
     budget_class_checks();
     EnvironmentGuard guard; set_environment("METROPLEX_BUILDING_SPECS_DIR","");
     std::vector<ValidationIssue> issues; const auto specs=load_builtin_specs(&issues);
     if (!issues.empty()) throw std::runtime_error(issues.front().path+": "+issues.front().message);
     require(specs.size()>=7U,"expected embedded specifications");
+    rebuilt_tower_geometry_checks(specs);
     for (const auto& entry:specs) {
         std::vector<BuildingSpec> variants{entry};
         variants.insert(variants.end(),entry.resolved_variants.begin(),entry.resolved_variants.end());
         for (const auto& variant:variants) {
             SiteDiagnostics diagnostics;
             const auto doc=generate_building(variant,&diagnostics);
+            if (variant.id=="off-high-jp-tower-compact-01") {
+                const auto& body=variant.masses.at(1);
+                float top=body.base;
+                for (const auto& storey:body.storeys) top+=storey.count*storey.height;
+                require(variant.lot_width==26.F && variant.lot_depth==26.F &&
+                    top<=3.25F*std::min(body.width,body.depth),
+                    "compact office tower is too slender for its 26 m site");
+                check_bounds(doc);
+            }
             if (!diagnostics.early_return && diagnostics.boundary==SiteBoundary::Hedge)
                 require(diagnostics.fence,"resolved hedge has no boundary");
             require(doc.objects.size()<=(variant.tower_budget ? kTowerObjectLimit : kStandardObjectLimit),"built-in specification exceeds object budget");
+            if (variant.id=="res-low-jp-wood-apt-01" || variant.id=="res-low-ka-steel-apt-01") {
+                const auto tread=std::find_if(doc.objects.begin(),doc.objects.end(),[](const auto& o) {
+                    return o.name.find("outer steel stair tread")!=std::string::npos;
+                });
+                require(tread!=doc.objects.end() && tread->position[1]+tread->dimensions[1]*.5F<=.331F,
+                    "apartment stair must start at outdoor grade");
+            }
         }
     }
 
@@ -698,7 +841,8 @@ void generated_checks() {
         }
         require(validate(a,&error),"generated document is invalid");
         require(a.revision==0,"editable document revision must remain zero");
-        require(a.appearances.size()==spec.variants,"requested appearance variants are missing");
+        require(a.appearances.size()==(spec.tower_palettes.empty() ? spec.variants : spec.tower_palettes.size()),
+            "requested appearance variants are missing");
         auto changed=spec; ++changed.revision; ++changed.seed;
         require(generate_building(changed).id==a.id,"stable spec ID must not depend on seed or revision");
         try { check_bounds(a); } catch(const std::exception& e) { throw std::runtime_error(spec.id+": "+e.what()); }
@@ -727,6 +871,77 @@ void generated_checks() {
     set_environment("METROPLEX_GENERATED_BUILDINGS","off"); GrowableBuildingCatalog old; old.reset_to_builtins();
     set_environment("METROPLEX_GENERATED_BUILDINGS","mix"); GrowableBuildingCatalog mixed; mixed.reset_to_builtins();
     set_environment("METROPLEX_GENERATED_BUILDINGS","only"); GrowableBuildingCatalog current; current.reset_to_builtins();
+    for (const auto& previous : old.assets()) {
+        if (!previous.document.growable.enabled) continue;
+        require(current.resolve(previous.revision)!=nullptr,"legacy growable must resolve for saved cities");
+        require(std::none_of(current.assets().begin(),current.assets().end(),
+            [&](const auto& entry) { return entry.revision==previous.revision; }),
+            "legacy growable must stay out of the active catalog");
+    }
+    for (const auto& archived : load_archived_specs()) {
+        const auto check_revision = [&](const BuildingSpec& spec) {
+            const auto archived_document = generate_building(spec);
+            const AssetRevision revision{archived_document.id, spec.revision};
+            require(old.resolve(revision) && mixed.resolve(revision) && current.resolve(revision),
+                "saved procedural building revision must resolve in every catalog mode");
+            require(std::none_of(current.assets().begin(), current.assets().end(),
+                [&](const auto& entry) { return entry.revision == revision; }),
+                "archived procedural building must be excluded from selection");
+            const auto latest = std::find_if(current.assets().begin(), current.assets().end(),
+                [&](const auto& entry) { return entry.revision.id == revision.id; });
+            require(latest != current.assets().end() && latest->revision.revision > revision.revision,
+                "current procedural building must have a newer revision with the same identity");
+            const auto silhouette_part = spec.id=="off-high-jp-tower-compact-01"
+                ? std::string_view{"rear shed roof"}
+                : spec.id=="res-high-jp-tower-ref-01" ? std::string_view{"C roof parapet"}
+                : std::string_view{"tower rooftop core"};
+            if (spec.id.find("jp-tower")!=std::string::npos)
+                require(std::any_of(latest->document.objects.begin(), latest->document.objects.end(),
+                    [&](const auto& object) {
+                        return object.name.starts_with("[lod:body]") &&
+                            object.name.find(silhouette_part)!=std::string::npos;
+                    }),"distant tower must retain its roof silhouette");
+        };
+        check_revision(archived);
+        for (const auto& variant : archived.resolved_variants) check_revision(variant);
+    }
+    const auto mk2=std::find_if(specs.begin(),specs.end(),
+        [](const auto& spec) { return spec.id=="res-high-jp-tower-mk2-01"; });
+    require(mk2!=specs.end(),"MK2 tower missing");
+    const auto tower=generate_building(*mk2);
+    require(tower.appearances.size()==4U && tower.appearances.front().id=="ivory-bronze" &&
+        tower.appearances.front().weight==5.F && tower.appearances.back().weight==1.F,
+        "MK2 appearance order or weights changed");
+    const auto former=current.resolve({tower.id,1U});
+    require(former && former->appearances.empty(),"MK2 revision 1 must preserve the original finish");
+    const auto find_slot=[&](std::string_view name) {
+        const auto it=std::find_if(tower.materials.begin(),tower.materials.end(),
+            [&](const auto& material) { return material.name==name; });
+        require(it!=tower.materials.end(),"expected MK2 material is missing");
+        return static_cast<std::size_t>(it-tower.materials.begin());
+    };
+    const auto wall=find_slot("[pg:trim] tower frame"), glass=find_slot("[pg:window-glass] tower glazing");
+    const auto lobby=find_slot("[pg:shop-glass] recessed lobby clear glazing");
+    require(tower.materials[lobby].base_color==former->materials[lobby].base_color &&
+        tower.materials[lobby].reflectivity==former->materials[lobby].reflectivity,
+        "MK2 lobby glass must keep its clear material");
+    std::vector<std::string> seen;
+    for (std::uint64_t seed=0; seed<128U; ++seed) {
+        const auto* chosen=select_asset_appearance(tower,seed);
+        require(chosen && select_asset_appearance(tower,seed)==chosen,"MK2 appearance must be site-stable");
+        if (std::find(seen.begin(),seen.end(),chosen->id)!=seen.end()) continue;
+        seen.push_back(chosen->id);
+        const auto resolved=resolve_asset_appearance(tower,seed);
+        require(resolved.document.objects.size()==tower.objects.size() &&
+            resolved.document.materials[glass].texture==tower.materials[glass].texture &&
+            resolved.document.materials[glass].reflectivity>former->materials[glass].reflectivity &&
+            resolved.document.materials[lobby].base_color==tower.materials[lobby].base_color &&
+            resolved.document.materials[lobby].reflectivity==tower.materials[lobby].reflectivity,
+            "MK2 palettes must preserve geometry, interior mapping and lobby glass");
+        require((resolved.document.materials[wall].base_color==tower.materials[wall].base_color)==
+            (chosen->id=="ivory-bronze"),"MK2 facade colors must distinguish each alternate");
+    }
+    require(seen.size()==tower.appearances.size(),"all four MK2 palettes must be selectable");
     for(const auto& item:old.assets()) {
         for(std::uint64_t revision=1;revision<=item.revision.revision;++revision) {
             const AssetRevision reference{item.revision.id,revision};
@@ -750,7 +965,7 @@ void generated_checks() {
 }
 }
 int main() {
-    try { gable_geometry_checks(); parser_checks(); apartment_extension_checks(); balcony_side_geometry_checks(); builder_checks(); presentation_storey_checks(); facade_checks(); vocabulary_checks(); extended_spec_checks(); house_side_parking_checks(); site_checks(); shape_variant_checks(); archetype_checks(); generated_checks(); }
+    try { gable_geometry_checks(); parser_checks(); apartment_extension_checks(); balcony_side_geometry_checks(); builder_checks(); presentation_storey_checks(); facade_checks(); apartment_access_checks(); vocabulary_checks(); extended_spec_checks(); service_entrance_checks(); house_side_parking_checks(); site_checks(); shape_variant_checks(); archetype_checks(); generated_checks(); }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
     return 0;
 }

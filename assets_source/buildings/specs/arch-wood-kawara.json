@@ -1,6 +1,6 @@
 {
   "id": "arch-wood-kawara",
-  "name": "????2???",
+  "name": "深い瓦軒の平入り木造二階住宅",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -11,48 +11,74 @@
   "extends": "wood-kawara",
   "masses": [
     {
-      "width": {
-        "min": 8.924,
-        "max": 9.2
-      },
-      "depth": {
-        "min": 8.342,
-        "max": 8.6
-      },
-      "x": 0,
-      "z": -1.1,
+      "width": 9.2,
+      "depth": 8.6,
+      "x": -0.05,
+      "z": -0.4,
       "base": 0,
-      "storeys": [
-        {
-          "count": 2,
-          "height": {
-            "min": 2.85,
-            "max": 2.95
-          },
-          "finish": "mortar",
-          "color": {
-            "any": [
-              "#c5bfb1",
-              "warm-gray",
-              "ivory"
-            ]
-          },
-          "window": "sliding-grille",
-          "window_width": 1.75,
-          "window_height": 1.1,
-          "sill": 0.9,
-          "balcony": "none"
-        }
-      ],
       "roof": "gable",
       "roof_material": "kawara",
       "roof_pitch_deg": 28,
       "eave": 0.6,
-      "span": 3.4,
-      "podium_storeys": 1,
-      "podium_finish": "board",
-      "podium_color": "#55504c"
+      "span": 3.75,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.82,
+          "finish": "board",
+          "color": "#625043",
+          "window": "sliding-grille",
+          "window_width": 1.75,
+          "window_height": 1.4,
+          "sill": 0.7,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.08,
+            "depth": 0.13,
+            "color": "#615a4e"
+          }
+        },
+        {
+          "count": 1,
+          "height": 2.77,
+          "finish": "mortar",
+          "color": "#d1c8b5",
+          "window": "sliding-grille",
+          "window_width": 1.65,
+          "window_height": 1.1,
+          "sill": 0.99,
+          "balcony": "none",
+          "window_grille": {
+            "kind": "bars",
+            "spacing": 0.22,
+            "width": 0.03,
+            "color": "#51463c"
+          }
+        }
+      ],
+      "roof_ridge": "long",
+      "eave_gable": 0.55
     }
   ],
-  "revision": 2
+  "revision": 3,
+  "attachments": {
+    "house_details": true,
+    "entrance_canopy": true,
+    "porch_column": true,
+    "downpipes": 2,
+    "water_heaters": 1,
+    "meters": 1,
+    "ac_units": 1,
+    "garden_trees": 1
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": "cb-decorative",
+    "gate": "right",
+    "life": "light",
+    "carport": false,
+    "street_wall": false,
+    "yard": "detached",
+    "wall_height": 0.9
+  }
 }

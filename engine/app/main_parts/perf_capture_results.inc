@@ -176,6 +176,10 @@
                 perf_accumulator.rebuild_count += static_cast<double>(metrics.rebuild_count);
                 perf_accumulator.visible_instances += static_cast<double>(metrics.visible_buildings);
                 perf_accumulator.resident_instances += static_cast<double>(metrics.resident_instances);
+                perf_accumulator.authored_instances += static_cast<double>(previous_authored_buildings);
+                if (playable_city_blueprint &&
+                    metrics.resident_instances + previous_authored_buildings != previous_fixture_buildings)
+                    ++perf_accumulator.fixture_representation_mismatch_frames;
                 perf_accumulator.culled_instances += static_cast<double>(metrics.culled_buildings);
                 perf_accumulator.instance_batches += static_cast<double>(metrics.instance_batches);
                 perf_accumulator.terrain_pages += static_cast<double>(metrics.visible_terrain_pages);
@@ -941,6 +945,8 @@
                         << "\nrebuild_count=" << perf_accumulator.rebuild_count / n
                         << "\nvisible_instances=" << perf_accumulator.visible_instances / n
                         << "\nresident_instances=" << perf_accumulator.resident_instances / n
+                        << "\nauthored_building_instances_sample_mean=" << perf_accumulator.authored_instances / n
+                        << "\nfixture_representation_mismatch_frames=" << perf_accumulator.fixture_representation_mismatch_frames
                         << "\nculled_instances=" << perf_accumulator.culled_instances / n
                         << "\ninstance_batches=" << perf_accumulator.instance_batches / n
                         << "\nvisible_terrain_pages=" << perf_accumulator.terrain_pages / n

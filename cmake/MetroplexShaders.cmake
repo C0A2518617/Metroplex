@@ -14,6 +14,14 @@ function(metroplex_add_shader_targets)
     set(SHADER_OUTPUT_DIR "${CMAKE_BINARY_DIR}/generated/shaders")
     file(MAKE_DIRECTORY "${SHADER_OUTPUT_DIR}")
     if(METROPLEX_DXC_EXECUTABLE)
+        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/road_visibility_cs.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T cs_6_0 -E main
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/road_visibility.hlsl" -Fo "${SHADER_OUTPUT_DIR}/road_visibility_cs.cso"
+            DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/road_visibility.hlsl" VERBATIM)
+        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/road_compact_cs.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T cs_6_0 -E compact
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/road_visibility.hlsl" -Fo "${SHADER_OUTPUT_DIR}/road_compact_cs.cso"
+            DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/road_visibility.hlsl" VERBATIM)
         # Separate VERSION1 pair. Legacy basic shader targets stay unchanged.
         file(GLOB WIND_HDR_SHADER_DEPENDENCIES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.h" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.hlsli")
         add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/wind_hdr_v1_vs.cso"
@@ -306,15 +314,16 @@ function(metroplex_add_shader_targets)
         # changes.  A POST_BUILD hook does not run when the executable itself
         # is up to date, which left stale shaders in bin/ after a shader-only
         # rebuild and made the portable package differ from generated output.
-        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/aerial_authored_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_glass_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_transparent_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_vs.cso"
+        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/aerial_authored_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_glass_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_transparent_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_vs.cso" "${SHADER_OUTPUT_DIR}/aerial_vehicle_coverage_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E aerialAuthoredOpaquePS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/aerial_authored_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E aerialAuthoredGlazingPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/aerial_glass_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E aerialActorOpaquePS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/aerial_actor_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E aerialVehicleCoveragePS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/aerial_vehicle_coverage_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E aerialActorTransparentPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/aerial_actor_transparent_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T vs_6_0 -E aerialActorInstancedVS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/aerial_actor_vs.cso"
             DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/aerial_authored.hlsli" ${WIND_HDR_SHADER_DEPENDENCIES}
             VERBATIM)
-        add_custom_target(metroplex_aerial_shaders ALL DEPENDS "${SHADER_OUTPUT_DIR}/aerial_authored_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_glass_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_transparent_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_vs.cso")
+        add_custom_target(metroplex_aerial_shaders ALL DEPENDS "${SHADER_OUTPUT_DIR}/aerial_authored_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_glass_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_transparent_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_vs.cso" "${SHADER_OUTPUT_DIR}/aerial_vehicle_coverage_ps.cso")
         # Perspective temporal resolve is compiled separately from the generic path.
         metroplex_shader_inputs(temporal_perspective_inputs "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl")
         add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/temporal_perspective_ps.cso"
@@ -515,6 +524,8 @@ function(metroplex_add_shader_targets)
         # Missing or stale runtime copies are repaired without unconditional copies.
         set(runtime_shader_outputs)
         foreach(shader IN ITEMS
+            road_visibility_cs.cso
+            road_compact_cs.cso
             lake_reflection_vs.cso
             lake_reflection_ps.cso
             cloud_volume_lut_ps.cso
@@ -591,6 +602,7 @@ function(metroplex_add_shader_targets)
             aerial_authored_ps.cso
             aerial_glass_ps.cso
             aerial_actor_ps.cso
+            aerial_vehicle_coverage_ps.cso
             aerial_actor_vs.cso
             aerial_actor_transparent_ps.cso
         )

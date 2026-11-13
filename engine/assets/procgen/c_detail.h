@@ -26,6 +26,9 @@ inline float floor(const BuildingFrame& f) {
 inline bool flat(const MassSpec& m) {
     return m.roof == RoofKind::Flat || m.roof == RoofKind::FlatParapet;
 }
+inline float rear_shed_rise(const MassSpec& m) {
+    return m.depth*std::tan(m.roof_pitch_deg*radians);
+}
 // The roof kit owns these surfaces; attachments sample the same profile to
 // anchor antenna boots on sheds/valleys instead of floating at the peak.
 inline float roof_surface(const MassSpec& m,const BuildingFrame& f,float x,float z) {
@@ -38,6 +41,7 @@ inline float roof_surface(const MassSpec& m,const BuildingFrame& f,float x,float
     case RoofKind::Gable: { const bool rot=!m.roof_ridge.empty() && ((m.roof_ridge=="long") == (m.width>m.depth)); return y+(rot?(d*.5F-std::abs(z)):(w*.5F-std::abs(x)))*slope-(m.roof_ridge.empty()?0.F:m.eave*slope); }
     case RoofKind::Hip: return y+edge*slope;
     case RoofKind::Shed: return y+(x+w*.5F)*slope;
+    case RoofKind::RearShed: return y+(.5F-z/m.depth)*rear_shed_rise(m);
     case RoofKind::Butterfly: return y+std::abs(x)*slope;
     case RoofKind::Sawtooth: {
         const unsigned count=std::clamp(static_cast<unsigned>(d/4.F),2U,8U);

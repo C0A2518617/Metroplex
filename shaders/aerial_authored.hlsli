@@ -272,6 +272,15 @@ float4 aerialActorOpaquePS(PixelInput input) : SV_TARGET {
     result.a=1.0f;
     return result;
 }
+float4 aerialVehicleCoveragePS(PixelInput input) : SV_TARGET {
+    const float coverage = saturate(input.color.a);
+    if (coverage < .999f) {
+        const float threshold = frac(52.9829189f *
+            frac(dot(floor(input.position.xy), float2(.06711056f, .00583715f))));
+        clip(coverage - threshold - .00001f);
+    }
+    return float4(shadeAerialActor(input).rgb, 1.0f);
+}
 float4 aerialActorTransparentPS(PixelInput input) : SV_TARGET {
     clip(trueOverlayTransparency(input)?1.0f:-1.0f);
     if(is_vehicle_clear_glazing(input.traffic,input.roadFlags)) {

@@ -1,59 +1,243 @@
 {
   "id": "ind-low-large-jp-03",
-  "name": "Japanese ind large 03",
-  "extends": "warehouse",
+  "revision": 2,
+  "name": "荷捌き庭を上階がまたぐ三層倉庫",
   "use": "industrial",
   "density": "low",
   "level": 1,
-  "lot_width": 60,
-  "lot_depth": 31,
-  "frontage": 60,
+  "lot_width": 64,
+  "lot_depth": 54,
+  "frontage": 64,
   "seed": 91302,
+  "variants_count": 1,
+  "variants": 5,
+  "ground": "loading",
+  "storefront": {
+    "type": "shutter",
+    "bays": 1,
+    "signs": []
+  },
+  "site": {
+    "kind": "default",
+    "boundary": "none",
+    "gate": "right",
+    "life": "none",
+    "carport": false,
+    "street_wall": false,
+    "planting_beds": [
+      {
+        "x": -20.75,
+        "z": 14.4,
+        "width": 0.8,
+        "depth": 22
+      }
+    ]
+  },
   "masses": [
     {
-      "width": 56,
+      "width": 18,
       "depth": 25,
-      "loading_entrances": [
-        {
-          "side": "front",
-          "position": 0,
-          "count": 4,
-          "width": 4.0
-        }
-      ],
+      "x": -19,
+      "z": -11.5,
+      "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": 4.0,
-          "finish": "metal-siding",
-          "color": "#c8b9a8",
-          "window": "ribbon",
-          "window_width": 1.6,
-          "window_height": 1.3,
-          "sill": 2.5,
-          "balcony": "none",
-          "cornice": true,
-          "highside_ribbon": true
+          "height": 5.02,
+          "finish": "precast",
+          "color": "#8b999c",
+          "window": "fixed",
+          "window_width": 1.2,
+          "window_height": 2.05,
+          "sill": 1.0,
+          "balcony": "none"
         },
         {
           "count": 2,
-          "height": 4.0,
+          "height": 3.14,
           "finish": "metal-siding",
-          "color": "#c8b9a8",
-          "window": "ribbon",
-          "window_width": 1.6,
-          "window_height": 1.3,
-          "sill": 2.5,
-          "balcony": "none",
-          "cornice": true,
-          "highside_ribbon": true
+          "color": "#94a5a7",
+          "window": "fixed",
+          "window_width": 1.25,
+          "window_height": 1.68,
+          "sill": 0.74,
+          "balcony": "none"
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.2,
-      "span": 3.0
+      "eave": 0,
+      "span": 12,
+      "loading_entrances": [
+        {
+          "side": "front",
+          "position": -4.4,
+          "count": 1,
+          "width": 1.2,
+          "height": 2.4,
+          "personnel": true
+        },
+        {
+          "side": "back",
+          "position": -4,
+          "count": 1,
+          "width": 1.08,
+          "height": 2.4,
+          "personnel": true
+        }
+      ],
+      "windowless_sides": [
+        "right",
+        "back"
+      ]
+    },
+    {
+      "width": 16,
+      "depth": 25,
+      "x": 20,
+      "z": -11.5,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 5.02,
+          "finish": "precast",
+          "color": "#a0a4a0",
+          "window": "small",
+          "window_width": 0.82,
+          "window_height": 0.66,
+          "sill": 3.21,
+          "balcony": "none"
+        },
+        {
+          "count": 2,
+          "height": 3.14,
+          "finish": "metal-siding",
+          "color": "#aab3b3",
+          "window": "small",
+          "window_width": 0.8,
+          "window_height": 0.69,
+          "sill": 1.96,
+          "balcony": "none"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 12,
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 4.8,
+          "count": 1,
+          "width": 1.1,
+          "height": 2.4,
+          "personnel": true
+        }
+      ],
+      "windowless_sides": [
+        "left",
+        "right",
+        "back"
+      ]
+    },
+    {
+      "width": 22,
+      "depth": 19,
+      "x": 1,
+      "z": -14.5,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 5.02,
+          "finish": "precast",
+          "color": "#9fa8a5",
+          "window": "small",
+          "window_width": 0.72,
+          "window_height": 0.6,
+          "sill": 3.43,
+          "balcony": "none"
+        },
+        {
+          "count": 2,
+          "height": 3.14,
+          "finish": "metal-siding",
+          "color": "#a9b4b4",
+          "window": "small",
+          "window_width": 0.65,
+          "window_height": 0.54,
+          "sill": 1.95,
+          "balcony": "none"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 11,
+      "loading_entrances": [
+        {
+          "side": "front",
+          "position": -4.25,
+          "count": 1,
+          "width": 4.0,
+          "height": 2.75
+        },
+        {
+          "side": "front",
+          "position": 4.25,
+          "count": 1,
+          "width": 4.0,
+          "height": 2.75
+        }
+      ],
+      "windowless_sides": [
+        "left",
+        "right",
+        "back"
+      ]
+    },
+    {
+      "width": 22,
+      "depth": 3,
+      "x": 1,
+      "z": -3.5,
+      "base": 6.05,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.38,
+          "finish": "metal-siding",
+          "color": "#819395",
+          "window": "ribbon",
+          "window_width": 1.2,
+          "window_height": 0.64,
+          "sill": 1.05,
+          "balcony": "none",
+          "emphasized_mullions": true
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 8,
+      "windowless_sides": [
+        "left",
+        "right",
+        "back"
+      ],
+      "soffit": true
     }
-  ]
+  ],
+  "attachments": {
+    "truck_yard": true,
+    "loading_shutters": 1,
+    "meters": 1,
+    "downpipes": 2,
+    "entrance_canopy": true
+  }
 }

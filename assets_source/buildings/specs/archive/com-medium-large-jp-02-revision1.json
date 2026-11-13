@@ -1,0 +1,38 @@
+{
+  "id": "com-medium-large-jp-02",
+  "name": "Japanese com large 02",
+  "extends": "supermarket",
+  "use": "commercial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 36,
+  "lot_depth": 27,
+  "frontage": 36,
+  "seed": 91101,
+  "masses": [
+    {
+      "width": 32,
+      "depth": 21,
+      "storeys": [
+        {
+          "count": 4,
+          "height": 3.2,
+          "finish": "precast",
+          "color": "#c8b9a8",
+          "window": "ribbon",
+          "window_width": 1.6,
+          "window_height": 1.8,
+          "sill": 0.8,
+          "balcony": "none",
+          "cornice": true,
+          "spandrel_color": "#a7a39a"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": 3.0
+    }
+  ]
+}

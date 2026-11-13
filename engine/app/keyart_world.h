@@ -543,7 +543,9 @@ inline bool clear(const Footprint& f,const Layout& layout,std::span<const buildi
 }
 inline std::string spec_id(const assets::AssetDocument& d) {
     constexpr std::string_view prefix="Metroplex procedural building: ";
-    return d.provenance.starts_with(prefix)?d.provenance.substr(prefix.size()):d.mesh_path;
+    if (!d.provenance.starts_with(prefix)) return d.mesh_path;
+    const auto provenance = std::string_view(d.provenance).substr(prefix.size());
+    return std::string(provenance.substr(0, provenance.find('@')));
 }
 enum class LandUse : unsigned { Home, Apartment, Shop, Vegetables, Greenhouse, Orchard, Parking, Vacant };
 struct Plot { Footprint footprint; transport::RoadSegmentId road; LandUse use; std::uint64_t variation; };

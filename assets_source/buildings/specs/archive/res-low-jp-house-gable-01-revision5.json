@@ -1,0 +1,374 @@
+{
+  "id": "res-low-jp-house-gable-01",
+  "revision": 5,
+  "name": "Japanese Gable House",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 12,
+  "lot_depth": 15,
+  "frontage": 12,
+  "seed": 91101,
+  "variants_count": 4,
+  "variants": 0,
+  "ground": "residential",
+  "masses": [
+    {
+      "width": 9,
+      "depth": 6.6,
+      "x": 1.1,
+      "z": -1,
+      "roof": "gable",
+      "roof_ridge": "long",
+      "roof_material": "metal-dark",
+      "roof_pitch_deg": 20,
+      "eave": 0.6,
+      "span": 2.6,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.75,
+          "finish": "sprayed-plaster",
+          "color": "#e0d8c4",
+          "window": "sliding",
+          "window_width": 1.7,
+          "window_height": 2.0,
+          "sill": 0.15,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.08,
+            "color": "#1e2022",
+            "depth": 0.12
+          },
+          "window_header": {
+            "depth": 0.22,
+            "color": "#343536"
+          }
+        },
+        {
+          "count": 1,
+          "height": 2.75,
+          "finish": "sprayed-plaster",
+          "color": "#e0d8c4",
+          "window": "sliding",
+          "window_width": 1.7,
+          "window_height": 2.0,
+          "sill": 0.15,
+          "balcony": "railing",
+          "balcony_depth": 0.6,
+          "guard_material": "lattice",
+          "rail_frame_color": "#292c2e",
+          "window_frame": {
+            "width": 0.08,
+            "color": "#1e2022",
+            "depth": 0.12
+          },
+          "window_header": {
+            "depth": 0.22,
+            "color": "#1e2022"
+          }
+        }
+      ],
+      "eave_gable": 0.4
+    }
+  ],
+  "attachments": {
+    "ac_units": 1,
+    "water_heaters": 1,
+    "meters": 1,
+    "downpipes": 2,
+    "entrance_canopy": true,
+    "garden_trees": 1,
+    "planters": true,
+    "porch_column": true,
+    "house_details": true
+  },
+  "site": {
+    "kind": "landscaped",
+    "yard": "detached",
+    "boundary": "cb-decorative",
+    "gate": "right",
+    "carport": true,
+    "street_wall": false,
+    "life": "light",
+    "wall_height": 0.9
+  },
+  "shapes": [
+    {
+      "lot_width": 12,
+      "lot_depth": 15,
+      "frontage": 12,
+      "masses": [
+        {
+          "width": 9,
+          "depth": 6.6,
+          "x": 1.1,
+          "z": -1,
+          "roof": "gable",
+          "roof_ridge": "long",
+          "roof_material": "metal-dark",
+          "roof_pitch_deg": 20,
+          "eave": 0.6,
+          "span": 2.6,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.75,
+              "finish": "sprayed-plaster",
+              "color": "#e0d8c4",
+              "window": "sliding",
+              "window_width": 1.7,
+              "window_height": 2.0,
+              "sill": 0.15,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.08,
+                "color": "#1e2022",
+                "depth": 0.12
+              },
+              "window_header": {
+                "depth": 0.22,
+                "color": "#343536"
+              },
+              "rail_frame_color": "#292c2e"
+            },
+            {
+              "count": 1,
+              "height": 2.75,
+              "finish": "sprayed-plaster",
+              "color": "#e0d8c4",
+              "window": "sliding",
+              "window_width": 1.7,
+              "window_height": 2.0,
+              "sill": 0.15,
+              "balcony": "railing",
+              "balcony_depth": 0.6,
+              "guard_material": "lattice",
+              "rail_frame_color": "#292c2e",
+              "window_frame": {
+                "width": 0.08,
+                "color": "#1e2022",
+                "depth": 0.12
+              },
+              "window_header": {
+                "depth": 0.22,
+                "color": "#1e2022"
+              }
+            }
+          ],
+          "eave_gable": 0.4
+        }
+      ],
+      "site": {
+        "carport": true
+      }
+    },
+    {
+      "lot_width": 12,
+      "lot_depth": 15,
+      "frontage": 12,
+      "masses": [
+        {
+          "width": 9,
+          "depth": 6.6,
+          "x": 1.1,
+          "z": -1,
+          "roof": "gable",
+          "roof_ridge": "long",
+          "roof_material": "metal-dark",
+          "roof_pitch_deg": 20,
+          "eave": 0.6,
+          "span": 2.6,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.75,
+              "finish": "sprayed-plaster",
+              "color": "#c5c6c3",
+              "window": "sliding",
+              "window_width": 1.7,
+              "window_height": 2.0,
+              "sill": 0.15,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.08,
+                "color": "#1e2022",
+                "depth": 0.12
+              },
+              "window_header": {
+                "depth": 0.22,
+                "color": "#343536"
+              },
+              "rail_frame_color": "#292c2e"
+            },
+            {
+              "count": 1,
+              "height": 2.75,
+              "finish": "sprayed-plaster",
+              "color": "#c5c6c3",
+              "window": "sliding",
+              "window_width": 1.7,
+              "window_height": 2.0,
+              "sill": 0.15,
+              "balcony": "railing",
+              "balcony_depth": 0.6,
+              "guard_material": "lattice",
+              "rail_frame_color": "#292c2e",
+              "window_frame": {
+                "width": 0.08,
+                "color": "#1e2022",
+                "depth": 0.12
+              },
+              "window_header": {
+                "depth": 0.22,
+                "color": "#1e2022"
+              }
+            }
+          ],
+          "eave_gable": 0.4
+        }
+      ],
+      "site": {
+        "carport": true
+      }
+    },
+    {
+      "lot_width": 8.4,
+      "lot_depth": 12,
+      "frontage": 8.4,
+      "masses": [
+        {
+          "width": 7,
+          "depth": 6,
+          "x": 0,
+          "z": -1,
+          "roof": "gable",
+          "roof_ridge": "long",
+          "roof_material": "metal-dark",
+          "roof_pitch_deg": 20,
+          "eave": 0.6,
+          "span": 2.6,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.75,
+              "finish": "sprayed-plaster",
+              "color": "#cdb894",
+              "window": "sliding",
+              "window_width": 1.7,
+              "window_height": 2.0,
+              "sill": 0.15,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.08,
+                "color": "#1e2022",
+                "depth": 0.12
+              },
+              "window_header": {
+                "depth": 0.22,
+                "color": "#343536"
+              },
+              "rail_frame_color": "#292c2e"
+            },
+            {
+              "count": 1,
+              "height": 2.75,
+              "finish": "sprayed-plaster",
+              "color": "#cdb894",
+              "window": "sliding",
+              "window_width": 1.7,
+              "window_height": 2.0,
+              "sill": 0.15,
+              "balcony": "railing",
+              "balcony_depth": 0.6,
+              "guard_material": "lattice",
+              "rail_frame_color": "#292c2e",
+              "window_frame": {
+                "width": 0.08,
+                "color": "#1e2022",
+                "depth": 0.12
+              },
+              "window_header": {
+                "depth": 0.22,
+                "color": "#1e2022"
+              }
+            }
+          ],
+          "eave_gable": 0.4
+        }
+      ],
+      "site": {
+        "carport": false
+      }
+    },
+    {
+      "lot_width": 8.4,
+      "lot_depth": 12,
+      "frontage": 8.4,
+      "masses": [
+        {
+          "width": 7,
+          "depth": 6,
+          "x": 0,
+          "z": -1,
+          "roof": "gable",
+          "roof_ridge": "long",
+          "roof_material": "metal-dark",
+          "roof_pitch_deg": 20,
+          "eave": 0.6,
+          "span": 2.6,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.75,
+              "finish": "sprayed-plaster",
+              "color": "#d8d8d2",
+              "window": "sliding",
+              "window_width": 1.7,
+              "window_height": 2.0,
+              "sill": 0.15,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.08,
+                "color": "#1e2022",
+                "depth": 0.12
+              },
+              "window_header": {
+                "depth": 0.22,
+                "color": "#343536"
+              },
+              "rail_frame_color": "#29394b"
+            },
+            {
+              "count": 1,
+              "height": 2.75,
+              "finish": "sprayed-plaster",
+              "color": "#d8d8d2",
+              "window": "sliding",
+              "window_width": 1.7,
+              "window_height": 2.0,
+              "sill": 0.15,
+              "balcony": "railing",
+              "balcony_depth": 0.6,
+              "guard_material": "lattice",
+              "rail_frame_color": "#29394b",
+              "window_frame": {
+                "width": 0.08,
+                "color": "#1e2022",
+                "depth": 0.12
+              },
+              "window_header": {
+                "depth": 0.22,
+                "color": "#1e2022"
+              }
+            }
+          ],
+          "eave_gable": 0.4
+        }
+      ],
+      "site": {
+        "carport": false
+      }
+    }
+  ]
+}

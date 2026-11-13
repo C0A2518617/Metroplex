@@ -77,7 +77,8 @@ void stage(Renderer& renderer, std::uint64_t key, std::uint64_t revision,
     // Cover both owner-packed and worker-prepared transactions, including
     // narrow/wide indices and shared shapes. Readbacks below verify exact bytes.
     const bool prepare=mesh.vertices.size()>=1024U && key%2U==0U;
-    auto packed=prepare?compact_tile_mesh(mesh,tags):CompactedTileMesh{};
+    auto packed=prepare ? Renderer::prepare_authored_building_tile(mesh,tags) :
+        Renderer::PreparedAuthoredBuildingTile{};
     for (int attempt = 0; attempt < 200; ++attempt) {
         if (renderer.stage_authored_building_tile(key, revision, mesh, bounds, tags, {}, budget, loading,
             prepare?&packed:nullptr)) return;
@@ -303,15 +304,13 @@ void render_issue_regressions(Renderer& renderer,const std::filesystem::path& di
     }
     camera.yaw+=.2F;renderer.set_camera(camera,MetroZoomBand::Close);
     const auto rotated=capture(renderer,directory/"sort-rotated.png");
-    require(renderer.frame_metrics().glass_sort_cache_fallback,"view direction did not invalidate sort cache");
     renderer.set_glass_sort_cache(false);
-    require(capture(renderer,directory/"sort-rotated-full.png")==rotated,"rotated sort fallback changed pixels");
+    require(capture(renderer,directory/"sort-rotated-full.png")==rotated,"rotated sort cache changed pixels");
     renderer.set_glass_sort_cache(true);capture(renderer,directory/"sort-rotated-warm.png");
     camera.projection=CameraProjection::Orthographic;renderer.set_camera(camera,MetroZoomBand::Close);
     const auto projected=capture(renderer,directory/"sort-projection.png");
-    require(renderer.frame_metrics().glass_sort_cache_fallback,"projection did not invalidate sort cache");
     renderer.set_glass_sort_cache(false);
-    require(capture(renderer,directory/"sort-projection-full.png")==projected,"projection sort fallback changed pixels");
+    require(capture(renderer,directory/"sort-projection-full.png")==projected,"projection sort cache changed pixels");
     renderer.set_glass_sort_cache(true);capture(renderer,directory/"sort-projection-warm.png");
     auto replacement=blocks_mesh;
     for (auto& vertex:replacement.vertices) vertex.position[2]+=.1F;
@@ -325,7 +324,10 @@ void render_issue_regressions(Renderer& renderer,const std::filesystem::path& di
     renderer.set_authored_building_tiles_visible(true);
     const auto mixed=capture(renderer,directory/"sort-mixed.png");
     require(renderer.frame_metrics().glass_sort_cache_fallback && !renderer.frame_metrics().glass_sort_cache_used,
-        "mixed tile glass used legacy sort cache");
+        "mixed tile glass retained pre-publication sort order");
+    require(capture(renderer,directory/"sort-mixed-cached.png")==mixed &&
+        renderer.frame_metrics().glass_sort_cache_used,
+        "warmed mixed tile glass missed the cache or changed pixels");
     renderer.set_glass_sort_cache(false);
     require(capture(renderer,directory/"sort-mixed-full.png")==mixed,"mixed sort fallback changed pixels");
     renderer.clear_authored_building_tiles();renderer.set_authored_building_tiles_visible(false);
@@ -1349,8 +1351,11 @@ int main(int argc,char** argv) {
         stage(renderer,1,20,new_mesh,256);
         require(capture(renderer, directory / "ready_uncommitted.png") == old_pixels,
             "ready replacement changed geometry before batch commit");
+        const auto partial_before=renderer.authored_upload_metrics().shadow_partial;
         require(commit(renderer, {{1,20}}), "replacement commit failed");
         const auto new_pixels = capture(renderer,directory / "replacement.png");
+        require(renderer.authored_upload_metrics().shadow_partial>partial_before,
+            "localized tile replacement did not use a partial static shadow update");
         require(new_pixels != old_pixels && new_pixels != empty, "replacement did not change actual geometry");
         require(renderer.verify_authored_building_tile(1,20,new_mesh,new_tags), "replacement GPU contents differ");
         renderer.set_shadow_cache(false);

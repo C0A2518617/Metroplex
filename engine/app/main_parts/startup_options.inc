@@ -1062,7 +1062,7 @@
         const bool startup_fullscreen = borderless_fullscreen_requested ||
             (interactive_window_mode && shipping_settings.fullscreen);
         const bool curve_benchmark = arguments.find(L"--curve-heavy") != std::wstring::npos;
-        const bool flat_terrain = road_visual_fixture || catalog_visual_capture || japan_night_showcase || pv_city_showcase ||
+        const bool flat_terrain = asset_builder_mode || road_visual_fixture || catalog_visual_capture || japan_night_showcase || pv_city_showcase ||
             (!render_benchmark && arguments.find(L"--flat-terrain") != std::wstring::npos);
         // Diagnostic terrain is opt-in and limited to ordinary population cities.
         const bool terrain_tilt_enabled = arguments.find(L"--play-city-terrain-tilt") != std::wstring::npos;
@@ -1558,7 +1558,7 @@
             make_render_fixture(road_benchmark_count, curve_benchmark) :
             playable_city_blueprint ? playable_city_blueprint->roads :
             benchmark_city_population > 0U ? make_population_benchmark_road_fixture() :
-            (catalog_visual_capture || japan_night_showcase || pv_city_showcase) ? transport::RoadNetworkSource{} :
+            (asset_builder_mode || catalog_visual_capture || japan_night_showcase || pv_city_showcase) ? transport::RoadNetworkSource{} :
             render_benchmark ? make_camera_world_surface_fixture(fixed_road_density) :
             transport::RoadNetworkSource::make_irregular_fixture();
         // Main-thread render consumers share the unchanged deterministic hash.
@@ -1640,11 +1640,8 @@
                     id, x, z, std::atan2(dx, dz) * 180.0 / 3.14159265358979323846);
             }
         }
-        const auto road_visual_registry = graphics::RoadVisualRegistry::make_default();
         const double road_render_page_size = road_benchmark_count > 0U ? 512.0 :
             render_benchmark ? 4.0 : 32.0;
-        auto road_visual_snapshot = graphics::build_road_visual_snapshot(
-            road_source, road_visual_registry, road_render_page_size);
         graphics::RoadRenderPageCache road_cache(road_render_page_size);
         terrain::TerrainConfig terrain_config{};
 #ifdef METROPLEX_RENDER_BENCHMARK
@@ -2026,6 +2023,8 @@
             std::shared_ptr<const terrain::TerrainHeightfield> terrain;
             std::shared_ptr<const assets::GrowableBuildingCatalog> catalog;
             std::filesystem::path asset_root;
+            std::filesystem::path baked_bounds_path;
+            bool bake_bounds = false;
             std::vector<graphics::MetroOverviewStructure> facilities;
             std::uint64_t tick = 0;
         };
@@ -2530,7 +2529,7 @@
             }
             core::log_format(core::LogLevel::Info, "Regional civic network: {} placed facilities across {} districts",
                 city_civic_sites.size(), utility_world.chunks().size());
-        } else if (!road_visual_fixture) {
+        } else if (!road_visual_fixture && !asset_builder_mode) {
         visual_civic.create_facility(civic::CivicServiceType::Fire, utility_world.chunks()[0].coord(), fixture_civic_capacity);
         visual_civic.create_facility(civic::CivicServiceType::Police, utility_world.chunks()[1].coord(), fixture_civic_capacity);
         visual_civic.create_facility(civic::CivicServiceType::Healthcare, utility_world.chunks()[2].coord(), fixture_civic_capacity);
@@ -2666,7 +2665,7 @@
                 parcel_development_inputs[i].demand[static_cast<std::size_t>(preferred)] = 0.9; parcel_development_inputs[i].land_value = 0.65; parcel_development_inputs[i].accessibility = visual_land_value_inputs[i].passenger_accessibility; parcel_development_inputs[i].freight_accessibility = visual_land_value_inputs[i].freight_accessibility;
             }
         }
-        if (road_visual_fixture) {
+        if (road_visual_fixture || asset_builder_mode) {
             for (auto& formation : parcel_formation) {
                 formation = {};
                 formation.use_explicit_candidates = true;

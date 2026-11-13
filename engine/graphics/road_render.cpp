@@ -3510,14 +3510,40 @@ CorridorRenderLod RoadRenderPageCache::detail_for_bounds(const RoadRenderBounds&
 }
 
 bool RoadRenderPageCache::set_detail_focus(std::optional<std::array<double,3U>> focus) {
+    return advance_detail_focus(focus, std::numeric_limits<std::size_t>::max());
+}
+
+bool RoadRenderPageCache::advance_detail_focus(std::optional<std::array<double,3U>> focus,
+    std::size_t segment_budget) {
     if (focus && (!std::isfinite((*focus)[0]) || !std::isfinite((*focus)[1]) ||
         !std::isfinite((*focus)[2]) || (*focus)[2]<=0.0))
         throw std::invalid_argument("road detail focus must be finite with positive radius");
-    if (focus==detail_focus_) return false;
-    detail_focus_=focus;
+    if (focus != detail_focus_) {
+        detail_focus_ = focus;
+        pending_detail_focus_.clear();
+        for (const auto& [id, entry] : segment_entries_)
+            if (detail_for_bounds(entry.detail_bounds) != entry.lod)
+                pending_detail_focus_.push_back(id);
+        // With a moving camera, promote newly visible detail before retiring
+        // the previous focus. IDs make equal-priority batches deterministic.
+        std::sort(pending_detail_focus_.begin(), pending_detail_focus_.end(), [&](auto a, auto b) {
+            const bool promote_a = detail_for_bounds(segment_entries_.at(a).detail_bounds) != CorridorRenderLod::Far;
+            const bool promote_b = detail_for_bounds(segment_entries_.at(b).detail_bounds) != CorridorRenderLod::Far;
+            return promote_a != promote_b ? promote_a < promote_b : a > b;
+        });
+    }
     bool changed=false;
-    for (const auto& [id,entry]:segment_entries_)
-        if (detail_for_bounds(entry.detail_bounds)!=entry.lod) {dirty_.insert(id);changed=true;}
+    while (!pending_detail_focus_.empty() && segment_budget > 0U) {
+        const auto id = pending_detail_focus_.back();
+        pending_detail_focus_.pop_back();
+        const auto entry = segment_entries_.find(id);
+        if (entry == segment_entries_.end() || removed_.contains(id) ||
+            detail_for_bounds(entry->second.detail_bounds) == entry->second.lod) continue;
+        if (dirty_.insert(id).second) {
+            --segment_budget;
+            changed = true;
+        }
+    }
     return changed;
 }
 

@@ -1,0 +1,131 @@
+{
+  "id": "res-medium-jp-kyoto-condo-01",
+  "revision": 3,
+  "name": "Kyoto Courtyard Condominium",
+  "extends": "rc-apartment",
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 35,
+  "lot_depth": 26,
+  "frontage": 35,
+  "seed": 81201,
+  "variants_count": 3,
+  "variants": 3,
+  "ground": "lobby",
+  "site": {
+    "kind": "landscaped",
+    "boundary": "cb-decorative",
+    "gate": "centre",
+    "carport": false,
+    "life": "none"
+  },
+  "masses": [
+    {
+      "width": 21,
+      "depth": 9,
+      "x": -4.5,
+      "z": -2,
+      "roof": "hip",
+      "roof_material": "metal-dark",
+      "roof_pitch_deg": 5,
+      "eave": 2.0,
+      "span": 6,
+      "crown": "default",
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.0,
+          "finish": "sprayed-plaster",
+          "color": "#d8d8d2",
+          "window": "sliding",
+          "window_width": 1.7,
+          "window_height": 1.9,
+          "sill": 0.3,
+          "balcony": "none"
+        },
+        {
+          "count": 4,
+          "height": 3.0,
+          "finish": "cedar",
+          "color": "#4a504f",
+          "window": "sliding",
+          "window_width": 1.7,
+          "window_height": 1.9,
+          "sill": 0.3,
+          "balcony": "continuous",
+          "divider_pitch": 3.0,
+          "divider_color": "#343d3d",
+          "divider_height": 1.8,
+          "balcony_side": {"kind": "wall", "height": 1.8, "color": "#343d3d"},
+          "balcony_depth": 1.4,
+          "guard_material": "glass",
+          "gallery_front": true,
+          "gallery_pillar_spacing": 3.0,
+          "gallery_pillar_width": 0.1,
+          "window_frame": {
+            "width": 0.1,
+            "color": "#1e2022",
+            "depth": 0.16
+          }
+        }
+      ]
+    },
+    {
+      "width": 9,
+      "depth": 17,
+      "x": 10.5,
+      "z": 2,
+      "roof": "hip",
+      "roof_material": "metal-dark",
+      "roof_pitch_deg": 5,
+      "eave": 2.0,
+      "span": 8,
+      "crown": "default",
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.0,
+          "finish": "sprayed-plaster",
+          "color": "#d8d8d2",
+          "window": "sliding",
+          "window_width": 1.7,
+          "window_height": 1.9,
+          "sill": 0.3,
+          "balcony": "none"
+        },
+        {
+          "count": 4,
+          "height": 3.0,
+          "finish": "standing-seam",
+          "standing_seam_width": 0.05,
+          "color": "#4a504f",
+          "window": "sliding",
+          "window_width": 1.7,
+          "window_height": 1.65,
+          "sill": 0.65,
+          "balcony": "none",
+          "spandrel_color": "#b88a5c",
+          "window_frame": {
+            "width": 0.1,
+            "color": "#1e2022",
+            "depth": 0.16
+          },
+          "window_surround": {
+            "width": 0.3,
+            "color": "#b88a5c"
+          }
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": 2,
+    "water_heaters": 0,
+    "meters": 0,
+    "downpipes": 2,
+    "garden_trees": 2,
+    "entrance_canopy": true,
+    "bicycle": false
+  }
+}

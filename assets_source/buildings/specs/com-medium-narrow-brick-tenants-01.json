@@ -1,8 +1,8 @@
 {
   "id": "com-medium-narrow-brick-tenants-01",
   "extends": "pencil-building",
-  "revision": 3,
-  "name": "赤煉瓦の細長いテナント",
+  "revision": 4,
+  "name": "二連縦窓と煉瓦ピアの古書店ビル",
   "use": "commercial",
   "density": "medium",
   "level": 2,
@@ -15,113 +15,114 @@
   "masses": [
     {
       "width": {
-        "min": 5.307,
+        "min": 5.95,
         "max": 6.1
       },
-      "depth": {
-        "min": 6.96,
-        "max": 8
-      },
+      "depth": 7.7,
       "x": 0,
-      "z": -0.25,
+      "z": 0.19,
       "base": 0,
-      "roof": "flat-parapet",
-      "roof_material": "membrane",
-      "roof_pitch_deg": 0,
-      "eave": {
-        "min": 0.09,
-        "max": 0.12
-      },
-      "span": {
-        "min": 2.82,
-        "max": 3.36
-      },
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 3.32,
-            "max": 3.48
-          },
+          "height": 3.4,
           "finish": "exposed-concrete",
-          "color": {
-            "any": [
-              "#55575a",
-              "#838781",
-              "#8a877c"
-            ]
-          },
-          "window": "fixed",
-          "window_width": {
-            "min": 1.125,
-            "max": 1.288
-          },
-          "window_height": {
-            "min": 1.08,
-            "max": 1.236
-          },
-          "sill": 0.9,
+          "color": "#8b8580",
+          "window": "small",
+          "window_width": 0.62,
+          "window_height": 0.6,
+          "sill": 2.2,
           "balcony": "none"
         },
         {
-          "count": {
-            "min": 2,
-            "max": 3
-          },
-          "height": {
-            "min": 2.87,
-            "max": 3.03
-          },
+          "count": 2,
+          "height": 3.0,
           "finish": "brick",
           "color": {
             "any": [
-              "#887d7a",
-              "#766d6a",
-              "#998e8a"
+              "#91665c",
+              "#a27262",
+              "#795a50"
             ]
           },
-          "window": "ribbon",
-          "window_width": {
-            "min": 1.35,
-            "max": 1.545
+          "window": "tall",
+          "window_width": 1.35,
+          "window_height": 1.9,
+          "sill": 0.53,
+          "balcony": "none",
+          "pilasters": true,
+          "cornice": true,
+          "window_frame": {
+            "width": 0.12,
+            "depth": 0.18,
+            "color": "#504949"
           },
-          "window_height": {
-            "min": 1.125,
-            "max": 1.288
+          "window_surround": {
+            "width": 0.14,
+            "color": "#a69a8d"
           },
-          "sill": 0.95,
+          "window_sill_wall": {
+            "width_extra": 0.12,
+            "depth": 0.18,
+            "color": "#908477"
+          }
+        },
+        {
+          "count": 1,
+          "height": 2.85,
+          "finish": "brick",
+          "color": "#875f53",
+          "window": "fixed",
+          "window_width": 1.32,
+          "window_height": 1.14,
+          "sill": 0.96,
           "balcony": "none",
           "cornice": true,
-          "emphasized_mullions": true,
-          "spandrel_color": {
-            "any": [
-              "#633d35",
-              "#765249"
-            ]
+          "window_surround": {
+            "width": 0.12,
+            "color": "#9c9287"
           }
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.11,
+      "span": 2.5,
+      "windowless_sides": [
+        "left",
+        "right"
+      ],
+      "roof_edge_band": {
+        "color": "#8c837a",
+        "depth": 0.24
+      },
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": -1.6,
+          "count": 1,
+          "width": 1.0,
+          "height": 2.1,
+          "personnel": true
         }
       ]
     }
   ],
   "attachments": {
-    "ac_units": {
-      "min": 1,
-      "max": 2
-    },
-    "meters": {
-      "min": 3,
-      "max": 4
-    },
-    "downpipes": {
-      "min": 1,
-      "max": 2
-    }
+    "ac_units": 1,
+    "meters": 1,
+    "downpipes": 1
   },
   "site": {
+    "kind": "default",
+    "boundary": "none",
     "carport": false,
-    "street_wall": true
+    "street_wall": false,
+    "life": "light"
   },
   "storefront": {
+    "type": "glass-sash",
     "bays": 1,
     "signs": [
       {
