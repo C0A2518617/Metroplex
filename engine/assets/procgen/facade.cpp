@@ -8,7 +8,12 @@
 
 namespace metroplex::assets::procgen {
 namespace {
-struct Hole { float u0, u1, y0, y1; bool door; WindowKind kind; };
+struct Hole {
+    float u0, u1, y0, y1;
+    bool door;
+    WindowKind kind;
+    bool personnel = false;
+};
 struct Surface {
     int side; float lo, hi, plane, sign;
     std::array<float,3> point(float u,float y,float offset) const {
@@ -64,9 +69,11 @@ std::vector<Hole> holes_for(const Surface& side,const StoreySpec& storey,float s
     if(ground) for(const auto& loading:mass.loading_entrances) if(loading.side==side.side) {
         const float centre=(side.side<2?mass.x:mass.z)+loading.position;
         const float step=loading.width+.25F;
+        const float legacy_top=loading.personnel ? 2.28F : 2.8F;
+        const float top=std::min(storey.height-.15F,loading.height ? *loading.height+.04F : legacy_top);
         for(unsigned i=0;i<loading.count;++i) {
             const float u=centre+(static_cast<float>(i)-(static_cast<float>(loading.count)-1.F)*.5F)*step;
-            holes.push_back({u-loading.width*.5F,u+loading.width*.5F,.04F,std::min(storey.height-.15F,2.8F),true,WindowKind::Fixed});
+            holes.push_back({u-loading.width*.5F,u+loading.width*.5F,.04F,top,true,WindowKind::Fixed,loading.personnel});
         }
     }
     if (ground && mass.apartment_entries && side.side<2) {
@@ -488,6 +495,8 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
         wall_part(cursor,side.hi,y0,y1);
     }
     // The forecourt kit builds the recessed lobby behind its opening.
+    const bool loading_face=ground && (ground_kind==GroundFloorKind::Loading || (side.side!=0 &&
+        std::any_of(mass.loading_entrances.begin(),mass.loading_entrances.end(),[&](const auto& entry) { return entry.side==side.side; })));
     for(std::size_t i=0;i<holes.size();++i) {
         if (raised_lobby && holes[i].door) continue;
         const auto& h=holes[i]; const float width=h.u1-h.u0, hh=h.y1-h.y0, u=(h.u0+h.u1)*.5F, y=base+(h.y0+h.y1)*.5F;
@@ -611,9 +620,13 @@ void facade_side(DocumentBuilder& b,const Surface& side,const StoreySpec& storey
         if(!h.door && h.kind==WindowKind::Louvre) {
             for(float f:{.25F,.5F,.75F}) { auto& slat=b.box("[lod:near] louvre horizontal slat",side.point(u,base+h.y0+hh*f,-.035F),side.size(width-.08F,.035F,.07F),trim); repeat(slat,count,storey.height); }
         }
-        if(ground && h.door && (ground_kind==GroundFloorKind::Loading || !mass.loading_entrances.empty())) {
+        if(loading_face && h.door && !h.personnel) {
             auto& slats=b.box("[lod:near] loading shutter slats",side.point(u,base+h.y0+.18F,-.035F),side.size(width-.08F,.025F,.04F),trim);
             slats.array_count[1]=static_cast<unsigned>(std::clamp(static_cast<int>(hh/.22F),2,32)); slats.array_spacing[1]=(hh-.3F)/static_cast<float>(slats.array_count[1]-1U);
+        }
+        if (h.personnel) {
+            b.box("[lod:near] personnel door pull",side.point(h.u1-.15F,base+h.y0+1.05F,-.085F),
+                side.size(.035F,.18F,.055F),trim);
         }
         if(!ground && h.door && side.side==(storey.gallery_front?0:1) && mass.gallery_units) {
             auto& plate=b.box("[lod:near] gallery dwelling nameplate",side.point(h.u1+.08F,base+1.6F,.035F),side.size(.12F,.08F,.04F),trim); repeat(plate,count,storey.height);

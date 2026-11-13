@@ -206,6 +206,8 @@ struct LoadingEntranceSpec {
     float position = 0;        // local coordinate relative to mass centre along the face
     std::uint8_t count = 1;
     float width = 2.5F;
+    std::optional<float> height; // clear opening from the threshold to the lintel
+    bool personnel = false;
 };
 
 struct TowerTexture { std::string id, tint; float scale_m = 2.F; };

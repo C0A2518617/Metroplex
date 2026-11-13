@@ -306,9 +306,11 @@ void read_mass(Reader& r, const JsonValue& value, const std::string& path, MassS
             const auto p=path+".loading_entrances["+std::to_string(i)+"]";
             const auto* item=r.object((*a)[i],p); if(!item) continue;
             m.loading_entrances.emplace_back(); auto& entry=m.loading_entrances.back();
-            r.keys(*item,p,{"side","position","count","width"});
+            r.keys(*item,p,{"side","position","count","width","height","personnel"});
             r.enumeration(*item,"side",p,entry.side,{{"front",std::uint8_t{0}},{"back",std::uint8_t{1}},{"left",std::uint8_t{2}},{"right",std::uint8_t{3}}});
             r.number(*item,"position",p,entry.position); r.integer(*item,"count",p,entry.count); r.number(*item,"width",p,entry.width);
+            if (field(*item,"height")) r.number(*item,"height",p,entry.height.emplace());
+            r.boolean(*item,"personnel",p,entry.personnel);
         } else r.error(path+".loading_entrances","expected an array");
     }
     const auto* v=field(*o,"storeys");
@@ -812,10 +814,22 @@ bool validate_building_spec(const BuildingSpec& spec, std::vector<ValidationIssu
                 issue(p+".gallery_stairs","requires an apartment gallery on one face, standard floor heights and a clear 2.08 m side yard");
         }
         if(m.loading_entrances.size()>8U) issue(p+".loading_entrances","use at most eight groups");
-        if(!m.loading_entrances.empty() && spec.ground!=GroundFloorKind::Loading) issue(p+".loading_entrances","requires loading ground floor");
         for(std::size_t j=0;j<m.loading_entrances.size();++j) {
             const auto& v=m.loading_entrances[j]; const auto q=p+".loading_entrances["+std::to_string(j)+"]";
             if(v.side>3U || v.count<1U || v.count>8U) issue(q,"invalid side or count (1 to 8)");
+            const bool shop = spec.ground==GroundFloorKind::Shop || spec.ground==GroundFloorKind::ShopHouse;
+            const bool lobby = spec.ground==GroundFloorKind::Lobby;
+            if (spec.ground!=GroundFloorKind::Loading && (!(shop || lobby) || v.side==0U))
+                issue(q,"requires a loading ground floor or a side/back entrance on a shop or lobby");
+            if (spec.street_wall && v.side>=2U && (shop || lobby || v.height || v.personnel))
+                issue(q,"cannot open onto a street-wall party wall");
+            if (m.front_recess && v.side==0U && (v.height || v.personnel)) issue(q,"cannot intersect a front recess");
+            if (v.personnel && (v.count!=1U || v.width>2.8F)) issue(q,"personnel entry requires a single door up to 2.8 m wide");
+            if (v.height) {
+                range(q+".height",*v.height,1.8F,v.personnel ? 3.F : 6.F);
+                if (!m.storeys.empty() && *v.height+.19F > m.storeys.front().height)
+                    issue(q+".height","opening must fit beneath the ground-storey lintel");
+            }
             range(q+".width",v.width,.8F,6.F); range(q+".position",v.position,-256.F,256.F);
             const float extent=v.side<2U?m.width:m.depth;
             const float total=v.width*static_cast<float>(v.count)+.25F*static_cast<float>(v.count>0?v.count-1U:0U);
