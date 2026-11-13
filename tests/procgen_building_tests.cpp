@@ -1,6 +1,7 @@
 #include "engine/assets/procgen/procgen_contract.h"
 #include "engine/assets/procgen/signs_kit.h"
 #include "engine/assets/procgen/c_detail.h"
+#include "engine/assets/procgen/night_signage.h"
 #include "engine/assets/growable_buildings.h"
 #include "engine/assets/material_runtime.h"
 #include <algorithm>
@@ -584,7 +585,14 @@ void site_checks() {
     require(std::none_of(no_equipment.objects.begin(),no_equipment.objects.end(),[](const auto& object){return object.name.find("800mm condenser")!=std::string::npos || object.name.find("water heater")!=std::string::npos || object.name.find("meter cabinet")!=std::string::npos;}),"explicit zero equipment ignored");
     choices.use=Use::Commercial; choices.ground=GroundFloorKind::Shop;
     const auto commercial=generate_building(choices);
-    require(std::any_of(commercial.objects.begin(),commercial.objects.end(),[](const auto& object){return object.name.find("automatic rooftop lettering")!=std::string::npos;}),"automatic rooftop sign missing");
+    require(std::any_of(commercial.objects.begin(),commercial.objects.end(),
+        [](const auto& object){return is_automatic_rooftop_sign(object.name);}),
+        "automatic rooftop parts must still resolve in saved documents");
+    require(!is_automatic_rooftop_sign("[lod:mid] C detail rooftop safety post"),
+        "rooftop equipment must not be hidden with automatic signs");
+    if (!automatic_building_signage_enabled())
+        require(make_night_sign_layout(commercial,GrowableBuildingUse::Commercial,GrowableBuildingDensity::Medium,
+            1U,1.F,1.F,{100.F,true}).panels.empty(),"automatic signage must remain off on commercial buildings");
     spec.use=Use::Industrial; spec.site_boundary=SiteBoundary::WeldedMesh;
     check_bounds(generate_building(spec));
     spec.use=Use::Residential; spec.density=Density::Medium;
@@ -642,12 +650,78 @@ void budget_class_checks() {
     rejected=false; try { tower.box("overflow",{0,0,0},{1,1,1},0); } catch (const std::length_error&) { rejected=true; }
     require(rejected,"tower builder exceeded its limit");
 }
+void rebuilt_tower_geometry_checks(const std::vector<BuildingSpec>& specs) {
+    const auto tower=[&](std::string_view id) {
+        const auto spec=std::find_if(specs.begin(),specs.end(),[&](const auto& entry) { return entry.id==id; });
+        if (spec==specs.end()) throw std::runtime_error(std::string(id)+" missing from the game catalog");
+        return generate_building(*spec);
+    };
+    const auto count=[](const AssetDocument& doc,std::string_view name) {
+        return std::count_if(doc.objects.begin(),doc.objects.end(),
+            [&](const auto& object) { return object.name==name; });
+    };
+    const auto slender=tower("res-high-jp-tower-compact-01");
+    require(count(slender,"[lod:body] tower recess return")==2 &&
+        count(slender,"[lod:body] C roof footprint deck")==3,
+        "slender tower must retain the recess in the body and roof");
+    const auto stepped=tower("res-high-jp-tower-compact-02");
+    require(count(stepped,"[lod:body] setback terrace planter")==3 &&
+        count(stepped,"[lod:body] terrace entrance threshold")==3,
+        "stepped tower must retain all three planted terraces and entrances");
+    const auto twin=tower("res-high-jp-tower-ref-01");
+    require(std::count_if(twin.objects.begin(),twin.objects.end(),
+        [](const auto& object) { return object.kind==AssetObjectKind::ParkBench; })==2,
+        "shared forecourt must retain its two benches");
+    const auto octagon=tower("res-high-jp-tower-ref-02");
+    require(count(octagon,"[lod:body] C roof chamfer deck infill")==8 &&
+        count(octagon,"[lod:body] chamfered corner window")>=4,
+        "octagonal tower must retain its clipped roof and glazed corners");
+    const auto blade=tower("off-high-jp-tower-compact-01");
+    const auto roof=std::find_if(blade.objects.begin(),blade.objects.end(),
+        [](const auto& object) { return object.name=="[lod:body] C roof rear shed roof panel"; });
+    require(roof!=blade.objects.end() && roof->rotation_degrees[0]>19.F &&
+        roof->rotation_degrees[0]<21.F,"office roof must rise toward the rear");
+    require(count(blade,"[lod:body] service core metal spine")==1 &&
+        count(blade,"[lod:body] service core intake panel")>=3,
+        "office service elevation must retain its recessed spine and intake panels");
+    const auto bridge=tower("off-high-jp-tower-ref-01");
+    require(count(bridge,"[lod:body] raised mass soffit")==1,"office opening must have an overhead soffit");
+    require(count(bridge,"[lod:body] bridge soffit fascia")==2,"office opening must retain its soffit framing");
+    for (const auto* office:{&blade,&bridge}) {
+        require(make_night_sign_layout(*office,GrowableBuildingUse::Office,GrowableBuildingDensity::High,
+            1U,1.F,1.F,{100.F,true}).panels.empty(),"office must not receive automatic commercial signs");
+        require(std::none_of(office->objects.begin(),office->objects.end(),[](const auto& object) {
+            return object.name.find("rooftop sign")!=std::string::npos ||
+                object.name.find("rooftop lettering")!=std::string::npos;
+        }),"office must not generate an automatic rooftop sign");
+    }
+    for (const auto& object:bridge.objects) {
+        // The whole centre of the opening stays clear at its mid-height,
+        // including arrayed facade details and the less detailed body mesh.
+        c_detail::P half{};
+        for (unsigned axis=0;axis<3;++axis) {
+            c_detail::P extent{};
+            extent[axis]=object.dimensions[axis]*.5F;
+            const auto rotated=c_detail::rotate(extent,object.rotation_degrees);
+            for (unsigned i=0;i<3;++i) half[i]+=std::abs(rotated[i]);
+        }
+        for (unsigned y=0;y<object.array_count[1];++y) {
+            const float level=object.position[1]+y*object.array_spacing[1];
+            if (std::abs(level-123.F)>half[1]) continue;
+            for (unsigned x=0;x<object.array_count[0];++x) {
+                const float edge=object.position[0]+x*object.array_spacing[0];
+                require(std::abs(edge)-half[0]>=8.F,"office opening is blocked at mid-height");
+            }
+        }
+    }
+}
 void generated_checks() {
     budget_class_checks();
     EnvironmentGuard guard; set_environment("METROPLEX_BUILDING_SPECS_DIR","");
     std::vector<ValidationIssue> issues; const auto specs=load_builtin_specs(&issues);
     if (!issues.empty()) throw std::runtime_error(issues.front().path+": "+issues.front().message);
     require(specs.size()>=7U,"expected embedded specifications");
+    rebuilt_tower_geometry_checks(specs);
     for (const auto& entry:specs) {
         std::vector<BuildingSpec> variants{entry};
         variants.insert(variants.end(),entry.resolved_variants.begin(),entry.resolved_variants.end());
@@ -727,7 +801,8 @@ void generated_checks() {
         }
         require(validate(a,&error),"generated document is invalid");
         require(a.revision==0,"editable document revision must remain zero");
-        require(a.appearances.size()==spec.variants,"requested appearance variants are missing");
+        require(a.appearances.size()==(spec.tower_palettes.empty() ? spec.variants : spec.tower_palettes.size()),
+            "requested appearance variants are missing");
         auto changed=spec; ++changed.revision; ++changed.seed;
         require(generate_building(changed).id==a.id,"stable spec ID must not depend on seed or revision");
         try { check_bounds(a); } catch(const std::exception& e) { throw std::runtime_error(spec.id+": "+e.what()); }
@@ -769,10 +844,57 @@ void generated_checks() {
                 [&](const auto& entry) { return entry.revision.id == revision.id; });
             require(latest != current.assets().end() && latest->revision.revision > revision.revision,
                 "current procedural building must have a newer revision with the same identity");
+            const auto silhouette_part = spec.id=="off-high-jp-tower-compact-01"
+                ? std::string_view{"rear shed roof"}
+                : spec.id=="res-high-jp-tower-ref-01" ? std::string_view{"C roof parapet"}
+                : std::string_view{"tower rooftop core"};
+            if (spec.id.find("jp-tower")!=std::string::npos)
+                require(std::any_of(latest->document.objects.begin(), latest->document.objects.end(),
+                    [&](const auto& object) {
+                        return object.name.starts_with("[lod:body]") &&
+                            object.name.find(silhouette_part)!=std::string::npos;
+                    }),"distant tower must retain its roof silhouette");
         };
         check_revision(archived);
         for (const auto& variant : archived.resolved_variants) check_revision(variant);
     }
+    const auto mk2=std::find_if(specs.begin(),specs.end(),
+        [](const auto& spec) { return spec.id=="res-high-jp-tower-mk2-01"; });
+    require(mk2!=specs.end(),"MK2 tower missing");
+    const auto tower=generate_building(*mk2);
+    require(tower.appearances.size()==4U && tower.appearances.front().id=="ivory-bronze" &&
+        tower.appearances.front().weight==5.F && tower.appearances.back().weight==1.F,
+        "MK2 appearance order or weights changed");
+    const auto former=current.resolve({tower.id,1U});
+    require(former && former->appearances.empty(),"MK2 revision 1 must preserve the original finish");
+    const auto find_slot=[&](std::string_view name) {
+        const auto it=std::find_if(tower.materials.begin(),tower.materials.end(),
+            [&](const auto& material) { return material.name==name; });
+        require(it!=tower.materials.end(),"expected MK2 material is missing");
+        return static_cast<std::size_t>(it-tower.materials.begin());
+    };
+    const auto wall=find_slot("[pg:trim] tower frame"), glass=find_slot("[pg:window-glass] tower glazing");
+    const auto lobby=find_slot("[pg:shop-glass] recessed lobby clear glazing");
+    require(tower.materials[lobby].base_color==former->materials[lobby].base_color &&
+        tower.materials[lobby].reflectivity==former->materials[lobby].reflectivity,
+        "MK2 lobby glass must keep its clear material");
+    std::vector<std::string> seen;
+    for (std::uint64_t seed=0; seed<128U; ++seed) {
+        const auto* chosen=select_asset_appearance(tower,seed);
+        require(chosen && select_asset_appearance(tower,seed)==chosen,"MK2 appearance must be site-stable");
+        if (std::find(seen.begin(),seen.end(),chosen->id)!=seen.end()) continue;
+        seen.push_back(chosen->id);
+        const auto resolved=resolve_asset_appearance(tower,seed);
+        require(resolved.document.objects.size()==tower.objects.size() &&
+            resolved.document.materials[glass].texture==tower.materials[glass].texture &&
+            resolved.document.materials[glass].reflectivity>former->materials[glass].reflectivity &&
+            resolved.document.materials[lobby].base_color==tower.materials[lobby].base_color &&
+            resolved.document.materials[lobby].reflectivity==tower.materials[lobby].reflectivity,
+            "MK2 palettes must preserve geometry, interior mapping and lobby glass");
+        require((resolved.document.materials[wall].base_color==tower.materials[wall].base_color)==
+            (chosen->id=="ivory-bronze"),"MK2 facade colors must distinguish each alternate");
+    }
+    require(seen.size()==tower.appearances.size(),"all four MK2 palettes must be selectable");
     for(const auto& item:old.assets()) {
         for(std::uint64_t revision=1;revision<=item.revision.revision;++revision) {
             const AssetRevision reference{item.revision.id,revision};

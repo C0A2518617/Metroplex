@@ -535,6 +535,12 @@ int main() {
     CHECK(validate_web_message(
         R"({"type":"assetBuilder","action":"preview","name":"station","positionX":12.5,"facadeDoubleSided":true})").accepted);
     CHECK(validate_web_message(
+        R"({"type":"assetBuilder","action":"placeComponent","componentKind":8,"startX":1,"startY":0,"startZ":2,"endX":5,"endY":0,"endZ":3,"yaw":0})").accepted);
+    CHECK(validate_web_message(
+        R"({"type":"assetBuilder","action":"loadTowerMk2"})").accepted);
+    CHECK(!validate_web_message(
+        R"({"type":"assetBuilder","action":"moveComponent","componentKind":8,"startX":1,"startY":0,"startZ":2,"yaw":0})").accepted);
+    CHECK(validate_web_message(
         R"({"type":"assetBuilder","action":"addAppearance","targetAppearance":0})").accepted);
     CHECK(validate_web_message(
         R"({"type":"assetBuilder","action":"setAppearance","targetAppearance":0,"appearanceName":"Slate and glass","appearanceWeight":2,"appearanceSlot":1,"appearanceTexture":"tile_roof","appearanceR":0.2,"appearanceDoubleSided":false})").accepted);

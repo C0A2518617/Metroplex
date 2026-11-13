@@ -2,6 +2,7 @@
 #include "engine/assets/procgen/signs_kit.h"
 #include "engine/assets/procgen/c_detail.h"
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -96,6 +97,51 @@ void appearance_variants(AssetDocument& doc,unsigned count) {
         }
         if(!variant.overrides.empty()) doc.appearances.push_back(std::move(variant));
     }
+}
+
+void tower_appearances(AssetDocument& doc, const std::vector<TowerPalette>& palettes) {
+    const auto rgb=[](const std::string& hex) {
+        unsigned value=0;
+        std::from_chars(hex.data()+1,hex.data()+hex.size(),value,16);
+        return std::array{float((value>>16U)&255U)/255.F,float((value>>8U)&255U)/255.F,
+            float(value&255U)/255.F};
+    };
+    for (const auto& palette : palettes) {
+        AssetAppearanceVariant appearance{palette.id,palette.name,palette.weight,{}};
+        const auto main=rgb(palette.main), accent=rgb(palette.accent), podium=rgb(palette.podium);
+        const auto glass=rgb(palette.glass), roof=rgb(palette.roof);
+        for (std::size_t slot=0; slot<doc.materials.size(); ++slot) {
+            auto material=doc.materials[slot];
+            std::string_view name=material.name;
+            name.remove_prefix(name.find(' ')+1U);
+            if (const auto suffix=name.find(" #"); suffix!=std::string_view::npos) name=name.substr(0,suffix);
+            std::array<float,3> tint;
+            if (name=="tower facade wall" || name=="tower exterior" || name=="tower frame") {
+                tint=main;
+            } else if (name=="champagne tower verticals" || name=="bronze balcony cap" ||
+                name=="champagne crown blade" || name=="satin bronze entrance fittings" ||
+                name=="Champagne bronze" || name=="sash and trim") {
+                tint=accent;
+            } else if (name=="tower recessed bronze reveals") {
+                for (unsigned c=0; c<3; ++c) tint[c]=.60F*accent[c];
+            } else if (name=="tower guard glass") {
+                for (unsigned c=0; c<3; ++c) tint[c]=.75F*std::lerp(glass[c],accent[c],.24F);
+            } else if (name=="tower glazing") {
+                tint=glass;
+                material.reflectivity=palette.glass_reflectivity;
+            } else if (material.texture=="jp_tower_podium_granite_v01" &&
+                (name=="precast" || name=="tower podium cap")) {
+                tint=podium;
+            } else if (name=="waterproof membrane" || name=="tower crown louver" || name=="crown concrete") {
+                tint=roof;
+            } else continue;
+            std::copy(tint.begin(),tint.end(),material.base_color.begin());
+            appearance.overrides.push_back({static_cast<std::uint16_t>(slot),std::move(material)});
+        }
+        doc.appearances.push_back(std::move(appearance));
+    }
+    for (const auto& entry : doc.appearances.front().overrides)
+        doc.materials[entry.slot]=entry.material;
 }
 } // namespace
 std::uint8_t presentation_storey_bucket(std::uint16_t floors) noexcept {
@@ -245,7 +291,9 @@ AssetDocument generate_building(const BuildingSpec& source, SiteDiagnostics* dia
     if(spec.street_wall) fit_street_objects(doc,first_tenant_sign,spec);
     append_gallery_stairs(builder,spec);
     append_attachments(builder,spec,frame,diagnostics); append_decay_overlays(builder,spec,frame);
-    append_site_life(builder,spec,frame,diagnostics); append_hedge_cards(builder); appearance_variants(doc,spec.variants);
+    append_site_life(builder,spec,frame,diagnostics); append_hedge_cards(builder);
+    if (spec.tower_palettes.empty()) appearance_variants(doc,spec.variants);
+    else tower_appearances(doc,spec.tower_palettes);
     std::string error; if(!validate(doc,&error)) throw std::runtime_error("generated building "+spec.id+": "+error);
     return doc;
 }

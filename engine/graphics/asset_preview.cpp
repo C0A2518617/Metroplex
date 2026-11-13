@@ -5,6 +5,7 @@
 #include "engine/graphics/parcel_life_dressing.h"
 
 #include "engine/assets/material_runtime.h"
+#include "engine/assets/procgen/night_signage.h"
 #include "engine/assets/procgen/procgen_contract.h"
 #include "engine/assets/industrial_interiors.h"
 #include "engine/assets/grocery_hybrid_materials.h"
@@ -164,6 +165,7 @@ std::uint32_t asset_material_flags(const assets::AssetMaterialSlot* material, bo
         flags|=storefront_glazing_material_marker|(*column<<storefront_glazing_family_shift);
     if(commercial_photograph(*material)||commercial_repeating_texture(*material))flags|=storefront_glazing_material_marker;
     if ((material->name=="Architectural clear glazing" || material->name=="Reference clear glazing" ||
+        material->name=="[pg:shop-glass] recessed lobby clear glazing" ||
         (grocery_bag && material->name=="Protected merchandising clear plastic bag")) && material->texture.empty() &&
         material->alpha_mode==assets::AssetAlphaMode::Opaque)
         flags|=clear_glazing_material_marker;
@@ -818,7 +820,11 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const bool medium=assets::medium_commercial::owns_lot(document);
     const bool daily=assets::daily_shops::owns_lot(document);
     const bool retail=grocery_operational_document(document)||cafe||daily||medium||high;
+    const bool automatic_signs=assets::procgen::automatic_building_signage_enabled();
     for (const auto& object:document.objects) {
+        // Keep the parts in revisioned documents and omit them from presentation.
+        if (!automatic_signs &&
+            assets::procgen::is_automatic_rooftop_sign(object.name)) continue;
         const auto first_vertex=mesh.vertices.size();
         const auto first_index=mesh.indices.size();
         if (limits.condition_band >= 0) {
@@ -833,6 +839,48 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
         const bool lod_mid=object.name.find(assets::procgen::kLodMid)!=std::string::npos;
         const bool lod_near=object.name.find(assets::procgen::kLodNear)!=std::string::npos;
         const bool tagged_lod=lod_body || lod_mid || lod_near;
+        if (assets::is_building_component(object.kind)) {
+            const auto parts = assets::building_component_parts(object);
+            for (std::size_t i=0; i<parts.count; ++i) {
+                const auto& part = parts.parts[i];
+                if ((limits.compact_facade_panels && part.near_only) ||
+                    (limits.facade_detail_only && (!part.near_only || limits.mid_detail_only))) continue;
+                assets::AssetObject primitive = object;
+                primitive.kind = part.kind;
+                primitive.name = part.near_only ? "[lod:near] component detail" : "[lod:body] component body";
+                primitive.segments = 8;
+                primitive.dimensions = part.size;
+                primitive.face_materials.fill(object.face_materials[part.material]);
+                const auto center=object_point({part.center[0],part.center[1],part.center[2]},object,{});
+                primitive.position={center.x,center.y,center.z};
+                for (std::uint32_t ix=0; ix<object.array_count[0]; ++ix)
+                    for (std::uint32_t iy=0; iy<object.array_count[1]; ++iy)
+                        for (std::uint32_t iz=0; iz<object.array_count[2]; ++iz) {
+                            const Point offset{ix*object.array_spacing[0],iy*object.array_spacing[1],iz*object.array_spacing[2]};
+                            if (part.foliage) {
+                                RoadRenderMesh foliage;
+                                const auto& tint=document.materials[primitive.face_materials[0]].base_color;
+                                append_compact_foliage_crown(foliage,0,0,0,.7,1,tint,object.id+ix+iy+iz,6);
+                                if (mesh.vertices.size()+foliage.vertices.size()>limits.max_vertices ||
+                                    mesh.indices.size()+foliage.indices.size()>limits.max_indices) {
+                                    fail(error,"component foliage preview limit exceeded"); return false;
+                                }
+                                const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
+                                for (auto vertex : foliage.vertices) {
+                                    const Point local{vertex.position[0]*part.size[0],
+                                        (vertex.position[1]-.5F)*part.size[1],vertex.position[2]*part.size[2]};
+                                    const auto p=document_transform(object_point(local,primitive,offset),document);
+                                    vertex.position[0]=p.x; vertex.position[1]=p.y; vertex.position[2]=p.z;
+                                    mesh.vertices.push_back(vertex);
+                                }
+                                for (const auto index : foliage.indices) mesh.indices.push_back(base+index);
+                            } else if (part.kind==assets::AssetObjectKind::Cylinder) {
+                                if (!append_cylinder(mesh,document,primitive,offset,texture_slots,limits,error)) return false;
+                            } else if (!append_box(mesh,document,primitive,offset,texture_slots,limits,error)) return false;
+                        }
+            }
+            continue;
+        }
         if (tagged_lod && ((limits.compact_facade_panels && !lod_body) ||
             (limits.facade_detail_only && (lod_body || (limits.mid_detail_only && lod_near))))) continue;
         const bool shared_foliage=object.name.find("[shared:foliage]")!=std::string::npos;

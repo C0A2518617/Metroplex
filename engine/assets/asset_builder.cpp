@@ -157,7 +157,7 @@ bool parse_object(const std::string& line, AssetObject& object) {
         object.id = static_cast<std::uint32_t>(id);
         used = 0;
         const auto kind = std::stoull(kind_text, &used);
-        if (used != kind_text.size() || kind > static_cast<unsigned>(AssetObjectKind::Sphere)) return false;
+        if (used != kind_text.size() || kind > static_cast<unsigned>(AssetObjectKind::StoneParapet)) return false;
         object.kind = static_cast<AssetObjectKind>(kind);
     } catch (...) { return false; }
     for (auto& value : object.position) if (!(stream >> value)) return false;
@@ -406,6 +406,139 @@ bool parse_uuid(const std::string& text, AssetUuid& output) {
     return true;
 }
 
+bool position_building_component(AssetObject& object, std::array<float,3> start,
+    std::array<float,3> end, float yaw) noexcept {
+    if (!is_building_component(object.kind) || !std::isfinite(yaw)) return false;
+    const auto valid_point = [](const auto& point) {
+        return std::all_of(point.begin(), point.end(),
+            [](float v) { return std::isfinite(v) && std::abs(v) <= 100000.F; });
+    };
+    if (!valid_point(start)) return false;
+    object.position = start;
+    object.rotation_degrees = {0.F, std::remainder(yaw, 360.F), 0.F};
+    if (is_building_span(object.kind)) {
+        const float dx = end[0]-start[0], dz = end[2]-start[2];
+        const float length = std::hypot(dx,dz);
+        if (!valid_point(end) || std::abs(end[1]-start[1]) > .001F ||
+            length < .25F || length > 80.F) return false;
+        const bool rail = object.kind == AssetObjectKind::BronzeRail;
+        object.dimensions = {length, rail ? 1.08F : .83F, rail ? .09F : .32F};
+        object.position[0] += dx*.5F;
+        object.position[2] += dz*.5F;
+        object.rotation_degrees[1] = std::atan2(-dz,dx)*57.295779513F;
+    } else {
+        object.dimensions = object.kind == AssetObjectKind::ParkBench ?
+            std::array{2.25F,.86F,.60F} : std::array{3.55F,5.4F,3.55F};
+    }
+    object.position[1] += object.dimensions[1]*.5F;
+    return true;
+}
+
+bool append_building_component(AssetDocument& document, AssetObjectKind kind,
+    std::array<float,3> start, std::array<float,3> end, float yaw, std::string* error) {
+    AssetObject object;
+    object.kind = kind;
+    if (!position_building_component(object,start,end,yaw))
+        return fail(error,"Component requires valid coordinates and a level span of 0.25 to 80 m");
+    if (document.objects.size() >= maximum_objects || document.materials.size() > maximum_materials-4U)
+        return fail(error,"Component object or material limit exceeded");
+    for (const auto& item : document.objects) {
+        if (item.id == std::numeric_limits<std::uint32_t>::max())
+            return fail(error,"Object id exhausted");
+        object.id = std::max(object.id,item.id+1U);
+    }
+    const auto slot = [&](AssetMaterialSlot material) {
+        const auto found = std::find_if(document.materials.begin(),document.materials.end(),
+            [&](const auto& existing) { return existing.name == material.name; });
+        if (found != document.materials.end())
+            return static_cast<std::uint16_t>(found-document.materials.begin());
+        document.materials.push_back(std::move(material));
+        return static_cast<std::uint16_t>(document.materials.size()-1U);
+    };
+    const auto bronze = [&] {
+        return slot({"[pg:metal] Champagne bronze","",.31F,.39F,0.F,{.40F,.29F,.16F,1.F}});
+    };
+    const auto stone = [&] {
+        return slot({"[pg:trim] Honed park stone","jp_tower_podium_granite_v01",
+            .04F,.72F,0.F,{.86F,.82F,.72F,1.F},1.2F});
+    };
+    switch (kind) {
+    case AssetObjectKind::ParkBench:
+        object.name = "[lod:body] Slatted timber park bench";
+        object.face_materials.fill(slot({"[pg:trim] Oiled park timber","",.06F,.55F,0.F,{.46F,.27F,.14F,1.F}}));
+        object.face_materials[1] = bronze();
+        break;
+    case AssetObjectKind::TreePlanter:
+        object.name = "[lod:body] Tree and stone planter";
+        object.face_materials.fill(stone());
+        object.face_materials[1] = slot({"[pg:ground] Planted ground cover","",.01F,.92F,0.F,{.25F,.32F,.16F,1.F}});
+        object.face_materials[2] = slot({"[pg:trim] Park tree bark","trunk_bark",.02F,.85F,0.F,{.53F,.44F,.34F,1.F}});
+        object.face_materials[3] = slot({"[pg:vegetation] Park tree foliage","",.02F,.83F,0.F,{.54F,.68F,.36F,1.F}});
+        break;
+    case AssetObjectKind::BronzeRail:
+        object.name = "[lod:body] Champagne bronze railing";
+        object.face_materials.fill(bronze());
+        break;
+    case AssetObjectKind::StoneParapet:
+        object.name = "[lod:body] Stone parapet 007";
+        object.face_materials.fill(stone());
+        object.face_materials[1] = bronze();
+        break;
+    default: return false;
+    }
+    document.objects.push_back(std::move(object));
+    return true;
+}
+
+BuildingComponentParts building_component_parts(const AssetObject& object) noexcept {
+    BuildingComponentParts result;
+    const auto [width,height,depth] = object.dimensions;
+    const auto part = [&](float x,float y,float z,float w,float h,float d,
+        unsigned slot = 0, bool detail = false, AssetObjectKind shape = AssetObjectKind::Box, bool foliage = false) {
+        result.parts[result.count++] = {{x,y-height*.5F,z},{w,h,d},slot,detail,shape,foliage};
+    };
+    switch (object.kind) {
+    case AssetObjectKind::ParkBench:
+        part(0,.44F,.04F,width,.075F,.47F);
+        part(0,.74F,-.23F,width,.19F,.055F);
+        for (float x : {-.38F*width,.38F*width}) {
+            part(x,.214F,.015F,.14F,.43F,.49F,1);
+            part(x,.66F,-.25F,.055F,.39F,.06F,1,true);
+            part(x,.60F,.055F,.06F,.06F,.41F,1,true);
+            part(x,.53F,.215F,.055F,.10F,.05F,1,true);
+        }
+        for (float z : {-.145F,-.04F,.065F,.17F})
+            part(0,.485F,z,width-.035F,.016F,.091F,0,true);
+        for (float y : {.69F,.76F,.82F}) part(0,y,-.197F,width-.035F,.042F,.023F,0,true);
+        break;
+    case AssetObjectKind::TreePlanter:
+        part(0,.20F,0,2.80F,.40F,2.45F);
+        part(0,.404F,0,2.53F,.018F,2.18F,1);
+        for (float x : {-1.35F,1.35F}) part(x,.423F,0,.17F,.064F,2.49F);
+        for (float z : {-1.16F,1.16F}) part(0,.423F,z,2.53F,.064F,.17F);
+        part(0,1.69F,0,.20F,2.60F,.20F,2,false,AssetObjectKind::Cylinder);
+        part(0,3.64F,0,3.50F,3.35F,3.50F,3,false,AssetObjectKind::Box,true);
+        break;
+    case AssetObjectKind::BronzeRail: {
+        part(0,height-.034F,0,width,.068F,depth);
+        part(0,.17F,0,width,.036F,.038F,0,true);
+        const unsigned intervals = std::clamp(static_cast<unsigned>(std::ceil(width/2.5F)),1U,32U);
+        const float inset = .025F;
+        for (unsigned i=0; i<=intervals; ++i)
+            part(-width*.5F+inset+(width-2.F*inset)*static_cast<float>(i)/intervals,
+                height*.5F,0,.05F,height,.05F,0,i!=0U && i!=intervals);
+        break;
+    }
+    case AssetObjectKind::StoneParapet:
+        part(0,(height-.075F)*.5F,0,width,height-.075F,depth-.035F);
+        part(0,height-.038F,0,width,.076F,depth);
+        part(0,height-.16F,depth*.5F-.018F,width,.028F,.015F,1,true);
+        break;
+    default: break;
+    }
+    return result;
+}
+
 bool validate(const AssetDocument& document, std::string* error) {
     if (document.id == AssetUuid{} || document.name.empty() ||
         (document.mesh_path.empty() && document.objects.empty()))
@@ -500,7 +633,7 @@ bool validate(const AssetDocument& document, std::string* error) {
     for (const auto& object : document.objects) {
         if (object.id == 0 || object.name.empty() || bad_text(object.name) ||
             std::find(object_ids.begin(), object_ids.end(), object.id) != object_ids.end() ||
-            static_cast<unsigned>(object.kind) > static_cast<unsigned>(AssetObjectKind::Sphere))
+            static_cast<unsigned>(object.kind) > static_cast<unsigned>(AssetObjectKind::StoneParapet))
             return fail(error, "invalid object identity");
         object_ids.push_back(object.id);
         for (const auto value : object.position)
@@ -516,6 +649,11 @@ bool validate(const AssetDocument& document, std::string* error) {
         for (const auto count : object.array_count) {
             if (count == 0 || count > 64) return fail(error, "invalid array count");
             object_instances *= count;
+        }
+        if (is_building_component(object.kind)) {
+            if (is_building_span(object.kind) && (object.dimensions[0] < .25F || object.dimensions[0] > 80.F))
+                return fail(error,"invalid component span");
+            object_instances *= building_component_parts(object).count;
         }
         instance_count += object_instances;
         if (instance_count > maximum_instances) return fail(error, "asset instance limit exceeded");

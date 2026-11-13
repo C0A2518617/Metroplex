@@ -124,6 +124,7 @@ enum class BalconyKind : std::uint8_t { None, Railing, SolidParapet, PerforatedP
 enum class GuardMaterial : std::uint8_t { Default, Glass, Perforated, Lattice, Solid };
 enum class CrownKind : std::uint8_t { Default, Parapet, Louvres, Penthouse };
 enum class SiteKind : std::uint8_t { Default, Landscaped, DanchiCourt };
+inline constexpr float raised_lobby_opening_width = 7.8F;
 enum class RoofKind : std::uint8_t { Gable, Hip, Shed, Flat, FlatParapet, Sawtooth, Mansard, Butterfly, RearShed };
 enum class RoofMaterial : std::uint8_t { Kawara, Slate, FoldedMetal, Corrugated, Membrane, MetalDark };
 
@@ -193,6 +194,7 @@ struct StoreySpec {             // one entry applies to `count` storeys
     GuardMaterial guard_material = GuardMaterial::Default;
     std::string spandrel_color;
     bool tower_facade = false, tower_balcony = false;
+    bool tower_balcony_long_faces = false;
     std::string slab_color, guard_color;
     float fin_spacing = 0.F;
     std::uint8_t spandrel_every = 1;
@@ -208,6 +210,7 @@ struct LoadingEntranceSpec {
 
 struct TowerTexture { std::string id, tint; float scale_m = 2.F; };
 struct TowerTextures { TowerTexture wall, slab, spandrel, balcony_floor, balcony_ceiling, louver, interior, podium; };
+struct FrontRecess { float width = 0.F, depth = 0.F; };
 struct ApartmentEntry {
     float x = 0.F;              // offset from the centre of the mass
     float width = 1.1F;
@@ -231,8 +234,10 @@ struct MassSpec {               // one box volume; multiple masses allowed (setb
     std::uint8_t podium_storeys = 0;
     CrownKind crown = CrownKind::Default;
     float corner_cut = 0;
+    std::optional<FrontRecess> front_recess;
+    std::optional<int> service_side;
     bool corner_windows = false, roof_follow_footprint = false;
-    bool terrace_rail = false;
+    bool terrace_rail = false, terrace_planters = false;
     bool soffit = false;
     std::optional<std::vector<ApartmentEntry>> apartment_entries;
     std::uint8_t windowless_sides = 0;
@@ -271,12 +276,20 @@ enum class SiteGate : std::uint8_t { Auto, Left, Centre, Right };
 constexpr std::size_t kStandardObjectLimit = 512U;
 constexpr std::size_t kTowerObjectLimit = 768U;
 
+struct TowerPalette {
+    std::string id, name;
+    std::string main, accent, podium, glass, roof;
+    float weight = 1.F;
+    float glass_reflectivity = .27F;
+};
+
 struct PlantingBed {
     float x = 0.F, z = 0.F, width = 1.F, depth = 1.F;
 };
 
 struct BuildingSpec {
     bool tower_budget = false; // opt-in, high density level 3 towers only
+    bool office_curtain_wall = false;
     std::string id;              // stable slug, e.g. "res-low-mokuzo-01"
     std::uint32_t revision = 1;  // bump when the generated result changes for saves
     std::string name;
@@ -290,6 +303,7 @@ struct BuildingSpec {
     StorefrontSpec storefront;   // used for Shop/ShopHouse/Lobby/Loading
     AttachmentSpec attachments;
     std::uint8_t variants = 3;   // palette/appearance variants emitted
+    std::vector<TowerPalette> tower_palettes; // first entry is the editable base appearance
     SiteKind site = SiteKind::Default;
     std::string court_paving = "brick-red";
     float court_grass_ratio = .25F;
@@ -303,6 +317,10 @@ struct BuildingSpec {
     std::string site_yard; // empty preserves legacy house grounds
     std::optional<bool> site_carport;
     bool street_wall = false;
+    bool raised_forecourt = false;
+    bool park_forecourt = false;
+    bool forecourt_benches = false;
+    bool entrance_planting_left = false;
     std::vector<PlantingBed> planting_beds;
     // Resolved shape variants after the first; each has variant_index set.
     std::uint16_t variants_count = 1, variant_index = 0;
@@ -310,6 +328,7 @@ struct BuildingSpec {
 };
 
 [[nodiscard]] inline float ground_foundation_height(const BuildingSpec& spec) noexcept {
+    if (spec.raised_forecourt) return .60F;
     return spec.use == Use::Residential && spec.density == Density::Low ? .40F : .15F;
 }
 

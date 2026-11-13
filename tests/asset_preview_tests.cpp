@@ -355,6 +355,36 @@ int main(int argc,char** argv) {
     const auto nonfinite = write_obj(root, "nonfinite.obj", "v 0 0 nan\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
 
     RoadRenderMesh mesh{}; std::string error;
+    {
+        using namespace metroplex::assets;
+        auto park=document("");
+        const std::array<float,3> start{2.F,.07F,3.F},end{5.F,.07F,7.F};
+        CHECK(append_building_component(park,AssetObjectKind::BronzeRail,start,end,0.F,&error));
+        CHECK(append_building_component(park,AssetObjectKind::ParkBench,{0.F,.07F,0.F},{},90.F,&error));
+        const auto rail=park.objects.front();
+        CHECK(std::abs(rail.dimensions[0]-5.F)<.001F);
+        CHECK(rail.position[0]==3.5F && rail.position[2]==5.F);
+        auto moved=rail;
+        CHECK(!position_building_component(moved,start,{5.F,.5F,7.F},0.F));
+        CHECK(position_building_component(moved,start,{8.F,.07F,11.F},0.F));
+        CHECK(moved.dimensions[0]==10.F && building_component_parts(moved).count>building_component_parts(rail).count);
+        const auto project=root/"park.massetproj";
+        CHECK(save_document(project,park,&error));
+        AssetDocument loaded;
+        CHECK(load_document(project,loaded,&error) && deterministic_hash(loaded)==deterministic_hash(park));
+        std::vector<std::byte> bytes;
+        AssetRevision ref{park.id,1};
+        CHECK(encode_runtime(loaded,ref,bytes,&error) && decode_runtime(bytes,loaded,ref,&error));
+        CHECK(loaded.objects.front().kind==AssetObjectKind::BronzeRail);
+        RoadRenderMesh full,body,detail;
+        AssetPreviewLimits compact; compact.compact_facade_panels=true;
+        AssetPreviewLimits near; near.facade_detail_only=true;
+        CHECK(metroplex::graphics::build_asset_preview_mesh(root,loaded,full,&error));
+        CHECK(metroplex::graphics::build_asset_preview_mesh(root,loaded,body,&error,compact));
+        CHECK(metroplex::graphics::build_asset_preview_mesh(root,loaded,detail,&error,near));
+        CHECK(!body.indices.empty() && !detail.indices.empty() &&
+            body.indices.size()+detail.indices.size()==full.indices.size());
+    }
     // Matching theme/use and familiar part names do not opt user models into
     // the new aperture-wall topology. Preserve all six faces without its marker.
     for(const auto* name : {"Living room glazing","Side window surround jambs",

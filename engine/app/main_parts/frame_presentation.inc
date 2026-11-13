@@ -3236,7 +3236,7 @@
                             throw std::runtime_error("UI screenshot preview failed: " +
                                 preview_result->error);
                         if (ui_screenshot_view == L"new-world" ||
-                            (ui_screenshot_view.empty() &&
+                            (ui_screenshot_view.empty() && !asset_builder_mode &&
                                 (player_ui.screen == ui::UiScreen::MainMenu ||
                                     player_ui.screen == ui::UiScreen::DemoEnding))) {
                             // Full-screen system layers own an opaque background.

@@ -47,10 +47,9 @@ struct Roof {
         case RoofMaterial::Membrane:
             skin=b.material(Semantic::RoofFlat,"waterproof membrane","roof_waterproof_japan_02",{.49F,.52F,.50F,1},.95F,.02F,0,3.F); break;
         }
-        trim=m.apartment_entries ? b.material(Semantic::Trim,"roof fascia and coping","jp_tower_equipment_metal_v01",
+        trim=b.material(Semantic::Trim,"roof fascia and coping","jp_tower_equipment_metal_v01",
             m.roof_material==RoofMaterial::MetalDark ? std::array<float,4>{.23F,.25F,.27F,1} :
-                std::array<float,4>{.81F,.82F,.75F,1},.54F,.12F,0.F,1.4F)
-            : b.material(Semantic::Trim,"roof fascia and coping","",m.roof_material==RoofMaterial::MetalDark ? std::array<float,4>{.12F,.13F,.14F,1} : std::array<float,4>{.42F,.43F,.39F,1});
+                std::array<float,4>{.81F,.82F,.75F,1},.54F,.12F,0.F,1.4F);
         soffit=m.roof_material==RoofMaterial::MetalDark && !s.attachments.house_details ? b.material(Semantic::WallWood,"wood eave soffit","",{.46F,.32F,.21F,1}) : b.material(Semantic::Trim,"eave soffit","",{.69F,.69F,.63F,1});
         dark=b.material(Semantic::RoofFlat,"missing tile shadow","",{.09F,.11F,.10F,1});
         tarp=b.material(Semantic::Fabric,"blue repair tarpaulin","",{.11F,.30F,.51F,1});
@@ -211,16 +210,26 @@ struct Roof {
         const auto deck=[&](float x0,float x1,float z0,float z1) {
             box("footprint deck",{(x0+x1)*.5F,y+.08F,(z0+z1)*.5F},{x1-x0,.16F,z1-z0},skin);
         };
-        const float cut=m.corner_cut;
-        deck(left,right,rear+cut,front-cut);
-        deck(left+cut,right-cut,rear,rear+cut);
-        deck(left+cut,right-cut,front-cut,front);
-        const float side=cut*1.41421356F;
-        // Only the outer quarter of each rotated square is exposed.
-        for (float sx:{-1.F,1.F}) for (float sz:{-1.F,1.F})
-            box("chamfer deck infill",{sx*(right-cut),y+.079F,sz*(front-cut)},{side,.16F,side},skin,{0,45.F,0});
-        const std::vector<std::array<float,2>> outline={{left+cut,rear},{right-cut,rear},{right,rear+cut},{right,front-cut},
-            {right-cut,front},{left+cut,front},{left,front-cut},{left,rear+cut}};
+        std::vector<std::array<float,2>> outline;
+        if (m.front_recess) {
+            const float half=m.front_recess->width*.5F, inset=front-m.front_recess->depth;
+            deck(left,right,rear,inset);
+            deck(left,-half,inset,front);
+            deck(half,right,inset,front);
+            outline={{left,rear},{right,rear},{right,front},{half,front},
+                {half,inset},{-half,inset},{-half,front},{left,front}};
+        } else {
+            const float cut=m.corner_cut;
+            deck(left,right,rear+cut,front-cut);
+            deck(left+cut,right-cut,rear,rear+cut);
+            deck(left+cut,right-cut,front-cut,front);
+            const float side=cut*1.41421356F;
+            // Only the outer quarter of each rotated square is exposed.
+            for (float sx:{-1.F,1.F}) for (float sz:{-1.F,1.F})
+                box("chamfer deck infill",{sx*(right-cut),y+.079F,sz*(front-cut)},{side,.16F,side},skin,{0,45.F,0});
+            outline={{left+cut,rear},{right-cut,rear},{right,rear+cut},{right,front-cut},
+                {right-cut,front},{left+cut,front},{left,front-cut},{left,rear+cut}};
+        }
         for (std::size_t i=0;i<outline.size();++i) {
             const auto [x0,z0]=outline[i];
             const auto [x1,z1]=outline[(i+1)%outline.size()];
@@ -238,7 +247,7 @@ struct Roof {
     void flat_roof() {
         const auto membrane=b.material(Semantic::RoofFlat,"waterproof membrane","roof_waterproof_japan_02",{.49F,.52F,.50F,1},.95F,.02F,0,3.F);
         skin=membrane;
-        if (m.roof_follow_footprint) {
+        if (m.front_recess || m.roof_follow_footprint) {
             footprint_roof();
             return;
         }
@@ -256,7 +265,7 @@ struct Roof {
             box("overhanging metal coping",{sign*(w*.5F-.10F),y+.74F,0},{.27F,.045F,d+.07F},trim,{},kLodMid);
             // End strips butt into the side strips, avoiding overlapping top
             // faces at the four corners when the roof is viewed at a glancing angle.
-            box("overhanging metal coping",{0,y+.74F,sign*(d*.5F-.10F)},{m.apartment_entries?w-.47F:w+.07F,.045F,.27F},trim,{},kLodMid);
+            box("overhanging metal coping",{0,y+.74F,sign*(d*.5F-.10F)},{w-.47F,.045F,.27F},trim,{},kLodMid);
         }
         auto& joint=box("membrane expansion joint",{-w*.5F+.6F,y+.168F,0},{.018F,.012F,d-.35F},trim,{},kLodNear);
         joint.array_count[0]=std::clamp(static_cast<unsigned>(w/3.F),1U,12U);
@@ -476,7 +485,8 @@ void rooftop_equipment(DocumentBuilder& b,const BuildingSpec& spec,const MassSpe
         }
     }
     const bool requested_sign=std::any_of(spec.storefront.signs.begin(),spec.storefront.signs.end(),[](const auto& sign){return sign.kind==SignKind::Rooftop;});
-    if (tall && !requested_sign && (spec.use==Use::Commercial || spec.use==Use::Office) && m.width>=5.F && k.room(6)) {
+    if (tall && !requested_sign && (spec.use==Use::Commercial || (spec.use==Use::Office && !spec.office_curtain_wall)) &&
+        m.width>=5.F && k.room(6)) {
         const float width=std::min(m.width-1.F,4.F), z=m.depth*.5F-.35F;
         const P centre=p(0,y+1.5F,z), size{width,1.2F,.12F};
         if (free(centre,size)) {
@@ -491,7 +501,7 @@ void rooftop_equipment(DocumentBuilder& b,const BuildingSpec& spec,const MassSpe
             k.pane("weathered rooftop lettering",p(0,y+1.5F,z+.07F),width-.08F,1.12F,0,worn,"[lod:mid][cond>=2]");
         }
     }
-    if (generic_crown && !m.roof_follow_footprint && k.room(8)) for (float sign:{-1.F,1.F}) {
+    if (generic_crown && !m.roof_follow_footprint && !m.front_recess && k.room(8)) for (float sign:{-1.F,1.F}) {
         k.box("rooftop safety top rail",p(sign*(m.width*.5F-.26F),y+1.05F,0),{.045F,.045F,m.depth-.5F},mat.metal);
         array(k.box("rooftop safety post",p(sign*(m.width*.5F-.26F),y+.53F,-m.depth*.5F+.26F),{.04F,1.05F,.04F},mat.metal),
             2,5,(m.depth-.52F)/4.F);
@@ -571,8 +581,10 @@ void append_roof(DocumentBuilder& b,const BuildingSpec& spec,const MassSpec& mas
             }
         } else if(mass.width>=3.F && mass.depth>=3.F) {
             const float w=std::min(3.2F,mass.width-.6F),d=std::min(3.2F,mass.depth-.6F);
-            b.box("[lod:mid] C detail crown penthouse",{mass.x,y+.75F,mass.z},{w,1.5F,d},solid);
-            b.box("[lod:mid] C detail crown penthouse cap",{mass.x,y+1.53F,mass.z},{w+.12F,.08F,d+.12F},metal);
+            const bool shaped=mass.front_recess || mass.roof_follow_footprint;
+            const float z=mass.z-(mass.front_recess ? mass.front_recess->depth*.5F : 0.F);
+            b.box(shaped?"[lod:body] tower rooftop core":"[lod:mid] C detail crown penthouse",{mass.x,y+.75F,z},{w,1.5F,d},solid);
+            b.box(shaped?"[lod:body] tower rooftop core cap":"[lod:mid] C detail crown penthouse cap",{mass.x,y+1.53F,z},{w+.12F,.08F,d+.12F},metal);
         }
     }
     // Tower crowns screen the upper floors and conceal a taller rooftop core.
@@ -585,7 +597,7 @@ void append_roof(DocumentBuilder& b,const BuildingSpec& spec,const MassSpec& mas
             ? b.material(Semantic::Trim,"office crown glazing","",{.18F,.27F,.29F,1},.30F,.18F)
             : b.material(Semantic::WallConcrete,"crown concrete","",{.40F,.43F,.42F,1});
         const unsigned variant=static_cast<unsigned>(b.random(0x7c01U)%3U);
-        if (variant==0U) for (float sign : {-1.F, 1.F}) for (int axis=0; axis<2; ++axis) {
+        if (!spec.park_forecourt && variant==0U) for (float sign : {-1.F, 1.F}) for (int axis=0; axis<2; ++axis) {
             const P pos = axis==0 ? P{mass.x+sign*(mass.width*.5F+.20F),y-5.8F,mass.z}
                                   : P{mass.x,y-5.8F,mass.z+sign*(mass.depth*.5F+.20F)};
             const P size = axis==0 ? P{.28F,.10F,mass.depth} : P{mass.width,.10F,.28F};
@@ -593,13 +605,39 @@ void append_roof(DocumentBuilder& b,const BuildingSpec& spec,const MassSpec& mas
             slats.array_count[1]=18; slats.array_spacing[1]=.32F;
         }
         const float w=std::min(7.F,mass.width*.38F), d=std::min(6.F,mass.depth*.38F);
-        b.box("[lod:mid] tower rooftop core",{mass.x,y+1.8F,mass.z},{w,3.6F,d},core);
-        b.box("[lod:mid] tower rooftop core cap",{mass.x,y+3.65F,mass.z},{w+.2F,.10F,d+.2F},metal);
+        // The mechanical penthouse and equipment define the silhouette in the compact body mesh.
+        b.box("[lod:body] tower rooftop core",{mass.x,y+1.8F,mass.z},{w,3.6F,d},core);
+        b.box("[lod:body] tower rooftop core cap",{mass.x,y+3.65F,mass.z},{w+.2F,.10F,d+.2F},metal);
         if (spec.use==Use::Office) for (float x : {-w*.5F,w*.5F}) for(float z : {-d*.5F,d*.5F})
             b.box("[lod:mid] office crown corner frame",{mass.x+x,y+1.8F,mass.z+z},{.14F,3.6F,.14F},metal);
-        b.box("[lod:mid] tower rooftop low equipment",{mass.x+w*.7F,y+.65F,mass.z},{2.F,1.3F,2.F},metal);
+        b.box("[lod:body] tower rooftop low equipment",{mass.x+w*.7F,y+.65F,mass.z},{2.F,1.3F,2.F},metal);
+        if (spec.park_forecourt) {
+            const auto bronze=b.material(Semantic::Metal,"champagne crown blade","",
+                {.55F,.43F,.27F,1.F},.39F,.31F);
+            const auto amber=b.material(Semantic::Emissive,"warm crown cove","",
+                {1.F,.70F,.39F,1.F},.62F,.02F,.67F);
+            const float cw=mass.width*.88F, cd=mass.depth*.87F;
+            b.box("[lod:body] floating stepped crown cap",{mass.x,y+3.26F,mass.z},
+                {cw+.23F,.34F,cd+.23F},metal);
+            b.box("[lod:body] champagne crown roof lip",{mass.x,y+3.48F,mass.z},
+                {cw+.28F,.11F,cd+.28F},bronze);
+            for (float side : {-1.F,1.F}) {
+                b.box("[lod:mid] warm roof cove front and rear",{mass.x,y+3.04F,mass.z+side*cd*.48F},
+                    {cw-.16F,.055F,.048F},amber);
+                b.box("[lod:mid] warm roof cove side",{mass.x+side*cw*.48F,y+3.04F,mass.z},
+                    {.048F,.055F,cd-.16F},amber);
+                auto& fins=b.box("[lod:body] rooftop fins front and rear",
+                    {mass.x-cw*.5F+.28F,y+1.57F,mass.z+side*cd*.5F},
+                    {.19F,3.14F,.45F},bronze);
+                fins.array_count[0]=19U; fins.array_spacing[0]=(cw-.56F)/18.F;
+                auto& returns=b.box("[lod:body] rooftop fins side",
+                    {mass.x+side*cw*.5F,y+1.57F,mass.z-cd*.5F+.38F},
+                    {.45F,3.14F,.19F},bronze);
+                returns.array_count[2]=13U; returns.array_spacing[2]=(cd-.76F)/12.F;
+            }
+        }
         // Alternate roof silhouettes retain the core, equipment and obstruction light.
-        if (variant==1U) {
+        if (!spec.park_forecourt && variant==1U) {
             const auto glass=b.material(Semantic::Trim,"crown canopy glass","",{.30F,.43F,.46F,1},.30F,.18F);
             const float cw=mass.width*.82F, cd=mass.depth*.82F;
             b.box("[lod:mid] crown glass canopy",{mass.x,y+4.5F,mass.z},{cw,.12F,cd},glass);
@@ -607,7 +645,7 @@ void append_roof(DocumentBuilder& b,const BuildingSpec& spec,const MassSpec& mas
                 b.box("[lod:mid] crown canopy frame",{mass.x,y+4.5F,mass.z+sign*cd*.5F},{cw,.22F,.20F},metal);
                 b.box("[lod:mid] crown canopy frame",{mass.x+sign*cw*.5F,y+4.5F,mass.z},{.20F,.22F,cd},metal);
             }
-        } else if (variant==2U) {
+        } else if (!spec.park_forecourt && variant==2U) {
             const auto glass=b.material(Semantic::Trim,"crown shed glass","",{.30F,.43F,.46F,1},.30F,.18F);
             b.oriented_box("[lod:mid] crown sloping glass",{mass.x,y+4.6F,mass.z},{mass.width*.70F,.16F,mass.depth*.70F},{0,0,8.F},glass);
             b.oriented_box("[lod:mid] crown sloping edge",{mass.x,y+4.7F,mass.z+mass.depth*.35F},{mass.width*.70F,.24F,.22F},{0,0,8.F},metal);
@@ -636,9 +674,15 @@ void append_roof(DocumentBuilder& b,const BuildingSpec& spec,const MassSpec& mas
         [&](const MassSpec& other) { return mass_top(other)>top+.01F; });
     if (tower && highest && top>=60.F) {
         const auto red=b.material(Semantic::Emissive,"aviation obstruction light","",{.65F,.025F,.02F,1},.5F,.02F,.8F);
-        const float y=eave(mass,frame)+.35F;
-        for (float x : {-mass.width*.45F,mass.width*.45F}) for (float z : {-mass.depth*.45F,mass.depth*.45F})
+        const float corner_clearance=mass.roof_follow_footprint ? mass.corner_cut*.5F+.19F : 0.F;
+        const float light_x=mass.width*.5F-std::max(mass.width*.05F,corner_clearance);
+        const float light_z=mass.depth*.5F-std::max(mass.depth*.05F,corner_clearance);
+        const float edge_x=mass.roof_follow_footprint ? light_x : mass.width*.45F;
+        const float edge_z=mass.roof_follow_footprint ? light_z : mass.depth*.45F;
+        for (float x : {-edge_x,edge_x}) for (float z : {-edge_z,edge_z}) {
+            const float y=mass.roof==RoofKind::RearShed ? roof_surface(mass,frame,x,z)+.18F : eave(mass,frame)+.35F;
             b.box("[lod:body] tower aviation light",{mass.x+x,y,mass.z+z},{.25F,.25F,.25F},red);
+        }
     }
     rooftop_equipment(b,spec,mass,frame);
     if (spec.use==Use::Residential && spec.density==Density::Low && mass.roof==RoofKind::Gable &&

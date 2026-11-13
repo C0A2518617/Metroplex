@@ -64,13 +64,18 @@ std::uint32_t cell_for(NightSignKind kind, std::uint64_t key) {
 }
 } // namespace
 
+bool automatic_building_signage_enabled() noexcept {
+    return false;
+}
+
 NightSignLayout make_night_sign_layout(const AssetDocument& doc, GrowableBuildingUse use,
     GrowableBuildingDensity density, std::uint64_t seed, float sx, float sy, NightSignSideExposure exposure) {
     NightSignLayout result;
-    // Mixed-use documents carry bitwise use flags. Pure housing/industry never qualify.
-    const auto urban = static_cast<unsigned>(GrowableBuildingUse::Commercial) |
-        static_cast<unsigned>(GrowableBuildingUse::Office);
-    if ((static_cast<unsigned>(use) & urban) == 0 || !(sx > 0.F) || !(sy > 0.F)) return result;
+    if (!automatic_building_signage_enabled()) return result;
+    // The billboard and shop-sign atlas belongs to commercial frontages.
+    const bool commercial=(static_cast<unsigned>(use)&static_cast<unsigned>(GrowableBuildingUse::Commercial))!=0;
+    if (!commercial || doc.growable.use==GrowableBuildingUse::Office || !(sx>0.F) || !(sy>0.F))
+        return result;
     std::vector<Slab> slabs;
     float height = 0.F;
     for (const auto& o : doc.objects) {
@@ -111,8 +116,7 @@ NightSignLayout make_night_sign_layout(const AssetDocument& doc, GrowableBuildin
     const auto no_flat=[&](unsigned side,float y){ return balcony_side[side] && y>7.5F; };
     const auto key = mix(seed ^ 0x4e49474854534947ULL);
     const bool high = density == GrowableBuildingDensity::High;
-    const bool commercial = (static_cast<unsigned>(use) & static_cast<unsigned>(GrowableBuildingUse::Commercial)) != 0;
-    const bool busy = high || (commercial && density == GrowableBuildingDensity::Medium);
+    const bool busy = high || density == GrowableBuildingDensity::Medium;
     const unsigned sides = busy ? 2U : 1U;
     const auto add = [&](NightSignKind kind, const Face& face, unsigned side, float u,
         float y, float w, float h, bool near, std::uint64_t salt, bool projecting = false) {
@@ -144,7 +148,7 @@ NightSignLayout make_night_sign_layout(const AssetDocument& doc, GrowableBuildin
         }
     }
     // A broad commercial podium is a department store even below 50 metres.
-    const bool department = commercial && doc.growable.footprint_width*sx >= 24.F && height >= 15.F;
+    const bool department = doc.growable.footprint_width*sx >= 24.F && height >= 15.F;
     if (height >= 50.F || department) {
         const unsigned screens = high ? 3U : 1U;
         for (unsigned i=0; i<screens; ++i) {
@@ -161,7 +165,7 @@ NightSignLayout make_night_sign_layout(const AssetDocument& doc, GrowableBuildin
     // Blades precede banners so cloth can avoid their mounting line. Both
     // precede small tenant strips to remain inside the shared 60-panel budget.
     const unsigned floors=std::min(10U,static_cast<unsigned>(height/3.6F));
-    if (busy || commercial) for (unsigned side=0; side<sides; ++side) {
+    for (unsigned side=0; side<sides; ++side) {
         const unsigned interval=2U+static_cast<unsigned>((key>>side)&1U);
         for (unsigned floor=0; floor<std::min(floors,9U); floor+=interval) {
             const float y=4.F+static_cast<float>(floor)*3.6F;

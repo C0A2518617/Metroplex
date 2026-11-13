@@ -1,8 +1,9 @@
 {
   "id": "off-high-jp-tower-compact-01",
-  "revision": 4,
+  "revision": 6,
   "name": "off-high-jp-tower-compact-01",
   "use": "office",
+  "office_curtain_wall": true,
   "density": "high",
   "level": 3,
   "budget": "tower",
@@ -26,8 +27,9 @@
   },
   "masses": [
     {
-      "width": 20,
-      "depth": 20,
+      "width": 17,
+      "depth": 23,
+      "z": -0.5,
       "base": 0,
       "roof": "flat",
       "roof_material": "membrane",
@@ -35,20 +37,40 @@
       "storeys": [
         {
           "count": 2,
-          "height": 3.8,
+          "height": 3.925,
+          "tower_facade": true,
           "finish": "precast",
-          "color": "#b8bcb7",
+          "color": "#b8b6ac",
           "window": "ribbon",
           "window_height": 2.7,
           "sill": 0.25,
           "window_width": 4.0
-        },
+        }
+      ],
+      "podium_storeys": 2,
+      "tower_textures": {
+        "podium": {
+          "id": "jp_tower_podium_granite_v01",
+          "tint": "#ffffff",
+          "scale_m": 1.2
+        }
+      },
+      "x": -0.5
+    },
+    {
+      "width": 14,
+      "depth": 22,
+      "base": 8,
+      "roof": "rear-shed",
+      "roof_material": "folded-metal",
+      "eave": 0,
+      "storeys": [
         {
-          "count": {
-            "min": 23,
-            "max": 28
+          "count": 24,
+          "height": {
+            "min": 3.32,
+            "max": 3.3467
           },
-          "height": 3.8,
           "finish": "curtain",
           "color": "#304344",
           "window": "ribbon",
@@ -62,12 +84,10 @@
           "spandrel_every": 2
         }
       ],
-      "crown": "louvres",
-      "podium_storeys": 2,
       "tower_textures": {
         "wall": {
           "id": "jp_tower_concrete_v01",
-          "tint": "#ffffff",
+          "tint": "#a8aaa5",
           "scale_m": 1.2
         },
         "slab": {
@@ -99,13 +119,12 @@
           "id": "jp_tower_interior_v01",
           "tint": "#ffffff",
           "scale_m": 4
-        },
-        "podium": {
-          "id": "jp_tower_podium_granite_v01",
-          "tint": "#ffffff",
-          "scale_m": 1.2
         }
-      }
+      },
+      "x": 0,
+      "z": 0,
+      "roof_pitch_deg": 19.983107,
+      "service_side": "right"
     }
   ],
   "variants": 4
