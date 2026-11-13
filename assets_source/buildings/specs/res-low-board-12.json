@@ -1,8 +1,7 @@
 {
   "id": "res-low-board-12",
-  "revision": 4,
+  "revision": 5,
   "name": "飴色板張りとバタフライ屋根の横長住宅",
-  "extends": "siding-house",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -12,98 +11,306 @@
   "seed": 8012112,
   "variants_count": 5,
   "variants": 4,
+  "ground": "residential",
   "masses": [
     {
-      "width": {
-        "min": 7.04,
-        "max": 8
-      },
-      "depth": {
-        "min": 5.162,
-        "max": 5.8
-      },
+      "width": 7.9,
+      "depth": 4.8,
       "x": 0,
-      "z": -0.35,
-      "base": 0,
+      "z": -0.55,
+      "roof": "butterfly",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 10,
+      "eave": 0.28,
+      "span": 4.2,
       "storeys": [
         {
-          "count": 2,
-          "height": {
-            "min": 2.85,
-            "max": 2.98
-          },
+          "count": 1,
+          "height": 2.73,
           "finish": "board",
-          "color": {
-            "any": [
-              "#948d85",
-              "#77716b",
-              "#8d887f"
-            ]
-          },
-          "window": "tall",
-          "window_width": {
-            "min": 1.456,
-            "max": 1.6
-          },
-          "window_height": 2,
-          "sill": 0.2,
-          "balcony": {
-            "chance": 0.78,
-            "value": "railing"
-          },
-          "balcony_depth": {
-            "min": 0.45,
-            "max": 0.6
-          },
+          "color": "#9a6d47",
+          "window": "sliding",
+          "window_width": 2.38,
+          "window_height": 0.88,
+          "sill": 0.98,
+          "window_frame": {
+            "width": 0.06,
+            "depth": 0.11,
+            "color": "#232729"
+          }
+        },
+        {
+          "count": 1,
+          "height": 2.74,
+          "finish": "board",
+          "color": "#aa7a50",
+          "window": "fixed",
+          "window_width": 2.9,
+          "window_height": 0.63,
+          "sill": 1.45,
+          "balcony": "railing",
+          "balcony_depth": 0.47,
           "guard_material": "lattice",
-          "side_tall_windows": true
+          "rail_frame_color": "#554030",
+          "balcony_boxes": {
+            "pitch": 3.0,
+            "width": 2.9,
+            "depth": 0.47,
+            "slab": "individual"
+          },
+          "window_frame": {
+            "width": 0.06,
+            "depth": 0.11,
+            "color": "#232729"
+          }
         }
-      ],
-      "roof": {
-        "any": [
-          [
-            "butterfly",
-            2
-          ],
-          [
-            "shed",
-            1
-          ]
-        ]
-      },
-      "roof_material": "folded-metal",
-      "roof_pitch_deg": {
-        "min": 8,
-        "max": 14
-      },
-      "eave": 0.3,
-      "span": {
-        "min": 3.35,
-        "max": 3.9
-      }
+      ]
     }
   ],
   "attachments": {
+    "ac_units": 1,
+    "water_heaters": 1,
     "meters": 1,
-    "downpipes": 2,
-    "planters": true,
-    "garden_trees": {
-      "min": 1,
-      "max": 2
-    },
-    "bicycle": false,
-    "garden_shed": false
+    "downpipes": 1,
+    "entrance_canopy": true
   },
   "site": {
-    "kind": "landscaped",
-    "boundary": {
-      "any": [
-        "cb-decorative",
-        "hedge"
-      ]
-    },
+    "kind": "default",
+    "boundary": "cb-decorative",
     "gate": "right",
+    "life": "none",
     "carport": false,
     "street_wall": false
-  }
+  },
+  "shapes": [
+    {},
+    {
+      "masses": [
+        {
+          "width": 7.9,
+          "depth": 4.8,
+          "x": 0,
+          "z": -0.55,
+          "roof": "butterfly",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 10.5,
+          "eave": 0.28,
+          "span": 4.2,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.73,
+              "finish": "board",
+              "color": "#9a6d47",
+              "window": "sliding",
+              "window_width": 2.38,
+              "window_height": 0.88,
+              "sill": 0.98,
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#232729"
+              }
+            },
+            {
+              "count": 1,
+              "height": 2.74,
+              "finish": "board",
+              "color": "#aa7a50",
+              "window": "fixed",
+              "window_width": 2.5,
+              "window_height": 0.63,
+              "sill": 1.62,
+              "balcony": "railing",
+              "balcony_depth": 0.5,
+              "guard_material": "lattice",
+              "rail_frame_color": "#554030",
+              "balcony_boxes": {
+                "pitch": 3.0,
+                "width": 2.5,
+                "depth": 0.5,
+                "slab": "individual"
+              },
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#232729"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 7.9,
+          "depth": 4.8,
+          "x": 0,
+          "z": -0.55,
+          "roof": "butterfly",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 9.8,
+          "eave": 0.28,
+          "span": 4.2,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.73,
+              "finish": "board",
+              "color": "#9a6d47",
+              "window": "sliding",
+              "window_width": 2.38,
+              "window_height": 0.88,
+              "sill": 0.98,
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#232729"
+              }
+            },
+            {
+              "count": 1,
+              "height": 2.74,
+              "finish": "board",
+              "color": "#aa7a50",
+              "window": "fixed",
+              "window_width": 3.1,
+              "window_height": 0.63,
+              "sill": 1.35,
+              "balcony": "railing",
+              "balcony_depth": 0.42,
+              "guard_material": "lattice",
+              "rail_frame_color": "#554030",
+              "balcony_boxes": {
+                "pitch": 3.0,
+                "width": 3.0,
+                "depth": 0.42,
+                "slab": "individual"
+              },
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#232729"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 7.9,
+          "depth": 4.8,
+          "x": 0,
+          "z": -0.55,
+          "roof": "butterfly",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 10.7,
+          "eave": 0.28,
+          "span": 4.2,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.73,
+              "finish": "board",
+              "color": "#9a6d47",
+              "window": "sliding",
+              "window_width": 2.38,
+              "window_height": 0.88,
+              "sill": 0.98,
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#232729"
+              }
+            },
+            {
+              "count": 1,
+              "height": 2.74,
+              "finish": "board",
+              "color": "#aa7a50",
+              "window": "fixed",
+              "window_width": 2.7,
+              "window_height": 0.63,
+              "sill": 1.52,
+              "balcony": "railing",
+              "balcony_depth": 0.56,
+              "guard_material": "lattice",
+              "rail_frame_color": "#554030",
+              "balcony_boxes": {
+                "pitch": 3.0,
+                "width": 2.7,
+                "depth": 0.56,
+                "slab": "individual"
+              },
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#232729"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 7.9,
+          "depth": 4.8,
+          "x": 0,
+          "z": -0.55,
+          "roof": "butterfly",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 10.2,
+          "eave": 0.28,
+          "span": 4.2,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.73,
+              "finish": "board",
+              "color": "#9a6d47",
+              "window": "sliding",
+              "window_width": 2.38,
+              "window_height": 0.88,
+              "sill": 0.98,
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#232729"
+              }
+            },
+            {
+              "count": 1,
+              "height": 2.74,
+              "finish": "board",
+              "color": "#aa7a50",
+              "window": "fixed",
+              "window_width": 3.0,
+              "window_height": 0.63,
+              "sill": 1.56,
+              "balcony": "railing",
+              "balcony_depth": 0.38,
+              "guard_material": "lattice",
+              "rail_frame_color": "#554030",
+              "balcony_boxes": {
+                "pitch": 3.0,
+                "width": 3.0,
+                "depth": 0.38,
+                "slab": "individual"
+              },
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#232729"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
 }

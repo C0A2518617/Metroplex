@@ -1,0 +1,124 @@
+{
+  "id": "res-low-narrow-plum-box-01",
+  "revision": 3,
+  "name": "葡萄色タイルと陸屋根の三階家",
+  "extends": "narrow-three",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 6,
+  "lot_depth": 9,
+  "frontage": 5.9,
+  "seed": 1108202706,
+  "variants_count": 4,
+  "variants": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 4.224,
+        "max": 4.8
+      },
+      "depth": {
+        "min": 6.052,
+        "max": 6.8
+      },
+      "x": 0,
+      "z": -0.35,
+      "base": 0,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.18,
+      "span": {
+        "min": 2.75,
+        "max": 3.3
+      },
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
+          "finish": "exposed-concrete",
+          "color": {
+            "any": [
+              "#777b79",
+              "#686c6a",
+              "#848886"
+            ]
+          },
+          "window": "small",
+          "window_width": {
+            "min": 0.637,
+            "max": 0.7
+          },
+          "window_height": 0.9,
+          "sill": 1.1,
+          "balcony": "none"
+        },
+        {
+          "count": 2,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#63626a",
+              "#5e6067",
+              "#74747c"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.274,
+            "max": 1.4
+          },
+          "window_height": 1.9,
+          "sill": 0.3,
+          "balcony": {
+            "chance": 0.78,
+            "value": "perforated-panel"
+          },
+          "balcony_depth": {
+            "min": 0.5,
+            "max": 0.65
+          },
+          "guard_material": "perforated"
+        }
+      ],
+      "crown": "parapet"
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": 2,
+    "entrance_canopy": true,
+    "garden_shed": false,
+    "garden_trees": 0,
+    "planters": true
+  },
+  "site": {
+    "kind": "default",
+    "boundary": {
+      "any": [
+        [
+          "cb-decorative",
+          3
+        ],
+        [
+          "none",
+          1
+        ]
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
+}

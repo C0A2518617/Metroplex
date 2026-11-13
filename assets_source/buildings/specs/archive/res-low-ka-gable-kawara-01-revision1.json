@@ -1,0 +1,80 @@
+{
+  "id": "res-low-ka-gable-kawara-01",
+  "revision": 1,
+  "name": "Key Art Gable Kawara House",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 7,
+  "lot_depth": 11,
+  "frontage": 7,
+  "seed": 1202601,
+  "variants_count": 1,
+  "variants": 0,
+  "ground": "residential",
+  "masses": [
+    {
+      "width": 5.9,
+      "depth": 7.0,
+      "x": 0,
+      "z": -0.5,
+      "base": 0,
+      "roof": "gable",
+      "roof_material": "kawara",
+      "roof_pitch_deg": 22,
+      "eave": 0.45,
+      "span": 2.6,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.75,
+          "finish": "sprayed-plaster",
+          "color": "#cdb894",
+          "window": "sliding",
+          "window_width": 1.65,
+          "window_height": 1.8,
+          "sill": 0.3,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.08,
+            "color": "#282b2c",
+            "depth": 0.12
+          }
+        },
+        {
+          "count": 1,
+          "height": 2.75,
+          "finish": "sprayed-plaster",
+          "color": "#cdb894",
+          "window": "sliding",
+          "window_width": 1.65,
+          "window_height": 1.8,
+          "sill": 0.3,
+          "balcony": "railing",
+          "window_frame": {
+            "width": 0.08,
+            "color": "#282b2c",
+            "depth": 0.12
+          },
+          "balcony_depth": 0.45,
+          "guard_material": "lattice",
+          "rail_frame_color": "#303132"
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": 1,
+    "water_heaters": 0,
+    "meters": 0,
+    "downpipes": 1,
+    "garden_trees": 0,
+    "laundry_poles": true
+  },
+  "site": {
+    "kind": "default",
+    "boundary": "none",
+    "carport": false,
+    "street_wall": false
+  }
+}

@@ -1,8 +1,7 @@
 {
   "id": "res-low-jp-wood-apt-01",
-  "name": "Japanese Two Storey Wood Apartment",
-  "extends": "timber-apartment",
-  "revision": 1,
+  "revision": 2,
+  "name": "横長切妻の木造二階アパート",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -12,104 +11,915 @@
   "seed": 41006,
   "variants_count": 4,
   "variants": 3,
-  "ground": "open-gallery",
-  "site": {
-    "kind": "default",
-    "boundary": "none",
-    "carport": false,
-    "life": "rich"
-  },
+  "ground": "residential",
   "masses": [
     {
-      "width": 14.4,
-      "depth": 6.8,
-      "x": 0,
-      "z": -0.8,
-      "roof": "gable",
-      "roof_ridge": "long",
-      "roof_material": "kawara",
-      "roof_pitch_deg": 22,
-      "eave": 0.5,
-      "span": 3.6,
-      "gallery_units": 4,
+      "width": 3.6,
+      "depth": 5.24,
+      "x": -5.4,
+      "z": -0.49,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 2.4,
       "storeys": [
         {
           "count": 1,
-          "height": 2.8,
+          "height": 2.86,
           "finish": "sprayed-plaster",
-          "color": "#e0d8c4",
+          "color": "#ded1b9",
           "window": "sliding-grille",
-          "window_width": 1.5,
-          "window_height": 1.3,
-          "sill": 0.8,
-          "balcony": "none",
+          "window_width": 1.34,
+          "window_height": 1.03,
+          "sill": 0.95,
           "window_frame": {
-            "width": 0.08,
-            "color": "#1e1e1e",
-            "depth": 0.15
+            "width": 0.06,
+            "depth": 0.11,
+            "color": "#423833"
           },
           "window_grille": {
             "kind": "bars",
-            "spacing": 0.25,
+            "spacing": 0.24,
             "width": 0.04,
-            "color": "#1e1e1e"
-          },
-          "window_shutter": {
-            "kind": "louver",
-            "color": "#3a2a22",
-            "open": 0.8
-          }
-        },
-        {
-          "count": 1,
-          "height": 2.8,
-          "finish": "sprayed-plaster",
-          "color": "#e0d8c4",
-          "window": "sliding-grille",
-          "window_width": 1.5,
-          "window_height": 1.3,
-          "sill": 0.8,
-          "balcony": "continuous",
-          "balcony_side": {"kind": "wall", "height": 1.5, "color": "#e0d8c4"},
-          "balcony_depth": 1.1,
-          "gallery_front": true,
-          "gallery_pillar_spacing": 3.6,
-          "guard_material": "lattice",
-          "rail_frame_color": "#30231d",
-          "window_frame": {
-            "width": 0.08,
-            "color": "#1e1e1e",
-            "depth": 0.15
-          },
-          "window_grille": {
-            "kind": "bars",
-            "spacing": 0.25,
-            "width": 0.04,
-            "color": "#1e1e1e"
-          },
-          "window_shutter": {
-            "kind": "louver",
-            "color": "#3a2a22",
-            "open": 0.8
+            "color": "#453a31"
           }
         }
+      ],
+      "windowless_sides": [
+        "right"
       ]
+    },
+    {
+      "width": 3.6,
+      "depth": 6.7,
+      "x": -1.8,
+      "z": -1.22,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 2.4,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.11,
+          "finish": "sprayed-plaster",
+          "color": "#ded1b9",
+          "window": "sliding-grille",
+          "window_width": 1.34,
+          "window_height": 1.03,
+          "sill": 0.95,
+          "window_frame": {
+            "width": 0.06,
+            "depth": 0.11,
+            "color": "#423833"
+          },
+          "window_grille": {
+            "kind": "bars",
+            "spacing": 0.24,
+            "width": 0.04,
+            "color": "#453a31"
+          }
+        }
+      ],
+      "windowless_sides": [
+        "left",
+        "right"
+      ]
+    },
+    {
+      "width": 3.6,
+      "depth": 6.7,
+      "x": 1.8,
+      "z": -1.22,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 2.4,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.11,
+          "finish": "sprayed-plaster",
+          "color": "#ded1b9",
+          "window": "sliding-grille",
+          "window_width": 1.34,
+          "window_height": 1.03,
+          "sill": 0.95,
+          "window_frame": {
+            "width": 0.06,
+            "depth": 0.11,
+            "color": "#423833"
+          },
+          "window_grille": {
+            "kind": "bars",
+            "spacing": 0.24,
+            "width": 0.04,
+            "color": "#453a31"
+          }
+        }
+      ],
+      "windowless_sides": [
+        "left",
+        "right"
+      ]
+    },
+    {
+      "width": 3.6,
+      "depth": 6.7,
+      "x": 5.4,
+      "z": -1.22,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 2.4,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.11,
+          "finish": "sprayed-plaster",
+          "color": "#ded1b9",
+          "window": "sliding-grille",
+          "window_width": 1.34,
+          "window_height": 1.03,
+          "sill": 0.95,
+          "window_frame": {
+            "width": 0.06,
+            "depth": 0.11,
+            "color": "#423833"
+          },
+          "window_grille": {
+            "kind": "bars",
+            "spacing": 0.24,
+            "width": 0.04,
+            "color": "#453a31"
+          }
+        }
+      ],
+      "windowless_sides": [
+        "left"
+      ]
+    },
+    {
+      "width": 3.6,
+      "depth": 2.0,
+      "x": -5.4,
+      "z": -4.12,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 3.3,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.11,
+          "finish": "sprayed-plaster",
+          "color": "#ded1b9",
+          "window": "small",
+          "window_width": 0.77,
+          "window_height": 0.6,
+          "sill": 1.2
+        }
+      ],
+      "windowless_sides": [
+        "front",
+        "left",
+        "right"
+      ]
+    },
+    {
+      "width": 14.4,
+      "depth": 6.7,
+      "x": -0.86,
+      "z": -1.78,
+      "roof": "gable",
+      "roof_material": "kawara",
+      "roof_pitch_deg": 18.4,
+      "eave": 1.3,
+      "span": 3.4,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.62,
+          "finish": "sprayed-plaster",
+          "color": "#ded1b9",
+          "window": "sliding-grille",
+          "window_width": 1.62,
+          "window_height": 1.15,
+          "sill": 0.84,
+          "balcony": "continuous",
+          "balcony_depth": 1.37,
+          "gallery_front": true,
+          "gallery_pillar_spacing": 3.7,
+          "gallery_pillar_color": "#5a4435",
+          "guard_material": "perforated",
+          "rail_frame_color": "#4b392e",
+          "window_frame": {
+            "width": 0.06,
+            "depth": 0.11,
+            "color": "#423833"
+          }
+        }
+      ],
+      "roof_ridge": "long",
+      "eave_gable": 0.28,
+      "gallery_units": 4,
+      "base": 3.66,
+      "soffit": true
     }
   ],
   "attachments": {
-    "ac_units": 2,
-    "water_heaters": 2,
-    "meters": 2,
-    "downpipes": 2,
-    "bicycle": true,
-    "laundry_poles": false,
-    "bicycle_shelter": false,
+    "ac_units": 0,
+    "water_heaters": 1,
+    "meters": 1,
+    "downpipes": 1,
     "outer_stair": {
       "side": "left",
-      "width": 1.0,
+      "width": 1.34,
       "floors": 2,
       "material": "steel",
-      "rail_height": 1.0
+      "rail_height": 1.05
     }
-  }
+  },
+  "site": {
+    "kind": "default",
+    "boundary": "none",
+    "gate": "left",
+    "life": "none",
+    "carport": false,
+    "street_wall": false
+  },
+  "shapes": [
+    {},
+    {
+      "masses": [
+        {
+          "width": 3.6,
+          "depth": 5.28,
+          "x": -5.4,
+          "z": -0.51,
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 2.4,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.86,
+              "finish": "sprayed-plaster",
+              "color": "#ded1b9",
+              "window": "sliding-grille",
+              "window_width": 1.34,
+              "window_height": 1.03,
+              "sill": 0.95,
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#423833"
+              },
+              "window_grille": {
+                "kind": "bars",
+                "spacing": 0.22,
+                "width": 0.04,
+                "color": "#453a31"
+              }
+            }
+          ],
+          "windowless_sides": [
+            "right"
+          ]
+        },
+        {
+          "width": 3.6,
+          "depth": 6.7,
+          "x": -1.8,
+          "z": -1.22,
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 2.4,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.11,
+              "finish": "sprayed-plaster",
+              "color": "#ded1b9",
+              "window": "sliding-grille",
+              "window_width": 1.34,
+              "window_height": 1.03,
+              "sill": 0.95,
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#423833"
+              },
+              "window_grille": {
+                "kind": "bars",
+                "spacing": 0.22,
+                "width": 0.04,
+                "color": "#453a31"
+              }
+            }
+          ],
+          "windowless_sides": [
+            "left",
+            "right"
+          ]
+        },
+        {
+          "width": 3.6,
+          "depth": 6.7,
+          "x": 1.8,
+          "z": -1.22,
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 2.4,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.11,
+              "finish": "sprayed-plaster",
+              "color": "#ded1b9",
+              "window": "sliding-grille",
+              "window_width": 1.34,
+              "window_height": 1.03,
+              "sill": 0.95,
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#423833"
+              },
+              "window_grille": {
+                "kind": "bars",
+                "spacing": 0.22,
+                "width": 0.04,
+                "color": "#453a31"
+              }
+            }
+          ],
+          "windowless_sides": [
+            "left",
+            "right"
+          ]
+        },
+        {
+          "width": 3.6,
+          "depth": 6.7,
+          "x": 5.4,
+          "z": -1.22,
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 2.4,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.11,
+              "finish": "sprayed-plaster",
+              "color": "#ded1b9",
+              "window": "sliding-grille",
+              "window_width": 1.34,
+              "window_height": 1.03,
+              "sill": 0.95,
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#423833"
+              },
+              "window_grille": {
+                "kind": "bars",
+                "spacing": 0.22,
+                "width": 0.04,
+                "color": "#453a31"
+              }
+            }
+          ],
+          "windowless_sides": [
+            "left"
+          ]
+        },
+        {
+          "width": 3.6,
+          "depth": 2.0,
+          "x": -5.4,
+          "z": -4.16,
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 3.3,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.11,
+              "finish": "sprayed-plaster",
+              "color": "#ded1b9",
+              "window": "small",
+              "window_width": 0.77,
+              "window_height": 0.6,
+              "sill": 1.2
+            }
+          ],
+          "windowless_sides": [
+            "front",
+            "left",
+            "right"
+          ]
+        },
+        {
+          "width": 14.4,
+          "depth": 6.7,
+          "x": -0.86,
+          "z": -1.78,
+          "roof": "gable",
+          "roof_material": "kawara",
+          "roof_pitch_deg": 18.4,
+          "eave": 1.3,
+          "span": 3.4,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.62,
+              "finish": "sprayed-plaster",
+              "color": "#ded1b9",
+              "window": "sliding-grille",
+              "window_width": 1.58,
+              "window_height": 1.15,
+              "sill": 0.84,
+              "balcony": "continuous",
+              "balcony_depth": 1.37,
+              "gallery_front": true,
+              "gallery_pillar_spacing": 3.7,
+              "gallery_pillar_color": "#5a4435",
+              "guard_material": "perforated",
+              "rail_frame_color": "#4b392e",
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#423833"
+              }
+            }
+          ],
+          "roof_ridge": "long",
+          "eave_gable": 0.28,
+          "gallery_units": 4,
+          "base": 3.66,
+          "soffit": true
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 3.6,
+          "depth": 5.26,
+          "x": -5.4,
+          "z": -0.5,
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 2.4,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.86,
+              "finish": "sprayed-plaster",
+              "color": "#ded1b9",
+              "window": "sliding-grille",
+              "window_width": 1.34,
+              "window_height": 1.03,
+              "sill": 0.95,
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#423833"
+              },
+              "window_grille": {
+                "kind": "bars",
+                "spacing": 0.28,
+                "width": 0.04,
+                "color": "#453a31"
+              }
+            }
+          ],
+          "windowless_sides": [
+            "right"
+          ]
+        },
+        {
+          "width": 3.6,
+          "depth": 6.7,
+          "x": -1.8,
+          "z": -1.22,
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 2.4,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.11,
+              "finish": "sprayed-plaster",
+              "color": "#ded1b9",
+              "window": "sliding-grille",
+              "window_width": 1.34,
+              "window_height": 1.03,
+              "sill": 0.95,
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#423833"
+              },
+              "window_grille": {
+                "kind": "bars",
+                "spacing": 0.28,
+                "width": 0.04,
+                "color": "#453a31"
+              }
+            }
+          ],
+          "windowless_sides": [
+            "left",
+            "right"
+          ]
+        },
+        {
+          "width": 3.6,
+          "depth": 6.7,
+          "x": 1.8,
+          "z": -1.22,
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 2.4,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.11,
+              "finish": "sprayed-plaster",
+              "color": "#ded1b9",
+              "window": "sliding-grille",
+              "window_width": 1.34,
+              "window_height": 1.03,
+              "sill": 0.95,
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#423833"
+              },
+              "window_grille": {
+                "kind": "bars",
+                "spacing": 0.28,
+                "width": 0.04,
+                "color": "#453a31"
+              }
+            }
+          ],
+          "windowless_sides": [
+            "left",
+            "right"
+          ]
+        },
+        {
+          "width": 3.6,
+          "depth": 6.7,
+          "x": 5.4,
+          "z": -1.22,
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 2.4,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.11,
+              "finish": "sprayed-plaster",
+              "color": "#ded1b9",
+              "window": "sliding-grille",
+              "window_width": 1.34,
+              "window_height": 1.03,
+              "sill": 0.95,
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#423833"
+              },
+              "window_grille": {
+                "kind": "bars",
+                "spacing": 0.28,
+                "width": 0.04,
+                "color": "#453a31"
+              }
+            }
+          ],
+          "windowless_sides": [
+            "left"
+          ]
+        },
+        {
+          "width": 3.6,
+          "depth": 2.0,
+          "x": -5.4,
+          "z": -4.14,
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 3.3,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.11,
+              "finish": "sprayed-plaster",
+              "color": "#ded1b9",
+              "window": "small",
+              "window_width": 0.77,
+              "window_height": 0.6,
+              "sill": 1.2
+            }
+          ],
+          "windowless_sides": [
+            "front",
+            "left",
+            "right"
+          ]
+        },
+        {
+          "width": 14.4,
+          "depth": 6.7,
+          "x": -0.86,
+          "z": -1.78,
+          "roof": "gable",
+          "roof_material": "kawara",
+          "roof_pitch_deg": 18.4,
+          "eave": 1.3,
+          "span": 3.4,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.62,
+              "finish": "sprayed-plaster",
+              "color": "#ded1b9",
+              "window": "sliding-grille",
+              "window_width": 1.74,
+              "window_height": 1.15,
+              "sill": 0.84,
+              "balcony": "continuous",
+              "balcony_depth": 1.37,
+              "gallery_front": true,
+              "gallery_pillar_spacing": 3.7,
+              "gallery_pillar_color": "#5a4435",
+              "guard_material": "perforated",
+              "rail_frame_color": "#4b392e",
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#423833"
+              }
+            }
+          ],
+          "roof_ridge": "long",
+          "eave_gable": 0.28,
+          "gallery_units": 4,
+          "base": 3.66,
+          "soffit": true
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 3.6,
+          "depth": 5.25,
+          "x": -5.4,
+          "z": -0.495,
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 2.4,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.86,
+              "finish": "sprayed-plaster",
+              "color": "#ded1b9",
+              "window": "sliding-grille",
+              "window_width": 1.34,
+              "window_height": 1.03,
+              "sill": 0.95,
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#423833"
+              },
+              "window_grille": {
+                "kind": "bars",
+                "spacing": 0.3,
+                "width": 0.04,
+                "color": "#453a31"
+              }
+            }
+          ],
+          "windowless_sides": [
+            "right"
+          ]
+        },
+        {
+          "width": 3.6,
+          "depth": 6.7,
+          "x": -1.8,
+          "z": -1.22,
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 2.4,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.11,
+              "finish": "sprayed-plaster",
+              "color": "#ded1b9",
+              "window": "sliding-grille",
+              "window_width": 1.34,
+              "window_height": 1.03,
+              "sill": 0.95,
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#423833"
+              },
+              "window_grille": {
+                "kind": "bars",
+                "spacing": 0.3,
+                "width": 0.04,
+                "color": "#453a31"
+              }
+            }
+          ],
+          "windowless_sides": [
+            "left",
+            "right"
+          ]
+        },
+        {
+          "width": 3.6,
+          "depth": 6.7,
+          "x": 1.8,
+          "z": -1.22,
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 2.4,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.11,
+              "finish": "sprayed-plaster",
+              "color": "#ded1b9",
+              "window": "sliding-grille",
+              "window_width": 1.34,
+              "window_height": 1.03,
+              "sill": 0.95,
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#423833"
+              },
+              "window_grille": {
+                "kind": "bars",
+                "spacing": 0.3,
+                "width": 0.04,
+                "color": "#453a31"
+              }
+            }
+          ],
+          "windowless_sides": [
+            "left",
+            "right"
+          ]
+        },
+        {
+          "width": 3.6,
+          "depth": 6.7,
+          "x": 5.4,
+          "z": -1.22,
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 2.4,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.11,
+              "finish": "sprayed-plaster",
+              "color": "#ded1b9",
+              "window": "sliding-grille",
+              "window_width": 1.34,
+              "window_height": 1.03,
+              "sill": 0.95,
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#423833"
+              },
+              "window_grille": {
+                "kind": "bars",
+                "spacing": 0.3,
+                "width": 0.04,
+                "color": "#453a31"
+              }
+            }
+          ],
+          "windowless_sides": [
+            "left"
+          ]
+        },
+        {
+          "width": 3.6,
+          "depth": 2.0,
+          "x": -5.4,
+          "z": -4.13,
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 3.3,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.11,
+              "finish": "sprayed-plaster",
+              "color": "#ded1b9",
+              "window": "small",
+              "window_width": 0.77,
+              "window_height": 0.6,
+              "sill": 1.2
+            }
+          ],
+          "windowless_sides": [
+            "front",
+            "left",
+            "right"
+          ]
+        },
+        {
+          "width": 14.4,
+          "depth": 6.7,
+          "x": -0.86,
+          "z": -1.78,
+          "roof": "gable",
+          "roof_material": "kawara",
+          "roof_pitch_deg": 18.4,
+          "eave": 1.3,
+          "span": 3.4,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.62,
+              "finish": "sprayed-plaster",
+              "color": "#ded1b9",
+              "window": "sliding-grille",
+              "window_width": 1.52,
+              "window_height": 1.15,
+              "sill": 0.84,
+              "balcony": "continuous",
+              "balcony_depth": 1.37,
+              "gallery_front": true,
+              "gallery_pillar_spacing": 3.7,
+              "gallery_pillar_color": "#5a4435",
+              "guard_material": "perforated",
+              "rail_frame_color": "#4b392e",
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#423833"
+              }
+            }
+          ],
+          "roof_ridge": "long",
+          "eave_gable": 0.28,
+          "gallery_units": 4,
+          "base": 3.66,
+          "soffit": true
+        }
+      ]
+    }
+  ]
 }

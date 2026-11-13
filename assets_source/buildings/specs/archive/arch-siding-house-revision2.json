@@ -1,0 +1,59 @@
+{
+  "id": "arch-siding-house",
+  "name": "????????2?",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 10,
+  "lot_depth": 15,
+  "frontage": 10,
+  "seed": 10001,
+  "extends": "siding-house",
+  "masses": [
+    {
+      "width": {
+        "min": 7.372,
+        "max": 7.6
+      },
+      "depth": {
+        "min": 8.924,
+        "max": 9.2
+      },
+      "storeys": [
+        {
+          "count": 2,
+          "height": {
+            "min": 2.85,
+            "max": 2.95
+          },
+          "finish": "fibre-siding",
+          "color": {
+            "any": [
+              "#9ba17c",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "tall",
+          "window_width": 1.6,
+          "window_height": 2,
+          "sill": 0.2,
+          "balcony": "railing",
+          "balcony_depth": 0.75,
+          "guard_material": "lattice",
+          "side_tall_windows": true
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "slate",
+      "z": -0.6,
+      "eave": 0.35,
+      "roof_pitch_deg": 32,
+      "span": 3.5,
+      "podium_storeys": 1,
+      "podium_finish": "board",
+      "podium_color": "#66625c"
+    }
+  ],
+  "revision": 2
+}

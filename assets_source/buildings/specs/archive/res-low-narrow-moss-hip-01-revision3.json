@@ -1,0 +1,85 @@
+{
+  "id": "res-low-narrow-moss-hip-01",
+  "revision": 3,
+  "name": "苔色塗壁と瓦寄棟の二階家",
+  "extends": "wood-kawara",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 7.8,
+  "lot_depth": 11.8,
+  "frontage": 7.4,
+  "seed": 1108202709,
+  "variants_count": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 5.368,
+        "max": 6.1
+      },
+      "depth": {
+        "min": 7.12,
+        "max": 8
+      },
+      "x": 0,
+      "z": -0.9,
+      "base": 0,
+      "roof": "hip",
+      "roof_material": "kawara",
+      "roof_pitch_deg": {
+        "min": 23,
+        "max": 29
+      },
+      "eave": 0.35,
+      "span": {
+        "min": 2.75,
+        "max": 3.3
+      },
+      "storeys": [
+        {
+          "count": 2,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
+          "finish": "mortar",
+          "color": {
+            "any": [
+              "#767977",
+              "#6e7172",
+              "#80827f"
+            ]
+          },
+          "window": "sliding-grille",
+          "window_width": {
+            "min": 1.411,
+            "max": 1.55
+          },
+          "window_height": 1.3,
+          "sill": 0.7,
+          "balcony": "none"
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "garden_trees": 0,
+    "garden_shed": false
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        "cb-decorative",
+        "hedge"
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
+}
