@@ -755,6 +755,13 @@ void generated_checks() {
             if (!diagnostics.early_return && diagnostics.boundary==SiteBoundary::Hedge)
                 require(diagnostics.fence,"resolved hedge has no boundary");
             require(doc.objects.size()<=(variant.tower_budget ? kTowerObjectLimit : kStandardObjectLimit),"built-in specification exceeds object budget");
+            if (variant.id=="res-low-jp-wood-apt-01" || variant.id=="res-low-ka-steel-apt-01") {
+                const auto tread=std::find_if(doc.objects.begin(),doc.objects.end(),[](const auto& o) {
+                    return o.name.find("outer steel stair tread")!=std::string::npos;
+                });
+                require(tread!=doc.objects.end() && tread->position[1]+tread->dimensions[1]*.5F<=.331F,
+                    "apartment stair must start at outdoor grade");
+            }
         }
     }
 
