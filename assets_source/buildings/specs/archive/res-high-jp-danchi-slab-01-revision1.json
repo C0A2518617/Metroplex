@@ -1,0 +1,128 @@
+{
+  "id": "res-high-jp-danchi-slab-01",
+  "revision": 1,
+  "name": "Danchi Slab",
+  "extends": "slab-apartment",
+  "use": "residential",
+  "density": "high",
+  "level": 3,
+  "lot_width": 65,
+  "lot_depth": 56,
+  "frontage": 64,
+  "seed": 22002,
+  "variants_count": 3,
+  "variants": 3,
+  "ground": "residential",
+  "site": {
+    "kind": "danchi-court",
+    "boundary": "none",
+    "life": "rich"
+  },
+  "masses": [
+    {
+      "width": 50,
+      "depth": 11,
+      "x": -5.5,
+      "z": -17,
+      "base": 0,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "eave": 0.1,
+      "span": 8,
+      "crown": "parapet",
+      "storeys": [
+        {
+          "count": 11,
+          "height": 2.9,
+          "finish": "sprayed-plaster",
+          "color": "#d2d2cc",
+          "window": "ribbon",
+          "window_width": 1.7,
+          "window_height": 1.8,
+          "sill": 0.3,
+          "balcony": "none",
+          "balcony_depth": 1.2,
+          "guard_material": "lattice",
+          "guard_color": "#9aa0a4",
+          "tower_facade": true,
+          "tower_balcony": true,
+          "balcony_side": {"kind": "wall", "height": 1.8, "color": "#d2d2cc"},
+          "slab_color": "#d2d2cc",
+          "fin_spacing": 0,
+          "window_frame": {
+            "width": 0.08,
+            "color": "#3a3d40",
+            "depth": 0.15
+          },
+          "window_grille": {
+            "kind": "bars",
+            "spacing": 1.0,
+            "width": 0.04,
+            "color": "#3a3d40"
+          }
+        }
+      ]
+    },
+    {
+      "width": 11,
+      "depth": 32,
+      "x": 24,
+      "z": 4.5,
+      "base": 0,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "eave": 0.1,
+      "span": 8,
+      "crown": "parapet",
+      "storeys": [
+        {
+          "count": 11,
+          "height": 2.9,
+          "finish": "sprayed-plaster",
+          "color": "#d2d2cc",
+          "window": "ribbon",
+          "window_width": 1.7,
+          "window_height": 1.8,
+          "sill": 0.3,
+          "balcony": "none",
+          "balcony_depth": 1.2,
+          "guard_material": "lattice",
+          "guard_color": "#9aa0a4",
+          "tower_facade": true,
+          "tower_balcony": true,
+          "balcony_side": {"kind": "wall", "height": 1.8, "color": "#d2d2cc"},
+          "slab_color": "#d2d2cc",
+          "fin_spacing": 0,
+          "window_frame": {
+            "width": 0.08,
+            "color": "#3a3d40",
+            "depth": 0.15
+          },
+          "window_grille": {
+            "kind": "bars",
+            "spacing": 1.0,
+            "width": 0.04,
+            "color": "#3a3d40"
+          }
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "ac_units": 4,
+    "water_heaters": 0,
+    "meters": 0,
+    "downpipes": 2,
+    "laundry_poles": true,
+    "rooftop_tank": false,
+    "bicycle_shelter": true,
+    "bicycle": true,
+    "garden_trees": 0,
+    "water_tanks": 2,
+    "perforated_screen": true,
+    "roof_fence": {
+      "kind": "mesh",
+      "height": 2.0
+    }
+  }
+}

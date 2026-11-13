@@ -1,0 +1,12 @@
+{
+  "id": "arch-pilotis-apartment",
+  "name": "?????????",
+  "use": "residential",
+  "density": "high",
+  "level": 3,
+  "lot_width": 20,
+  "lot_depth": 16,
+  "frontage": 20,
+  "seed": 10010,
+  "extends": "pilotis-apartment"
+}

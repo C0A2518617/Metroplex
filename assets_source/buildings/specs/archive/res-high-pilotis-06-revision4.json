@@ -1,0 +1,125 @@
+{
+  "id": "res-high-pilotis-06",
+  "revision": 4,
+  "name": "薄灰外壁とガラス手すりの十四階ピロティ住宅",
+  "extends": "pilotis-apartment",
+  "use": "residential",
+  "density": "high",
+  "level": 3,
+  "lot_width": 20,
+  "lot_depth": 16,
+  "frontage": 20,
+  "seed": 8013324,
+  "variants_count": 5,
+  "masses": [
+    {
+      "width": {
+        "min": 14.08,
+        "max": 16
+      },
+      "depth": {
+        "min": 9.256,
+        "max": 10.4
+      },
+      "x": 0,
+      "z": -0.8,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.25,
+            "max": 3.38
+          },
+          "finish": "exposed-concrete",
+          "color": {
+            "any": [
+              "#727b7d",
+              "#636c6e",
+              "#7f888a"
+            ]
+          },
+          "window": "sliding",
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "none"
+        },
+        {
+          "count": {
+            "min": 12,
+            "max": 14
+          },
+          "height": {
+            "min": 2.85,
+            "max": 2.98
+          },
+          "finish": "precast",
+          "color": {
+            "any": [
+              "#879196",
+              "#617987",
+              "#879990"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
+          "window_height": 2,
+          "sill": 0.2,
+          "balcony": "railing",
+          "balcony_depth": {
+            "min": 0.95,
+            "max": 1.1
+          },
+          "guard_material": {
+            "any": [
+              "glass",
+              "lattice"
+            ]
+          },
+          "side_tall_windows": true
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": {
+        "min": 4.35,
+        "max": 4.9
+      },
+      "crown": {
+        "any": [
+          "penthouse",
+          "parapet"
+        ]
+      }
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 5,
+      "max": 6
+    },
+    "external_stair": false,
+    "rooftop_cooling": false
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        "hedge",
+        "none"
+      ]
+    },
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  }
+}
