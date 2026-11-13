@@ -12,7 +12,7 @@
   "variants_count": 1,
   "variants": 6,
   "office_curtain_wall": true,
-  "ground": "loading",
+  "ground": "lobby",
   "storefront": {
     "type": "glass-sash",
     "bays": 1,
@@ -53,7 +53,16 @@
           "side": "right",
           "position": -4.5,
           "count": 1,
-          "width": 3.2
+          "width": 3.2,
+          "height": 3.2
+        },
+        {
+          "side": "back",
+          "position": -13.0,
+          "count": 1,
+          "width": 1.1,
+          "height": 2.2,
+          "personnel": true
         }
       ]
     },

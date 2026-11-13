@@ -62,7 +62,17 @@
           "spandrel_color": "#6d7674"
         }
       ],
-      "terrace_rail": true
+      "terrace_rail": true,
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": -3.2,
+          "count": 1,
+          "width": 1.2,
+          "height": 2.2,
+          "personnel": true
+        }
+      ]
     },
     {
       "width": 12.45,

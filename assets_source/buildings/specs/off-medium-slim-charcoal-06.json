@@ -65,7 +65,17 @@
           }
         }
       ],
-      "service_side": "right"
+      "service_side": "right",
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 1.8,
+          "count": 1,
+          "width": 1.2,
+          "height": 2.15,
+          "personnel": true
+        }
+      ]
     }
   ],
   "storefront": {

@@ -66,6 +66,16 @@
       "terrace_rail": true,
       "windowless_sides": [
         "left"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 2.0,
+          "count": 1,
+          "width": 1.0,
+          "height": 2.15,
+          "personnel": true
+        }
       ]
     },
     {

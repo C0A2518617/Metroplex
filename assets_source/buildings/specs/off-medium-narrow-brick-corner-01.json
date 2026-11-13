@@ -53,6 +53,16 @@
       "corner_windows": true,
       "windowless_sides": [
         "left"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 0.65,
+          "count": 1,
+          "width": 1.15,
+          "height": 2.15,
+          "personnel": true
+        }
       ]
     },
     {

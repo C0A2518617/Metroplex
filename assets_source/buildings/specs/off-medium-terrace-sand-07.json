@@ -64,6 +64,16 @@
       "terrace_planters": true,
       "windowless_sides": [
         "left"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": -3.1,
+          "count": 1,
+          "width": 1.2,
+          "height": 2.2,
+          "personnel": true
+        }
       ]
     },
     {

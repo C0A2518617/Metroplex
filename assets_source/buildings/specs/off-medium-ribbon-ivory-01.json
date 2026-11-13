@@ -64,6 +64,16 @@
             "color": "#77766d"
           }
         }
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 2.0,
+          "count": 1,
+          "width": 1.2,
+          "height": 2.15,
+          "personnel": true
+        }
       ]
     },
     {

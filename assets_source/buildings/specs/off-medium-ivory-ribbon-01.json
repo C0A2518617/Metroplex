@@ -53,6 +53,16 @@
           "spandrel_color": "#988b73",
           "emphasized_mullions": true
         }
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": -3.2,
+          "count": 1,
+          "width": 1.35,
+          "height": 2.25,
+          "personnel": true
+        }
       ]
     },
     {

@@ -50,7 +50,17 @@
       ],
       "corner_cut": 1.25,
       "corner_windows": true,
-      "roof_follow_footprint": true
+      "roof_follow_footprint": true,
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 3.25,
+          "count": 1,
+          "width": 1.3,
+          "height": 2.2,
+          "personnel": true
+        }
+      ]
     },
     {
       "width": 13.4,

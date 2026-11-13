@@ -49,6 +49,16 @@
       ],
       "windowless_sides": [
         "left"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 1.35,
+          "count": 1,
+          "width": 1.05,
+          "height": 2.1,
+          "personnel": true
+        }
       ]
     },
     {

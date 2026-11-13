@@ -63,7 +63,17 @@
       "roof_pitch_deg": {
         "min": 10.7,
         "max": 11.3
-      }
+      },
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 1.05,
+          "count": 1,
+          "width": 1.0,
+          "height": 2.1,
+          "personnel": true
+        }
+      ]
     }
   ],
   "storefront": {
