@@ -1,0 +1,98 @@
+{
+  "extends": "medium-factory",
+  "id": "ind-medium-small-workshop-01",
+  "revision": 3,
+  "name": "小さな区画の町工場",
+  "use": "industrial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 6,
+  "lot_depth": 9,
+  "frontage": 6,
+  "seed": 840205,
+  "variants_count": 4,
+  "variants": 4,
+  "site": {
+    "boundary": "none",
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  },
+  "masses": [
+    {
+      "width": {
+        "min": 4.5,
+        "max": 5
+      },
+      "depth": {
+        "min": 6.66,
+        "max": 7.4
+      },
+      "z": {
+        "min": -0.26,
+        "max": -0.14
+      },
+      "eave": 0.1,
+      "roof": {
+        "any": [
+          "gable",
+          "shed"
+        ]
+      },
+      "roof_material": {
+        "any": [
+          "corrugated",
+          "folded-metal"
+        ]
+      },
+      "roof_pitch_deg": {
+        "min": 12,
+        "max": 18
+      },
+      "storeys": [
+        {
+          "count": 2,
+          "height": {
+            "min": 3.08,
+            "max": 3.36
+          },
+          "finish": "metal-siding",
+          "color": {
+            "any": [
+              "blue-gray",
+              "#656b70",
+              "#58716a"
+            ]
+          },
+          "window": "sliding",
+          "window_width": {
+            "min": 0.968,
+            "max": 1.144
+          },
+          "window_height": 1.1,
+          "sill": 1.1
+        }
+      ],
+      "x": {
+        "min": -0.08,
+        "max": 0.08
+      },
+      "span": {
+        "min": 2.7,
+        "max": 3.36
+      }
+    }
+  ],
+  "storefront": {
+    "bays": 1
+  },
+  "attachments": {
+    "loading_shutters": 1,
+    "meters": 1,
+    "downpipes": 1,
+    "ducts": false,
+    "silo": false,
+    "tank": false,
+    "pipe_rack": false
+  }
+}

@@ -1,59 +1,180 @@
 {
   "id": "ind-medium-large-jp-05",
-  "name": "Japanese ind large 05",
-  "extends": "warehouse",
+  "revision": 2,
+  "name": "段屋根の自動冷凍倉庫",
   "use": "industrial",
   "density": "medium",
   "level": 2,
-  "lot_width": 76,
-  "lot_depth": 36,
-  "frontage": 76,
+  "lot_width": 82,
+  "lot_depth": 66,
+  "frontage": 82,
   "seed": 91304,
+  "ground": "loading",
+  "variants_count": 1,
+  "variants": 5,
+  "site": {
+    "kind": "default",
+    "boundary": "none",
+    "gate": "centre",
+    "life": "none",
+    "carport": false,
+    "street_wall": false,
+    "planting_beds": [
+      {
+        "x": 22.0,
+        "z": 16.2,
+        "width": 1.35,
+        "depth": 22
+      }
+    ]
+  },
+  "attachments": {
+    "loading_shutters": 1,
+    "meters": 1,
+    "downpipes": 3,
+    "truck_yard": true,
+    "entrance_canopy": false,
+    "cooling_tower": true
+  },
   "masses": [
     {
-      "width": 72,
+      "width": 65,
       "depth": 30,
-      "loading_entrances": [
-        {
-          "side": "front",
-          "position": 0,
-          "count": 4,
-          "width": 4.0
-        }
-      ],
+      "x": -3.5,
+      "z": -12.0,
+      "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": 4.0,
-          "finish": "metal-siding",
-          "color": "#c8b9a8",
-          "window": "ribbon",
-          "window_width": 1.6,
-          "window_height": 1.3,
-          "sill": 2.5,
-          "balcony": "none",
-          "cornice": true,
-          "highside_ribbon": true
+          "height": 5.55,
+          "finish": "precast",
+          "color": "#a2a7a7",
+          "window": "small",
+          "window_width": 0.78,
+          "window_height": 0.55,
+          "sill": 3.7
         },
         {
-          "count": 2,
-          "height": 4.0,
+          "count": 1,
+          "height": 3.93,
           "finish": "metal-siding",
-          "color": "#c8b9a8",
-          "window": "ribbon",
-          "window_width": 1.6,
-          "window_height": 1.3,
-          "sill": 2.5,
-          "balcony": "none",
-          "cornice": true,
-          "highside_ribbon": true
+          "color": "#acb7b9",
+          "window": "fixed",
+          "window_width": 1.7,
+          "window_height": 0.64,
+          "sill": 2.36
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.2,
-      "span": 3.0
+      "eave": 0.15,
+      "span": 15.5,
+      "loading_entrances": [
+        {
+          "side": "front",
+          "position": -14.5,
+          "count": 3,
+          "width": 3.8,
+          "height": 2.75
+        }
+      ],
+      "windowless_sides": [
+        "left",
+        "right",
+        "back"
+      ]
+    },
+    {
+      "width": 7,
+      "depth": 19,
+      "x": 32.5,
+      "z": -6.85,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 5.55,
+          "finish": "exposed-concrete",
+          "color": "#758792",
+          "window": "fixed",
+          "window_width": 1.24,
+          "window_height": 0.98,
+          "sill": 2.24
+        },
+        {
+          "count": 1,
+          "height": 3.93,
+          "finish": "metal-siding",
+          "color": "#748f9c",
+          "window": "ribbon",
+          "window_width": 2.0,
+          "window_height": 1.0,
+          "sill": 2.25,
+          "window_frame": {
+            "width": 0.09,
+            "depth": 0.18,
+            "color": "#313c3c"
+          }
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.13,
+      "span": 7.5,
+      "loading_entrances": [
+        {
+          "side": "front",
+          "position": 1.28,
+          "count": 1,
+          "width": 1.1,
+          "height": 2.4,
+          "personnel": true
+        },
+        {
+          "side": "back",
+          "position": 0,
+          "count": 1,
+          "width": 1.0,
+          "height": 2.4,
+          "personnel": true
+        }
+      ],
+      "windowless_sides": [
+        "left"
+      ]
+    },
+    {
+      "width": 52,
+      "depth": 16.4,
+      "x": 6,
+      "z": -17.95,
+      "base": 10.41,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 6.23,
+          "finish": "standing-seam",
+          "color": "#d2dbd6",
+          "window": "small",
+          "window_width": 0.9,
+          "window_height": 0.5,
+          "sill": 2.0,
+          "standing_seam_width": 0.07
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "span": 17.6,
+      "windowless_sides": [
+        "front",
+        "back",
+        "left",
+        "right"
+      ]
     }
   ]
 }

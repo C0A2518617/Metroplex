@@ -1,108 +1,131 @@
 {
-  "extends": "medium-factory",
   "id": "ind-medium-narrow-charcoal-tool-01",
-  "revision": 2,
+  "revision": 3,
   "name": "炭色片流れの二階工具作業場",
   "use": "industrial",
   "density": "medium",
   "level": 2,
-  "lot_width": 5,
-  "lot_depth": 7.5,
-  "frontage": 4.6,
+  "lot_width": 5.5,
+  "lot_depth": 11.6,
+  "frontage": 5.5,
   "seed": 9611083119,
+  "ground": "loading",
   "variants_count": 4,
   "variants": 4,
   "site": {
+    "kind": "default",
     "boundary": "none",
     "gate": "centre",
+    "life": "none",
     "carport": false,
-    "street_wall": false
-  },
-  "masses": [
-    {
-      "width": {
-        "min": 3.6,
-        "max": 4
-      },
-      "depth": {
-        "min": 4.95,
-        "max": 5.5
-      },
-      "x": {
-        "min": -0.08,
-        "max": 0.08
-      },
-      "z": {
-        "min": -0.51,
-        "max": -0.39
-      },
-      "base": 0,
-      "roof": {
-        "any": [
-          "shed",
-          "gable"
-        ]
-      },
-      "roof_material": {
-        "any": [
-          "corrugated",
-          "folded-metal"
-        ]
-      },
-      "roof_pitch_deg": {
-        "min": 9,
-        "max": 15
-      },
-      "eave": 0.18,
-      "span": {
-        "min": 2.16,
-        "max": 2.688
-      },
-      "storeys": [
-        {
-          "count": 2,
-          "height": {
-            "min": 2.98,
-            "max": 3.26
-          },
-          "finish": "metal-siding",
-          "color": {
-            "any": [
-              "#41484b",
-              "#353b3d",
-              "#50575a"
-            ]
-          },
-          "window": "louvre",
-          "window_width": {
-            "min": 0.968,
-            "max": 1.144
-          },
-          "window_height": 0.85,
-          "sill": 1.65,
-          "balcony": "none"
-        }
-      ],
-      "loading_entrances": [
-        {
-          "side": "front",
-          "position": 0,
-          "count": 1,
-          "width": 2.6
-        }
-      ]
-    }
-  ],
-  "storefront": {
-    "bays": 1
+    "street_wall": false,
+    "planting_beds": [
+      {
+        "x": 0.65,
+        "z": 3.35,
+        "width": 0.8,
+        "depth": 2.9
+      }
+    ]
   },
   "attachments": {
     "loading_shutters": 1,
     "meters": 1,
     "downpipes": 1,
-    "silo": false,
-    "tank": false,
-    "pipe_rack": false,
-    "truck_yard": false
-  }
+    "truck_yard": true,
+    "entrance_canopy": true
+  },
+  "masses": [
+    {
+      "width": 4,
+      "depth": 5.5,
+      "x": -0.24,
+      "z": -1.95,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.0,
+          "finish": "exposed-concrete",
+          "color": "#5c6465",
+          "window": "small",
+          "window_width": 0.68,
+          "window_height": 0.6,
+          "sill": 2.15
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.03,
+      "span": 2.7,
+      "loading_entrances": [
+        {
+          "side": "front",
+          "position": -0.6,
+          "count": 1,
+          "width": 2.4,
+          "height": 2.5
+        },
+        {
+          "side": "front",
+          "position": 1.36,
+          "count": 1,
+          "width": 0.9,
+          "height": 2.4,
+          "personnel": true
+        },
+        {
+          "side": "back",
+          "position": 0.4,
+          "count": 1,
+          "width": 0.95,
+          "height": 2.4,
+          "personnel": true
+        }
+      ],
+      "windowless_sides": [
+        "right"
+      ]
+    },
+    {
+      "width": 3.9,
+      "depth": 5.17,
+      "x": -0.27,
+      "z": -1.535,
+      "base": 3.31,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.1,
+          "finish": "standing-seam",
+          "color": "#3f494c",
+          "window": "fixed",
+          "window_width": {
+            "min": 1.94,
+            "max": 2.35
+          },
+          "window_height": 1.05,
+          "sill": 1.42,
+          "window_frame": {
+            "width": 0.07,
+            "depth": 0.12,
+            "color": "#a0a6a5"
+          },
+          "emphasized_mullions": true
+        }
+      ],
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": {
+        "min": 10.9,
+        "max": 11.5
+      },
+      "eave": 0.06,
+      "span": 4.4,
+      "windowless_sides": [
+        "right"
+      ]
+    }
+  ]
 }

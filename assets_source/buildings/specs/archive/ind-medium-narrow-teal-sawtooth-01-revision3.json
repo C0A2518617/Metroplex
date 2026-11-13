@@ -1,0 +1,108 @@
+{
+  "extends": "sawtooth-workshop",
+  "id": "ind-medium-narrow-teal-sawtooth-01",
+  "revision": 3,
+  "name": "青緑鋸屋根の二階町工場",
+  "use": "industrial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 7,
+  "lot_depth": 10,
+  "frontage": 6.4,
+  "seed": 9611083122,
+  "variants_count": 4,
+  "variants": 4,
+  "site": {
+    "boundary": "none",
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  },
+  "masses": [
+    {
+      "width": {
+        "min": 5.49,
+        "max": 6.1
+      },
+      "depth": {
+        "min": 7.02,
+        "max": 7.8
+      },
+      "x": {
+        "min": -0.08,
+        "max": 0.08
+      },
+      "z": {
+        "min": -0.56,
+        "max": -0.44
+      },
+      "base": 0,
+      "roof": "sawtooth",
+      "roof_material": {
+        "any": [
+          "corrugated",
+          "folded-metal"
+        ]
+      },
+      "roof_pitch_deg": {
+        "min": 16,
+        "max": 22
+      },
+      "eave": 0.18,
+      "span": {
+        "min": 2.7,
+        "max": 3.36
+      },
+      "storeys": [
+        {
+          "count": 2,
+          "height": {
+            "min": 3.28,
+            "max": 3.56
+          },
+          "finish": "metal-siding",
+          "color": {
+            "any": [
+              "#717e7e",
+              "#5d6767",
+              "#7a8787"
+            ]
+          },
+          "window": "ribbon",
+          "window_width": {
+            "min": 1.32,
+            "max": 1.56
+          },
+          "window_height": 1.1,
+          "sill": 1.65,
+          "balcony": "none",
+          "highside_ribbon": true
+        }
+      ],
+      "loading_entrances": [
+        {
+          "side": "front",
+          "position": 0,
+          "count": 2,
+          "width": 2.2
+        }
+      ]
+    }
+  ],
+  "storefront": {
+    "signs": []
+  },
+  "attachments": {
+    "meters": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
+    "bicycle": false,
+    "garden_trees": 0,
+    "ducts": true
+  }
+}
