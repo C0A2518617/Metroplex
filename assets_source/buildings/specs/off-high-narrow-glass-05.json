@@ -1,8 +1,7 @@
 {
-  "extends": "podium-office",
   "id": "off-high-narrow-glass-05",
-  "revision": 4,
-  "name": "緑灰の細身ガラスと角窓・ルーバー冠の塔",
+  "revision": 5,
+  "name": "片側にコア壁を持つ細身のガラスオフィス",
   "use": "office",
   "density": "high",
   "level": 3,
@@ -10,131 +9,403 @@
   "lot_depth": 24,
   "frontage": 18,
   "seed": 83041018,
+  "variants_count": 6,
   "variants": 4,
+  "ground": "lobby",
+  "office_curtain_wall": true,
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 1,
+    "signs": []
+  },
+  "site": {
+    "kind": "danchi-court",
+    "boundary": "none",
+    "life": "none",
+    "street_wall": false,
+    "carport": false,
+    "paving": "paving-grey",
+    "grass_ratio": 0,
+    "bicycles": 0,
+    "shelter": false,
+    "slide": false
+  },
+  "attachments": {
+    "entrance_canopy": true,
+    "rooftop_cooling": true,
+    "meters": 1
+  },
   "masses": [
     {
-      "width": {
-        "min": 12.672,
-        "max": 14.4
-      },
-      "depth": {
-        "min": 17.28,
-        "max": 19.2
-      },
-      "x": -0.3,
-      "z": 0.6,
+      "width": 14,
+      "depth": 18.4,
+      "x": -0.35,
+      "z": -0.1,
       "base": 0,
-      "roof": {
-        "any": [
-          "flat",
-          "flat-parapet"
-        ]
-      },
+      "span": 3.9,
+      "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.1,
-      "span": {
-        "min": 2.976,
-        "max": 3.36
-      },
+      "eave": 0,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 4.04,
-            "max": 4.16
-          },
-          "finish": "curtain",
-          "color": "#405158",
+          "height": 4.3,
+          "finish": "precast",
+          "color": "#858b81",
           "window": "fixed",
-          "window_width": {
-            "min": 2.07,
-            "max": 2.3
-          },
-          "window_height": {
-            "min": 2.303,
-            "max": 2.45
-          },
-          "sill": 0.65,
-          "balcony": "none",
-          "tower_facade": true,
-          "slab_color": "#d8d8d2",
-          "spandrel_color": "#a9aeac"
+          "window_width": 2.5,
+          "window_height": 2.92,
+          "sill": 0.42,
+          "emphasized_mullions": true,
+          "tower_facade": true
         },
         {
-          "count": {
-            "min": 8,
-            "max": 10
-          },
-          "height": {
-            "min": 3.14,
-            "max": 3.26
-          },
+          "count": 8,
+          "height": 3.15,
           "finish": "curtain",
-          "color": "#405158",
+          "color": "#486367",
           "window": "tall",
-          "window_width": {
-            "min": 1.98,
-            "max": 2.2
-          },
-          "window_height": {
-            "min": 2.35,
-            "max": 2.5
-          },
-          "sill": 0.25,
-          "balcony": "none",
-          "spandrel_color": "#a9aeac",
-          "tower_facade": true,
-          "slab_color": "#d8d8d2"
+          "window_width": 2.4,
+          "window_height": 2.5,
+          "sill": 0.34,
+          "tower_facade": true
         }
       ],
-      "corner_cut": {
-        "min": 0.48,
-        "max": 0.6
+      "service_side": "left",
+      "windowless_sides": [
+        "left"
+      ],
+      "tower_textures": {
+        "wall": {
+          "id": "jp_tower_concrete_v01",
+          "tint": "#9c9e91",
+          "scale_m": 1.2
+        }
       },
-      "corner_windows": true,
-      "podium_storeys": 1,
-      "podium_finish": "precast",
-      "podium_color": {
-        "any": [
-          "#9d9e8e",
-          "#a6a28c",
-          "#96a195"
-        ]
-      },
-      "crown": {
-        "any": [
-          "parapet",
-          "louvres",
-          "penthouse"
-        ]
-      }
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 4.8,
+          "count": 1,
+          "width": 1.3,
+          "height": 2.2,
+          "personnel": true
+        }
+      ]
     }
   ],
-  "attachments": {
-    "ac_units": {
-      "min": 0,
-      "max": 1
+  "shapes": [
+    {},
+    {
+      "masses": [
+        {
+          "width": 13.75,
+          "depth": 18.5,
+          "x": -0.42,
+          "z": -0.1,
+          "base": 0,
+          "span": 3.9,
+          "roof": "flat-parapet",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 4.3,
+              "finish": "precast",
+              "color": "#858b81",
+              "window": "fixed",
+              "window_width": 2.5,
+              "window_height": 2.92,
+              "sill": 0.42,
+              "emphasized_mullions": true,
+              "tower_facade": true
+            },
+            {
+              "count": 10,
+              "height": 3.15,
+              "finish": "curtain",
+              "color": "#486367",
+              "window": "tall",
+              "window_width": 2.4,
+              "window_height": 2.5,
+              "sill": 0.34,
+              "tower_facade": true
+            }
+          ],
+          "service_side": "left",
+          "windowless_sides": [
+            "left"
+          ],
+          "tower_textures": {
+            "wall": {
+              "id": "jp_tower_concrete_v01",
+              "tint": "#9c9e91",
+              "scale_m": 1.2
+            }
+          },
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 4.8,
+              "count": 1,
+              "width": 1.3,
+              "height": 2.2,
+              "personnel": true
+            }
+          ]
+        }
+      ]
     },
-    "meters": {
-      "min": 1,
-      "max": 2
+    {
+      "masses": [
+        {
+          "width": 13.6,
+          "depth": 18.3,
+          "x": -0.45,
+          "z": -0.25,
+          "base": 0,
+          "span": 3.9,
+          "roof": "flat-parapet",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 4.3,
+              "finish": "precast",
+              "color": "#858b81",
+              "window": "fixed",
+              "window_width": 2.5,
+              "window_height": 2.92,
+              "sill": 0.42,
+              "emphasized_mullions": true,
+              "tower_facade": true
+            },
+            {
+              "count": 9,
+              "height": 3.15,
+              "finish": "curtain",
+              "color": "#486367",
+              "window": "tall",
+              "window_width": 2.4,
+              "window_height": 2.5,
+              "sill": 0.34,
+              "tower_facade": true
+            }
+          ],
+          "service_side": "left",
+          "windowless_sides": [
+            "left"
+          ],
+          "tower_textures": {
+            "wall": {
+              "id": "jp_tower_concrete_v01",
+              "tint": "#9c9e91",
+              "scale_m": 1.2
+            }
+          },
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 4.8,
+              "count": 1,
+              "width": 1.3,
+              "height": 2.2,
+              "personnel": true
+            }
+          ]
+        }
+      ]
     },
-    "downpipes": {
-      "min": 1,
-      "max": 2
+    {
+      "masses": [
+        {
+          "width": 14,
+          "depth": 18.4,
+          "x": 0.35,
+          "z": -0.1,
+          "base": 0,
+          "span": 3.9,
+          "roof": "flat-parapet",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 4.3,
+              "finish": "precast",
+              "color": "#858b81",
+              "window": "fixed",
+              "window_width": 2.5,
+              "window_height": 2.92,
+              "sill": 0.42,
+              "emphasized_mullions": true,
+              "tower_facade": true
+            },
+            {
+              "count": 10,
+              "height": 3.15,
+              "finish": "curtain",
+              "color": "#486367",
+              "window": "tall",
+              "window_width": 2.4,
+              "window_height": 2.5,
+              "sill": 0.34,
+              "tower_facade": true
+            }
+          ],
+          "service_side": "right",
+          "windowless_sides": [
+            "right"
+          ],
+          "tower_textures": {
+            "wall": {
+              "id": "jp_tower_concrete_v01",
+              "tint": "#9c9e91",
+              "scale_m": 1.2
+            }
+          },
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": -4.8,
+              "count": 1,
+              "width": 1.3,
+              "height": 2.2,
+              "personnel": true
+            }
+          ]
+        }
+      ]
     },
-    "garden_trees": {
-      "min": 0,
-      "max": 2
+    {
+      "masses": [
+        {
+          "width": 14.2,
+          "depth": 18.5,
+          "x": -0.25,
+          "z": -0.1,
+          "base": 0,
+          "span": 3.9,
+          "roof": "flat-parapet",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 4.3,
+              "finish": "precast",
+              "color": "#858b81",
+              "window": "fixed",
+              "window_width": 2.5,
+              "window_height": 2.92,
+              "sill": 0.42,
+              "emphasized_mullions": true,
+              "tower_facade": true
+            },
+            {
+              "count": 9,
+              "height": 3.15,
+              "finish": "curtain",
+              "color": "#486367",
+              "window": "tall",
+              "window_width": 2.4,
+              "window_height": 2.5,
+              "sill": 0.34,
+              "tower_facade": true
+            }
+          ],
+          "service_side": "left",
+          "windowless_sides": [
+            "left"
+          ],
+          "tower_textures": {
+            "wall": {
+              "id": "jp_tower_concrete_v01",
+              "tint": "#9c9e91",
+              "scale_m": 1.2
+            }
+          },
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 4.8,
+              "count": 1,
+              "width": 1.3,
+              "height": 2.2,
+              "personnel": true
+            }
+          ]
+        }
+      ]
     },
-    "bicycle": false
-  },
-  "site": {
-    "kind": "landscaped",
-    "gate": "centre",
-    "carport": false,
-    "street_wall": false
-  },
-  "variants_count": 6
+    {
+      "masses": [
+        {
+          "width": 14,
+          "depth": 17.9,
+          "x": -0.35,
+          "z": -0.3,
+          "base": 0,
+          "span": 3.9,
+          "roof": "flat-parapet",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 4.3,
+              "finish": "precast",
+              "color": "#858b81",
+              "window": "fixed",
+              "window_width": 2.5,
+              "window_height": 2.92,
+              "sill": 0.42,
+              "emphasized_mullions": true,
+              "tower_facade": true
+            },
+            {
+              "count": 10,
+              "height": 3.15,
+              "finish": "curtain",
+              "color": "#486367",
+              "window": "tall",
+              "window_width": 2.4,
+              "window_height": 2.5,
+              "sill": 0.34,
+              "tower_facade": true
+            }
+          ],
+          "service_side": "left",
+          "windowless_sides": [
+            "left"
+          ],
+          "tower_textures": {
+            "wall": {
+              "id": "jp_tower_concrete_v01",
+              "tint": "#9c9e91",
+              "scale_m": 1.2
+            }
+          },
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 4.8,
+              "count": 1,
+              "width": 1.3,
+              "height": 2.2,
+              "personnel": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
 }

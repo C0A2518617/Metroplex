@@ -1,0 +1,164 @@
+{
+  "extends": "podium-office",
+  "id": "off-high-broad-silver-03",
+  "revision": 4,
+  "name": "銀灰スラブと太い横帯・隅切りのビル",
+  "use": "office",
+  "density": "high",
+  "level": 3,
+  "lot_width": 32,
+  "lot_depth": 32,
+  "frontage": 32,
+  "seed": 83041016,
+  "masses": [
+    {
+      "width": {
+        "min": 23.232,
+        "max": 26.4
+      },
+      "depth": {
+        "min": 17.1,
+        "max": 19
+      },
+      "x": 0,
+      "z": 1,
+      "base": 0,
+      "roof": {
+        "any": [
+          "flat",
+          "flat-parapet"
+        ]
+      },
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "span": {
+        "min": 4.836,
+        "max": 5.46
+      },
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 4.74,
+            "max": 4.86
+          },
+          "finish": "precast",
+          "color": {
+            "any": [
+              "#9ca9aa",
+              "#98a4a9",
+              "#a4ada0"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 2.7,
+            "max": 3
+          },
+          "window_height": {
+            "min": 3.008,
+            "max": 3.2
+          },
+          "sill": 0.8,
+          "balcony": "none"
+        },
+        {
+          "count": {
+            "min": 13,
+            "max": 15
+          },
+          "height": {
+            "min": 3.34,
+            "max": 3.46
+          },
+          "finish": "precast",
+          "color": {
+            "any": [
+              "#9ca9aa",
+              "#899fa9",
+              "#a4ada0"
+            ]
+          },
+          "window": "ribbon",
+          "window_width": {
+            "min": 2.34,
+            "max": 2.6
+          },
+          "window_height": {
+            "min": 1.692,
+            "max": 1.8
+          },
+          "sill": 1,
+          "balcony": "none",
+          "spandrel_color": {
+            "any": [
+              "#566367",
+              "#5f6765",
+              "#4f666e"
+            ]
+          }
+        }
+      ],
+      "podium_storeys": 1,
+      "podium_finish": "metal-siding",
+      "podium_color": {
+        "any": [
+          "#434c4b",
+          "#4c5049",
+          "#3c4f52"
+        ]
+      },
+      "crown": {
+        "any": [
+          "parapet",
+          "louvres",
+          "penthouse"
+        ]
+      },
+      "corner_cut": {
+        "min": 0.96,
+        "max": 1.2
+      }
+    }
+  ],
+  "storefront": {
+    "bays": {
+      "min": 1,
+      "max": 3
+    },
+    "signs": [
+      {
+        "kind": "wall-lettering",
+        "text": "ご案内",
+        "style": "backlit"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": {
+      "min": 0,
+      "max": 1
+    },
+    "meters": {
+      "min": 2,
+      "max": 3
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
+    "garden_trees": {
+      "min": 0,
+      "max": 2
+    },
+    "bicycle": false
+  },
+  "site": {
+    "kind": "landscaped",
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 6
+}

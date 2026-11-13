@@ -1,7 +1,7 @@
 {
   "id": "off-high-large-jp-05",
-  "name": "Japanese off large 05",
-  "extends": "podium-office",
+  "revision": 2,
+  "name": "右上角を二段切り欠いたオフィス",
   "use": "office",
   "density": "high",
   "level": 3,
@@ -9,30 +9,161 @@
   "lot_depth": 29,
   "frontage": 48,
   "seed": 91204,
+  "variants_count": 1,
+  "variants": 6,
+  "ground": "lobby",
+  "office_curtain_wall": true,
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 1,
+    "signs": []
+  },
+  "site": {
+    "kind": "danchi-court",
+    "boundary": "none",
+    "life": "none",
+    "street_wall": false,
+    "carport": false,
+    "paving": "paving-grey",
+    "grass_ratio": 0,
+    "bicycles": 0,
+    "shelter": false,
+    "slide": false
+  },
+  "attachments": {
+    "entrance_canopy": true,
+    "rooftop_cooling": true,
+    "meters": 1
+  },
   "masses": [
     {
       "width": 44,
       "depth": 23,
+      "x": 0,
+      "z": 0,
+      "base": 0,
+      "span": 3.2,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
       "storeys": [
         {
-          "count": 13,
-          "height": 3.2,
+          "count": 1,
+          "height": 4.4,
           "finish": "precast",
-          "color": "#c8b9a8",
-          "window": "ribbon",
-          "window_width": 1.6,
-          "window_height": 1.8,
-          "sill": 0.8,
-          "balcony": "none",
-          "cornice": true,
-          "spandrel_color": "#a7a39a"
+          "color": "#6f777b",
+          "window": "fixed",
+          "window_width": 3.65,
+          "window_height": 3.12,
+          "sill": 0.43,
+          "emphasized_mullions": true
+        },
+        {
+          "count": 8,
+          "height": 3.1,
+          "finish": "curtain",
+          "color": "#496d7b",
+          "window": "fixed",
+          "window_width": 2.6,
+          "window_height": 2.6,
+          "sill": 0.24,
+          "tower_facade": true
         }
       ],
+      "terrace_rail": true,
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 18.0,
+          "count": 1,
+          "width": 1.6,
+          "height": 2.3,
+          "personnel": true
+        }
+      ]
+    },
+    {
+      "width": 44,
+      "depth": 16,
+      "x": 0,
+      "z": -3.5,
+      "base": 29.2,
+      "span": 3.2,
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.2,
-      "span": 3.0
+      "eave": 0,
+      "storeys": [
+        {
+          "count": 4,
+          "height": 3.1,
+          "finish": "precast",
+          "color": "#849097",
+          "window": "ribbon",
+          "window_width": 2.58,
+          "window_height": 2.58,
+          "sill": 0.29
+        }
+      ],
+      "windowless_sides": [
+        "left"
+      ]
+    },
+    {
+      "width": 38,
+      "depth": 7,
+      "x": -3,
+      "z": 8,
+      "base": 29.2,
+      "span": 3.2,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 3.1,
+          "finish": "precast",
+          "color": "#849097",
+          "window": "ribbon",
+          "window_width": 2.58,
+          "window_height": 2.58,
+          "sill": 0.29
+        }
+      ],
+      "windowless_sides": [
+        "back"
+      ],
+      "terrace_rail": true
+    },
+    {
+      "width": 34,
+      "depth": 7,
+      "x": -5,
+      "z": 8,
+      "base": 35.4,
+      "span": 3.2,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 3.1,
+          "finish": "precast",
+          "color": "#849097",
+          "window": "ribbon",
+          "window_width": 2.58,
+          "window_height": 2.58,
+          "sill": 0.29
+        }
+      ],
+      "windowless_sides": [
+        "back"
+      ]
     }
   ]
 }
