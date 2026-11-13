@@ -406,9 +406,15 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             const float3 py = ddy(input.cameraRelativePosition);
             const float3 tangent = normalize((px * uy.y - py * ux.y) / determinant);
             const float3 bitangent = normalize((-px * uy.x + py * ux.x) / determinant);
-            float3 mapped = buildingNormalMap.SampleBias(buildingSampler,
-                input.uv, lodBias).xyz * 2.0f - 1.0f;
-            mapped.xy *= materialTuning.y;
+            const float4 detail = buildingNormalMap.SampleBias(buildingSampler,input.uv,lodBias);
+            float3 mapped = detail.xyz * 2.0f - 1.0f;
+            float detailStrength=materialTuning.y;
+            if (cinemaEnabled() && materialResponse.y > .001f) {
+                detailStrength*=1.0f-smoothstep(.06f,.24f,textureFootprint);
+                roughness=cinemaFilteredRoughness(roughness,detail.a,
+                    detailStrength*saturate(materialResponse.y));
+            }
+            mapped.xy *= detailStrength;
             normal = normalize(tangent * mapped.x + bitangent * mapped.y +
                 normal * max(.05f, mapped.z));
         }

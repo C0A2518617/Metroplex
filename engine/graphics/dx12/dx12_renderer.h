@@ -415,12 +415,23 @@ public:
     void set_pv_overview_overlay(bool enabled) noexcept { pv_overview_overlay_ = enabled; }
     // Base tiles are independent of optional selected facade details. Staging
     // never changes visible geometry; a complete batch commits atomically.
+    struct PreparedAuthoredBuildingTile {
+        CompactedTileMesh compact;
+        std::vector<std::uint32_t> texture_ids;
+        std::vector<MeshVisibilityRange> colour_ranges, glass_ranges;
+        std::vector<GlassRangeBlock> glass_blocks;
+        std::vector<std::byte> glass_indices;
+        double packing_ms = 0.0, classification_ms = 0.0;
+        bool dictionary = false;
+    };
+    [[nodiscard]] static PreparedAuthoredBuildingTile prepare_authored_building_tile(
+        const RoadRenderMesh& mesh, std::span<const std::uint8_t> surface_tags);
     bool stage_authored_building_tile(std::uint64_t key, std::uint64_t revision,
         const RoadRenderMesh& mesh, const MeshVisibilityRange& bounds,
         std::span<const std::uint8_t> surface_tags,
         std::span<const MeshVisibilityRange> smoke_ranges = {},
         std::size_t budget = 8U * 1024U * 1024U, bool loading = false,
-        CompactedTileMesh* prepared = nullptr, double preparation_ms = 0.0);
+        PreparedAuthoredBuildingTile* prepared = nullptr);
     [[nodiscard]] bool authored_building_tile_ready(std::uint64_t key, std::uint64_t revision) const;
     [[nodiscard]] bool has_authored_building_tile(std::uint64_t key, std::uint64_t revision) const;
     bool commit_authored_building_tiles(std::span<const std::pair<std::uint64_t, std::uint64_t>> tiles);
@@ -668,7 +679,7 @@ public:
         presentation_moving_=moving;
         presentation_photo_=photo;
         if (!photo && !deterministic_capture_ && photo_effects_[1]<=0.F)
-            gpu_budget_controller_.observe_cpu(cpu_ms,visual_tuning_.get(VisualTuningId::GpuTimeBudgetMs));
+            gpu_budget_controller_.observe_cpu(cpu_ms,gpu_time_budget_ms());
     }
     void set_adaptive_resolution_context(unsigned fps, bool loading) noexcept {
         adaptive_frame_rate_limit_ = std::clamp(fps, 30U, 240U);
@@ -679,6 +690,12 @@ public:
         if (!(manual > 0.F)) return 0.F;
         return visual_tuning_.get(VisualTuningId::DynamicResolutionAutoTarget) > .5F ?
             DynamicResolutionController::automatic_target_ms(adaptive_frame_rate_limit_) : manual;
+    }
+    [[nodiscard]] float gpu_time_budget_ms() const noexcept {
+        const auto configured = visual_tuning_.get(VisualTuningId::GpuTimeBudgetMs);
+        return configured == 16.F && !presentation_photo_ && !deterministic_capture_ ?
+            std::min(configured, DynamicResolutionController::automatic_target_ms(adaptive_frame_rate_limit_)) :
+            configured;
     }
     // CPU road/actor/building LOD callers use the same effective limits as
     // this renderer. Requested Inspector values remain separately persisted.
@@ -1242,6 +1259,8 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_actor_shadow_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_actor_instance_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_actor_instance_transparent_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> aerial_vehicle_coverage_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> stock_vehicle_coverage_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_actor_instance_shadow_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> preview_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> water_pipeline_state_;
@@ -1400,6 +1419,24 @@ private:
         const GpuRoadPage& page) const noexcept;
     [[nodiscard]] D3D12_INDEX_BUFFER_VIEW road_page_index_view(
         const GpuRoadPage& page) const noexcept;
+    template<class Visible>
+    void draw_road_pages(DrawPass pass, std::size_t slot, Visible&& visible);
+    bool draw_road_pages_gpu(const std::array<float, 20>& camera, ID3D12PipelineState* road_pipeline);
+    struct RoadPageDraw {
+        std::array<D3D12_VERTEX_BUFFER_VIEW, 2> vertices;
+        D3D12_INDEX_BUFFER_VIEW indices;
+        D3D12_DRAW_INDEXED_ARGUMENTS draw;
+    };
+    std::vector<RoadPageDraw> road_page_draw_scratch_;
+    Microsoft::WRL::ComPtr<ID3D12CommandSignature> road_page_draw_signature_;
+    std::array<std::array<std::unique_ptr<Dx12Buffer>, 4>, frame_count> road_page_draw_uploads_;
+    Microsoft::WRL::ComPtr<ID3D12RootSignature> road_visibility_root_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> road_visibility_pipeline_;
+    std::array<std::unique_ptr<Dx12Buffer>, frame_count> road_visibility_bounds_uploads_;
+    std::array<Microsoft::WRL::ComPtr<ID3D12Resource>, frame_count> road_visibility_outputs_;
+    std::array<std::size_t, frame_count> road_visibility_output_sizes_{};
+    bool road_visibility_gpu_enabled_ = true;
+    bool road_page_indirect_enabled_ = true;
     std::unordered_map<RoadRenderPageId, GpuRoadPage, RoadRenderPageIdHash> road_pages_;
     std::unique_ptr<Dx12Buffer> packed_road_vertices_;
     std::unique_ptr<Dx12Buffer> packed_road_indices_;
@@ -1527,6 +1564,11 @@ private:
     std::size_t building_texture_bytes_ = 0;
     std::unique_ptr<TexturePoolRuntime> texture_pool_runtime_;
     std::uint64_t texture_pool_generation_ = 0;
+    std::uint64_t texture_pool_descriptor_generation_ = UINT64_MAX;
+    std::uint64_t prop_atlas_reference_key_ = UINT64_MAX;
+    bool material_requests_dirty_ = true;
+    std::vector<std::uint32_t> material_requests_;
+    void write_prop_atlas_fallback(ID3D12DescriptorHeap* heap);
     std::vector<std::uint32_t> authored_texture_requests_, preview_texture_requests_, props_texture_requests_;
     std::vector<std::uint32_t> train_texture_requests_;
     std::uint64_t preview_texture_request_revision_ = UINT64_MAX, props_texture_request_revision_ = UINT64_MAX;
@@ -1628,9 +1670,10 @@ private:
     struct AuthoredBuildingTileGpu {
         std::vector<std::uint32_t> texture_ids, next_texture_ids;
         std::array<std::unique_ptr<Dx12Buffer>, 4> buffers, next_buffers;
-        std::array<std::size_t, 4> progress{}, sizes{};
-        std::array<std::size_t, 4> offsets{}, next_offsets{}, used_sizes{};
+        std::array<std::size_t, 5> progress{}, sizes{};
+        std::array<std::size_t, 5> offsets{}, next_offsets{}, used_sizes{};
         CompactedTileMesh next_compact;
+        std::vector<std::byte> next_glass_indices;
         bool dictionary = false, next_dictionary_enabled = false;
         bool shared_shapes = false, next_shared_shapes = false;
         bool narrow_indices = false, next_narrow_indices = false;
@@ -1638,6 +1681,8 @@ private:
         std::vector<MeshVisibilityRange> colour_ranges, next_colour_ranges;
         std::vector<MeshVisibilityRange> smoke_ranges, next_smoke_ranges;
         std::vector<MeshVisibilityRange> glass_ranges, next_glass_ranges;
+        std::vector<GlassRangeBlock> glass_blocks, next_glass_blocks;
+        std::size_t glass_sort_base = 0;
         std::uint64_t revision = 0, next_revision = 0;
         std::size_t bytes = 0, next_bytes = 0;
         std::uint32_t count = 0, next_count = 0;
@@ -1648,14 +1693,19 @@ private:
         const MeshVisibilityRange* range;
         std::uint64_t key;
         double depth;
+        std::size_t ordinal = 0;
+    };
+    struct GlassFarDraw {
+        const AuthoredBuildingTileGpu* tile;
+        std::uint32_t first, count;
     };
     std::vector<GlassDraw> glass_draw_scratch_;
-    std::vector<GlassIndexRange> glass_far_draw_scratch_;
+    std::vector<GlassFarDraw> glass_far_draw_scratch_;
+    std::uint64_t glass_sort_tile_revision_ = UINT64_MAX;
+    std::size_t glass_sort_legacy_count_ = 0, glass_sort_range_count_ = 0;
     // Only ordinals survive a frame; the temporary draw copies are cleared before submission.
     std::vector<std::uint32_t> glass_sort_ordinals_, glass_sort_slots_, glass_sort_existing_, glass_sort_new_;
     std::vector<GlassDraw> glass_sort_output_;
-    std::array<float,3> glass_sort_row_{};
-    CameraProjection glass_sort_projection_{};
     bool glass_sort_cache_valid_ = false;
     void clear_glass_sort_cache() noexcept {
         glass_sort_cache_valid_ = false;
@@ -1687,6 +1737,7 @@ private:
     std::size_t authored_tile_frame_bytes_ = 0;
     double authored_tile_frame_ms_ = 0;
     struct BuildingDetailGpu {
+        MeshVisibilityRange bounds{}, next_bounds{};
         std::vector<std::uint32_t> texture_ids, next_texture_ids;
         std::unique_ptr<Dx12Buffer> vertices, indices, traffic;
         std::unique_ptr<Dx12Buffer> next_vertices, next_indices, next_traffic;
@@ -1707,6 +1758,7 @@ private:
     };
     BuildingDetailPublication building_detail_publication_;
     std::unordered_map<std::uint64_t, BuildingDetailGpu> building_details_;
+    std::unordered_set<std::uint64_t> building_detail_capacity_rejections_;
     std::vector<std::uint64_t> selected_building_details_;
     std::uint64_t building_detail_revision_ = 0, building_detail_clock_ = 0,
         building_detail_generation_ = 1;
@@ -1756,6 +1808,30 @@ private:
     std::array<std::vector<std::uint64_t>, shadow_cascade_count_> shadow_cache_keys_;
     std::array<std::vector<std::uint64_t>, shadow_cascade_count_> shadow_key_scratch_;
     std::array<std::array<std::size_t,5>,shadow_cascade_count_> shadow_key_segment_ends_{};
+    std::uint64_t active_road_pages_revision_ = 1U, active_terrain_pages_revision_ = 1U;
+    struct RoadShadowDependencies {
+        std::uint64_t publication = 0, revision = 0;
+        std::array<double, 3> footprint{};
+        bool enabled = false;
+        std::vector<std::array<std::uint64_t, 7>> pages;
+    };
+    std::array<RoadShadowDependencies, shadow_cascade_count_> road_shadow_dependencies_;
+    std::vector<std::array<std::uint64_t, 7>> road_shadow_dependencies_scratch_;
+    struct TerrainShadowDependencies {
+        std::uint64_t publication = 0, revision = 0;
+        std::array<double, 3> footprint{};
+        bool enabled = false;
+        std::vector<std::array<std::uint64_t, 8>> pages;
+    };
+    std::array<TerrainShadowDependencies, shadow_cascade_count_> terrain_shadow_dependencies_;
+    std::vector<std::array<std::uint64_t, 8>> terrain_shadow_dependencies_scratch_;
+    std::uint64_t terrain_shadow_coverage_publication_ = 0;
+    std::array<double, 4> terrain_shadow_coverage_ready_bounds_{};
+    bool terrain_shadow_coverage_enabled_ = false;
+    bool terrain_shadow_coverage_unrestricted_ = false;
+    bool terrain_shadow_coverage_no_overview_ = false;
+    bool terrain_shadow_coverage_has_pages_ = false;
+    std::vector<std::uint32_t> terrain_shadow_coverage_;
     std::uint64_t authored_visibility_revision_ = 0;
     Microsoft::WRL::ComPtr<ID3D12Resource> road_texture_array_;
     Microsoft::WRL::ComPtr<ID3D12Resource> road_normal_map_;
@@ -1885,6 +1961,9 @@ private:
         bool glass_slice = false;
         std::uint64_t glass_index_offset = 0U;
         std::uint32_t glass_index_count = 0U;
+        // Omit triangles known to be vehicle glazing from the opaque pass.
+        std::uint64_t opaque_index_offset = 0U;
+        std::uint32_t opaque_index_count = 0U;
         bool stock_vertex_compatible = false;
         float maximum_source_alpha = 0.0F;
     };

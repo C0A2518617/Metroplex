@@ -1763,6 +1763,7 @@
                     renderer.update_water_pages(water_cache.pages()); water_upload_required = false;
                     frame_phases.water_upload_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-upload_started).count();
                 }
+                bool road_focus_dirty = false;
                 if (road_source.segments().size()>=8192U) {
                     const auto desired=visual_road_lod_for_camera(camera.world_height,active_road_lod);
                     if (road_cache.set_detail_level(desired)) {
@@ -1770,22 +1771,25 @@
                         renderer.reset_road_lod(desired);
                         geometry_dirty=true;
                     }
-                    if (road_cache.set_detail_focus(std::array<double,3U>{
+                    road_focus_dirty = road_cache.advance_detail_focus(std::array<double,3U>{
                         std::floor(camera.center_x/128.0)*128.0,
-                        std::floor(camera.center_y/128.0)*128.0,640.0})) geometry_dirty=true;
-                } else if (road_cache.set_detail_focus(std::nullopt)) geometry_dirty=true;
-                if (geometry_dirty || city_driveway_accesses_dirty) {
-                    road_cache.set_driveway_accesses(city_driveway_accesses);
-                    city_driveway_accesses_dirty = false;
-                    const auto road_geometry_hash = road_source_content_hash();
-                    if (road_geometry_hash != terrain_cutout_source_hash) {
-                        core::HitchScope hitch_scope_5("road-terrain-visual", "roads", road_source.segments().size());
-                        refresh_terrain_visual(camera.world_height, 0U);
-                        if (terrain_cache.metrics().pages_created != 0U ||
-                            terrain_cache.metrics().pages_updated != 0U ||
-                            terrain_cache.metrics().gpu_upload_bytes != 0U)
-                            terrain_upload_required = true;
-                        terrain_cutout_source_hash = road_geometry_hash;
+                        std::floor(camera.center_y/128.0)*128.0,640.0},
+                        rendered_frames == 0U ? std::numeric_limits<std::size_t>::max() : 24U);
+                } else road_focus_dirty = road_cache.set_detail_focus(std::nullopt);
+                if (geometry_dirty || city_driveway_accesses_dirty || road_focus_dirty) {
+                    if (city_driveway_accesses_dirty || geometry_dirty) {
+                        road_cache.set_driveway_accesses(city_driveway_accesses);
+                        city_driveway_accesses_dirty = false;
+                        const auto road_geometry_hash = road_source_content_hash();
+                        if (road_geometry_hash != terrain_cutout_source_hash) {
+                            core::HitchScope hitch_scope_5("road-terrain-visual", "roads", road_source.segments().size());
+                            refresh_terrain_visual(camera.world_height, 0U);
+                            if (terrain_cache.metrics().pages_created != 0U ||
+                                terrain_cache.metrics().pages_updated != 0U ||
+                                terrain_cache.metrics().gpu_upload_bytes != 0U)
+                                terrain_upload_required = true;
+                            terrain_cutout_source_hash = road_geometry_hash;
+                        }
                     }
                     const auto& update = [&]() -> const auto& {
                         core::HitchScope hitch_scope_6("road-geometry", "roads", road_source.segments().size());
@@ -1802,15 +1806,8 @@
                         benchmark_drainage_sections = std::max(
                             benchmark_drainage_sections, update.drainage_sections);
                     }
-                    {
-                        core::HitchScope hitch_scope_7("road-visual-snapshot", "roads", road_source.segments().size());
-                        road_visual_snapshot = graphics::build_road_visual_snapshot(road_source, road_visual_registry,
-                            road_cache.page_size(), {camera.center_x, camera.center_y}, camera.distance);
-                    }
                     core::log_format(core::LogLevel::Info, "Road render update: {} dirty segments, {} pages, {:.3f} ms, {} upload bytes",
                         update.dirty_segments, update.rebuilt_pages, update.total_update_ms, update.geometry_upload_bytes);
-                    core::log_format(core::LogLevel::Info, "Road visual snapshot: {} nodes, {} segments, hash {:016x}, {} bytes",
-                        road_visual_snapshot.nodes.size(), road_visual_snapshot.segments.size(), road_visual_snapshot.state_hash(), road_visual_snapshot.memory_bytes());
                     if (!pending_traffic_invalidation.empty()) {
                         road_cache.invalidate_traffic(pending_traffic_invalidation);
                         pending_traffic_invalidation.clear();
@@ -2792,11 +2789,17 @@
 #else
                         true;
 #endif
+                    // The installed resident ground already supports the first
+                    // playable view while the camera-dependent overview builds.
+                    const bool ground_ready = !game_active || metro_overview_hash != 0U ||
+                        (hachiyo_city_fixture && metro_ground_fallback_hash != 0U &&
+                            graphics::metro_overview_covers_footprint(metro_ground_fallback.bounds,
+                                camera_ground_footprint));
                     const bool scene_ready = construction_scene_ready && !authored_building_upload_required &&
                         !building_upload_required && !page_upload_required &&
                         !terrain_upload_required && !water_upload_required &&
                         renderer.building_detail_body_ready(construction_epoch) &&
-                        (!game_active || metro_overview_hash != 0U);
+                        ground_ready;
                     const auto presentation = city_presentation_gate.observe(
                         std::chrono::steady_clock::now(), scene_ready, interface_ready);
                     if (presentation == app::CityPresentationGate::Result::TimedOut)

@@ -138,6 +138,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/assets/high_commercial.cpp
     engine/assets/older_neighborhood.cpp
     engine/app/population_city_fixture.cpp
+    engine/app/hachiyo_landscape_package.cpp
     engine/app/rail_vertical_slice.cpp
     engine/app/render_benchmark_rail_fixture.cpp
     engine/core/log.cpp
@@ -576,6 +577,20 @@ target_link_libraries(metroplex_growth_lab PRIVATE metroplex_engine)
 # Explicit developer probe, excluded from product and default builds.
 add_executable(metroplex_performance_probe EXCLUDE_FROM_ALL tools/performance_probe.cpp)
 target_link_libraries(metroplex_performance_probe PRIVATE metroplex_engine)
+
+add_executable(metroplex_hachiyo_landscape_baker EXCLUDE_FROM_ALL tools/hachiyo_landscape_baker.cpp)
+target_link_libraries(metroplex_hachiyo_landscape_baker PRIVATE metroplex_engine)
+if(WIN32 AND NOT CMAKE_CROSSCOMPILING)
+    set(hachiyo_landscape_package "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets/worlds/hachiyo-landscape.mpx")
+    add_custom_command(OUTPUT "${hachiyo_landscape_package}"
+        COMMAND $<TARGET_FILE:metroplex_hachiyo_landscape_baker> "${hachiyo_landscape_package}"
+        DEPENDS metroplex_hachiyo_landscape_baker
+        COMMENT "Baking the Hachiyo landscape package"
+        VERBATIM)
+    add_custom_target(metroplex_hachiyo_landscape_package DEPENDS "${hachiyo_landscape_package}")
+    add_dependencies(metroplex metroplex_hachiyo_landscape_package)
+    install(FILES "${hachiyo_landscape_package}" DESTINATION bin/assets/worlds)
+endif()
 
 foreach(experience_suite progression rail session_recovery interaction input)
     if(experience_suite STREQUAL "session_recovery")

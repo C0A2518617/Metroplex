@@ -70,6 +70,12 @@ Copy-Item -LiteralPath (Join-Path $bin 'shaders') -Destination $packageRoot -Rec
 # In particular, never copy a stale assets/voicevox from an older build tree.
 & python3 (Join-Path $PSScriptRoot 'runtime_assets.py') --runtime $bin --copy-to $packageRoot
 if ($LASTEXITCODE -ne 0) { throw 'Runtime asset inventory validation failed' }
+$hachiyoLandscape = Join-Path $bin 'assets\worlds\hachiyo-landscape.mpx'
+if (Test-Path -LiteralPath $hachiyoLandscape -PathType Leaf) {
+    $worlds = Join-Path $packageRoot 'assets\worlds'
+    New-Item -ItemType Directory -Path $worlds -Force | Out-Null
+    Copy-Item -LiteralPath $hachiyoLandscape -Destination $worlds
+}
 # Prompt sidecars are development inputs, not runtime assets. One retained
 # terrain provenance table also needs a portable source-root label.
 $packagedTextureRoot = Join-Path $packageRoot 'assets\textures'

@@ -146,14 +146,15 @@ void equal_metrics(const graphics::RoadPagedRenderMetrics& a, const graphics::Ro
     FIELD(fill_slope_sections); FIELD(retaining_wall_sections); FIELD(drainage_sections);
     FIELD(hierarchy_segments); FIELD(hierarchy_vertices);
 }
-void equal_page(const graphics::RoadRenderPage& a, const graphics::RoadRenderPage& b) {
+void equal_page(const graphics::RoadRenderPage& a, const graphics::RoadRenderPage& b,
+    bool check_revisions = true) {
     FIELD(id.x); FIELD(id.y);
     FIELD(bounds.minimum_x); FIELD(bounds.minimum_y); FIELD(bounds.maximum_x); FIELD(bounds.maximum_y);
     equal_mesh(a.mesh,b.mesh);
     equal_vector(a.traffic_values,b.traffic_values,"page traffic values");
     equal_vector(a.structural_values,b.structural_values,"page structural values");
     FIELD(segment_count); FIELD(junction_count); FIELD(allocated_bytes);
-    FIELD(geometry_revision); FIELD(traffic_revision);
+    if (check_revisions) { FIELD(geometry_revision); FIELD(traffic_revision); }
 }
 #undef FIELD
 
@@ -233,6 +234,32 @@ void equivalence() {
             rebuild();
             serial.set_detail_focus(std::array<double,3>{0.,0.,96.});
             parallel.set_detail_focus(std::array<double,3>{0.,0.,96.});
+            rebuild();
+            const std::array<double,3> moved_focus{-110.,-270.,140.};
+            serial.set_detail_focus(moved_focus);
+            serial.rebuild_geometry(source, nullptr, 1);
+            std::size_t focus_batches = 0;
+            while (parallel.advance_detail_focus(moved_focus, 3U)) {
+                const auto& update = parallel.rebuild_geometry(source, nullptr, workers);
+                require(update.dirty_segments <= 3U, "camera focus rebuild must respect its segment budget");
+                require(++focus_batches <= source.segments().size(), "camera focus must drain");
+            }
+            require(focus_batches > 1U, "camera focus fixture must exercise multiple frames");
+            require(serial.pages().size() == parallel.pages().size(), "focus page count");
+            for (std::size_t i = 0; i < serial.pages().size(); ++i)
+                equal_page(*serial.pages()[i], *parallel.pages()[i], false);
+            // Refresh the reference cache to match the same publication
+            // sequence for subsequent revision-equivalence checks.
+            serial = graphics::RoadRenderPageCache(page_size);
+            parallel = graphics::RoadRenderPageCache(page_size);
+            serial.set_terrain(&field);
+            parallel.set_terrain(&field);
+            serial.set_detail_focus(moved_focus);
+            parallel.set_detail_focus(moved_focus);
+            serial.set_driveway_accesses(accesses);
+            parallel.set_driveway_accesses(accesses);
+            serial.mark_all_dirty(source);
+            parallel.mark_all_dirty(source);
             rebuild();
             // A second update moves owners across page boundaries and replaces old page bounds.
             auto state = source.capture_persistent_state();

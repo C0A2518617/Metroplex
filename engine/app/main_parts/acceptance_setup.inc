@@ -214,6 +214,8 @@
             double rebuild_count = 0.0;
             double visible_instances = 0.0;
             double resident_instances = 0.0;
+            double authored_instances = 0.0;
+            std::size_t fixture_representation_mismatch_frames = 0U;
             double culled_instances = 0.0;
             double instance_batches = 0.0;
             double terrain_pages = 0.0;

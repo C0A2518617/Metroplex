@@ -36,12 +36,14 @@ public:
     // Called after the selected frame slot's fence, with its command list open.
     // Queued uploads, table changes and descriptor copies belong to that frame.
     void stage(ID3D12Device* device, ID3D12GraphicsCommandList* commands,
-        std::uint32_t frame, std::span<const std::uint32_t> requested);
+        std::uint32_t frame, std::span<const std::uint32_t> requested, bool requests_changed = true);
     void write_descriptors(ID3D12Device* device, ID3D12DescriptorHeap* heap,
-        std::uint32_t first, std::uint32_t frame);
-    void write_legacy_alias(ID3D12Device* device, ID3D12DescriptorHeap* heap,
+        std::uint32_t first, std::uint32_t frame, bool write_pool_views = true);
+    bool write_legacy_alias(ID3D12Device* device, ID3D12DescriptorHeap* heap,
         std::uint32_t descriptor, std::uint32_t id);
     bool redirects_legacy() const noexcept { return !legacy_redirects_.empty(); }
+    std::uint64_t pool_resource_generation() const noexcept { return pool_resource_generation_; }
+    assets::TexturePoolReference reference(std::uint32_t id) const { return cache_.reference(id); }
     const Metrics& metrics() const noexcept { return metrics_; }
 
 private:
@@ -55,6 +57,7 @@ private:
     std::vector<std::uint32_t> legacy_redirects_;
     assets::TexturePoolCache cache_;
     std::array<Pool, assets::texture_pool_count> pools_;
+    std::uint64_t pool_resource_generation_ = 0;
     std::array<Ptr<ID3D12Resource>, frames> tables_;
     std::array<std::vector<Retained>, frames> retained_;
     std::vector<assets::TexturePoolReference> references_;

@@ -671,6 +671,8 @@ public:
     void set_corridor_bindings(std::span<const transport::RoadSegmentCorridorBinding> bindings);
     bool set_detail_level(CorridorRenderLod lod) noexcept;
     bool set_detail_focus(std::optional<std::array<double,3U>> focus);
+    // Drain camera-only LOD changes separately from authoritative edits.
+    bool advance_detail_focus(std::optional<std::array<double,3U>> focus, std::size_t segment_budget);
 
     void mark_created(transport::RoadSegmentId segment);
     void mark_modified(transport::RoadSegmentId segment);
@@ -730,6 +732,7 @@ private:
 
     [[nodiscard]] CorridorRenderLod detail_for_bounds(const RoadRenderBounds& bounds) const noexcept;
     std::optional<std::array<double,3U>> detail_focus_;
+    std::vector<transport::RoadSegmentId> pending_detail_focus_;
     double page_size_ = 64.0;
     std::unordered_map<transport::RoadSegmentId, SegmentEntry> segment_entries_;
     std::unordered_map<transport::RoadSourceNodeId, RoadRenderPageId> node_pages_;

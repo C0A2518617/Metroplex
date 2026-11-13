@@ -595,11 +595,14 @@ float resolvedAmbientOcclusion(float2 uv,float depth) {
     float broad=lerp(1,sum/max(weights,1.e-5),smoothstep(.10f,.45f,support));
     // Eight bounded full-resolution micro-AO taps preserve wheel/curb/leg
     // contact without allocating a full-resolution broad AO pass.
-    float microFade=1-smoothstep(180,800,p.z);
-    if(microFade<=0) return broad;
-    float radius=.75;
+    const float radius=.75f;
     float projected=POST_ORTHOGRAPHIC ? radius/cameraWorldHeight :
         radius/max(p.z,.25)/(2*tanHalfFov);
+    // When the contact radius is subpixel the diagonal taps repeatedly hit
+    // the centre. Fade the micro term before quantization can toggle them.
+    const float microFade=(1.0f-smoothstep(180.0f,800.0f,p.z)) *
+        smoothstep(.75f,2.0f,projected/inverseFullResolution.y);
+    if(microFade<=0.0f) return broad;
     projected=min(projected,inverseFullResolution.y*9);
     static const float2 directions[8]={
         float2(1,0),float2(-1,0),float2(0,1),float2(0,-1),

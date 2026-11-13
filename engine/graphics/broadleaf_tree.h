@@ -17,7 +17,7 @@ inline constexpr std::uint32_t compact_foliage_crown_marker = 1U << 29U;
 
 inline void append_compact_foliage_crown(RoadRenderMesh& mesh,double x,double y,
     double z,double radius,double height,std::array<float,4> color,
-    std::uint64_t seed,unsigned segments) {
+    std::uint64_t seed,unsigned segments, bool double_winding = true) {
     constexpr double tau=6.28318530717958647692;
     // Exactly the old hull's index cost (24 * segments), but disconnected,
     // masked branchlets break its opaque sphere silhouette.
@@ -55,8 +55,9 @@ inline void append_compact_foliage_crown(RoadRenderMesh& mesh,double x,double y,
                 static_cast<std::uint32_t>(seed&255U)|(160U<<8U)|(nu<<16U)|(nv<<21U);
             mesh.vertices.push_back(v);mesh.structural_values.push_back(254U);
         }
-        mesh.indices.insert(mesh.indices.end(),{base,base+1,base+2,base,base+2,base+3,
-            base,base+2,base+1,base,base+3,base+2});
+        mesh.indices.insert(mesh.indices.end(),{base,base+1,base+2,base,base+2,base+3});
+        if (double_winding)
+            mesh.indices.insert(mesh.indices.end(),{base,base+2,base+1,base,base+3,base+2});
     }
 }
 

@@ -2,6 +2,8 @@
 #include "engine/graphics/async_parcel_dressing.h"
 #include <algorithm>
 #include <bit>
+#include <cmath>
+#include <limits>
 #include <unordered_map>
 
 namespace metroplex::graphics {
@@ -44,12 +46,28 @@ inline std::uint64_t construction_layout_identity(const building::ParcelBuilding
     return hash;
 }
 
+inline double construction_tile_distance(std::uint64_t key, double focus_x, double focus_z) noexcept {
+    const auto x = std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(key >> 32U));
+    const auto z = std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(key));
+    const double dx = (static_cast<double>(x) + 0.5) * 128.0 - focus_x;
+    const double dz = (static_cast<double>(z) + 0.5) * 128.0 - focus_z;
+    const double distance = dx * dx + dz * dz;
+    return std::isfinite(distance) ? distance : std::numeric_limits<double>::infinity();
+}
+
 template<class Entry>
 std::vector<std::size_t> construction_spatial_groups(std::vector<Entry>& uploads,
-    const std::unordered_map<std::uint64_t,std::uint64_t>& groups) {
+    const std::unordered_map<std::uint64_t,std::uint64_t>& groups,
+    double focus_x = 0.0, double focus_z = 0.0, bool prioritize_focus = false) {
     std::stable_sort(uploads.begin(),uploads.end(),[&](const auto& a,const auto& b){
         const auto x=groups.find(a.first),y=groups.find(b.first);
         if(x==groups.end() || y==groups.end())return x!=groups.end() && y==groups.end();
+        if (x->second == y->second) return false;
+        if (prioritize_focus) {
+            const auto dx = construction_tile_distance(x->second,focus_x,focus_z);
+            const auto dy = construction_tile_distance(y->second,focus_x,focus_z);
+            if (dx != dy) return dx < dy;
+        }
         return x->second<y->second;
     });
     std::vector<std::size_t> ends;

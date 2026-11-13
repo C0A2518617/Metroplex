@@ -86,7 +86,10 @@ public:
         GrowableMeshLayer layer = GrowableMeshLayer::CompactBase,
         GrowableDetailFocus body_focus = {},
         std::shared_ptr<const terrain::TerrainHeightfield> terrain_snapshot = {},
-        BuildingBaseView view = {});
+        BuildingBaseView view = {}, bool report_progress = false);
+    // Bounded immutable staging hints for the current request. A hint is never
+    // a publication: callers must still commit only a complete valid scene.
+    [[nodiscard]] std::shared_ptr<const BuildingBaseTile> poll_progress();
     void invalidate();
     [[nodiscard]] bool busy() const noexcept;
     [[nodiscard]] std::optional<BuildingBaseResult> poll();

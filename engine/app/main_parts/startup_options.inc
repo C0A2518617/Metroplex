@@ -1640,11 +1640,8 @@
                     id, x, z, std::atan2(dx, dz) * 180.0 / 3.14159265358979323846);
             }
         }
-        const auto road_visual_registry = graphics::RoadVisualRegistry::make_default();
         const double road_render_page_size = road_benchmark_count > 0U ? 512.0 :
             render_benchmark ? 4.0 : 32.0;
-        auto road_visual_snapshot = graphics::build_road_visual_snapshot(
-            road_source, road_visual_registry, road_render_page_size);
         graphics::RoadRenderPageCache road_cache(road_render_page_size);
         terrain::TerrainConfig terrain_config{};
 #ifdef METROPLEX_RENDER_BENCHMARK

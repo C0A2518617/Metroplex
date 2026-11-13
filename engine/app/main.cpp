@@ -84,6 +84,7 @@
 #include "engine/app/render_benchmark_rail_fixture.h"
 #include "engine/app/cities2_comparison_scene.h"
 #include "engine/app/population_city_fixture.h"
+#include "engine/app/hachiyo_landscape_package.h"
 #include "engine/app/regional_transport_placement.h"
 #include "engine/app/city_systems_runtime.h"
 #include "engine/graphics/regional_transport_render.h"
@@ -92,7 +93,6 @@
 #include "engine/app/keyart_world.h"
 #include "engine/ui/web_command_queue.h"
 #include "engine/app/level_crossing_detection.h"
-#include "engine/graphics/road_visuals.h"
 #include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/generalized_buildings.h"
 #include "engine/graphics/parcel_buildings.h"
@@ -524,6 +524,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     construction_update ? construction_update->upload_cursor : 0U,
                     construction_update ? construction_update->uploads.size() : 0U,
                     construction_base_worker.busy()));
+                if (perf_require_ready_building_details) {
+                    const bool requested = growable_detail_focus.enabled && !playable_city_capture &&
+                        renderer.preview_building_detail_draw_intent(camera, window.width(), window.height()).may_request_optional();
+                    core::log_format(core::LogLevel::Info,
+                        "Performance detail readiness: requested={} evaluated={} ready={}/{} epoch={} body_ready={} worker_busy={} pending={} failed={} proof_pending={} authored_upload={} building_upload={} recheck={}",
+                        requested, perf_detail_evaluated, frame_phases.building_detail_ready,
+                        frame_phases.building_detail_wanted, construction_epoch,
+                        renderer.building_detail_body_ready(construction_epoch), building_detail_worker.busy(),
+                        bool(pending_building_detail), failed_building_detail_tiles.size(),
+                        bool(pending_native_body_proof), authored_building_upload_required,
+                        building_upload_required, construction_recheck);
+                }
             }
             if (mv_path && !mv_just_advanced && !startup_loading_active && game_active &&
                 !mv_capture_request && !mv_capture_pending) {

@@ -334,6 +334,15 @@
                             return ready;
                         }
                         prepared_fixture_landscape.reset();
+                        if (hachiyo_city_fixture && !playable_city_capture) {
+                            auto package = app::load_hachiyo_landscape_package(
+                                runtime_paths.asset_root / "worlds/hachiyo-landscape.mpx",
+                                playable_city_blueprint->config, terrain_heightfield);
+                            if (package) {
+                                core::log(core::LogLevel::Info, "Hachiyo prebuilt landscape loaded");
+                                return std::move(*package);
+                            }
+                        }
                         return app::build_population_city_landscape_mesh(
                             *playable_city_blueprint, &terrain_heightfield, false,
                             budget.vertices, budget.indices);

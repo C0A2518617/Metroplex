@@ -4310,6 +4310,7 @@ struct LandscapeWriter {
     std::vector<std::vector<std::array<double,2>>>* public_polygons = nullptr;
     std::vector<graphics::IndividualVisualRange>* trees = nullptr;
     std::vector<graphics::IndividualVisualRange>* vehicles = nullptr;
+    bool single_winding_foliage = false;
     struct TrunkRange { double x=0,y=0,z=0; std::size_t first_vertex=0,first_index=0,end_vertex=0,end_index=0; bool valid=false; } last_trunk;
     std::unordered_set<std::uint64_t> tree_ids;
     std::unordered_set<std::uint64_t> vehicle_ids;
@@ -4518,13 +4519,14 @@ struct LandscapeWriter {
         const auto first_vertex=has_trunk ? last_trunk.first_vertex : mesh.vertices.size();
         const auto first_index=has_trunk ? last_trunk.first_index : mesh.indices.size();
         if(segments<6U || radius<=0.0 || height<=0.0 ||
-            !can_add(segments*8U,segments*24U)) {
+            !can_add(segments*8U,segments*(single_winding_foliage ? 12U : 24U))) {
             if(selectable && has_trunk)
                 remember_tree(cx,last_trunk.y,cz,shape_seed,first_vertex,first_index);
             last_trunk.valid=false;
             return false;
         }
-        graphics::append_compact_foliage_crown(mesh,cx,y,cz,radius,height,color,shape_seed,segments);
+        graphics::append_compact_foliage_crown(mesh,cx,y,cz,radius,height,color,shape_seed,segments,
+            !single_winding_foliage);
         if(selectable)remember_tree(cx,has_trunk ? last_trunk.y : y,cz,shape_seed,first_vertex,first_index);
         last_trunk.valid=false;
         return true;
@@ -4567,6 +4569,46 @@ double landscape_height(const terrain::TerrainHeightfield* terrain, double x, do
 }
 
 using LandscapeGroundPoint = std::array<double, 2U>;
+
+class LandscapeParcelIndex {
+public:
+    explicit LandscapeParcelIndex(std::span<const CityParcelBlueprint> parcels) : parcels_(parcels) {
+        for (std::size_t index = 0; index < parcels.size(); ++index) {
+            const auto& footprint = parcels[index].formation.footprint;
+            if (!can_index(footprint)) {
+                unindexed_.push_back(index);
+                continue;
+            }
+            const auto bounds = expanded_footprint_bounds(footprint, 0.0);
+            bins_.add({bounds.minimum_x, bounds.minimum_z},
+                {bounds.maximum_x, bounds.maximum_z}, index);
+        }
+    }
+
+    template<class Predicate>
+    bool overlaps(const building::ParcelFootprint& footprint, Predicate relevant) const {
+        const auto overlaps_parcel = [&](const auto& parcel) {
+            return relevant(parcel) && footprints_overlap(footprint, parcel.formation.footprint);
+        };
+        if (!can_index(footprint)) return std::any_of(parcels_.begin(), parcels_.end(), overlaps_parcel);
+        const auto overlaps_index = [&](std::size_t index) { return overlaps_parcel(parcels_[index]); };
+        const auto nearby = bins_.query({footprint.center_x, footprint.center_z},
+            (footprint.width + footprint.depth) * 0.5);
+        return std::any_of(nearby.begin(), nearby.end(), overlaps_index) ||
+            std::any_of(unindexed_.begin(), unindexed_.end(), overlaps_index);
+    }
+
+private:
+    static bool can_index(const building::ParcelFootprint& footprint) noexcept {
+        return std::abs(footprint.center_x) <= 1e9 && std::abs(footprint.center_z) <= 1e9 &&
+            std::isfinite(footprint.rotation) && footprint.width >= 0.0 && footprint.width <= 2048.0 &&
+            footprint.depth >= 0.0 && footprint.depth <= 2048.0;
+    }
+
+    std::span<const CityParcelBlueprint> parcels_;
+    graphics::parcel_ground::Plan::Bins bins_;
+    std::vector<std::size_t> unindexed_;
+};
 
 bool append_terrain_polygon(LandscapeWriter& writer,
                             const std::vector<LandscapeGroundPoint>& points,
@@ -4632,7 +4674,7 @@ bool footprint_intersects_extended_population_rail(
 void append_population_city_periurban_band(
     LandscapeWriter& writer, const PopulationCityBlueprint& blueprint,
     const terrain::TerrainHeightfield* terrain, double city_width,
-    double city_depth, bool include_external_rail_bed,
+    double city_depth, bool include_external_rail_bed, const LandscapeParcelIndex& parcel_index,
     PopulationCityLandscapeMetrics* metrics) {
     if (metrics == nullptr || city_width <= 0.0 || city_depth <= 0.0 ||
         blueprint.config.block_spacing <= 0.0)
@@ -4674,18 +4716,16 @@ void append_population_city_periurban_band(
         return natural_hillside(center);
     };
 
+    const auto intersects_building = [&](const building::ParcelFootprint& footprint) {
+        return parcel_index.overlaps(footprint, [](const auto& parcel) { return parcel.buildable; });
+    };
     const auto object_conflicts = [&](const building::ParcelFootprint& footprint,
                                       double rail_clearance) {
         const bool road_conflict = footprint_intersects_any_road_surface(
             blueprint.roads, footprint, 0.75);
         const bool rail_conflict = footprint_intersects_extended_population_rail(
             blueprint.config, footprint, rail_clearance, rail_extension);
-        const bool building_conflict = std::any_of(
-            blueprint.parcels.begin(), blueprint.parcels.end(),
-            [&](const auto& parcel) {
-                return parcel.buildable && footprints_overlap(
-                    footprint, parcel.formation.footprint);
-            });
+        const bool building_conflict = intersects_building(footprint);
         if (road_conflict || rail_conflict || building_conflict)
             ++metrics->periurban_clearance_rejections;
         return std::array<bool, 3U>{{
@@ -4705,11 +4745,7 @@ void append_population_city_periurban_band(
         if (footprint_intersects_extended_population_rail(
                 blueprint.config, footprint, rail_clearance, rail_extension))
             ++metrics->periurban_rail_clearance_violations;
-        if (std::any_of(blueprint.parcels.begin(), blueprint.parcels.end(),
-                [&](const auto& parcel) {
-                    return parcel.buildable && footprints_overlap(
-                        footprint, parcel.formation.footprint);
-                }))
+        if (intersects_building(footprint))
             ++metrics->periurban_building_clearance_violations;
         return true;
     };
@@ -7201,6 +7237,9 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
     PopulationCityLandscapeResult result{};
     if (blueprint.config.enable_frontage_city) return result; // durable ordinary parcel ground owns the scene
     LandscapeWriter writer{result.mesh, maximum_vertices, maximum_indices};
+    // The standalone gameplay landscape uses CullNone in colour and depth.
+    writer.single_winding_foliage = blueprint.config.enable_megaregion &&
+        parcel_surface_owner == PopulationCityParcelSurfaceOwner::ParcelLife && !include_rail_visuals;
     writer.trees=&result.trees;
     writer.vehicles=&result.vehicles;
     const bool owns_private_ground=parcel_surface_owner==PopulationCityParcelSurfaceOwner::LandscapePreview;
@@ -7799,6 +7838,12 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                         const double depth = z_edges[last_z] - z_edges[first_z];
                         if (depth < minimum_span || width * depth < minimum_area)
                             continue;
+                        // This search keeps the first equal-scoring court.
+                        // Skip collision queries for candidates that cannot win.
+                        const double aspect = std::min(width, depth) /
+                            std::max(width, depth);
+                        const double score = width * depth * (0.72 + aspect * 0.28);
+                        if (!(score > best_score)) continue;
                         const EmptyCourt candidate{x_edges[first_x], x_edges[last_x],
                             z_edges[first_z], z_edges[last_z]};
                         const bool blocked = std::any_of(blockers.begin(), blockers.end(),
@@ -7818,13 +7863,8 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                             footprint_intersects_rail(
                                 blueprint.config, footprint))
                             continue;
-                        const double aspect = std::min(width, depth) /
-                            std::max(width, depth);
-                        const double score = width * depth * (0.72 + aspect * 0.28);
-                        if (score > best_score) {
-                            best = candidate;
-                            best_score = score;
-                        }
+                        best = candidate;
+                        best_score = score;
                     }
                 }
             }
@@ -9778,16 +9818,12 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
     const auto route_count = horizontal_route_count +
         static_cast<std::size_t>(blueprint.config.blocks_x + 1U);
     std::vector<std::vector<CentralFrontageBandPlan>> frontage_routes(route_count);
+    const LandscapeParcelIndex landscape_parcels(blueprint.parcels);
     const auto overlaps_authored_parcel = [&](const building::ParcelFootprint& candidate) {
-        return std::any_of(blueprint.parcels.begin(), blueprint.parcels.end(),
-            [&](const auto& parcel) {
-                if (!parcel.buildable &&
-                    (parcel.open_space == OpenSpaceType::None ||
-                     parcel.open_space == OpenSpaceType::RailCorridor))
-                    return false;
-                return footprints_overlap(candidate,
-                    parcel.formation.footprint);
-            });
+        return landscape_parcels.overlaps(candidate, [](const auto& parcel) {
+            return parcel.buildable || (parcel.open_space != OpenSpaceType::None &&
+                parcel.open_space != OpenSpaceType::RailCorridor);
+        });
     };
     for (const auto& parcel : blueprint.parcels) {
         if (!parcel.buildable ||
@@ -11762,7 +11798,7 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
     if (!writer.truncated)
         append_population_city_periurban_band(
             writer, blueprint, terrain, city_width, city_depth,
-            !include_rail_visuals && !blueprint.config.enable_megaregion, &result.metrics);
+            !include_rail_visuals && !blueprint.config.enable_megaregion, landscape_parcels, &result.metrics);
     if (!writer.truncated)
         append_population_city_rail_corridor(
             writer, blueprint, terrain, city_width, include_rail_visuals,

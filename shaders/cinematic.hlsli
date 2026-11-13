@@ -18,6 +18,13 @@ float3 cinemaBump(float3 n,float3 p,float height,float metres) {
     gradient*=min(1.0f,.22f/max(length(gradient),1.e-5f));
     return normalize(n-gradient);
 }
+// Normal mips preserve their mean vector length in alpha. Add a bounded
+// estimate of the lost slope variance in GGX alpha-squared space.
+float cinemaFilteredRoughness(float roughness,float meanNormalLength,float strength) {
+    const float unresolved=clamp((1.0f-meanNormalLength)/max(meanNormalLength,.35f),0.0f,.25f);
+    const float alpha=roughness*roughness;
+    return sqrt(sqrt(min(1.0f,alpha*alpha+unresolved*strength*strength)));
+}
 // Physical construction detail shared by catalogue and instanced buildings.
 // The joints are millimetres wide and converge to their area average rather
 // than becoming stripes when the camera pulls back. Families: mortar 0,

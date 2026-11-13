@@ -453,7 +453,7 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const assets::AssetObject& object, Point offset, const std::vector<std::uint32_t>& texture_slots,
     AssetPreviewLimits limits, std::string* error) {
     const float x=object.dimensions[0]*0.5F,y=object.dimensions[1]*0.5F,z=object.dimensions[2]*0.5F;
-    const std::array<std::array<Point,4>,6> faces{{
+    std::array<std::array<Point,4>,6> faces{{
         {{{-x,-y,z},{x,-y,z},{x,y,z},{-x,y,z}}},
         {{{x,-y,-z},{-x,-y,-z},{-x,y,-z},{x,y,-z}}},
         {{{-x,-y,-z},{-x,-y,z},{-x,y,z},{-x,y,-z}}},
@@ -461,11 +461,41 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
         {{{-x,y,z},{x,y,z},{x,y,-z},{-x,y,-z}}},
         {{{-x,-y,-z},{x,-y,-z},{x,-y,z},{-x,-y,z}}}
     }};
-    const std::array<std::array<float,2>,6> dimensions{{
+    std::array<std::array<float,2>,6> dimensions{{
         {{object.dimensions[0],object.dimensions[1]}},{{object.dimensions[0],object.dimensions[1]}},
         {{object.dimensions[2],object.dimensions[1]}},{{object.dimensions[2],object.dimensions[1]}},
         {{object.dimensions[0],object.dimensions[2]}},{{object.dimensions[0],object.dimensions[2]}}
     }};
+    // Folded sheet-metal coping has a small planar break along its upper
+    // edge. The mid-detail version stays square; the near version replaces
+    // its top with an inset cap, retaining the original broad side planes.
+    const bool folded_coping = !limits.mid_detail_only &&
+        document.provenance.starts_with("Metroplex procedural building: ") &&
+        object.name == "[lod:mid] C roof overhanging metal coping";
+    std::array<std::array<Point,4>,4> bevel_faces{};
+    float bevel = 0.F;
+    if (folded_coping) {
+        bevel = std::min(.018F, std::min({x,y,z}) * .65F);
+        for (auto& corner : faces[4]) {
+            corner.x += corner.x < 0.F ? bevel : -bevel;
+            corner.z += corner.z < 0.F ? bevel : -bevel;
+        }
+        dimensions[4][0] -= 2.F * bevel;
+        dimensions[4][1] -= 2.F * bevel;
+        for (std::size_t side=0; side<bevel_faces.size(); ++side) {
+            auto& wall=faces[side];
+            wall[2].y -= bevel;
+            wall[3].y -= bevel;
+            auto inset=[](Point p, float radius) {
+                p.x += p.x < 0.F ? radius : -radius;
+                p.y += radius;
+                p.z += p.z < 0.F ? radius : -radius;
+                return p;
+            };
+            bevel_faces[side]={wall[3],wall[2],inset(wall[2],bevel),inset(wall[3],bevel)};
+            dimensions[side][1] -= bevel;
+        }
+    }
     // Authored narrow-lot homes have real wall apertures. Their partition
     // boxes are construction volumes, not six visible surfaces: internal
     // backs and seams would otherwise multiply the city mesh for no detail.
@@ -625,6 +655,12 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
         if (!append_quad(mesh,document,texture_slots,material_index,transformed,
             sign||storefront ? 1.0F : dimensions[face][0]/scale,
             sign||storefront ? 1.0F : dimensions[face][1]/scale,limits,error)) return false;
+        if (folded_coping && face<bevel_faces.size()) {
+            auto strip=bevel_faces[face];
+            for (auto& p:strip) p=object_point(p,object,offset);
+            if (!append_quad(mesh,document,texture_slots,material_index,strip,
+                dimensions[face][0]/scale,bevel*1.41421356F/scale,limits,error)) return false;
+        }
         // Opposing sides of a masked box must describe the same openings.
         // Their vertex winding runs in opposite directions, so align the back
         // face with the front in object space rather than mirroring the mask.

@@ -7,7 +7,7 @@ Then rebuild and run with --output out/hachiyo-loop/round1 --baseline
 out/hachiyo-loop/baseline/loop-result.json. Repeat for each round; never run
 the game, builds, or other benchmarks concurrently. This uses the existing
 benchmark's temporary profile, scenario, validation and completion handling.
-Hachiyo does not require complete scene readiness; detail can continue loading.
+By default detail can continue loading. Use --require-ready for a settled scene.
 """
 from __future__ import annotations
 
@@ -45,6 +45,9 @@ def main():
     parser.add_argument('--seconds', type=positive, default=30.0)
     parser.add_argument('--warmup', type=int, default=120, help='paused warmup frames')
     parser.add_argument('--timeout', type=positive, default=300.0)
+    parser.add_argument('--quality', choices=benchmark.PURPOSE, default='Mid')
+    parser.add_argument('--require-ready', action='store_true',
+                        help='require scene and requested building detail readiness before timing')
     args = parser.parse_args()
     if args.warmup < 0:
         parser.error('--warmup must be nonnegative')
@@ -53,8 +56,10 @@ def main():
         parser.error('output already exists')
     if not benchmark.EXE.is_file():
         parser.error('web-ui-release executable not found; run build.bat build first')
-    config = {'quality': 'Mid', 'width': 1920, 'height': 1080,
+    config = {'quality': args.quality, 'width': 1920, 'height': 1080,
               'seconds': args.seconds, 'warmup_frames': args.warmup}
+    if args.require_ready:
+        config['require_ready'] = True
     baseline = None
     if args.baseline:
         baseline = json.loads(args.baseline.read_text(encoding='utf-8'))
@@ -65,15 +70,18 @@ def main():
     digest = hashlib.sha256(benchmark.EXE.read_bytes()).hexdigest()
     started = time.time()
     try:
-        result = benchmark.run_chapter(benchmark.EXE, chapter, output, 'Mid', 1920, 1080,
+        result = benchmark.run_chapter(benchmark.EXE, chapter, output, args.quality, 1920, 1080,
                                        args.seconds, args.warmup, args.timeout,
-                                       threading.Event(), threading.Event())
+                                       threading.Event(), threading.Event(),
+                                       require_hachiyo_ready=args.require_ready)
     except Exception as exc:
         # run_chapter creates the directory before launching. Retain all evidence.
         result = {'status': 'error', 'reason': str(exc)}
         output.mkdir(parents=True, exist_ok=True)
     record = {'config': config, 'executable_sha256': digest, 'started_unix': started,
-              'scene_note': 'Hachiyo detail can still be loading; matching reported counts and tier cannot prove identical scene readiness.',
+              'scene_note': ('Scene and requested building details must be ready before timing.'
+                             if args.require_ready else
+                             'Hachiyo detail can still be loading; matching reported counts and tier cannot prove identical scene readiness.'),
               'decision_note': 'Threshold is descriptive, not adoption: review frame lows, simulation, quality and repeated runs.',
               'result': result}
     if baseline and result.get('status') == 'completed':
@@ -84,7 +92,10 @@ def main():
         composition = (old['fixture_buildings'] == result['fixture_buildings'] and
                        abs(old['resident_instances'] - result['resident_instances']) <= .01 and
                        old['authored_building_instances'] == result['authored_building_instances'] and
-                       old['scene_ready_required'] == result['scene_ready_required'])
+                       old['scene_ready_required'] == result['scene_ready_required'] and
+                       (not args.require_ready or
+                        (old.get('detail_wanted_at_start') is not None and
+                         old.get('detail_wanted_at_start') == result.get('detail_wanted_at_start'))))
         tier_difference = max(abs(old['gpu_budget_tier_frames'][str(i)] / old['frames'] -
                                   result['gpu_budget_tier_frames'][str(i)] / result['frames'])
                               for i in range(4))

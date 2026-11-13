@@ -7,8 +7,8 @@
 #include <cmath>
 #include <future>
 #include <limits>
-#include <limits>
 #include <stdexcept>
+#include <unordered_map>
 
 namespace metroplex::graphics {
 std::vector<BuildingDetailTile> building_detail_tiles(double x, double z) {
@@ -128,13 +128,17 @@ struct AsyncBuildingDetails::State {
         std::filesystem::path root;
         std::shared_ptr<const terrain::TerrainHeightfield> terrain;
         std::uint64_t tick, city_epoch;
+        // Built lazily on the single detail worker. The immutable building
+        // snapshot keeps membership pointers valid for the scene's lifetime.
+        std::optional<std::unordered_map<std::uint64_t,
+            std::vector<const building::BuildingEntity*>>> members_by_tile;
         Scene(std::shared_ptr<const building::ParcelBuildingSystem> b, const assets::GrowableBuildingCatalog& c,
             const std::filesystem::path& r, std::shared_ptr<const terrain::TerrainHeightfield> t, std::uint64_t time, std::uint64_t epoch)
             : buildings(std::move(b)), catalog(c), root(r), terrain(std::move(t)), tick(time), city_epoch(epoch) {}
     };
     struct Output { BuildingDetailResult result; std::uint64_t epoch; };
     std::uint64_t epoch = 0;
-    std::shared_ptr<const Scene> scene;
+    std::shared_ptr<Scene> scene;
     std::future<Output> running;
     jobs::JobSystem worker{1}; // joins before snapshots/future are destroyed
 };
@@ -179,10 +183,37 @@ bool AsyncBuildingDetails::request(BuildingDetailTile tile, bool compact_base, f
             result.tile = tile;
             result.city_epoch = scene->city_epoch;
             const auto bounds = tile.bounds();
+            std::span<const building::BuildingEntity* const> members;
+            if (!compact_base) {
+                if (!scene->members_by_tile) {
+                    auto& index = scene->members_by_tile.emplace();
+                    for (const auto& building : scene->buildings->buildings()) {
+                        if (building.lifecycle == building::BuildingLifecycleState::Demolished) continue;
+                        const auto* parcel = scene->buildings->find(building.parcel);
+                        if (!parcel) continue;
+                        const auto x = std::floor(parcel->footprint.center_x / 128.0);
+                        const auto z = std::floor(parcel->footprint.center_z / 128.0);
+                        if (!std::isfinite(x) || !std::isfinite(z) ||
+                            x < std::numeric_limits<std::int32_t>::min() ||
+                            x > std::numeric_limits<std::int32_t>::max() ||
+                            z < std::numeric_limits<std::int32_t>::min() ||
+                            z > std::numeric_limits<std::int32_t>::max()) continue;
+                        const BuildingDetailTile owner{static_cast<std::int32_t>(x), static_cast<std::int32_t>(z)};
+                        index[owner.key()].push_back(&building);
+                    }
+                }
+                const auto found = scene->members_by_tile->find(tile.key());
+                if (found == scene->members_by_tile->end()) {
+                    result.build_ms = std::chrono::duration<double,std::milli>(
+                        std::chrono::steady_clock::now()-start).count();
+                    return State::Output{std::move(result),epoch};
+                }
+                members = found->second;
+            }
             (void)build_growable_building_mesh(*scene->buildings,scene->catalog,scene->root,
                 scene->terrain.get(),scene->tick,result.mesh,&result.metrics,&result.error,
                 {true,0,0,260},compact_base?(layer==GrowableMeshLayer::FarBase?layer:GrowableMeshLayer::CompactBase):layer,
-                compact_base?nullptr:&bounds);
+                compact_base?nullptr:&bounds, 0, false, members);
             result.build_ms = std::chrono::duration<double,std::milli>(
                 std::chrono::steady_clock::now()-start).count();
             return State::Output{std::move(result),epoch};

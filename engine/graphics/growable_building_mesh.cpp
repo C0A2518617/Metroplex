@@ -1862,6 +1862,23 @@ static std::uint64_t building_mesh_revision(
         // Side clearance can change across a tile boundary. Hash the actual
         // local result, so neighbouring parcel edits invalidate this tile too.
         const auto* sign_catalog=snapshot_catalog ? snapshot_catalog : system.growable_asset_catalog();
+        if (tile_revisions && terrain) {
+            const auto terrain_dependency = [&](const building::ParcelFootprint& footprint) {
+                return terrain::footprint_render_height_dependency_hash(*terrain,
+                    {footprint.center_x, footprint.center_z, footprint.width, footprint.depth, footprint.rotation});
+            };
+            hash = mix_revision(hash, terrain_dependency(parcel->footprint));
+            const auto* document = catalog ? catalog->resolve(binding->revision) : nullptr;
+            if (document) {
+                const auto fitted_scale = std::max(.05F, std::min({binding->scale,
+                    static_cast<float>(parcel->footprint.width) / std::max(.01F, document->growable.footprint_width),
+                    static_cast<float>(parcel->footprint.depth) / std::max(.01F, document->growable.footprint_depth)}));
+                const auto fitted = building::fitted_building_occupancy_footprint(parcel->footprint,
+                    document->growable.footprint_width, document->growable.footprint_depth, fitted_scale,
+                    binding->offset_x, binding->offset_z);
+                hash = mix_revision(hash, terrain_dependency(fitted));
+            }
+        }
         const bool sign_use=building.land_use==building::BuildingUse::Commercial ||
             building.land_use==building::BuildingUse::Office || building.land_use==building::BuildingUse::Mixed;
         if (sign_catalog && sign_use) if (const auto* doc=sign_catalog->resolve(binding->revision)) {

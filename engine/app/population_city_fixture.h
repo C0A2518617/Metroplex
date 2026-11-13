@@ -85,6 +85,7 @@ struct PopulationCityConfig {
     bool enable_frontage_city = false;
     // Fresh 50K station capture only; never a saved-city migration.
     bool enable_corridor_station_capture = false;
+    friend bool operator==(const PopulationCityConfig&, const PopulationCityConfig&) = default;
 };
 
 // Selects a physical fixture scale for a requested simulation population.
