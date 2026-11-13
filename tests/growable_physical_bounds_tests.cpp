@@ -294,6 +294,7 @@ int main() {
             state.parcels.front().footprint.width=generated.growable.footprint_width;
             state.parcels.front().footprint.depth=generated.growable.footprint_depth;
             state.buildings.front().lifecycle=building::BuildingLifecycleState::Active;
+            state.buildings.front().floor_count=12U;
             state.asset_bindings={{id.id,generated_revision,1.F}};
             state.metrics.state_hash=0U;
             building::ParcelBuildingSystem generated_system(0);
@@ -317,6 +318,17 @@ int main() {
                     <<bounds.front().base_elevation+bounds.front().height<<'\n';
             require(rendered_top<=bounds.front().base_elevation+bounds.front().height+.001,
                 "generated detail exceeded picking height");
+            if (density==assets::GrowableBuildingDensity::High) {
+                const auto authored_height=bounds.front().height;
+                state.buildings.front().floor_count=64U;
+                require(generated_system.restore_persistent_state(state,&error),
+                    "restore tall procedural binding");
+                compare_body(generated_system,fixture_catalog,root,nullptr,0U,true);
+                require(graphics::capture_growable_building_physical_bounds(generated_system,
+                    fixture_catalog,root,nullptr,0U,bounds), "capture tall procedural binding");
+                require(std::abs(bounds.front().height-authored_height)<.001,
+                    "simulation floors stretched the authored tower");
+            }
         }
         require(metropolitan_heights[1]>metropolitan_heights[0]*1.7,
             "proportion correction flattened distinct authored skyline families");

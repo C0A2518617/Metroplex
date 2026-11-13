@@ -1,6 +1,6 @@
 {
   "id": "off-high-jp-tower-compact-01",
-  "revision": 6,
+  "revision": 7,
   "name": "off-high-jp-tower-compact-01",
   "use": "office",
   "office_curtain_wall": true,
@@ -27,9 +27,9 @@
   },
   "masses": [
     {
-      "width": 17,
-      "depth": 23,
-      "z": -0.5,
+      "width": 23.4,
+      "depth": 21.6,
+      "z": -0.75,
       "base": 0,
       "roof": "flat",
       "roof_material": "membrane",
@@ -55,18 +55,18 @@
           "scale_m": 1.2
         }
       },
-      "x": -0.5
+      "x": 0
     },
     {
-      "width": 14,
-      "depth": 22,
+      "width": 21.8,
+      "depth": 20.4,
       "base": 8,
       "roof": "rear-shed",
       "roof_material": "folded-metal",
       "eave": 0,
       "storeys": [
         {
-          "count": 24,
+          "count": 16,
           "height": {
             "min": 3.32,
             "max": 3.3467
@@ -122,8 +122,8 @@
         }
       },
       "x": 0,
-      "z": 0,
-      "roof_pitch_deg": 19.983107,
+      "z": -0.55,
+      "roof_pitch_deg": 8,
       "service_side": "right"
     }
   ],

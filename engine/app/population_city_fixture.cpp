@@ -3636,8 +3636,6 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
             const auto [index, distance] = megaregion_center_at(f.center_x / city_width, f.center_z / city_depth);
             parcel.formation.municipality = static_cast<regional::MunicipalityId>(index + 1);
             if (!parcel.buildable) continue;
-            const bool tower_lot = f.width >= 13.0 && f.depth >= 10.0 &&
-                parcel.formation.land_use != building::BuildingUse::Industrial;
             const auto noise = mix(config.seed ^ static_cast<std::uint64_t>(f.center_x * 10) ^
                 (static_cast<std::uint64_t>(f.center_z * 10) << 24));
             const auto* road = result.roads.find_segment(parcel.formation.road_id);
@@ -3647,21 +3645,22 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
             const auto roll = (noise >> 16U) % 100U;
             const bool urban = distance < .65 || major_frontage ||
                 near_hachiyo_center(f.center_x, f.center_z);
-            // Only lots that can fit the high-density catalog may become
-            // towers. Medium-density bindings also bring larger building
-            // families to suitable urban frontages without changing the lot.
+            const bool eligible_use = parcel.formation.land_use == building::BuildingUse::Residential ||
+                parcel.formation.land_use == building::BuildingUse::Commercial ||
+                parcel.formation.land_use == building::BuildingUse::Office;
+            // Reserve the skyline for plots that can hold the main body and
+            // its podium. Narrow frontages mostly keep a mid-rise street wall.
+            const bool tower_lot = eligible_use && f.width >= 21.0 && f.depth >= 18.0;
+            const bool narrow_high_site = eligible_use && urban && !tower_lot &&
+                f.width >= 13.0 && f.depth >= 10.0 && roll < 8U;
             const auto baseline_floors = static_cast<std::uint16_t>(tower_lot && distance < .24 ?
-                (index == 0 ? 28U + noise % 43U : 12U + noise % 19U) :
+                (index == 0 ? 24U + noise % 14U : 12U + noise % 12U) :
                 parcel.formation.land_use == building::BuildingUse::Industrial ? 1U + noise % 3U :
-                tower_lot && urban && roll < (major_frontage ? 45U : 25U) ? 10U + noise % 7U :
+                tower_lot && urban && roll < (major_frontage ? 32U : 20U) ? 10U + noise % 7U :
+                narrow_high_site ? 10U + noise % 3U :
                 urban && roll < 80U ? 4U + noise % 6U : 1U + noise % 3U);
-            // Preserve existing towers while giving suitable urban lots to
-            // medium / level 2 buildings (derived from 4--9 sim floors).
             const bool medium_lot = urban && f.width >= 9.0 && f.depth >= 10.0 &&
-                baseline_floors < 10U &&
-                (parcel.formation.land_use == building::BuildingUse::Residential ||
-                 parcel.formation.land_use == building::BuildingUse::Commercial ||
-                 parcel.formation.land_use == building::BuildingUse::Office);
+                baseline_floors < 10U && eligible_use;
             const auto medium_roll = mix(noise ^ 0x4D494452495345ULL) % 100U;
             // A minority of broad commercial/office sites retain a taller
             // street wall, rather than concentrating all towers in the core.
@@ -3689,16 +3688,13 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
             for (const auto& center : terrain::hachiyo_settlements)
                 center_metres = std::min(center_metres, std::hypot(
                     f.center_x - center[0] * city_width, f.center_z - center[1] * city_depth));
-            const bool eligible_use = parcel.formation.land_use == building::BuildingUse::Residential ||
-                parcel.formation.land_use == building::BuildingUse::Commercial ||
-                parcel.formation.land_use == building::BuildingUse::Office;
             const bool suitable_lot = f.width >= 10.0 && f.depth >= 10.0;
             const auto height_roll = mix(noise ^ 0x4841434849594F34ULL) % 100U;
             if (eligible_use && suitable_lot && !parcel.station_market && !parcel.street_infill &&
                 !large_tower_site && (center_metres < 1200.0 || major_frontage)) {
-                const unsigned high_chance = center_metres < 400.0 ? 65U :
-                    center_metres < 700.0 ? 50U : center_metres < 1000.0 ? 35U :
-                    center_metres < 1200.0 ? 25U : 15U;
+                const unsigned high_chance = center_metres < 400.0 ? 36U :
+                    center_metres < 700.0 ? 26U : center_metres < 1000.0 ? 18U :
+                    center_metres < 1200.0 ? 12U : 8U;
                 if (tower_lot && height_roll < high_chance)
                     floors = std::max<std::uint16_t>(floors, 10U + (noise >> 32U) % 11U);
                 else if (height_roll < high_chance + 35U)

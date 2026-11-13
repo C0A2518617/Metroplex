@@ -42,8 +42,9 @@ inline float growable_authored_vertical_scale(std::uint16_t floors,
     // both lot fitting and the generic height variation.
     if (procedural_storeys && std::isfinite(fitted_scale) && fitted_scale > 0.F &&
         std::isfinite(height_variation) && height_variation > 0.F) {
-        const auto combined = fitted_scale * height_variation;
-        return growable_skyline_vertical_scale(floors) / combined;
+        // The model already contains its complete tower. A simulation floor
+        // count must not stretch the facade, entrances or roof vertically.
+        return 1.F / (fitted_scale * height_variation);
     }
     const auto legacy=growable_skyline_vertical_scale(floors);
     // Metre-authored towers already contain their occupied storeys, doors and

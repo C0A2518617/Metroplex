@@ -700,18 +700,18 @@ void rebuilt_tower_geometry_checks(const std::vector<BuildingSpec>& specs) {
     require(count(octagon,"[lod:body] C roof chamfer deck infill")==8 &&
         count(octagon,"[lod:body] chamfered corner window")>=4,
         "octagonal tower must retain its clipped roof and glazed corners");
-    const auto blade=tower("off-high-jp-tower-compact-01");
-    const auto roof=std::find_if(blade.objects.begin(),blade.objects.end(),
+    const auto compact=tower("off-high-jp-tower-compact-01");
+    const auto roof=std::find_if(compact.objects.begin(),compact.objects.end(),
         [](const auto& object) { return object.name=="[lod:body] C roof rear shed roof panel"; });
-    require(roof!=blade.objects.end() && roof->rotation_degrees[0]>19.F &&
-        roof->rotation_degrees[0]<21.F,"office roof must rise toward the rear");
-    require(count(blade,"[lod:body] service core metal spine")==1 &&
-        count(blade,"[lod:body] service core intake panel")>=3,
+    require(roof!=compact.objects.end() && roof->rotation_degrees[0]>7.F &&
+        roof->rotation_degrees[0]<9.F,"office roof must rise gently toward the rear");
+    require(count(compact,"[lod:body] service core metal spine")==1 &&
+        count(compact,"[lod:body] service core intake panel")>=3,
         "office service elevation must retain its recessed spine and intake panels");
     const auto bridge=tower("off-high-jp-tower-ref-01");
     require(count(bridge,"[lod:body] raised mass soffit")==1,"office opening must have an overhead soffit");
     require(count(bridge,"[lod:body] bridge soffit fascia")==2,"office opening must retain its soffit framing");
-    for (const auto* office:{&blade,&bridge}) {
+    for (const auto* office:{&compact,&bridge}) {
         require(make_night_sign_layout(*office,GrowableBuildingUse::Office,GrowableBuildingDensity::High,
             1U,1.F,1.F,{100.F,true}).panels.empty(),"office must not receive automatic commercial signs");
         require(std::none_of(office->objects.begin(),office->objects.end(),[](const auto& object) {
@@ -752,6 +752,15 @@ void generated_checks() {
         for (const auto& variant:variants) {
             SiteDiagnostics diagnostics;
             const auto doc=generate_building(variant,&diagnostics);
+            if (variant.id=="off-high-jp-tower-compact-01") {
+                const auto& body=variant.masses.at(1);
+                float top=body.base;
+                for (const auto& storey:body.storeys) top+=storey.count*storey.height;
+                require(variant.lot_width==26.F && variant.lot_depth==26.F &&
+                    top<=3.25F*std::min(body.width,body.depth),
+                    "compact office tower is too slender for its 26 m site");
+                check_bounds(doc);
+            }
             if (!diagnostics.early_return && diagnostics.boundary==SiteBoundary::Hedge)
                 require(diagnostics.fence,"resolved hedge has no boundary");
             require(doc.objects.size()<=(variant.tower_budget ? kTowerObjectLimit : kStandardObjectLimit),"built-in specification exceeds object budget");
@@ -862,6 +871,13 @@ void generated_checks() {
     set_environment("METROPLEX_GENERATED_BUILDINGS","off"); GrowableBuildingCatalog old; old.reset_to_builtins();
     set_environment("METROPLEX_GENERATED_BUILDINGS","mix"); GrowableBuildingCatalog mixed; mixed.reset_to_builtins();
     set_environment("METROPLEX_GENERATED_BUILDINGS","only"); GrowableBuildingCatalog current; current.reset_to_builtins();
+    for (const auto& previous : old.assets()) {
+        if (!previous.document.growable.enabled) continue;
+        require(current.resolve(previous.revision)!=nullptr,"legacy growable must resolve for saved cities");
+        require(std::none_of(current.assets().begin(),current.assets().end(),
+            [&](const auto& entry) { return entry.revision==previous.revision; }),
+            "legacy growable must stay out of the active catalog");
+    }
     for (const auto& archived : load_archived_specs()) {
         const auto check_revision = [&](const BuildingSpec& spec) {
             const auto archived_document = generate_building(spec);
