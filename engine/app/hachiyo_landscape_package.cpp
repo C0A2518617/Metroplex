@@ -184,6 +184,17 @@ bool write_hachiyo_overview_bounds(const std::filesystem::path& path, std::uint6
     return false;
 }
 
+corridor::CorridorSaveState hachiyo_initial_corridors(
+    const PopulationCityBlueprint& blueprint, const transport::RoadNetworkSource& roads) {
+    const auto& station = corridor::built_in_corridor_definition(corridor::BuiltInCorridorPreset::StationStreet);
+    corridor::CorridorSaveState state;
+    for (const auto& segment : roads.segments()) {
+        if (is_population_city_station_street(blueprint, segment))
+            state.segment_bindings.push_back({segment.id, {station.asset_id, station.revision}, false});
+    }
+    return state;
+}
+
 void HachiyoRoadPackage::rebuild_views() {
     views.clear(); views.reserve(pages.size());
     for (const auto& page : pages) views.push_back(&page);

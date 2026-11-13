@@ -102,7 +102,7 @@ const snapshotFields = shape({
   }),
   regionalTransport:shape({
     ...fields("tool selected journeys arrivals",number),status:text,pendingStops:numericList,
-    costs:shape({...fields("busStop harbor airfield",number)}),
+    costs:shape({...fields("busStop harbor airfield cargoPort regionalAirport",number)}),
     connections:list(shape({...fields("id kind x z",number),name:text,connected:boolean},["id","kind","name","x","z","connected"])),
     facilities:list(shape({...fields("id kind x z passengersPerHour monthlyRevenue monthlyCost",number),name:text,connected:boolean},["id","kind","name","x","z","connected"])),
     lines:list(shape({...fields("id buses passengers passengersPerHour monthlyRevenue monthlyCost",number),name:text,enabled:boolean,connected:boolean,stops:numericList},["id","name","buses","passengers","enabled","connected","stops"])),

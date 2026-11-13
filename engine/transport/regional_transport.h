@@ -16,15 +16,42 @@
 
 namespace metroplex::transport {
 
-enum class RegionalTransportKind : std::uint8_t { BusStop, Harbor, Airfield };
+enum class RegionalTransportKind : std::uint8_t { BusStop, Harbor, Airfield, CargoPort = 4, RegionalAirport };
 enum class OutsideConnectionKind : std::uint8_t { Road, Rail, Sea, Air };
 struct TransportPoint { double x = 0, y = 0, z = 0; };
+
+[[nodiscard]] constexpr bool regional_placement_tool(int tool) noexcept {
+    return (tool >= 0 && tool <= 2) || tool == 4 || tool == 5;
+}
+
+[[nodiscard]] constexpr bool valid_regional_transport_kind(RegionalTransportKind kind) noexcept {
+    return regional_placement_tool(static_cast<int>(kind));
+}
+
+[[nodiscard]] constexpr bool regional_is_seaport(RegionalTransportKind kind) noexcept {
+    return kind == RegionalTransportKind::Harbor || kind == RegionalTransportKind::CargoPort;
+}
+
+[[nodiscard]] constexpr bool regional_is_airport(RegionalTransportKind kind) noexcept {
+    return kind == RegionalTransportKind::Airfield || kind == RegionalTransportKind::RegionalAirport;
+}
 struct OutsideConnection {
     std::uint64_t id = 0;
     OutsideConnectionKind kind = OutsideConnectionKind::Road;
     TransportPoint position{};
     std::string name;
     bool enabled = true;
+};
+enum class BusStopStyle : std::uint8_t { LegacyShelter, Pole, Shelter };
+inline constexpr double bus_stop_pole_width = .6;
+inline constexpr double bus_stop_pole_length = 1.2;
+inline constexpr double bus_stop_shelter_width = 1.65;
+inline constexpr double bus_stop_shelter_length = 5.8;
+
+struct BusStopCurb {
+    RoadSegmentId segment = 0;
+    double center_x = 0, center_z = 0;
+    BusStopStyle style = BusStopStyle::LegacyShelter;
 };
 struct RegionalTransportFacility {
     std::uint64_t id = 0;
@@ -33,13 +60,69 @@ struct RegionalTransportFacility {
     double rotation = 0;
     std::string name;
     bool enabled = true;
+    BusStopCurb bus_curb{};
 };
+
+inline constexpr double cargo_port_half_quay_length = 120.0;
+inline constexpr double cargo_port_yard_depth = 90.0;
+inline constexpr double cargo_port_berth_offset = 22.0;
+inline constexpr double regional_airport_half_runway_length = 320.0;
+inline constexpr double regional_airport_taxiway_x = 43.0;
+inline constexpr double regional_airport_gate_x = 85.0;
+inline constexpr double regional_airport_gate_z = -65.0;
+
+[[nodiscard]] inline TransportPoint regional_local_point(const RegionalTransportFacility& facility,
+    double x, double z) noexcept {
+    const double c = std::cos(facility.rotation), s = std::sin(facility.rotation);
+    return {facility.position.x+x*c+z*s,facility.position.y,facility.position.z-x*s+z*c};
+}
+
+[[nodiscard]] inline TransportPoint regional_road_entrance(const RegionalTransportFacility& facility) noexcept {
+    if (facility.kind == RegionalTransportKind::CargoPort)
+        return regional_local_point(facility, 0, -cargo_port_yard_depth);
+    if (facility.kind == RegionalTransportKind::RegionalAirport)
+        return regional_local_point(facility, 150, -45);
+    return facility.position;
+}
+
+[[nodiscard]] inline std::vector<TransportPoint> cargo_port_departure_path(
+    const RegionalTransportFacility& facility, double side, TransportPoint outside) {
+    constexpr double radius=105.0;
+    const double start=cargo_port_half_quay_length-35.0;
+    std::vector<TransportPoint> path{regional_local_point(facility,0,cargo_port_berth_offset)};
+    for (int i=0;i<=12;++i) {
+        const double angle=1.5707963267948966*i/12.0;
+        path.push_back(regional_local_point(facility,side*(start+radius*std::sin(angle)),
+            cargo_port_berth_offset+radius*(1-std::cos(angle))));
+    }
+    for (auto& point:path) point.y=outside.y;
+    path.push_back(outside);
+    return path;
+}
+
+[[nodiscard]] constexpr double regional_road_access_radius(RegionalTransportKind kind) noexcept {
+    if (kind == RegionalTransportKind::CargoPort || kind == RegionalTransportKind::RegionalAirport)
+        return 32.0;
+    return 90.0;
+}
 
 // The art and aircraft use a clockwise local transform. ParcelFootprint uses
 // the opposite convention; keeping the conversion here gives construction,
 // scenery and player props the same physical site at every rotation.
 [[nodiscard]] inline building::ParcelFootprint regional_transport_footprint(
     const RegionalTransportFacility& facility) noexcept {
+    if (facility.kind == RegionalTransportKind::BusStop && facility.bus_curb.style == BusStopStyle::Pole)
+        return {facility.position.x,facility.position.z,bus_stop_pole_width,bus_stop_pole_length,-facility.rotation};
+    if (facility.kind == RegionalTransportKind::BusStop && facility.bus_curb.style == BusStopStyle::Shelter)
+        return {facility.position.x,facility.position.z,bus_stop_shelter_width,bus_stop_shelter_length,-facility.rotation};
+    if (facility.kind == RegionalTransportKind::CargoPort) {
+        const auto center = regional_local_point(facility, 0, -cargo_port_yard_depth * .5);
+        return {center.x, center.z, 2 * cargo_port_half_quay_length, cargo_port_yard_depth, -facility.rotation};
+    }
+    if (facility.kind == RegionalTransportKind::RegionalAirport) {
+        const auto center = regional_local_point(facility, 62.5, 0);
+        return {center.x, center.z, 175.0, 2 * regional_airport_half_runway_length, -facility.rotation};
+    }
     const double dx=facility.kind==RegionalTransportKind::Airfield?22.5:0.0;
     const double dz=facility.kind==RegionalTransportKind::Harbor?6.0:0.0;
     const double c=std::cos(facility.rotation),s=std::sin(facility.rotation);
@@ -69,7 +152,7 @@ struct RegionalTransportState {
     double fares = 0;
 };
 struct TransportCatchment { double x = 0, z = 0, residents = 0, jobs = 0; };
-struct TransportPathPoint { TransportPoint position{}; double distance = 0; };
+struct TransportPathPoint { TransportPoint position{}; double distance = 0; double lane_offset = 1.7; };
 struct BusRouteLeg { std::vector<TransportPathPoint> path; double length = 0; };
 struct BusRoute {
     std::uint64_t line_id = 0;
@@ -91,14 +174,18 @@ struct RegionalTransportService {
     double covered_residents = 0;
     std::uint64_t outside_connection = 0;
     TransportPoint water_entry{};
+    double cargo_departure_side = 0.0;
 };
 using TransportHeight = std::function<double(double, double)>;
+using BusStopElevation = std::function<double(const RegionalTransportFacility&)>;
 // No value means dry or unknown; a value is the physical water-surface level.
 using TransportWaterQuery = std::function<std::optional<double>(double, double)>;
 using OutsideRailAccess = std::function<bool(const OutsideConnection&)>;
 
 [[nodiscard]] bool harbor_water_path(TransportPoint harbor, TransportPoint outside,
     const TransportWaterQuery& water, TransportPoint* water_entry = nullptr);
+[[nodiscard]] bool cargo_port_water_path(const RegionalTransportFacility&, TransportPoint outside,
+    const TransportWaterQuery&, TransportPoint* berth = nullptr, double* departure_side = nullptr);
 
 // Authoritative stops, lines and ports are saved. Road paths and catchment
 // diagnostics are derived from the current physical network after every edit.
@@ -110,14 +197,16 @@ public:
     bool set_connections(std::vector<OutsideConnection>);
     std::uint64_t add_facility(RegionalTransportFacility);
     std::uint64_t add_line(std::string name, std::vector<std::uint64_t> stops,
-        const RoadNetworkSource&, std::string* error = nullptr);
+        const RoadNetworkSource&, std::string* error = nullptr,
+        std::span<const RoadSegmentCorridorBinding> bindings = {});
     bool remove_facility(std::uint64_t);
     bool remove_line(std::uint64_t);
     bool set_line_enabled(std::uint64_t, bool);
     bool set_line_buses(std::uint64_t, std::uint32_t);
     bool rename(std::uint64_t, std::string);
     void refresh(const RoadNetworkSource&, std::span<const TransportCatchment>, const TransportHeight&,
-        const TransportWaterQuery& water = {}, const OutsideRailAccess& rail_access = {});
+        const TransportWaterQuery& water = {}, const OutsideRailAccess& rail_access = {},
+        std::span<const RoadSegmentCorridorBinding> bindings = {});
     // Motion uses physical simulation seconds. Demand and fares may use the
     // accelerated city calendar; absent a second argument they use real hours.
     void advance(double seconds, std::optional<double> service_hours = std::nullopt);
@@ -131,11 +220,14 @@ public:
     [[nodiscard]] static double construction_cost(RegionalTransportKind kind);
     [[nodiscard]] static bool road_access(const RoadNetworkSource&, double x, double z,
         double radius = 30, bool bus_stop = false);
-    // Snap a shelter beside a non-highway street, along its local tangent.
+    // Select a roadside boarding direction and fit the street's curb furniture.
     // The caller may then sample its terrain height and validate occupancy.
     [[nodiscard]] static bool snap_bus_stop(const RoadNetworkSource&,
         RegionalTransportFacility&, double radius = 18,
         std::span<const RoadSegmentCorridorBinding> bindings = {});
+    // Refit facilities to edited cross sections without reallocating their IDs.
+    bool rebind_bus_stops(const RoadNetworkSource&, std::span<const RoadSegmentCorridorBinding>,
+        const BusStopElevation&);
 private:
     RegionalTransportState state_;
     std::vector<BusRoute> routes_;
@@ -176,7 +268,8 @@ private:
 };
 
 [[nodiscard]] BusRoute build_bus_route(const RoadNetworkSource&,
-    std::span<const RegionalTransportFacility>, const BusLine&);
+    std::span<const RegionalTransportFacility>, const BusLine&,
+    std::span<const RoadSegmentCorridorBinding> bindings = {});
 [[nodiscard]] bool valid_regional_transport_state(const RegionalTransportState&, std::string* error = nullptr);
 
 } // namespace metroplex::transport

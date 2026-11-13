@@ -69,11 +69,13 @@ using Microsoft::WRL::ComPtr;
 namespace {
 
 std::vector<std::uint32_t> requested_texture_ids(const RoadRenderMesh& mesh) {
-    std::vector<std::uint32_t> result;
-    for (const auto& vertex : mesh.vertices) if (vertex.authored_texture_id & authored_texture_id_mask)
-        result.push_back(vertex.authored_texture_id & authored_texture_id_mask);
+    std::unordered_set<std::uint32_t> ids;
+    for (const auto& vertex : mesh.vertices) {
+        const auto id = vertex.authored_texture_id & authored_texture_id_mask;
+        if (id != 0U) ids.insert(id);
+    }
+    std::vector<std::uint32_t> result(ids.begin(),ids.end());
     std::sort(result.begin(), result.end());
-    result.erase(std::unique(result.begin(), result.end()), result.end());
     return result;
 }
 
@@ -93,8 +95,8 @@ bool aerial_vehicle_coverage_enabled() {
 bool max_distant_glass_enabled() {
     static const bool enabled = [] {
         wchar_t value[2]{};
-        return GetEnvironmentVariableW(L"METROPLEX_MAX_DISTANT_GLASS", value, 2U) == 1U &&
-            value[0] == L'1';
+        const auto length = GetEnvironmentVariableW(L"METROPLEX_MAX_DISTANT_GLASS", value, 2U);
+        return validated_render_feature_enabled(length, value[0]);
     }();
     return enabled;
 }
@@ -6718,6 +6720,30 @@ void Dx12Renderer::set_rail_train_mesh(RoadRenderMesh&& mesh) {
     ++rail_train_revision_;
 }
 
+void Dx12Renderer::set_regional_transport_static_mesh(RoadRenderMesh mesh) {
+    auto& batch = regional_transport_static_;
+    auto ids = requested_texture_ids(mesh);
+    if (batch.texture_ids != ids) {
+        batch.texture_ids = std::move(ids);
+        material_requests_dirty_ = true;
+    }
+    batch.bounds = mesh_vertex_bounds(mesh.vertices);
+    batch.pending = std::move(mesh);
+    ++batch.revision;
+}
+
+void Dx12Renderer::set_regional_transport_vehicle_mesh(const RoadRenderMesh& mesh) {
+    auto& batch = regional_transport_vehicles_;
+    auto ids = requested_texture_ids(mesh);
+    if (batch.texture_ids != ids) {
+        batch.texture_ids = std::move(ids);
+        material_requests_dirty_ = true;
+    }
+    batch.bounds = mesh_vertex_bounds(mesh.vertices);
+    batch.pending = mesh;
+    ++batch.revision;
+}
+
 void Dx12Renderer::set_road_actor_mesh(RoadRenderMesh&& mesh, std::uint64_t topology_hash,
     std::uint64_t actor_identity_signature, double interpolation_seconds) {
     if (!initialized_) return;
@@ -7409,6 +7435,11 @@ void Dx12Renderer::set_rail_mesh(RailMeshPresentation&& mesh) {
     if (!initialized_) return;
     auto data = std::move(mesh).release();
     pending_rail_ = std::move(data.mesh);
+    auto texture_ids = requested_texture_ids(pending_rail_);
+    if (rail_texture_requests_ != texture_ids) {
+        rail_texture_requests_ = std::move(texture_ids);
+        material_requests_dirty_ = true;
+    }
     rail_ranges_ = std::move(data.ranges);
     rail_glass_indices_ = std::move(data.glazing);
     ++rail_revision_;
@@ -9170,7 +9201,10 @@ void Dx12Renderer::render_frame() {
             };
             append(preview_texture_requests_);
             append(props_texture_requests_);
+            append(rail_texture_requests_);
             append(train_texture_requests_);
+            append(regional_transport_static_.texture_ids);
+            append(regional_transport_vehicles_.texture_ids);
             if (authored_building_tiles_visible_) for (const auto& [key, tile] : authored_building_tiles_) {
                 (void)key;
                 if (tile.published) append(tile.texture_ids);
@@ -9659,11 +9693,9 @@ void Dx12Renderer::render_frame() {
     // Separate dawn/dusk thresholds prevent a floating-point value near the
     // horizon from enabling and disabling the complete shadow pass on
     // adjacent frames. The sun still fades continuously through lighting.
-    if (shadow_sun_active_) {
-        if (solar_lighting.daylight < 0.08F) shadow_sun_active_ = false;
-    } else if (solar_lighting.daylight > 0.16F) {
-        shadow_sun_active_ = true;
-    }
+    const float shadow_daylight_threshold = shadow_sun_active_ ? .08F : .16F;
+    shadow_sun_active_ = solar_lighting.casts_shadows &&
+        solar_lighting.daylight >= shadow_daylight_threshold;
     const double shadow_maximum_height = (visual_quality_ == 0U ? 2400.0 : 12000.0) *
         visual_tuning_.get(VisualTuningId::ShadowDistance);
     const bool shadow_enabled = shadow_map_.Get() != nullptr && shadow_sun_active_ &&
@@ -12643,10 +12675,13 @@ void Dx12Renderer::render_frame() {
         const auto depth_row_index=camera_.projection==CameraProjection::Perspective ? 12U : 8U;
         const std::span<const float,4> depth_row(detail_camera_constants.data()+depth_row_index,4);
         double far_depth=250.0;
-        const bool max_distant_glass = max_distant_glass_enabled() &&
-            visual_tuning_.get(VisualTuningId::RenderPurpose)==5.F &&
-            glass_far_unsorted_mode_==GlassFarUnsortedMode::automatic && !presentation_photo_ &&
-            photo_effects_[1]<=0.F && !deterministic_capture_;
+        // Max still sorts nearby glazing. Allow the existing block batching
+        // only for distant perspective panes, with the stricter six-pixel
+        // threshold, and keep the exact path for photos and reference renders.
+        const bool max_distant_glass = visual_tuning_.get(VisualTuningId::RenderPurpose)==5.F &&
+            max_distant_glass_allowed(max_distant_glass_enabled(), glass_far_unsorted_mode_,
+                presentation_photo_ || photo_effects_[1]>0.F, deterministic_capture_,
+                camera_.projection==CameraProjection::Perspective);
         const bool glass_far_unsorted=max_distant_glass ||
             glass_far_unsorted_enabled(glass_far_unsorted_mode_,cinematic_,
                 presentation_photo_,deterministic_capture_);
@@ -14783,6 +14818,7 @@ void Dx12Renderer::shutdown() noexcept {
     pending_disaster_water_ = {};
     ++disaster_water_revision_;
     pending_rail_ = {};
+    rail_texture_requests_.clear();
     rail_glass_indices_.clear();
     initial_rail_upload_timing_logged_ = false;
     pending_rail_train_ = {};

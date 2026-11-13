@@ -1,5 +1,6 @@
 #include "engine/graphics/building_condition_band.h"
 #include "engine/graphics/parcel_life_dressing.h"
+#include "engine/graphics/building_surface_texture.h"
 #include "engine/graphics/townhouse_lot.h"
 #include "engine/graphics/piloti_lot.h"
 #include "engine/graphics/photo_detached_lot.h"
@@ -661,7 +662,7 @@ void collect_yard_plants(ParcelLifeDressingContext& context,const assets::AssetD
     }
 }
 
-ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
+static ParcelLifeDressingMetrics append_parcel_life_geometry(RoadRenderMesh& mesh,
     const building::ParcelRecord& original_parcel, const building::BuildingEntity& building,
     std::uint64_t seed, ParcelLifeDressingBudget budget, float ground_y,
     const ParcelLifeDressingContext& context, IndividualVisualBatch* individuals) {
@@ -2506,6 +2507,16 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
     return metrics;
 }
 
+ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
+    const building::ParcelRecord& parcel, const building::BuildingEntity& building,
+    std::uint64_t seed, ParcelLifeDressingBudget budget, float ground_y,
+    const ParcelLifeDressingContext& context, IndividualVisualBatch* individuals) {
+    const auto first = mesh.vertices.size();
+    auto metrics = append_parcel_life_geometry(mesh,parcel,building,seed,budget,ground_y,context,individuals);
+    fill_building_surface_images(mesh,surface_concrete,first,true);
+    return metrics;
+}
+
 const ParcelLifeDressingCache::Result& ParcelLifeDressingCache::get(
     const building::ParcelRecord& parcel, const building::BuildingEntity& building,
     std::uint64_t seed, ParcelLifeDressingBudget budget, float ground_y,
@@ -2707,6 +2718,16 @@ RoadRenderMesh build_placed_prop_mesh(const world::PlacedProp& prop,
     mesh.structural_values.resize(mesh.vertices.size(), 254U);
     for (auto& code : mesh.structural_values)
         if (code!=30U && code!=31U && code!=50U && code!=52U) code=254U;
+    auto finish = surface_painted_metal;
+    switch (prop.kind) {
+    case world::PropKind::Bench: case world::PropKind::Driftwood:
+    case world::PropKind::SandFence: case world::PropKind::Boardwalk: finish=surface_wood; break;
+    case world::PropKind::Tetrapod: case world::PropKind::Tree:
+    case world::PropKind::FlowerBed: finish=surface_concrete; break;
+    case world::PropKind::RecyclingBins: case world::PropKind::FishingBoat: finish=surface_plastic; break;
+    default: break;
+    }
+    fill_building_surface_images(mesh,finish,0U,true);
     if (preview) for (auto& vertex : mesh.vertices) {
         vertex.color[0] = vertex.color[0]*.45F + (valid ? .06F : .55F);
         vertex.color[1] = vertex.color[1]*.45F + (valid ? .40F : .03F);

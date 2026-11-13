@@ -577,6 +577,8 @@
                         }
                     } else if constexpr (std::is_same_v<T, ui::PlaceUtilityFacilityCommand>) {
                         const auto spec = utility_facility_gameplay_spec(payload.kind);
+                        const double treatment_capacity = payload.kind == ui::UtilityFacilityKind::SewagePlantCompact ?
+                            spec.capacity : payload.capacity;
                         const auto actual_utility_cost = scaled_construction_cost(spec.construction_cost);
                         const auto subsidy = ui::facility_capital_subsidy(
                             actual_utility_cost, payload.kind, visual_finance.capital_subsidy_enabled());
@@ -592,7 +594,7 @@
                         request.construction_cost = actual_utility_cost;
                         request.upkeep_cost = spec.upkeep *
                             game_session.difficulty_config().maintenance_cost_multiplier;
-                        request.capacity = payload.capacity;
+                        request.capacity = treatment_capacity;
                         request.service_coverage = 0.85;
                         request.road_connection_radius = 3.0;
                         // The command already contains the authoritative preview footprint.
@@ -677,9 +679,11 @@
                             tutorial_action=game::TutorialAction::WaterFacilityBuilt;
                         } else if(payload.kind==ui::UtilityFacilityKind::SewageOutfall) {
                             placed=sewage_network.set_node_type(node,water::UtilityNodeType::Outfall);
-                        } else if (payload.kind == ui::UtilityFacilityKind::SewagePlant) {
+                        } else if (ui::is_water_tower(payload.kind)) {
+                            placed=water_network.set_node_type(node,water::UtilityNodeType::Storage);
+                        } else if (ui::is_sewage_plant(payload.kind)) {
                             const bool treatment = sewage_network.add_treatment(
-                                {next_utility_record_id++, node, payload.capacity});
+                                {next_utility_record_id++, node, treatment_capacity});
                             placed = treatment;
                             tutorial_action = game::TutorialAction::SewageFacilityBuilt;
                         } else if (payload.kind == ui::UtilityFacilityKind::OilPowerPlant ||
@@ -727,7 +731,9 @@
                             (void)refresh_utility_coverage();
                             (void)rebuild_authored_buildings();
                             const auto expense_label = payload.kind == ui::UtilityFacilityKind::PocketPark ?
-                                "ポケットパーク" : payload.kind == ui::UtilityFacilityKind::StationPlaza ?
+                                "ポケットパーク" : payload.kind == ui::UtilityFacilityKind::DistrictPark ?
+                                    "街区公園" : payload.kind == ui::UtilityFacilityKind::DisasterPark ?
+                                    "防災公園" : payload.kind == ui::UtilityFacilityKind::StationPlaza ?
                                     "駅前広場" : payload.kind == ui::UtilityFacilityKind::Landfill ?
                                         "ゴミ置き場" : payload.kind == ui::UtilityFacilityKind::RecyclingCenter ?
                                             "リサイクルセンター" : payload.kind == ui::UtilityFacilityKind::WasteIncinerator ?
@@ -1019,7 +1025,7 @@
                             preview.valid = false;
                             preview.reason = "Occupied";
                         }
-                        for (const auto& obstacle : placement_obstacles()) {
+                        for (const auto& obstacle : placement_obstacles(0U,false,road_upgrade_plan.segment)) {
                             if (!obstacle.boundary.empty()) continue;
                             if (building::parcel_footprint_intersects_polyline(
                                     {obstacle.x, obstacle.z, obstacle.width, obstacle.depth, obstacle.rotation}, path,

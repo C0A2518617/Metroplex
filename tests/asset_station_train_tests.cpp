@@ -1509,6 +1509,25 @@ int main() {
     };
     CHECK(depot_assigned(topologyNetwork, topologyDepot) == 1U);
     {
+        // A suspended three-car set uses the whole stored formation. Once
+        // active, the vehicle renderer owns the set and the yard stays clear.
+        const auto parked = graphics::build_rail_mesh(topologyNetwork, 0.0, &topologyTerrain);
+        float first = std::numeric_limits<float>::max();
+        float last = std::numeric_limits<float>::lowest();
+        for (std::size_t i = 0; i < parked.vertices.size(); ++i) {
+            if (parked.structural_values[i] != graphics::rail_train_visual_code) continue;
+            const float x = parked.vertices[i].position[0];
+            first = std::min(first, x);
+            last = std::max(last, x);
+        }
+        CHECK(last - first > 57.0F && last - first < 63.0F);
+        auto running = topologyNetwork;
+        CHECK(running.set_service_state(topologyService, rail::RailOperatingState::Active));
+        const auto empty_yard = graphics::build_rail_mesh(running, 0.0, &topologyTerrain);
+        CHECK(std::find(empty_yard.structural_values.begin(), empty_yard.structural_values.end(),
+            graphics::rail_train_visual_code) == empty_yard.structural_values.end());
+    }
+    {
         auto moved = topologyNetwork;
         const auto spareDepot = moved.add_depot(portsB[1].x, portsB[1].z, topologyTerrain);
         CHECK(spareDepot != 0U && moved.assign_depot(topologyService, spareDepot));

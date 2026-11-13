@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/rail/rail_network.h"
+#include "engine/rail/station_island_concourse.h"
 
 namespace metroplex::app {
 [[nodiscard]] constexpr double station_platform_length(

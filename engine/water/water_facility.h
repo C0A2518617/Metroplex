@@ -7,8 +7,8 @@
 namespace metroplex::water {
 inline bool shore_facility(ui::UtilityFacilityKind k) {return k==ui::UtilityFacilityKind::WaterIntakePump || k==ui::UtilityFacilityKind::SewageOutfall;}
 inline bool ground_facility(ui::UtilityFacilityKind k) {return k==ui::UtilityFacilityKind::WellPump || k==ui::UtilityFacilityKind::SewageLiftStation;}
-inline bool water_facility(ui::UtilityFacilityKind k) {return k==ui::UtilityFacilityKind::WaterPlant || k==ui::UtilityFacilityKind::WaterIntakePump || k==ui::UtilityFacilityKind::WellPump;}
-inline bool sewage_facility(ui::UtilityFacilityKind k) {return k==ui::UtilityFacilityKind::SewagePlant || k==ui::UtilityFacilityKind::SewageOutfall || k==ui::UtilityFacilityKind::SewageLiftStation;}
+inline bool water_facility(ui::UtilityFacilityKind k) {return ui::is_water_tower(k) || k==ui::UtilityFacilityKind::WaterPlant || k==ui::UtilityFacilityKind::WaterIntakePump || k==ui::UtilityFacilityKind::WellPump;}
+inline bool sewage_facility(ui::UtilityFacilityKind k) {return ui::is_sewage_plant(k) || k==ui::UtilityFacilityKind::SewageOutfall || k==ui::UtilityFacilityKind::SewageLiftStation;}
 template<class Facilities>
 double sewage_pipe_cost_factor(ui::UtilityNetworkKind network,double ax,double az,double bx,double bz,const Facilities& facilities) {
     if(network!=ui::UtilityNetworkKind::Sewage)return 1.0;
@@ -36,14 +36,15 @@ FacilitySite facility_site(ui::UtilityFacilityKind kind,double x,double z,double
     }
     if(shore_facility(kind)) {
         if(nearest-depth*.5>10.0 || !std::isfinite(nearest))return fail("WaterSiteShoreRequired");
-        result.rotation=std::atan2(result.water_x-x,result.water_z-z);
+        // The shared render/placement convention rotates local +Z toward -X.
+        result.rotation=std::atan2(x-result.water_x,result.water_z-z);
     } else {
         if(nearest<30.0+std::hypot(width,depth)*.5)return fail("WaterSiteInlandRequired");
         if(kind==ui::UtilityFacilityKind::WellPump&&!groundwater)return fail("WaterSiteNoGroundwater");
     }
     const auto s=std::sin(result.rotation),c=std::cos(result.rotation);
     for(double dz=-depth*.5;dz<=depth*.5+.01;dz+=1)for(double dx=-width*.5;dx<=width*.5+.01;dx+=1)
-        if(wet(x+dx*c+dz*s,z-dx*s+dz*c))return fail("WaterSiteSubmerged");
+        if(wet(x+dx*c-dz*s,z+dx*s+dz*c))return fail("WaterSiteSubmerged");
     return result;
 }
 inline bool groundwater_available(const terrain::TerrainHeightfield& terrain,double x,double z) {

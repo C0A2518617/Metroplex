@@ -2,30 +2,39 @@
 namespace batch_well_site {
 inline void build(const batch_water_sites::Site& s) {
     using namespace batch_pump_sites;
-    const auto steel=material(s,1390);
-    s.box(0,0,11.8,11.8,.05,.1,material(s,1386));
-    s.box(0,-3.9,3.2,3.8,.16,.06,material(s,1374));
-    s.box(-4.5,2.3,1.4,5.7,.16,.08,material(s,1385));
-    building(s,-2,-1.8,4,3,2.5,true);
-    // Concrete wellhead and blue riser with bolted flanges.
-    s.cylinder(1.25,1.25,1.05,.16,.25,material(s,1372),32);
-    const auto blue=material(s,1390,{.24F,.42F,.52F,1});
-    pipe(s,{1.25,.4,1.25},{1.25,1.8,1.25},.18,blue);
-    for(double y:{.55,1.5}) s.cylinder(1.25,1.25,.26,y,.09,steel,24);
-    pipe(s,{1.25,1.8,1.25},{2.6,1.8,1.25},.18,blue);
-    pipe(s,{2.6,1.8,1.25},{2.6,1.8,2.8},.18,blue);
-    s.cylinder(1.25,1.25,.20,1.8,.12,steel,24);
-    cabinet(s,3.9,-2.1);
-    s.box(3.15,3.25,3.5,3.5,.16,.2,material(s,1372));
-    s.cylinder(3.15,3.25,1.5,.36,4.,steel,32);
-    s.cylinder(3.15,3.25,1.54,4.36,.12,steel,32);
-    for(double y:{.6,2.3,4.1}) s.cylinder(3.15,3.25,1.525,y,.07,material(s,0,{.43F,.48F,.47F,1}),32);
-    s.cylinder(3.15,3.25,.38,4.48,.12,material(s,1417),24);
-    pipe(s,{4.75,.4,3.25},{4.75,4.5,3.25},.045,steel,8);
-    pipe(s,{4.75,.4,3.75},{4.75,4.5,3.75},.045,steel,8);
-    for(double y=.6;y<4.5;y+=.35) pipe(s,{4.75,y,3.25},{4.75,y,3.75},.025,steel,8);
-    for(double z:{.5,2.,3.5}) s.cylinder(-4.5,z,.55,.24,.65,material(s,1385,{.48F,.60F,.40F,1}),20);
-    fence(s,12,-5.65,5.65,2.8); fence_run(s,-5.65,5.65,5.65,5.65);
-    light(s,5,-4.8,3.8);
+    const auto concrete = material(s,1372);
+    const auto steel = material(s,1390,{.55F,.60F,.61F,1});
+    const auto blue = material(s,1390,{.23F,.42F,.59F,1});
+    const auto glass = material(s,0,{.14F,.20F,.20F,1});
+    s.box(0,0,11.8,11.8,.05,.10,material(s,1386));
+    s.box(0,3.05,3.3,5.7,.15,.08,material(s,1374));
+    s.box(-4.8,-1.8,1.1,6.3,.15,.07,s.weeds());
+
+    // The gate faces the service path, which turns toward the blue inspection door.
+    building(s,-2.65,-1.75,4.35,4.2,2.7,false,{.82F,.84F,.81F,1});
+    s.box(-1.98,.387,1.12,.07,.38,2.02,blue);
+    s.box(-1.58,.44,.07,.055,1.27,.1,steel);
+    s.box(-1.98,.78,1.55,.85,.15,.22,concrete);
+    s.box(-1.98,.82,1.70,.95,2.60,.12,steel);
+    s.box(-2.1,1.05,2.55,1.15,.16,.07,concrete);
+    s.box(-3.43,-3.89,1.35,.08,1.14,.65,glass);
+    for (int i=0;i<4;++i) s.box(-3.43,-3.95,1.30,.07,1.22+i*.14,.044,steel);
+
+    // Low concrete cap, flanged discharge pipe and raised flow meter, all inside the lot.
+    hatch(s,2.75,-1.85,1.02);
+    pipe(s,{2.75,.38,-1.85},{2.75,1.02,-1.85},.15,blue,16);
+    pipe(s,{2.75,1.02,-1.85},{2.75,1.02,-.20},.15,blue,16);
+    pipe(s,{2.75,1.02,-.20},{2.75,.18,-.20},.15,blue,16);
+    s.cylinder(2.75,-1.85,.21,.49,.09,steel,16);
+    s.cylinder(2.75,-.96,.16,1.00,.20,steel,16);
+    s.cylinder(2.75,-.96,.19,1.20,.05,concrete,16);
+    s.box(2.75,-.96,.16,.025,1.249,.015,glass);
+    cabinet(s,4.1,-3.75);
+    light(s,4.6,3.9,3.45);
+
+    fence_run(s,-5.65,-5.65,5.65,-5.65);
+    fence_run(s,-5.65,5.65,-1.65,5.65);
+    fence_run(s,1.65,5.65,5.65,5.65);
+    for (double x : {-5.65,5.65}) fence_run(s,x,-5.65,x,5.65);
 }
 }

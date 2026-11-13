@@ -1207,7 +1207,8 @@
             for (const auto& object : asset_builder.draft.objects) {
                 std::uint64_t count = 1;
                 for (const auto axis_count : object.array_count) count *= axis_count;
-                instance_count += count;
+                instance_count += count * (assets::is_building_component(object.kind) ?
+                    assets::building_component_parts(object).count : 1U);
             }
             snapshot << ",\"assetBuilder\":{\"open\":" << (asset_builder.open ? "true" : "false")
                 << ",\"assetId\":\"" << (asset_builder.draft.id == assets::AssetUuid{} ? "" : assets::to_string(asset_builder.draft.id))

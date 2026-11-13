@@ -3,6 +3,7 @@
 #include "engine/assets/piloti_house.h"
 #include "engine/graphics/photo_detached_lot.h"
 #include "engine/graphics/staged_building_geometry.h"
+#include "engine/graphics/building_surface_texture.h"
 #include "engine/graphics/rooftop_equipment.h"
 #include "engine/graphics/tenant_storefront.h"
 #include "engine/graphics/growable_building_mesh.h"
@@ -2603,6 +2604,7 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
             request.parcel.footprint.center_z,request.parcel.footprint.rotation,request.ground,
             maximum_vertices,maximum_indices)) ++metrics.night_sign_props;
     }
+    const auto first_lot_vertex = generated.vertices.size();
     for (const auto& request : permanent_ground_requests)
         append_lot_dressing(generated, request.parcel, *request.document,
             request.scale, request.ground, request.foundation, *request.building,
@@ -2612,6 +2614,8 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
             request.scale, request.ground, request.foundation, *request.building,
             &metrics.dressed_props, &metrics, LotDressingLayer::OptionalDetails,request.tenant_appearance);
     if(layer==GrowableMeshLayer::MidDetails)flatten_optional_props(generated);
+    fill_building_surface_images(generated,surface_concrete,
+        layer==GrowableMeshLayer::MidDetails ? 0U : first_lot_vertex);
     output = std::move(generated);
     if (output_metrics != nullptr) *output_metrics = metrics;
     if (output_body_spans != nullptr) *output_body_spans = std::move(body_spans);
@@ -2962,6 +2966,7 @@ bool build_growable_building_gallery_range_mesh(
     layout.width = maximum_x - minimum_x;
     layout.depth = maximum_z - minimum_z;
     if(!generated.structural_values.empty())generated.structural_values.resize(generated.vertices.size(),0);
+    fill_building_surface_images(generated);
     output = std::move(generated);
     if (output_layout != nullptr) *output_layout = layout;
     if (error != nullptr) error->clear();

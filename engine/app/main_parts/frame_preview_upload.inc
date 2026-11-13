@@ -52,7 +52,7 @@
                                     utility_mesh_cache[index].revision==facility_visual_revision(*facility))
                                     surface=utility_mesh_cache[index].mesh;
                                 else surface=graphics::build_utility_facility_mesh(facility->kind,facility->x,facility->z,
-                                    facility->rotation,&terrain_heightfield,false,true,authored_utility_model(facility->kind));
+                                    facility->rotation,&terrain_heightfield,false,true,authored_utility_model(facility->kind),utility_facility_rendering(*facility));
                             }
                         } else if (selection.kind == ui::SelectionKind::Civic) {
                             const auto facilities=visual_civic.facilities();
@@ -107,14 +107,30 @@
                         selected_bus_line!=regional_transport.state().lines.end();
                     if (capture_without_interaction_overlays) {
                         renderer.set_preview_mesh({});
-                    } else if (regional_transport_tool>=0 && regional_transport_tool<3) {
+                    } else if (transport::regional_placement_tool(regional_transport_tool)) {
                         std::string reason;
                         const auto candidate=regional_transport_site(regional_transport_tool,cursor.x,cursor.y,reason);
                         graphics::RoadRenderMesh ghost;
                         const transport::TransportPoint point=candidate?candidate->position:transport::TransportPoint{cursor.x,cursor_surface_elevation,cursor.y};
                         graphics::regional_transport_art::Builder builder{ghost,point,candidate?candidate->rotation:regional_transport_rotation};
-                        graphics::regional_transport_art::facility(builder,static_cast<transport::RegionalTransportKind>(regional_transport_tool));
-                        for(auto& v:ghost.vertices){v.color[0]=candidate?theme_color[0]:.9F;v.color[1]=candidate?theme_color[1]:.15F;v.color[2]=candidate?theme_color[2]:.12F;v.color[3]=.65F;}
+                        graphics::regional_transport_art::facility(builder,static_cast<transport::RegionalTransportKind>(regional_transport_tool),
+                            candidate?candidate->bus_curb.style:transport::BusStopStyle::LegacyShelter);
+                        for(auto& v:ghost.vertices) {
+                            v.color[0]=candidate?theme_color[0]:.9F;
+                            v.color[1]=candidate?theme_color[1]:.15F;
+                            v.color[2]=candidate?theme_color[2]:.12F;
+                            v.color[3]=.65F;
+                            v.road_flags=0U;
+                            v.authored_texture_id=0U;
+                        }
+                        if(candidate && candidate->kind==transport::RegionalTransportKind::BusStop) {
+                            const auto& curb=candidate->bus_curb;
+                            graphics::regional_transport_art::Builder arrow{ghost,
+                                {curb.center_x,regional_transport_height(curb.center_x,curb.center_z),curb.center_z},candidate->rotation};
+                            constexpr graphics::regional_transport_art::Color arrow_tint{.96F,.82F,.27F,.98F};
+                            arrow.box(0,.55,0,.44,.025,4.2,arrow_tint);
+                            arrow.face({-.95,.575,1.9},{0,.575,3.7},{.95,.575,1.9},{-.95,.575,1.9},arrow_tint);
+                        }
                         renderer.set_preview_mesh(std::move(ghost));
                     } else if (regional_bus_draft || regional_bus_selected) {
                         transport::BusRoute draft_route;
@@ -122,12 +138,12 @@
                         const auto& stops=regional_bus_draft?pending_bus_stops:selected_bus_line->stops;
                         if(regional_bus_draft) {
                             transport::BusLine draft;draft.stops=stops;
-                            draft_route=transport::build_bus_route(road_source,regional_transport.state().facilities,draft);
+                            draft_route=transport::build_bus_route(road_source,regional_transport.state().facilities,draft,corridor_runtime.bindings());
                             route=&draft_route;
                         } else {
                             route=regional_transport.route(selected_bus_line->id);
                             if(!route) {
-                                draft_route=transport::build_bus_route(road_source,regional_transport.state().facilities,*selected_bus_line);
+                                draft_route=transport::build_bus_route(road_source,regional_transport.state().facilities,*selected_bus_line,corridor_runtime.bindings());
                                 route=&draft_route;
                             }
                         }
@@ -425,16 +441,15 @@
                                     utility_facility_preview.footprint.rotation,
                                     &terrain_heightfield, false, true,
                                     authored_utility_model(
-                                        *utility_facility_mode)));
+                                        *utility_facility_mode), {&water_geography}));
                         } else {
                             const auto facility_preview_started = std::chrono::steady_clock::now();
                             auto facility_preview = utility_facility_model_preview(
                                 utility_facility_preview, *utility_facility_mode);
                             apply_theme_to_valid_preview(facility_preview,utility_facility_preview.valid);
-                            const auto network = *utility_facility_mode ==
-                                    ui::UtilityFacilityKind::WaterPlant ?
+                            const auto network = water::water_facility(*utility_facility_mode) ?
                                 ui::UtilityNetworkKind::Water :
-                                *utility_facility_mode == ui::UtilityFacilityKind::SewagePlant ?
+                                water::sewage_facility(*utility_facility_mode) ?
                                     ui::UtilityNetworkKind::Sewage :
                                     ui::UtilityNetworkKind::Power;
                             const auto metric = network == ui::UtilityNetworkKind::Power ?

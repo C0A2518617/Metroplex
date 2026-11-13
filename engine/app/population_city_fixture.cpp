@@ -956,6 +956,11 @@ bool is_station_aligned_road_segment(
 
 } // namespace
 
+bool is_population_city_station_street(const PopulationCityBlueprint& blueprint,
+    const transport::RoadSourceSegment& segment) noexcept {
+    return is_station_aligned_road_segment(blueprint.config, blueprint.roads, segment);
+}
+
 PopulationCityConfig population_city_config_for_target(std::uint64_t target_population) {
     if (target_population == 0U)
         throw std::invalid_argument("population city target must be positive");
@@ -4005,7 +4010,27 @@ rail::RailPersistentState make_population_city_rail_fixture(
             passenger_capacity, 0.75,
             rail::RailElevationMode::Surface});
     };
+    const auto use_three_car_station = [&](std::size_t node_index, rail::RailStation& station) {
+        // Tamagawa's current local fleet is three cars. Other authored city
+        // presets still allow the through service to use longer formations.
+        if (blueprint.config.target_population != 100'000U) return;
+        const auto& before = state.nodes[node_index - 1U];
+        const auto& after = state.nodes[node_index + 1U];
+        const double heading = std::atan2(after.z - before.z, after.x - before.x);
+        constexpr auto layout = rail::RailStationLayout::CorridorThreeCar;
+        const auto spec = rail::rail_station_layout_spec(layout);
+        // Include the low street-side hall with the running corridor.
+        const building::ParcelFootprint occupied{station.x, station.z,
+            spec.half_track_length * 2., 21.6, heading};
+        if (footprint_intersects_any_road_surface(blueprint.roads, occupied) ||
+            std::any_of(blueprint.parcels.begin(), blueprint.parcels.end(), [&](const auto& parcel) {
+                return parcel.buildable && footprints_overlap(occupied, parcel.formation.footprint);
+            })) return;
+        station.layout = layout;
+        station.heading_radians = heading;
+    };
     add_station(2U, blueprint.config.enable_megaregion ? "Nishihara" : "West Gate", 2U);
+    use_three_car_station(2U, state.stations.back());
     // The current playable station topology is physically two-track.  A
     // four-platform label made the renderer emit platforms without matching
     // tracks, producing an impossible knot at the hero-view focal point.
@@ -4035,6 +4060,7 @@ rail::RailPersistentState make_population_city_rail_fixture(
         central.civic_concourse = recipe.civic_concourse;
     }
     add_station(6U, blueprint.config.enable_megaregion ? "Higashihama" : "East Works", 2U);
+    use_three_car_station(6U, state.stations.back());
     if(blueprint.config.enable_new200k) {
         for(auto& stop:state.stations)stop.layout=rail::RailStationLayout::CorridorThreeCar;
     }

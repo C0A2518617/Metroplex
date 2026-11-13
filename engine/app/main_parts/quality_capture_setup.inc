@@ -285,8 +285,9 @@
                 } else if (quality_index<7) {
                     const auto mode=quality_index==5 ? rail::RailElevationMode::Surface :
                         rail::RailElevationMode::Elevated;
-                    if(!fixture.add_station(0,0,"Quality island",terrain_heightfield,1,mode,{},
-                            rail::RailStationLayout::IslandTwoTrack))
+                    if(!fixture.add_station(0,0,"桜川",terrain_heightfield,1,mode,{},
+                            rail::RailStationLayout::IslandTwoTrack, 0.0,
+                            rail::rail_station_platform_length_for_cars(rail::island_concourse::default_cars), true))
                         throw std::runtime_error("island station placement failed");
                 } else {
                     const std::size_t lane_count = quality_index==8 ? 4U : 2U;
@@ -447,6 +448,25 @@
                         rail::RailStationLayout::LocalThreeCar : rail::RailStationLayout::CentralTenCar))
                     throw std::runtime_error("quality station placement failed");
                 specimen=graphics::build_rail_mesh(fixture,0,&terrain_heightfield);
+            } else if (quality_kind==L"regional-transport" && quality_index>=0 && quality_index<4) {
+                using Kind=transport::RegionalTransportKind;
+                using Style=transport::BusStopStyle;
+                const auto kind=quality_index==0?Kind::CargoPort:
+                    quality_index==1?Kind::RegionalAirport:Kind::BusStop;
+                const auto style=quality_index==2?Style::Shelter:Style::Pole;
+                const double deck=kind==Kind::CargoPort?1.22:kind==Kind::BusStop?.22:0.0;
+                graphics::regional_transport_art::Builder builder{specimen,{0,deck,0},0};
+                graphics::regional_transport_art::facility(builder,kind,style);
+                if(kind==Kind::CargoPort) {
+                    graphics::regional_transport_art::Builder ship{specimen,
+                        {0,.07,transport::cargo_port_berth_offset},std::numbers::pi*.5};
+                    graphics::regional_transport_art::container_ship(ship);
+                }
+                if(kind==Kind::RegionalAirport) {
+                    graphics::regional_transport_art::Builder plane{specimen,
+                        {transport::regional_airport_gate_x,.1,transport::regional_airport_gate_z},std::numbers::pi*.5};
+                    graphics::regional_transport_art::aircraft(plane);
+                }
             } else if (quality_kind==L"project" && quality_index<12) {
                 constexpr std::array<std::string_view,12> slugs{"coal_power_plant",
                     "nuclear_power_plant","mega_solar","wind_turbine","water_pump_station",
@@ -507,6 +527,27 @@
             asset_utility_gallery_layout.width=maxx-minx;
             asset_utility_gallery_layout.depth=maxz-minz;
             asset_utility_gallery_layout.maximum_height=maxy;
+            if(quality_kind==L"regional-transport" && quality_index==0) {
+                graphics::regional_transport_art::Builder surroundings{specimen,{0,0,0},0};
+                surroundings.box(0,-.12,57,325,.16,114,{.12F,.27F,.32F,1});
+                for(double x:{-122.,-117.,-43.,-21.,32.,54.,110.})
+                    graphics::regional_transport_art::terminal_line(surroundings,
+                        x,7,x+13,9,.043,.14,{.24F,.39F,.41F,1});
+                surroundings.box(0,-.13,-99,325,.21,18,{.36F,.34F,.31F,1});
+                surroundings.box(0,.08,-94,246,.09,7,{.28F,.29F,.29F,1});
+                for(double x=-117;x<=117;x+=8)
+                    surroundings.box(x,.17,-94,3.4,.02,.12,{.69F,.68F,.61F,1});
+            } else if(quality_kind==L"regional-transport" && quality_index>=2) {
+                graphics::regional_transport_art::Builder surroundings{specimen,{0,0,0},0};
+                surroundings.box(-5.1,-.13,0,7.2,.22,17,{.255F,.27F,.28F,1});
+                surroundings.box(.05,-.13,0,3.1,.35,17,{.53F,.53F,.49F,1});
+                surroundings.box(-1.49,.09,0,.15,.14,17,{.72F,.70F,.64F,1});
+                for(double z:{-6.,0.,6.})surroundings.box(-5.1,.093,z,.12,.015,3.5,{.79F,.77F,.71F,1});
+                if(quality_index==3) {
+                    asset_utility_gallery_layout.width=std::max(asset_utility_gallery_layout.width,6.0);
+                    asset_utility_gallery_layout.depth=std::max(asset_utility_gallery_layout.depth,6.0);
+                }
+            }
             if (quality_kind==L"road-vehicle" || quality_kind==L"pedestrian" ||
                 quality_kind==L"pedestrian-style" || quality_kind==L"vehicle-style") {
                 // A model-quality comparison needs a quiet, known receiver for
@@ -585,13 +626,19 @@
             using Saved = persistence::UtilityFacilitySaveKind;
             switch (kind) {
             case ui::UtilityFacilityKind::WaterPlant: return Saved::WaterPlant;
+            case ui::UtilityFacilityKind::WaterTowerSmall: return Saved::WaterTowerSmall;
+            case ui::UtilityFacilityKind::WaterTowerMedium: return Saved::WaterTowerMedium;
+            case ui::UtilityFacilityKind::WaterTowerLarge: return Saved::WaterTowerLarge;
             case ui::UtilityFacilityKind::SewagePlant: return Saved::SewagePlant;
+            case ui::UtilityFacilityKind::SewagePlantCompact: return Saved::SewagePlantCompact;
             case ui::UtilityFacilityKind::OilPowerPlant: return Saved::OilPowerPlant;
             case ui::UtilityFacilityKind::Landfill: return Saved::Landfill;
             case ui::UtilityFacilityKind::WasteIncinerator: return Saved::WasteIncinerator;
             case ui::UtilityFacilityKind::RecyclingCenter: return Saved::RecyclingCenter;
             case ui::UtilityFacilityKind::PocketPark: return Saved::PocketPark;
             case ui::UtilityFacilityKind::StationPlaza: return Saved::StationPlaza;
+            case ui::UtilityFacilityKind::DistrictPark: return Saved::DistrictPark;
+            case ui::UtilityFacilityKind::DisasterPark: return Saved::DisasterPark;
             case ui::UtilityFacilityKind::MegaSolar: return Saved::MegaSolar;
             case ui::UtilityFacilityKind::WindTurbine: return Saved::WindTurbine;
             case ui::UtilityFacilityKind::LargeWindTurbine: return Saved::LargeWindTurbine;
@@ -607,13 +654,19 @@
             using Saved = persistence::UtilityFacilitySaveKind;
             switch (kind) {
             case Saved::WaterPlant: return ui::UtilityFacilityKind::WaterPlant;
+            case Saved::WaterTowerSmall: return ui::UtilityFacilityKind::WaterTowerSmall;
+            case Saved::WaterTowerMedium: return ui::UtilityFacilityKind::WaterTowerMedium;
+            case Saved::WaterTowerLarge: return ui::UtilityFacilityKind::WaterTowerLarge;
             case Saved::SewagePlant: return ui::UtilityFacilityKind::SewagePlant;
+            case Saved::SewagePlantCompact: return ui::UtilityFacilityKind::SewagePlantCompact;
             case Saved::OilPowerPlant: return ui::UtilityFacilityKind::OilPowerPlant;
             case Saved::Landfill: return ui::UtilityFacilityKind::Landfill;
             case Saved::WasteIncinerator: return ui::UtilityFacilityKind::WasteIncinerator;
             case Saved::RecyclingCenter: return ui::UtilityFacilityKind::RecyclingCenter;
             case Saved::PocketPark: return ui::UtilityFacilityKind::PocketPark;
             case Saved::StationPlaza: return ui::UtilityFacilityKind::StationPlaza;
+            case Saved::DistrictPark: return ui::UtilityFacilityKind::DistrictPark;
+            case Saved::DisasterPark: return ui::UtilityFacilityKind::DisasterPark;
             case Saved::MegaSolar: return ui::UtilityFacilityKind::MegaSolar;
             case Saved::WindTurbine: return ui::UtilityFacilityKind::WindTurbine;
             case Saved::LargeWindTurbine: return ui::UtilityFacilityKind::LargeWindTurbine;

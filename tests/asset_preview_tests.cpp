@@ -3375,7 +3375,7 @@ int main(int argc,char** argv) {
         parcelGround.find("encodedGroundTexture==41U ? 53U")!=std::string::npos &&
         parcelGround.find("encodedGroundTexture-1U")!=std::string::npos);
     CHECK(shader.find(
-        "if (!photographicInterior && !parcelGroundSurface && input.traffic == 254U && encodedTexture != 0U")!=
+        "if (!roomAtlas && !photographicInterior && !parcelGroundSurface && input.traffic == 254U && encodedTexture != 0U")!=
         std::string::npos);
     // Source-level wiring contract only: real GPU captures still own visual
     // approval. The compact road heap stores leaf/bark at slices 13/14, while

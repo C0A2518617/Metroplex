@@ -367,7 +367,7 @@ export interface PlayerSnapshot {
   regionalNetwork?: RegionalNetworkState;
   regionalTransport?: {
     tool: number; selected: number; status: string; journeys: number; arrivals: number;
-    costs?: { busStop?:number; harbor?:number; airfield?:number };
+    costs?: { busStop?:number; harbor?:number; airfield?:number; cargoPort?:number; regionalAirport?:number };
     pendingStops: number[];
     connections: { id:number; kind:number; name:string; x:number; z:number; connected:boolean }[];
     facilities: { id:number; kind:number; name:string; x:number; z:number; connected:boolean; passengersPerHour?:number; monthlyRevenue?:number; monthlyCost?:number }[];

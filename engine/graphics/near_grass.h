@@ -50,6 +50,9 @@ struct NearGrassSeam {
 struct NearGrassRoot {
     double x = 0.0, z = 0.0, elevation = 0.0, radius = .18;
 };
+struct NearGrassGuardrailRoot {
+    double x = 0.0, z = 0.0, outward_x = 0.0, outward_z = 0.0;
+};
 
 struct NearGrassRequest {
     transport::RoadWorldPosition focus{};
@@ -79,14 +82,15 @@ struct NearGrassRequest {
     double crevice_radius = 60.0;
     std::vector<NearGrassSite> sites;
     std::vector<NearGrassRoot> pole_roots;
+    std::vector<NearGrassGuardrailRoot> guardrail_roots;
     std::function<std::vector<NearGrassSeam>(transport::RoadSegmentId)> road_seams;
     // Hard public paving/rail/facility reservations, excluding private lot
     // paving. Only explicit wall/curb bands may bypass additional_exclusion.
     std::function<bool(double, double)> crevice_exclusion;
 };
 
-// Reads actual published shaft groups, not nominal spacing or wire anchors.
-void append_near_grass_pole_roots(NearGrassRequest& request, const RoadRenderMesh& mesh);
+// Reads published utility shafts and at-grade outer guardrail posts.
+void append_near_grass_roadside_roots(NearGrassRequest& request, const RoadRenderMesh& mesh);
 
 struct NearGrassMetrics {
     std::size_t candidates = 0U;

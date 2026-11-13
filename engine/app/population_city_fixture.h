@@ -184,6 +184,9 @@ struct PopulationCityBlueprint {
     PopulationCityMetrics metrics{};
 };
 
+[[nodiscard]] bool is_population_city_station_street(const PopulationCityBlueprint& blueprint,
+    const transport::RoadSourceSegment& segment) noexcept;
+
 // A named playable region, separate from the exact-population benchmark fixtures.
 [[nodiscard]] PopulationCityConfig shinkyo_city_config();
 [[nodiscard]] PopulationCityConfig new200k_city_config();

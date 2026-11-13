@@ -30,6 +30,17 @@
             for(std::size_t i=0;i<pending.size();++i)for(auto next:adjacency[pending[i]])if(nodes.insert(next).second)pending.push_back(next);
             if(nodes.size()<2)nodes.clear();return nodes;
         };
+        const auto regional_bus_stop_elevation=[&](const transport::RegionalTransportFacility& f){
+            const auto base=regional_transport_height(f.position.x,f.position.z);
+            if(f.bus_curb.style!=transport::BusStopStyle::Shelter)return base;
+            const auto bindings=corridor_runtime.bindings();
+            const auto binding=std::lower_bound(bindings.begin(),bindings.end(),f.bus_curb.segment,
+                [](const auto& entry,auto id){return entry.segment_id<id;});
+            const auto* road=road_source.find_segment(f.bus_curb.segment);
+            const auto width=binding!=bindings.end() && binding->segment_id==f.bus_curb.segment && binding->runtime ?
+                binding->runtime->total_width : transport::road_corridor_type(road->profile).total_width;
+            return base+graphics::road_surface_render_offset+graphics::road_sidewalk_render_height(width);
+        };
         const auto refresh_regional_transport=[&](bool force=false){
             if(regional_transport.state().facilities.empty()&&regional_transport.state().connections.empty()) {
                 if(!regional_bus_shares.empty())visual_transport.set_rail_shares(rail_network.demand().chunk_share);
@@ -41,6 +52,9 @@
                 utility_tick-regional_transport_refresh_tick<120&&regional_transport_refresh_revision==regional_transport.revision()&&
                 regional_transport_refresh_roads==road_source.committed_change_stamp()&&
                 regional_transport_terrain_revision==metro_edit_generation&&regional_transport_rail_hash==rail_network.state_hash())return;
+            if(regional_transport_refresh_roads!=road_source.committed_change_stamp() ||
+                regional_transport_terrain_revision!=metro_edit_generation)
+                regional_transport.rebind_bus_stops(road_source,corridor_runtime.bindings(),regional_bus_stop_elevation);
             std::vector<transport::TransportCatchment> demand;
             std::vector<double> homes(utility_world.chunks().size());
             for(const auto& b:parcel_buildings.buildings()) {
@@ -55,7 +69,7 @@
                 demand.push_back({p->footprint.center_x,p->footprint.center_z,people,b.employment_occupancy});
             }
             regional_transport.refresh(road_source,demand,regional_transport_height,regional_transport_water,
-                [&](const auto& connection){return !outside_rail_nodes(connection).empty();});
+                [&](const auto& connection){return !outside_rail_nodes(connection).empty();},corridor_runtime.bindings());
             regional_bus_shares.assign(homes.size(),0.0);
             for(const auto& b:parcel_buildings.buildings()) {
                 const auto* p=std::as_const(parcel_buildings).find(b.parcel);
@@ -100,8 +114,11 @@
                 }
                 for(const auto& f:regional_transport.state().facilities)if(f.kind!=transport::RegionalTransportKind::BusStop){
                     const auto s=std::find_if(regional_transport.services().begin(),regional_transport.services().end(),[&](const auto& v){return v.id==f.id;});
-                    gateway(f.id,f.position,f.kind==transport::RegionalTransportKind::Harbor?12000:3000,s!=regional_transport.services().end()&&s->connected,
-                        f.kind==transport::RegionalTransportKind::Harbor?freight::ConnectionMode::Port:freight::ConnectionMode::Airport);
+                    double capacity=transport::regional_is_seaport(f.kind)?12000:3000;
+                    if(f.kind==transport::RegionalTransportKind::CargoPort)capacity=45000;
+                    if(f.kind==transport::RegionalTransportKind::RegionalAirport)capacity=9000;
+                    gateway(f.id,transport::regional_road_entrance(f),capacity,s!=regional_transport.services().end()&&s->connected,
+                        transport::regional_is_seaport(f.kind)?freight::ConnectionMode::Port:freight::ConnectionMode::Airport);
                 }
                 std::vector<std::uint64_t> disable;
                 for(const auto& g:visual_goods.gateways())if(std::find(ids.begin(),ids.end(),g.id)==ids.end())disable.push_back(g.id);
@@ -205,14 +222,42 @@
         };
         const auto regional_transport_site=[&](int tool,double x,double z,std::string& reason){
             using K=transport::RegionalTransportKind;
+            if(!transport::regional_placement_tool(tool)) return std::optional<transport::RegionalTransportFacility>{};
             transport::RegionalTransportFacility f;f.kind=static_cast<K>(tool);f.position={x,regional_transport_height(x,z),z};f.rotation=regional_transport_rotation;
-            f.name=tool==0?"バス停 ":tool==1?"港 ":"飛行場 ";f.name+=std::to_string(regional_transport.state().next_id);
+            switch(f.kind) {
+            case K::BusStop: f.name="バス停 "; break;
+            case K::Harbor: f.name="港 "; break;
+            case K::Airfield: f.name="飛行場 "; break;
+            case K::CargoPort: f.name="コンテナ港 "; break;
+            case K::RegionalAirport: f.name="地方空港 "; break;
+            }
+            f.name+=std::to_string(regional_transport.state().next_id);
             if(tool==0){
-                if(!transport::RegionalTransport::snap_bus_stop(road_source,f,18,corridor_runtime.bindings())){reason="生活道路のそばに配置してください";return std::optional<transport::RegionalTransportFacility>{};}
-                x=f.position.x;z=f.position.z;f.position.y=regional_transport_height(x,z);
+                if(!transport::RegionalTransport::snap_bus_stop(road_source,f,18,corridor_runtime.bindings())){
+                    reason="交差点から離れた道路の乗降側を選んでください";return std::optional<transport::RegionalTransportFacility>{};
+                }
+                x=f.position.x;z=f.position.z;
+                f.position.y=regional_bus_stop_elevation(f);
+                const double longitudinal_x=std::sin(f.rotation),longitudinal_z=std::cos(f.rotation);
+                const double curb_x=-longitudinal_z,curb_z=longitudinal_x;
+                for(const auto& driveway:city_driveway_accesses) {
+                    if(driveway.segment_id!=f.bus_curb.segment)continue;
+                    const double dx=driveway.center.x-f.bus_curb.center_x,dz=driveway.center.y-f.bus_curb.center_z;
+                    if(dx*curb_x+dz*curb_z>0 &&
+                        std::abs(dx*longitudinal_x+dz*longitudinal_z)<driveway.width*.5+5.5) {
+                        reason="車の出入口から離して配置してください";return std::optional<transport::RegionalTransportFacility>{};
+                    }
+                }
                 if(parcel_buildings.occupied_footprint_intersects(transport::regional_transport_footprint(f))){reason="建物のない歩道を選んでください";return std::optional<transport::RegionalTransportFacility>{};}
             }
-            if(tool!=0 && !transport::RegionalTransport::road_access(road_source,x,z,90)){reason="道路のそばに配置してください";return std::optional<transport::RegionalTransportFacility>{};}
+            if(tool!=0) {
+                const auto entrance=transport::regional_road_entrance(f);
+                if(!transport::RegionalTransport::road_access(road_source,entrance.x,entrance.z,
+                        transport::regional_road_access_radius(f.kind))) {
+                    reason=tool<=2?"道路のそばに配置してください":"施設の入口を道路のそばに配置してください";
+                    return std::optional<transport::RegionalTransportFacility>{};
+                }
+            }
             if(tool==1){
                 const transport::OutsideConnection* sea=nullptr;
                 for(const auto& p:regional_transport.state().connections)if(p.enabled&&p.kind==transport::OutsideConnectionKind::Sea&&(!sea||std::hypot(p.position.x-x,p.position.z-z)<std::hypot(sea->position.x-x,sea->position.z-z)))sea=&p;
@@ -220,11 +265,51 @@
                 if(f.position.y>sea->position.y+5||f.position.y<sea->position.y-2){reason="港は道路のある水際に配置してください";return std::optional<transport::RegionalTransportFacility>{};}
                 f.rotation=std::atan2(sea->position.x-x,sea->position.z-z);f.position.y=sea->position.y+.4;
                 if(!transport::harbor_water_path(f.position,sea->position,regional_transport_water)){reason="港から外部航路まで水面がつながっていません";return std::optional<transport::RegionalTransportFacility>{};}
-            }else if(tool==2){
+            }else if(f.kind==K::CargoPort){
+                const auto sea=std::find_if(regional_transport.state().connections.begin(),regional_transport.state().connections.end(),
+                    [&](const auto& p){return p.enabled&&p.kind==transport::OutsideConnectionKind::Sea&&
+                        transport::cargo_port_water_path(f,p.position,regional_transport_water);});
+                if(sea==regional_transport.state().connections.end()) {
+                    reason="クレーン側を水面に向け、船が外部航路へ出られる岸に配置してください";
+                    return std::optional<transport::RegionalTransportFacility>{};
+                }
+                double deck=sea->position.y+1.15;
+                for(double dx=-transport::cargo_port_half_quay_length;dx<=transport::cargo_port_half_quay_length;dx+=12.0)
+                    for(double dz:{-90.0,-75.0,-60.0,-45.0,-30.0,-22.0}) {
+                        const auto p=transport::regional_local_point(f,dx,dz);
+                        const double ground=regional_transport_height(p.x,p.z);
+                        if(!std::isfinite(ground)||regional_transport_water(p.x,p.z)||ground>sea->position.y+4.0) {
+                            reason="岸壁の陸側に幅240m・奥行90mの平坦な敷地が必要です";
+                            return std::optional<transport::RegionalTransportFacility>{};
+                        }
+                        deck=std::max(deck,ground+.08);
+                    }
+                f.position.y=deck;
+            }else if(transport::regional_is_airport(f.kind)){
                 if(std::none_of(regional_transport.state().connections.begin(),regional_transport.state().connections.end(),[](const auto& p){return p.enabled&&p.kind==transport::OutsideConnectionKind::Air;})){reason="この地域には空の外部接続がありません";return std::optional<transport::RegionalTransportFacility>{};}
-                for(double dx:{-15.0,0.0,30.0,60.0})for(double dz:{-160.0,-80.0,0.0,80.0,160.0}){
-                    const auto sx=x+dx*std::cos(f.rotation)+dz*std::sin(f.rotation),sz=z-dx*std::sin(f.rotation)+dz*std::cos(f.rotation);
-                    if(regional_transport_water(sx,sz)||std::abs(regional_transport_height(sx,sz)-f.position.y)>1.2){reason="飛行場には幅85m・長さ320mの平坦な陸地が必要です";return std::optional<transport::RegionalTransportFacility>{};}
+                if(f.kind==K::Airfield) {
+                    for(double dx:{-15.0,0.0,30.0,60.0})for(double dz:{-160.0,-80.0,0.0,80.0,160.0}){
+                        const auto p=transport::regional_local_point(f,dx,dz);
+                        if(regional_transport_water(p.x,p.z)||std::abs(regional_transport_height(p.x,p.z)-f.position.y)>1.2){reason="飛行場には幅85m・長さ320mの平坦な陸地が必要です";return std::optional<transport::RegionalTransportFacility>{};}
+                    }
+                } else {
+                    double lowest=f.position.y, highest=f.position.y;
+                    for(double dx=-25;dx<=150;dx+=12.5)
+                        for(double dz=-transport::regional_airport_half_runway_length;
+                            dz<=transport::regional_airport_half_runway_length;dz+=16.0) {
+                            const auto p=transport::regional_local_point(f,dx,dz);
+                            const double ground=regional_transport_height(p.x,p.z);
+                            if(!std::isfinite(ground)||regional_transport_water(p.x,p.z)) {
+                                reason="地方空港には幅175m・長さ640mの平坦な陸地が必要です";
+                                return std::optional<transport::RegionalTransportFacility>{};
+                            }
+                            lowest=std::min(lowest,ground);highest=std::max(highest,ground);
+                        }
+                    if(highest-lowest>1.2) {
+                        reason="地方空港には幅175m・長さ640mの平坦な陸地が必要です";
+                        return std::optional<transport::RegionalTransportFacility>{};
+                    }
+                    f.position.y=highest;
                 }
             }
             const auto site=transport::regional_transport_footprint(f);
@@ -257,8 +342,12 @@
                 ~RotationGuard() { target = previous; }
             } restore_rotation{regional_transport_rotation,previous_rotation};
             regional_transport_rotation = saved.rotation;
+            const auto click_x=saved.kind==transport::RegionalTransportKind::BusStop && saved.bus_curb.segment ?
+                std::lerp(saved.bus_curb.center_x,saved.position.x,.6) : saved.position.x;
+            const auto click_z=saved.kind==transport::RegionalTransportKind::BusStop && saved.bus_curb.segment ?
+                std::lerp(saved.bus_curb.center_z,saved.position.z,.6) : saved.position.z;
             const auto site = regional_transport_site(static_cast<int>(saved.kind),
-                saved.position.x,saved.position.z,reason);
+                click_x,click_z,reason);
             if (!site) return false;
             if (std::hypot(site->position.x-saved.position.x,site->position.z-saved.position.z)>.01 ||
                 std::abs(site->position.y-saved.position.y)>.01 ||
@@ -275,7 +364,7 @@
                 if(!nearest){regional_transport_status="停車するバス停を順に選んでください";return;}
                 if(std::find(pending_bus_stops.begin(),pending_bus_stops.end(),nearest->id)==pending_bus_stops.end())pending_bus_stops.push_back(nearest->id);
                 regional_transport_status=std::to_string(pending_bus_stops.size())+" 停留所を選択。開業ボタンで運行を開始します";
-            }else if(regional_transport_tool>=0&&regional_transport_tool<3){
+            }else if(transport::regional_placement_tool(regional_transport_tool)){
                 auto site=regional_transport_site(regional_transport_tool,x,z,regional_transport_status);if(!site)return;
                 auto candidate=regional_transport.state();site->id=candidate.next_id++;candidate.facilities.push_back(*site);
                 if(!transport::valid_regional_transport_state(candidate)){regional_transport_status="交通施設の建設上限です";return;}
@@ -297,7 +386,9 @@
                 <<",\"arrivals\":"<<regional_transport.state().external_arrivals
                 <<",\"costs\":{\"busStop\":"<<transport::RegionalTransport::construction_cost(transport::RegionalTransportKind::BusStop)*game_session.difficulty_config().construction_cost_multiplier
                 <<",\"harbor\":"<<transport::RegionalTransport::construction_cost(transport::RegionalTransportKind::Harbor)*game_session.difficulty_config().construction_cost_multiplier
-                <<",\"airfield\":"<<transport::RegionalTransport::construction_cost(transport::RegionalTransportKind::Airfield)*game_session.difficulty_config().construction_cost_multiplier<<"},\"pendingStops\":[";
+                <<",\"airfield\":"<<transport::RegionalTransport::construction_cost(transport::RegionalTransportKind::Airfield)*game_session.difficulty_config().construction_cost_multiplier
+                <<",\"cargoPort\":"<<transport::RegionalTransport::construction_cost(transport::RegionalTransportKind::CargoPort)*game_session.difficulty_config().construction_cost_multiplier
+                <<",\"regionalAirport\":"<<transport::RegionalTransport::construction_cost(transport::RegionalTransportKind::RegionalAirport)*game_session.difficulty_config().construction_cost_multiplier<<"},\"pendingStops\":[";
             for(std::size_t i=0;i<pending_bus_stops.size();++i){if(i)snapshot<<',';snapshot<<pending_bus_stops[i];}
             snapshot<<"],\"connections\":[";bool comma=false;
             for(const auto& p:regional_transport.state().connections){if(comma)snapshot<<',';comma=true;snapshot<<"{\"id\":"<<p.id<<",\"kind\":"<<static_cast<int>(p.kind)<<",\"name\":\""<<json_escape(p.name)<<"\",\"x\":"<<p.position.x<<",\"z\":"<<p.position.z<<",\"connected\":"<<(regional_transport.connection_reachable(p.id)?"true":"false")<<'}';}

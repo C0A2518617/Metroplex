@@ -612,6 +612,10 @@ int main() {
     CHECK(!validate_web_message(R"({"type":"railService","action":"setFare","serviceId":7,"fare":"free"})").accepted);
     CHECK(!validate_web_message(R"({"type":"newGamePreset","value":"FundedRail"})").accepted);
     CHECK(!validate_web_message(R"({"type":"utilityFacility","kind":"Park"})").accepted);
+    CHECK(validate_web_message(R"({"type":"utilityFacility","kind":"WaterTowerSmall"})").accepted);
+    CHECK(validate_web_message(R"({"type":"utilityFacility","kind":"WaterTowerMedium"})").accepted);
+    CHECK(validate_web_message(R"({"type":"utilityFacility","kind":"WaterTowerLarge"})").accepted);
+    CHECK(validate_web_message(R"({"type":"utilityFacility","kind":"SewagePlantCompact"})").accepted);
     CHECK(!validate_web_message(R"({"type":"deleteSave"})").accepted);
     CHECK(!validate_web_message(R"({"type":"deleteAllSaves","scope":"settings"})").accepted);
 

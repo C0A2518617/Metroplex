@@ -144,7 +144,7 @@
                 const bool cached=facility_index<utility_mesh_cache.size() && utility_mesh_cache[facility_index].valid &&
                     utility_mesh_cache[facility_index].revision==facility_visual_revision(facility);
                 auto body=cached ? utility_mesh_cache[facility_index].mesh :
-                    graphics::build_utility_facility_mesh(facility.kind,facility.x,facility.z,facility.rotation,&terrain_heightfield,false,true,authored_utility_model(facility.kind));
+                    graphics::build_utility_facility_mesh(facility.kind,facility.x,facility.z,facility.rotation,&terrain_heightfield,false,true,authored_utility_model(facility.kind),utility_facility_rendering(facility));
                 for(auto& v:body.vertices) {
                     std::copy(trunk_color.begin(),trunk_color.end(),v.color);
                     v.asset_material=graphics::data_overlay_material_marker;v.road_profile=0;v.road_flags=0;
@@ -567,7 +567,7 @@
                 if (!cached.valid || cached.revision != key) {
                     ++utility_rebuilt;
                     cached.mesh = graphics::build_utility_facility_mesh(facility.kind,facility.x,facility.z,
-                        facility.rotation,&terrain_heightfield,false,true,authored_utility_model(facility.kind));
+                        facility.rotation,&terrain_heightfield,false,true,authored_utility_model(facility.kind),utility_facility_rendering(facility));
                     cached.revision = key; cached.valid = true;
                 }
                 facility_tile(2,facility.id,key,cached.mesh);
@@ -1184,6 +1184,12 @@
                 facility_revision = mix_revision(facility_revision, static_cast<std::uint8_t>(facility.kind));
                 // An HDR rejection must invalidate a formerly skipped legacy tile.
                 facility_revision = mix_revision(facility_revision, wind_hdr_routed(facility) ? 1U : 0U);
+                if (water::shore_facility(facility.kind)) {
+                    facility_revision = mix_revision(facility_revision, water_geography.state_hash());
+                    facility_revision = mix_revision(facility_revision, utility_facility_rendering(facility).discharging);
+                }
+                if (facility.kind == ui::UtilityFacilityKind::Landfill)
+                    facility_revision = mix_revision(facility_revision, landfill_visual_stage(facility));
                 facility_revision = mix_revision(facility_revision, std::bit_cast<std::uint64_t>(facility.x));
                 facility_revision = mix_revision(facility_revision, std::bit_cast<std::uint64_t>(facility.z));
                 facility_revision = mix_revision(facility_revision, std::bit_cast<std::uint64_t>(facility.width));
@@ -1350,7 +1356,7 @@
                     cached.mesh = graphics::build_utility_facility_mesh(
                         facility.kind, facility.x, facility.z, facility.rotation,
                         &terrain_heightfield, false, true,
-                        authored_utility_model(facility.kind));
+                        authored_utility_model(facility.kind),utility_facility_rendering(facility));
                     cached.revision = key;
                     cached.valid = true;
                 }
@@ -1880,11 +1886,13 @@
                 const auto k=water::water_facility(f.kind)?1U:water::sewage_facility(f.kind)?2U:
                     f.kind==ui::UtilityFacilityKind::Landfill||f.kind==ui::UtilityFacilityKind::WasteIncinerator||f.kind==ui::UtilityFacilityKind::RecyclingCenter?3U:
                     !spec.utility_network?4U:0U;
-                const auto label=f.kind==ui::UtilityFacilityKind::WaterIntakePump?"Water Intake Pump":f.kind==ui::UtilityFacilityKind::WellPump?"Well Pump":f.kind==ui::UtilityFacilityKind::SewageOutfall?"Sewage Outfall":f.kind==ui::UtilityFacilityKind::SewageLiftStation?"Sewage Lift Station":water::water_facility(f.kind)?"Water Plant":water::sewage_facility(f.kind)?"Sewage Plant":
+                const auto label=ui::is_water_tower(f.kind)?"Water Tower":f.kind==ui::UtilityFacilityKind::SewagePlantCompact?"Compact Sewage Treatment Plant":f.kind==ui::UtilityFacilityKind::WaterIntakePump?"Water Intake Pump":f.kind==ui::UtilityFacilityKind::WellPump?"Well Pump":f.kind==ui::UtilityFacilityKind::SewageOutfall?"Sewage Outfall":f.kind==ui::UtilityFacilityKind::SewageLiftStation?"Sewage Lift Station":water::water_facility(f.kind)?"Water Plant":water::sewage_facility(f.kind)?"Sewage Plant":
                     f.kind==ui::UtilityFacilityKind::RecyclingCenter?"Recycling Center":f.kind==ui::UtilityFacilityKind::Landfill?"Waste Collection Yard":f.kind==ui::UtilityFacilityKind::WasteIncinerator?"Incinerator":
                     f.kind==ui::UtilityFacilityKind::MegaSolar?"Mega Solar":f.kind==ui::UtilityFacilityKind::WindTurbine?"Wind Turbine":
                     f.kind==ui::UtilityFacilityKind::LargeWindTurbine?"Large Wind Turbine":f.kind==ui::UtilityFacilityKind::PocketPark?"Pocket Park":
                     f.kind==ui::UtilityFacilityKind::StationPlaza?"Station Plaza":
+                    f.kind==ui::UtilityFacilityKind::DistrictPark?"District Park":
+                    f.kind==ui::UtilityFacilityKind::DisasterPark?"Disaster Park":
                     f.kind==ui::UtilityFacilityKind::RadioMast?"Radio Mast":
                     f.kind==ui::UtilityFacilityKind::TelecomTower?"Telecom Tower":f.kind==ui::UtilityFacilityKind::ServerFarm?"Server Farm":
                     f.kind==ui::UtilityFacilityKind::NuclearPowerPlant?"Nuclear Power Plant":"Oil Power Plant";

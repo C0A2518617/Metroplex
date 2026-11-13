@@ -99,7 +99,7 @@
         ui::PlayerCommandQueue player_commands;
         transport::RegionalTransport regional_transport;
         transport::RegionalFacilityFootprints regional_facility_footprints;
-        int regional_transport_tool = -1; // -1 idle, 0 stop, 1 harbor, 2 airfield, 3 line
+        int regional_transport_tool = -1; // Facility kind, 3 for bus line selection, -1 when idle.
         std::vector<std::uint64_t> pending_bus_stops;
         std::uint64_t regional_transport_selected = 0;
         std::string regional_transport_status;
@@ -313,14 +313,26 @@
         graphics::RoadRenderMesh mega_solar_authored_model;
         graphics::RoadRenderMesh wind_turbine_authored_model;
         graphics::RoadRenderMesh large_wind_turbine_authored_model;
+        const auto use_runtime_wind_ground = [](assets::AssetDocument& project) {
+            // The placed site meshes own their service paths and foundations.
+            // The editable source assemblies keep their standalone hardstands.
+            std::erase_if(project.objects,[](const auto& object) {
+                return object.name.ends_with("Crane hardstand") || object.name.ends_with("Access track");
+            });
+        };
         const auto load_required_utility_model = [&](std::string_view slug,
             graphics::RoadRenderMesh& output) {
             assets::AssetDocument project;
             std::string project_error;
             const auto project_path = runtime_paths.asset_root / "projects" /
                 "utilities" / (std::string(slug) + ".massetproj");
-            if (!assets::load_document(project_path, project, &project_error) ||
-                !graphics::build_asset_preview_mesh(runtime_paths.asset_root,
+            if (!assets::load_document(project_path,project,&project_error)) {
+                throw std::runtime_error("required utility Asset Builder project invalid (" +
+                    std::string(slug) + "): " + project_error);
+            }
+            if (slug == "wind_turbine" || slug == "large_wind_turbine")
+                use_runtime_wind_ground(project);
+            if (!graphics::build_asset_preview_mesh(runtime_paths.asset_root,
                     project, output, &project_error)) {
                 throw std::runtime_error("required utility Asset Builder project invalid (" +
                     std::string(slug) + "): " + project_error);
@@ -344,6 +356,7 @@
                 if(!assets::load_document(runtime_paths.asset_root/"projects"/"utilities"/(std::string(slug)+".massetproj"),project,&error)) {
                     fallback();return;
                 }
+                use_runtime_wind_ground(project);
                 if(wind_hdr_emission_override) {
                     if(project.materials.size()<=19U) {error="missing beacon slot";fallback();return;}
                     project.materials.at(19).emission=*wind_hdr_emission_override;
@@ -482,7 +495,7 @@
         // three-click Bézier mode requested by the Curve assist.
         bool rail_curve_mode = false;
         unsigned rail_track_count = 2U;
-        unsigned rail_station_platform_cars = 3U;
+        unsigned rail_station_platform_cars = rail::island_concourse::default_cars;
         rail::RailElevationMode rail_selected_elevation =
             rail::RailElevationMode::Surface;
         bool rail_smooth_grade = true;
@@ -1778,21 +1791,29 @@
             for (const auto& facility : utility_facility_placements) {
                 double height = 14.0;
                 switch (facility.kind) {
-                case ui::UtilityFacilityKind::WaterPlant: height = 30.0; break;
-                case ui::UtilityFacilityKind::SewagePlant: height = 10.0; break;
-                case ui::UtilityFacilityKind::OilPowerPlant: height = 38.0; break;
-                case ui::UtilityFacilityKind::Landfill: height = 4.0; break;
-                case ui::UtilityFacilityKind::WasteIncinerator: height = 30.0; break;
-                case ui::UtilityFacilityKind::RecyclingCenter: height = 16.0; break;
+                case ui::UtilityFacilityKind::WaterPlant: height = 9.0; break;
+                case ui::UtilityFacilityKind::WaterTowerSmall: height = 14.0; break;
+                case ui::UtilityFacilityKind::WaterTowerMedium: height = 24.0; break;
+                case ui::UtilityFacilityKind::WaterTowerLarge: height = 36.0; break;
+                case ui::UtilityFacilityKind::SewagePlant: height = 25.0; break;
+                case ui::UtilityFacilityKind::SewagePlantCompact: height = 8.0; break;
+                case ui::UtilityFacilityKind::OilPowerPlant: height = 40.0; break;
+                case ui::UtilityFacilityKind::Landfill: height = 5.0; break;
+                case ui::UtilityFacilityKind::WasteIncinerator: height = 90.2; break;
+                case ui::UtilityFacilityKind::RecyclingCenter: height = 12.0; break;
+                case ui::UtilityFacilityKind::WellPump: height = 4.1; break;
+                case ui::UtilityFacilityKind::SewageLiftStation: height = 4.2; break;
                 case ui::UtilityFacilityKind::PocketPark: height = 3.5; break;
                 case ui::UtilityFacilityKind::StationPlaza: height = 4.0; break;
+                case ui::UtilityFacilityKind::DistrictPark: height = 3.5; break;
+                case ui::UtilityFacilityKind::DisasterPark: height = 4.1; break;
                 case ui::UtilityFacilityKind::MegaSolar: height = 7.5; break;
                 case ui::UtilityFacilityKind::WindTurbine: height = 44.0; break;
                 case ui::UtilityFacilityKind::LargeWindTurbine: height = 124.0; break;
-                case ui::UtilityFacilityKind::NuclearPowerPlant: height = 34.0; break;
-                case ui::UtilityFacilityKind::RadioMast: height = 28.0; break;
-                case ui::UtilityFacilityKind::TelecomTower: height = 64.0; break;
-                case ui::UtilityFacilityKind::ServerFarm: height = 10.0; break;
+                case ui::UtilityFacilityKind::NuclearPowerPlant: height = 46.0; break;
+                case ui::UtilityFacilityKind::RadioMast: height = 30.0; break;
+                case ui::UtilityFacilityKind::TelecomTower: height = 65.0; break;
+                case ui::UtilityFacilityKind::ServerFarm: height = 27.0; break;
                 }
                 structures.push_back({facility.x, facility.z, facility.width, facility.depth,
                     facility.rotation, height,
@@ -2257,7 +2278,7 @@
             return graphics::build_utility_facility_preview_mesh(kind,
                 placement.footprint.x, placement.footprint.z,
                 placement.footprint.rotation, &terrain_heightfield,
-                placement.valid, authored_utility_model(kind));
+                placement.valid, authored_utility_model(kind), {&water_geography});
         };
         const auto append_asset_mesh = [&](graphics::RoadRenderMesh& destination,
             const graphics::RoadRenderMesh& source) {
@@ -2633,6 +2654,7 @@
                 case ui::UtilityFacilityKind::LargeWindTurbine: noise=1.5;break;
                 case ui::UtilityFacilityKind::NuclearPowerPlant: noise=.8;break;
                 case ui::UtilityFacilityKind::SewagePlant: noise=.5;break;
+                case ui::UtilityFacilityKind::SewagePlantCompact: noise=.25;break;
                 default:break;
                 }
                 if(air+noise+water>0) sources.push_back({f.x,f.z,air,noise,water});
@@ -2746,12 +2768,35 @@
             graphics::RoadRenderMesh mesh;
         };
         std::vector<CachedFacilityMesh> utility_mesh_cache, civic_mesh_cache;
+        const auto landfill_visual_stage = [&](const auto& facility) -> unsigned {
+            if (facility.kind != ui::UtilityFacilityKind::Landfill) return 0U;
+            const auto inventory = std::find_if(solid_waste.landfills.begin(),solid_waste.landfills.end(),
+                [&](const auto& record) { return record.id == facility.id; });
+            if (inventory == solid_waste.landfills.end()) return 0U;
+            const auto storage = utility_facility_gameplay_spec(facility.kind).capacity *
+                simulation::waste_tonnes_per_resident_day * simulation::landfill_storage_days;
+            const double fraction = std::clamp(inventory->used_tonnes / storage,0.0,1.0);
+            return static_cast<unsigned>(fraction * 10.0);
+        };
+        const auto utility_facility_rendering = [&](const auto& facility) {
+            const auto& discharges = sewage_network.metrics().discharges;
+            return graphics::UtilityFacilityRendering{&water_geography,
+                facility.kind == ui::UtilityFacilityKind::SewageOutfall &&
+                std::any_of(discharges.begin(),discharges.end(),[&](const auto& discharge) {
+                    return discharge.node == facility.id && discharge.treated > .01;
+                }), landfill_visual_stage(facility)};
+        };
         const auto facility_visual_revision = [&](const auto& facility) {
             const auto [width, depth] = graphics::utility_facility_render_dimensions(facility.kind);
             auto hash = terrain::footprint_render_height_dependency_hash(terrain_heightfield,
                 {facility.x, facility.z, width, depth, facility.rotation});
             const auto mix=[&](std::uint64_t value) {hash^=value+0x9e3779b97f4a7c15ULL+(hash<<6)+(hash>>2);};
             mix(facility.id);mix(static_cast<std::uint8_t>(facility.kind));
+            if (water::shore_facility(facility.kind)) {
+                mix(water_geography.state_hash());
+                mix(utility_facility_rendering(facility).discharging);
+            }
+            if (facility.kind == ui::UtilityFacilityKind::Landfill) mix(landfill_visual_stage(facility));
             for(const double value:{facility.x,facility.z,facility.width,facility.depth,facility.rotation})
                 mix(std::bit_cast<std::uint64_t>(value));
             mix(std::bit_cast<std::uint32_t>(static_cast<float>(terrain_heightfield.sample_render_height(facility.x,facility.z))));

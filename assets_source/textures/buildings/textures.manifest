@@ -430,3 +430,22 @@ texture|1457|shrine_paving_v01|shrine_paving_v01.png|BaseColor|Metroplex|built-i
 texture|1458|shrine_gravel_v01|shrine_gravel_v01.png|BaseColor|Metroplex|built-in image_gen; see shrine_gravel_v01.prompt.txt|project-generated|1024
 texture|1459|shrine_moss_stone_v01|shrine_moss_stone_v01.png|BaseColor|Metroplex|built-in image_gen; see shrine_moss_stone_v01.prompt.txt|project-generated|1024
 texture|1460|shrine_rope_v01|shrine_rope_v01.png|BaseColor|Metroplex|built-in image_gen; see shrine_rope_v01.prompt.txt|project-generated|1024
+texture|1461|building_surface_concrete_01|building_surface_concrete_01.png|BaseColor|Metroplex|Repeatable surface detail from project materials and generated patterns|project-generated|512
+texture|1462|building_surface_asphalt_01|building_surface_asphalt_01.png|BaseColor|Metroplex|Repeatable surface detail from project materials and generated patterns|project-generated|512
+texture|1463|building_surface_steel_01|building_surface_steel_01.png|BaseColor|Metroplex|Repeatable surface detail from project materials and generated patterns|project-generated|512
+texture|1464|building_surface_painted_metal_01|building_surface_painted_metal_01.png|BaseColor|Metroplex|Repeatable surface detail from project materials and generated patterns|project-generated|512
+texture|1465|building_surface_wood_01|building_surface_wood_01.png|BaseColor|Metroplex|Repeatable surface detail from project materials and generated patterns|project-generated|512
+texture|1466|building_surface_tile_01|building_surface_tile_01.png|BaseColor|Metroplex|Repeatable surface detail from project materials and generated patterns|project-generated|512
+texture|1467|building_surface_slate_01|building_surface_slate_01.png|BaseColor|Metroplex|Repeatable surface detail from project materials and generated patterns|project-generated|512
+texture|1468|building_surface_gravel_01|building_surface_gravel_01.png|BaseColor|Metroplex|Repeatable surface detail from project materials and generated patterns|project-generated|512
+texture|1469|building_surface_earth_01|building_surface_earth_01.png|BaseColor|Metroplex|Repeatable surface detail from project materials and generated patterns|project-generated|512
+texture|1470|building_surface_lawn_01|building_surface_lawn_01.png|BaseColor|Metroplex|Repeatable surface detail from project materials and generated patterns|project-generated|512
+texture|1471|building_surface_glass_01|building_surface_glass_01.png|BaseColor|Metroplex|Repeatable surface detail from project materials and generated patterns|project-generated|512
+texture|1472|building_surface_water_01|building_surface_water_01.png|BaseColor|Metroplex|Repeatable surface detail from project materials and generated patterns|project-generated|512
+texture|1473|building_surface_paint_01|building_surface_paint_01.png|BaseColor|Metroplex|Repeatable surface detail from project materials and generated patterns|project-generated|512
+texture|1474|building_surface_plastic_01|building_surface_plastic_01.png|BaseColor|Metroplex|Repeatable surface detail from project materials and generated patterns|project-generated|512
+texture|1475|building_surface_cardboard_01|building_surface_cardboard_01.png|BaseColor|Metroplex|Repeatable surface detail from project materials and generated patterns|project-generated|512
+texture|1476|building_surface_brick_01|building_surface_brick_01.png|BaseColor|Metroplex|Repeatable surface detail from project materials and generated patterns|project-generated|512
+texture|1477|building_surface_metal_roof_01|building_surface_metal_roof_01.png|BaseColor|Metroplex|Repeatable surface detail from project materials and generated patterns|project-generated|512
+texture|1478|building_surface_plaster_01|building_surface_plaster_01.png|BaseColor|Metroplex|Repeatable surface detail from project materials and generated patterns|project-generated|512
+texture|1479|building_surface_ceramic_cell_01|building_surface_ceramic_cell_01.png|BaseColor|Metroplex|Repeatable surface detail from project materials and generated patterns|project-generated|512

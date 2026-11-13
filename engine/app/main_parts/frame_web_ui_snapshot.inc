@@ -387,6 +387,10 @@
                             const auto facility_type_name = [](ui::UtilityFacilityKind kind)
                                 -> std::string_view {
                                 switch (kind) {
+                                case ui::UtilityFacilityKind::WaterTowerSmall: return "Small Water Tower";
+                                case ui::UtilityFacilityKind::WaterTowerMedium: return "Medium Water Tower";
+                                case ui::UtilityFacilityKind::WaterTowerLarge: return "Large Water Tower";
+                                case ui::UtilityFacilityKind::SewagePlantCompact: return "Compact Sewage Treatment Plant";
                                 case ui::UtilityFacilityKind::WaterPlant:
                                     return "Water Plant";
                                 case ui::UtilityFacilityKind::SewagePlant:
@@ -404,6 +408,10 @@
                                     return "Pocket Park";
                                 case ui::UtilityFacilityKind::StationPlaza:
                                     return "Station Plaza";
+                                case ui::UtilityFacilityKind::DistrictPark:
+                                    return "District Park";
+                                case ui::UtilityFacilityKind::DisasterPark:
+                                    return "Disaster Park";
                                 case ui::UtilityFacilityKind::MegaSolar:
                                     return "Mega Solar Farm";
                                 case ui::UtilityFacilityKind::WindTurbine:
@@ -447,6 +455,11 @@
                                     ui::format_money(spec.upkeep * (facility->kind==ui::UtilityFacilityKind::WaterPlant?water_network.metrics().treatment_cost_multiplier:1.0) *
                                         game_session.difficulty_config().maintenance_cost_multiplier)});
                                 switch (facility->kind) {
+                                case ui::UtilityFacilityKind::WaterTowerSmall:
+                                case ui::UtilityFacilityKind::WaterTowerMedium:
+                                case ui::UtilityFacilityKind::WaterTowerLarge:
+                                    web_inspection.rows.push_back({"Function", "Water distribution junction"});
+                                    break;
                                 case ui::UtilityFacilityKind::WaterIntakePump:
                                 case ui::UtilityFacilityKind::WellPump:
                                     for(const auto& source:water_network.sources()) if(source.node==facility->id) {
@@ -466,6 +479,7 @@
                                 case ui::UtilityFacilityKind::SewageOutfall:
                                 case ui::UtilityFacilityKind::SewageLiftStation:
                                 case ui::UtilityFacilityKind::SewagePlant:
+                                case ui::UtilityFacilityKind::SewagePlantCompact:
                                     web_inspection.rows.push_back({"Treatment capacity",
                                         ui::format_compact_number(spec.capacity)});
                                     web_inspection.rows.push_back({"Network treatment",
@@ -516,9 +530,14 @@
                                     web_inspection.rows.push_back({"City network service",ui::format_precise_number(city_systems->telecom.average_service*100.0,1U)+"%"});
                                     break;
                                 case ui::UtilityFacilityKind::PocketPark:
+                                case ui::UtilityFacilityKind::DistrictPark:
+                                case ui::UtilityFacilityKind::DisasterPark: {
+                                    const auto amenity = ui::park_amenity(facility->kind);
                                     web_inspection.rows.push_back({"Local effect",
-                                        "Civic quality +18% within 150 m"});
+                                        std::format("Civic quality +{:.0f}% within {:.0f} m",
+                                            amenity.civic_quality*100, amenity.radius)});
                                     break;
+                                }
                                 case ui::UtilityFacilityKind::StationPlaza:
                                     web_inspection.rows.push_back({"Passenger access",
                                         "+12% within 120 m"});
@@ -530,11 +549,9 @@
                             web_inspection.valid = true;
                             web_inspection_info_view =
                                 facility == utility_facility_placements.end() ||
-                                    facility->kind == ui::UtilityFacilityKind::WaterPlant ?
-                                        "DataWater" : facility->kind ==
-                                            ui::UtilityFacilityKind::SewagePlant ?
-                                                "DataSewage" : facility->kind ==
-                                                    ui::UtilityFacilityKind::PocketPark ?
+                                    water::water_facility(facility->kind) ?
+                                        "DataWater" : water::sewage_facility(facility->kind) ?
+                                                "DataSewage" : ui::park_amenity(facility->kind).radius > 0.0 ?
                                                         "DataCivic" : facility->kind ==
                                                             ui::UtilityFacilityKind::StationPlaza ?
                                                                 "DataTransportation" : facility->kind ==
@@ -556,7 +573,9 @@
                                     find(selection.id,selection.generation) : nullptr;
                             if(vehicle && selection.generation==5U) {
                                 for(const auto& v:regional_transport.vehicles(regional_transport_height))if(v.id==selection.id) {
-                                    web_inspection.title=v.kind==transport::RegionalTransportKind::BusStop?"路線バス":v.kind==transport::RegionalTransportKind::Harbor?"連絡船":"地域航空機";
+                                    web_inspection.title=v.kind==transport::RegionalTransportKind::BusStop?"路線バス":
+                                        v.kind==transport::RegionalTransportKind::CargoPort?"コンテナ船":
+                                        transport::regional_is_seaport(v.kind)?"連絡船":"地域航空機";
                                     web_inspection.subtitle="公共交通";
                                     for(const auto& l:regional_transport.state().lines)if(l.id==v.service_id)web_inspection.subtitle=l.name;
                                     if(const auto* f=regional_transport.facility(v.service_id))web_inspection.subtitle=f->name;
@@ -1638,21 +1657,21 @@
                                 "+ / month";
                         };
                         append_catalog_item("build.power", "build", "utilities", true,
-                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::OilPowerPlant).construction_cost)), direct_utility_upkeep(2.0), "2,500", "40 x 34 m", "Road within 3 m");
+                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::OilPowerPlant).construction_cost)), direct_utility_upkeep(2.0), "2,500", "300 x 240 m", "Road within 3 m");
                         append_catalog_item("build.radioMast", "build", "telecom", true,
-                            catalog_money(scaled_construction_cost(1800.0)),direct_utility_upkeep(18.0),"2,000 bandwidth", "18 x 18 m", "1,200 m range; road and 5 power required");
+                            catalog_money(scaled_construction_cost(1800.0)),direct_utility_upkeep(18.0),"2,000 bandwidth", "25 x 25 m", "1,200 m range; road and 5 power required");
                         append_catalog_item("build.telecomTower", "build", "telecom", true,
-                            catalog_money(scaled_construction_cost(9000.0)),direct_utility_upkeep(75.0),"12,000 bandwidth", "32 x 28 m", "2,800 m range; road and 25 power required");
+                            catalog_money(scaled_construction_cost(9000.0)),direct_utility_upkeep(75.0),"12,000 bandwidth", "60 x 60 m", "2,800 m range; road and 25 power required");
                         append_catalog_item("build.serverFarm", "build", "telecom", true,
-                            catalog_money(scaled_construction_cost(18000.0)),direct_utility_upkeep(180.0),"10,000 backbone", "48 x 40 m", "Increases existing radio bandwidth; road and 120 power required");
+                            catalog_money(scaled_construction_cost(18000.0)),direct_utility_upkeep(180.0),"10,000 backbone", "160 x 110 m", "Increases existing radio bandwidth; road and 120 power required");
                         append_catalog_item("build.nuclear", "build", "utilities", true,
-                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::NuclearPowerPlant).construction_cost)), direct_utility_upkeep(14.0), "20,000 power", "72 x 60 m", "Road within 3 m; reactor meltdown causes 6 months of fallout");
+                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::NuclearPowerPlant).construction_cost)), direct_utility_upkeep(14.0), "20,000 power", "300 x 240 m", "Road within 3 m; reactor meltdown causes 6 months of fallout");
                         append_catalog_item("build.solar", "build", "utilities", true,
-                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::MegaSolar).construction_cost)), direct_utility_upkeep(2.0), "3,000 power", "64 x 52 m", "Flat clear ground; road within 3 m");
+                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::MegaSolar).construction_cost)), direct_utility_upkeep(2.0), "3,000 power", "240 x 200 m", "Flat clear ground; road within 3 m");
                         append_catalog_item("build.wind", "build", "utilities", true,
-                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::WindTurbine).construction_cost)), direct_utility_upkeep(4.0), "1,600 power", "24 x 70 m", "Flat clear ground; road within 3 m");
+                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::WindTurbine).construction_cost)), direct_utility_upkeep(4.0), "1,600 power", "40 x 40 m", "Flat clear ground; road within 3 m");
                         append_catalog_item("build.windLarge", "build", "utilities", true,
-                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::LargeWindTurbine).construction_cost)), direct_utility_upkeep(9.0), "6,000 power", "72 x 70 m", "Flat clear ground; road within 3 m");
+                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::LargeWindTurbine).construction_cost)), direct_utility_upkeep(9.0), "6,000 power", "100 x 100 m", "Flat clear ground; road within 3 m");
                         append_catalog_item("build.intake", "build", "utilities", true,
                             catalog_money(scaled_construction_cost(2500)), direct_utility_upkeep(2), "100-2500", "30 x 25 m", "Dry shore; connect pipes");
                         append_catalog_item("build.well", "build", "utilities", true,
@@ -1662,19 +1681,41 @@
                         append_catalog_item("build.lift", "build", "utilities", true,
                             catalog_money(scaled_construction_cost(1250)), direct_utility_upkeep(0.5), "-25% pipe cost / 100m", "14 x 12 m", "30m inland; connect pipes");
                         append_catalog_item("build.water", "build", "utilities", true,
-                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::WaterPlant).construction_cost)), direct_utility_upkeep(4.0), "2,500", "26 x 24 m", "Road within 3 m");
+                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::WaterPlant).construction_cost)), direct_utility_upkeep(4.0), "2,500", "200 x 150 m", "Road within 3 m");
                         append_catalog_item("build.sewage", "build", "utilities", true,
-                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::SewagePlant).construction_cost)), direct_utility_upkeep(2.0), "2,500", "48 x 44 m", "Road within 3 m");
+                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::SewagePlant).construction_cost)), direct_utility_upkeep(2.0), "2,500", "220 x 160 m", "Road within 3 m");
+                        for (const auto& [id, kind, capacity] : std::array{
+                            std::tuple{"build.waterTowerSmall", ui::UtilityFacilityKind::WaterTowerSmall, "Distribution"},
+                            std::tuple{"build.waterTowerMedium", ui::UtilityFacilityKind::WaterTowerMedium, "Distribution"},
+                            std::tuple{"build.waterTowerLarge", ui::UtilityFacilityKind::WaterTowerLarge, "Distribution"},
+                            std::tuple{"build.sewageCompact", ui::UtilityFacilityKind::SewagePlantCompact, "1,000"}}) {
+                            const auto spec = utility_facility_gameplay_spec(kind);
+                            const auto [width, depth] = utility_facility_dimensions(kind);
+                            append_catalog_item(id, "build", "utilities", true,
+                                catalog_money(scaled_construction_cost(spec.construction_cost)), direct_utility_upkeep(spec.upkeep),
+                                capacity, std::format("{:.0f} x {:.0f} m", width, depth), "Road within 3 m");
+                        }
                         append_catalog_item("build.landfill", "build", "waste", true,
                             catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::Landfill).construction_cost)), direct_utility_upkeep(55.0), "3,000 people", "200 x 160 m", "Cheap; lowers nearby civic quality");
                         append_catalog_item("build.incinerator", "build", "waste", true,
                             catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::WasteIncinerator).construction_cost)), direct_utility_upkeep(180.0), "10,000 people + 100 power", "120 x 90 m", "High upkeep; smaller local penalty");
                         append_catalog_item("build.recycling", "build", "waste", true,
                             catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::RecyclingCenter).construction_cost)), direct_utility_upkeep(90.0), "5,000 people", "100 x 80 m", "Low residual waste");
-                        append_catalog_item("build.park", "build", "places", true,
-                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::PocketPark).construction_cost)), direct_utility_upkeep(20.0), "+18% nearby civic quality", "18 x 18 m", "Road within 3 m; 150 m effect");
+                        for (const auto& [id, kind] : std::array{
+                            std::pair{"build.park", ui::UtilityFacilityKind::PocketPark},
+                            std::pair{"build.districtPark", ui::UtilityFacilityKind::DistrictPark},
+                            std::pair{"build.disasterPark", ui::UtilityFacilityKind::DisasterPark}}) {
+                            const auto spec = utility_facility_gameplay_spec(kind);
+                            const auto [width, depth] = utility_facility_dimensions(kind);
+                            const auto amenity = ui::park_amenity(kind);
+                            append_catalog_item(id, "build", "places", true,
+                                catalog_money(scaled_construction_cost(spec.construction_cost)), direct_utility_upkeep(spec.upkeep),
+                                std::format("+{:.0f}% nearby civic quality", amenity.civic_quality*100),
+                                std::format("{:.0f} x {:.0f} m", width, depth),
+                                std::format("Road within 3 m; {:.0f} m effect", amenity.radius));
+                        }
                         append_catalog_item("build.plaza", "build", "places", true,
-                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::StationPlaza).construction_cost)), direct_utility_upkeep(12.0), "+12% passenger access", "24 x 16 m", "Road within 3 m; 120 m effect");
+                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::StationPlaza).construction_cost)), direct_utility_upkeep(12.0), "+12% passenger access", "70 x 45 m", "Road within 3 m; 120 m effect");
                         const auto utility_line_upkeep = std::format("{}+ / month", ui::format_money(
                             0.35 * game_session.difficulty_config().maintenance_cost_multiplier));
                         append_catalog_item("utility.line.power", "build", "networks", true,
@@ -1718,8 +1759,9 @@
                             rail_available,
                             catalog_money(scaled_construction_cost(rail_station_cost_for_layout(
                                 rail::RailStationLayout::IslandTwoTrack, 65.0))) + "〜",
-                            "Included in rail operations", "3 cars / 1 platform / 2 tracks",
-                            "Approximately 138 x 22 m including ramps", "Clear station site required");
+                            "Included in rail operations", "8 cars by default / 1 platform / 2 tracks",
+                            "Approximately 238 x 25 m including ramps and forecourts",
+                            "Clear station site required");
                         append_catalog_item("rail.depot", "transport", "station", rail_available,
                             catalog_money(scaled_construction_cost(rail_depot_construction_cost)),
                             "Included in rail operations", "8 trainsets", "104 x 29 m",

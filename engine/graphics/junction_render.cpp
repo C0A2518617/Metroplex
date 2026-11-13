@@ -79,7 +79,8 @@ double distance_squared(transport::RoadGeometryPoint left, transport::RoadGeomet
 
 void append_junction_barrier_box(RoadRenderMesh& mesh,
     transport::RoadGeometryPoint first, transport::RoadGeometryPoint second,
-    double base_y, double width, double height, std::uint32_t profile_code) {
+    double base_y, double width, double height, std::uint32_t profile_code,
+    corridor::RoadAppearance appearance) {
     const auto dx = second.x - first.x;
     const auto dz = second.y - first.y;
     const auto length = std::hypot(dx, dz);
@@ -94,7 +95,7 @@ void append_junction_barrier_box(RoadRenderMesh& mesh,
         (static_cast<std::uint32_t>(corridor::CorridorElementType::Separator) <<
             road_render_element_shift) |
         (static_cast<std::uint32_t>(corridor::CorridorSurface::Concrete) <<
-            road_render_surface_shift);
+            road_render_surface_shift) | road_appearance_flags(appearance);
     const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
     for (const auto y : {base_y, base_y + height}) {
         for (const auto [point, side] : std::array<std::pair<transport::RoadGeometryPoint, double>, 4U>{
@@ -230,6 +231,13 @@ double outer_walk_height(const corridor::RuntimeCorridorType& runtime, bool auth
     const auto* band=outer_walking_band(runtime,authored_minimum);
     return !band?0.0:band->type==corridor::CorridorElementType::Sidewalk?
         road_sidewalk_render_height(runtime.total_width):road_shoulder_render_offset;
+}
+
+std::uint32_t approach_walk_surface_flags(const ApproachWork& approach, bool clockwise) noexcept {
+    const bool authored_minimum = clockwise == approach.output.at_from_node;
+    const auto* band = outer_walking_band(*approach.runtime, authored_minimum);
+    return road_walk_surface_flags(*approach.runtime, approach.segment->id,
+        band ? band->surface : corridor::CorridorSurface::Paving);
 }
 
 std::vector<transport::RoadGeometryPoint> outward_centerline(
@@ -603,7 +611,8 @@ void append_crosswalk_quad(RoadRenderMesh& mesh,
     std::array<transport::RoadGeometryPoint, 4U> points,
     std::array<float, 4U> stripe_coordinates, float stripe_duty,
     const terrain::TerrainHeightfield* terrain, std::optional<double> deck_elevation,
-    std::uint32_t profile_code) {
+    std::uint32_t profile_code, corridor::RoadAppearance appearance,
+    corridor::CorridorSurface floor_surface) {
     if (polygon_area(points) < 0.0) {
         std::swap(points[1], points[3]);
         std::swap(stripe_coordinates[1], stripe_coordinates[3]);
@@ -613,8 +622,8 @@ void append_crosswalk_quad(RoadRenderMesh& mesh,
         RoadRenderCorridorBand | RoadRenderLaneMarking | RoadRenderCrosswalk) |
         (static_cast<std::uint32_t>(corridor::CorridorElementType::VehicleLane) <<
             road_render_element_shift) |
-        (static_cast<std::uint32_t>(corridor::CorridorSurface::Asphalt) <<
-            road_render_surface_shift);
+        (static_cast<std::uint32_t>(floor_surface) << road_render_surface_shift) |
+        road_appearance_flags(appearance);
     for (std::size_t index = 0U; index < points.size(); ++index) {
         const auto point = points[index];
         const auto height = junction_surface_height(terrain, deck_elevation, point,
@@ -639,13 +648,14 @@ void append_crosswalk_quad(RoadRenderMesh& mesh,
 void append_crossing_infill_quad(RoadRenderMesh& mesh,
     std::array<transport::RoadGeometryPoint, 4U> points,
     const terrain::TerrainHeightfield* terrain, std::optional<double> deck_elevation,
-    std::uint32_t profile_code) {
+    std::uint32_t profile_code, const corridor::CorridorVisualStyle& style) {
     if (polygon_area(points) < 0.0) std::swap(points[1], points[3]);
     const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
     const auto flags = static_cast<std::uint32_t>(RoadRenderJunction | RoadRenderCorridorBand |
         RoadRenderCurbRamp) |
         (static_cast<std::uint32_t>(corridor::CorridorElementType::VehicleLane) << road_render_element_shift) |
-        (static_cast<std::uint32_t>(corridor::CorridorSurface::Asphalt) << road_render_surface_shift);
+        (static_cast<std::uint32_t>(style.surface) << road_render_surface_shift) |
+        road_appearance_flags(style.road_appearance);
     for (const auto point : points) {
         const auto height = junction_surface_height(terrain, deck_elevation, point,
             road_surface_render_offset + 0.002);
@@ -664,14 +674,14 @@ void append_pedestrian_quad(RoadRenderMesh& mesh,
     std::array<transport::RoadGeometryPoint, 4U> points, std::array<double, 4U> height_offsets,
     const terrain::TerrainHeightfield* terrain, std::optional<double> deck_elevation,
     std::uint32_t profile_code,
-    std::uint32_t special_flag) {
+    std::uint32_t special_flag, corridor::RoadAppearance appearance) {
     if (polygon_area(points) < 0.0) {
         std::swap(points[1], points[3]);
         std::swap(height_offsets[1], height_offsets[3]);
     }
     const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
     const auto flags = static_cast<std::uint32_t>(RoadRenderJunction | RoadRenderCorridorBand) |
-        special_flag |
+        special_flag | road_appearance_flags(appearance) |
         (static_cast<std::uint32_t>(corridor::CorridorElementType::Sidewalk) << road_render_element_shift) |
         (static_cast<std::uint32_t>(corridor::CorridorSurface::Paving) << road_render_surface_shift);
     for (std::size_t index = 0U; index < points.size(); ++index) {
@@ -925,6 +935,10 @@ void assign_junction_control(std::vector<ApproachWork>& approaches, RoadJunction
     });
     if (all_local) {
         control = RoadJunctionControl::Uncontrolled;
+        for (auto& approach : approaches) {
+            approach.output.pedestrian_crossing =
+                approach.runtime->visual_style.road_appearance == corridor::RoadAppearance::Station;
+        }
         return;
     }
 
@@ -1016,6 +1030,10 @@ void assign_junction_control(std::vector<ApproachWork>& approaches, RoadJunction
             if (carries_major_traffic(approach)) approach.output.pedestrian_crossing = true;
         }
     }
+    for (auto& approach : approaches) {
+        if (approach.runtime->visual_style.road_appearance == corridor::RoadAppearance::Station)
+            approach.output.pedestrian_crossing = true;
+    }
 }
 
 } // namespace
@@ -1065,6 +1083,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
     transport::RoadSegmentId widest_segment = std::numeric_limits<transport::RoadSegmentId>::max();
     std::uint32_t profile_code = 1U;
     auto floor_surface=corridor::CorridorSurface::Asphalt;
+    auto floor_appearance = corridor::RoadAppearance::Standard;
     for (const auto segment_id : node.connected_segments) {
         const auto* segment = source.find_segment(segment_id);
         if (segment == nullptr ||
@@ -1108,6 +1127,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
             widest_width = runtime->total_width;
             widest_segment = segment_id;
             profile_code = runtime->visual_style.legacy_profile_code;
+            floor_appearance = runtime->visual_style.road_appearance;
             // The shared floor belongs to this approach's actual carriageway
             // material. In particular, the built-in Arterial is Concrete;
             // forcing Asphalt here created a dark patch at every junction.
@@ -1395,7 +1415,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
             (static_cast<std::uint32_t>(corridor::CorridorElementType::VehicleLane) <<
                 road_render_element_shift) |
             (static_cast<std::uint32_t>(floor_surface) <<
-                road_render_surface_shift);
+                road_render_surface_shift) | road_appearance_flags(floor_appearance);
         result.mesh.vertices.push_back(vertex);
         result.mesh.structural_values.push_back(0U);
     }
@@ -1428,7 +1448,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
             (static_cast<std::uint32_t>(corridor::CorridorElementType::VehicleLane) <<
                 road_render_element_shift) |
             (static_cast<std::uint32_t>(floor_surface) <<
-                road_render_surface_shift);
+                road_render_surface_shift) | road_appearance_flags(floor_appearance);
         const auto center_index = static_cast<std::uint32_t>(result.mesh.vertices.size());
         result.mesh.vertices.push_back(vertex);
         result.mesh.structural_values.push_back(0U);
@@ -1502,12 +1522,12 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
             if (road_mouth) continue;
             if (noise_barrier) {
                 append_junction_barrier_box(result.mesh, first, second,
-                    barrier_base + 0.08, barrier_width, 1.55, profile_code);
+                    barrier_base + 0.08, barrier_width, 1.55, profile_code, floor_appearance);
             } else {
                 append_junction_barrier_box(result.mesh, first, second,
-                    barrier_base + 0.46, barrier_width, 0.07, profile_code);
+                    barrier_base + 0.46, barrier_width, 0.07, profile_code, floor_appearance);
                 append_junction_barrier_box(result.mesh, first, second,
-                    barrier_base + 0.94, barrier_width, 0.07, profile_code);
+                    barrier_base + 0.94, barrier_width, 0.07, profile_code, floor_appearance);
             }
             ++result.mesh.fence_sections;
         }
@@ -1589,6 +1609,8 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
         const auto first_height=first.counter_clockwise_walk_height;
         const auto second_height=second.clockwise_walk_height;
         const bool flush_walk=std::max(first_height,second_height)<=road_shoulder_render_offset+junction_epsilon;
+        const bool use_first_finish = first.runtime->total_width >= second.runtime->total_width;
+        const auto& finish_approach = use_first_finish ? first : second;
         std::vector<double> walk_stations(outer_boundary.size(),0.0);
         for(std::size_t i=1;i<outer_boundary.size();++i)
             walk_stations[i]=walk_stations[i-1]+std::sqrt(distance_squared(outer_boundary[i-1],outer_boundary[i]));
@@ -1606,8 +1628,9 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
         const auto flags = static_cast<std::uint32_t>(RoadRenderJunction | RoadRenderCorridorBand) |
             ((flush_walk?road_render_pedestrian_shoulder_element:
                 static_cast<std::uint32_t>(corridor::CorridorElementType::Sidewalk)) << road_render_element_shift) |
-            (static_cast<std::uint32_t>(flush_walk?corridor::CorridorSurface::Concrete:
-                corridor::CorridorSurface::Paving) << road_render_surface_shift);
+            (flush_walk ? static_cast<std::uint32_t>(corridor::CorridorSurface::Concrete)
+                << road_render_surface_shift : approach_walk_surface_flags(finish_approach, !use_first_finish)) |
+            road_appearance_flags(finish_approach.runtime->visual_style.road_appearance);
         for (const auto point : patch) {
             const auto height = junction_surface_height(terrain, junction_deck_elevation,
                 point, road_surface_render_offset + walk_height(point));
@@ -1682,8 +1705,9 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
             const auto flags=static_cast<std::uint32_t>(RoadRenderJunction|RoadRenderCorridorBand)|
                 ((flush_walk?road_render_pedestrian_shoulder_element:
                     static_cast<std::uint32_t>(corridor::CorridorElementType::Sidewalk))<<road_render_element_shift)|
-                (static_cast<std::uint32_t>(flush_walk?corridor::CorridorSurface::Concrete:
-                    corridor::CorridorSurface::Paving)<<road_render_surface_shift);
+                (flush_walk ? static_cast<std::uint32_t>(corridor::CorridorSurface::Concrete)
+                    << road_render_surface_shift : approach_walk_surface_flags(approach, clockwise)) |
+                road_appearance_flags(approach.runtime->visual_style.road_appearance);
             for(const auto point:points) {
                 const auto height=junction_surface_height(terrain,junction_deck_elevation,point,
                     road_surface_render_offset+walk_height);
@@ -1801,8 +1825,12 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
             // 0.45 m bars/gaps, while compact legacy roads keep four readable
             // bars fitted proportionally into their carriageway.
             const auto crossing_width = crossing_maximum - crossing_minimum;
-            const auto target_bar = metre_scale ? 0.43 : crossing_width / 9.0;
-            const auto target_gap = metre_scale ? 0.50 : target_bar;
+            const auto appearance = runtime.visual_style.road_appearance;
+            const bool station = appearance == corridor::RoadAppearance::Station;
+            const bool residential = appearance == corridor::RoadAppearance::Residential;
+            const auto target_bar = metre_scale ? (station ? 0.50 : residential ? 0.36 : 0.43) :
+                crossing_width / 9.0;
+            const auto target_gap = metre_scale ? (station ? 0.40 : 0.50) : target_bar;
             const auto stripe_count = metre_scale ?
                 std::clamp<std::size_t>(static_cast<std::size_t>(std::floor(
                     (crossing_width + target_gap) / (target_bar + target_gap))), 3U, 40U) : 4U;
@@ -1840,7 +1868,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                         approach.normal, infill_maximum),
                     add_scaled(add_scaled(center, approach.direction, -infill_depth * 0.5),
                         approach.normal, infill_maximum)},
-                    terrain, junction_deck_elevation, profile_code);
+                    terrain, junction_deck_elevation, profile_code, runtime.visual_style);
                 ++result.median_crossing_infills;
             }
 
@@ -1862,7 +1890,8 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                 add_scaled(add_scaled(center, approach.direction, -crosswalk_depth * 0.5),
                     approach.normal, crossing_end)},
                 {stripe_phase_start, stripe_phase_start, stripe_phase_end, stripe_phase_end},
-                stripe_duty, terrain, junction_deck_elevation, profile_code);
+                stripe_duty, terrain, junction_deck_elevation, profile_code, appearance,
+                runtime.visual_style.surface);
             result.crosswalk_stripes += stripe_count;
 
             // Connect the zebra crossing to both sidewalks.  The ramp's two
@@ -1890,7 +1919,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                     add_scaled(add_scaled(center, approach.direction, -ramp_depth * 0.5),
                         approach.normal, outer_lateral)},
                     {0.002, 0.002, sidewalk_height, sidewalk_height},
-                    terrain, junction_deck_elevation, profile_code, RoadRenderCurbRamp);
+                    terrain, junction_deck_elevation, profile_code, RoadRenderCurbRamp, appearance);
                 ++result.curb_ramps;
 
                 const auto tactile_inner = inner_lateral + outward_sign * ramp_width * 0.64;
@@ -1907,7 +1936,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                         approach.normal, tactile_outer)},
                     {sidewalk_height + 0.002, sidewalk_height + 0.002,
                         sidewalk_height + 0.002, sidewalk_height + 0.002},
-                    terrain, junction_deck_elevation, profile_code, RoadRenderTactilePaving);
+                    terrain, junction_deck_elevation, profile_code, RoadRenderTactilePaving, appearance);
                 ++result.tactile_patches;
             };
             add_crossing_landing(crossing_minimum, approach.clockwise_sidewalk_width, -1.0);
@@ -2280,6 +2309,13 @@ const RoadNodeRenderMetrics& RoadNodeRenderCache::rebuild(const transport::RoadN
     updated_nodes_.clear();
     removed_nodes_.clear();
     affected_segments_.clear();
+    if (dirty_nodes_.empty() && pending_segments_.empty()) {
+        metrics_.dirty_nodes = 0;
+        metrics_.rebuilt_nodes = 0;
+        metrics_.cpu_mesh_build_ms = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - start).count();
+        return metrics_;
+    }
     // Recover endpoint degree changes from the previous segment map before
     // replacing it. Signal bay eligibility depends only on degree > 1, not
     // on arbitrary edits to a distant approach's geometry or presentation.

@@ -284,6 +284,8 @@ public:
     // derives movement authority from the restored block occupancy.
     [[nodiscard]] bool restore_persistent_state(const RailNetwork&,
         const RailVehicleRuntimePersistentState&, std::string* error = nullptr);
+    // Publish a staged fleet while preserving the live runtime's revision.
+    void replace_fleet(RailVehicleRuntime&& staged) noexcept;
 
 private:
     struct StationAnchor;

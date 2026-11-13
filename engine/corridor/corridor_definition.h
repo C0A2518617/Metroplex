@@ -43,6 +43,7 @@ enum class CorridorElementType : std::uint8_t {
 };
 enum class CorridorDirection : std::uint8_t { None, Forward, Backward, Bidirectional };
 enum class CorridorSurface : std::uint8_t { Asphalt, Concrete, Paving, Ballast, Platform };
+enum class RoadAppearance : std::uint8_t { Standard, Residential, Station, Arterial };
 enum class CorridorMode : std::uint32_t {
     None = 0,
     Pedestrian = 1U << 0U,
@@ -122,6 +123,7 @@ struct CorridorVisualStyle {
     double curb_width = 0.15;
     bool median = false;
     std::uint32_t legacy_profile_code = 1U;
+    RoadAppearance road_appearance = RoadAppearance::Standard;
 };
 
 struct CorridorDefinition {

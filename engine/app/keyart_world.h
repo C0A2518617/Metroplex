@@ -932,14 +932,16 @@ inline void bus(transport::RegionalTransport& transit,const transport::RoadNetwo
     std::span<const transport::RoadSegmentCorridorBinding> bindings) {
     transport::RegionalTransportFacility stop{};
     stop.kind=transport::RegionalTransportKind::BusStop;
-    stop.position={488,0,365};stop.name="Kasumino station";
+    // Use the straight station approach. The small rotary's quarter arcs
+    // cannot fit a ten-metre bus clear of their adjoining road mouths.
+    stop.position={496,0,391};stop.name="Kasumino station";
     if(!transport::RegionalTransport::snap_bus_stop(roads,stop,18,bindings))throw std::runtime_error("Keyart rotary bus stop");
     const auto a=transit.add_facility(stop);
     stop.id=0;stop.position={401,0,590};stop.name="Kasumino school street";
     if(!transport::RegionalTransport::snap_bus_stop(roads,stop,18,bindings))throw std::runtime_error("Keyart school bus stop");
     const auto b=transit.add_facility(stop);
     std::string error;
-    if(!transit.add_line("Kasumino neighbourhood bus",{a,b},roads,&error))throw std::runtime_error("Keyart bus route: "+error);
+    if(!transit.add_line("Kasumino neighbourhood bus",{a,b},roads,&error,bindings))throw std::runtime_error("Keyart bus route: "+error);
 }
 
 // Small static scenery shares the ordinary authored-building mesh and props.

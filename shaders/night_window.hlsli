@@ -27,6 +27,10 @@ float3 nightRoomMeanTint(uint use) {
         float3(1,.86f,.66f)*(.98f-duskWarm)+float3(.72f,.82f,1)*.02f;
     return lerp(nightTint,duskTint,eveningLightWeight());
 }
+float nightQuietHours() {
+    const float hour=lightPadding0*24.0f;
+    return max(smoothstep(22.0f,23.8f,hour),1.0f-smoothstep(5.25f,6.25f,hour));
+}
 float nightRoomChance(uint use) {
     const float rate=use==0U ? .62f : use==1U ? .68f : use==3U ? .64f : .55f;
     // Early twilight starts near 30%; the sunset plateau is 28% of rooms.
@@ -36,11 +40,13 @@ float nightRoomChance(uint use) {
     // Dusk: light gathers where people are. Shops and the station front stay
     // lit, offices half, homes sparse, so roofs and hills keep their dusk dark.
     const float dusk=use==1U ? .85f : use==3U ? .45f : .20f;
-    return saturate(lerp(chance,dusk,eveningLightWeight())*nightNearDensity(use));
+    const float quietRate=use==0U ? .56f : use==1U ? .34f : use==3U ? .24f : .49f;
+    return saturate(lerp(chance,dusk,eveningLightWeight())*nightNearDensity(use)*
+        lerp(1.0f,quietRate,nightQuietHours()));
 }
 float nightWindowEmissionScale() {
     // Restore warm room radiance at dusk; broad bloom remains restrained.
-    return lerp(1.0f,1.35f,eveningLightWeight());
+    return lerp(1.0f,1.35f,eveningLightWeight())*lerp(1.0f,.70f,nightQuietHours());
 }
 float nightRoomDetail(float2 uv,float3 worldPosition) {
     const float footprint=max(length(ddx(uv)),length(ddy(uv)));

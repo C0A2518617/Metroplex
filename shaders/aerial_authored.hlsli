@@ -10,9 +10,11 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
         ((input.roadFlags&0x80000000U)!=0U||ground);
     float3 normal=!authored&&(input.assetMaterial&0x08000000U)!=0U?
         normalize(input.foliageNormal):surfaceNormal(input);
-    const bool explicitTexture=authored&&(input.authoredTextureId & 0x000fffffU)!=0U;
+    const uint explicitId=input.authoredTextureId & 0x000fffffU;
+    const bool surfaceTexture=is_building_surface_texture(explicitId);
+    const bool explicitTexture=authored&&explicitId!=0U&&!surfaceTexture;
     const uint textureId=authored?decode_authored_texture_id(input.roadFlags,
-        input.assetMaterial,input.authoredTextureId & 0x000fffffU):0U;
+        input.assetMaterial,surfaceTexture?0U:explicitId):0U;
     const bool hedgeFoliage=explicitTexture && !ground &&
         (textureId==1334U || textureId==1335U || textureId==1336U);
     if(hedgeFoliage) normal=normalize(float3(0.0f,.7f,0.0f)+normal*.3f);
@@ -21,7 +23,9 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
     const float reflectivity=float(input.roadFlags&255U)/255.0f;
     float emission=authored?float((input.roadFlags>>16U)&255U)/255.0f:0.0f;
     const uint facadeClass=(input.authoredTextureId>>22U)&15U;
-    const bool analyticPane=authored&&!ground&&textureId==0U&&
+    const bool roof=authored&&!ground&&(facadeClass==9U||facadeClass==11U);
+    const bool roomAtlas=explicitTexture&&textureId==1451U&&facadeClass==7U;
+    const bool analyticPane=authored&&!ground&&(textureId==0U||roomAtlas)&&
         ((buildingGlassEnabled() && (facadeClass==7U||facadeClass==8U))||
             (roughness<.34f&&reflectivity>=.23f&&emission>.05f));
     float3 albedo=input.color.rgb;
@@ -46,7 +50,7 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
         }
         const float broad=water_hash01(input.worldPosition.xz,seedLo^seedHi^family,19.0f);
         albedo*=.94f+broad*.12f;
-    } else if(textureId>0U&&(explicitTexture||textureId<=roadTextureSliceCount)) {
+    } else if(!roomAtlas&&textureId>0U&&(explicitTexture||textureId<=roadTextureSliceCount)) {
         const uint dark=window?textureId-((textureId&1U)==0U?1U:0U):textureId;
         float4 tex;
         if(explicitTexture) tex=sampleAuthoredTextureBindingBias(input.authoredTextureBinding,
@@ -89,6 +93,12 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
     }
     // Roof normal is the snow-retention mask. Keep regional accumulation
     // and aspect, with one broad breakup field and no relief evaluation.
+    if(roof&&!clearPane&&normal.y>.25f) {
+        const uint conditionBand=(input.authoredTextureId>>20U)&3U;
+        const uint weatherSeed=(input.authoredTextureId>>26U)&63U;
+        albedo=buildingRoofWeather(albedo,input.worldPosition.xz,normal,facadeClass,
+            buildingWeatherExposure(conditionBand,weatherSeed));
+    }
     if(authored&&!clearPane&&!window&&!analyticPane&&normal.y>.44f) {
         const float cover=snowOnSurface(input.worldPosition,normal);
         if(cover>.001f) {
@@ -99,11 +109,13 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
     }
     const float rawShadow=directionalShadowFactor(input.worldPosition,normal);
     const float shadow=hedgeFoliage?max(rawShadow,.65f):rawShadow;
+    const float sunVisibility=shadow*cinemaCloudShadow(input.worldPosition,sun,
+        waterTuning.w,vegetationTuning.w,weatherWetness());
     const float hemi=saturate(normal.y*.5f+.5f);
     const float3 moon=normalize(float3(-sun.x,max(.32f,sun.y),-sun.z));
     const float3 lighting=sceneAmbientColor()*lerp(1.0f,.58f,daylight)*(.65f+hemi*.50f)+
         float3(.15f,.20f,.34f)*nightFactor*saturate(dot(normal,moon))*.36f+
-        sunColor*saturate(dot(normal,sun))*1.10f*daylight*shadow;
+        sunColor*saturate(dot(normal,sun))*1.10f*daylight*sunVisibility;
     float3 lit=saturate(albedo*lighting);
     const float cosine=saturate(abs(dot(normal,view)));
     const float fresnel=.04f+.96f*pow(1-cosine,5);
@@ -113,7 +125,7 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
     const float sky=smoothstep(-.10f,.45f,reflected.y);
     const float3 environment=lerp(float3(.12f,.13f,.135f),float3(.28f,.39f,.53f),sky)*
         daylight+float3(.008f,.012f,.025f)*nightFactor;
-    const float3 glassEnvironment=buildingGlassEnabled() ?
+    const float3 glassEnvironment=buildingGlassEnabled() && (clearPane||facadeOpening>.001f) ?
         buildingGlassEnvironment(reflected,input.worldPosition,false) : environment;
     const bool legacyFacade=facadeClass==0U && (input.authoredTextureId&0xfff00000U)!=0U &&
         ((textureId>=31U&&textureId<=39U)||textureId==44U||textureId==45U||
@@ -123,12 +135,19 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
         ((facadeClass>=1U&&facadeClass<=6U)||facadeClass==10U||facadeClass==15U||legacyFacade))
         lit+=buildingFacadeBounce(albedo,normal);
     if(clearPane) lit=glassEnvironment;
-    else if(window||analyticPane) lit+=buildingGlassEnabled() ?
-        buildingGlassRadiance(reflected,input.worldPosition,cosine,false)*
-            (analyticPane ? buildingGlassMaterialScale(input.color.rgb,roughness,reflectivity) : 1.0f) :
-        environment*(.30f+.40f*fresnel);
+    else if(window||analyticPane) {
+        const float glazingScale=analyticPane ?
+            buildingGlassMaterialScale(input.color.rgb,roughness,reflectivity) : 1.0f;
+        const float coverage=facadeClass==8U ? .45f : 1.0f;
+        float3 reflection=buildingGlassEnabled() ?
+            buildingGlassRadiance(reflected,input.worldPosition,cosine,false)*glazingScale*coverage :
+            environment*(.30f+.40f*fresnel);
+        if (roomAtlas && buildingGlassEnabled())
+            reflection=coatedTowerGlass(reflection,reflected,cosine,input.color.rgb,reflectivity,false);
+        lit+=reflection;
+    }
     else lit+=sunColor*pow(saturate(dot(reflect(-sun,normal),view)),16.0f)*
-        reflectivity*.12f*daylight*shadow;
+        reflectivity*.12f*daylight*sunVisibility;
     if(facadeOpening>.001f) {
         const float occupancy=water_hash01(facadeCell,seedLo^seedHi,1.0f);
         const float litRoom=step(.68f,occupancy);
@@ -186,6 +205,7 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
         if(fire!=7U&&(window||analyticPane))
             lit+=float3(3.0f,.65f,.035f)*damage*(.80f+.20f*sin(waterTuning.w*9.0f+input.worldPosition.y));
     }
+    [branch] if (surfaceTexture) lit*=buildingSurfaceTextureMultiplier(input,explicitId);
     const bool dataOverlay=(input.assetMaterial&0x10000000U)!=0U;
     const float informationStrength=informationViewStrengthValue();
     if(!dataOverlay&&informationStrength>.001f) {

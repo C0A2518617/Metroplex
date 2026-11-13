@@ -1,12 +1,12 @@
         const auto restore_city_state = [&](const shipping::CitySaveState& city, std::string* error) {
-            // Reject invalid session state before clearing presentation and
-            // placement state from the currently open city.
-            game::GameSession session_validator;
-            if (!session_validator.restore_persistent_state(city.session, error)) return false;
-            if (!transport::valid_regional_transport_state(city.world.regional_transport, error)) return false;
-            // Stage the independently owned systems and territory before
-            // clearing any state belonging to the currently open city.
-            auto restored_systems = std::make_unique<app::CitySystemsRuntime>(city.world.world.chunks.size());
+            // Finish validation against the incoming world and its own dependencies
+            // before changing the current city, its workers, or its presentation.
+            const auto& saved = city.world;
+            game::GameSession restored_session;
+            transport::RegionalTransport restored_regional_transport;
+            if (!restored_session.restore_persistent_state(city.session, error) ||
+                !restored_regional_transport.restore(saved.regional_transport, error)) return false;
+            auto restored_systems = std::make_unique<app::CitySystemsRuntime>(saved.world.chunks.size());
             if (city.world.has_city_systems &&
                 city.world.city_systems.utilities.chunks.size() != city.world.world.chunks.size()) {
                 if (error) *error = "city systems do not match world chunk count";
@@ -21,6 +21,135 @@
                         return false;
                     }
             }
+            ui::HistoryStore restored_history(2'400U, 1U);
+            if (saved.has_chronology && (!std::isfinite(saved.solar_hour) ||
+                saved.solar_hour < 0.0 || saved.solar_hour >= 24.0 ||
+                !restored_history.restore_persistent_state(saved.history))) {
+                if (error) *error = "invalid city chronology";
+                return false;
+            }
+            if (saved.has_weather && (saved.weather > static_cast<std::uint8_t>(graphics::WeatherState::Snow) ||
+                !std::isfinite(saved.snow_cover) || saved.snow_cover < 0.0 || saved.snow_cover > 1.0)) {
+                if (error) *error = "invalid presentation weather";
+                return false;
+            }
+            world::ChunkWorld restored_world({.chunk_count = 1U});
+            terrain::TerrainHeightfield restored_terrain;
+            transport::RoadNetworkSource restored_roads;
+            corridor::CorridorRuntimeState restored_corridors;
+            if (!restored_world.restore_persistent_state(saved.world, error) ||
+                !restored_terrain.restore_persistent_state(saved.terrain, error) ||
+                !restored_roads.restore_persistent_state(saved.roads, error) ||
+                !restored_corridors.restore(saved.corridors, restored_roads, {}, error)) return false;
+
+            const auto chunk_count = restored_world.chunks().size();
+            simulation::PopulationDemographySystem restored_demography(chunk_count, demography_config);
+            if (saved.demography.initialized) {
+                if (!restored_demography.restore_persistent_state(saved.demography, chunk_count, error)) return false;
+            } else {
+                restored_demography.reset(saved.simulation_tick, restored_world.total_population());
+            }
+            auto loaded_migration = saved.migration;
+            const bool legacy_migration = city.session.rules.mode == game::GameMode::Standard &&
+                loaded_migration.config.update_period == 1U &&
+                loaded_migration.config.external_in_migration_rate == 0.002 &&
+                loaded_migration.config.external_out_migration_rate == 0.001;
+            if (legacy_migration) {
+                loaded_migration.config.update_period =
+                    simulation::standard_city_migration_config().update_period;
+            }
+            simulation::MigrationAttractivenessSystem restored_migration(chunk_count);
+            transport::AggregateTransportDemand restored_transport(chunk_count);
+            transport::AggregateGoodsFlow restored_goods(chunk_count);
+            finance::MunicipalFinanceSystem restored_finance(chunk_count);
+            rail::RailNetwork restored_rail;
+            simulation::DisasterSystem restored_disasters;
+            building::ParcelBuildingSystem restored_parcels(chunk_count, parcel_building_config);
+            if (saved.has_parcel_buildings && saved.parcel_buildings.dirty_chunks.size() != chunk_count) {
+                if (error) *error = "parcel buildings do not match world chunk count";
+                return false;
+            }
+            if (!restored_migration.restore_persistent_state(loaded_migration, error) ||
+                !restored_transport.restore_persistent_state(saved.transport_demand, error) ||
+                !restored_goods.restore_persistent_state(saved.goods_flow, error) ||
+                !restored_finance.restore_persistent_state(saved.municipal_finance, error) ||
+                !restored_rail.restore_persistent_state(saved.rail, error) ||
+                !restored_disasters.restore_persistent_state(saved.disasters, error) ||
+                (saved.has_parcel_buildings &&
+                    !restored_parcels.restore_persistent_state(saved.parcel_buildings, error))) return false;
+            rail::RailVehicleRuntime restored_generic_fleet(generic_rail_vehicle_runtime.config());
+            if (saved.has_generic_rail_vehicles && !restored_generic_fleet.restore_persistent_state(
+                    restored_rail, saved.generic_rail_vehicles, error)) return false;
+
+            auto loaded_water = saved.water;
+            auto loaded_sewage = saved.sewage;
+            auto loaded_power = saved.power;
+            // Legacy UI trunks used the same 250-unit limit as a tiny plant.
+            for (auto& pipe : loaded_water.pipes)
+                if (pipe.capacity == 250.0) pipe.capacity = utility_trunk_capacity;
+            for (auto& pipe : loaded_sewage.pipes)
+                if (pipe.capacity == 250.0) pipe.capacity = utility_trunk_capacity;
+            for (auto& line : loaded_power.lines)
+                if (line.capacity == 250.0) line.capacity = utility_trunk_capacity;
+            water::WaterNetwork restored_water;
+            water::SewageNetwork restored_sewage;
+            power::PowerNetwork restored_power;
+            if (!restored_water.restore_persistent_state(loaded_water, error) ||
+                !restored_sewage.restore_persistent_state(loaded_sewage, error) ||
+                !restored_power.restore_persistent_state(loaded_power, error) ||
+                !utilities::synchronize_aggregate_utility_node_positions(
+                    restored_world, saved.zoning.config.chunk_world_size,
+                    restored_water, restored_sewage, restored_power, error)) return false;
+
+            std::vector<UtilityFacilityPlacement> restored_facilities;
+            if (saved.has_utility_facilities) {
+                restored_facilities.reserve(saved.utility_facilities.placements.size());
+                for (const auto& facility : saved.utility_facilities.placements) {
+                    using Kind = persistence::UtilityFacilitySaveKind;
+                    const auto kind = facility.kind >= Kind::WaterIntakePump &&
+                        facility.kind <= Kind::SewageLiftStation ?
+                        std::optional{static_cast<ui::UtilityFacilityKind>(facility.kind)} :
+                        utility_ui_kind(facility.kind);
+                    if (!kind) {
+                        if (error) *error = "unknown utility facility kind";
+                        return false;
+                    }
+                    restored_facilities.push_back({facility.utility_node_id, *kind,
+                        facility.x, facility.z, facility.width, facility.depth, facility.rotation});
+                }
+            }
+
+            // These systems hold references to each other and to their owning
+            // world. Validate them together, then restore the same data into the
+            // established live graph so its references keep their lifetimes.
+            {
+                economy::AggregateEconomy economy_validator(restored_world);
+                land_use::ZoningSystem zoning_validator(restored_world);
+                land_use::ResidentialHousingSystem housing_validator(restored_world);
+                land_use::GeneralizedLandUseSystem land_use_validator(
+                    restored_world, housing_validator, economy_validator);
+                land_use::LandValueSystem land_value_validator(
+                    restored_world, economy_validator, housing_validator);
+                civic::CivicServiceSystem civic_validator(
+                    restored_world, economy_validator, housing_validator, land_use_validator);
+                civic::CivicOutcomeSystem outcome_validator(restored_world, civic_validator, economy_validator);
+                building::BuildingDevelopmentSystem development_validator(restored_world);
+                water::PopulationUtilityLoop water_loop_validator(
+                    restored_world, restored_water, restored_sewage);
+                power::PopulationPowerLoop power_loop_validator(restored_world, restored_power);
+                if (!economy_validator.restore_persistent_state(saved.economy, error) ||
+                    !zoning_validator.restore_persistent_state(saved.zoning, error) ||
+                    !housing_validator.restore_persistent_state(saved.housing, error) ||
+                    !land_use_validator.restore_persistent_state(saved.land_use, error) ||
+                    !land_value_validator.restore_persistent_state(saved.land_value, error) ||
+                    !civic_validator.restore_persistent_state(saved.civic, error) ||
+                    !outcome_validator.restore_persistent_state(saved.outcomes, error, false) ||
+                    !development_validator.restore_persistent_state(saved.building_development, error) ||
+                    !water_loop_validator.restore_persistent_state(saved.water_loop, error) ||
+                    !power_loop_validator.restore_persistent_state(saved.power_loop, error)) return false;
+            }
+
+            // No malformed save can reach the live publication below.
             environment_tick=std::numeric_limits<std::uint64_t>::max();
             river_quality={};water_polluters.clear();polluted_intake_message.clear();
             environment_warnings.fill(false);
@@ -52,7 +181,7 @@
             // into the restored scene.
             utility_placements.clear();
             utility_network_segments.clear();
-            utility_facility_placements.clear();
+            utility_facility_placements = std::move(restored_facilities);
             solid_waste = city.world.utility_facilities.solid_waste;
             placed_props = city.world.placed_props;
             placed_areas = city.world.areas;
@@ -66,7 +195,7 @@
             asset_builder.placed_mesh = {};
             props_dirty = true;
             prop_mode.reset(); prop_remove = false;
-            if (!game_session.restore_persistent_state(city.session, error)) return false;
+            game_session = std::move(restored_session);
             utility_tick = city.world.simulation_tick;
             // Notices expire against the tick they were raised on; a previous
             // city's later clock would keep them visible and deduplicated here.
@@ -77,69 +206,68 @@
             train_cab_previous_pose.reset(); train_cab_identity.reset();
             train_cab_current_pose.reset();
             train_cab_speed_kmh = 0.0;
-            if (city.world.has_chronology) {
-                if (!city_history.restore_persistent_state(city.world.history)) {
-                    if (error != nullptr) *error = "invalid dated city history";
-                    return false;
-                }
-                solar_clock.hour = city.world.solar_hour;
-            } else {
-                city_history.clear();
-                solar_clock.hour = graphics::simulation_time_of_day(
-                    city.world.simulation_tick).hour;
-            }
+            city_history = std::move(restored_history);
+            solar_clock.hour = saved.has_chronology ? saved.solar_hour :
+                graphics::simulation_time_of_day(saved.simulation_tick).hour;
             (void)snow_cover.reset(city.world.has_weather ? city.world.snow_cover : 0.0);
             weather_state = weather_forced ? launch_weather_state :
                 city.world.has_weather ? static_cast<graphics::WeatherState>(city.world.weather) :
                 graphics::WeatherState::Clear;
             renderer.set_snow_cover(static_cast<float>(snow_cover.amount()));
             renderer.set_weather(weather_state);
-            if (!utility_world.restore_persistent_state(city.world.world, error) || !visual_economy.restore_persistent_state(city.world.economy, error) ||
-                !terrain_heightfield.restore_persistent_state(city.world.terrain, error) ||
-                !road_source.restore_persistent_state(city.world.roads, error)) return false;
-            if (city.world.demography.initialized) {
-                if (!visual_demography.restore_persistent_state(city.world.demography,
-                        utility_world.chunks().size(), error)) return false;
-            } else {
-                visual_demography = simulation::PopulationDemographySystem(
-                    utility_world.chunks().size(), demography_config);
-                visual_demography.reset(utility_tick, utility_world.total_population());
-            }
+            utility_world = std::move(restored_world);
+            terrain_heightfield = std::move(restored_terrain);
+            road_source = std::move(restored_roads);
+            visual_demography = std::move(restored_demography);
+            corridor_runtime = std::move(restored_corridors);
+            visual_migration = std::move(restored_migration);
+            visual_goods = std::move(restored_goods);
+            visual_finance = std::move(restored_finance);
+            rail_network = std::move(restored_rail);
+            regional_transport = std::move(restored_regional_transport);
+            disasters = std::move(restored_disasters);
+            water_network = std::move(restored_water);
+            sewage_network = std::move(restored_sewage);
+            power_network = std::move(restored_power);
+            parcel_buildings = std::move(restored_parcels);
+            generic_rail_vehicle_runtime.replace_fleet(std::move(restored_generic_fleet));
+
+            // The reference-bound systems were validated against these same
+            // dependency states. A disagreement here is an engine invariant
+            // violation, so it must never be reported as a recoverable bad save.
+            const auto publish_validated = [](bool ok) {
+                if (!ok) throw std::logic_error("validated city state could not be published");
+            };
+            publish_validated(visual_economy.restore_persistent_state(saved.economy));
+            publish_validated(zoning.restore_persistent_state(saved.zoning));
+            publish_validated(visual_housing.restore_persistent_state(saved.housing));
+            publish_validated(visual_land_use.restore_persistent_state(saved.land_use));
+            publish_validated(visual_land_value.restore_persistent_state(saved.land_value));
+            // Publish the derived pressure before applying the saved civic
+            // cadence. Deriving it on the next save would dirty civic state
+            // and trigger an extra solve even when the city stayed paused.
+            refresh_epidemic_healthcare_pressure();
+            publish_validated(visual_civic.restore_persistent_state(saved.civic));
+            publish_validated(visual_outcomes.restore_persistent_state(saved.outcomes, nullptr, false));
+            publish_validated(visual_development.restore_persistent_state(saved.building_development));
+            publish_validated(visual_transport.restore_persistent_state(saved.transport_demand));
+            publish_validated(utility_loop.restore_persistent_state(saved.water_loop));
+            publish_validated(power_loop.restore_persistent_state(saved.power_loop));
+
             demography_health.assign(utility_world.chunks().size(), 1.0);
             invalidate_visible_zoning_grid();
-            if (!corridor_runtime.restore(city.world.corridors, road_source, {}, error)) return false;
             road_cache.set_corridor_bindings(corridor_runtime.bindings());
             if (active_custom_road && corridor_runtime.find_definition(*active_custom_road) == nullptr) active_custom_road.reset();
             road_builder_editor.close();
-            auto loaded_water = city.world.water;
-            auto loaded_sewage = city.world.sewage;
-            auto loaded_power = city.world.power;
-            auto loaded_migration = city.world.migration;
             // Product builds before the Standard cadence was centralized ran
             // the regional fractions every simulation tick. Upgrade only that
             // exact shipped tuple in memory; custom/benchmark configs and all
             // other migration tuning (including enabled) remain authoritative.
-            if (city.session.rules.mode == game::GameMode::Standard &&
-                loaded_migration.config.update_period == 1U &&
-                loaded_migration.config.external_in_migration_rate == 0.002 &&
-                loaded_migration.config.external_out_migration_rate == 0.001) {
-                loaded_migration.config.update_period =
-                    simulation::standard_city_migration_config().update_period;
+            if (legacy_migration) {
                 core::log_format(core::LogLevel::Info,
                     "Upgraded legacy Standard migration cadence to {} ticks",
-                    loaded_migration.config.update_period);
+                    simulation::standard_city_migration_config().update_period);
             }
-            // Legacy UI trunks used the same 250-unit limit as a tiny plant.
-            // Preserve all other capacities, connectivity and disabled states.
-            for(auto& pipe:loaded_water.pipes) if(pipe.capacity==250.0) pipe.capacity=utility_trunk_capacity;
-            for(auto& pipe:loaded_sewage.pipes) if(pipe.capacity==250.0) pipe.capacity=utility_trunk_capacity;
-            for(auto& line:loaded_power.lines) if(line.capacity==250.0) line.capacity=utility_trunk_capacity;
-            if (!zoning.restore_persistent_state(city.world.zoning, error) || !visual_housing.restore_persistent_state(city.world.housing, error) || !visual_land_use.restore_persistent_state(city.world.land_use, error) ||
-                !visual_migration.restore_persistent_state(loaded_migration, error) || !water_network.restore_persistent_state(loaded_water, error) || !sewage_network.restore_persistent_state(loaded_sewage, error) || !utility_loop.restore_persistent_state(city.world.water_loop, error) ||
-                !power_network.restore_persistent_state(loaded_power, error) || !power_loop.restore_persistent_state(city.world.power_loop, error) || !visual_land_value.restore_persistent_state(city.world.land_value, error) ||
-                !visual_civic.restore_persistent_state(city.world.civic, error) || !visual_outcomes.restore_persistent_state(city.world.outcomes, error, false) || !visual_transport.restore_persistent_state(city.world.transport_demand, error) || !visual_goods.restore_persistent_state(city.world.goods_flow, error) ||
-                !visual_development.restore_persistent_state(city.world.building_development, error) || !visual_finance.restore_persistent_state(city.world.municipal_finance, error) || !rail_network.restore_persistent_state(city.world.rail, error)) return false;
-            if (!regional_transport.restore(city.world.regional_transport,error)) return false;
             regional_facility_footprints.invalidate();
             regional_transport_tool=-1;pending_bus_stops.clear();regional_transport_selected=0;
             regional_transport_status.clear();regional_transport_rotation=0.0;
@@ -156,7 +284,6 @@
             renderer.set_rail_train_mesh(graphics::RoadRenderMesh{});
             city_systems = std::move(restored_systems); city_services_last_update = UINT64_MAX;
             municipal_undo.clear();
-            if (!disasters.restore_persistent_state(city.world.disasters, error)) return false;
             disaster_presentation.reset();
             renderer.set_building_debris_mesh({});
             const auto restored_land_value_inputs = visual_land_value.external_inputs();
@@ -171,47 +298,32 @@
             // recalculated identical maps 2.5 times per simulated second.
             utility_loop.set_solve_period_ticks(utility_solve_period_ticks);
             power_loop.set_solve_period_ticks(utility_solve_period_ticks);
-            if (!utilities::synchronize_aggregate_utility_node_positions(
-                    utility_world, zoning.config().chunk_world_size,
-                    water_network, sewage_network, power_network, error))
-                return false;
             if (city.world.has_utility_facilities) {
                 next_utility_node_id = city.world.utility_facilities.next_node_id;
                 next_utility_record_id = city.world.utility_facilities.next_record_id;
                 next_utility_pipe_id = city.world.utility_facilities.next_connection_id;
-                utility_facility_placements.reserve(
-                    city.world.utility_facilities.placements.size());
-                for (const auto& saved : city.world.utility_facilities.placements) {
-                    const auto kind = saved.kind>=persistence::UtilityFacilitySaveKind::WaterIntakePump &&
-                        saved.kind<=persistence::UtilityFacilitySaveKind::SewageLiftStation ?
-                        std::optional{static_cast<ui::UtilityFacilityKind>(saved.kind)}:utility_ui_kind(saved.kind);
-                    if (!kind) {
-                        if (error != nullptr) *error = "unknown utility facility kind";
-                        return false;
-                    }
-                    utility_facility_placements.push_back({saved.utility_node_id,
-                        *kind, saved.x, saved.z, saved.width, saved.depth,
-                        saved.rotation});
+                for (const auto& facility : utility_facility_placements) {
+                    const auto kind = facility.kind;
                     // Upgrade only legacy standard capacities of owned placed
                     // facilities. Custom/fixture capacities and enabled state stay intact.
-                    const auto capacity = utility_facility_gameplay_spec(*kind).capacity;
-                    const double legacy = *kind == ui::UtilityFacilityKind::MegaSolar ? 300.0 :
-                        *kind == ui::UtilityFacilityKind::WindTurbine ? 160.0 :
-                        *kind == ui::UtilityFacilityKind::LargeWindTurbine ? 600.0 : 250.0;
-                    if (*kind == ui::UtilityFacilityKind::WaterPlant) {
+                    const auto capacity = utility_facility_gameplay_spec(kind).capacity;
+                    const double legacy = kind == ui::UtilityFacilityKind::MegaSolar ? 300.0 :
+                        kind == ui::UtilityFacilityKind::WindTurbine ? 160.0 :
+                        kind == ui::UtilityFacilityKind::LargeWindTurbine ? 600.0 : 250.0;
+                    if (kind == ui::UtilityFacilityKind::WaterPlant) {
                         for (const auto& source : water_network.sources())
-                            if (source.node == saved.utility_node_id && source.capacity == legacy)
+                            if (source.node == facility.id && source.capacity == legacy)
                                 (void)water_network.set_source_capacity(source.id, capacity);
                         for (const auto& treatment : water_network.treatments())
-                            if (treatment.node == saved.utility_node_id && treatment.capacity == legacy)
+                            if (treatment.node == facility.id && treatment.capacity == legacy)
                                 (void)water_network.set_treatment_capacity(treatment.id, capacity);
-                    } else if (*kind == ui::UtilityFacilityKind::SewagePlant) {
+                    } else if (kind == ui::UtilityFacilityKind::SewagePlant) {
                         for (const auto& treatment : sewage_network.treatments())
-                            if (treatment.node == saved.utility_node_id && treatment.capacity == legacy)
+                            if (treatment.node == facility.id && treatment.capacity == legacy)
                                 (void)sewage_network.set_treatment_capacity(treatment.id, capacity);
-                    } else if (utility_facility_gameplay_spec(*kind).utility_network) {
+                    } else if (utility_facility_gameplay_spec(kind).utility_network) {
                         for (const auto& generator : power_network.generators())
-                            if (generator.node == saved.utility_node_id && generator.capacity == legacy)
+                            if (generator.node == facility.id && generator.capacity == legacy)
                                 (void)power_network.set_generator_capacity(generator.id, capacity);
                     }
                 }
@@ -293,14 +405,10 @@
             recover_network_segments(power_network.lines(),
                 ui::UtilityNetworkKind::Power);
             train_selection.clear();
-            generic_rail_vehicle_runtime.clear();
             train_announcement_scheduler.clear();
             // Version 17 saves retain construction progress, building identity and the immutable
             // authored revision binding. Older saves still reconstruct from authoritative zoning.
             runtime_completed_capacity.reset();
-            parcel_buildings = building::ParcelBuildingSystem(utility_world.chunks().size(), parcel_building_config);
-            if (city.world.has_parcel_buildings &&
-                !parcel_buildings.restore_persistent_state(city.world.parcel_buildings, error)) return false;
             if (!regional_transport.state().connections.empty())
                 parcel_buildings.set_private_development_parcel_access(true,{});
             road_distribution_layout.rebuild(road_source);
@@ -345,41 +453,9 @@
             if (restored_frontages != 0U && road_distribution.enabled) {
                 // Re-route the repaired lot's demand immediately even on a
                 // paused load. A derived solve must not age reliability/history.
-                const auto history = utility_loop.capture_persistent_state();
                 configure_road_utility_demand();
-                (void)utility_loop.update(utility_tick, false);
+                utility_loop.refresh_routes_preserving_reliability(utility_tick);
                 (void)power_loop.update(utility_tick, false);
-                auto repaired = utility_loop.capture_persistent_state();
-                if (repaired.services.size() != history.services.size()) {
-                    if (error) *error = "frontage utility history size changed";
-                    return false;
-                }
-                for (std::size_t index = 0U; index < repaired.services.size(); ++index) {
-                    auto& service = repaired.services[index];
-                    const auto& previous = history.services[index];
-                    if (service.chunk != previous.chunk) {
-                        if (error) *error = "frontage utility history chunk changed";
-                        return false;
-                    }
-                    service.water_service_reliability = previous.water_service_reliability;
-                    service.water_shortage_duration = previous.water_shortage_duration;
-                    service.sewage_service_reliability = previous.sewage_service_reliability;
-                    service.sewage_shortage_duration = previous.sewage_shortage_duration;
-                    service.combined_reliability = std::sqrt(std::clamp(
-                        service.water_service_reliability * service.sewage_service_reliability, 0.0, 1.0));
-                    service.health_stress = std::clamp((1.0 - service.combined_reliability) *
-                        repaired.config.shortage_health_stress_rate *
-                        (1.0 + std::min(100.0, static_cast<double>(service.water_shortage_duration) +
-                            static_cast<double>(service.sewage_shortage_duration)) / 100.0), 0.0, 1.0);
-                    service.health_stress = std::clamp(service.health_stress +
-                        .6 * (1.0 - service.drinking_water_quality), 0.0, 1.0);
-                }
-                repaired.average_reliability = 0.0;
-                for (const auto& service : repaired.services)
-                    repaired.average_reliability += service.combined_reliability;
-                if (!repaired.services.empty())
-                    repaired.average_reliability /= static_cast<double>(repaired.services.size());
-                if (!utility_loop.restore_persistent_state(repaired, error)) return false;
                 refresh_road_utility_rates();
             }
             // The authoring artifact is optional and may have been moved or
@@ -423,17 +499,6 @@
                     core::log_format(core::LogLevel::Warning,
                         "Saved train restore skipped for service {}: {}",
                         restored_train_service->id, train_restore_error);
-                }
-            }
-            if (city.world.has_generic_rail_vehicles) {
-                std::string vehicle_restore_error;
-                if (!generic_rail_vehicle_runtime.restore_persistent_state(
-                        rail_network, city.world.generic_rail_vehicles,
-                        &vehicle_restore_error)) {
-                    if (error != nullptr) *error = vehicle_restore_error.empty() ?
-                        "generic rail vehicle state restore failed" :
-                        vehicle_restore_error;
-                    return false;
                 }
             }
             // Legacy saves did not contain the ordinary fleet. For current
@@ -658,7 +723,7 @@
                 });
         };
         const auto placement_obstacles = [&](rail::RailStationId excluded_station = 0U,
-            bool physical_buildings_only = false) {
+            bool physical_buildings_only = false, transport::RoadSegmentId upgrading_road = 0U) {
             std::vector<placement::PlacementObstacle> obstacles;
             obstacles.reserve(parcel_buildings.buildings().size() +
                 visual_civic.facilities().size() + utility_facility_placements.size() +
@@ -701,7 +766,7 @@
                     site.footprint.width, site.footprint.depth,
                     site.footprint.rotation});
             }
-            app::append_regional_placement_obstacles(regional_transport.state().facilities,obstacles);
+            app::append_regional_placement_obstacles(regional_transport.state().facilities,obstacles,upgrading_road);
             for (const auto& area : placed_areas) {
                 placement::PlacementObstacle obstacle;
                 obstacle.boundary = area.boundary;

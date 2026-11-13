@@ -940,6 +940,35 @@ bool PopulationUtilityLoop::update(std::uint64_t tick, bool force) {
     return true;
 }
 
+void PopulationUtilityLoop::refresh_routes_preserving_reliability(std::uint64_t tick) {
+    const auto previous_services = services_;
+    if (!update(tick, false)) return;
+    std::unordered_map<std::uint64_t, const ChunkUtilityService*> by_chunk;
+    by_chunk.reserve(previous_services.size());
+    for (const auto& service : previous_services)
+        by_chunk.emplace(chunk_utility_node_id(service.chunk), &service);
+    average_reliability_ = 0.0;
+    for (auto& service : services_) {
+        if (const auto found = by_chunk.find(chunk_utility_node_id(service.chunk)); found != by_chunk.end()) {
+            const auto& previous = *found->second;
+            service.water_service_reliability = previous.water_service_reliability;
+            service.water_shortage_duration = previous.water_shortage_duration;
+            service.sewage_service_reliability = previous.sewage_service_reliability;
+            service.sewage_shortage_duration = previous.sewage_shortage_duration;
+            service.combined_reliability = std::sqrt(std::clamp(
+                service.water_service_reliability * service.sewage_service_reliability, 0.0, 1.0));
+            service.health_stress = std::clamp((1.0 - service.combined_reliability) *
+                config_.shortage_health_stress_rate *
+                (1.0 + std::min(100.0, static_cast<double>(service.water_shortage_duration) +
+                    static_cast<double>(service.sewage_shortage_duration)) / 100.0), 0.0, 1.0);
+            service.health_stress = std::clamp(service.health_stress +
+                .6 * (1.0 - service.drinking_water_quality), 0.0, 1.0);
+        }
+        average_reliability_ += service.combined_reliability;
+    }
+    if (!services_.empty()) average_reliability_ /= static_cast<double>(services_.size());
+}
+
 WaterNetworkPersistentState WaterNetwork::capture_persistent_state() const {
     return {nodes_, pipes_, sources_, treatments_, demands_, network_generation_, topology_rebuild_count_};
 }

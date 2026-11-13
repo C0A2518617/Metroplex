@@ -13,6 +13,7 @@ namespace metroplex::simulation {
 // one resident produces 1 kg/day of household waste. Treatment specifications
 // retain resident equivalents internally; all inventory is stored in tonnes.
 inline constexpr double waste_tonnes_per_resident_day = 0.001;
+inline constexpr double landfill_storage_days = 365.0 * 20.0;
 struct WasteFacility {
     std::uint64_t id = 0;
     double tonnes_per_day = 0.0;
@@ -84,7 +85,7 @@ inline void advance_solid_waste(SolidWasteState& state, std::uint64_t tick,
         if (record == state.landfills.end()) {
             state.landfills.push_back({facility.id, 0.0}); record = std::prev(state.landfills.end());
         }
-        const auto total_storage = facility.tonnes_per_day * 365.0 * 20.0;
+        const auto total_storage = facility.tonnes_per_day * landfill_storage_days;
         const auto remaining = std::max(0.0, total_storage - record->used_tonnes);
         if (facility.connected) {
             const auto accepted = std::min({state.collected_stock_tonnes + state.ash_tonnes, facility.tonnes_per_day * days, remaining});

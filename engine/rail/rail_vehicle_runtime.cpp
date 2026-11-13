@@ -352,16 +352,20 @@ bool RailVehicleRuntime::restore_persistent_state(const RailNetwork& network,
             candidate.plans_[candidate.vehicle_plan_indices_[index]],
             candidate.states_[index], candidate.poses_[index]);
     }
-    ++binding_revision_;
-    plans_ = std::move(candidate.plans_);
-    vehicle_plan_indices_ = std::move(candidate.vehicle_plan_indices_);
-    states_ = std::move(candidate.states_);
-    poses_ = std::move(candidate.poses_);
-    previous_visual_positions_ = std::move(candidate.previous_visual_positions_);
-    movement_authorities_ = std::move(candidate.movement_authorities_);
-    reversal_permissions_ = std::move(candidate.reversal_permissions_);
+    replace_fleet(std::move(candidate));
     if (error != nullptr) error->clear();
     return true;
+}
+
+void RailVehicleRuntime::replace_fleet(RailVehicleRuntime&& staged) noexcept {
+    ++binding_revision_;
+    plans_ = std::move(staged.plans_);
+    vehicle_plan_indices_ = std::move(staged.vehicle_plan_indices_);
+    states_ = std::move(staged.states_);
+    poses_ = std::move(staged.poses_);
+    previous_visual_positions_ = std::move(staged.previous_visual_positions_);
+    movement_authorities_ = std::move(staged.movement_authorities_);
+    reversal_permissions_ = std::move(staged.reversal_permissions_);
 }
 
 bool RailVehicleRuntime::valid_config() const noexcept {

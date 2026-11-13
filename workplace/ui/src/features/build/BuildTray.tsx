@@ -12,7 +12,8 @@ import { uiSessionStore } from "../../state/uiSessionStore";
 
 export type BuildKind = "CivicFireSmall" | "CivicEducationSmall" | "CivicPoliceMajor" | "CivicFireMajor" | "CivicHealthcareMajor" | "CivicEducationMajor" | "CivicPolice" | "CivicPoliceSmall" | "CivicHealthcareSmall" | "CivicFire" | "CivicHealthcare" | "CivicEducation" |
   "WaterIntakePump" | "WellPump" | "SewageOutfall" | "SewageLiftStation" | "Power" | "NuclearPowerPlant" | "Water" | "Sewage" | "Landfill" | "WasteIncinerator" | "RecyclingCenter" | "PocketPark" |
-  "StationPlaza" | "MegaSolar" | "WindTurbine" | "LargeWindTurbine" |
+  "StationPlaza" | "DistrictPark" | "DisasterPark" | "MegaSolar" | "WindTurbine" | "LargeWindTurbine" |
+  "WaterTowerSmall" | "WaterTowerMedium" | "WaterTowerLarge" | "SewagePlantCompact" |
   "RadioMast" | "TelecomTower" | "ServerFarm" |
   "UtilityPower" | "UtilityWater" | "UtilitySewage";
 export interface BuildItem extends CompactItem {
@@ -55,7 +56,8 @@ export function buildItems(category: string, english: boolean, constructionMulti
     ...buildItems("networks", english, constructionMultiplier, maintenanceMultiplier, nativeCatalog)
       .filter(item => item.kind === "UtilityWater" || item.kind === "UtilitySewage"),
     ...buildItems("utilities", english, constructionMultiplier, maintenanceMultiplier, nativeCatalog)
-      .filter(item => ["Water", "Sewage", "WaterIntakePump", "WellPump", "SewageOutfall", "SewageLiftStation"].includes(String(item.kind))),
+      .filter(item => ["Water", "Sewage", "WaterIntakePump", "WellPump", "SewageOutfall", "SewageLiftStation",
+        "WaterTowerSmall", "WaterTowerMedium", "WaterTowerLarge", "SewagePlantCompact"].includes(String(item.kind))),
   ];
   if (category === "fire") return buildItems("safety", english, constructionMultiplier,
     maintenanceMultiplier, nativeCatalog).filter(item => String(item.kind).startsWith("CivicFire"));
@@ -93,15 +95,15 @@ export function buildItems(category: string, english: boolean, constructionMulti
   if (category === "telecom") return [
     { id:"build.radioMast", ja:"無線基地局", en:"Radio Mast", kind:"RadioMast" as BuildKind,
       price:1800, upkeep:18, capacity:english ? "2,000 bandwidth · 1.2km signal" : "通信容量2,000・電波半径1.2km",
-      footprint:"18 × 18m", summary:english ? "Affordable local signal; weakens with distance and terrain, and slows under heavy demand" :
+      footprint:"25 × 25m", summary:english ? "Affordable local signal; weakens with distance and terrain, and slows under heavy demand" :
         "安価な地域基地局。距離や地形で電波が弱まり、利用集中時は通信速度が低下" },
     { id:"build.telecomTower", ja:"通信タワー", en:"Telecom Tower", kind:"TelecomTower" as BuildKind,
       price:9000, upkeep:75, capacity:english ? "12,000 bandwidth · 2.8km signal" : "通信容量12,000・電波半径2.8km",
-      footprint:"32 × 28m", summary:english ? "Tall transmitter covers a wider area; good reception supports household well-being and business productivity" :
+      footprint:"60 × 60m", summary:english ? "Tall transmitter covers a wider area; good reception supports household well-being and business productivity" :
         "高いアンテナで広域をカバー。良好な通信は住民の生活満足度と企業の生産性を改善" },
     { id:"build.serverFarm", ja:"データセンター", en:"Server Farm", kind:"ServerFarm" as BuildKind,
       price:18000, upkeep:180, capacity:english ? "+10,000 backbone bandwidth" : "基幹通信容量 +10,000",
-      footprint:"48 × 40m", summary:english ? "Relieves network congestion and improves business productivity; use with radio masts and telecom towers" :
+      footprint:"160 × 110m", summary:english ? "Relieves network congestion and improves business productivity; use with radio masts and telecom towers" :
         "通信網の混雑を緩和し企業の生産性を改善。無線基地局・通信タワーと併用" },
   ].map(item => { const native = nativeCatalog?.find(value => value.id === item.id); return {
     id:item.id, label:english ? item.en : item.ja, kind:item.kind, utility:true,
@@ -132,17 +134,21 @@ export function buildItems(category: string, english: boolean, constructionMulti
     };
   });
   if (category === "utilities") return [
-    ["build.power", "石油発電所", "Oil Power Plant", "Power", "40 × 34m", "5000", "2,500"],
-    ["build.nuclear", "原子力発電所", "Nuclear Power Plant", "NuclearPowerPlant", "72 × 60m", "60000", english ? "20,000 power" : "発電 20,000"],
-    ["build.solar", "メガソーラー", "Mega Solar Farm", "MegaSolar", "64 × 52m", "12000", english ? "3,000 power" : "発電 3,000"],
-    ["build.wind", "風力発電機", "Wind Turbine", "WindTurbine", "24 × 70m", "8000", english ? "1,600 power" : "発電 1,600"],
-    ["build.windLarge", "大型風力発電機", "Large Wind Turbine", "LargeWindTurbine", "72 × 70m", "24000", english ? "6,000 power" : "発電 6,000"],
-    ["build.water", "浄水場", "Water Treatment Plant", "Water", "26 × 24m", "5000", "2,500"],
+    ["build.power", "石油発電所", "Oil Power Plant", "Power", "300 × 240m", "5000", "2,500"],
+    ["build.nuclear", "原子力発電所", "Nuclear Power Plant", "NuclearPowerPlant", "300 × 240m", "60000", english ? "20,000 power" : "発電 20,000"],
+    ["build.solar", "メガソーラー", "Mega Solar Farm", "MegaSolar", "240 × 200m", "12000", english ? "3,000 power" : "発電 3,000"],
+    ["build.wind", "風力発電機", "Wind Turbine", "WindTurbine", "40 × 40m", "8000", english ? "1,600 power" : "発電 1,600"],
+    ["build.windLarge", "大型風力発電機", "Large Wind Turbine", "LargeWindTurbine", "100 × 100m", "24000", english ? "6,000 power" : "発電 6,000"],
+    ["build.water", "浄水場", "Water Treatment Plant", "Water", "200 × 150m", "5000", "2,500"],
+    ["build.waterTowerSmall", "小型給水塔", "Small Water Tower", "WaterTowerSmall", "12 × 12m", "800", english ? "Distribution" : "配水"],
+    ["build.waterTowerMedium", "中型給水塔", "Medium Water Tower", "WaterTowerMedium", "18 × 18m", "1650", english ? "Distribution" : "配水"],
+    ["build.waterTowerLarge", "大型給水塔", "Large Water Tower", "WaterTowerLarge", "24 × 24m", "2750", english ? "Distribution" : "配水"],
     ["build.intake", "取水ポンプ場", "Water Intake Pump", "WaterIntakePump", "30 × 25m", "2500", "100–2,500"],
     ["build.well", "井戸ポンプ場", "Well Pump", "WellPump", "12 × 12m", "1250", "500"],
     ["build.outfall", "放流ポンプ場", "Sewage Outfall", "SewageOutfall", "30 × 25m", "2500", "2,500"],
     ["build.lift", "中継ポンプ場", "Sewage Lift Station", "SewageLiftStation", "14 × 12m", "1250", "−25% / 100m"],
-    ["build.sewage", "下水処理場", "Sewage Treatment", "Sewage", "48 × 44m", "5000", "2,500"],
+    ["build.sewageCompact", "小型下水処理場", "Compact Sewage Treatment", "SewagePlantCompact", "90 × 65m", "2600", "1,000"],
+    ["build.sewage", "下水処理場", "Sewage Treatment", "Sewage", "220 × 160m", "5000", "2,500"],
   ].map(([id,ja,en,kind,footprint,fallbackPrice,fallbackCapacity]) => {
     const native = nativeCatalog?.find(item => item.id === id);
     const small = kind === "CivicPoliceSmall" || kind === "CivicHealthcareSmall";
@@ -150,7 +156,8 @@ export function buildItems(category: string, english: boolean, constructionMulti
     return {
       id, label:english ? en : ja, kind:kind as BuildKind, utility:true,
       price:native?.price ?? money(Number(fallbackPrice) * constructionMultiplier),
-      summary:kind === "WaterIntakePump" ? (english ? "Pipe raw water to a treatment plant; avoid downstream pollution" : "原水を浄水場へ管で接続・上流の汚染源に注意")
+      summary:kind.startsWith("WaterTower") ? (english ? "Connect to the water distribution network" : "上水管につなぐ配水設備")
+        : kind === "WaterIntakePump" ? (english ? "Pipe raw water to a treatment plant; avoid downstream pollution" : "原水を浄水場へ管で接続・上流の汚染源に注意")
         : kind === "WellPump" ? (english ? "Shares local groundwater with public and private wells" : "近隣の公共・民間井戸と地下水の取水枠を共有")
         : kind === "SewageOutfall" ? (english ? "Connect sewage treatment to discharge into water" : "下水処理場と管で接続し水域へ放流")
         : kind === "SewageLiftStation" ? (english ? "Reduces nearby sewage pipe construction cost by 25%" : "100m以内の下水管の建設費を25%軽減")
@@ -161,7 +168,7 @@ export function buildItems(category: string, english: boolean, constructionMulti
       upkeep:nativeUpkeep ?? (kind === "NuclearPowerPlant"
         ? `${money(14 * maintenanceMultiplier)} / ${english ? "month" : "月"}`
         : (english ? "Varies with supply" : "需給量で変動")),
-      capacity:native?.capacity ?? fallbackCapacity, footprint:native?.footprint ?? footprint,
+      capacity:kind.startsWith("WaterTower") ? fallbackCapacity : native?.capacity ?? fallbackCapacity, footprint:native?.footprint ?? footprint,
       condition:kind === "WaterIntakePump" || kind === "SewageOutfall"
         ? (english ? "Dry lot; front edge 0–10m from shore" : "陸上の敷地・水側の前端から岸まで0〜10m")
         : kind === "WellPump" || kind === "SewageLiftStation"
@@ -188,9 +195,13 @@ export function buildItems(category: string, english: boolean, constructionMulti
   }; });
   if (category === "places") return [
     { id:"build.park", label:english ? "Pocket Park" : "ポケットパーク", kind:"PocketPark" as BuildKind,
-      summary:english ? "Raises nearby civic quality and land value inputs" : "周辺150mの生活環境を改善し地価へ反映", fallbackPrice:600, fallbackUpkeep:20, capacity:english ? "+18% civic quality" : "生活環境 +18%", footprint:"18 × 18m" },
+      summary:english ? "Tree shade and benches improve civic quality within 150 m" : "木陰とベンチのある休憩広場。周辺150mの生活環境を改善", fallbackPrice:600, fallbackUpkeep:20, capacity:english ? "+18% civic quality" : "生活環境 +18%", footprint:"50 × 50m" },
     { id:"build.plaza", label:english ? "Station Plaza" : "駅前広場", kind:"StationPlaza" as BuildKind,
-      summary:english ? "Improves nearby passenger, customer and office access" : "周辺120mの旅客・顧客・オフィス到達性を改善", fallbackPrice:900, fallbackUpkeep:12, capacity:english ? "+12% passenger access" : "旅客到達性 +12%", footprint:"24 × 16m" },
+      summary:english ? "Improves nearby passenger, customer and office access" : "周辺120mの旅客・顧客・オフィス到達性を改善", fallbackPrice:900, fallbackUpkeep:12, capacity:english ? "+12% passenger access" : "旅客到達性 +12%", footprint:"70 × 45m" },
+    { id:"build.districtPark", label:english ? "District Park" : "街区公園", kind:"DistrictPark" as BuildKind,
+      summary:english ? "Playground and open ground improve civic quality within 190 m" : "土の広場と遊具。周辺190mの生活環境を改善", fallbackPrice:950, fallbackUpkeep:27, capacity:english ? "+22% civic quality" : "生活環境 +22%", footprint:"60 × 45m" },
+    { id:"build.disasterPark", label:english ? "Disaster Park" : "防災公園", kind:"DisasterPark" as BuildKind,
+      summary:english ? "Open lawn, emergency supplies and stove benches. Improves civic quality within 280 m" : "芝生広場と備蓄倉庫・かまどベンチ。周辺280mの生活環境を改善", fallbackPrice:2400, fallbackUpkeep:55, capacity:english ? "+26% civic quality" : "生活環境 +26%", footprint:"160 × 125m" },
   ].map(item => { const native=nativeCatalog?.find(value=>value.id===item.id); return {
     id:item.id, label:item.label, kind:item.kind, utility:true,
     price:native?.price ?? money(item.fallbackPrice * constructionMultiplier), summary:item.summary,

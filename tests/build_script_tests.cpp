@@ -22,10 +22,16 @@ void rejects(const std::string& source) {
 }
 
 int main() try {
-    for(const auto* name:{"WaterIntakePump","WellPump","SewageOutfall","SewageLiftStation"}) {
+    for(const auto* name:{"WaterIntakePump","WellPump","SewageOutfall","SewageLiftStation","DistrictPark","DisasterPark"}) {
         std::istringstream facility(std::string{"0 facility "}+name+" 10 20\n");
         require(metroplex::app::parse_build_script(facility).size()==1,"water facility script kind");
     }
+    std::istringstream civic("0 civic Education 40 60 -1.5 archetype=major\n");
+    const auto civic_steps = metroplex::app::parse_build_script(civic);
+    const auto& school = std::get<metroplex::ui::PlaceCivicCommand>(civic_steps.front().payload);
+    require(school.archetype == metroplex::civic::CivicFacilityArchetype::Major &&
+        school.rotation == -1.5, "civic archetype and rotation");
+    rejects("0 civic Fire 0 0 archetype=giant\n");
     std::istringstream input(
         "origin 100 -20\n"
         "0 bus_stop 5 6\n"

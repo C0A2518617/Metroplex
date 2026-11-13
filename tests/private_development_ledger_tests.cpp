@@ -112,6 +112,57 @@ void cancellation_and_save(){
  rejected(zero,PrivateDevelopmentError::InvalidInput,[&]{return zero.reserve(1,owner(),std::numeric_limits<double>::min(),std::numeric_limits<double>::min(),0);});
  auto too_large=saved;too_large.receipts.resize(max_private_development_receipts+1);check(!zero.restore_persistent_state(too_large),"history budget bounded");
 }
+void active_order_limit_and_historical_replay() {
+ PrivateDevelopmentLedger ledger;
+ ok(ledger.configure({100'000.0, 0.0}, 0));
+ auto history = ledger.capture_persistent_state();
+ // Construct a legacy ledger already at its historical limit. IDs are
+ // deliberately sparse so a high-water ID cannot stand in for exact deduplication.
+ for (std::size_t i = 1; i <= max_active_private_development_orders; ++i) {
+  const auto id = static_cast<std::uint64_t>(i * 11);
+  history.orders.push_back({id, owner(id), 0, 1, 1, 0, 0, 1, true, 0});
+  history.receipts.push_back({PrivateDevelopmentReceiptKind::Reservation, id, id, 0, 0, 1, 1, 1});
+  history.receipts.push_back({PrivateDevelopmentReceiptKind::Cancellation, id, id, 0, 0, 1, 0, 1});
+ }
+ check(ledger.restore_persistent_state(history), "full legacy history restores");
+ const auto first = history.orders.front();
+ const auto last = history.orders.back().id;
+ check(ledger.reserve(first.id, first.owner, 1, 1, 0).idempotent, "archived reservation retry is exact");
+ check(ledger.cancel(first.id, 0).idempotent, "archived cancellation retry is exact");
+ rejected(ledger, PrivateDevelopmentError::DuplicateConflict, [&] {
+  return ledger.reserve(first.id, first.owner, 2, 1, 0);
+ });
+ // IDs below the historical high-water mark can still be unused and valid.
+ const auto next = last - 1;
+ ok(ledger.reserve(next, owner(next), 3, 2, 0));
+ ok(ledger.deliver(next, 71, 3, 0, 100));
+ ok(ledger.consume(next, 17, 3, 0));
+ near(ledger.state().supplier_paid, 6);
+ near(ledger.state().principal, 6);
+ near(ledger.state().inventory_units, 0);
+ PrivateDevelopmentLedger resumed;
+ check(resumed.restore_persistent_state(ledger.capture_persistent_state()), "extended history restores");
+ check(resumed.state_hash() == ledger.state_hash(), "extended history keeps exact balances and receipts");
+ check(resumed.deliver(next, 71, 3, 0, 100).idempotent, "paid delivery retry after restore");
+ check(resumed.consume(next, 17, 3, 0).idempotent, "consumption retry after restore");
+ ok(resumed.reserve(last - 2, owner(last - 2), 1, 1, 1));
+
+ auto active = history;
+ std::erase_if(active.receipts, [](const auto& receipt) {
+  return receipt.kind == PrivateDevelopmentReceiptKind::Cancellation;
+ });
+ for (auto& order : active.orders) {
+  order.cancelled = false;
+  order.cancelled_units = 0;
+ }
+ active.reserved = static_cast<double>(active.orders.size());
+ check(resumed.restore_persistent_state(active), "exactly 4,096 active orders accepted");
+ rejected(resumed, PrivateDevelopmentError::StorageLimit, [&] {
+  return resumed.reserve(next, owner(next), 1, 1, 0);
+ });
+ ok(resumed.cancel(first.id, 0));
+ ok(resumed.reserve(next, owner(next), 1, 1, 0));
 }
-int main()try{accounting_and_idempotence();cancellation_and_save();decimal_repayment_boundaries();std::cout<<"private development ledger PASS: "<<checks<<" checks\n";return 0;}
+}
+int main()try{accounting_and_idempotence();cancellation_and_save();decimal_repayment_boundaries();active_order_limit_and_historical_replay();std::cout<<"private development ledger PASS: "<<checks<<" checks\n";return 0;}
 catch(const std::exception& e){std::cerr<<"private development ledger FAIL: "<<e.what()<<'\n';return 1;}

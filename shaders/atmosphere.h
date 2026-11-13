@@ -83,6 +83,10 @@ ATM_INLINE AtmosphereOpticalDepth atmosphere_optical_depth(float distanceMetres,
 float3 atmosphere_moon_direction(float3 sun) {
     return normalize(float3(-sun.x, max(.32f, sun.y), -sun.z));
 }
+float atmosphere_solar_disk_visibility(float3 sun) {
+    // The shared shadow direction clamps at .035 below the horizon.
+    return smoothstep(.0355f,.065f,sun.y);
+}
 
 float3 atmosphere_sky_base(float3 ray, float3 sun, float day, float twilight,
     float morning) {
@@ -100,7 +104,7 @@ float3 atmosphere_sky_base(float3 ray, float3 sun, float day, float twilight,
     // Warm Mie forward scatter along the solar horizon in daylight
     horizonColor+=float3(.22f,.15f,.07f)*(0.35f*broadSun+0.65f*facingSun)*day;
     const float3 twilightHorizon=lerp(float3(.92f,.36f,.15f),
-        float3(.52f,.36f,.38f),morning);
+        float3(.70f,.40f,.34f),morning);
     horizonColor=lerp(horizonColor,twilightHorizon,
         twilight*(.54f+.44f*facingSun));
     float3 sky=lerp(zenith,horizonColor,horizon);
@@ -129,7 +133,8 @@ float3 atmosphere_celestial_radiance(float3 ray,float3 sun,float day,
     float3 radiance=float3(1.0f,.68f,.34f)*pow(sunDot,14.0f)*day*.16f;
     radiance+=float3(1.0f,.74f,.42f)*pow(sunDot,72.0f)*day*.38f;
     // A hot HDR disc; screen glare supplies the bloom the sky never gets.
-    radiance+=float3(9.0f,7.0f,4.6f)*sunDisk*day*visibility;
+    radiance+=float3(9.0f,7.0f,4.6f)*sunDisk*day*visibility*
+        atmosphere_solar_disk_visibility(sun);
     if (night>.01f) {
         const float3 moon=atmosphere_moon_direction(sun);
         // Tangent-plane coordinates alone also match the antipodal ray.

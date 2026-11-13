@@ -57,7 +57,9 @@ struct RoadRenderVertex {
     float color[4]{};
     // Road-only procedural material coordinates. Other users of the shared
     // basic pipeline leave these zeroed and retain their semantic-byte color.
-    float road_coordinates[2]{}; // lateral [-1, 1], longitudinal world metres
+    // Normally lateral [-1, 1] and longitudinal metres. Tagged guardrail
+    // posts carry their outward X/Z normal for roadside vegetation.
+    float road_coordinates[2]{};
     std::uint32_t road_profile = 0; // 0 = not a road, otherwise profile + 1
     std::uint32_t road_flags = 0;
     // Asset Builder-only alpha-test metadata. Keeping it separate avoids
@@ -128,6 +130,31 @@ enum RoadRenderFlags : std::uint32_t {
 
 inline constexpr std::uint32_t road_render_element_shift = 8U;
 inline constexpr std::uint32_t road_render_surface_shift = 16U;
+// Road surface flags use five bits before the appearance and curb-face bits.
+inline constexpr std::uint32_t road_render_appearance_shift = 21U;
+inline constexpr std::uint32_t road_render_surface_mask = 0x1fU;
+[[nodiscard]] constexpr std::uint32_t road_appearance_flags(corridor::RoadAppearance appearance) noexcept {
+    return static_cast<std::uint32_t>(appearance) << road_render_appearance_shift;
+}
+// Visual finishes occupy unused surface values. CorridorSurface still owns
+// routing, save data and cross-section geometry.
+enum class RoadWalkFinish : std::uint8_t {
+    Asphalt = 5U,
+    ConcreteSlabs,
+    InterlockingPavers,
+    Granite,
+    Brick,
+    PermeableAsphalt
+};
+enum class RoadBarrierFinish : std::uint8_t {
+    Galvanized = 11U,
+    IvoryPaint,
+    BrownPaint,
+    Concrete
+};
+[[nodiscard]] std::uint32_t road_walk_surface_flags(
+    const corridor::RuntimeCorridorType& runtime, transport::RoadSegmentId segment,
+    corridor::CorridorSurface surface) noexcept;
 // Renderer-only corridor vocabulary. These values deliberately live above
 // the persisted CorridorElementType range: earthworks are a presentation of
 // the authoritative road/terrain relationship, not extra simulation bands.
@@ -144,6 +171,7 @@ inline constexpr std::uint32_t road_render_asphalt_repair_element = 17U;
 inline constexpr std::uint32_t road_render_pedestrian_shoulder_element = 22U;
 inline constexpr std::uint32_t road_render_water_cover_element = 23U;
 inline constexpr std::uint32_t road_render_fire_cover_element = 24U;
+inline constexpr std::uint32_t road_render_guardrail_root_element = 25U;
 
 // Road/Terrain height contract:
 // - simulation/elevation profiles own the logical centreline height;
@@ -741,6 +769,7 @@ private:
     std::unordered_set<transport::RoadSegmentId> dirty_;
     std::unordered_set<transport::RoadSegmentId> removed_;
     std::vector<const RoadRenderPage*> page_views_;
+    bool page_views_dirty_ = false;
     RoadPagedRenderMetrics metrics_{};
     std::optional<transport::RoadSegmentId> selected_;
     bool traffic_visible_ = false;

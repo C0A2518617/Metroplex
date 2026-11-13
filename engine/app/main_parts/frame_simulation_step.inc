@@ -667,9 +667,9 @@
                             for (const auto& facility : utility_facility_placements) {
                                 const double distance = std::hypot(
                                     facility.x - chunk_x, facility.z - chunk_z);
-                                if (facility.kind == ui::UtilityFacilityKind::PocketPark &&
-                                    distance <= 150.0) {
-                                    input.civic_quality = std::clamp(input.civic_quality + 0.18, 0.0, 1.0);
+                                if (const auto park = ui::park_amenity(facility.kind);
+                                    park.radius > 0.0 && distance <= park.radius) {
+                                    input.civic_quality = std::clamp(input.civic_quality + park.civic_quality, 0.0, 1.0);
                                 } else if (facility.kind == ui::UtilityFacilityKind::StationPlaza &&
                                     distance <= 120.0) {
                                     input.passenger_accessibility = std::clamp(

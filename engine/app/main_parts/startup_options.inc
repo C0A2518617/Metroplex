@@ -1575,7 +1575,9 @@
         transport::RoadNetwork routing;
         corridor::CorridorRuntimeState corridor_runtime;
         std::string corridor_restore_error;
-        if (!corridor_runtime.restore({}, road_source, {}, &corridor_restore_error)) {
+        const auto initial_corridors = hachiyo_city_fixture && playable_city_blueprint ?
+            app::hachiyo_initial_corridors(*playable_city_blueprint, road_source) : corridor::CorridorSaveState{};
+        if (!corridor_runtime.restore(initial_corridors, road_source, {}, &corridor_restore_error)) {
             throw std::runtime_error("could not initialize corridor runtime: " + corridor_restore_error);
         }
         if (physical_city_fixture) {

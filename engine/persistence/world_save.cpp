@@ -1401,6 +1401,7 @@ void write_corridor_definition(Writer& w, const corridor::CorridorDefinition& de
     w.f64(definition.visual_style.curb_width); w.boolean(definition.visual_style.median);
     w.u32(definition.visual_style.legacy_profile_code);
     w.u8(static_cast<std::uint8_t>(definition.ownership));
+    w.u8(static_cast<std::uint8_t>(definition.visual_style.road_appearance));
 }
 
 bool read_corridor_definition(Reader& r, corridor::CorridorDefinition& definition, std::uint32_t version) {
@@ -1451,6 +1452,11 @@ bool read_corridor_definition(Reader& r, corridor::CorridorDefinition& definitio
         std::uint8_t ownership{};
         if (!r.u8(ownership) || ownership > static_cast<std::uint8_t>(corridor::CorridorOwnership::Private)) return false;
         definition.ownership = static_cast<corridor::CorridorOwnership>(ownership);
+    }
+    if (version >= 3U) {
+        std::uint8_t appearance{};
+        if (!r.u8(appearance)) return false;
+        definition.visual_style.road_appearance = static_cast<corridor::RoadAppearance>(appearance);
     }
     return corridor::compile_corridor_definition(definition).success();
 }
@@ -1915,7 +1921,7 @@ bool read_rail_vehicle_runtime(Reader& r,
             });
 }
 
-void write_rail(Writer& w, const WorldSaveState& state) {
+void write_rail(Writer& w, const WorldSaveState& state, bool include_wall_time) {
     const auto& s = state.rail;
     write_count(w, s.nodes);
     for (const auto& v : s.nodes) { w.u64(v.id); w.f64(v.x); w.f64(v.z); w.f64(v.elevation); }
@@ -1930,7 +1936,9 @@ void write_rail(Writer& w, const WorldSaveState& state) {
     for (const auto& v : s.depots) { w.u64(v.id); w.f64(v.x); w.f64(v.z); w.f64(v.elevation); w.u32(v.trainset_capacity); w.u32(v.assigned_trainsets); write_count(w, v.connected_edges); for (const auto id : v.connected_edges) w.u64(id); w.boolean(v.enabled); w.f64(v.heading_radians); }
     write_count(w, s.services);
     for (const auto& v : s.services) { w.u64(v.id); w.string(v.name); w.u8(static_cast<std::uint8_t>(v.type)); w.u8(static_cast<std::uint8_t>(v.state)); w.u64(v.depot_id); write_count(w, v.route_edges); for (const auto id : v.route_edges) w.u64(id); write_count(w, v.stops); for (const auto id : v.stops) w.u64(id); write_count(w, v.stop_points); for (const auto& stop : v.stop_points) { w.u64(stop.station_id); w.u64(stop.stop_node_id); w.u32(stop.track_index); } write_count(w, v.stopping_pattern); for (const auto stop : v.stopping_pattern) w.boolean(stop); w.u32(v.assigned_trainsets); w.f64(v.color_r); w.f64(v.color_g); w.f64(v.color_b); w.f64(v.cycle_time_minutes); w.f64(v.headway_minutes); w.f64(v.frequency_per_hour); w.f64(v.capacity_per_hour); w.f64(v.ridership_per_hour); w.f64(v.waiting_time_minutes); w.f64(v.load_factor); w.f64(v.operating_cost_per_hour); write_asset_revision(w, v.vehicle_asset); w.f64(v.motion.train_length_metres); w.f64(v.motion.maximum_speed_kmh); w.f64(v.motion.acceleration_metres_per_second_squared); w.f64(v.motion.deceleration_metres_per_second_squared); w.u32(v.vehicle_capacity); w.u64(v.line_id); w.f64(v.fare); w.string(v.display_name); w.boolean(v.circular); w.string(v.vehicle_type); w.u32(v.car_count); w.u32(v.reservation_factor); }
-    const auto& m = s.metrics; w.u64(m.tick); w.u64(m.passenger_trips); w.u64(m.unserved_passengers); w.f64(m.mean_headway_minutes); w.f64(m.mean_waiting_time_minutes); w.f64(m.mean_travel_time_minutes); w.f64(m.mean_load_factor); w.f64(m.rail_mode_share); w.f64(m.road_relief); w.f64(m.accessibility); w.u64(m.overloaded_services); w.u64(m.overloaded_stations); w.u64(m.congested_edges); w.u64(m.evaluated_station_candidates); w.u64(m.transfer_candidates); w.f64(m.operations_ms); w.u64(m.state_hash); w.u64(s.next_node_id); w.u64(s.next_edge_id); w.u64(s.next_station_id); w.u64(s.next_depot_id); w.u64(s.next_service_id);
+    const auto& m = s.metrics; w.u64(m.tick); w.u64(m.passenger_trips); w.u64(m.unserved_passengers); w.f64(m.mean_headway_minutes); w.f64(m.mean_waiting_time_minutes); w.f64(m.mean_travel_time_minutes); w.f64(m.mean_load_factor); w.f64(m.rail_mode_share); w.f64(m.road_relief); w.f64(m.accessibility); w.u64(m.overloaded_services); w.u64(m.overloaded_stations); w.u64(m.congested_edges); w.u64(m.evaluated_station_candidates); w.u64(m.transfer_candidates);
+    if (include_wall_time) w.f64(m.operations_ms);
+    w.u64(m.state_hash); w.u64(s.next_node_id); w.u64(s.next_edge_id); w.u64(s.next_station_id); w.u64(s.next_depot_id); w.u64(s.next_service_id);
     w.boolean(state.has_rail_vehicles);
     if (state.has_rail_vehicles)
         write_rail_vehicle_runtime(w, state.rail_vehicles);
@@ -2120,8 +2128,8 @@ bool validate_rail_vehicle_payloads(const WorldSaveState& state,
     return true;
 }
 
-void write_chronology(Writer& writer, const WorldSaveState& state) {
-    writer.f64(state.solar_hour);
+void write_chronology(Writer& writer, const WorldSaveState& state, bool include_wall_time) {
+    if (include_wall_time) writer.f64(state.solar_hour);
     write_count(writer, state.history.samples);
     for (const auto& sample : state.history.samples) {
         writer.u64(sample.tick);
@@ -2246,7 +2254,7 @@ bool read_utility_facilities(Reader& reader, WorldSaveState& state,
             std::uint8_t kind = 0U;
             if (!reader.u64(placement.utility_node_id) || !reader.u8(kind) ||
                 kind > static_cast<std::uint8_t>(
-                    UtilityFacilitySaveKind::ServerFarm) ||
+                    UtilityFacilitySaveKind::DisasterPark) ||
                 !reader.f64(placement.x) || !reader.f64(placement.z) ||
                 !reader.f64(placement.width) || !reader.f64(placement.depth) ||
                 !reader.f64(placement.rotation)) return false;
@@ -2360,7 +2368,7 @@ bool validate_utility_facilities(const WorldSaveState& state,
         const auto kind = static_cast<std::uint8_t>(placement.kind);
         if (placement.utility_node_id == 0U ||
             kind > static_cast<std::uint8_t>(
-                UtilityFacilitySaveKind::ServerFarm) ||
+                UtilityFacilitySaveKind::DisasterPark) ||
             !placed_nodes.insert(placement.utility_node_id).second ||
             !std::isfinite(placement.x) || !std::isfinite(placement.z) ||
             !std::isfinite(placement.width) || placement.width <= 0.0 ||
@@ -2390,6 +2398,7 @@ bool validate_utility_facilities(const WorldSaveState& state,
                 std::any_of(state.water.sources.begin(),state.water.sources.end(),[&](const auto& s){return s.node==placement.utility_node_id && s.type==water::WaterSourceType::Reservoir;});
             break;
         case UtilityFacilitySaveKind::SewagePlant:
+        case UtilityFacilitySaveKind::SewagePlantCompact:
             has_operating_record = std::any_of(state.sewage.treatments.begin(),
                 state.sewage.treatments.end(), [&](const auto& treatment) {
                     return treatment.node == placement.utility_node_id;
@@ -2416,6 +2425,13 @@ bool validate_utility_facilities(const WorldSaveState& state,
             has_operating_record=std::any_of(state.sewage.nodes.begin(),state.sewage.nodes.end(),[&](const auto& n){
                 return n.id==placement.utility_node_id && n.type==water::UtilityNodeType::Outfall;});
             break;
+        case UtilityFacilitySaveKind::WaterTowerSmall:
+        case UtilityFacilitySaveKind::WaterTowerMedium:
+        case UtilityFacilitySaveKind::WaterTowerLarge:
+            has_operating_record=std::any_of(state.water.nodes.begin(),state.water.nodes.end(),[&](const auto& node) {
+                return node.id==placement.utility_node_id && node.type==water::UtilityNodeType::Storage;
+            });
+            break;
         case UtilityFacilitySaveKind::SewageLiftStation:
         case UtilityFacilitySaveKind::RecyclingCenter:
         case UtilityFacilitySaveKind::Landfill:
@@ -2424,6 +2440,8 @@ bool validate_utility_facilities(const WorldSaveState& state,
         case UtilityFacilitySaveKind::ServerFarm:
         case UtilityFacilitySaveKind::PocketPark:
         case UtilityFacilitySaveKind::StationPlaza:
+        case UtilityFacilitySaveKind::DistrictPark:
+        case UtilityFacilitySaveKind::DisasterPark:
             // These are authoritative local services/amenities computed from
             // their persisted footprint and do not claim a piped-network
             // operating record.
@@ -2482,7 +2500,8 @@ bool read_areas(Reader& reader, WorldSaveState& state) {
 using SectionBytes = std::pair<SaveSectionId, std::vector<std::uint8_t>>;
 
 std::uint32_t section_version(SaveSectionId id) noexcept {
-    if (id == SaveSectionId::Corridors) return 2U;
+    if (id == SaveSectionId::RegionalTransport) return 2U;
+    if (id == SaveSectionId::Corridors) return 3U;
     if (id == SaveSectionId::Terrain) return 4U;
     if (id == SaveSectionId::Water) return 2U;
     if (id == SaveSectionId::Power) return 3U;
@@ -2503,9 +2522,13 @@ std::uint32_t section_version(SaveSectionId id) noexcept {
     return 1U;
 }
 
+enum class SectionDomain { Save, SimulationContinuation };
+
 std::vector<SectionBytes> build_sections(const WorldSaveState& state,
-    const std::vector<std::uint8_t>* validated_buildings = nullptr) {
+    const std::vector<std::uint8_t>* validated_buildings = nullptr,
+    SectionDomain domain = SectionDomain::Save) {
     std::vector<SectionBytes> sections;
+    const bool include_wall_time = domain == SectionDomain::Save;
     const auto add = [&sections](SaveSectionId id, auto&& function) {
         Writer writer; function(writer); sections.emplace_back(id, std::move(writer.bytes));
     };
@@ -2532,7 +2555,7 @@ std::vector<SectionBytes> build_sections(const WorldSaveState& state,
         write_parcel_buildings(w, state, validated_buildings);
     });
     add(SaveSectionId::UtilityFacilities, [&state](Writer& w) { write_utility_facilities(w, state); });
-    add(SaveSectionId::Chronology, [&state](Writer& w) { write_chronology(w, state); });
+    add(SaveSectionId::Chronology, [&](Writer& w) { write_chronology(w, state, include_wall_time); });
     add(SaveSectionId::PlacedProps, [&state](Writer& w) { write_props(w, state); });
     add(SaveSectionId::PlacedAssets, [&state](Writer& w) {
         write_count(w, state.placed_assets);
@@ -2567,7 +2590,7 @@ std::vector<SectionBytes> build_sections(const WorldSaveState& state,
     });
     // Rail remains the final payload for the focused v2/v3 migration fixtures,
     // which truncate only the tail introduced by newer Rail section versions.
-    add(SaveSectionId::Rail, [&state](Writer& w) { write_rail(w, state); });
+    add(SaveSectionId::Rail, [&](Writer& w) { write_rail(w, state, include_wall_time); });
     return sections;
 }
 
@@ -2627,7 +2650,7 @@ bool decode_sections(std::vector<std::uint8_t>& bytes, WorldSaveState& state, Sa
             break;
         case SaveSectionId::RegionalTransport:
             regional_transport_seen=true;
-            ok=entry.version==1U&&read_regional_transport(reader,state.regional_transport);
+            ok=entry.version>=1U&&entry.version<=2U&&read_regional_transport(reader,state.regional_transport,entry.version);
             break;
         case SaveSectionId::CitySystems: {
             city_systems_seen = true;
@@ -2665,7 +2688,7 @@ bool decode_sections(std::vector<std::uint8_t>& bytes, WorldSaveState& state, Sa
                 error(error_out, SaveErrorCode::UnsupportedVersion, "ownership save requires corridor section version 2");
                 return false;
             }
-            ok = entry.version >= 1U && entry.version <= 2U && read_corridors(reader, state.corridors, entry.version);
+            ok = entry.version >= 1U && entry.version <= 3U && read_corridors(reader, state.corridors, entry.version);
             break;
         case SaveSectionId::Zoning: zoning_seen = true; ok = read_zoning(reader, state.zoning, entry.version); break;
         case SaveSectionId::HousingLandUse: land_use_seen = true; ok = read_housing(reader, state.housing) && read_land_use(reader, state.land_use, entry.version); break;
@@ -3271,6 +3294,10 @@ std::uint64_t hash_authoritative_sections(std::span<const SectionBytes> sections
 
 std::uint64_t authoritative_state_hash(const WorldSaveState& state) noexcept {
     return hash_authoritative_sections(build_sections(state));
+}
+
+std::uint64_t simulation_continuation_hash(const WorldSaveState& state) noexcept {
+    return hash_authoritative_sections(build_sections(state, nullptr, SectionDomain::SimulationContinuation));
 }
 
 std::vector<SaveSectionFingerprint> authoritative_section_fingerprints(

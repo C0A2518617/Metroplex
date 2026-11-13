@@ -667,7 +667,11 @@
                         core::log_format(core::LogLevel::Info, "Facility test native receipt: kind={}", kind);
                     clear_player_views();
                     utility_facility_mode = kind == "Water" ? ui::UtilityFacilityKind::WaterPlant :
+                        kind == "WaterTowerSmall" ? ui::UtilityFacilityKind::WaterTowerSmall :
+                        kind == "WaterTowerMedium" ? ui::UtilityFacilityKind::WaterTowerMedium :
+                        kind == "WaterTowerLarge" ? ui::UtilityFacilityKind::WaterTowerLarge :
                         kind == "Sewage" ? ui::UtilityFacilityKind::SewagePlant :
+                        kind == "SewagePlantCompact" ? ui::UtilityFacilityKind::SewagePlantCompact :
                         kind == "WaterIntakePump" ? ui::UtilityFacilityKind::WaterIntakePump :
                         kind == "WellPump" ? ui::UtilityFacilityKind::WellPump :
                         kind == "SewageOutfall" ? ui::UtilityFacilityKind::SewageOutfall :
@@ -677,6 +681,8 @@
                         kind == "RecyclingCenter" ? ui::UtilityFacilityKind::RecyclingCenter :
                         kind == "PocketPark" ? ui::UtilityFacilityKind::PocketPark :
                         kind == "StationPlaza" ? ui::UtilityFacilityKind::StationPlaza :
+                        kind == "DistrictPark" ? ui::UtilityFacilityKind::DistrictPark :
+                        kind == "DisasterPark" ? ui::UtilityFacilityKind::DisasterPark :
                         kind == "MegaSolar" ? ui::UtilityFacilityKind::MegaSolar :
                         kind == "WindTurbine" ? ui::UtilityFacilityKind::WindTurbine :
                         kind == "LargeWindTurbine" ? ui::UtilityFacilityKind::LargeWindTurbine :
@@ -696,8 +702,8 @@
                         kind == "WellPump" ? ui::UiControlId::UtilityWellPump :
                         kind == "SewageOutfall" ? ui::UiControlId::UtilitySewageOutfall :
                         kind == "SewageLiftStation" ? ui::UiControlId::UtilitySewageLiftStation :
-                        kind == "Water" ? ui::UiControlId::UtilityWater :
-                        kind == "Sewage" ? ui::UiControlId::UtilitySewage : ui::UiControlId::UtilityPower;
+                        utility_mode == UtilityMode::Water ? ui::UiControlId::UtilityWater :
+                        utility_mode == UtilityMode::Sewage ? ui::UiControlId::UtilitySewage : ui::UiControlId::UtilityPower;
                     player_ui.overlay = utility_overlay_for_mode(utility_mode);
                     player_ui.context_panel_open = true;
                     player_ui.data_panel_open = supply_facility;
@@ -865,7 +871,8 @@
                     continue;
                 }
                 if (*type == "railStationPlatformCars") {
-                    rail_station_platform_cars = static_cast<unsigned>(message.number("cars").value_or(3.0));
+                    rail_station_platform_cars = static_cast<unsigned>(message.number("cars")
+                        .value_or(rail::island_concourse::default_cars));
                     preview_upload_required = true;
                     continue;
                 }
@@ -1242,8 +1249,11 @@
                             preset_name == "Highway" ? corridor::BuiltInCorridorPreset::Highway :
                             corridor::BuiltInCorridorPreset::LocalStreet;
                         (void)road_builder_editor.begin_from_preset(preset, &builder_error);
-                    } else if (action == "editAsset" || action == "selectAsset" || action == "selectNarrowLane") {
-                        const auto parsed = action == "selectNarrowLane" ?
+                    } else if (action == "editAsset" || action == "selectAsset" ||
+                        action == "selectNarrowLane" || action == "selectStationStreet") {
+                        const auto parsed = action == "selectStationStreet" ?
+                            std::optional<corridor::CorridorAssetReference>{{corridor::built_in_corridor_asset_id(
+                                corridor::BuiltInCorridorPreset::StationStreet),1U}} : action == "selectNarrowLane" ?
                             std::optional<corridor::CorridorAssetReference>{{corridor::built_in_corridor_asset_id(
                                 corridor::BuiltInCorridorPreset::JapaneseOneLane),1U}} :
                             corridor_asset_reference(message.string("assetKey").value_or(""));
@@ -2193,6 +2203,7 @@
                     }
                     if (edit.success && (action == "trainsetsDown" || action == "setTrainsets"))
                         withdraw_unallocated_rail_vehicles(service_id);
+                    if (edit.success && action == "setColor") ++rail_visual_invalidation;
                     rail_network.tick(utility_tick);
                     refresh_rail_demand();
                     if (station_extension_active) {

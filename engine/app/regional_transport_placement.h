@@ -57,8 +57,9 @@ namespace metroplex::app {
 
 inline void append_regional_placement_obstacles(
     std::span<const transport::RegionalTransportFacility> facilities,
-    std::vector<placement::PlacementObstacle>& obstacles) {
+    std::vector<placement::PlacementObstacle>& obstacles,transport::RoadSegmentId upgrading_road=0) {
     for (const auto& facility : facilities) {
+        if(upgrading_road && facility.bus_curb.segment==upgrading_road)continue;
         const auto site = transport::regional_transport_footprint(facility);
         obstacles.push_back({site.center_x,site.center_z,site.width,site.depth,site.rotation});
     }

@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/rail/station_local_access.h"
+#include "engine/rail/station_island_concourse.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -67,10 +68,12 @@ struct Item {
     }
     if(station.layout==rail::RailStationLayout::IslandTwoTrack && station.platforms==1U &&
         station.elevation_mode==rail::RailElevationMode::Surface && !station.document_revision.bound()) {
+        if (island_concourse::enabled(station)) return result;
         const double side=(station.id&1U)?1.:-1.;
+        const double crossing_end=rail::rail_station_spec(station).platform_length*.5+2.05;
         // Compact warning-post approximations, outside the 1.2 m crossing aisle.
         for(double lateral:{2.9,6.35})
-            result.push_back({Kind::PosterFrame,34.55,side*lateral,0.,.65,.14,.16,1.36});
+            result.push_back({Kind::PosterFrame,crossing_end,side*lateral,0.,.65,.14,.16,1.36});
         return result;
     }
     if(!local_station_access::enabled(station) || station.platforms!=2U)return result;

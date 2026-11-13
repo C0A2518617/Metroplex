@@ -81,7 +81,7 @@ describe("network upgrade controls", () => {
   it("selects island platform length and hides it for other stations", () => {
     patchUiSession({ transportCategory:"station", transportSelection:"rail.station.island" });
     let tree = trayTree(TransportTray);
-    expect(button(tree, "Platform length: 3 cars").props["aria-pressed"]).toBe(true);
+    expect(button(tree, "Platform length: 8 cars").props["aria-pressed"]).toBe(true);
     button(tree, "Platform length: 15 cars").props.onClick?.();
     expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({
       type:"railStationPlatformCars", cars:15,

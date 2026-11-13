@@ -37,6 +37,12 @@ static_assert(!metroplex::graphics::glass_far_unsorted_enabled(metroplex::graphi
 static_assert(!metroplex::graphics::glass_far_unsorted_enabled(metroplex::graphics::GlassFarUnsortedMode::automatic,false,false,true));
 static_assert(metroplex::graphics::glass_far_unsorted_enabled(metroplex::graphics::GlassFarUnsortedMode::forced,true,true,true));
 static_assert(!metroplex::graphics::glass_far_unsorted_enabled(metroplex::graphics::GlassFarUnsortedMode::disabled,false,false,false));
+static_assert(metroplex::graphics::max_distant_glass_allowed(true,metroplex::graphics::GlassFarUnsortedMode::automatic,false,false,true));
+static_assert(!metroplex::graphics::max_distant_glass_allowed(true,metroplex::graphics::GlassFarUnsortedMode::automatic,true,false,true));
+static_assert(!metroplex::graphics::max_distant_glass_allowed(true,metroplex::graphics::GlassFarUnsortedMode::automatic,false,true,true));
+static_assert(!metroplex::graphics::max_distant_glass_allowed(true,metroplex::graphics::GlassFarUnsortedMode::automatic,false,false,false));
+static_assert(!metroplex::graphics::max_distant_glass_allowed(false,metroplex::graphics::GlassFarUnsortedMode::automatic,false,false,true));
+static_assert(!metroplex::graphics::max_distant_glass_allowed(true,metroplex::graphics::GlassFarUnsortedMode::disabled,false,false,true));
 
 namespace metroplex::graphics::virtual_material_cache {
 inline int reference_choose_level(const TerrainRange& r,std::span<const float,20> c,unsigned width,unsigned height,unsigned* rejection=nullptr) {
@@ -1139,8 +1145,8 @@ int main() {
     // Real camera: every vertex known inside clip space must survive its range
     // test, including elevated geometry and perspective near-plane crossings.
     RoadCamera camera;
-    for (const auto projection : {CameraProjection::Perspective, CameraProjection::Orthographic}) {
-        camera.projection = projection;
+    for (const auto camera_projection : {CameraProjection::Perspective, CameraProjection::Orthographic}) {
+        camera.projection = camera_projection;
         for (int turn = 0; turn < 12; ++turn) {
             camera.yaw = turn * .5;
             const auto constants = camera_root_constants(camera, 1.777);

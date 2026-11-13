@@ -171,14 +171,44 @@ enum class UtilityFacilityKind : std::uint8_t {
     RadioMast,
     TelecomTower,
     ServerFarm,
+    WaterTowerSmall,
+    WaterTowerMedium,
+    WaterTowerLarge,
+    SewagePlantCompact,
+    DistrictPark,
+    DisasterPark,
 };
+
+constexpr bool is_water_tower(UtilityFacilityKind kind) noexcept {
+    return kind == UtilityFacilityKind::WaterTowerSmall || kind == UtilityFacilityKind::WaterTowerMedium ||
+        kind == UtilityFacilityKind::WaterTowerLarge;
+}
+
+constexpr bool is_sewage_plant(UtilityFacilityKind kind) noexcept {
+    return kind == UtilityFacilityKind::SewagePlant || kind == UtilityFacilityKind::SewagePlantCompact;
+}
+
+struct ParkAmenity {
+    double civic_quality;
+    double radius;
+};
+
+constexpr ParkAmenity park_amenity(UtilityFacilityKind kind) noexcept {
+    switch (kind) {
+    case UtilityFacilityKind::PocketPark: return {.18, 150.0};
+    case UtilityFacilityKind::DistrictPark: return {.22, 190.0};
+    case UtilityFacilityKind::DisasterPark: return {.26, 280.0};
+    default: return {};
+    }
+}
 
 // Public sewerage: national share 1/2 (MLIT / Kyoto Prefecture,
 // water environment project subsidy rates). Water: 1/3 is provisional;
 // the source for this simplified water-supply rate still needs verification.
 [[nodiscard]] constexpr double facility_capital_subsidy_rate(UtilityFacilityKind kind) noexcept {
     switch (kind) {
-    case UtilityFacilityKind::SewagePlant: return 0.5;
+    case UtilityFacilityKind::SewagePlant:
+    case UtilityFacilityKind::SewagePlantCompact: return 0.5;
     case UtilityFacilityKind::WaterPlant: return 1.0 / 3.0;
     default: return 0.0;
     }
