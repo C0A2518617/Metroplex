@@ -15,6 +15,7 @@
 
 namespace metroplex::assets::procgen {
 namespace {
+#include "procgen_large_specs.inc"
 constexpr const char* embedded_specs[] = {
 #include "procgen_specs.inc"
     nullptr
