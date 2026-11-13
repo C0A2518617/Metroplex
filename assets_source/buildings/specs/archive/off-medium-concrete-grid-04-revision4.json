@@ -1,0 +1,190 @@
+{
+  "extends": "ribbon-office",
+  "id": "off-medium-concrete-grid-04",
+  "revision": 4,
+  "name": "打放し縦窓棟と低い緑灰翼のL字事務所",
+  "use": "office",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 18,
+  "lot_depth": 18,
+  "frontage": 18,
+  "seed": 83041008,
+  "variants": 3,
+  "masses": [
+    {
+      "width": 8.2,
+      "depth": {
+        "min": 11.34,
+        "max": 12.6
+      },
+      "x": -2.7,
+      "z": 0.1,
+      "base": 0,
+      "roof": {
+        "any": [
+          "flat",
+          "flat-parapet"
+        ]
+      },
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": {
+        "min": 3.1,
+        "max": 3.5
+      },
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.54,
+            "max": 3.66
+          },
+          "finish": "exposed-concrete",
+          "color": {
+            "any": [
+              "#9a9d94",
+              "#a3a192",
+              "#93a09b"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 1.62,
+            "max": 1.8
+          },
+          "window_height": {
+            "min": 1.88,
+            "max": 2
+          },
+          "sill": 0.6,
+          "balcony": "none"
+        },
+        {
+          "count": {
+            "min": 3,
+            "max": 5
+          },
+          "height": {
+            "min": 3.04,
+            "max": 3.16
+          },
+          "finish": "exposed-concrete",
+          "color": {
+            "any": [
+              "#9a9d94",
+              "#a3a192",
+              "#93a09b"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.4,
+            "max": 1.65
+          },
+          "window_height": {
+            "min": 2.068,
+            "max": 2.2
+          },
+          "sill": 0.4,
+          "balcony": "none",
+          "pilasters": true,
+          "side_tall_windows": true
+        }
+      ],
+      "crown": {
+        "any": [
+          "parapet",
+          "louvres"
+        ]
+      }
+    },
+    {
+      "width": 5.4,
+      "depth": {
+        "min": 6.48,
+        "max": 7.2
+      },
+      "x": 4.1,
+      "z": 2.8,
+      "base": 0,
+      "roof": {
+        "any": [
+          "flat",
+          "flat-parapet"
+        ]
+      },
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": {
+        "min": 3.255,
+        "max": 3.675
+      },
+      "storeys": [
+        {
+          "count": {
+            "min": 2,
+            "max": 4
+          },
+          "height": {
+            "min": 3.14,
+            "max": 3.26
+          },
+          "finish": "metal-siding",
+          "color": {
+            "any": [
+              "#677a6d",
+              "#707e6b",
+              "#707d79"
+            ]
+          },
+          "window": "ribbon",
+          "window_width": {
+            "min": 1.35,
+            "max": 1.5
+          },
+          "window_height": {
+            "min": 1.598,
+            "max": 1.7
+          },
+          "sill": 0.8,
+          "balcony": "none"
+        }
+      ],
+      "crown": {
+        "any": [
+          "parapet",
+          "louvres"
+        ]
+      }
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "meters": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
+    "bicycle": false,
+    "garden_trees": {
+      "min": 0,
+      "max": 2
+    }
+  },
+  "site": {
+    "kind": "landscaped",
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 5
+}

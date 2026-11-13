@@ -1,50 +1,101 @@
 {
-  "id": "off-medium-ribbon-gray-01",
-  "revision": 1,
-  "name": "Ribbon Gray",
   "extends": "ribbon-office",
+  "id": "off-medium-ribbon-gray-01",
+  "revision": 2,
+  "name": "高架沿いの奥行連窓ビル",
   "use": "office",
   "density": "medium",
   "level": 2,
   "lot_width": 16,
-  "lot_depth": 20,
+  "lot_depth": 28.5,
   "frontage": 16,
   "seed": 21014,
-  "variants_count": 2,
-  "variants": 3,
   "ground": "lobby",
+  "office_curtain_wall": true,
   "masses": [
     {
-      "width": 14,
-      "depth": 16,
+      "width": 12.1,
+      "depth": 23.6,
       "x": 0,
-      "z": 0,
+      "z": 0.25,
+      "base": 0,
       "roof": "flat-parapet",
       "roof_material": "membrane",
-      "roof_pitch_deg": 0,
-      "eave": 0.1,
-      "crown": "parapet",
+      "eave": 0.08,
+      "span": {
+        "min": 5.25,
+        "max": 5.65
+      },
       "storeys": [
         {
-          "count": 6,
-          "height": 3.5,
+          "count": 1,
+          "height": 4.65,
           "finish": "ceramic-tile",
-          "color": "#c3c4c2",
+          "color": "#b4b2a8",
           "window": "fixed",
-          "window_width": 2.6,
+          "window_width": 2.4,
           "window_height": 1.9,
-          "sill": 0.8,
-          "balcony": "none"
+          "sill": 1.15,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.09,
+            "color": "#454b4b",
+            "depth": 0.2
+          }
+        },
+        {
+          "count": 4,
+          "height": 4.36,
+          "finish": "ceramic-tile",
+          "color": "#bebeba",
+          "window": "ribbon",
+          "window_width": 3.85,
+          "window_height": 1.85,
+          "sill": 1.1,
+          "balcony": "none",
+          "highside_ribbon": true,
+          "window_frame": {
+            "width": 0.09,
+            "color": "#454b4b",
+            "depth": 0.2
+          },
+          "window_header": {
+            "depth": 0.29,
+            "color": "#777d79"
+          }
         }
       ]
     }
   ],
+  "storefront": {
+    "signs": []
+  },
   "attachments": {
-    "rooftop_tank": false,
-    "rooftop_cooling": true,
-    "ac_units": 3,
-    "entrance_canopy": false,
+    "ac_units": 2,
+    "meters": 2,
+    "downpipes": 1,
+    "entrance_canopy": true,
+    "garden_trees": 0,
     "bicycle": false,
-    "external_stair": false
-  }
+    "planters": false,
+    "rooftop_cooling": true
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": "none",
+    "gate": "centre",
+    "life": "none",
+    "carport": false,
+    "street_wall": false,
+    "planting_beds": [
+      {
+        "x": -4.6,
+        "z": 13.15,
+        "width": 2.2,
+        "depth": 0.85
+      }
+    ]
+  },
+  "variants_count": 2,
+  "variants": 3
 }

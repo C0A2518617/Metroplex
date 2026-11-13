@@ -1,0 +1,12 @@
+{
+  "id": "arch-ribbon-office",
+  "name": "?????????",
+  "use": "office",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 16,
+  "lot_depth": 18,
+  "frontage": 16,
+  "seed": 10019,
+  "extends": "ribbon-office"
+}

@@ -1,8 +1,7 @@
 {
-  "extends": "ribbon-office",
   "id": "off-medium-brown-tile-02",
-  "revision": 4,
-  "name": "こげ茶タイルの縦窓とマンサード屋根のビル",
+  "revision": 5,
+  "name": "縦窓と腰折れ屋根のタイル事務所",
   "use": "office",
   "density": "medium",
   "level": 2,
@@ -10,148 +9,121 @@
   "lot_depth": 20,
   "frontage": 18,
   "seed": 83041006,
+  "variants_count": 5,
   "variants": 5,
+  "ground": "lobby",
+  "office_curtain_wall": true,
   "masses": [
     {
-      "width": {
-        "min": 12.496,
-        "max": 14.2
-      },
-      "depth": {
-        "min": 13.68,
-        "max": 15.2
-      },
-      "x": -0.4,
-      "z": 0.4,
+      "width": 13.4,
+      "depth": 14.7,
+      "x": -0.35,
+      "z": 0.25,
       "base": 0,
-      "roof": {
-        "any": [
-          [
-            "mansard",
-            3
-          ],
-          [
-            "hip",
-            1
-          ]
-        ]
-      },
-      "roof_material": "slate",
-      "roof_pitch_deg": {
-        "min": 14,
-        "max": 21
-      },
-      "eave": 0.25,
-      "span": {
-        "min": 3.162,
-        "max": 3.57
-      },
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 3.1,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 3.64,
-            "max": 3.76
-          },
+          "height": 3.8,
           "finish": "ceramic-tile",
-          "color": {
-            "any": [
-              "#67615d",
-              "#78706c",
-              "#69645e"
-            ]
-          },
+          "color": "#77665d",
           "window": "fixed",
-          "window_width": {
-            "min": 2.16,
-            "max": 2.4
-          },
-          "window_height": {
-            "min": 2.021,
-            "max": 2.15
-          },
-          "sill": 0.55,
-          "balcony": "none"
+          "window_width": 1.8,
+          "window_height": 1.85,
+          "sill": 0.62
         },
         {
-          "count": {
-            "min": 5,
-            "max": 7
-          },
-          "height": {
-            "min": 2.99,
-            "max": 3.11
-          },
+          "count": 5,
+          "height": 3.1,
           "finish": "ceramic-tile",
-          "color": {
-            "any": [
-              "#67615d",
-              "#78706c",
-              "#69645e"
-            ]
-          },
+          "color": "#786960",
           "window": "tall",
           "window_width": {
-            "min": 1.35,
-            "max": 1.5
+            "min": 1.0,
+            "max": 1.42
           },
-          "window_height": {
-            "min": 2.021,
-            "max": 2.15
-          },
-          "sill": 0.45,
-          "balcony": "none",
-          "pilasters": true
+          "window_height": 2.12,
+          "sill": 0.48,
+          "pilasters": true,
+          "window_frame": {
+            "width": 0.075,
+            "depth": 0.18,
+            "color": "#3e3938"
+          }
         }
       ],
-      "podium_storeys": 1,
-      "podium_finish": "precast",
-      "podium_color": {
-        "any": [
-          "#bda98b",
-          "#c6beb2",
-          "#b6b1a4"
-        ]
-      }
+      "roof_edge_band": {
+        "color": "#a29a88",
+        "depth": 0.21
+      },
+      "windowless_sides": [
+        "left"
+      ]
+    },
+    {
+      "width": 12.4,
+      "depth": 11.4,
+      "x": -0.35,
+      "z": 0.25,
+      "base": 19.3,
+      "roof": "mansard",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": {
+        "min": 18,
+        "max": 21
+      },
+      "eave": 0.25,
+      "span": 3.7,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.22,
+          "finish": "ceramic-tile",
+          "color": "#70635b",
+          "window": "tall",
+          "window_width": 1.05,
+          "window_height": 1.33,
+          "sill": 0.52,
+          "window_frame": {
+            "width": 0.08,
+            "depth": 0.15,
+            "color": "#494542"
+          }
+        }
+      ],
+      "windowless_sides": [
+        "left"
+      ]
     }
   ],
   "storefront": {
-    "bays": {
-      "min": 1,
-      "max": 2
-    },
-    "signs": [
-      {
-        "kind": "wall-lettering",
-        "text": "ご案内",
-        "style": "backlit"
-      }
-    ]
+    "type": "glass-sash",
+    "bays": 1,
+    "signs": []
   },
   "attachments": {
-    "ac_units": {
-      "min": 1,
-      "max": 2
-    },
-    "meters": {
-      "min": 3,
-      "max": 4
-    },
-    "downpipes": {
-      "min": 1,
-      "max": 2
-    },
-    "garden_trees": {
-      "min": 0,
-      "max": 2
-    },
-    "bicycle": false
+    "entrance_canopy": true,
+    "ac_units": 1,
+    "water_heaters": 0,
+    "meters": 1,
+    "downpipes": 2,
+    "truck_yard": true
   },
   "site": {
     "kind": "landscaped",
-    "gate": "centre",
-    "carport": false,
-    "street_wall": false
-  },
-  "variants_count": 5
+    "boundary": "none",
+    "life": "none",
+    "planting_beds": [
+      {
+        "x": -4.3,
+        "z": -8.2,
+        "width": 3.7,
+        "depth": 0.9
+      }
+    ]
+  }
 }

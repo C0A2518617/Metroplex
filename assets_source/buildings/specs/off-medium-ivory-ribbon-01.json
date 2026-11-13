@@ -1,146 +1,124 @@
 {
-  "extends": "ribbon-office",
   "id": "off-medium-ivory-ribbon-01",
-  "revision": 4,
-  "name": "蜂蜜色の外壁とオリーブ腰帯の連窓ビル",
+  "revision": 5,
+  "name": "深い玄関と三段の帯窓を持つ本社事務所",
   "use": "office",
   "density": "medium",
   "level": 2,
   "lot_width": 16,
-  "lot_depth": 18,
+  "lot_depth": 19,
   "frontage": 16,
   "seed": 83041005,
+  "variants_count": 5,
+  "variants": 4,
+  "ground": "lobby",
+  "office_curtain_wall": true,
   "masses": [
     {
-      "width": {
-        "min": 10.736,
-        "max": 12.2
-      },
-      "depth": {
-        "min": 11.88,
-        "max": 13.2
-      },
-      "x": 0,
-      "z": 0.5,
+      "width": 13.1,
+      "depth": 14.0,
+      "x": 0.35,
+      "z": 0.15,
       "base": 0,
-      "roof": {
-        "any": [
-          "flat",
-          "flat-parapet"
-        ]
-      },
+      "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.1,
-      "span": {
-        "min": 4.185,
-        "max": 4.725
-      },
+      "eave": 0,
+      "span": 3.6,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 3.74,
-            "max": 3.86
-          },
+          "height": 4.0,
           "finish": "precast",
-          "color": {
-            "any": [
-              "#b8b1a6",
-              "#8b9d99",
-              "#9a9fa7"
-            ]
-          },
+          "color": "#97947f",
           "window": "fixed",
-          "window_width": {
-            "min": 1.98,
-            "max": 2.2
-          },
-          "window_height": {
-            "min": 2.068,
-            "max": 2.2
-          },
-          "sill": 0.6,
-          "balcony": "none"
+          "window_width": 2.45,
+          "window_height": 2.46,
+          "sill": 0.48,
+          "window_frame": {
+            "width": 0.09,
+            "depth": 0.17,
+            "color": "#646157"
+          }
         },
         {
-          "count": {
-            "min": 4,
-            "max": 6
-          },
-          "height": {
-            "min": 3.04,
-            "max": 3.16
-          },
+          "count": 3,
+          "height": 3.6,
           "finish": "precast",
-          "color": {
-            "any": [
-              "#b8b1a6",
-              "#8b9d99",
-              "#9a9fa7"
-            ]
-          },
+          "color": "#c0b6a2",
           "window": "ribbon",
-          "window_width": {
-            "min": 1.98,
-            "max": 2.2
-          },
-          "window_height": {
-            "min": 1.551,
-            "max": 1.65
-          },
-          "sill": 0.85,
-          "balcony": "none",
-          "spandrel_color": {
-            "any": [
-              "#72755d",
-              "#7b795b",
-              "#6b7864"
-            ]
+          "window_width": 2.4,
+          "window_height": 1.68,
+          "sill": 0.78,
+          "spandrel_color": "#988b73",
+          "emphasized_mullions": true
+        }
+      ]
+    },
+    {
+      "width": 13.1,
+      "depth": {
+        "min": 11.9,
+        "max": 12.2
+      },
+      "x": 0.35,
+      "z": -0.75,
+      "base": 14.8,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 3.9,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.6,
+          "finish": "ceramic-tile",
+          "color": "#aa9d85",
+          "window": "fixed",
+          "window_width": 2.25,
+          "window_height": 1.62,
+          "sill": 0.88,
+          "window_frame": {
+            "width": 0.06,
+            "depth": 0.14,
+            "color": "#625b50"
           }
         }
-      ],
-      "podium_storeys": 1,
-      "podium_finish": "exposed-concrete",
-      "podium_color": {
-        "any": [
-          "#77796f",
-          "#807d6d",
-          "#707c76"
-        ]
-      },
-      "crown": {
-        "any": [
-          "parapet",
-          "louvres"
-        ]
-      }
+      ]
     }
   ],
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 1,
+    "signs": []
+  },
   "attachments": {
-    "ac_units": {
-      "min": 0,
-      "max": 1
-    },
-    "meters": {
-      "min": 2,
-      "max": 3
-    },
-    "downpipes": {
-      "min": 1,
-      "max": 2
-    },
-    "garden_trees": {
-      "min": 0,
-      "max": 2
-    },
-    "bicycle": false
+    "entrance_canopy": true,
+    "ac_units": 1,
+    "water_heaters": 0,
+    "meters": 1,
+    "downpipes": 2,
+    "rooftop_cooling": true,
+    "truck_yard": true
   },
   "site": {
     "kind": "landscaped",
-    "gate": "centre",
-    "carport": false,
-    "street_wall": false
-  },
-  "variants_count": 5
+    "boundary": "none",
+    "life": "none",
+    "planting_beds": [
+      {
+        "x": 4.7,
+        "z": 8.45,
+        "width": 3.2,
+        "depth": 0.95
+      },
+      {
+        "x": 4.7,
+        "z": -8.25,
+        "width": 3.2,
+        "depth": 0.95
+      }
+    ]
+  }
 }
