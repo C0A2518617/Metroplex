@@ -33,6 +33,7 @@
 
 - [日本建物のモデリング記録](jp-building-modeling-playbook.md)、[日本らしさの開発ループ](japan-look-loop.md)、[PLATEAU比較](plateau-comparison-2026-11-10.md)。
 - [中層住宅41系統の実装記録](midrise-housing-2026-11-13.md)。各棟の参照寸法、PLATEAUの建物ID、敷地、外階段と中庭の仕様。
+- [建物カタログ一巡](building-catalog-2026-11-13.md)。住宅・商業・オフィス・工業204系統の寸法と外観設計、実装記録への索引。
 - [中層オフィス25系統の実装記録](midrise-office-2026-11-13.md)。各棟の一次資料、PLATEAUの建物ID、敷地と生成検証。
 - [キーアートの目標と反省](key-art-target-2026-11-12.md)、[見た目K2](key-art-look-k2-2026-11-12.md)、[山の起伏S3](mountain-relief-s3-2026-11-12.md)。
 - [夜の看板の契約](night-signage-contract-2026-11-12.md)、[夜空とbloom](night-sky-bloom-2026-11-12.md)。
