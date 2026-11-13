@@ -1,102 +1,106 @@
 {
   "extends": "small-office",
   "id": "off-low-narrow-cedar-studio-01",
-  "revision": 3,
-  "name": "濃茶板張りの設計事務所",
+  "revision": 4,
+  "name": "焼杉の縦板と谷屋根の設計事務所",
   "use": "office",
   "density": "low",
   "level": 1,
-  "lot_width": 5,
-  "lot_depth": 7.5,
+  "lot_width": 6,
+  "lot_depth": 8.7,
   "frontage": 5,
   "seed": 9611083108,
   "ground": "lobby",
   "masses": [
     {
-      "width": {
-        "min": 3.608,
-        "max": 4.1
-      },
-      "depth": {
-        "min": 5.31,
-        "max": 5.9
-      },
-      "x": 0,
-      "z": -0.25,
+      "width": 4.0,
+      "depth": 5.8,
+      "x": -0.28,
+      "z": -0.05,
       "base": 0,
-      "roof": {
-        "any": [
-          [
-            "shed",
-            3
-          ],
-          [
-            "gable",
-            1
-          ]
-        ]
-      },
-      "roof_material": "folded-metal",
-      "roof_pitch_deg": {
-        "min": 13,
-        "max": 20
-      },
-      "eave": 0.2,
-      "span": {
-        "min": 2.232,
-        "max": 2.52
-      },
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 2.6,
       "storeys": [
         {
-          "count": 2,
-          "height": {
-            "min": 2.79,
-            "max": 2.91
-          },
-          "finish": "board",
-          "color": {
-            "any": [
-              "#57524e",
-              "#716b66",
-              "#49594e"
-            ]
-          },
-          "window": "tall",
-          "window_width": {
-            "min": 1.1,
-            "max": 1.35
-          },
-          "window_height": {
-            "min": 1.598,
-            "max": 1.7
-          },
-          "sill": 0.5,
-          "balcony": "none",
-          "side_tall_windows": true
+          "count": 1,
+          "height": 3.12,
+          "finish": "cedar",
+          "color": "#483b34",
+          "window": "fixed",
+          "window_width": 0.82,
+          "window_height": 1.56,
+          "sill": 0.68,
+          "window_frame": {
+            "width": 0.07,
+            "depth": 0.14,
+            "color": "#373c3b"
+          }
         }
+      ],
+      "windowless_sides": [
+        "left"
+      ],
+      "podium_storeys": 1,
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 1.1,
+          "width": 0.95,
+          "height": 2.1,
+          "personnel": true
+        }
+      ]
+    },
+    {
+      "width": 3.68,
+      "depth": 5.58,
+      "x": -0.12,
+      "z": -0.16,
+      "base": 3.27,
+      "roof": "butterfly",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 22,
+      "eave": 0.15,
+      "span": 2.55,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.05,
+          "finish": "cedar",
+          "color": "#41342e",
+          "window": "fixed",
+          "window_width": 0.92,
+          "window_height": 1.86,
+          "sill": 0.56,
+          "highside_ribbon": true,
+          "window_frame": {
+            "width": 0.07,
+            "depth": 0.16,
+            "color": "#252929"
+          }
+        }
+      ],
+      "windowless_sides": [
+        "left"
       ]
     }
   ],
   "attachments": {
-    "ac_units": {
-      "min": 0,
-      "max": 1
-    },
-    "meters": {
-      "min": 0,
-      "max": 1
-    },
-    "downpipes": {
-      "min": 0,
-      "max": 1
-    },
-    "garden_trees": 0,
-    "planters": true,
+    "ac_units": 1,
+    "meters": 1,
+    "downpipes": 1,
+    "bicycle": false,
+    "planters": false,
     "rooftop_cooling": false,
+    "garden_trees": 0,
     "entrance_canopy": true
   },
   "site": {
     "kind": "landscaped",
+    "boundary": "none",
     "gate": "centre",
     "carport": false,
     "street_wall": false
@@ -104,5 +108,245 @@
   "variants_count": 4,
   "storefront": {
     "signs": []
-  }
+  },
+  "shapes": [
+    {},
+    {
+      "masses": [
+        {
+          "width": 4.0,
+          "depth": 5.8,
+          "x": -0.28,
+          "z": -0.05,
+          "base": 0,
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 2.6,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.12,
+              "finish": "cedar",
+              "color": "#483b34",
+              "window": "fixed",
+              "window_width": 0.82,
+              "window_height": 1.56,
+              "sill": 0.68,
+              "window_frame": {
+                "width": 0.07,
+                "depth": 0.14,
+                "color": "#373c3b"
+              }
+            }
+          ],
+          "windowless_sides": [
+            "left"
+          ],
+          "podium_storeys": 1,
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 1.1,
+              "width": 0.95,
+              "height": 2.1,
+              "personnel": true
+            }
+          ]
+        },
+        {
+          "width": 3.68,
+          "depth": 5.58,
+          "x": -0.12,
+          "z": -0.16,
+          "base": 3.27,
+          "roof": "butterfly",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 26,
+          "eave": 0.15,
+          "span": 2.55,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.05,
+              "finish": "cedar",
+              "color": "#41342e",
+              "window": "fixed",
+              "window_width": 0.92,
+              "window_height": 1.86,
+              "sill": 0.56,
+              "highside_ribbon": true,
+              "window_frame": {
+                "width": 0.07,
+                "depth": 0.16,
+                "color": "#252929"
+              }
+            }
+          ],
+          "windowless_sides": [
+            "left"
+          ]
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 4.0,
+          "depth": 5.8,
+          "x": -0.28,
+          "z": -0.05,
+          "base": 0,
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 2.6,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.12,
+              "finish": "cedar",
+              "color": "#483b34",
+              "window": "fixed",
+              "window_width": 0.82,
+              "window_height": 1.56,
+              "sill": 0.68,
+              "window_frame": {
+                "width": 0.07,
+                "depth": 0.14,
+                "color": "#373c3b"
+              }
+            }
+          ],
+          "windowless_sides": [
+            "left"
+          ],
+          "podium_storeys": 1,
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 1.1,
+              "width": 0.95,
+              "height": 2.1,
+              "personnel": true
+            }
+          ]
+        },
+        {
+          "width": 3.68,
+          "depth": 5.58,
+          "x": -0.12,
+          "z": -0.16,
+          "base": 3.27,
+          "roof": "butterfly",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 22,
+          "eave": 0.15,
+          "span": 2.55,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.05,
+              "finish": "cedar",
+              "color": "#41342e",
+              "window": "fixed",
+              "window_width": 0.79,
+              "window_height": 1.86,
+              "sill": 0.56,
+              "highside_ribbon": true,
+              "window_frame": {
+                "width": 0.07,
+                "depth": 0.2,
+                "color": "#252929"
+              }
+            }
+          ],
+          "windowless_sides": [
+            "left"
+          ]
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 4.0,
+          "depth": 5.8,
+          "x": -0.28,
+          "z": -0.05,
+          "base": 0,
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 2.6,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.12,
+              "finish": "cedar",
+              "color": "#483b34",
+              "window": "fixed",
+              "window_width": 0.82,
+              "window_height": 1.56,
+              "sill": 0.68,
+              "window_frame": {
+                "width": 0.07,
+                "depth": 0.14,
+                "color": "#373c3b"
+              }
+            }
+          ],
+          "windowless_sides": [
+            "left"
+          ],
+          "podium_storeys": 1,
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 1.1,
+              "width": 0.95,
+              "height": 2.1,
+              "personnel": true
+            }
+          ]
+        },
+        {
+          "width": 3.54,
+          "depth": 5.58,
+          "x": -0.05,
+          "z": -0.16,
+          "base": 3.27,
+          "roof": "butterfly",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 22,
+          "eave": 0.17,
+          "span": 2.55,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.05,
+              "finish": "cedar",
+              "color": "#41342e",
+              "window": "fixed",
+              "window_width": 0.92,
+              "window_height": 1.86,
+              "sill": 0.56,
+              "highside_ribbon": true,
+              "window_frame": {
+                "width": 0.07,
+                "depth": 0.16,
+                "color": "#252929"
+              }
+            }
+          ],
+          "windowless_sides": [
+            "left"
+          ]
+        }
+      ]
+    }
+  ]
 }

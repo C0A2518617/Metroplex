@@ -1,8 +1,8 @@
 {
   "extends": "small-office",
   "id": "off-low-shed-studio-02",
-  "revision": 4,
-  "name": "緑灰の金属壁と片流れ屋根の設計事務所",
+  "revision": 5,
+  "name": "右上がり片流れの金属張り設計事務所",
   "use": "office",
   "density": "low",
   "level": 1,
@@ -13,135 +13,114 @@
   "variants": 5,
   "masses": [
     {
-      "width": {
-        "min": 8.8,
-        "max": 10
-      },
-      "depth": {
-        "min": 10.26,
-        "max": 11.4
-      },
-      "x": -0.6,
-      "z": 0.2,
+      "width": 9.2,
+      "depth": 10.6,
+      "x": -0.4,
+      "z": 0,
       "base": 0,
-      "roof": {
-        "any": [
-          [
-            "shed",
-            3
-          ],
-          [
-            "gable",
-            1
-          ]
-        ]
-      },
+      "roof": "shed",
       "roof_material": "folded-metal",
       "roof_pitch_deg": {
-        "min": 18,
-        "max": 25
+        "min": 17.4,
+        "max": 18.3
       },
-      "eave": 0.4,
+      "eave": {
+        "min": 0.29,
+        "max": 0.39
+      },
       "span": {
-        "min": 3.906,
-        "max": 4.41
+        "min": 3.37,
+        "max": 3.65
       },
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 3.14,
-            "max": 3.26
-          },
+          "height": 3.23,
           "finish": "exposed-concrete",
           "color": {
             "any": [
-              "#98978b",
-              "#a19b89",
-              "#919a92"
+              "#a6a49b",
+              "#9c9e96"
             ]
           },
           "window": "fixed",
-          "window_width": {
-            "min": 2.34,
-            "max": 2.6
-          },
-          "window_height": {
-            "min": 1.786,
-            "max": 1.9
-          },
-          "sill": 0.5,
-          "balcony": "none"
+          "window_width": 1.35,
+          "window_height": 1.48,
+          "sill": 0.77,
+          "balcony": "none",
+          "window_frame": {
+            "color": "#565b55",
+            "depth": 0.16,
+            "width": 0.08
+          }
         },
         {
           "count": 1,
-          "height": {
-            "min": 3.04,
-            "max": 3.16
-          },
-          "finish": "metal-siding",
+          "height": 2.61,
+          "finish": "standing-seam",
           "color": {
             "any": [
-              "#607164",
-              "#526c68",
-              "#6d7065"
+              "#53685d",
+              "#607268",
+              "#5a6960"
             ]
           },
           "window": "fixed",
           "window_width": {
-            "min": 2.34,
-            "max": 2.6
+            "min": 2.56,
+            "max": 2.79
           },
           "window_height": {
-            "min": 1.786,
-            "max": 1.9
+            "min": 1.17,
+            "max": 1.32
           },
-          "sill": 0.55,
+          "sill": 1.02,
           "balcony": "none",
-          "emphasized_mullions": true
+          "standing_seam_width": 0.05,
+          "highside_ribbon": true,
+          "emphasized_mullions": true,
+          "window_frame": {
+            "color": "#474d46",
+            "depth": 0.19,
+            "width": 0.1
+          }
+        }
+      ],
+      "windowless_sides": [
+        "left"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 2.65,
+          "width": 1.5,
+          "height": 2.2,
+          "personnel": true
         }
       ]
     }
   ],
   "storefront": {
-    "bays": {
-      "min": 1,
-      "max": 2
-    },
-    "signs": [
-      {
-        "kind": "wall-lettering",
-        "text": "ご案内",
-        "style": "backlit"
-      }
-    ]
+    "signs": []
   },
   "attachments": {
-    "ac_units": {
-      "min": 0,
-      "max": 1
-    },
-    "meters": {
-      "min": 0,
-      "max": 1
-    },
-    "downpipes": {
-      "min": 1,
-      "max": 2
-    },
-    "planters": true,
-    "garden_trees": {
-      "min": 0,
-      "max": 2
-    },
+    "ac_units": 2,
+    "meters": 1,
+    "downpipes": 1,
+    "entrance_canopy": true,
+    "garden_trees": 0,
+    "planters": false,
     "rooftop_cooling": false,
-    "entrance_canopy": true
+    "bicycle": false
   },
   "site": {
     "kind": "landscaped",
+    "boundary": "none",
     "gate": "centre",
     "carport": false,
-    "street_wall": false
+    "street_wall": false,
+    "life": "none"
   },
-  "variants_count": 5
+  "variants_count": 5,
+  "ground": "lobby"
 }

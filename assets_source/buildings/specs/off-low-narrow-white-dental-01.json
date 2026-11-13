@@ -1,142 +1,128 @@
 {
   "extends": "small-office",
   "id": "off-low-narrow-white-dental-01",
-  "revision": 3,
-  "name": "白い隅切りの歯科事務所",
+  "revision": 4,
+  "name": "縦の窓溝と白い隅切りの歯科事務所",
   "use": "office",
   "density": "low",
   "level": 1,
-  "lot_width": 8,
-  "lot_depth": 12,
+  "lot_width": 8.5,
+  "lot_depth": 13,
   "frontage": 7.5,
   "seed": 9611083111,
   "ground": "lobby",
   "masses": [
     {
-      "width": {
-        "min": 5.984,
-        "max": 6.8
-      },
-      "depth": {
-        "min": 8.55,
-        "max": 9.5
-      },
-      "x": 0,
-      "z": -0.5,
+      "width": 6.5,
+      "depth": 9.4,
+      "x": -0.35,
+      "z": -0.1,
       "base": 0,
-      "roof": {
-        "any": [
-          "flat",
-          "flat-parapet"
-        ]
-      },
+      "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.12,
+      "eave": 0,
       "span": {
-        "min": 2.976,
-        "max": 3.36
+        "min": 2.08,
+        "max": 2.22
       },
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 3.14,
-            "max": 3.26
-          },
+          "height": 3.18,
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#607b84",
-              "#758082",
-              "#7d878b"
+              "#74858c",
+              "#819096"
             ]
           },
           "window": "fixed",
-          "window_width": {
-            "min": 1.125,
-            "max": 1.25
-          },
-          "window_height": {
-            "min": 1.128,
-            "max": 1.2
-          },
-          "sill": 0.9,
-          "balcony": "none"
+          "window_width": 1.03,
+          "window_height": 0.86,
+          "sill": 1.46,
+          "balcony": "none",
+          "highside_ribbon": true,
+          "window_frame": {
+            "color": "#c7cccd",
+            "depth": 0.17,
+            "width": 0.08
+          }
         },
         {
           "count": 2,
-          "height": {
-            "min": 2.84,
-            "max": 2.96
-          },
-          "finish": "mortar",
+          "height": 2.96,
+          "finish": "fibre-siding",
           "color": {
             "any": [
-              "#d4dedb",
-              "#b0c7c0",
-              "#b3c3d0"
+              "#e8e6e0",
+              "#dddeda"
             ]
           },
           "window": "fixed",
           "window_width": {
-            "min": 1.26,
-            "max": 1.4
+            "min": 0.9,
+            "max": 1.14
           },
           "window_height": {
-            "min": 1.41,
-            "max": 1.5
+            "min": 2.2,
+            "max": 2.33
           },
-          "sill": 0.7,
+          "sill": 0.31,
           "balcony": "none",
-          "emphasized_mullions": true
+          "siding_seams": true,
+          "window_frame": {
+            "color": "#434a4d",
+            "depth": 0.2,
+            "width": 0.1
+          },
+          "window_surround": {
+            "width": 0.18,
+            "color": "#606b70"
+          },
+          "spandrel_color": "#606b70"
         }
       ],
       "corner_cut": {
-        "min": 0.4,
-        "max": 0.5
+        "min": 0.47,
+        "max": 0.53
       },
-      "corner_windows": true,
-      "crown": {
-        "any": [
-          "parapet",
-          "louvres"
-        ]
-      }
+      "roof_follow_footprint": true,
+      "windowless_sides": [
+        "left"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 1.65,
+          "width": 0.9,
+          "height": 2.1,
+          "personnel": true
+        }
+      ]
     }
   ],
   "attachments": {
-    "ac_units": {
-      "min": 1,
-      "max": 2
-    },
-    "meters": {
-      "min": 1,
-      "max": 2
-    },
-    "downpipes": {
-      "min": 1,
-      "max": 2
-    },
+    "ac_units": 1,
+    "meters": 1,
+    "downpipes": 1,
     "entrance_canopy": true,
     "garden_trees": 0,
-    "planters": true,
-    "rooftop_cooling": false
+    "planters": false,
+    "rooftop_cooling": false,
+    "bicycle": false,
+    "water_heaters": 1
   },
   "site": {
     "kind": "landscaped",
+    "boundary": "none",
     "gate": "centre",
     "carport": false,
-    "street_wall": false
+    "street_wall": false,
+    "life": "none"
   },
   "storefront": {
-    "signs": [
-      {
-        "kind": "lit-box",
-        "text": "しら穂歯科",
-        "style": "backlit"
-      }
-    ]
+    "signs": []
   },
   "variants_count": 4
 }
