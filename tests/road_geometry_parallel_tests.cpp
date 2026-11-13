@@ -1,4 +1,5 @@
 #include "engine/graphics/road_render.h"
+#include "engine/corridor/corridor_registry.h"
 #include "engine/terrain/terrain_heightfield.h"
 
 #include <algorithm>
@@ -18,6 +19,63 @@ using namespace metroplex;
 
 void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
+}
+
+void material_finishes() {
+    using namespace graphics;
+    const auto& station = corridor::built_in_runtime_corridor(corridor::BuiltInCorridorPreset::StationStreet);
+    const auto& local = corridor::built_in_runtime_corridor(corridor::BuiltInCorridorPreset::Japanese2Lane);
+    constexpr auto paving = corridor::CorridorSurface::Paving;
+    const auto surface = [](std::uint32_t flags) {
+        return (flags >> road_render_surface_shift) & road_render_surface_mask;
+    };
+    std::array<bool, 16> station_finishes{}, local_finishes{};
+    for (transport::RoadSegmentId id = 1; id <= 64; ++id) {
+        station_finishes[surface(road_walk_surface_flags(station,id,paving))] = true;
+        local_finishes[surface(road_walk_surface_flags(local,id,paving))] = true;
+    }
+    require(station_finishes[static_cast<unsigned>(RoadWalkFinish::InterlockingPavers)] &&
+        station_finishes[static_cast<unsigned>(RoadWalkFinish::Brick)] &&
+        station_finishes[static_cast<unsigned>(RoadWalkFinish::Granite)],
+        "station frontage lost its paving variety");
+    require(local_finishes[static_cast<unsigned>(RoadWalkFinish::Asphalt)] &&
+        local_finishes[static_cast<unsigned>(RoadWalkFinish::ConcreteSlabs)] &&
+        local_finishes[static_cast<unsigned>(RoadWalkFinish::PermeableAsphalt)],
+        "local street lost its paving variety");
+
+    transport::RoadNetworkSource source;
+    require(source.add_node({1U,{0,0},{}}) && source.add_node({2U,{64,0},{}}) &&
+        source.add_node({3U,{0,64},{}}),"finish fixture nodes");
+    require(source.add_segment({1U,1U,2U,transport::RoadProfile::Local}) &&
+        source.add_segment({2U,3U,1U,transport::RoadProfile::Local}),"finish fixture streets");
+    RoadCorridorRuntimeMap bindings{{1U,&station},{2U,&station}};
+    const auto junction = build_road_junction_geometry(source,*source.find_node(1U),nullptr,&bindings);
+    const auto surface_bits = road_render_surface_mask << road_render_surface_shift;
+    const auto is_sidewalk = [](const RoadRenderVertex& v) {
+        return ((v.road_flags >> road_render_element_shift) & 255U) ==
+            static_cast<unsigned>(corridor::CorridorElementType::Sidewalk) &&
+            !(v.road_flags & (RoadRenderCurbFace | RoadRenderElementBoundary |
+                RoadRenderCurbRamp | RoadRenderTactilePaving));
+    };
+    require(junction.approaches.size() == 2U,"finish fixture approach count");
+    for (const auto& approach : junction.approaches) {
+        const auto finish = road_walk_surface_flags(station,approach.segment_id,paving);
+        RoadSegmentCutbacks cutbacks;
+        if (approach.at_from_node) cutbacks.from = approach.cutback;
+        else cutbacks.to = approach.cutback;
+        for (const auto lod : {CorridorRenderLod::Near,CorridorRenderLod::Medium}) {
+            const auto segment = build_road_segment_mesh(source,*source.find_segment(approach.segment_id),
+                nullptr,nullptr,&station,lod,&cutbacks);
+            require(std::any_of(segment.vertices.begin(),segment.vertices.end(),[&](const auto& v) {
+                return is_sidewalk(v) && (v.road_flags & surface_bits) == finish;
+            }),"sidewalk ribbon dropped the authored finish");
+        }
+        require(std::any_of(junction.mesh.vertices.begin(),junction.mesh.vertices.end(),[&](const auto& v) {
+            return is_sidewalk(v) && (v.road_flags & surface_bits) == finish &&
+                std::abs(v.position[0]-approach.cutback.clockwise_edge.x) < .001 &&
+                std::abs(v.position[2]-approach.cutback.clockwise_edge.y) < .001;
+        }),"junction mouth does not carry its incoming sidewalk finish");
+    }
 }
 
 transport::RoadNetworkSource grid(std::uint64_t seed, bool mixed,
@@ -205,7 +263,14 @@ void equivalence() {
                 require(serial.metrics().tunnel_portal_count > 0,"fixture must exercise tunnel portals");
             }
             // No-op, then traffic and selection: geometry rebuilds must retain the streams.
+            const auto stable_pages = parallel.pages();
+            const auto stable_junctions = parallel.metrics().junctions;
             rebuild(true);
+            require(parallel.pages().data() == stable_pages.data() &&
+                parallel.pages().size() == stable_pages.size(), "no-op retains published page views");
+            require(parallel.metrics().dirty_nodes == 0U && parallel.metrics().rebuilt_pages == 0U &&
+                stable_junctions > 0U && parallel.metrics().junctions == stable_junctions,
+                "no-op keeps cached junction counts without dirty nodes");
             std::vector<transport::RoadSegmentTrafficStats> traffic;
             for (const auto& segment : source.segments()) {
                 transport::RoadSegmentTrafficStats value;
@@ -238,10 +303,14 @@ void equivalence() {
             const std::array<double,3> moved_focus{-110.,-270.,140.};
             serial.set_detail_focus(moved_focus);
             serial.rebuild_geometry(source, nullptr, 1);
+            const auto focus_page_views = parallel.pages();
             std::size_t focus_batches = 0;
             while (parallel.advance_detail_focus(moved_focus, 3U)) {
                 const auto& update = parallel.rebuild_geometry(source, nullptr, workers);
                 require(update.dirty_segments <= 3U, "camera focus rebuild must respect its segment budget");
+                require(update.dirty_nodes == 0U && parallel.pages().data() == focus_page_views.data() &&
+                    parallel.pages().size() == focus_page_views.size(),
+                    "camera focus preserves page membership and junctions");
                 require(++focus_batches <= source.segments().size(), "camera focus must drain");
             }
             require(focus_batches > 1U, "camera focus fixture must exercise multiple frames");
@@ -334,7 +403,10 @@ int main(int argc, char** argv) {
     try {
         if (argc > 1 && std::string_view(argv[1]) == "--benchmark")
             benchmark(argc > 2 ? std::stoul(argv[2]) : 0, argc > 3 ? std::stod(argv[3]) : 32.);
-        else equivalence();
+        else {
+            material_finishes();
+            equivalence();
+        }
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

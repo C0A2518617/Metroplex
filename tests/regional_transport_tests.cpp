@@ -18,6 +18,63 @@
 using namespace metroplex::transport;
 namespace {
 void require(bool value,const char* message){if(!value)throw std::runtime_error(message);}
+void large_regional_terminals() {
+    const RegionalTransportFacility port{0,RegionalTransportKind::CargoPort,{0,1.15,100},0,"コンテナ港"};
+    const RegionalTransportFacility airport{0,RegionalTransportKind::RegionalAirport,{0,0,-900},0,"地方空港"};
+    const auto port_site=regional_transport_footprint(port);
+    const auto air_site=regional_transport_footprint(airport);
+    const auto water=[](double,double z)->std::optional<double>{return z>=100 ? std::optional{0.0} : std::nullopt;};
+    const auto shallow=[](double,double z)->std::optional<double>{
+        return z>=100 && z<150 ? std::optional{0.0} : std::nullopt;
+    };
+    const TransportPoint sea{420,0,1300};
+    const TransportPoint air{600,440,1300};
+    require(port_site.width==240 && port_site.depth==90 && air_site.width==175 && air_site.depth==640,
+        "large terminals retain their own physical reservations");
+    require(cargo_port_water_path(port,sea,water) && !cargo_port_water_path(port,sea,shallow),
+        "cargo terminal requires room for the complete ship to turn and leave the quay");
+    require(!cargo_port_water_path(port,sea,[](double x,double z)->std::optional<double>{
+        return z>=100 && !(x>-125&&x<125&&z>147&&z<170)?std::optional{0.0}:std::nullopt;
+    }),"dry patches inside the turning area block cargo service");
+    RoadNetworkSource roads;
+    require(roads.add_node({1,{-100,0}}) && roads.add_node({2,{110,0}}) &&
+        roads.add_node({3,{162,-1100}}) && roads.add_node({4,{162,-700}}) &&
+        roads.add_segment({1,1,2,RoadProfile::Local}) &&
+        roads.add_segment({2,3,4,RoadProfile::Local}),"gate and airport frontage");
+    RegionalTransport system;
+    require(system.set_connections({{1,OutsideConnectionKind::Sea,sea,"Sea"},
+        {2,OutsideConnectionKind::Air,air,"Air"}}),"large terminal external links");
+    const auto port_id=system.add_facility(port);
+    const auto airport_id=system.add_facility(airport);
+    const auto flat=[](double,double){return 0.0;};
+    const std::array<TransportCatchment,1> demand{{{0,0,10000,2000}}};
+    system.refresh(roads,demand,flat,water);
+    require(port_id && airport_id && system.services().size()==2 &&
+        system.services()[0].connected && system.services()[1].connected &&
+        system.services()[0].passengers_per_hour==0 && system.services()[1].passengers_per_hour>0,
+        "cargo port is a freight gateway while the airport handles passengers");
+    bool berth=false,gate=false,taxi=false,runway=false;
+    for(int i=0;i<1000;++i) {
+        const auto vehicles=system.vehicles(flat);
+        require(vehicles.size()==2,"connected terminals dispatch a ship and an aircraft");
+        for(const auto& v:vehicles) {
+            if(v.service_id==port_id) {
+                require(v.position.z>=100,"cargo ship remains in the water");
+                berth|=std::abs(v.position.x)<.01 &&
+                    std::abs(v.position.z-100-cargo_port_berth_offset)<.01 && v.speed_kmh==0;
+            }
+            if(v.service_id!=airport_id) continue;
+            gate|=std::abs(v.position.x-regional_airport_gate_x)<.01 && v.speed_kmh==0;
+            taxi|=std::abs(v.position.x-regional_airport_taxiway_x)<.01 && v.speed_kmh>0;
+            runway|=std::abs(v.position.x)<.01 && v.position.y<.5 && v.speed_kmh>90.0;
+        }
+        system.advance(1.0);
+    }
+    require(berth&&gate&&taxi&&runway,"vehicle motion reaches the berth, boarding bridge, taxiway and runway");
+    const auto mesh=metroplex::graphics::build_regional_transport_static(system,flat);
+    require(!mesh.indices.empty() && mesh.vertices.size()==mesh.structural_values.size(),
+        "both terminal meshes use the production static renderer");
+}
 RoadNetworkSource streets(){RoadNetworkSource r;
     require(r.add_node({1,{0,0}})&&r.add_node({2,{400,0}})&&r.add_node({3,{400,400}}),"nodes");
     // Real straight road segments store no geometry; their endpoints belong to nodes.
@@ -147,18 +204,19 @@ void regional_existing_transport_clearance() {
     wide_stop.position={-45,0,-30};
     require(RegionalTransport::snap_bus_stop(asymmetric,wide_stop,18,binding) &&
         wide_stop.position.x < -18-compiled.runtime.right_extent &&
+        wide_stop.bus_curb.style==BusStopStyle::Pole &&
         std::abs(wide_stop.position.z+30)<1e-7,
-        "bus stop snaps beyond the correct wide sidewalk even when its centreline is over 18 m away");
+        "bus stop snaps to the outer narrow sidewalk even when its centreline is over 18 m away");
     RegionalTransportFacility narrow_stop; narrow_stop.kind=RegionalTransportKind::BusStop;narrow_stop.name="narrow";
     narrow_stop.position={-15,0,30};
     require(RegionalTransport::snap_bus_stop(asymmetric,narrow_stop,18,binding) &&
-        narrow_stop.position.x > -18+compiled.runtime.left_extent &&
-        narrow_stop.position.x < -18+compiled.runtime.left_extent+2,
-        "opposite shelter uses the actual narrow side of an asymmetric street");
+        narrow_stop.position.x < -18+compiled.runtime.left_extent &&
+        narrow_stop.position.x > -18 && narrow_stop.bus_curb.style==BusStopStyle::Shelter,
+        "opposite shelter fits on the actual wide sidewalk of an asymmetric street");
     RegionalTransport buses;
     const auto a=buses.add_facility(wide_stop),b=buses.add_facility(narrow_stop);
-    require(a && b && buses.add_line("custom road",{a,b},asymmetric),
-        "both custom-road stops remain routable on their actual street");
+    require(a && b && buses.add_line("custom road",{a,b},asymmetric,nullptr,binding),
+        "both curb-directed custom-road stops remain routable on their actual street");
     auto extreme=compiled.runtime;extreme.left_extent=2;extreme.right_extent=98;extreme.total_width=100;
     const std::array<RoadSegmentCorridorBinding,1> extreme_binding{{{1,&extreme,true}}};
     RegionalTransportFacility unroutable;unroutable.kind=RegionalTransportKind::BusStop;
@@ -218,6 +276,7 @@ void regional_existing_transport_clearance() {
 }
 }
 int main(){try{
+    large_regional_terminals();
     regional_site_reservations();
     regional_existing_transport_clearance();
     {
@@ -562,15 +621,47 @@ int main(){try{
     }
     {
         auto local=streets();RegionalTransportFacility stop;stop.kind=RegionalTransportKind::BusStop;
-        stop.position={100,0,0};require(RegionalTransport::snap_bus_stop(local,stop),"snap a shelter to a road");
+        stop.position={100,0,0};require(RegionalTransport::snap_bus_stop(local,stop),"snap a stop pole to a road");
         const double edge=road_corridor_type(RoadProfile::Local).left_extent;
-        require(stop.position.z>edge+1.0 && std::abs(stop.position.x-100)<1e-8 &&
-            std::abs(stop.rotation-std::numbers::pi/2)<1e-8,"shelter stays clear of the road and aligns with it");
+        require(stop.position.z>edge && std::abs(stop.position.x-100)<1e-8 &&
+            std::abs(stop.rotation-std::numbers::pi/2)<1e-8 && stop.bus_curb.style==BusStopStyle::Pole,
+            "narrow street gets a compact pole aligned with the boarding direction");
         stop.position={100,0,-5};require(RegionalTransport::snap_bus_stop(local,stop) && stop.position.z< -edge,
             "two-way street honors the clicked sidewalk side");
+        require(std::abs(stop.rotation+std::numbers::pi/2)<1e-8,"opposite boarding curb reverses bus direction");
+        stop.position={395,0,0};require(!RegionalTransport::snap_bus_stop(local,stop),"stop cannot block the junction mouth");
         require(local.update_segment_directionality(1,RoadDirectionality::OneWay),"one-way shelter road");
         stop.position={100,0,-5};require(RegionalTransport::snap_bus_stop(local,stop) && stop.position.z>edge,
             "one-way shelters use the left side");
+    }
+    {
+        auto local=streets();
+        RegionalTransport bus;
+        RegionalTransportFacility stop;stop.name="往路";stop.position={80,0,2};
+        require(RegionalTransport::snap_bus_stop(local,stop),"first directed stop");
+        const auto first=bus.add_facility(stop);
+        stop.name="復路";stop.position={260,0,-2};
+        require(RegionalTransport::snap_bus_stop(local,stop),"second directed stop");
+        const auto second=bus.add_facility(stop);
+        const auto directed_line=bus.add_line("Directed stop line",{first,second},local);
+        bus.refresh(local,{},flat);
+        const auto* route=bus.route(directed_line);
+        require(route && route->connected && route->legs[0].length>400 && route->legs[1].length>300,
+            "buses approach both stops in the selected boarding direction");
+        require(local.remove_segment(1) && local.add_node({4,{160,0}}) &&
+            local.add_segment({3,1,4,RoadProfile::Local}) && local.add_segment({4,4,2,RoadProfile::Local}),
+            "split and replace the original road segment");
+        require(bus.rebind_bus_stops(local,{},{}),"split updates both stop bindings");
+        bus.refresh(local,{},flat);
+        require(bus.route(directed_line) && bus.route(directed_line)->connected && bus.state().lines.front().stops==std::vector{first,second} &&
+            bus.facility(first)->bus_curb.segment==3 && bus.facility(second)->bus_curb.segment==4,
+            "road splits preserve directional service and stop IDs");
+        const auto& avenue=road_corridor_type(RoadProfile::Arterial);
+        const std::array<RoadSegmentCorridorBinding,1> upgraded{{{3,&avenue,true}}};
+        const auto original_z=bus.facility(first)->position.z;
+        require(bus.rebind_bus_stops(local,upgraded,{}) && bus.facility(first)->position.z>original_z &&
+            bus.facility(first)->position.x==80 && bus.state().lines.front().stops.front()==first,
+            "road widening refits the stop to the new curb and preserves line references");
     }
     {
         RoadNetworkSource ramps;

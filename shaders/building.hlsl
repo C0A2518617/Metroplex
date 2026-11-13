@@ -208,7 +208,10 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
     const float3 viewToEye=normalize(cameraEyeRelative-relativeWorld);
     const float diffuse = saturate(dot(normalize(pseudoNormal), lightDirection));
     const float ageLift = 1.0f + 0.04f * ((flags >> 4) & 3);
-    const float shadow = shadowFactor(worldPosition, normalize(pseudoNormal));
+    const float wet=weatherWetness();
+    const float cloudSun=cinemaCloudShadow(worldPosition,lightDirection,
+        waterTuning.w,vegetationTuning.w,wet);
+    const float shadow = shadowFactor(worldPosition, pseudoNormal)*cloudSun;
     const float3 lighting = sceneAmbientColor() * (0.92f * ageLift) +
         sunColor * ((diffuse * 0.72f + .30f * saturate(pseudoNormal.y) * eveningLightWeight()) * shadow * daylight);
     const float3 moonDirection = normalize(float3(-lightDirection.x, max(0.32f, lightDirection.y), -lightDirection.z));
@@ -222,7 +225,6 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
     const float moonSpec = cinemaSpecularLobe(pseudoNormal, viewToEye, moonDirection,
         roughness, .04f);
     if (cinemaEnabled()) {
-        float wet=weatherWetness();
         // Perspective glazing needs the ray from this fragment to the real
         // eye. A camera-forward constant is only correct at screen centre and
         // sent tower-edge panes toward unrelated dark environment directions.
@@ -232,7 +234,7 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
         if((surface==SurfaceTileRoof||surface==SurfaceMetalRoof) &&
             materialTuning.w <= 1.0f && materialTuning.y > 0.0f)
             n=cinemaBump(n,worldPosition,materialLuma,.018f*materialTuning.y);
-        float sunShadow=shadowFactor(worldPosition,n);
+        const float sunShadow=shadowFactor(worldPosition,n)*cloudSun;
         float3 result=color*cinemaAmbient(n,daylight, nightFactor * nightAmbientScale(),wet)*sceneIndirectScale()+
             cinemaDirect(color,n,v,lightDirection,roughness,.04f)*sunColor*3.5f*
                 (1-wet*.68f)*daylight*sunShadow;

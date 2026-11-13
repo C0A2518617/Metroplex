@@ -2,12 +2,42 @@
                 METROPLEX_ZONE_SCOPED("rendering");
                 const bool regional_sites_changed=regional_facility_footprints.update(regional_transport);
                 const auto& regional_sites=regional_facility_footprints.footprints();
-                const bool sites_changed = regional_sites_changed || scenery_area_revision != area_revision;
+                // Keep procedural vegetation out of player-built campuses;
+                // authored trees and planter geometry remain in the facility mesh.
+                std::uint64_t facility_revision = 1469598103934665603ULL;
+                const auto mix_facility = [&](std::uint64_t value) {
+                    facility_revision = (facility_revision ^ value) * 1099511628211ULL;
+                };
+                for (const auto& site : utility_facility_placements) {
+                    mix_facility(site.id);
+                    for (double value : {site.x,site.z,site.width,site.depth,site.rotation})
+                        mix_facility(std::bit_cast<std::uint64_t>(value));
+                }
+                for (const auto& site : visual_civic.facilities()) {
+                    mix_facility(site.id);
+                    mix_facility(static_cast<unsigned>(site.service));
+                    mix_facility(static_cast<unsigned>(site.archetype));
+                    for (double value : {site.x,site.z,site.rotation})
+                        mix_facility(std::bit_cast<std::uint64_t>(value));
+                }
+                const bool facilities_changed = scenery_facility_revision != facility_revision;
+                if (facilities_changed || regional_sites_changed) {
+                    scenery_facility_revision = facility_revision;
+                    scenery_facility_footprints.assign(regional_sites.begin(),regional_sites.end());
+                    for (const auto& site : utility_facility_placements)
+                        scenery_facility_footprints.push_back({site.x,site.z,site.width,site.depth,site.rotation});
+                    for (const auto& site : visual_civic.facilities()) {
+                        const auto [width,depth] = civic_facility_dimensions(site.service,site.archetype);
+                        scenery_facility_footprints.push_back({site.x,site.z,width,depth,site.rotation});
+                    }
+                }
+                const auto& scenery_sites = scenery_facility_footprints;
+                const bool sites_changed = facilities_changed || regional_sites_changed || scenery_area_revision != area_revision;
                 if (sites_changed) {
                     scenery_area_revision = area_revision;
                     ++scenery_site_generation;
                     if(displayed_vegetation_scene) {
-                        auto filtered=graphics::exclude_vegetation_footprints(displayed_vegetation_scene,regional_sites,placed_areas);
+                        auto filtered=graphics::exclude_vegetation_footprints(displayed_vegetation_scene,scenery_sites,placed_areas);
                         if(filtered!=displayed_vegetation_scene) {
                             displayed_vegetation_scene=std::move(filtered);
                             entity_pick_index.vegetation(displayed_vegetation_scene);
@@ -26,7 +56,7 @@
                     }
                     // GPU replacement is incremental; old resident tiles must
                     // respect the new sites until their filtered uploads finish.
-                    renderer.set_terrain_vegetation_exclusions(regional_sites,displayed_vegetation_scene,placed_areas);
+                    renderer.set_terrain_vegetation_exclusions(scenery_sites,displayed_vegetation_scene,placed_areas);
                 }
                 const auto regional_sites_generation = scenery_site_generation;
                 // Actor presentation and advisor/UI read the same committed
@@ -315,7 +345,7 @@
                     graphics::TerrainVegetationView view;
                     view.bounds = next_vegetation_bounds;
                     view.center = {camera.center_x, camera.center_y};
-                    view.excluded_footprints = regional_sites;
+                    view.excluded_footprints = scenery_sites;
                     view.excluded_areas = placed_areas;
                     if (asset_utility_capture && quality_index >= 0) {
                         // Audit a model, not procedural background trees poking
@@ -395,7 +425,7 @@
                 }()) {
                     // Guard the final handoff too: a completed older scene must
                     // never put trees back inside the current physical sites.
-                    ready->render_scene=graphics::prepare_terrain_vegetation_publication(*ready,regional_sites,placed_areas);
+                    ready->render_scene=graphics::prepare_terrain_vegetation_publication(*ready,scenery_sites,placed_areas);
                     if(ready->render_scene) ready->instances=ready->render_scene->instance_count;
                     if (ready->publication == graphics::TerrainVegetationResult::Publication::Replace)
                         terrain_vegetation_metrics = ready->population;
@@ -493,7 +523,7 @@
                                 std::abs(parcel.footprint.center_z-z)<=500+radius)
                                 job.parcels.push_back(parcel.footprint);
                         }
-                        for(const auto& site:regional_sites) {
+                        for(const auto& site:scenery_sites) {
                             const double radius=std::hypot(site.width,site.depth)*.5+1.0;
                             if(std::abs(site.center_x-x)<=500+radius &&
                                 std::abs(site.center_z-z)<=500+radius)
@@ -632,7 +662,7 @@
                                 page->bounds.minimum_x>request.focus.x+request.crevice_radius ||
                                 page->bounds.maximum_y<request.focus.y-request.crevice_radius ||
                                 page->bounds.minimum_y>request.focus.y+request.crevice_radius) continue;
-                            graphics::append_near_grass_pole_roots(request,page->mesh);
+                            graphics::append_near_grass_roadside_roots(request,page->mesh);
                         }
                         // Managed public underlays and decorative open spaces
                         // can be paved without a simulation building/parcel.
@@ -2684,7 +2714,8 @@
                 // Four complete eight-sample TAA cycles let a fixed reference
                 // view converge using the same renderer as normal gameplay.
                 // Preserve the older timing of unrelated utility captures.
-                const std::uint64_t asset_capture_warmup_frames = cities2_comparison_requested ? 32U : quality_building_reference ? quality_reference_warmup : 10U;
+                const std::uint64_t asset_capture_warmup_frames = cities2_comparison_requested ||
+                    quality_kind==L"regional-transport" ? 32U : quality_building_reference ? quality_reference_warmup : 10U;
                 const bool reference_capture_due = quality_reference_motion ?
                     (rendered_frames==32 || rendered_frames==40 || rendered_frames==48 || rendered_frames==56 ||
                      rendered_frames==64 || rendered_frames==72 || rendered_frames>=96) :

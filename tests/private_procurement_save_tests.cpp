@@ -36,6 +36,43 @@ void rejection_preserves(const std::vector<std::uint8_t>& malformed,
     require(error.code != persistence::BuildingSaveErrorCode::None, "bad payload reports error");
     require(encode(target) == before, "failed decode preserves complete destination");
 }
+
+void verify_long_order_history(building::ParcelBuildingPersistentState state) {
+    auto prototype = state.buildings.front();
+    state.buildings.clear();
+    for (auto& parcel : state.parcels) parcel.building = {};
+    prototype.lifecycle = building::BuildingLifecycleState::Demolished;
+    building::PrivateDevelopmentLedger ledger;
+    require_result(ledger.configure({100.0, 0.0}, 0U), "configure long-history ledger");
+    state.private_development_ledger = ledger.capture_persistent_state();
+    auto& history = state.private_development_ledger;
+    constexpr auto count = building::max_active_private_development_orders + 1U;
+    for (std::uint64_t id = 1U; id <= count; ++id) {
+        prototype.id = id;
+        state.buildings.push_back(prototype);
+        const building::PrivateDevelopmentOwner owner{
+            prototype.parcel.id, prototype.parcel.generation, id, prototype.generation, 0U};
+        history.orders.push_back({id, owner, 0U, 1.0, 1.0, 0.0, 0.0, 1.0, true, 0U});
+        history.receipts.push_back({building::PrivateDevelopmentReceiptKind::Reservation,
+            id, id, 0U, 0U, 1.0, 1.0, 1.0});
+        history.receipts.push_back({building::PrivateDevelopmentReceiptKind::Cancellation,
+            id, id, 0U, 0U, 1.0, 0.0, 1.0});
+    }
+    state.next_building_id = count + 1U;
+    state.metrics.state_hash = 0U;
+    const auto bytes = encode(state);
+    building::ParcelBuildingPersistentState restored;
+    persistence::BuildingSaveError error;
+    const bool decoded = persistence::decode_building_state(bytes, restored, &error, 14U);
+    require(decoded, error.message.c_str());
+    require(encode(restored) == bytes, "more than 4,096 orders preserve exact save bytes");
+    require(ledger.restore_persistent_state(restored.private_development_ledger), "restore long-history ledger");
+    require(ledger.cancel(1U, 0U).idempotent, "earliest cancellation retry after wire round-trip");
+    auto owner = history.orders.front().owner;
+    owner.building_id = count + 1U;
+    require_result(ledger.reserve(count + 1U, owner, 1.0, 1.0, 1U), "new order after wire round-trip");
+}
+
 void run() {
     static_assert(persistence::BuildingSaveVersion == 14U);
     building::ParcelBuildingConfig config; config.maximum_parcels_per_chunk = 2U;
@@ -51,6 +88,7 @@ void run() {
     const auto b = parcels.force_develop({second.id, second.generation}, input, 20U);
     require(a.id != 0U && b.id != 0U, "ordinary finite-budget fixture permits");
     auto saved = parcels.capture_persistent_state(); saved.metrics.state_hash = 0U;
+    verify_long_order_history(saved);
     const auto empty = encode(saved);
     // Ledger129 + disabled market49 + dispatch9; reachable vector is empty.
     constexpr std::size_t empty_ledger_bytes = 187U;

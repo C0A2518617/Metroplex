@@ -1,5 +1,6 @@
 #include "engine/rail/rail_network.h"
 #include "engine/rail/rail_vehicle_runtime.h"
+#include "engine/rail/station_island_concourse.h"
 #include "engine/rail/station_physical_contracts.h"
 #include "engine/rail/rail_economy_calibration.h"
 #include "engine/economy/flow_units.h"
@@ -558,6 +559,27 @@ RailStationSiteLayout rail_station_site_layout(const RailStation& station,
     RailStationSiteLayout site{};
     const auto spec = rail_station_spec(station);
     const double side = (station.id & 1U) != 0U ? 1.0 : -1.0;
+    if (island_concourse::enabled(station)) {
+        using namespace island_concourse;
+        const auto part = [&](double along, double lateral, double width, double depth) {
+            return building::ParcelFootprint{station.x + std::cos(heading) * along - std::sin(heading) * lateral,
+                station.z + std::sin(heading) * along + std::cos(heading) * lateral, width, depth, heading};
+        };
+        const double centre = (forecourt_first + forecourt_last) * .5;
+        const double lateral = (forecourt_inner + entrance_lateral) * .5;
+        const double width = forecourt_last - forecourt_first;
+        const double depth = entrance_lateral - forecourt_inner;
+        site.hall = part(1.60, 0.0, 8.0, bridge_half_span * 2.0);
+        site.street_plaza = part(centre, side * lateral, width, depth);
+        site.opposite_landing = part(centre, -side * lateral, width, depth);
+        site.entrance_canopy = part(public_stair_bottom, side * 10.40, 4.0, 3.80);
+        site.reservations[0] = part(0.0, 0.0, spec.footprint_length, spec.footprint_width);
+        site.reservations[1] = site.street_plaza;
+        site.reservations[2] = site.opposite_landing;
+        site.reservation_count = 3U;
+        finish_station_site_envelope(site, station.x, station.z, heading);
+        return site;
+    }
     const bool modern = station.layout != RailStationLayout::LegacyCompact;
     const double hall_offset = side * (modern ? 8.9 : 7.8);
     site.hall = {station.x - std::sin(heading) * hall_offset,
@@ -1153,7 +1175,8 @@ RailBatchConstructionResult RailNetwork::build_tracks_with_earthworks_atomic(
 RailStationId RailNetwork::add_station(double x, double z, std::string name,
     const terrain::TerrainHeightfield& terrain, std::uint32_t platforms,
     RailElevationMode elevation_mode, StationDocumentRevision document_revision,
-    RailStationLayout layout, double heading_radians, double platform_length_metres) {
+    RailStationLayout layout, double heading_radians, double platform_length_metres,
+    bool civic_concourse) {
     const auto sample = terrain.sample_height(x, z);
     if (!sample || !valid_station_document_revision(document_revision, elevation_mode) ||
         layout > RailStationLayout::IslandTwoTrack ||
@@ -1181,6 +1204,7 @@ RailStationId RailNetwork::add_station(double x, double z, std::string name,
     station.document_revision = document_revision;
     station.layout = layout;
     station.platform_length_metres = platform_length_metres;
+    station.civic_concourse = civic_concourse;
     station.heading_radians = normalized_heading(heading_radians);
     stations_.push_back(std::move(station));
     ensure_station_topology();

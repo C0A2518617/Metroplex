@@ -10,7 +10,7 @@ describe("telecom construction", () => {
   it("offers three distinct facilities with meaningful reception and capacity descriptions", () => {
     const items = buildItems("telecom", false, 2, 3);
     expect(items.map(item => item.kind)).toEqual(["RadioMast", "TelecomTower", "ServerFarm"]);
-    expect(items[0]).toMatchObject({ label:"無線基地局", price:"10.8億円", upkeep:"1,620万円 / 月", footprint:"18 × 18m", utility:true });
+    expect(items[0]).toMatchObject({ label:"無線基地局", price:"10.8億円", upkeep:"1,620万円 / 月", footprint:"25 × 25m", utility:true });
     expect(items[0].summary).toContain("地形");
     expect(items[2].summary).toContain("混雑");
     expect(items[2].summary).toContain("併用");

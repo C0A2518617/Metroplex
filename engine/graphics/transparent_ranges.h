@@ -17,6 +17,11 @@ inline constexpr bool glass_far_unsorted_enabled(GlassFarUnsortedMode mode, bool
     return mode == GlassFarUnsortedMode::forced || (mode == GlassFarUnsortedMode::automatic &&
         !cinematic && !photo && !deterministic_capture);
 }
+inline constexpr bool max_distant_glass_allowed(bool enabled, GlassFarUnsortedMode mode,
+    bool photo, bool deterministic_capture, bool perspective) noexcept {
+    return enabled && mode == GlassFarUnsortedMode::automatic && perspective &&
+        !photo && !deterministic_capture;
+}
 // Metadata only: slots retain their original order and index offsets.
 inline constexpr std::size_t glass_range_block_size = 128;
 struct GlassRangeBlock {

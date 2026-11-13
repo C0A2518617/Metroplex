@@ -1,4 +1,6 @@
 #include "engine/graphics/asset_preview.h"
+#include "engine/graphics/authored_surface_tags.h"
+#include "engine/graphics/regional_transport_render.h"
 #include "engine/assets/grocery_hybrid_materials.h"
 #include "engine/graphics/tile_mesh_compaction.h"
 #include "engine/graphics/staged_building_geometry.h"
@@ -269,6 +271,63 @@ int main(int argc,char** argv) try {
     require(!graphics::build_asset_preview_mesh(temporary.path,document(std::uint64_t{graphics::authored_texture_id_mask}+1U),
         rejected,&error) && error.find("20-bit")!=std::string::npos,
         "out-of-range manifest ID silently truncated into metadata");
+    });
+    run("regional-terminal-finishes",[] {
+        using Kind=transport::RegionalTransportKind;
+        for(const auto kind:{Kind::CargoPort,Kind::RegionalAirport}) {
+            graphics::RoadRenderMesh mesh;
+            graphics::regional_transport_art::Builder builder{mesh,{100,0,200},.7};
+            graphics::regional_transport_art::facility(builder,kind);
+            const auto tags=graphics::authored_surface_tags(mesh);
+            bool asphalt=false, concrete=false, metal=false, glazing=false, scaled_uv=false;
+            for(std::size_t i=0;i<mesh.vertices.size();++i) {
+                const auto& vertex=mesh.vertices[i];
+                const auto texture=graphics::authored_texture_index(vertex);
+                const bool pane=graphics::authored_building_material(vertex.authored_texture_id)==
+                    graphics::AuthoredBuildingMaterial::WindowGlass;
+                require(texture!=0U,"terminal surface has no texture");
+                require(tags[i]==254U && ((vertex.road_flags&0x80000000U)!=0U ||
+                    graphics::is_building_surface_texture(texture)),
+                    "terminal material bypasses the authored shader");
+                asphalt|=texture==1374U;
+                concrete|=texture==1371U || texture==1372U;
+                metal|=texture==1390U || texture==1378U;
+                glazing|=pane && (vertex.road_flags&255U)>64U;
+                scaled_uv|=texture==1374U && std::abs(vertex.road_coordinates[1])>8.0F;
+            }
+            require(asphalt && concrete && metal && glazing && scaled_uv,
+                "regional facility lost a finish or metre-scaled UVs");
+            if(kind==Kind::CargoPort)for(std::uint32_t id=1424U;id<=1427U;++id)
+                require(std::any_of(mesh.vertices.begin(),mesh.vertices.end(),[id](const auto& vertex){
+                    return graphics::authored_texture_index(vertex)==id;
+                }),"container yard lost a paint texture");
+        }
+    });
+    run("surface-textures-preserve-material", [&] {
+        auto doc = document(1U);
+        doc.materials[0].name = "Architectural clear glazing";
+        doc.materials[0].texture.clear();
+        doc.materials[0].alpha_mode = assets::AssetAlphaMode::Opaque;
+        const auto mesh = build(temporary.path,doc);
+        for (const auto& vertex : mesh.vertices) {
+            require(graphics::authored_texture_index(vertex)==graphics::surface_glass &&
+                graphics::is_authored_clear_glazing(254U,vertex.road_profile,vertex.asset_material),
+                "image assignment must preserve clear-glass routing");
+        }
+        using Kind=transport::RegionalTransportKind;
+        using Style=transport::BusStopStyle;
+        for (const auto [kind,style] : {
+            std::pair{Kind::BusStop,Style::Pole}, std::pair{Kind::BusStop,Style::Shelter},
+            std::pair{Kind::BusStop,Style::LegacyShelter}, std::pair{Kind::Harbor,Style::Pole},
+            std::pair{Kind::Airfield,Style::Pole}}) {
+            graphics::RoadRenderMesh facility;
+            graphics::regional_transport_art::Builder builder{facility,{0,0,0},0};
+            graphics::regional_transport_art::facility(builder,kind,style);
+            require(!facility.indices.empty(),"missing regional facility");
+            for (const auto index : facility.indices)
+                require(graphics::has_building_surface_image(facility.vertices.at(index)),
+                    "regional facility has an image-free face");
+        }
     });
     if(!matched) {std::cerr<<"unknown authored texture transport case\n";return 1;}
     return failed?1:0;

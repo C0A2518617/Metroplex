@@ -12,21 +12,23 @@ const svg = (body: string) =>
   <svg className="mp-build-glyph" viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: body }} />;
 
 /** Top-down lane drawing used for road categories and items. */
-function laneThumb(lanes: number, median = false, oneWay = false) {
+function laneThumb(lanes: number, median = false, oneWay = false, station = false) {
   const W = 64, H = 48, side = 6, med = median ? 5 : 0;
   const roadH = H - side * 2, laneH = (roadH - med) / lanes;
-  let s = `<rect width="${W}" height="${H}" fill="#24382a"/><rect width="${W}" height="${side}" fill="#8e97a2"/><rect y="${H - side}" width="${W}" height="${side}" fill="#8e97a2"/><rect y="${side}" width="${W}" height="${roadH}" fill="#3a414e"/>`;
+  const pavement = station ? "#a9896f" : "#8e97a2";
+  let s = `<rect width="${W}" height="${H}" fill="${pavement}"/><rect y="${side}" width="${W}" height="${roadH}" fill="#3a414e"/>`;
   let y = side;
   for (let i = 0; i < lanes; i++) {
     if (median && i === lanes / 2) { s += `<rect y="${y}" width="${W}" height="${med}" fill="#5f7d54"/>`; y += med; }
     y += laneH;
-    if (i < lanes - 1 && !(median && i === lanes / 2 - 1)) {
+    if (!station && i < lanes - 1 && !(median && i === lanes / 2 - 1)) {
       const centre = lanes % 2 === 0 && i === lanes / 2 - 1;
       s += centre ? `<rect y="${y - .8}" width="${W}" height="1.6" fill="#f2c94c"/>`
         : `<line x1="0" x2="${W}" y1="${y}" y2="${y}" stroke="#e8edf2" stroke-dasharray="5 4"/>`;
     }
   }
   if (oneWay) s += `<path d="M24 ${H / 2}h14m-4-3 4 3-4 3" stroke="#e8edf2" stroke-width="1.4" fill="none"/>`;
+  if (station) s += '<path d="M27 10h10m-10 7h10m-10 7h10m-10 7h10m-10 7h10" stroke="#e8dfce" stroke-width="3"/>';
   return <svg className="mp-build-thumb" viewBox={`0 0 ${W} ${H}`} aria-hidden="true" dangerouslySetInnerHTML={{ __html: s }} />;
 }
 
@@ -43,15 +45,19 @@ function trackThumb(tracks: 1 | 2 | 4) {
   return <svg className="mp-build-thumb" viewBox={`0 0 ${W} ${H}`} aria-hidden="true" dangerouslySetInnerHTML={{ __html: s }} />;
 }
 
-/** Top-down station: platforms between tracks; longer and wider for central stations. */
-function stationThumb(central: boolean) {
-  const W = 64, H = 48, len = central ? 58 : 34, x = (W - len) / 2;
+function stationThumb(layout: "local" | "island" | "central") {
+  const W = 64, H = 48, len = layout === "central" ? 58 : layout === "island" ? 50 : 34;
+  const x = (W - len) / 2;
   let s = `<rect width="${W}" height="${H}" fill="#2f3a2c"/>`;
-  const tracks = central ? [12, 20, 28, 36] : [18, 30];
+  const tracks = layout === "central" ? [9, 19, 29, 39] : [17, 31];
   for (const y of tracks) s += `<rect y="${y - 1.5}" width="${W}" height="3" fill="#8b8f95"/>`;
-  const platforms = central ? [[4, 5], [23.5, 1.5], [39, 5]] : [[11, 4], [33, 4]];
+  const platforms = layout === "central" ? [[12, 4], [32, 4]] :
+    layout === "island" ? [[20.5, 7]] : [[10, 4], [34, 4]];
   for (const [y, h] of platforms) s += `<rect x="${x}" y="${y}" width="${len}" height="${h}" rx="1" fill="#e2d6b8"/>`;
-  s += `<rect x="${x + len / 2 - 6}" y="${central ? 2 : 6}" width="12" height="4" rx="1" fill="#6fb6d9"/>`;
+  if (layout === "island") {
+    s += `<rect x="28" y="7" width="8" height="34" rx="1" fill="#6fb6d9"/>`;
+    s += `<path d="M19 8h9M19 40h9" stroke="#adc2c9" stroke-width="4"/>`;
+  } else s += `<rect x="26" y="${layout === "central" ? 2 : 5}" width="12" height="4" rx="1" fill="#6fb6d9"/>`;
   return <svg className="mp-build-thumb" viewBox={`0 0 ${W} ${H}`} aria-hidden="true" dangerouslySetInnerHTML={{ __html: s }} />;
 }
 
@@ -67,6 +73,8 @@ const REGIONAL_ICON: Record<string, string> = {
   external: '<path d="M2 18c2-1 3-1 5 0s3 1 5 0 3-1 5 0 3 1 5 0M4 12h12l-2 4H6zM8 12V8h4l2 4M18 3l1 4 3 2-3 1-1 4-1-4-3-1 3-2z"/>',
   harbor: '<path d="M3 16h18l-3 4H7zM7 16v-5h7l3 5M10 11V7h3v4M2 22c2-1 3-1 5 0s3 1 5 0 3-1 5 0 3 1 5 0"/>',
   airfield: '<path d="M12 2c1 0 1.5 1 1.5 2v5l7 4v2l-7-2v5l2.5 1.5V21L12 20l-4 1v-1.5L10.5 18v-5l-7 2v-2l7-4V4c0-1 .5-2 1.5-2z"/>',
+  cargoPort: '<path d="M4 17V4h15M7 17V8M4 4l3 4 4-4M17 4v6M14 10h6v4h-6zM2 19h20M2 22h6m3 0h5m3 0h3"/>',
+  regionalAirport: '<path d="M4 3h6v18H4zM7 5v2m0 3v3m0 3v3M14 7h6l-1 4h-4zM16 11v9m2-9v9m-4 0h6"/>',
 };
 const ROAD_ICON: Record<string, string> = {
   local: '<path d="M10 3 8.5 21M14 3l1.5 18"/>',
@@ -143,9 +151,12 @@ export function ItemGlyph({ feature, item }: { feature: string; item: CompactIte
     "road.arterial": [6, true, false], "road.highway": [4, true, false],
   };
   if (road[id]) return laneThumb(...road[id]);
+  if (id === "road.station") return laneThumb(2, false, false, true);
   if (id === "road.builder") return svg(ROAD_ICON.custom);
   if (id === "rail.track.single" || id === "rail.track.double" || id === "rail.track.quad") return trackThumb(id === "rail.track.single" ? 1 : id === "rail.track.quad" ? 4 : 2);
-  if (id === "rail.station.local" || id === "rail.station.central" || id === "rail.station.island") return stationThumb(id === "rail.station.central");
+  if (id === "rail.station.local") return stationThumb("local");
+  if (id === "rail.station.island") return stationThumb("island");
+  if (id === "rail.station.central") return stationThumb("central");
   if (id === "rail.depot") return svg('<path d="M3 21V10l9-6 9 6v11"/><path d="M7 21v-7h10v7"/><path d="M9 17h6"/>');
   if (id.startsWith("asset:")) return <>{laneThumb(2)}<span className="mp-build-star" aria-hidden="true">★</span></>;
   // Smart zoning presets: one colour band per use the preset allows.

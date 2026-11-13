@@ -4,8 +4,11 @@
 #include <string>
 #include <vector>
 namespace metroplex::building {
-inline constexpr std::size_t max_private_development_orders=4096;
+inline constexpr std::size_t max_active_private_development_orders = 4096;
 inline constexpr std::size_t max_private_development_receipts=65536;
+// A persisted order requires a unique reservation receipt. The wire record
+// budget is independent from the number of simultaneously active orders.
+inline constexpr std::size_t max_private_development_orders = max_private_development_receipts;
 struct PrivateDevelopmentTerms { double principal_limit=0.0; double annual_interest_rate=0.035; };
 struct PrivateDevelopmentOwner {
  std::uint64_t parcel_id=0; std::uint32_t parcel_generation=0;

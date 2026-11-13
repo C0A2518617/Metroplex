@@ -36,6 +36,7 @@ CorridorDefinition local_street() {
     value.geometry_rules = {8.0, transport::network_maximum_average_grade};
     value.simulation_rules.free_flow_cost = 1.50;
     value.visual_style = {CorridorSurface::Asphalt, 2.5, 0.10, 0.15, false, 1U};
+    value.visual_style.road_appearance = RoadAppearance::Residential;
     return value;
 }
 
@@ -84,6 +85,7 @@ CorridorDefinition arterial() {
     value.geometry_rules = {16.0, transport::network_maximum_average_grade};
     value.simulation_rules.free_flow_cost = 1.10;
     value.visual_style = {CorridorSurface::Concrete, 3.25, 0.10, 0.15, true, 3U};
+    value.visual_style.road_appearance = RoadAppearance::Arterial;
     return value;
 }
 
@@ -111,6 +113,7 @@ CorridorDefinition highway() {
     value.node_rules.allow_at_grade_intersections = false;
     value.simulation_rules.free_flow_cost = 0.85;
     value.visual_style = {CorridorSurface::Asphalt, 3.5, 0.15, 0.20, true, 4U};
+    value.visual_style.road_appearance = RoadAppearance::Arterial;
     return value;
 }
 
@@ -130,6 +133,15 @@ CorridorDefinition japanese_two_lane() {
     value.geometry_rules = {8.0, transport::network_maximum_average_grade};
     value.simulation_rules.free_flow_cost = 1.50;
     value.visual_style = {CorridorSurface::Asphalt, 3.25, 0.10, 0.15, false, 1U};
+    value.visual_style.road_appearance = RoadAppearance::Residential;
+    return value;
+}
+
+CorridorDefinition station_street() {
+    auto value = local_street();
+    value.asset_id = built_in_corridor_asset_id(BuiltInCorridorPreset::StationStreet);
+    value.name = "Station Street";
+    value.visual_style.road_appearance = RoadAppearance::Station;
     return value;
 }
 
@@ -269,6 +281,7 @@ BuiltInCorridorPreset sanitize(BuiltInCorridorPreset preset) noexcept {
     case BuiltInCorridorPreset::Japanese6Lane:
     case BuiltInCorridorPreset::Japanese8Lane:
     case BuiltInCorridorPreset::Japanese2LaneMarked:
+    case BuiltInCorridorPreset::StationStreet:
     case BuiltInCorridorPreset::JapaneseOneLane: return preset;
     }
     return BuiltInCorridorPreset::LocalStreet;
@@ -344,6 +357,7 @@ const RuntimeCorridorRegistry& built_in_corridor_registry() noexcept {
         add(japanese_eight_lane());
         add(japanese_two_lane_marked());
         add(japanese_one_lane());
+        add(station_street());
         return value;
     }();
     return registry;

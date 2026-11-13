@@ -1,6 +1,67 @@
 #ifndef METROPLEX_ROAD_WEATHERING
 #define METROPLEX_ROAD_WEATHERING
 
+float roadMouthWeight(uint metadata, float along) {
+    // The packed interval starts inside the clearance on either side.
+    if ((metadata & 0x80000000U) == 0U) return 1.0f;
+    const float start = float(metadata & 0x7fffU) * .5f;
+    const float end = float((metadata >> 15U) & 0x7fffU) * .5f;
+    return smoothstep(0.0f, 3.5f, min(along - start, end - along));
+}
+
+// Match RoadWalkFinish in road_render.h. A legacy surface still carries its
+// original material and receives a profile-specific default.
+uint roadWalkFinish(uint surface, uint appearance) {
+    if (surface >= 5U && surface <= 10U) return surface;
+    if (surface == 0U) return 5U;
+    return appearance == 2U && surface != 1U ? 7U : 6U;
+}
+
+float3 roadWalkBaseColor(uint finish, uint appearance) {
+    if (finish == 5U) return float3(.247f,.249f,.231f);
+    if (finish == 7U) return float3(.462f,.406f,.341f);
+    if (finish == 8U) return float3(.447f,.461f,.469f);
+    if (finish == 9U) return float3(.454f,.329f,.254f);
+    if (finish == 10U) return float3(.325f,.333f,.302f);
+    return appearance == 3U ? float3(.398f,.418f,.420f) :
+        float3(.424f,.422f,.394f);
+}
+
+float3 roadWalkMaterial(PixelInput input, float3 base, uint finish, bool gutterShoulder,
+    float detailFade, float footprint, uint seed) {
+    if (gutterShoulder) finish = 6U;
+    const bool asphalt = finish == 5U || finish == 10U;
+    const bool staggered = finish == 7U || finish == 9U;
+    [branch] if (!asphalt && footprint < .35f) {
+        const float2 blockSize = finish == 7U ? float2(.20f,.10f) :
+            finish == 8U ? float2(.45f,.45f) : finish == 9U ? float2(.22f,.105f) :
+            float2(.60f,.60f);
+        float2 uv = gutterShoulder ? float2(input.roadCoordinates.x, input.roadCoordinates.y/.60f) :
+            input.worldPosition.xz / blockSize;
+        if (staggered) uv.x += .5f * floor(uv.y);
+        const float2 cell = abs(frac(uv) - .5f);
+        const float aa = max(fwidth(uv.x),fwidth(uv.y));
+        const float joints = (1.0f - smoothstep(.02f-aa,.035f+aa,.5f-max(cell.x,cell.y))) *
+            (1.0f - smoothstep(.07f,.30f,aa));
+        const float stone = water_hash01(floor(uv), seed^0x424c4f43U, 1.0f);
+        base *= 1.0f + (stone-.5f) * (staggered ? .15f : .085f) *
+            (1.0f - smoothstep(.15f,.50f,aa));
+        base = lerp(base,base * float3(.69f,.72f,.67f),joints*.67f);
+        const float moisture = water_hash01(input.worldPosition.xz,seed^0x4d4f5353U,2.9f);
+        base = lerp(base,base * float3(.60f,.78f,.49f),
+            joints * smoothstep(.76f,.96f,moisture) * detailFade * .40f);
+    }
+    [branch] if (roadTextureSliceCount >= 5U && detailFade > .001f) {
+        const float tileMetres = finish == 10U ? 1.5f : asphalt ? 2.5f : 2.4f;
+        const float photo = dot(sampleMaterialTextureBias(
+            float3(input.worldPosition.xz / tileMetres, asphalt ? 0.0f : 4.0f),
+            lerp(.35f,2.3f,smoothstep(.10f,.65f,footprint))).rgb,
+            float3(.2126f,.7152f,.0722f));
+        base *= lerp(1.0f,.73f+photo*.76f,detailFade*(asphalt ? .65f : .44f));
+    }
+    return base;
+}
+
 // Presentation-only road age. No construction age or directional traffic
 // arrives in this vertex stream, so use stable world cells and road class.
 // Full detail uses nine cell distances, with no texture fetches. Budget tiers
@@ -11,7 +72,7 @@ bool roadWeatheringAsphalt(PixelInput input) {
     return input.roadProfile!=0U && input.traffic==0U &&
         (input.roadFlags&furniture)==0U && (input.roadFlags&4U)==0U &&
         (element==0U || element==4U || element==22U) &&
-        ((input.roadFlags>>16U)&255U)==0U;
+        ((input.roadFlags>>16U)&31U)==0U;
 }
 
 float roadWeatheringFade(PixelInput input) {
@@ -27,7 +88,8 @@ float roadWeatheringWheel(PixelInput input) {
     const float offset=min(.76f,max(.5f,input.materialTint.g)*.27f);
     const float distance=abs(abs(input.materialTint.r)-offset);
     const float aa=max(.025f,fwidth(input.materialTint.r));
-    return 1-smoothstep(.08f,.22f+aa,distance);
+    return (1-smoothstep(.08f,.22f+aa,distance)) *
+        roadMouthWeight(input.assetMaterial,input.roadCoordinates.y);
 }
 
 float roadWeatheringAge(PixelInput input) {
@@ -55,8 +117,9 @@ float3 roadWeatheringAlbedo(PixelInput input,float3 asphalt,float detailFade) {
     asphalt*=1+patch*(patchChoice>.95f ? .10f : -.16f)*fade;
     const float wheel=roadWeatheringWheel(input);
     const float oilNoise=water_hash01(p,seed^0x4F494CU,1.7f);
-    const float laneCentre=(input.materialTint.b>=1.f && (input.roadFlags&1U)==0U) ?
-        1-smoothstep(.12f,.48f,abs(input.materialTint.r)) : 0;
+    const bool lane=(input.materialTint.b>=1.f && (input.roadFlags&1U)==0U);
+    const float laneWeight=lane ? roadMouthWeight(input.assetMaterial,input.roadCoordinates.y) : 0.0f;
+    const float laneCentre=(1-smoothstep(.12f,.48f,abs(input.materialTint.r)))*laneWeight;
     asphalt*=1-fade*(wheel*.035f+laneCentre*smoothstep(.58f,.84f,oilNoise)*.12f*age);
 #if METROPLEX_AUTHORED_LIGHT
     return asphalt;
@@ -83,7 +146,7 @@ float3 roadWeatheringAlbedo(PixelInput input,float3 asphalt,float detailFade) {
     const float edgePath=.88f+.012f*sin(input.roadCoordinates.y*.9f)+
         .007f*sin(input.roadCoordinates.y*2.7f);
     const float edgeAA=max(.001f,fwidth(lateral));
-    const float edgeCrack=(1-smoothstep(.0015f,.003f+edgeAA,abs(lateral-edgePath)))*
+    const float edgeCrack=laneWeight*(1-smoothstep(.0015f,.003f+edgeAA,abs(lateral-edgePath)))*
         (1-smoothstep(.02f,.09f,footprint));
     return asphalt*(1-fade*(crack*damaged*.28f+edgeCrack*age*.22f));
 #endif

@@ -414,7 +414,7 @@ Color tint(Color color, bool preview, bool valid) noexcept {
     return color;
 }
 
-void append_fire_station(RoadRenderMesh& mesh,
+[[maybe_unused]] void append_fire_station(RoadRenderMesh& mesh,
     const civic::CivicFacility& facility, double ground,
     bool preview, bool placement_valid) {
     // A compact Japanese municipal fire station, composed as a working site
@@ -731,7 +731,7 @@ void append_station_patrol(RoadRenderMesh& mesh,const civic::CivicFacility& faci
     }
 }
 
-void append_police_station(RoadRenderMesh& mesh,
+[[maybe_unused]] void append_police_station(RoadRenderMesh& mesh,
     const civic::CivicFacility& facility, double ground,
     bool preview, bool placement_valid) {
     // A compact Japanese police station with a legible public front and a
@@ -1018,7 +1018,7 @@ void append_police_station(RoadRenderMesh& mesh,
     }
 }
 
-void append_healthcare_facility(RoadRenderMesh& mesh,
+[[maybe_unused]] void append_healthcare_facility(RoadRenderMesh& mesh,
     const civic::CivicFacility& facility, double ground,
     bool preview, bool placement_valid) {
     // A compact general hospital has to communicate much more than a medical
@@ -1329,19 +1329,50 @@ void append_healthcare_facility(RoadRenderMesh& mesh,
     }
 }
 
-#include METROPLEX_CIVIC_DETAILS
 #if METROPLEX_CIVIC_REFERENCE_BATCH
-#include "engine/graphics/reference_batch/civic_realistic.h"
-#include "engine/graphics/reference_batch/civic_fire_major.h"
-#include "engine/graphics/reference_batch/civic_education_standard.h"
-#include "engine/graphics/reference_batch/civic_education_major.h"
-
 #include "engine/graphics/reference_batch/civic_police_small.h"
-#include "engine/graphics/reference_batch/civic_healthcare_small.h"
-#include "engine/graphics/reference_batch/civic_police_standard.h"
-#include "engine/graphics/reference_batch/civic_police_major.h"
-#include "engine/graphics/reference_batch/civic_healthcare_standard.h"
-#include "engine/graphics/reference_batch/civic_healthcare_major.h"
+#include "engine/graphics/reference_batch/civic_site.h"
+#include "engine/graphics/reference_batch/civic_fire_stations.h"
+#include "engine/graphics/reference_batch/civic_police_sites.h"
+#include "engine/graphics/reference_batch/civic_healthcare_sites.h"
+#include "engine/graphics/reference_batch/civic_education_sites.h"
+
+void append_civic_site(RoadRenderMesh& mesh,const civic::CivicFacility& facility,
+    double ground,bool preview,bool placement_valid) {
+    using Service=civic::CivicServiceType;
+    using Size=civic::CivicFacilityArchetype;
+    // The historic civic site frontage is local -Z. Stored and manually
+    // specified facility rotations retain the direction of their entrance.
+    const batch_civic::Site site{mesh,facility,ground,preview,placement_valid};
+    const bool small=facility.archetype==Size::Small;
+    const bool major=facility.archetype==Size::Major;
+    using namespace batch_civic;
+    switch (facility.service) {
+    case Service::Fire:
+        if (small) fire_substation(site);
+        else if (major) fire_headquarters(site);
+        else fire_station(site);
+        break;
+    case Service::Police:
+        if (small) police_box(site);
+        else if (major) police_headquarters(site);
+        else police_station(site);
+        if (!small) append_station_patrol(mesh,facility,ground,preview,placement_valid);
+        break;
+    case Service::Healthcare:
+        if (small) clinic(site);
+        else if (major) major_hospital(site);
+        else hospital(site);
+        break;
+    case Service::Education:
+        if (small) nursery(site);
+        else if (major) secondary_school(site);
+        else elementary_school(site);
+        break;
+    }
+}
+#else
+#include METROPLEX_CIVIC_DETAILS
 #endif
 
 
@@ -1355,18 +1386,7 @@ RoadRenderMesh build_civic_facility_mesh(const civic::CivicFacility& facility,
     const auto grounding = sample_facility_grounding(terrain, facility.x,
         facility.z, facility.rotation, width, depth);
     const double ground = grounding.placement_height;
-    // Fire, police and healthcare retain their compact overview silhouettes.
-    // Education deliberately spends a larger (still bounded) detail budget so
-    // the one Demo 1 school holds up when the player zooms to street level.
-    const auto body = tint({0.58F, 0.63F, 0.66F, 1.0F}, preview, placement_valid);
-    const auto roof = tint({0.27F, 0.31F, 0.34F, 1.0F}, preview, placement_valid);
-    const auto glass = tint({0.25F, 0.54F, 0.63F, 1.0F}, preview, placement_valid);
     const auto paving = tint({0.42F, 0.45F, 0.43F, 1.0F}, preview, placement_valid);
-    const auto green = tint({0.28F, 0.48F, 0.30F, 1.0F}, preview, placement_valid);
-    const auto white = tint({0.88F, 0.88F, 0.82F, 1.0F}, preview, placement_valid);
-    const auto red = tint({0.78F, 0.22F, 0.16F, 1.0F}, preview, placement_valid);
-    const auto blue = tint({0.20F, 0.35F, 0.62F, 1.0F}, preview, placement_valid);
-    const auto yellow = tint({0.82F, 0.64F, 0.20F, 1.0F}, preview, placement_valid);
 
     // Recess the skirt slightly under the site slab.  Its top overlaps the
     // slab by two centimetres, while its bottom reaches below the lowest
@@ -1382,29 +1402,30 @@ RoadRenderMesh build_civic_facility_mesh(const civic::CivicFacility& facility,
         foundation, authored_material_flags(0.03F, 0.94F, 0.0F,
             texture_wall_mortar_light), 0U, 0.30F);
 
+    const auto pavement_first = mesh.vertices.size();
     append_box(mesh, facility.x, facility.z, facility.rotation, 0.0, 0.0,
         width, depth, ground + 0.04, 0.14, paving);
-    if (
 #if METROPLEX_CIVIC_REFERENCE_BATCH
-        batch_civic_realistic::append(mesh,facility,ground,preview,placement_valid) ||
-        batch_civic_police_small::append(mesh,facility,ground,preview,placement_valid) ||
-        batch_civic_healthcare_small::append(mesh,facility,ground,preview,placement_valid) ||
-        batch_civic_police_standard::append(mesh,facility,ground,preview,placement_valid) ||
-        batch_civic_police_major::append(mesh,facility,ground,preview,placement_valid) ||
-        batch_civic_healthcare_standard::append(mesh,facility,ground,preview,placement_valid) ||
-        batch_civic_healthcare_major::append(mesh,facility,ground,preview,placement_valid) ||
-        batch_civic_fire_major::append(mesh,facility,ground,preview,placement_valid) ||
-        batch_civic_education_standard::append(mesh,facility,ground,preview,placement_valid) ||
-        batch_civic_education_major::append(mesh,facility,ground,preview,placement_valid) ||
-
-#endif
-        append_japanese_civic(mesh,facility,ground,preview,placement_valid)) {
-
+    for (auto i=pavement_first; i<mesh.vertices.size(); ++i)
+        assign_building_surface_image(mesh.vertices[i],surface_asphalt);
+    append_civic_site(mesh,facility,ground,preview,placement_valid);
+    fill_building_surface_images(mesh);
+#else
+    (void)pavement_first;
+    if (append_japanese_civic(mesh,facility,ground,preview,placement_valid)) {
         if (facility.service == civic::CivicServiceType::Police && facility.archetype != civic::CivicFacilityArchetype::Small)
             append_station_patrol(mesh,facility,ground,preview,placement_valid);
         mesh.structural_values.resize(mesh.vertices.size(),0U);
         return mesh;
     }
+    const auto body = tint({0.58F, 0.63F, 0.66F, 1.0F}, preview, placement_valid);
+    const auto roof = tint({0.27F, 0.31F, 0.34F, 1.0F}, preview, placement_valid);
+    const auto glass = tint({0.25F, 0.54F, 0.63F, 1.0F}, preview, placement_valid);
+    const auto green = tint({0.28F, 0.48F, 0.30F, 1.0F}, preview, placement_valid);
+    const auto white = tint({0.88F, 0.88F, 0.82F, 1.0F}, preview, placement_valid);
+    const auto red = tint({0.78F, 0.22F, 0.16F, 1.0F}, preview, placement_valid);
+    const auto blue = tint({0.20F, 0.35F, 0.62F, 1.0F}, preview, placement_valid);
+    const auto yellow = tint({0.82F, 0.64F, 0.20F, 1.0F}, preview, placement_valid);
     if (facility.service == civic::CivicServiceType::Fire) {
         append_fire_station(mesh, facility, ground, preview, placement_valid);
     } else if (facility.service == civic::CivicServiceType::Police) {
@@ -1767,6 +1788,7 @@ RoadRenderMesh build_civic_facility_mesh(const civic::CivicFacility& facility,
     }
     if(facility.service==civic::CivicServiceType::Police && facility.archetype != civic::CivicFacilityArchetype::Small)
         append_station_patrol(mesh,facility,ground,preview,placement_valid);
+#endif
     mesh.structural_values.resize(mesh.vertices.size(),0U);
     return mesh;
 }

@@ -71,6 +71,14 @@ describe("road height profile controls", () => {
     expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type:"roadElevation", height:6 }));
   });
 
+  it("selects station street through the road builder", () => {
+    authoritativeSnapshotStore.set({ type:"snapshot" } as PlayerSnapshot);
+    button(roadButtons(), "Station street").props.onClick?.();
+    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({
+      type:"roadBuilder", action:"selectStationStreet",
+    }));
+  });
+
   it("reflects the native terrain mode and can switch to the bridge friendly mode", () => {
     authoritativeSnapshotStore.set({
       type:"snapshot", roadHeightMode:"FollowTerrain",

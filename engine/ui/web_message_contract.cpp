@@ -511,7 +511,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "cityNetworks") valid = string_is("action", {"policy"}) &&
         number_is("freightRoadAllocation",0,1) && number_is("freightRailAllocation",0,1);
     else if (type == "regionalTransport") {
-        valid = string_is("action",{"busStop","harbor","airfield","line","finish","back","cancel","rotate"}) ||
+        valid = string_is("action",{"busStop","harbor","airfield","cargoPort","regionalAirport","line","finish","back","cancel","rotate"}) ||
             (string_is("action",{"select","remove"})&&number_is("id",1,9007199254740991.0,true)) ||
             (string_is("action",{"rename"})&&number_is("id",1,9007199254740991.0,true)&&string_field("name")) ||
             (string_is("action",{"buses"})&&number_is("id",1,9007199254740991.0,true)&&number_is("buses",1,32,true)) ||
@@ -568,7 +568,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "municipalLand") valid = string_is("action", {"purchase", "sell"}) &&
         number_is("id", 1, 9007199254740991.0, true) && number_is("generation", 0, 4294967295.0, true);
     else if (type == "zoneStyle") valid = number_is("density", 0.0, 4.0, true);
-    else if (type == "utilityFacility") valid = string_is("kind", {"Power", "Water", "Sewage", "WaterIntakePump", "WellPump", "SewageOutfall", "SewageLiftStation",  "Landfill", "WasteIncinerator", "RecyclingCenter", "PocketPark", "StationPlaza", "MegaSolar", "WindTurbine", "LargeWindTurbine", "NuclearPowerPlant", "RadioMast", "TelecomTower", "ServerFarm"});
+    else if (type == "utilityFacility") valid = string_is("kind", {"Power", "Water", "Sewage", "WaterIntakePump", "WellPump", "SewageOutfall", "SewageLiftStation", "WaterTowerSmall", "WaterTowerMedium", "WaterTowerLarge", "SewagePlantCompact", "Landfill", "WasteIncinerator", "RecyclingCenter", "PocketPark", "StationPlaza", "DistrictPark", "DisasterPark", "MegaSolar", "WindTurbine", "LargeWindTurbine", "NuclearPowerPlant", "RadioMast", "TelecomTower", "ServerFarm"});
     else if (type == "directConstruction") valid = string_field("id") && number_is("price", .01, 1e15);
     else if (type == "propTool") valid = string_is("kind", {"VendingMachine", "Tree", "Bench", "RecyclingBins", "FlowerBed", "Driftwood", "SandFence", "BeachSign", "Tetrapod", "FishingBoat", "Boardwalk", "Remove"});
     else if (type == "propSettings") valid = string_is("mode", {"Single", "Row"}) &&

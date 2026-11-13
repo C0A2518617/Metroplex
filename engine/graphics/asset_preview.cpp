@@ -1,5 +1,6 @@
 #include "engine/graphics/asset_preview.h"
 #include "engine/graphics/reference_batch/shrine.h"
+#include "engine/graphics/building_surface_texture.h"
 #include "engine/graphics/asset_sky_visibility.h"
 #include "engine/graphics/broadleaf_tree.h"
 #include "engine/graphics/parcel_life_dressing.h"
@@ -195,10 +196,48 @@ AuthoredBuildingMaterial procgen_material(const assets::AssetMaterialSlot* mater
     return M::Unknown;
 }
 
+unsigned default_material_image(const assets::AssetMaterialSlot& material) {
+    std::string name = material.name;
+    for (auto& c : name) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+    const auto has = [&](std::initializer_list<std::string_view> words) {
+        return std::any_of(words.begin(), words.end(), [&](auto word) { return name.find(word) != std::string::npos; });
+    };
+    if (has({"glass", "glazing", "polycarbonate", "pane"})) return surface_glass;
+    if (has({"brick"})) return surface_brick;
+    if (has({"asphalt", "tarmac"})) return surface_asphalt;
+    if (has({"lawn", "grass", "leaf", "shrub", "hedge", "foliage"})) return surface_lawn;
+    if (has({"gravel", "pebble", "ballast"})) return surface_gravel;
+    if (has({"soil", "earth", "sand", "mulch"})) return surface_earth;
+    if (has({"slate", "shingle"})) return surface_slate;
+    if (has({"corrugated", "standing seam", "roof-metal", "metal roof"})) return surface_metal_roof;
+    if (has({"cardboard", "carton"})) return surface_cardboard;
+    if (has({"timber", "wood", "cedar", "plywood", "boarded"})) return surface_wood;
+    if (has({"plaster", "mortar", "stucco", "rendered wall"})) return surface_plaster;
+    if (has({"tile", "ceramic", "siding"})) return surface_tile;
+    if (has({"stainless", "bare metal", "aluminum", "aluminium", "galvanized"})) return surface_steel;
+    if (has({"metal", "steel", "sash", "trim", "louver"})) return surface_painted_metal;
+    if (has({"plastic", "rubber", "vinyl", "sealant", "upholstery"})) return surface_plastic;
+    if (has({"sign", "emission", "label", "letter", "white", "stripe"})) return surface_paint;
+    switch (procgen_material(&material)) {
+    case AuthoredBuildingMaterial::WindowGlass: case AuthoredBuildingMaterial::ShopGlass: return surface_glass;
+    case AuthoredBuildingMaterial::Plaster: return surface_plaster;
+    case AuthoredBuildingMaterial::Siding: case AuthoredBuildingMaterial::Tile:
+    case AuthoredBuildingMaterial::RoofTile: return surface_tile;
+    case AuthoredBuildingMaterial::Wood: case AuthoredBuildingMaterial::Boards: return surface_wood;
+    case AuthoredBuildingMaterial::Vegetation: return surface_lawn;
+    case AuthoredBuildingMaterial::Metal: return surface_steel;
+    case AuthoredBuildingMaterial::Trim: case AuthoredBuildingMaterial::Sign: return surface_paint;
+    default: return surface_concrete;
+    }
+}
+
 bool resolve_texture_slots(const std::filesystem::path& root,
     const assets::AssetDocument& document, std::vector<std::uint32_t>& slots,
     std::string* error) {
     slots.assign(document.materials.size(),0U);
+    for (std::size_t i=0; i<document.materials.size(); ++i)
+        if (document.materials[i].texture.empty() || document.objects.empty())
+            slots[i]=default_material_image(document.materials[i]);
     if (std::none_of(document.materials.begin(),document.materials.end(),
         [](const auto& material){return !material.texture.empty();})) return true;
     assets::TextureRegistry local_registry;
@@ -1149,7 +1188,11 @@ bool build_asset_preview_mesh(const std::filesystem::path& asset_root,
         fail(error,"invalid preview limits"); return false;
     }
     if (!assets::validate(document,error)) return false;
-    if (shrine::owns(document)) return shrine::build(document,output,error,limits);
+    if (shrine::owns(document)) {
+        if (!shrine::build(document,output,error,limits)) return false;
+        fill_building_surface_images(output);
+        return true;
+    }
     std::vector<std::uint32_t> texture_slots;
     if (!resolve_texture_slots(asset_root,document,texture_slots,error)) return false;
     RoadRenderMesh generated;
@@ -1217,6 +1260,7 @@ bool build_asset_preview_mesh(const std::filesystem::path& asset_root,
                 (q(v.position[1],0,64,127)<<8U)|(q(v.position[2],32,64,255)<<15U);
             v.asset_material|=architectural_lighting_material_marker|0x02000004U|(14U<<3U);
         }
+    fill_building_surface_images(generated);
     output=std::move(generated);
     if (error != nullptr) error->clear();
     return true;

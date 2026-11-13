@@ -1208,7 +1208,12 @@ float3 cinemaScreenLighting(float2 uv,float depth,float3 color,float localOcclus
     if (depth>=.999999f || cinematicCamera.w>=2.0f) return color;
     const uint postTier=postQualityTier();
     float3 p=reconstructViewPosition(uv,depth);
-    if(hdrScene.SampleLevel(linearClamp,uv,0).a>=2.0f)
+    const int2 sceneSize=(int2)round(1.0f/inverseFullResolution);
+    const int2 scenePixel=clamp((int2)(uv*sceneSize),0,sceneSize-1);
+    // Alpha carries discrete surface classes. A filtered sample between
+    // pavement and a wall could otherwise be decoded as highly glossy glass.
+    const float surfaceAlpha=hdrScene.Load(int3(scenePixel,0)).a;
+    if(surfaceAlpha>=2.0f)
         return waterScreenReflection(uv,p,color);
     // In ordinary daytime neither headlights, lamps nor window spill can
     // contribute. Keep the water path above and skip receiver derivatives.
@@ -1219,6 +1224,12 @@ float3 cinemaScreenLighting(float2 uv,float depth,float3 color,float localOcclus
     if (dot(n,p)>0.0f) n=-n;
     float edge=max(length(ddx(p)),length(ddy(p)));
     if (edge>max(3.0f,p.z*.015f)) return color;
+    // Wet road receivers reserve opaque alpha 1.75–1.95. The ordinary
+    // glass guide stays below this range. Decode it on both sides of the
+    // junction and use the same positioned sources as diffuse lighting.
+    const bool wetPavement=surfaceAlpha>=wetRoadAlphaBase;
+    const float pavementWetness=saturate((surfaceAlpha-wetRoadAlphaBase)/wetRoadAlphaRange);
+    const float3 view=normalize(-p);
     color=vehicleHeadlightLighting(uv,p,n,color,localOcclusionEnabled);
     // At/after 220 m the unchanged final receiver fade is exactly zero.
     // Avoid the whole light/occlusion loop, preserving nearer receivers,
@@ -1250,13 +1261,14 @@ float3 cinemaScreenLighting(float2 uv,float depth,float3 color,float localOcclus
             [branch] if(any(abs(delta)>=source.w)) continue;
             float distance=length(delta);
             if(distance>=source.w) continue;
-            float weight=saturate(dot(n,delta/max(.01f,distance)))*
-                pow(saturate(1-distance/source.w),2)*.42f;
+            const float3 lightDirection=delta/max(.01f,distance);
+            const float incidence=saturate(dot(n,lightDirection));
+            float falloff=pow(saturate(1-distance/source.w),2)*.42f;
             // Shielded street fixtures light downward, not the treetops/sky.
-            weight*=smoothstep(.02f,.35f,dot(delta/max(.01f,distance),localLampUpCutoff.xyz));
+            falloff*=smoothstep(.02f,.35f,dot(lightDirection,localLampUpCutoff.xyz));
             // A screen-depth ray catches visible walls between lamp and receiver.
             // Off-screen/hidden blockers are a documented limitation, not RT.
-            if(localOcclusionEnabled>.5f && weight>.001f && postTier<3U) {
+            if(localOcclusionEnabled>.5f && falloff*incidence>.001f && postTier<3U) {
                 // Five points on a 0.30 m luminaire disk. Each ray uses eight
                 // depth taps: 40 fetches total, equal to the former 8x5 cross.
                 // Offsetting the emitter endpoint moves the projected blocker
@@ -1326,9 +1338,14 @@ float3 cinemaScreenLighting(float2 uv,float depth,float3 color,float localOcclus
                     areaVisibility+=localLampOcclusionVisibility(
                         maximumOcclusion,continuousSupport);
                 }
-                weight*=areaVisibility/float(emitterCount);
+                falloff*=areaVisibility/float(emitterCount);
             }
-            color+=receiver*localLampColors[lamp].rgb*float3(1.12f,0.95f,0.76f)*weight*1.38f*nightFactor*
+            float3 response=receiver*float3(1.12f,0.95f,0.76f)*incidence;
+            [branch] if (pavementWetness > .01f && incidence > .001f) {
+                response+=cinemaSpecularLobe(n,view,lightDirection,
+                    lerp(.72f,.39f,pavementWetness),.038f)*pavementWetness*.60f;
+            }
+            color+=response*localLampColors[lamp].rgb*falloff*1.38f*nightFactor*
                 lerp(1.0f,1.30f,tiltShift.w)*
                 (1-smoothstep(160.0f,220.0f,p.z));
         }
@@ -1393,7 +1410,8 @@ float3 cinemaScreenLighting(float2 uv,float depth,float3 color,float localOcclus
         saturate(color*3.2f+.18f);
     if (!cinemaEnabled()) return color;
     // Alpha >1 is written ONLY by opted-in opaque glass / wet road materials.
-    float reflectivity=saturate(hdrScene.SampleLevel(linearClamp,uv,0).a-1.0f);
+    float reflectivity=wetPavement ? pavementWetness*.14f :
+        saturate(surfaceAlpha-1.0f);
     if (reflectivity<=.02f || postTier>=3U) return color;
     float3 direction=reflect(normalize(p),n);
     float previousDelta=-1.0f;
@@ -1461,26 +1479,26 @@ float3 sceneAtmosphere(float3 color,float2 uv,float3 world,float3 viewRay,float 
     // Channel-dependent transmission gently cools the distance while
     // preserving near-surface chroma and silhouettes. No city-edge mask
     // or screen-Y curtain may hide real geography.
-    const float valleyMist=exp(-max(0.0f,world.y)/140.0f)*
-        smoothstep(180.0f,1800.0f,pathLength)*0.18f*(0.4f+0.6f*atmosphericStrength);
-    // Clear daylight keeps the near shoreline and forest distinct before
-    // the long low-angle veil accumulates. Rain and night retain their prior
-    // range and strength; this same function also shades reflected terrain.
     const float clearDay=saturate(daylight)*(1.0f-saturate(rainWetness));
+    const float valleyMist=exp(-max(0.0f,world.y)/140.0f)*
+        smoothstep(lerp(180.0f,450.0f,clearDay),lerp(1800.0f,2300.0f,clearDay),pathLength)*
+        lerp(.18f,.125f,clearDay)*(0.4f+0.6f*atmosphericStrength);
     const float horizonVeil=smoothstep(lerp(650.0f,1100.0f,clearDay),
         lerp(2800.0f,4000.0f,clearDay),pathLength)*
         exp2(-max(0.0f,abs(viewRay.y))*14.0f)*lerp(.82f,.55f,clearDay)*
         (0.4f+0.6f*atmosphericStrength);
-    // Humid low city air separates the back streets and mountain foothills
-    // in the 1 km composition. Distance-based, never a screen-space curtain.
-    const float duskMist=tiltShift.w*atmosphericStrength*.24f*
-        smoothstep(250.0f,1600.0f,pathLength)*exp(-max(0.0f,world.y)/500.0f);
-    const float3 opticalDepth=air.molecular*1.16f*float3(.64f,1.0f,1.58f)+
-        air.aerosol*1.32f+(valleyMist+horizonVeil+duskMist)*float3(.85f,.96f,1.08f);
-    const float3 transmission=exp(-opticalDepth);
+    // Warm horizon scatter is directional. The dawn air can glow above the
+    // skyline while a shaded street keeps its own dark foreground values.
+    const float morning=1.0f-smoothstep(.45f,.55f,skySunDirection.w);
     const float sunCos=saturate(dot(viewRay,skySunDirection.xyz));
     const float facingSun=pow(sunCos,6.5f);
     const float broadMie=pow(sunCos,1.8f);
+    const float twilightMist=tiltShift.w*atmosphericStrength*
+        lerp(.14f,.37f,morning)*(.34f+.66f*broadMie)*
+        smoothstep(250.0f,1600.0f,pathLength)*exp(-max(0.0f,world.y)/500.0f);
+    const float3 opticalDepth=air.molecular*1.16f*float3(.64f,1.0f,1.58f)+
+        air.aerosol*1.32f+(valleyMist+horizonVeil+twilightMist)*float3(.85f,.96f,1.08f);
+    const float3 transmission=exp(-opticalDepth);
 #ifdef METROPLEX_GROUND_AIR_LUT
     const float3 horizonAir=groundAirLut.SampleLevel(linearClamp,uv,0).rgb;
 #else
@@ -1492,18 +1510,20 @@ float3 sceneAtmosphere(float3 color,float2 uv,float3 world,float3 viewRay,float 
     aerosolAir=lerp(aerosolAir,float3(.62f,.63f,.61f),saturate(atmosphereEye.w)*.60f*daylight);
     // Warm low city air gives way to blue haze over distant ridges.
     const float ridgeDistance=smoothstep(600.0f,2400.0f,pathLength);
-    const float3 duskAir=lerp(float3(.70f,.40f,.29f),float3(.25f,.24f,.43f),ridgeDistance);
-    aerosolAir=lerp(aerosolAir,duskAir,tiltShift.w*.68f*(1.0f-rainWetness));
-    const float aerosolShare=(air.aerosol*1.32f+valleyMist+horizonVeil)/
-        max(air.molecular*1.16f+air.aerosol*1.32f+valleyMist+horizonVeil,1.e-6f);
-    const float3 clearAir=lerp(molecularAir,aerosolAir,aerosolShare*.68f);
+    const float3 twilightNear=lerp(float3(.72f,.32f,.17f),float3(1.02f,.55f,.40f),morning);
+    const float3 twilightAir=lerp(twilightNear,float3(.25f,.24f,.43f),ridgeDistance);
+    aerosolAir=lerp(aerosolAir,twilightAir,tiltShift.w*(.32f+.43f*broadMie)*(1.0f-rainWetness));
+    const float aerosolShare=(air.aerosol*1.32f+valleyMist+horizonVeil+twilightMist)/
+        max(air.molecular*1.16f+air.aerosol*1.32f+valleyMist+horizonVeil+twilightMist,1.e-6f);
+    const float3 clearAir=lerp(molecularAir,aerosolAir,aerosolShare*lerp(.68f,.52f,clearDay));
     const float3 duskHorizonAir=lerp(horizonAir,float3(.23f,.22f,.40f),
         tiltShift.w*ridgeDistance*.72f*(1.0f-rainWetness));
     const float3 distantHorizonBlend=lerp(clearAir,duskHorizonAir,
         smoothstep(750.0f,2500.0f,pathLength)*0.68f);
     const float3 rainyAir=lerp(float3(.040f,.055f,.075f),
         float3(.235f,.275f,.305f),daylight);
-    const float3 activeAir=lerp(lerp(float3(.014f,.025f,.054f),distantHorizonBlend,daylight),
+    const float airDay=saturate(daylight+tiltShift.w*lerp(.19f,.38f,morning));
+    const float3 activeAir=lerp(lerp(float3(.014f,.025f,.054f),distantHorizonBlend,airDay),
         rainyAir,rainWetness*.78f);
     color=color*transmission+activeAir*(1.0f-transmission);
     return color;
@@ -1794,14 +1814,17 @@ float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
     // Recalibrate the legacy exposure for display-encoded SDR; the former
     // settings compensated for direct linear values in an UNORM swapchain.
     color = acesFilm(color * exposure * (cinemaEnabled()? .84f : .72f) * lerp(1.0f,1.20f,photoGradeStrength));
-    // A gentle SDR midtone curve restores separation after display encoding.
-    // Preserve deep-night visibility; daytime pale walls need a firmer toe.
-    color = pow(saturate(color), lerp(0.98f, 1.14f, daylight));
+    // Apply the toe to luminance. Independent channel exponents change the
+    // hue of orange sunlight and deep blue evening shadows.
+    const float mappedLuma=dot(color,float3(.2126f,.7152f,.0722f));
+    color*=pow(max(mappedLuma,.001f),lerp(.015f,.15f,daylight));
     const float luminance = dot(color, float3(0.2126f, 0.7152f, 0.0722f));
     // Display encoding already lifts shadow detail. Only deep night needs a
     // tiny toe; the old constant pedestal flattened clear daylight facades.
     color += (1.0f - saturate(luminance * 3.0f)) * 0.004f * nightFactor;
-    color = lerp(luminance.xxx, color, 1.16f);
+    const float chroma = max(color.r,max(color.g,color.b))-min(color.r,min(color.g,color.b));
+    color = lerp(luminance.xxx,color,lerp(1.16f,1.02f,
+        smoothstep(.10f,.42f,chroma)*daylight));
     // Subtle Complementary-inspired split-toning: cool sky-tinted shadows and
     // warm golden-cream sunlit highlights.
     const float highlightWeight = smoothstep(0.18f, 0.72f, luminance);
@@ -1822,6 +1845,10 @@ float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
     const float smartLuma=dot(color,float3(.2126f,.7152f,.0722f));
     color=lerp(smartLuma.xxx,color,lerp(1.0f,smartColorFilter.w,smartStrength));
     color*=lerp(1.0f.xxx,smartColorFilter.rgb,smartStrength);
+    const float hour=skySunDirection.w*24.0f;
+    const float quietNight=max(smoothstep(22.0f,23.8f,hour),1.0f-smoothstep(3.0f,4.8f,hour));
+    const float nightMidtone=1.0f-smoothstep(.16f,.65f,smartLuma);
+    color*=1.0f-.24f*quietNight*nightFactor*nightMidtone;
     // Parametric equivalent of a small colour LUT. SDR-linear lift, gamma
     // approximation, gain and saturation; highlights retain warm window colour.
     [branch] if(lookLift.w>0.0f) {

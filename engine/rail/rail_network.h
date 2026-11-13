@@ -452,7 +452,8 @@ struct RailStation {
     // transform; connecting track must never rotate the already placed asset.
     double heading_radians = 0.0;
     // Rail save v14: authored civic presentation survives renaming without
-    // changing the narrow corridor's operational layout or track topology.
+    // changing track topology. New long surface island stations use this flag
+    // for their raised concourse; older island sites keep their original access.
     bool civic_concourse = false;
     // Rail save v15. Zero preserves the exact historical layout dimensions.
     // A supported nonzero preset changes longitudinal geometry only.
@@ -562,7 +563,8 @@ struct RailStationExtensionResult {
 };
 
 [[nodiscard]] constexpr bool rail_station_has_civic_concourse(const RailStation& station) noexcept {
-    return station.layout == RailStationLayout::CentralTenCar || station.civic_concourse;
+    return station.layout == RailStationLayout::CentralTenCar ||
+        (station.layout != RailStationLayout::IslandTwoTrack && station.civic_concourse);
 }
 
 // Civil geometry is independent of the displayed station name and the saved
@@ -1017,7 +1019,8 @@ public:
         RailElevationMode elevation_mode = RailElevationMode::Surface,
         StationDocumentRevision document_revision = {},
         RailStationLayout layout = RailStationLayout::LegacyCompact,
-        double heading_radians = 0.0, double platform_length_metres = 0.0);
+        double heading_radians = 0.0, double platform_length_metres = 0.0,
+        bool civic_concourse = false);
     // Network-only preflight. The caller must validate the prospective station
     // site against land, terrain, buildings/roads and physical train occupancy.
     // Successful extension preserves every station/stop/node/edge/service ID;

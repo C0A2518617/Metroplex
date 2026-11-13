@@ -370,16 +370,8 @@ public:
     [[nodiscard]] const RoadRenderMesh& rail_train_mesh_for_selection() const noexcept { return pending_rail_train_; }
     // Regional facilities/border signs and moving vehicles have independent
     // lifetimes. Neither publication rewrites the rail/train overlay.
-    void set_regional_transport_static_mesh(RoadRenderMesh mesh) {
-        regional_transport_static_.bounds = mesh_vertex_bounds(mesh.vertices);
-        regional_transport_static_.pending = std::move(mesh);
-        ++regional_transport_static_.revision;
-    }
-    void set_regional_transport_vehicle_mesh(const RoadRenderMesh& mesh) {
-        regional_transport_vehicles_.bounds = mesh_vertex_bounds(mesh.vertices);
-        regional_transport_vehicles_.pending = mesh;
-        ++regional_transport_vehicles_.revision;
-    }
+    void set_regional_transport_static_mesh(RoadRenderMesh mesh);
+    void set_regional_transport_vehicle_mesh(const RoadRenderMesh& mesh);
     void set_placed_props_mesh(RoadRenderMesh mesh) {
         props_bounds_ = mesh_vertex_bounds(mesh.vertices);
         pending_props_ = std::move(mesh); ++props_revision_;
@@ -1923,6 +1915,7 @@ private:
     std::unique_ptr<Dx12Buffer> rail_traffic_buffers_[frame_count];
     std::uint64_t rail_buffer_revisions_[frame_count]{};
     RoadRenderMesh pending_rail_;
+    std::vector<std::uint32_t> rail_texture_requests_;
     std::vector<std::uint32_t> rail_glass_indices_;
     std::uint64_t rail_revision_ = 1;
     std::vector<MeshVisibilityRange> rail_ranges_;
@@ -2031,6 +2024,7 @@ private:
     RoadRenderMesh pending_props_;
     struct RegionalTransportBatch {
         RoadRenderMesh pending;
+        std::vector<std::uint32_t> texture_ids;
         MeshVisibilityRange bounds{};
         std::uint64_t revision = 1, uploaded_revision = 0;
         std::unique_ptr<Dx12Buffer> vertices, indices, traffic;

@@ -103,14 +103,17 @@
                             rail_pending_start.reset(); rail_current_path.clear();
                             rail_selected_elevation=saved_mode; rail_track_count=saved_count;
                             rail_target_height=saved_height; rail_start_elevation=saved_start_height;
-                        } else if (step.kind == "bus_stop" || step.kind == "harbor" || step.kind == "airfield") {
+                        } else if (step.kind == "bus_stop" || step.kind == "harbor" || step.kind == "airfield" ||
+                                step.kind == "cargo_port" || step.kind == "regional_airport") {
                             // Invoke the same placement/finance transaction as a
                             // player click, while preserving the active tool UI.
                             const auto saved_tool = regional_transport_tool;
                             const auto saved_rotation = regional_transport_rotation;
                             const auto saved_selected = regional_transport_selected;
                             const auto saved_status = regional_transport_status;
-                            regional_transport_tool = step.kind == "bus_stop" ? 0 : step.kind == "harbor" ? 1 : 2;
+                            if (step.kind == "cargo_port") regional_transport_tool=static_cast<int>(transport::RegionalTransportKind::CargoPort);
+                            else if (step.kind == "regional_airport") regional_transport_tool=static_cast<int>(transport::RegionalTransportKind::RegionalAirport);
+                            else regional_transport_tool = step.kind == "bus_stop" ? 0 : step.kind == "harbor" ? 1 : 2;
                             regional_transport_rotation = step.rotation;
                             regional_transport_status.clear();
                             const auto count = regional_transport.state().facilities.size();
@@ -132,7 +135,7 @@
                             std::string reason;
                             const auto line=regional_transport.add_line(
                                 "バス路線 " + std::to_string(regional_transport.state().lines.size()+1U),
-                                step.stops,road_source,&reason);
+                                step.stops,road_source,&reason,corridor_runtime.bindings());
                             if (line) {
                                 push_regional_transport_history(std::move(history_before));
                                 step.result="success";
@@ -864,13 +867,17 @@
                         is_civic_visual_capture_mode(ui_icon_capture_mode);
                     const auto preview_x = civic_capture ? 0.0 : cursor.x;
                     const auto preview_z = civic_capture ? 15.0 : cursor.y;
-                    const placement::PlacementRequest request{
+                    placement::PlacementRequest request{
                         preview_x, preview_z, civic_placement_rotation, width, depth,
                         scaled_construction_cost(civic_preview_cost),
                         civic_facility_base_upkeep(civic_service) * civic::civic_archetype_multiplier(civic_archetype) *
                             game_session.difficulty_config().maintenance_cost_multiplier,
                         civic_facility_capacity * civic::civic_archetype_multiplier(civic_archetype),
                         0.85, 3.0, true, true, true};
+                    request.face_road = !civic_capture;
+                    // Civic meshes retain their historic local -Z frontage,
+                    // including the orientation of existing saved facilities.
+                    if (request.face_road) request.rotation += 3.14159265358979323846;
                     civic_placement_preview = placement::solve(request, road_source, civic_obstacles,
                         construction_anarchy ? placement::PlacementRules{false, false} :
                             placement::PlacementRules{});
@@ -1008,6 +1015,7 @@
                     request.align_to_road = utility_facility_angle_snap_enabled;
                     request.require_road_connection = true;
                     request.snap_to_road = utility_facility_position_snap_enabled;
+                    request.face_road = !utility_capture;
                     const auto water_site=water::facility_site(*utility_facility_mode,request.x,request.z,width,depth,
                         request.rotation,terrain_heightfield,hydrology.snapshot());
                     if(water::shore_facility(*utility_facility_mode) || water::ground_facility(*utility_facility_mode)) {
@@ -1936,6 +1944,7 @@
                 // Ground-following would move that target to the floor and
                 // raise the eye, changing the requested photographic view.
                 if (!native_glass_benchmark && !cities2_comparison_requested && !japan_night_showcase && !pv_city_showcase && !capture_eye_locked &&
+                    !(asset_builder_mode && asset_builder.open && !asset_builder.preview_mesh.vertices.empty()) &&
                     !(asset_utility_capture && (spec_shot || quality_kind==L"vehicle-style" || !quality_track_view.empty() || quality_building_reference || quality_house_eye || quality_estate_eye || !quality_estate_view.empty() || quality_shop_eye))) {
                     if (metro_overview_hash == 0U) overview_ground_surface.clear();
                     if (metro_ground_fallback.terrain.vertices.empty())
@@ -2279,7 +2288,7 @@
                 // Committing a build reads hydrology / water geography: wait for the worker first.
                 if (world_click) terrain_water_publish(true);
                 if (world_click) player_ui.ui_capture = false;
-                if(regional_transport_tool>=0 && regional_transport_tool<3) {
+                if(transport::regional_placement_tool(regional_transport_tool)) {
                     const std::array<double,4> regional_cursor{cursor.x,cursor.y,regional_transport_rotation,static_cast<double>(regional_transport_tool)};
                     if(regional_cursor!=regional_transport_preview_cursor){preview_upload_required=true;regional_transport_preview_cursor=regional_cursor;}
                 }
@@ -2651,6 +2660,7 @@
                                 pending_traffic_invalidation.push_back(road_upgrade_plan.segment);
                                 schedule_routing_rebuild();
                                 geometry_dirty = true;
+                                refresh_regional_transport(true);
                             }
                             refresh_zoned_parcels();
                             push_infrastructure_history(std::move(before));
@@ -3065,9 +3075,12 @@
                     if (utility_tick % game::realtime_ticks_per_city_month == 0U) record_city_soak();
                     if (utility_tick >= city_soak_end) {
                         std::string save_error;
-                        const bool saved = save_manager.save_manual(capture_city_state(), {}, &save_error);
+                        const auto city = capture_city_state();
+                        const auto continuation_hash = persistence::simulation_continuation_hash(city.world);
+                        const bool saved = save_manager.save_manual(city, {}, &save_error);
                         core::log_format(saved ? core::LogLevel::Info : core::LogLevel::Error,
-                            "City soak finished tick={} saved={} {}", utility_tick, saved, save_error);
+                            "City soak finished tick={} saved={} continuationHash={} {}",
+                            utility_tick, saved, continuation_hash, save_error);
                         city_soak_csv.close(); renderer.shutdown(); core::shutdown_logging(); return saved ? 0 : 6;
                     }
                     continue;

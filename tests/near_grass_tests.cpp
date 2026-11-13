@@ -1,4 +1,5 @@
 #include "engine/graphics/near_grass.h"
+#include "engine/transport/road_corridor.h"
 
 #include <bit>
 #include <chrono>
@@ -130,6 +131,51 @@ int main() {
             if(std::abs(t.z)<4.48) require(t.height<.20 && t.y==0.0,
                 "seam weeds must remain short and grounded");
         }
+
+        transport::RoadNetworkSource highway;
+        require(highway.add_node({1U,{-80.0,0.0},{}}) && highway.add_node({2U,{80.0,0.0},{}}),
+            "highway fixture nodes failed");
+        auto expressway=road;
+        expressway.profile=transport::RoadProfile::HighCapacity;
+        require(highway.add_segment(expressway),"highway fixture segment failed");
+        const auto& corridor=transport::road_corridor_type(expressway.profile);
+        const double half_width=corridor.total_width*.5;
+        auto guardrail_request=request;
+        guardrail_request.radius=50.0;
+        guardrail_request.edge_weeds=false;
+        guardrail_request.crevice_weeds=true;
+        guardrail_request.additional_exclusion=[](double,double z) { return z<0.0; };
+        const auto highway_mesh=build_road_segment_mesh(highway,expressway,nullptr,&flat);
+        append_near_grass_roadside_roots(guardrail_request,highway_mesh);
+        bool left_posts=false,right_posts=false;
+        for (const auto& root:guardrail_request.guardrail_roots) {
+            require(std::abs(std::abs(root.z)-(half_width-.11))<.002 &&
+                    std::abs(root.outward_x)<.001 && std::abs(root.outward_z-std::copysign(1.0,root.z))<.001,
+                "only actual outer posts may export outward guardrail roots");
+            left_posts |= root.z<0.0;
+            right_posts |= root.z>0.0;
+        }
+        require(left_posts && right_posts,"at-grade highway must publish roots on both outer shoulders");
+        const auto shoulder_grass=build_near_grass(flat,highway,{},91U,guardrail_request);
+        bool guardrail_weeds=false;
+        for (const auto& tuft:shoulder_grass.tufts) {
+            if (!tuft.crevice) continue;
+            guardrail_weeds=true;
+            require(tuft.z>half_width+.20 && tuft.z<half_width+.35 && tuft.y==0.0 && tuft.height<=.25,
+                "guardrail weeds must sit outside the full corridor on allowed ground");
+        }
+        require(guardrail_weeds,"outer posts must produce short guardrail weeds");
+        NearGrassRequest no_posts;
+        append_near_grass_roadside_roots(no_posts,build_road_segment_mesh(highway,expressway,nullptr,&flat,
+            nullptr,CorridorRenderLod::Medium));
+        require(no_posts.guardrail_roots.empty(),"medium LOD has no physical guardrail posts");
+        expressway.grade=transport::RoadGrade::GradeSeparated;
+        expressway.elevation_mode=transport::RoadElevationMode::Fixed;
+        expressway.fixed_elevation=10.0;
+        const auto bridge=build_road_segment_mesh(highway,expressway,nullptr,&flat);
+        require(bridge.guardrail_sections>0U,"bridge fixture must contain a guardrail or parapet");
+        append_near_grass_roadside_roots(no_posts,bridge);
+        require(no_posts.guardrail_roots.empty(),"an elevated bridge must never seed terrain weeds");
 
         auto wet_config=config;
         wet_config.fixture=terrain::TerrainFixture::Coastal;

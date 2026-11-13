@@ -661,9 +661,21 @@
                 reachable += utility_world.chunks()[chunk].aggregate().population * transport_fraction;
             }
             const auto population = static_cast<double>(utility_world.total_population());
+            std::vector<std::pair<std::size_t, unsigned>> landfill_stages;
+            for (std::size_t i=0; i<utility_facility_placements.size(); ++i) {
+                const auto& facility = utility_facility_placements[i];
+                if (facility.kind == ui::UtilityFacilityKind::Landfill)
+                    landfill_stages.emplace_back(i,landfill_visual_stage(facility));
+            }
             simulation::advance_solid_waste(solid_waste, utility_tick,
                 population * simulation::waste_tonnes_per_resident_day,
                 population > 0.0 ? reachable / population : 1.0, facilities, game_session.rules().ticks_per_month);
+            if (std::any_of(landfill_stages.begin(),landfill_stages.end(),[&](const auto& entry) {
+                return landfill_visual_stage(utility_facility_placements[entry.first]) != entry.second;
+            })) {
+                construction_recheck = true;
+                preview_upload_required = true;
+            }
         };
         const auto run_assignment = [&] {
             refresh_rail_demand();

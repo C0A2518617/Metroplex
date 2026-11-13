@@ -51,6 +51,8 @@ CorridorCompileResult compile_corridor_definition(const CorridorDefinition& defi
         definition.elements.empty()) return fail("corridor identity or cross section is empty");
     if (static_cast<std::uint8_t>(definition.ownership) > static_cast<std::uint8_t>(CorridorOwnership::Private))
         return fail("corridor ownership is invalid");
+    if (definition.visual_style.road_appearance > RoadAppearance::Arterial)
+        return fail("road appearance is invalid");
     if (!finite_nonnegative(definition.geometry_rules.minimum_curve_radius) ||
         !finite_nonnegative(definition.geometry_rules.maximum_grade) ||
         definition.geometry_rules.maximum_grade > 1.0 ||
@@ -173,6 +175,9 @@ CorridorCompileResult compile_corridor_definition(const CorridorDefinition& defi
     // Public definitions retain their pre-ownership content hashes and IDs.
     if (definition.ownership != CorridorOwnership::Public)
         hash = mix(hash, static_cast<std::uint8_t>(definition.ownership));
+    if (definition.visual_style.road_appearance != RoadAppearance::Standard)
+        hash = mix(hash, 0x524F414441505000ULL |
+            static_cast<std::uint8_t>(definition.visual_style.road_appearance));
     runtime.content_hash = hash;
     return result;
 }

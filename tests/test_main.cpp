@@ -4226,8 +4226,11 @@ void corridor_phase_one_compatibility_tests() {
     CHECK(static_cast<std::uint8_t>(RoadProfile::Collector) == 3U);
 
     const auto& registry = built_in_corridor_registry();
-    CHECK(registry.definitions().size() == 10U);
-    CHECK(registry.runtime_types().size() == 10U);
+    CHECK(registry.definitions().size() == 11U);
+    CHECK(registry.runtime_types().size() == 11U);
+    const auto& station = built_in_runtime_corridor(BuiltInCorridorPreset::StationStreet);
+    CHECK(station.visual_style.road_appearance == RoadAppearance::Station);
+    CHECK(station.total_width == built_in_runtime_corridor(BuiltInCorridorPreset::LocalStreet).total_width);
     const auto* narrow=registry.find_runtime(built_in_corridor_asset_id(BuiltInCorridorPreset::JapaneseOneLane),1U);
     CHECK(narrow != nullptr);
     CHECK(std::abs(narrow->total_width-4.2)<1e-9);
@@ -5287,7 +5290,7 @@ void corridor_phase_three_junction_mesh_tests() {
         CHECK((flags & graphics::RoadRenderCorridorBand) != 0U);
         CHECK(((flags >> graphics::road_render_element_shift) & 0xFFU) ==
             static_cast<std::uint32_t>(corridor::CorridorElementType::VehicleLane));
-        CHECK(((flags >> graphics::road_render_surface_shift) & 0xFFU) ==
+        CHECK(((flags >> graphics::road_render_surface_shift) & graphics::road_render_surface_mask) ==
             static_cast<std::uint32_t>(corridor::CorridorSurface::Asphalt));
     }
     CHECK(first_t.mesh.indices == second_t.mesh.indices);
@@ -5467,6 +5470,18 @@ void corridor_phase_three_junction_mesh_tests() {
     CHECK(local_cross_geometry.control == graphics::RoadJunctionControl::Uncontrolled);
     CHECK(local_cross_geometry.stop_lines == 0U);
     CHECK(local_cross_geometry.crosswalk_stripes == 0U);
+    const auto& station_street = built_in_runtime_corridor(BuiltInCorridorPreset::StationStreet);
+    const graphics::RoadCorridorRuntimeMap station_bindings{{1U, &station_street}};
+    const auto station_cross = graphics::build_road_junction_geometry(
+        local_cross, *local_cross.find_node(1U), nullptr, &station_bindings);
+    CHECK(station_cross.control == graphics::RoadJunctionControl::Uncontrolled);
+    CHECK(station_cross.crosswalk_stripes > 0U);
+    CHECK(std::any_of(station_cross.mesh.vertices.begin(), station_cross.mesh.vertices.end(),
+        [](const auto& vertex) {
+            return (vertex.road_flags & graphics::RoadRenderCrosswalk) != 0U &&
+                ((vertex.road_flags >> graphics::road_render_appearance_shift) & 3U) ==
+                    static_cast<std::uint32_t>(RoadAppearance::Station);
+        }));
 
     // Hand-drawn connections often form two offset T nodes instead of one
     // exact cross. Their short shared link cannot satisfy both mouth cutbacks;
@@ -7228,7 +7243,7 @@ void road_construction_quality_tests() {
                         ++shoulder_vertices;
                         CHECK(std::abs(vertex.position[1]-(graphics::road_surface_render_offset+
                             graphics::road_shoulder_render_offset))<1e-5);
-                        CHECK(((vertex.road_flags>>graphics::road_render_surface_shift)&127U)==
+                        CHECK(((vertex.road_flags>>graphics::road_render_surface_shift)&graphics::road_render_surface_mask)==
                             static_cast<unsigned>(corridor::CorridorSurface::Concrete));
                     }
                 }
@@ -12133,7 +12148,7 @@ void persistence_tests() {
     const auto corridor_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Corridors;
     });
-    CHECK(corridor_section != save_report.sections.end() && corridor_section->version == 2U);
+    CHECK(corridor_section != save_report.sections.end() && corridor_section->version == 3U);
     const auto rail_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Rail;
     });

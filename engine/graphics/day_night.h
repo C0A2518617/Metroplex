@@ -91,14 +91,19 @@ struct SolarClock {
         static_cast<std::uint8_t>(total_minutes % 60U), day_phase(hour)};
 }
 
-[[nodiscard]] inline SolarLighting evaluate_solar_lighting(float hour,
-    const SeasonalEnvironment& season = SeasonalEnvironment{}, float azimuth_offset_degrees = 0.F,
-    float evening_sun_strength = 1.65F) noexcept {
+[[nodiscard]] inline float solar_elevation_wave(float hour) noexcept {
     hour = wrap_hour(hour);
     // Extend the afternoon arc to sunset at 18:45, keeping noon and dawn fixed.
     const float solar_phase = hour <= 12.F ? (hour - 6.F) * std::numbers::pi_v<float> / 12.F :
         std::numbers::pi_v<float> * .5F + (hour - 12.F) * std::numbers::pi_v<float> / 13.5F;
-    const float elevation_wave = std::sin(solar_phase);
+    return std::sin(solar_phase);
+}
+
+[[nodiscard]] inline SolarLighting evaluate_solar_lighting(float hour,
+    const SeasonalEnvironment& season = SeasonalEnvironment{}, float azimuth_offset_degrees = 0.F,
+    float evening_sun_strength = 1.65F) noexcept {
+    hour = wrap_hour(hour);
+    const float elevation_wave = solar_elevation_wave(hour);
     const auto smoothstep = [](float minimum, float maximum, float value) {
         const float t = std::clamp((value - minimum) / (maximum - minimum), 0.0F, 1.0F);
         return t * t * (3.0F - 2.0F * t);
@@ -106,6 +111,8 @@ struct SolarClock {
     // Skylight arrives before the solar disk. Keep this separate from direct
     // sunlight so blue hour is not indistinguishable from midnight.
     const float daylight = smoothstep(-0.28F, 0.65F, elevation_wave);
+    const float twilight_skylight = smoothstep(-.43F, -.14F, elevation_wave) *
+        (1.F - smoothstep(.02F, .44F, elevation_wave));
     const float direct_sun = smoothstep(-0.015F, 0.18F, elevation_wave);
     // Season sets the noon height (low winter sun, long shadows); dawn and
     // dusk timing stay on the gameplay clock. The default reproduces .88.
@@ -141,7 +148,7 @@ struct SolarClock {
             // attenuating the low sun twice into a nearly unlit evening.
             (0.60F + daylight * 0.40F) * direct_sun;
         result.sun_color[index] = std::lerp(result.sun_color[index],
-            std::array<float, 3>{1.F, .55F, .20F}[index] * direct_sun * evening_sun_strength, evening);
+            std::array<float, 3>{1.F, .47F, .16F}[index] * direct_sun * evening_sun_strength, evening);
         result.ambient_color[index] = night_ambient[index] +
             (day_ambient[index] - night_ambient[index]) * daylight;
         // Broad cool skylight keeps city masses legible at golden
@@ -158,8 +165,11 @@ struct SolarClock {
     }
     result.sky_color[0] += twilight * 0.16F;
     result.sky_color[1] += twilight * 0.055F;
-    result.daylight = daylight;
-    result.night = 1.0F - daylight;
+    // Distant air still carries sunlight when the disk is below the horizon.
+    // Morning diffuse sky opens earlier while direct sun follows its own curve.
+    result.daylight = std::min(1.F, daylight +
+        twilight_skylight * (hour < 12.F ? .32F : .15F));
+    result.night = 1.0F - result.daylight;
     // Daylight is no longer dimmed below the night exposure: the former 1.02
     // left sunlit meadow at about two thirds of a neutral exposure (measured
     // against its albedo), so terrain read murky beside white buildings.

@@ -21,9 +21,10 @@ from contact_sheet import ROOT, build_sheet
 
 EXE = ROOT / "build/web-ui-release/bin/metroplex.exe"
 # Actor rigs and track specimens use flat terrain.
-FLAT_KINDS = {"road-vehicle", "vehicle-style", "pedestrian", "track"}
+FLAT_KINDS = {"road-vehicle", "vehicle-style", "pedestrian", "track", "regional-transport"}
 KINDS = ("growable", "civic", "utility", "industrial", "industrial-live", "station", "train-car",
-         "road-vehicle", "vehicle-style", "pedestrian", "tree", "streetscape", "track", "rail-extra")
+         "road-vehicle", "vehicle-style", "pedestrian", "tree", "streetscape", "track", "rail-extra",
+         "regional-transport")
 
 
 def parse_indices(values: list[str]) -> list[int]:

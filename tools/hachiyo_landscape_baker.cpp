@@ -22,7 +22,8 @@ int main(int argc, char** argv) {
     metroplex::graphics::RoadRenderPageCache roads(32.0);
     metroplex::corridor::CorridorRuntimeState corridors;
     std::string corridor_error;
-    if (!corridors.restore({}, blueprint.roads, {}, &corridor_error)) {
+    if (!corridors.restore(metroplex::app::hachiyo_initial_corridors(blueprint, blueprint.roads),
+        blueprint.roads, {}, &corridor_error)) {
         std::cerr << "Failed to prepare Hachiyo corridors: " << corridor_error << '\n';
         return 1;
     }

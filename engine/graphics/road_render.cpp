@@ -240,9 +240,11 @@ void append_oriented_box(RoadRenderMesh& mesh, double center_x, double base_y, d
     const double normal_x = -tangent_z;
     const double normal_z = tangent_x;
     const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+    const auto surface_flags = special_flag & (road_render_surface_mask << road_render_surface_shift);
     const auto flags = static_cast<std::uint32_t>(RoadRenderCorridorBand) | special_flag |
         (static_cast<std::uint32_t>(element_type) << road_render_element_shift) |
-        (static_cast<std::uint32_t>(corridor::CorridorSurface::Concrete) << road_render_surface_shift);
+        (surface_flags != 0U ? 0U :
+            static_cast<std::uint32_t>(corridor::CorridorSurface::Concrete) << road_render_surface_shift);
     for (const double y : {base_y, base_y + height}) {
         for (const auto [along, lateral] : std::array<std::pair<double, double>, 4U>{
             std::pair{-half_length, -half_width}, std::pair{half_length, -half_width},
@@ -1218,6 +1220,34 @@ void append_road_junction_wires(RoadRenderMesh& mesh,
     }
 }
 
+std::uint32_t road_walk_surface_flags(const corridor::RuntimeCorridorType& runtime,
+    transport::RoadSegmentId segment, corridor::CorridorSurface surface) noexcept {
+    if (runtime.total_width < 3.0 || surface > corridor::CorridorSurface::Paving)
+        return static_cast<std::uint32_t>(surface) << road_render_surface_shift;
+    const auto choice = roadside_style_hash(segment ^ 0x504156454d454e54ULL);
+    auto finish = RoadWalkFinish::ConcreteSlabs;
+    if (surface == corridor::CorridorSurface::Asphalt) {
+        finish = choice < .82 ? RoadWalkFinish::Asphalt : RoadWalkFinish::PermeableAsphalt;
+    } else if (surface == corridor::CorridorSurface::Paving) {
+        switch (runtime.visual_style.road_appearance) {
+        case corridor::RoadAppearance::Station:
+            finish = choice < .64 ? RoadWalkFinish::InterlockingPavers :
+                choice < .88 ? RoadWalkFinish::Granite : RoadWalkFinish::Brick;
+            break;
+        case corridor::RoadAppearance::Residential:
+            finish = choice < .55 ? RoadWalkFinish::Asphalt :
+                choice < .82 ? RoadWalkFinish::ConcreteSlabs : RoadWalkFinish::PermeableAsphalt;
+            break;
+        case corridor::RoadAppearance::Arterial:
+        case corridor::RoadAppearance::Standard:
+            finish = choice < .57 ? RoadWalkFinish::ConcreteSlabs :
+                choice < .82 ? RoadWalkFinish::Granite : RoadWalkFinish::InterlockingPavers;
+            break;
+        }
+    }
+    return static_cast<std::uint32_t>(finish) << road_render_surface_shift;
+}
+
 namespace {
 // Each cache owns its road-only pool, independent of unrelated application jobs.
 void run_road_geometry_jobs(std::unique_ptr<jobs::JobSystem>& pool,
@@ -1441,7 +1471,6 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
     std::uint32_t road_lighting_metadata = 0U;
     if (lod == CorridorRenderLod::Near) {
         const bool metre_scale = runtime.total_width >= 3.0;
-        const double scale = metre_scale ? 1.0 : 0.10;
         const double furniture_buffer = metre_scale ? 1.0 : 0.12;
         double lighting_start = distances.front();
         double lighting_end = distances.back();
@@ -1449,7 +1478,7 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
             lighting_start += std::max(furniture_buffer, cutbacks->from->marking_clearance);
         if (cutbacks != nullptr && cutbacks->to)
             lighting_end -= std::max(furniture_buffer, cutbacks->to->marking_clearance);
-        if (lighting_end - lighting_start > scale * 4.0) {
+        if (lighting_end > lighting_start) {
             const auto encode_half_metres = [](double distance) {
                 return static_cast<std::uint32_t>(std::clamp(
                     std::llround(distance * 2.0), 0LL, 0x7fffLL));
@@ -1464,6 +1493,8 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
     mesh.vertices.reserve(points.size() * render_section.bands.size() * 2U + 34U);
     mesh.indices.reserve((points.size() - 1U) * render_section.bands.size() * 6U);
     const auto profile_code = runtime.visual_style.legacy_profile_code;
+    const auto appearance = runtime.visual_style.road_appearance;
+    const auto appearance_flags = road_appearance_flags(appearance);
     for (const auto& band : render_section.bands) {
         // A raised median must stop before a pedestrian crossing just like
         // longitudinal paint. Otherwise the concrete island occupies the
@@ -1538,7 +1569,12 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
             } else driveway_tangents.clear();
         }
         const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
-        auto flags = corridor_band_flags(band);
+        auto flags = corridor_band_flags(band) | appearance_flags;
+        if (band.role == CorridorRenderBandRole::Element &&
+            band.element_type == corridor::CorridorElementType::Sidewalk) {
+            flags &= ~(road_render_surface_mask << road_render_surface_shift);
+            flags |= road_walk_surface_flags(runtime, segment.id, band.surface);
+        }
         // The vehicle ribbon's tint is otherwise unused. Carry lane-local
         // coordinates in it without growing the shared city vertex format.
         const auto lane = band.role == CorridorRenderBandRole::Element &&
@@ -1743,9 +1779,12 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
         outward.y /= tangent_length;
         const transport::RoadGeometryPoint normal{-outward.y, outward.x};
         const auto sections = 24U;
+        const auto surface_flags = element_type == corridor::CorridorElementType::Sidewalk ?
+            road_walk_surface_flags(runtime, segment.id, surface) :
+            static_cast<std::uint32_t>(surface) << road_render_surface_shift;
         const auto flags = static_cast<std::uint32_t>(RoadRenderCorridorBand) |
             (static_cast<std::uint32_t>(element_type) << road_render_element_shift) |
-            (static_cast<std::uint32_t>(surface) << road_render_surface_shift);
+            surface_flags | appearance_flags;
         const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
         const auto add_vertex = [&](double x, double z, double lateral) {
             const auto y = road_edge_height(terrain_heightfield, segment, x, z,
@@ -1884,12 +1923,15 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
         const auto cap_right = at_from ? runtime.left_extent : runtime.right_extent;
         const auto cap_vehicle_left = at_from ? vehicle_right : vehicle_left;
         const auto cap_vehicle_right = at_from ? vehicle_left : vehicle_right;
+        const auto cap_sidewalk = std::find_if(runtime.bands.begin(), runtime.bands.end(),
+            [](const auto& band) { return band.type == corridor::CorridorElementType::Sidewalk; });
         if (runtime.left_extent > vehicle_left + epsilon ||
             runtime.right_extent > vehicle_right + epsilon) {
             append_surface_cap(center, outward, elevation, cap_left,
                 cap_right, road_surface_render_offset +
                     road_sidewalk_render_height(runtime.total_width),
-                corridor::CorridorElementType::Sidewalk, corridor::CorridorSurface::Concrete,
+                corridor::CorridorElementType::Sidewalk, cap_sidewalk != runtime.bands.end() ?
+                    cap_sidewalk->surface : corridor::CorridorSurface::Concrete,
                 cap_vehicle_left, cap_vehicle_right);
         }
         append_surface_cap(center, outward, elevation,
@@ -2245,25 +2287,33 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
                         span.start_distance < furniture_end - epsilon;
                 });
         if (furniture_end - furniture_start > scale * 2.0 &&
-            (presentation.road_class >= RoadPresentationClass::Arterial || has_bridge_span) &&
+            (presentation.road_class >= RoadPresentationClass::Arterial || has_bridge_span ||
+                appearance == corridor::RoadAppearance::Station) &&
             vehicle_maximum > vehicle_minimum + epsilon) {
             const bool guardrail = presentation.road_class == RoadPresentationClass::Expressway;
             const bool noise_barrier = has_bridge_span && !guardrail &&
                 presentation.road_class >= RoadPresentationClass::Arterial;
-            const auto special_flag = guardrail ? RoadRenderGuardrail : RoadRenderPedestrianFence;
-            const double rail_height = scale * (guardrail ? 0.72 : (noise_barrier ? 1.55 : 1.10));
+            const auto barrier_choice = roadside_style_hash(segment.id ^ 0x42415252494552ULL);
+            const auto beam_finish = guardrail ? (barrier_choice < .76 ?
+                RoadBarrierFinish::Galvanized : RoadBarrierFinish::IvoryPaint) :
+                appearance == corridor::RoadAppearance::Station ? RoadBarrierFinish::BrownPaint :
+                barrier_choice < .74 ? RoadBarrierFinish::IvoryPaint : RoadBarrierFinish::Galvanized;
+            const double rail_height = scale * (guardrail ? 0.72 : 1.10);
             const double rail_thickness = scale * (guardrail ? 0.11 : (noise_barrier ? 0.08 : 0.065));
             const double section_length = scale * (guardrail ? 12.0 : 10.0);
-            std::vector<double> offsets = has_bridge_span ?
-                std::vector<double>{-runtime.left_extent + rail_thickness,
-                    runtime.right_extent - rail_thickness} : guardrail ?
-                std::vector<double>{-runtime.left_extent + rail_thickness,
-                    runtime.right_extent - rail_thickness} :
+            const double left_outer = -runtime.left_extent + rail_thickness;
+            const double right_outer = runtime.right_extent - rail_thickness;
+            std::vector<double> offsets = has_bridge_span || guardrail ?
+                std::vector<double>{left_outer, right_outer} :
                 std::vector<double>{vehicle_minimum, vehicle_maximum};
             if (median_center && (guardrail || presentation.lane_count >= 6U)) {
                 offsets.push_back(*median_center);
             }
-            for (const auto lateral : offsets) {
+            for (std::size_t side = 0; side < offsets.size(); ++side) {
+                const double lateral = offsets[side];
+                const bool terrain_post = guardrail && metre_scale && side < 2U &&
+                    segment.grade == transport::RoadGrade::AtGrade &&
+                    segment.elevation_mode == transport::RoadElevationMode::FollowTerrain;
                 for (double start = furniture_start; start < furniture_end - epsilon;
                     start += section_length) {
                     const auto end = std::min(furniture_end, start + section_length);
@@ -2288,6 +2338,7 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
                     // elevation; keep their barriers confined to actual bridge
                     // spans instead of continuing them across the ground ramp.
                     if (presentation.road_class < RoadPresentationClass::Arterial &&
+                        appearance != corridor::RoadAppearance::Station &&
                         structure != transport::RoadStructuralType::Bridge) continue;
                     const transport::RoadGeometryPoint first_position{
                         first.x - first_tangent.y * lateral, first.y + first_tangent.x * lateral};
@@ -2300,13 +2351,26 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
                     const auto first_base = furniture_base(first, first_tangent, lateral, first_elevation);
                     const auto second_base = furniture_base(second, second_tangent, lateral, second_elevation);
                     const auto base_height = (first_base + second_base) * 0.5;
+                    const bool concrete_parapet = metre_scale && guardrail &&
+                        structure == transport::RoadStructuralType::Bridge;
+                    const bool panel = noise_barrier || concrete_parapet;
+                    const auto finish = panel ? RoadBarrierFinish::Concrete : beam_finish;
+                    const auto special_flag = (guardrail ? RoadRenderGuardrail : RoadRenderPedestrianFence) |
+                        appearance_flags | (static_cast<std::uint32_t>(finish) << road_render_surface_shift);
                     if (noise_barrier) {
                         append_oriented_box(mesh,
                             (first_position.x + second_position.x) * 0.5,
                             base_height + scale * 0.08,
                             (first_position.y + second_position.y) * 0.5,
                             dx, dz, length * 0.5, rail_thickness * 0.5,
-                            rail_height, profile_code, special_flag);
+                            scale * 1.55, profile_code, special_flag);
+                    } else if (concrete_parapet) {
+                        append_oriented_box(mesh,
+                            (first_position.x + second_position.x) * 0.5,
+                            base_height,
+                            (first_position.y + second_position.y) * 0.5,
+                            dx, dz, length * 0.5, scale * 0.105,
+                            scale * .78, profile_code, special_flag);
                     } else {
                         append_oriented_box(mesh,
                             (first_position.x + second_position.x) * 0.5,
@@ -2323,10 +2387,20 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
                             dx, dz, length * 0.5, rail_thickness * 0.42, rail_thickness,
                             profile_code, special_flag);
                     }
-                    if (lod == CorridorRenderLod::Near && !noise_barrier) {
+                    if (lod == CorridorRenderLod::Near && !panel) {
+                        const auto first_vertex = mesh.vertices.size();
                         append_oriented_box(mesh, first_position.x, first_base, first_position.y,
                             first_tangent.x, first_tangent.y, rail_thickness * 0.55,
-                            rail_thickness * 0.55, rail_height, profile_code, special_flag);
+                            rail_thickness * 0.55, rail_height, profile_code, special_flag,
+                            terrain_post ? static_cast<corridor::CorridorElementType>(road_render_guardrail_root_element) :
+                                corridor::CorridorElementType::Separator);
+                        if (terrain_post) {
+                            const double outward = side == 0U ? -1.0 : 1.0;
+                            for (auto i = first_vertex; i < mesh.vertices.size(); ++i) {
+                                mesh.vertices[i].road_coordinates[0] = static_cast<float>(-first_tangent.y * outward);
+                                mesh.vertices[i].road_coordinates[1] = static_cast<float>(first_tangent.x * outward);
+                            }
+                        }
                     }
                     if (guardrail) ++mesh.guardrail_sections;
                     else ++mesh.fence_sections;
@@ -3575,6 +3649,7 @@ RoadRenderPageId RoadRenderPageCache::page_for_segment(const transport::RoadNetw
 RoadRenderPageCache::PageEntry& RoadRenderPageCache::ensure_page(RoadRenderPageId id) {
     auto [iterator, inserted] = page_entries_.try_emplace(id);
     if (inserted) {
+        page_views_dirty_ = true;
         iterator->second.page.id = id;
         iterator->second.page.bounds = {static_cast<double>(id.x) * page_size_, static_cast<double>(id.y) * page_size_,
             static_cast<double>(id.x + 1) * page_size_, static_cast<double>(id.y + 1) * page_size_};
@@ -3683,15 +3758,18 @@ void RoadRenderPageCache::rebuild_page(PageEntry& entry, std::uint64_t revision)
 }
 
 void RoadRenderPageCache::publish_pages() {
+    // Geometry rebuilds update existing pages in place. Rehashing the map
+    // does not invalidate pointers to those pages.
+    if (!page_views_dirty_) return;
     page_views_.clear();
     page_views_.reserve(page_entries_.size());
-    std::vector<RoadRenderPageId> ids;
-    ids.reserve(page_entries_.size());
-    for (const auto& [id, entry] : page_entries_) { (void)entry; ids.push_back(id); }
-    std::sort(ids.begin(), ids.end(), [](RoadRenderPageId left, RoadRenderPageId right) {
+    for (const auto& [id, entry] : page_entries_) { (void)id; page_views_.push_back(&entry.page); }
+    std::sort(page_views_.begin(), page_views_.end(), [](const auto* a, const auto* b) {
+        const auto left = a->id;
+        const auto right = b->id;
         return left.y != right.y ? left.y < right.y : left.x < right.x;
     });
-    for (const auto id : ids) page_views_.push_back(&page_entries_.at(id).page);
+    page_views_dirty_ = false;
 }
 
 const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transport::RoadNetworkSource& source,
@@ -3895,7 +3973,10 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transp
         metrics_.geometry_upload_bytes += entry->page.mesh.vertices.size() * sizeof(RoadRenderVertex) +
             entry->page.mesh.indices.size() * sizeof(std::uint32_t);
     }
-    for (const auto id : empty) page_entries_.erase(id);
+    if (!empty.empty()) {
+        page_views_dirty_ = true;
+        for (const auto id : empty) page_entries_.erase(id);
+    }
     metrics_.page_rebuild_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - page_start).count();
     const auto publication_start = std::chrono::steady_clock::now();
     publish_pages();

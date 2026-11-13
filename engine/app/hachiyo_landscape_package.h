@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/app/population_city_fixture.h"
+#include "engine/corridor/corridor_save.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/graphics/growable_building_mesh.h"
 
@@ -10,6 +11,8 @@
 namespace metroplex::app {
 
 [[nodiscard]] terrain::TerrainConfig hachiyo_landscape_terrain_config();
+[[nodiscard]] corridor::CorridorSaveState hachiyo_initial_corridors(
+    const PopulationCityBlueprint& blueprint, const transport::RoadNetworkSource& roads);
 [[nodiscard]] std::optional<PopulationCityLandscapeResult> load_hachiyo_landscape_package(
     const std::filesystem::path& path, const PopulationCityConfig& city,
     const terrain::TerrainHeightfield& terrain);

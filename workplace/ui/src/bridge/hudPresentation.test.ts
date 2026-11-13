@@ -38,5 +38,10 @@ describe("HUD language and ambient headlines", () => {
     expect(translate("Office", "ja-JP")).toBe("オフィス");
     expect(translate("Zoning density limit", "ja-JP")).toBe("用途地域の密度上限");
     expect(translate("Higher density is permitted, not guaranteed", "ja-JP")).toBe("高密度化は許可されていますが、必ず起きるわけではありません");
+    const notice = "選択した建物を建設しました";
+    const translatedNotice = translate(notice, "en-US");
+    expect(translatedNotice).toBe("The selected building was built");
+    expect(translate(translatedNotice, "ja-JP")).toBe(notice);
+    expect(translate("建物モデルを読み込めません", "en-US")).toBe("Unable to load the building model");
   });
 });

@@ -197,12 +197,14 @@ float sampleSunCascade(float3 clip, uint cascade, float3 normal) {
 
 float directionalShadowFactor(float3 position, float3 normal) {
     if (shadowEnabled < .5) return 1;
+    const float facing = saturate(dot(normal,sunDirection));
+    const float grazing = sqrt(saturate(1-facing*facing));
+    const uint cascadeCount = uint(cascadeSpans.w);
     [unroll] for (uint cascade=0;cascade<3;++cascade) {
-        if (cascade >= uint(cascadeSpans.w)) break;
+        if (cascade >= cascadeCount) break;
         // A receiver normal offset covers the filter footprint on grazing
         // walls. Depth bias alone either leaves PCF self-shadow stripes or
         // detaches curb contact by metres in the outer cascade.
-        float grazing = sqrt(saturate(1-pow(saturate(dot(normal,sunDirection)),2)));
         float3 receiver = position + normal * (cascadeSpans[cascade] *
             shadowTexelSize / sunCascadeScale(cascade) * grazing * 1.6);
         float3 clip = sunShadowClip(receiver,cascade);
@@ -210,12 +212,14 @@ float directionalShadowFactor(float3 position, float3 normal) {
         if (edge <= .005 || clip.z <= 0 || clip.z >= 1) continue;
         float visibility = sampleSunCascade(clip,cascade,normal);
         float blend = smoothstep(.015,.18,edge);
-        if (blend < 1 && cascade+1 < uint(cascadeSpans.w)) {
+        // The adjacent cascade can run another full PCSS filter. Keep that
+        // texture work conditional on reaching the actual blend band.
+        [branch] if (blend < 1 && cascade+1 < cascadeCount) {
             float3 nextReceiver = position + normal * (cascadeSpans[cascade+1] *
                 shadowTexelSize / sunCascadeScale(cascade+1) * grazing * 1.6);
             float3 next = sunShadowClip(nextReceiver,cascade+1);
             visibility = lerp(sampleSunCascade(next,cascade+1,normal),visibility,blend);
-        } else if (cascade+1 >= uint(cascadeSpans.w)) visibility=lerp(1,visibility,blend);
+        } else if (cascade+1 >= cascadeCount) visibility=lerp(1,visibility,blend);
         return lerp(1,visibility,shadowStrength);
     }
     return 1;

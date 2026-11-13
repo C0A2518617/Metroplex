@@ -5,9 +5,15 @@
 
 #include <utility>
 
-namespace metroplex::terrain { class TerrainHeightfield; }
+namespace metroplex::terrain { class TerrainHeightfield; class WaterGeographySnapshot; }
 
 namespace metroplex::graphics {
+
+struct UtilityFacilityRendering {
+    const terrain::WaterGeographySnapshot* water = nullptr;
+    bool discharging = false;
+    unsigned landfill_fill_stage = 0U;
+};
 
 // Utility sites share the RoadRenderMesh/material contract as growable buildings.
 // Most are procedural; solar and wind facilities pass their compiled Asset
@@ -24,13 +30,13 @@ namespace metroplex::graphics {
     ui::UtilityFacilityKind kind, double x, double z, double rotation,
     const terrain::TerrainHeightfield* terrain = nullptr,
     bool preview = false, bool placement_valid = true,
-    const RoadRenderMesh* authored_model = nullptr);
+    const RoadRenderMesh* authored_model = nullptr, UtilityFacilityRendering appearance = {});
 
 [[nodiscard]] RoadRenderMesh build_utility_facility_preview_mesh(
     ui::UtilityFacilityKind kind, double x, double z, double rotation,
     const terrain::TerrainHeightfield* terrain = nullptr,
     bool placement_valid = true,
-    const RoadRenderMesh* authored_model = nullptr);
+    const RoadRenderMesh* authored_model = nullptr, UtilityFacilityRendering appearance = {});
 
 // These are kept next to the renderer so placement and tests do not duplicate
 // the authoritative site footprints.

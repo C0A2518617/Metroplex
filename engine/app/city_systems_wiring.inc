@@ -121,7 +121,8 @@
                 else if (!spec.utility_network) continue;
                 utilities::UtilityFacility entry{};
                 entry.id=facility.id; entry.kind=kind; entry.anchor_chunk=city_chunk_at(facility.x,facility.z);
-                entry.capacity=spec.capacity; entry.secondary_capacity=spec.capacity;
+                entry.capacity=ui::is_water_tower(facility.kind) ? 0.0 : spec.capacity;
+                entry.secondary_capacity=entry.capacity;
                 entry.operating_cost_per_tick=spec.upkeep/static_cast<double>(game::realtime_ticks_per_city_month);
                 if(facility.kind==ui::UtilityFacilityKind::WaterPlant)
                     entry.operating_cost_per_tick*=water_network.metrics().treatment_cost_multiplier;

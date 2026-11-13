@@ -69,41 +69,105 @@ inline void apply(RoadRenderMesh& mesh,std::size_t first,std::size_t end,
     }
 }
 
-inline void realistic(RoadRenderMesh& mesh,double x,double z,double rotation,double g,
-    const FacilityMaterials& m,bool preview,bool valid) {
-    const auto pale=make_material({.78F,.79F,.77F,1},.08F,.82F,0,0,preview,valid);
-    const auto pavement=make_material({1,1,1,1},.01F,.96F,0,1374U,preview,valid);
-    append_box(mesh,x,z,rotation,0,0,299,239,g+.05,.12,m.yard);
-    append_box(mesh,x,z,rotation,0,80,290,8,g+.18,.12,pavement);
-    append_box(mesh,x,z,rotation,0,0,8,160,g+.18,.12,pavement);
-    for(double px:{-95.,-35.}) {
-        append_box(mesh,x,z,rotation,px,-46,50,50,g+.2,55,pale);
-        append_cylinder(mesh,x,z,rotation,px,-46,20,g+55.2,6,24,pale);
-        // Four tapering rings approximate the containment dome.
-        constexpr double radii[]{20.,19.,16.,11.,0.5};
-        for(int i=0;i<4;++i) append_cylinder_frustum(mesh,x,z,rotation,px,-46,
-            radii[i],radii[i+1],g+61.2+i*4.,4,24,pale);
+inline void build(const batch_water_sites::Site& s) {
+    using namespace batch_pump_sites;
+    const auto reactor = material(s,1380,{.80F,.82F,.79F,1});
+    const auto concrete = s.concrete();
+    const auto roof = material(s,1377,{.62F,.65F,.64F,1});
+    const auto turbine = material(s,1415,{.65F,.70F,.71F,1});
+    const auto steel = material(s,1390,{.51F,.57F,.57F,1});
+    const auto dark = material(s,0,{.18F,.23F,.23F,1});
+    const auto pipe_steel = material(s,0,{.42F,.52F,.53F,1});
+    const auto warning = material(s,0,{.67F,.57F,.24F,1});
+    const auto paved = s.pavement();
+    s.box(0,0,299,239,.05,.12,s.weeds());
+    s.box(-25,-23,226,147,.18,.15,concrete);
+    s.box(22,79,242,10,.18,.12,paved);
+    s.box(26,101,9,38,.18,.12,paved);
+    s.box(122,-10,8,167,.18,.12,paved);
+
+    // The reinforced reactor block and two-step roof are a different silhouette
+    // from the long, lower turbine hall. A short service link joins the two.
+    s.box(-79,-43,51,49,.33,35.5,reactor);
+    s.box(-79,-43,52,50,35.83,.52,roof);
+    s.box(-79,-47,37,34,36.35,9.3,reactor);
+    s.box(-79,-47,38,35,45.65,.50,roof);
+    s.box(-100,-15,13,15,.33,15.5,concrete);
+    s.box(-100,-15,13.4,15.4,15.83,.42,roof);
+    for (const double x : {-103.,-95.,-87.,-79.,-71.,-63.,-55.}) {
+        s.box(x,-18.38,.32,.28,.36,35.3,concrete);
+        s.box(x,-45,.58,10,45.95,.55,steel);
     }
-    append_box(mesh,x,z,rotation,55,-43,100,45,g+.2,38,pale);
-    append_box(mesh,x,z,rotation,55,-43,101,46,g+38.2,.5,m.roof);
-    append_cylinder(mesh,x,z,rotation,128,-76,2.,g+.2,100,20,pale);
-    append_box(mesh,x,z,rotation,-94,42,38,18,g+.2,12,pale);
-    append_box(mesh,x,z,rotation,0,-109,290,20,g+.2,.15,m.water);
-    for(double px:{-120.,-40.,40.,120.}) append_box(mesh,x,z,rotation,px,-97,55,2,g+.2,2,m.concrete);
-    for(int i=0;i<5;++i) { double px=5+i*20.;
-        append_box(mesh,x,z,rotation,px,40,12,8,g+.2,3,m.steel);
-        for(double dx:{-4.,0.,4.}) append_cylinder(mesh,x,z,rotation,px+dx,40,.45,g+3.2,3,8,m.white);
-        for(double dx:{-6.,6.}) append_box(mesh,x,z,rotation,px+dx,40,.3,.3,g+.2,10,m.steel);
-        append_box(mesh,x,z,rotation,px,40,12,.3,g+10,.3,m.steel);
+    for (const double z : {-65.,-57.,-49.,-41.,-33.,-25.})
+        s.box(-104.62,z,.3,.34,.34,35.3,concrete);
+    s.box(-37,-40,38,11,9.6,9.2,turbine);
+    s.box(-37,-40,39,12,18.8,.45,roof);
+    s.box(29,-47,102,42,.33,24,turbine);
+    s.box(29,-47,103,43,24.33,.55,roof);
+    s.box(29,-52,84,8,24.88,2.45,turbine);
+    s.box(29,-52,84.6,8.6,27.33,.32,roof);
+    for (const double z : {-68.08,-25.92}) {
+        for (int bay=0;bay<10;++bay) {
+            const double x=-17+10*bay;
+            s.box(x,z,.30,.26,.34,23.9,steel);
+            s.box(x+3.1,z,4.5,.14,16.8,2.6,s.m.window);
+        }
     }
-    for(double dx:{-5.,5.}) for(double dz:{-5.,5.}) append_box(mesh,x,z,rotation,125+dx,50+dz,.6,.6,g+.2,38,m.steel);
-    for(int i=0;i<7;++i) { double h=g+3+i*5.;
-        for(double dz:{-5.,5.}) append_box(mesh,x,z,rotation,125,50+dz,10,.3,h,.3,m.steel);
-        for(double dx:{-5.,5.}) append_box(mesh,x,z,rotation,125+dx,50,.3,10,h,.3,m.steel);
-        for(double dz:{-5.,5.}) append_quad(mesh,x,z,rotation,{{
-            {120.,h,50+dz},{120.5,h,50+dz},
-            {130.,h+5.,50+dz},{129.5,h+5.,50+dz}}},m.steel,1,1);
+    for (const double x : {-1.,33.,67.}) {
+        s.box(x,-25.8,6.2,.28,.34,7.0,dark);
+        s.box(x,-24.9,7,1.8,7.34,.32,steel);
+        s.box(x,-51.9,3.0,2.6,27.65,1.25,concrete);
+        s.box(x,-50.56,2.7,.12,28.04,.62,dark);
     }
-    append_perimeter(mesh,x,z,rotation,298,238,g,m.steel,0,10);
+
+    // Narrow exhaust stack on its own four-pier steel frame.
+    s.cylinder(-18,-69,.92,.36,55,steel,20);
+    s.cylinder(-18,-69,.95,50.65,4.72,s.m.safety_red,20);
+    s.cylinder(-18,-69,1.12,55.36,.20,s.m.white,16);
+    s.cylinder(-18,-69,.74,55.55,.04,dark,16);
+    for (const double dx : {-2.8,2.8}) for (const double dz : {-2.8,2.8}) {
+        s.box(-18+dx,-69+dz,1.2,1.2,.33,.54,concrete);
+        s.box(-18+dx,-69+dz,.17,.17,.87,48,steel);
+    }
+    for (int floor=0;floor<7;++floor) {
+        const double y=1.3+floor*6.8;
+        for (const double side : {-1.,1.}) {
+            pipe(s,{-20.8,y,-69+side*2.8},{-15.2,y+6.3,-69+side*2.8},.068,steel,6);
+            pipe(s,{-18+side*2.8,y,-71.8},{-18+side*2.8,y+6.3,-66.2},.068,steel,6);
+        }
+    }
+
+    // Recessed intake/outfall channel beds sit inside the simulated lot; the
+    // back edge has a flood wall with separate intake and discharge equipment.
+    for (const double x : {-92.,70.}) {
+        s.basin(x,-100,44,27,4);
+        for (const double dx : {-14.,0.,14.}) {
+            s.box(x+dx,-92.6,.22,17,.18,1.26,concrete);
+            s.box(x+dx,-91.3,.47,.44,1.44,2.18,steel);
+        }
+        s.box(x,-90,43,2.1,1.36,.33,s.deck());
+        rail(s,x-20.9,-89.1,x+20.9,-89.1,1.68);
+        building(s,x,-78,21,9,5.1,false,{.66F,.72F,.70F,1});
+        pipe(s,{x-6,3.1,-74},{x-6,3.1,-69},.36,pipe_steel,12);
+        pipe(s,{x+6,3.1,-74},{x+6,3.1,-69},.36,pipe_steel,12);
+    }
+    for (const double x : {-131.,-9.,133.})
+        s.box(x,-115,x==-9. ? 126. : 24.,2.3,.18,3.6,concrete);
+    for (const double x : {-92.,70.})
+        s.box(x,-114.2,44,1.0,1.30,.4,steel);
+
+    // The landward approach branches to the control building and transformer yard.
+    building(s,-74,44,51,23,12,false,{.74F,.78F,.76F,1});
+    s.box(-74,56.05,14,.15,.35,3.7,s.m.window);
+    s.box(-74,58.3,18,4.5,4.05,.28,steel);
+    for (const double x : {-82.2,-65.8}) s.box(x,59.3,.26,.26,.34,3.75,steel);
+    s.box(-74,66,6,15,.34,.08,paved);
+    building(s,-23,51,22,17,7.2,false,{.74F,.76F,.72F,1});
+    batch_utility_power::switchyard(s,57,29,4);
+    building(s,9,104,9.1,7.5,3.4,false,{.72F,.76F,.73F,1});
+    s.box(22,111,.22,.25,.33,1.16,warning);
+    s.box(23.4,111,2.8,.16,1.39,.14,s.m.safety_red);
+    for (const double x : {-113.,-51.,1.,53.,105.}) light(s,x,85,7.3);
+    append_perimeter(s.mesh,s.x,s.z,s.r,298,238,s.g,steel,26,10);
 }
 }

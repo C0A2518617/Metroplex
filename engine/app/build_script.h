@@ -67,7 +67,8 @@ inline std::vector<BuildScriptStep> parse_build_script(std::istream& file) {
                 point(s.x,s.z);
             } else if (s.kind == "bus_stop") {
                 point(s.x,s.z);
-            } else if (s.kind == "harbor" || s.kind == "airfield") {
+            } else if (s.kind == "harbor" || s.kind == "airfield" ||
+                    s.kind == "cargo_port" || s.kind == "regional_airport") {
                 point(s.x,s.z);
                 if (!(in >> s.rotation) || !std::isfinite(s.rotation)) bad();
             } else if (s.kind == "bus_line") {
@@ -164,7 +165,9 @@ inline std::vector<BuildScriptStep> parse_build_script(std::istream& file) {
                 std::string kind; if (!(in >> kind)) bad(); ui::PlaceUtilityFacilityCommand c; point(c.x,c.z);
                 const std::pair<const char*, ui::UtilityFacilityKind> kinds[] = {
 #define BS_KIND(name) {#name, ui::UtilityFacilityKind::name}
-                    BS_KIND(WaterPlant), BS_KIND(WaterIntakePump), BS_KIND(WellPump), BS_KIND(SewageOutfall), BS_KIND(SewageLiftStation),  BS_KIND(SewagePlant), BS_KIND(OilPowerPlant), BS_KIND(Landfill), BS_KIND(WasteIncinerator), BS_KIND(RecyclingCenter), BS_KIND(PocketPark), BS_KIND(StationPlaza), BS_KIND(MegaSolar), BS_KIND(WindTurbine), BS_KIND(LargeWindTurbine), BS_KIND(NuclearPowerPlant), BS_KIND(RadioMast), BS_KIND(TelecomTower), BS_KIND(ServerFarm)
+                    BS_KIND(WaterPlant), BS_KIND(WaterIntakePump), BS_KIND(WellPump), BS_KIND(SewageOutfall), BS_KIND(SewageLiftStation), BS_KIND(SewagePlant), BS_KIND(OilPowerPlant), BS_KIND(Landfill), BS_KIND(WasteIncinerator), BS_KIND(RecyclingCenter), BS_KIND(PocketPark), BS_KIND(StationPlaza), BS_KIND(MegaSolar), BS_KIND(WindTurbine), BS_KIND(LargeWindTurbine), BS_KIND(NuclearPowerPlant), BS_KIND(RadioMast), BS_KIND(TelecomTower), BS_KIND(ServerFarm),
+                    BS_KIND(WaterTowerSmall), BS_KIND(WaterTowerMedium), BS_KIND(WaterTowerLarge), BS_KIND(SewagePlantCompact),
+                    BS_KIND(DistrictPark), BS_KIND(DisasterPark)
 #undef BS_KIND
                 };
                 bool found=false; for (const auto& entry : kinds) if (kind==entry.first) { c.kind=entry.second; found=true; break; } if (!found) bad();
@@ -175,7 +178,22 @@ inline std::vector<BuildScriptStep> parse_build_script(std::istream& file) {
                 else if (kind=="Medical") c.service=civic::CivicServiceType::Healthcare;
                 else if (kind=="Education") c.service=civic::CivicServiceType::Education;
                 else if (kind!="Fire") bad();
-                in >> std::ws; if (!in.eof() && (!(in >> c.rotation) || !std::isfinite(c.rotation))) bad(); s.payload=c;
+                std::string option;
+                bool have_archetype = false, have_rotation = false;
+                while (in >> option) {
+                    if (option.starts_with("archetype=") && !have_archetype) {
+                        const auto size = std::string_view(option).substr(10);
+                        if (size == "small") c.archetype = civic::CivicFacilityArchetype::Small;
+                        else if (size == "major") c.archetype = civic::CivicFacilityArchetype::Major;
+                        else if (size != "standard") bad();
+                        have_archetype = true;
+                    } else if (!have_rotation) {
+                        std::istringstream angle(option);
+                        if (!(angle >> c.rotation) || !angle.eof() || !std::isfinite(c.rotation)) bad();
+                        have_rotation = true;
+                    } else bad();
+                }
+                s.payload=c;
             } else if (s.kind == "demolish_road") { point(s.x,s.z); }
             else if (s.kind == "terrain_lower" || s.kind == "terrain_raise" || s.kind == "terrain_level") {
                 // Test aid: lower the terrain by up to `depth` metres within `radius` (the brush path,

@@ -238,8 +238,8 @@ export function TransportTray({ close }: FeatureProps) {
         <span className="mp-assist-separator" />
         <span>{english ? "Platform length" : "ホーム長"}</span>
         {[3, 8, 10, 12, 15].map((cars) => <button type="button" key={cars}
-          className={(rail.platformCars ?? 3) === cars ? "active" : ""}
-          aria-pressed={(rail.platformCars ?? 3) === cars}
+          className={(rail.platformCars ?? 8) === cars ? "active" : ""}
+          aria-pressed={(rail.platformCars ?? 8) === cars}
           aria-label={english ? `Platform length: ${cars} cars` : `ホーム長: ${cars}両`}
           onClick={() => sendCommand("railStationPlatformCars", { cars })}>
           {english ? `${cars} cars` : `${cars}両`}

@@ -18,10 +18,11 @@ float3 overviewRoadMaterial(PixelInput input) {
         return kind==2U || kind==4U ? float3(.025f,.86f,.28f) :
             kind==1U ? float3(.98f,.49f,.03f) : float3(.94f,.055f,.025f);
     }
-    const float3 asphalt=float3(.18f,.19f,.20f);
     const uint flags=input.roadFlags;
+    const uint appearance=roadAppearance(flags);
+    const float3 asphalt=roadAsphaltColor(appearance,input.roadProfile);
     const uint element=(flags>>8U)&255U;
-    const uint surface=(flags>>16U)&255U;
+    const uint surface=(flags>>16U)&31U;
     if ((flags&2U)==0U) {
         // Older unbanded road meshes draw paint analytically rather than as
         // bands. Preserve its original distance and footprint fade.
@@ -55,19 +56,20 @@ float3 overviewRoadMaterial(PixelInput input) {
         }
         return overviewRoadTraffic(color,input.traffic);
     }
-    float3 color=surface==1U ? float3(.29f,.30f,.30f) :
+    float3 color=surface==1U ? roadConcreteColor(appearance) :
         surface==2U ? float3(.43f,.44f,.42f) :
         surface==3U ? float3(.30f,.27f,.24f) : asphalt;
     const bool concreteShoulder=(element==4U || element==22U) && surface==1U;
     const bool pavedShoulder=(element==4U || element==22U) && surface==2U;
     if (element==1U || concreteShoulder || pavedShoulder)
-        color=concreteShoulder ? float3(.414f,.424f,.399f) : float3(.351f,.357f,.337f);
+        color=concreteShoulder ? float3(.414f,.424f,.399f) :
+            roadWalkBaseColor(roadWalkFinish(surface,appearance),appearance);
     else if (element==2U) color=float3(.30f,.305f,.295f);
     else if (element==3U) color=float3(.16f,.17f,.17f);
     else if (element==4U && surface==0U) color=asphalt*.76f;
     else if (element==5U) color=float3(.15f,.16f,.17f);
     else if (element==6U) color=float3(.24f,.31f,.20f);
-    else if (element==7U) color=float3(.34f,.18f,.14f);
+    else if (element==7U) color=float3(.142f,.286f,.383f);
     else if (element==8U || element==9U) color=float3(.20f,.19f,.19f);
     else if (element==10U) color=float3(.325f,.335f,.32f);
     else if (element==11U) color=float3(.39f,.40f,.38f);
@@ -78,8 +80,8 @@ float3 overviewRoadMaterial(PixelInput input) {
     else if (element==17U) color=float3(.145f,.16f,.17f);
     if ((flags&(1U<<24U))!=0U) color=float3(.80f,.65f,.10f);
     if ((flags&(1U<<23U))!=0U) color=float3(.29f,.305f,.285f);
-    if ((flags&(1U<<26U))!=0U) color=float3(.55f,.57f,.58f);
-    if ((flags&(1U<<27U))!=0U) color=float3(.82f,.84f,.82f);
+    if ((flags&((1U<<26U)|(1U<<27U)))!=0U)
+        color=roadBarrierColor(appearance,(flags&(1U<<26U))!=0U,surface);
     if ((flags&(1U<<28U))!=0U) color=float3(.22f,.24f,.25f);
     if ((flags&(1U<<29U))!=0U) color=float3(1.0f,.88f,.56f);
     if ((flags&(1U<<31U))!=0U)
@@ -107,11 +109,11 @@ float3 overviewRoadMaterial(PixelInput input) {
             mask*=1.0f-smoothstep(110.0f,190.0f,cameraWorldHeight);
         }
         const float3 marking=(flags&32U)!=0U ? float3(.92f,.76f,.18f) :
-            crosswalk ? float3(.70f,.71f,.68f) :
+            crosswalk ? roadCrosswalkColor(appearance) :
             (flags&64U)!=0U ? float3(.76f,.77f,.74f) : float3(.82f,.83f,.80f);
         float visibility=1.0f-smoothstep(240.0f,700.0f,cameraWorldHeight);
         if (dashed) visibility*=1.0f-smoothstep(120.0f,210.0f,cameraWorldHeight);
-        color=lerp(asphalt,marking,mask*visibility);
+        color=lerp(surface==1U ? roadConcreteColor(appearance) : asphalt,marking,mask*visibility);
     }
     if (input.traffic==255U) return overviewRoadTraffic(color,input.traffic);
     return element==0U && (flags&(4U|8U))==0U ?
@@ -192,10 +194,12 @@ float4 overviewRoadPS(PixelInput input) : SV_TARGET {
     const float3 moonColor=float3(.15f,.20f,.34f)*nightFactor;
     const float hemi=saturate(normal.y*.5f+.5f);
     const float shadow=directionalShadowFactor(input.worldPosition,normal);
+    const float wetness=weatherWetness();
+    const float cloudSun=cinemaCloudShadow(input.worldPosition,sun,
+        waterTuning.w,vegetationTuning.w,wetness);
     const float3 ambient=lerp(float3(.13f,.145f,.17f)*nightAmbientScale(),sceneAmbientColor(),daylight);
     float3 lit=albedo*(ambient*(.86f+hemi*.34f)+moonColor*saturate(dot(normal,moon))*.16f+
-        sunColor*saturate(dot(normal,sun))*.58f*shadow*daylight);
-    const float wetness=weatherWetness();
+        sunColor*saturate(dot(normal,sun))*.58f*shadow*cloudSun*daylight);
     const float roadWetness=max(wetness*(1.0f-roadSnow*.92f),winterSlush*.72f);
     float roughness=element==0U ? .82f : element==1U ? .90f : element==2U ? .88f : .92f;
     roughness=lerp(roughness,.83f,roadSnow);
@@ -204,7 +208,7 @@ float4 overviewRoadPS(PixelInput input) : SV_TARGET {
     const float spec=cinemaSpecularLobe(normal,view,sun,roughness,.04f);
     const float moonSpec=cinemaSpecularLobe(normal,view,moon,roughness,.04f);
     lit=saturate(lit*(1.0f-roadWetness*(element<=2U ? .18f : .08f))+
-        spec*lerp(1.0f,1.8f,roadWetness)*sunColor*daylight+moonSpec*.36f*moonColor);
+        spec*lerp(1.0f,1.8f,roadWetness)*sunColor*cloudSun*daylight+moonSpec*.36f*moonColor);
     const bool signal=junctionSignalLamp(input) ? junctionSignalActive(input) :
         ((input.roadFlags&(1U<<30U))!=0U && (element==6U || element==7U || element==10U));
     if (signal) lit=max(lit,overviewRoadMaterial(input)*(.72f+nightFactor*.55f));

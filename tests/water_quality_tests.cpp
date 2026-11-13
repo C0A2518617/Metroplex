@@ -1,12 +1,112 @@
+#include "engine/graphics/utility_facility_render.h"
+#include "engine/graphics/industrial_smoke.h"
 #include "engine/water/water_quality.h"
 #include "engine/water/water_facility.h"
 #include "engine/water/water_utility.h"
+#include <algorithm>
+#include <array>
 #include <iostream>
 #include <stdexcept>
 
 namespace {
 void require(bool value,const char* message) {if(!value)throw std::runtime_error(message);}
 void near(double a,double b) {require(std::abs(a-b)<1e-9,"unexpected numerical result");}
+
+void check_shore_meshes(double rotation) {
+    using namespace metroplex;
+    terrain::TerrainConfig config;
+    config.fixture = terrain::TerrainFixture::Coastal;
+    config.sample_spacing = .5;
+    terrain::TerrainHeightfield coast(config);
+    // Land west of x=0, with a flat, shallow bed to the east.
+    for (int z=-1; z<=0; ++z) for (int x=-3; x<=0; ++x) {
+        auto& page = coast.ensure_resident({x,z});
+        for (unsigned row=0; row<page.resolution; ++row) {
+            for (unsigned col=0; col<page.resolution; ++col) {
+                const auto grid_x = x*static_cast<int>(page.resolution-1)+static_cast<int>(col);
+                page.heights[row*page.resolution+col] = grid_x<0 ? .8F : -1.0F;
+            }
+        }
+    }
+    const auto mesh = [&](ui::UtilityFacilityKind kind, double yaw, bool preview, bool discharging) {
+        return graphics::build_utility_facility_mesh(kind,-18,0,yaw,&coast,preview,true,nullptr,{nullptr,discharging});
+    };
+    const auto intake = mesh(ui::UtilityFacilityKind::WaterIntakePump,rotation,false,false);
+    const auto preview = mesh(ui::UtilityFacilityKind::WaterIntakePump,rotation,true,false);
+    const auto legacy = mesh(ui::UtilityFacilityKind::WaterIntakePump,-rotation,false,false);
+    const auto same_geometry = [&](const graphics::RoadRenderMesh& other) {
+        return intake.indices==other.indices &&
+            std::equal(intake.vertices.begin(),intake.vertices.end(),other.vertices.begin(),other.vertices.end(),
+                [](const auto& a,const auto& b) {
+                    return std::equal(std::begin(a.position),std::end(a.position),std::begin(b.position));
+                });
+    };
+    require(same_geometry(preview),"intake preview and committed geometry disagree");
+    require(same_geometry(legacy),"legacy shoreline yaw sent intake inland");
+    require(std::any_of(intake.vertices.begin(),intake.vertices.end(),[](const auto& v) {
+        return v.position[0]>2 && v.position[1]<-1;
+    }),"intake shaft did not reach the bed east of the bank");
+
+    const auto idle = mesh(ui::UtilityFacilityKind::SewageOutfall,rotation,false,false);
+    const auto flowing = mesh(ui::UtilityFacilityKind::SewageOutfall,rotation,false,true);
+    require(flowing.indices.size()>idle.indices.size(),"operating outfall has no flow geometry");
+    require(std::any_of(idle.vertices.begin(),idle.vertices.end(),[](const auto& v) {
+        return v.position[0]>.5 && v.position[1]>.25;
+    }),"outfall mouth did not reach the water east of the bank");
+}
+
+void check_utility_sites() {
+    using namespace metroplex;
+    using Kind = ui::UtilityFacilityKind;
+    constexpr double x = 163.0, z = -77.0, rotation = .48;
+    const double c = std::cos(rotation), sn = std::sin(rotation);
+    for (const auto kind : {Kind::WaterPlant, Kind::SewagePlant, Kind::WellPump,
+            Kind::SewageLiftStation, Kind::WasteIncinerator, Kind::RecyclingCenter}) {
+        const auto [width, depth] = graphics::utility_facility_render_dimensions(kind);
+        const auto mesh = graphics::build_utility_facility_mesh(kind,x,z,rotation);
+        const auto preview = graphics::build_utility_facility_preview_mesh(kind,x,z,rotation);
+        const bool stack = kind == Kind::WasteIncinerator;
+        const auto smoke_vertices = stack ? 16U : 0U;
+        const auto smoke_indices = stack ? 24U : 0U;
+        if (mesh.vertices.size()<=1000 || mesh.vertices.size()>=60000) {
+            std::cerr<<"facility kind "<<static_cast<int>(kind)<<" has "<<mesh.vertices.size()<<" vertices\n";
+            throw std::runtime_error("utility site mesh budget changed");
+        }
+        require(mesh.vertices.size()==preview.vertices.size()+smoke_vertices &&
+            mesh.indices.size()==preview.indices.size()+smoke_indices &&
+            std::equal(preview.indices.begin(),preview.indices.end(),mesh.indices.begin()),
+            "utility committed and preview topology disagree");
+        std::array<unsigned, 5> waters{};
+        for (std::size_t i=0; i<preview.vertices.size(); ++i) {
+            const auto& v=mesh.vertices[i];
+            const auto& p=preview.vertices[i];
+            require(std::equal(std::begin(v.position),std::end(v.position),std::begin(p.position)),
+                "utility placement preview changed the mesh pose");
+            const double dx=v.position[0]-x, dz=v.position[2]-z;
+            const double local_x=dx*c+dz*sn, local_z=-dx*sn+dz*c;
+            if (std::abs(local_x)>width*.5+.03 || std::abs(local_z)>depth*.5+.03) {
+                std::cerr<<"facility kind "<<static_cast<int>(kind)<<" at "<<local_x<<','<<local_z<<'\n';
+                throw std::runtime_error("utility detail exceeds the rotated lot");
+            }
+            const auto basin=v.asset_material&255U;
+            if ((v.asset_material&0xffffff00U)==0x00070000U && basin<waters.size()) ++waters[basin];
+        }
+        if (kind==Kind::WaterPlant)
+            require(waters[1]==12U*24U && waters[4]==7U*24U,
+                "water treatment mesh lost sedimentation, filtration or collector surfaces");
+        if (kind==Kind::SewagePlant)
+            require(waters[2]==4U*24U && waters[3]>190U && waters[4]==3U*24U,
+                "sewage treatment mesh lost the aeration, settling or channel stages");
+        if (stack) {
+            const auto& emitter=mesh.vertices[preview.vertices.size()];
+            require(emitter.asset_material==graphics::industrial_smoke_marker &&
+                std::abs(emitter.position[0]-(x+40*c+28*sn))<.001 &&
+                std::abs(emitter.position[1]-90.2)<.001 &&
+                std::abs(emitter.position[2]-(z+40*sn-28*c))<.001,
+                "incinerator smoke emitter moved off the rotated chimney");
+        }
+    }
+}
 }
 int main() { try {
     using namespace metroplex;
@@ -30,6 +130,12 @@ int main() { try {
     const auto wet=[](double,double z){return z>=0;};
     const auto site=facility_site(ui::UtilityFacilityKind::WaterIntakePump,0,-18,30,25,1.0,true,wet);
     require(site.valid,"shore rejected");near(site.rotation,0);
+    const auto east=facility_site(ui::UtilityFacilityKind::SewageOutfall,-18,0,30,25,0,true,
+        [](double x,double){return x>=0;});
+    require(east.valid,"east shore rejected");
+    near(east.rotation,-1.5707963267948966);
+    check_shore_meshes(east.rotation);
+    check_utility_sites();
     require(!facility_site(ui::UtilityFacilityKind::WaterIntakePump,0,-40,30,25,0,true,wet).valid,"inland intake accepted");
     require(!facility_site(ui::UtilityFacilityKind::WaterIntakePump,0,1,30,25,0,true,wet).valid,"submerged intake accepted");
     require(!facility_site(ui::UtilityFacilityKind::WaterIntakePump,0,-5,30,25,0,true,wet).valid,"wet footprint accepted");

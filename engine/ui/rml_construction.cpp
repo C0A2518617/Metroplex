@@ -87,6 +87,8 @@ std::string item_help(const Item& item) {
     if(item.id=="regional.line")return "バス停を順に選び、道路でつながる往復路線を開業します。";
     if(item.id=="regional.harbor")return "道路と海の外部接続がある水際に建設します。";
     if(item.id=="regional.airfield")return "道路のある平坦な空き地に建設します。回転で滑走路の向きを変更できます。";
+    if(item.id=="regional.cargoPort")return "岸壁を水面に、陸側ゲートを道路に向けて建設します。";
+    if(item.id=="regional.regionalAirport")return "平坦な陸地に滑走路、誘導路、旅客ターミナルを建設します。";
     if(item.id.starts_with("road."))return "始点 → 終点で敷設。長さと地形に応じて費用が変わります。";
     if(item.id.starts_with("rail.track."))return "始点 → 終点で線路を敷設します。";
     if(item.id.starts_with("rail."))return "線路への接続と配置条件を確認して建設します。";
@@ -172,13 +174,14 @@ std::vector<Group> make_base_groups() {
             utility("build.power","火力発電所","Power"),utility("build.solar","太陽光発電","MegaSolar"),
             utility("build.wind","風力発電","WindTurbine"),utility("build.windLarge","大型風力発電","LargeWindTurbine"),utility("build.nuclear","原子力発電所","NuclearPowerPlant")}},
             {"上下水道",{option("utility.line.water","上水管","Water",control("Utilities")+"\n"+control("UtilityWater"),true),
-                option("utility.line.sewage","下水管","Water",control("Utilities")+"\n"+control("UtilitySewage"),true),utility("build.water","浄水場","Water"),utility("build.sewage","下水処理場","Sewage"),utility("build.intake","取水ポンプ場","WaterIntakePump"),utility("build.well","井戸ポンプ場","WellPump"),utility("build.outfall","放流ポンプ場","SewageOutfall"),utility("build.lift","中継ポンプ場","SewageLiftStation")}},
+                option("utility.line.sewage","下水管","Water",control("Utilities")+"\n"+control("UtilitySewage"),true),utility("build.water","浄水場","Water"),utility("build.sewage","下水処理場","Sewage"),utility("build.intake","取水ポンプ場","WaterIntakePump"),utility("build.well","井戸ポンプ場","WellPump"),utility("build.outfall","放流ポンプ場","SewageOutfall"),utility("build.lift","中継ポンプ場","SewageLiftStation"),
+                utility("build.waterTowerSmall","小型給水塔","WaterTowerSmall"),utility("build.waterTowerMedium","中型給水塔","WaterTowerMedium"),utility("build.waterTowerLarge","大型給水塔","WaterTowerLarge"),utility("build.sewageCompact","小型下水処理場","SewagePlantCompact")}},
             {"通信",{utility("build.radioMast","無線基地局","RadioMast"),utility("build.telecomTower","通信タワー","TelecomTower"),utility("build.serverFarm","データセンター","ServerFarm")}},
             {"ごみ",{utility("build.landfill","ゴミ置き場","Landfill"),utility("build.incinerator","ごみ焼却場","WasteIncinerator"),utility("build.recycling","リサイクルセンター","RecyclingCenter")}}}},
         {"緊急","Fire",{{"消防",{civic("build.fire","消防署","CivicFire")}},
             {"警察",{civic("build.police","警察署","CivicPolice")}},
             {"医療",{civic("build.hospital","総合病院","CivicHealthcare")}}}},
-        {"地価","Park",{{"公園",{utility("build.park","ポケットパーク","PocketPark"),utility("build.plaza","駅前広場","StationPlaza")}},
+        {"地価","Park",{{"公園",{utility("build.park","ポケットパーク","PocketPark"),utility("build.plaza","駅前広場","StationPlaza"),utility("build.districtPark","街区公園","DistrictPark"),utility("build.disasterPark","防災公園","DisasterPark")}},
             {"教育",{civic("build.school","小学校","CivicEducation")}},
             {"装飾",{option("web.props","街の装飾・小物","Park","web:props")}}}},
         {"地形","Terrain",{{"地形編集",{
@@ -204,6 +207,8 @@ std::vector<Group> make_groups() {
             option("regional.manage.bus","バス路線を管理","ConstructionSliders","web:transportBus")}},
         {"港・飛行場",{option("regional.harbor","簡易港","ConstructionHarbor","{\"type\":\"regionalTransport\",\"action\":\"harbor\"}"),
             option("regional.airfield","簡易飛行場","ConstructionAirfield","{\"type\":\"regionalTransport\",\"action\":\"airfield\"}"),
+            option("regional.cargoPort","コンテナ港","ConstructionHarbor","{\"type\":\"regionalTransport\",\"action\":\"cargoPort\"}"),
+            option("regional.regionalAirport","地方空港","ConstructionAirfield","{\"type\":\"regionalTransport\",\"action\":\"regionalAirport\"}"),
             option("regional.manage.external","港・外部接続を管理","ConstructionSliders","web:transportExternal")}}};
     groups[1].categories.clear();
     Category smart{"スマートゾーン",{}};
@@ -407,7 +412,8 @@ struct RmlConstruction::Impl final : Rml::EventListener {
                 add("regional-back","Undo","1停留所戻す","{\"type\":\"regionalTransport\",\"action\":\"back\"}",false,creating_line && stops>0);
                 add("regional-finish","","開業して運行開始","{\"type\":\"regionalTransport\",\"action\":\"finish\"}",false,creating_line && stops>=2);
             }
-            if(selected=="regional.airfield")add("regional-rotate","Rotate","滑走路を90°回転","{\"type\":\"regionalTransport\",\"action\":\"rotate\"}");
+            if(selected=="regional.airfield" || selected=="regional.regionalAirport" || selected=="regional.cargoPort")
+                add("regional-rotate","Rotate",selected=="regional.cargoPort"?"岸壁を15°回転":"滑走路を90°回転","{\"type\":\"regionalTransport\",\"action\":\"rotate\"}");
             add("regional-manage","","管理画面","");
             context=regional.s("status");
             if(context.empty())context=selected=="regional.line"?"停車するバス停を順に選択し、開業します。":"地面をクリックして配置します。";
@@ -482,6 +488,8 @@ struct RmlConstruction::Impl final : Rml::EventListener {
             quotes["regional.line"]={"regional.line","0円","","2停留所と道路の往復経路",true,"",""};
             quotes["regional.harbor"]={"regional.harbor",format_yen(costs.n("harbor")),"","道路のある水際と外部航路",true,"","28 × 48m"};
             quotes["regional.airfield"]={"regional.airfield",format_yen(costs.n("airfield")),"","道路のある平坦な空き地",true,"","85 × 320m"};
+            quotes["regional.cargoPort"]={"regional.cargoPort",format_yen(costs.n("cargoPort")),"","入口に道路、岸壁に外部航路",true,"","240 × 90m"};
+            quotes["regional.regionalAirport"]={"regional.regionalAirport",format_yen(costs.n("regionalAirport")),"","入口に道路、敷地に平坦な陸地",true,"","175 × 640m"};
         }
         std::vector<Item> direct;
         std::string signature=std::to_string(direct_use);

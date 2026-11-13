@@ -144,8 +144,9 @@ PlacementResult solve(const PlacementRequest& request, const transport::RoadNetw
     const auto& selected = can_snap ? snap_target : nearest;
     result.road_id = selected.id;
     result.aligned_to_road = request.align_to_road && selected.found;
+    const double frontage_turn = request.face_road && selected.side > 0.0 ? pi : 0.0;
     result.aligned_rotation = result.aligned_to_road ?
-        wrapped_angle(selected.angle + request.rotation) : request.rotation;
+        wrapped_angle(selected.angle + frontage_turn + request.rotation) : request.rotation;
     result.footprint.rotation = result.aligned_rotation;
     if (can_snap) {
         const auto center_offset = snap_target.perpendicular_extent + snap_target.road_half_width +

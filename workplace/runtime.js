@@ -445,6 +445,7 @@ window.enrichCityArticle = (source, locale) => {
     ['Side platforms', '相対式ホーム'], ['Island platforms', '島式ホーム'], ['Available', '利用可能'], ['Unavailable', '利用不可'],
     ['Island Station', '島式駅'], ['Corridor', '通路型'], ['Legacy compact', '旧式小型'], ['Legacy compatibility', '旧仕様との互換'],
     ['Shared IC entrance + footbridge', '共用IC改札・跨線橋'],
+    ['Bridge-level gates with two street entrances', '橋上改札・両側出入口'],
     ['Authored station access', 'カスタム駅のアクセス'], ['Layout-specific access', '配線別のアクセス'],
     ['Not provided (stairs only)', '未整備（階段のみ）'], ['Not verified', '未確認'],
     ['Local', '小型駅'], ['Central', '主要駅'], ['Water capacity', '上水能力'],

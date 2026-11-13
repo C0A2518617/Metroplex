@@ -5,7 +5,7 @@
 // basis, so pitched camera and both orientations use the same room geometry.
 float3 buildingInterior(float2 uv, float3 position, float3 eye, float3 normal,
     uint use, uint room, uint band, float daylightAmount, float nightAmount,
-    float schedule, float3 lampTint, out float coverage) {
+    float schedule, float3 lampTint, uint2 roomBinding, bool atlas, out float coverage) {
     float2 ux=ddx(uv), uy=ddy(uv);
     float3 px=ddx(position), py=ddy(position);
     float determinant=ux.x*uy.y-ux.y*uy.x;
@@ -19,7 +19,7 @@ float3 buildingInterior(float2 uv, float3 position, float3 eye, float3 normal,
     float3 ray=-normalize(eye);
     float3 direction=float3(dot(ray,right),dot(ray,up),abs(dot(ray,normal)));
     direction.z=max(direction.z,.025f);
-    float depth=lerp(.6f,1.0f,float((room>>8U)&255U)/255.0f);
+    float depth=lerp(atlas ? .32f : .6f,atlas ? .51f : 1.0f,float((room>>8U)&255U)/255.0f);
     float3 start=float3(saturate(uv.x),saturate(1-uv.y)*aspect,0);
     float tx=direction.x>0 ? (1-start.x)/max(direction.x,1.e-5f) : -start.x/min(direction.x,-1.e-5f);
     float ty=direction.y>0 ? (aspect-start.y)/max(direction.y,1.e-5f) : -start.y/min(direction.y,-1.e-5f);
@@ -37,7 +37,15 @@ float3 buildingInterior(float2 uv, float3 position, float3 eye, float3 normal,
         interior=lerp(interior,wall*.54f,skirting);
     }
     if (band<2U) {
-        if (rear && hit.y<aspect*.52f) {
+        [branch] if (rear && atlas) {
+            // 1451 has ten populated cells in a 4x4 sheet. Keep the mip
+            // footprint within its cell and let the glazing supply reflections.
+            const uint cell=(room>>4U)%10U;
+            const float2 roomUV=float2(hit.x,1-saturate(hit.y/aspect));
+            const float2 sheet=(float2(cell&3U,cell>>2U)+lerp(.045f,.955f,saturate(roomUV)))*.25f;
+            const float3 photograph=sampleAuthoredTextureBindingLevel(roomBinding,sheet,3.0f).rgb;
+            interior=lerp(wall*.47f,photograph*1.45f,.78f);
+        } else if (rear && hit.y<aspect*.52f) {
             float shelves=step(.60f,frac(hit.x*(use==1U?5.0f:3.0f)+variation));
             float form=use==1U ? shelves*(.55f+.45f*step(.48f,frac(hit.y*6.0f))) :
                 step(.16f,hit.x)*step(hit.x,.83f)*step(.10f,hit.y);

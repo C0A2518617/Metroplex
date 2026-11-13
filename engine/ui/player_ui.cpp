@@ -248,7 +248,7 @@ std::string_view ui_control_tooltip(UiControlId control) noexcept {
     case UiControlId::StationExtendCancel: return "Cancel station extension preview";
     case UiControlId::RailStationLocal: return "Local Station (3 cars, 2 platforms, 2 tracks)";
     case UiControlId::RailStationCentral: return "Central Station (10 cars, 2 platforms, 4 tracks)";
-    case UiControlId::RailStationIsland: return "Island Station (3 cars, 1 platform, 2 tracks)";
+    case UiControlId::RailStationIsland: return "Island Station (8 cars by default, 1 platform, 2 tracks)";
     case UiControlId::RailDepot: return "Depot";
     case UiControlId::RailService: return "Rail Route";
     case UiControlId::RailServiceRapid: return "Rapid Service";
@@ -447,17 +447,17 @@ PlayerCommandResult validate_command(const PlayerCommand& command) {
                 result.code = CommandResultCode::InfrastructureConflict;
             }
         } else if constexpr (std::is_same_v<T, PlaceUtilityFacilityCommand>) {
-            const bool playable_kind = payload.kind == UtilityFacilityKind::WaterPlant ||
+            const bool playable_kind = is_water_tower(payload.kind) || is_sewage_plant(payload.kind) ||
+                payload.kind == UtilityFacilityKind::WaterPlant ||
                 payload.kind == UtilityFacilityKind::WaterIntakePump ||
                 payload.kind == UtilityFacilityKind::WellPump ||
                 payload.kind == UtilityFacilityKind::SewageOutfall ||
                 payload.kind == UtilityFacilityKind::SewageLiftStation ||
-                payload.kind == UtilityFacilityKind::SewagePlant ||
                 payload.kind == UtilityFacilityKind::OilPowerPlant ||
                 payload.kind == UtilityFacilityKind::Landfill ||
                 payload.kind == UtilityFacilityKind::WasteIncinerator ||
                 payload.kind == UtilityFacilityKind::RecyclingCenter ||
-                payload.kind == UtilityFacilityKind::PocketPark ||
+                park_amenity(payload.kind).radius > 0 ||
                 payload.kind == UtilityFacilityKind::StationPlaza ||
                 payload.kind == UtilityFacilityKind::MegaSolar ||
                 payload.kind == UtilityFacilityKind::WindTurbine ||
