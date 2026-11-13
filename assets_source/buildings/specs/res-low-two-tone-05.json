@@ -1,6 +1,6 @@
 {
   "id": "res-low-two-tone-05",
-  "revision": 4,
+  "revision": 5,
   "name": "レンガ基壇と砂色外壁のマンサード住宅",
   "extends": "siding-house",
   "use": "residential",
@@ -14,116 +14,289 @@
   "variants": 4,
   "masses": [
     {
-      "width": {
-        "min": 7.92,
-        "max": 9
-      },
-      "depth": {
-        "min": 7.654,
-        "max": 8.6
-      },
-      "x": 0,
-      "z": -0.8,
+      "width": 8.4,
+      "depth": 8,
+      "x": -0.55,
+      "z": -0.15,
       "base": 0,
+      "roof": "mansard",
+      "roof_material": "slate",
+      "roof_pitch_deg": 20,
+      "eave": 0.19,
+      "span": 2.65,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 2.85,
-            "max": 2.98
-          },
+          "height": 2.7,
           "finish": "brick",
-          "color": {
-            "any": [
-              "#877c7a",
-              "#786f6c",
-              "#948885"
-            ]
-          },
-          "window": "fixed",
-          "window_width": {
-            "min": 1.183,
-            "max": 1.3
-          },
-          "window_height": 1.4,
-          "sill": 0.7,
-          "balcony": "none"
+          "color": "#915b48",
+          "window": "sliding",
+          "window_width": 1.18,
+          "window_height": 1.08,
+          "sill": 0.92,
+          "window_frame": {
+            "color": "#473229",
+            "width": 0.06,
+            "depth": 0.15
+          }
         },
         {
           "count": 1,
-          "height": {
-            "min": 2.85,
-            "max": 2.98
-          },
+          "height": 2.47,
           "finish": "fibre-siding",
-          "color": {
-            "any": [
-              "#877c7a",
-              "#79706d",
-              "#938984"
-            ]
+          "color": "#c4af8b",
+          "window": "fixed",
+          "window_width": 1.24,
+          "window_height": 1.07,
+          "sill": 0.92,
+          "window_frame": {
+            "color": "#473229",
+            "width": 0.06,
+            "depth": 0.15
           },
-          "window": "tall",
-          "window_width": {
-            "min": 1.456,
-            "max": 1.6
-          },
-          "window_height": 2,
-          "sill": 0.2,
-          "balcony": {
-            "chance": 0.78,
-            "value": "perforated-panel"
-          },
-          "balcony_depth": {
-            "min": 0.7,
-            "max": 0.85
-          },
-          "guard_material": "perforated"
+          "siding_seams": true,
+          "emphasized_mullions": false
         }
       ],
-      "roof": "mansard",
-      "roof_material": "slate",
-      "roof_pitch_deg": {
-        "min": 28,
-        "max": 34
-      },
-      "eave": 0.35,
-      "span": {
-        "min": 3.35,
-        "max": 3.9
-      },
-      "podium_storeys": 1,
-      "podium_finish": "brick",
-      "podium_color": {
-        "any": [
-          "#877c7a",
-          "#786f6c",
-          "#948885"
-        ]
-      }
+      "windowless_sides": [
+        "right"
+      ]
     }
   ],
   "attachments": {
     "meters": 1,
     "downpipes": 2,
-    "garden_trees": {
-      "min": 1,
-      "max": 2
-    },
+    "garden_trees": 0,
     "entrance_canopy": true,
     "garden_shed": true,
-    "planters": true
+    "planters": true,
+    "porch_column": true,
+    "house_details": true,
+    "ac_units": 1,
+    "water_heaters": 1
   },
   "site": {
     "kind": "landscaped",
-    "boundary": {
-      "any": [
-        "cb-decorative",
-        "hedge"
-      ]
-    },
+    "boundary": "none",
     "gate": "right",
     "carport": false,
-    "street_wall": false
-  }
+    "street_wall": false,
+    "yard": "detached",
+    "life": "light"
+  },
+  "shapes": [
+    {},
+    {
+      "masses": [
+        {
+          "width": 8.4,
+          "depth": 8,
+          "x": -0.55,
+          "z": -0.15,
+          "base": 0,
+          "roof": "mansard",
+          "roof_material": "slate",
+          "roof_pitch_deg": 20,
+          "eave": 0.19,
+          "span": 2.65,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.7,
+              "finish": "brick",
+              "color": "#915b48",
+              "window": "sliding",
+              "window_width": 1.18,
+              "window_height": 1.08,
+              "sill": 0.92,
+              "window_frame": {
+                "color": "#473229",
+                "width": 0.06,
+                "depth": 0.15
+              }
+            },
+            {
+              "count": 1,
+              "height": 2.47,
+              "finish": "fibre-siding",
+              "color": "#c4af8b",
+              "window": "fixed",
+              "window_width": 1.24,
+              "window_height": 1.07,
+              "sill": 0.92,
+              "window_frame": {
+                "color": "#473229",
+                "width": 0.06,
+                "depth": 0.15
+              },
+              "siding_seams": true,
+              "emphasized_mullions": true
+            }
+          ],
+          "windowless_sides": [
+            "right"
+          ]
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 8.4,
+          "depth": 8,
+          "x": -0.55,
+          "z": -0.15,
+          "base": 0,
+          "roof": "mansard",
+          "roof_material": "slate",
+          "roof_pitch_deg": 22,
+          "eave": 0.19,
+          "span": 2.65,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.7,
+              "finish": "brick",
+              "color": "#915b48",
+              "window": "sliding",
+              "window_width": 1.18,
+              "window_height": 1.08,
+              "sill": 0.92,
+              "window_frame": {
+                "color": "#473229",
+                "width": 0.06,
+                "depth": 0.15
+              }
+            },
+            {
+              "count": 1,
+              "height": 2.34,
+              "finish": "fibre-siding",
+              "color": "#c4af8b",
+              "window": "fixed",
+              "window_width": 1.24,
+              "window_height": 1.07,
+              "sill": 0.92,
+              "window_frame": {
+                "color": "#473229",
+                "width": 0.06,
+                "depth": 0.15
+              },
+              "siding_seams": true,
+              "emphasized_mullions": false
+            }
+          ],
+          "windowless_sides": [
+            "right"
+          ]
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 8.4,
+          "depth": 8,
+          "x": -0.55,
+          "z": -0.15,
+          "base": 0,
+          "roof": "mansard",
+          "roof_material": "slate",
+          "roof_pitch_deg": 22,
+          "eave": 0.19,
+          "span": 2.65,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.7,
+              "finish": "brick",
+              "color": "#915b48",
+              "window": "sliding",
+              "window_width": 1.18,
+              "window_height": 1.08,
+              "sill": 0.92,
+              "window_frame": {
+                "color": "#473229",
+                "width": 0.06,
+                "depth": 0.15
+              }
+            },
+            {
+              "count": 1,
+              "height": 2.34,
+              "finish": "fibre-siding",
+              "color": "#c4af8b",
+              "window": "fixed",
+              "window_width": 1.24,
+              "window_height": 1.07,
+              "sill": 0.92,
+              "window_frame": {
+                "color": "#473229",
+                "width": 0.06,
+                "depth": 0.15
+              },
+              "siding_seams": true,
+              "emphasized_mullions": true
+            }
+          ],
+          "windowless_sides": [
+            "right"
+          ]
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 8.56,
+          "depth": 8,
+          "x": -0.55,
+          "z": -0.15,
+          "base": 0,
+          "roof": "mansard",
+          "roof_material": "slate",
+          "roof_pitch_deg": 20,
+          "eave": 0.19,
+          "span": 2.65,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.7,
+              "finish": "brick",
+              "color": "#915b48",
+              "window": "sliding",
+              "window_width": 1.18,
+              "window_height": 1.08,
+              "sill": 0.92,
+              "window_frame": {
+                "color": "#473229",
+                "width": 0.06,
+                "depth": 0.15
+              }
+            },
+            {
+              "count": 1,
+              "height": 2.47,
+              "finish": "fibre-siding",
+              "color": "#c4af8b",
+              "window": "fixed",
+              "window_width": 1.24,
+              "window_height": 1.07,
+              "sill": 0.92,
+              "window_frame": {
+                "color": "#473229",
+                "width": 0.06,
+                "depth": 0.15
+              },
+              "siding_seams": true,
+              "emphasized_mullions": true
+            }
+          ],
+          "windowless_sides": [
+            "right"
+          ]
+        }
+      ]
+    }
+  ]
 }

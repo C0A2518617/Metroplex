@@ -1,6 +1,6 @@
 {
   "id": "res-low-narrow-blue-gable-01",
-  "revision": 3,
+  "revision": 4,
   "name": "群青外壁と高い切妻の二階家",
   "extends": "siding-house",
   "use": "residential",
@@ -14,119 +14,286 @@
   "variants": 4,
   "masses": [
     {
-      "width": {
-        "min": 4.664,
-        "max": 5.3
-      },
-      "depth": {
-        "min": 6.408,
-        "max": 7.2
-      },
-      "x": 0,
-      "z": -0.4,
+      "width": 5,
+      "depth": 5.44,
+      "x": -0.1,
+      "z": -0.35,
       "base": 0,
-      "roof": {
-        "any": [
-          [
-            "gable",
-            3
-          ],
-          [
-            "hip",
-            1
-          ]
-        ]
-      },
+      "roof": "gable",
       "roof_material": "slate",
-      "roof_pitch_deg": {
-        "min": 31,
-        "max": 37
-      },
+      "roof_pitch_deg": 35,
       "eave": 0.3,
-      "span": {
-        "min": 2.75,
-        "max": 3.3
-      },
+      "span": 2.08,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 2.75,
-            "max": 2.88
-          },
+          "height": 2.64,
           "finish": "fibre-siding",
           "color": {
             "any": [
-              "#afb4ba",
-              "#a0a5aa",
-              "#bcc0c7"
+              "#aaadb1",
+              "#a1a4a8",
+              "#b9bdc0"
             ]
           },
           "window": "sliding",
-          "window_width": {
-            "min": 1.092,
-            "max": 1.2
-          },
-          "window_height": 1.2,
-          "sill": 0.8,
-          "balcony": "none"
+          "window_width": 1.24,
+          "window_height": 1.18,
+          "sill": 0.83,
+          "balcony": "none",
+          "siding_seams": true,
+          "window_frame": {
+            "width": 0.07,
+            "color": "#343638",
+            "depth": 0.12
+          }
         },
         {
           "count": 1,
-          "height": {
-            "min": 2.75,
-            "max": 2.88
-          },
-          "finish": "metal-siding",
+          "height": 2.65,
+          "finish": "standing-seam",
           "color": {
             "any": [
-              "#737579",
-              "#64666a",
-              "#7b7d82"
+              "#304a6d",
+              "#334761",
+              "#3b577d"
             ]
           },
-          "window": "fixed",
-          "window_width": {
-            "min": 0.91,
-            "max": 1
+          "window": "tall",
+          "window_width": 0.55,
+          "window_height": 1.61,
+          "sill": 0.7,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.065,
+            "color": "#343638",
+            "depth": 0.18
           },
-          "window_height": 1.6,
-          "sill": 0.6,
-          "balcony": "none"
+          "side_tall_windows": true
         }
-      ]
+      ],
+      "roof_ridge": "long",
+      "eave_gable": 0.25
     }
   ],
   "attachments": {
-    "ac_units": {
-      "min": 1,
-      "max": 2
-    },
+    "ac_units": 1,
     "meters": 1,
     "downpipes": 2,
-    "entrance_canopy": true,
+    "entrance_canopy": false,
     "garden_trees": 0,
     "laundry_poles": false,
     "bicycle": false,
     "garden_shed": false,
-    "planters": true
+    "planters": true,
+    "water_heaters": 1
   },
   "site": {
     "kind": "default",
-    "boundary": {
-      "any": [
-        [
-          "cb-decorative",
-          3
-        ],
-        [
-          "none",
-          1
-        ]
-      ]
-    },
-    "gate": "right",
+    "boundary": "none",
+    "gate": "auto",
     "carport": false,
     "street_wall": false
-  }
+  },
+  "shapes": [
+    {},
+    {
+      "masses": [
+        {
+          "width": 5,
+          "depth": 5.44,
+          "x": -0.1,
+          "z": -0.35,
+          "base": 0,
+          "roof": "gable",
+          "roof_material": "slate",
+          "roof_pitch_deg": 35,
+          "eave": 0.3,
+          "span": 2.08,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.64,
+              "finish": "fibre-siding",
+              "color": {
+                "any": [
+                  "#aaadb1",
+                  "#a1a4a8",
+                  "#b9bdc0"
+                ]
+              },
+              "window": "sliding",
+              "window_width": 1.24,
+              "window_height": 1.18,
+              "sill": 0.83,
+              "balcony": "none",
+              "siding_seams": true,
+              "window_frame": {
+                "width": 0.07,
+                "color": "#343638",
+                "depth": 0.2
+              }
+            },
+            {
+              "count": 1,
+              "height": 2.65,
+              "finish": "standing-seam",
+              "color": {
+                "any": [
+                  "#304a6d",
+                  "#334761",
+                  "#3b577d"
+                ]
+              },
+              "window": "tall",
+              "window_width": 0.55,
+              "window_height": 1.61,
+              "sill": 0.7,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.065,
+                "color": "#343638",
+                "depth": 0.18
+              },
+              "side_tall_windows": true
+            }
+          ],
+          "roof_ridge": "long",
+          "eave_gable": 0.25
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 5,
+          "depth": 5.44,
+          "x": -0.1,
+          "z": -0.35,
+          "base": 0,
+          "roof": "gable",
+          "roof_material": "slate",
+          "roof_pitch_deg": 35,
+          "eave": 0.3,
+          "span": 2.08,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.64,
+              "finish": "fibre-siding",
+              "color": {
+                "any": [
+                  "#aaadb1",
+                  "#a1a4a8",
+                  "#b9bdc0"
+                ]
+              },
+              "window": "sliding",
+              "window_width": 1.24,
+              "window_height": 1.18,
+              "sill": 0.83,
+              "balcony": "none",
+              "siding_seams": true,
+              "window_frame": {
+                "width": 0.07,
+                "color": "#343638",
+                "depth": 0.12
+              }
+            },
+            {
+              "count": 1,
+              "height": 2.65,
+              "finish": "standing-seam",
+              "color": {
+                "any": [
+                  "#304a6d",
+                  "#334761",
+                  "#3b577d"
+                ]
+              },
+              "window": "tall",
+              "window_width": 0.7,
+              "window_height": 1.61,
+              "sill": 0.7,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.065,
+                "color": "#343638",
+                "depth": 0.18
+              },
+              "side_tall_windows": true
+            }
+          ],
+          "roof_ridge": "long",
+          "eave_gable": 0.25
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 5,
+          "depth": 5.44,
+          "x": -0.1,
+          "z": -0.35,
+          "base": 0,
+          "roof": "gable",
+          "roof_material": "slate",
+          "roof_pitch_deg": 35,
+          "eave": 0.3,
+          "span": 2.08,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.64,
+              "finish": "fibre-siding",
+              "color": {
+                "any": [
+                  "#aaadb1",
+                  "#a1a4a8",
+                  "#b9bdc0"
+                ]
+              },
+              "window": "sliding",
+              "window_width": 1.24,
+              "window_height": 1.18,
+              "sill": 0.83,
+              "balcony": "none",
+              "siding_seams": true,
+              "window_frame": {
+                "width": 0.07,
+                "color": "#343638",
+                "depth": 0.2
+              }
+            },
+            {
+              "count": 1,
+              "height": 2.65,
+              "finish": "standing-seam",
+              "color": {
+                "any": [
+                  "#304a6d",
+                  "#334761",
+                  "#3b577d"
+                ]
+              },
+              "window": "tall",
+              "window_width": 0.7,
+              "window_height": 1.61,
+              "sill": 0.7,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.065,
+                "color": "#343638",
+                "depth": 0.18
+              },
+              "side_tall_windows": true
+            }
+          ],
+          "roof_ridge": "long",
+          "eave_gable": 0.25
+        }
+      ]
+    }
+  ]
 }

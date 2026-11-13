@@ -1,6 +1,6 @@
 {
   "id": "res-low-bungalow-04",
-  "revision": 4,
+  "revision": 5,
   "name": "濃茶板張りと深い瓦軒の平屋",
   "extends": "bungalow",
   "use": "residential",
@@ -13,71 +13,197 @@
   "variants_count": 5,
   "masses": [
     {
-      "width": {
-        "min": 10.032,
-        "max": 11.4
-      },
-      "depth": {
-        "min": 7.654,
-        "max": 8.6
-      },
+      "width": 10.8,
+      "depth": 8.2,
       "x": 0,
-      "z": -0.6,
+      "z": -0.7,
       "base": 0,
+      "roof": "hip",
+      "roof_material": "kawara",
+      "roof_pitch_deg": 18,
+      "eave": 0.8,
+      "span": 2.65,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 2.95,
-            "max": 3.08
-          },
+          "height": 2.69,
           "finish": "board",
-          "color": {
-            "any": [
-              "#595450",
-              "#6b6560",
-              "#4f5e53"
-            ]
-          },
+          "color": "#605043",
           "window": "sliding-grille",
-          "window_width": {
-            "min": 2.002,
-            "max": 2.2
-          },
-          "window_height": 1.35,
-          "sill": 0.6,
-          "balcony": "none"
+          "window_width": 1.96,
+          "window_height": 1.83,
+          "sill": 0.27,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.08,
+            "depth": 0.13,
+            "color": "#615a4e"
+          }
         }
       ],
-      "roof": "hip",
-      "roof_material": "kawara",
-      "roof_pitch_deg": {
-        "min": 14,
-        "max": 20
-      },
-      "eave": 0.8,
-      "span": {
-        "min": 3.35,
-        "max": 3.9
-      }
+      "roof_ridge": "long"
     }
   ],
   "attachments": {
-    "garden_trees": {
-      "min": 1,
-      "max": 2
-    }
+    "house_details": true,
+    "entrance_canopy": true,
+    "porch_column": true,
+    "garden_trees": 1,
+    "water_heaters": 1,
+    "ac_units": 1,
+    "downpipes": 2,
+    "meters": 1
   },
   "site": {
     "kind": "landscaped",
-    "boundary": {
-      "any": [
-        "cb-decorative",
-        "hedge"
+    "boundary": "hedge",
+    "gate": "right",
+    "life": "light",
+    "carport": false,
+    "street_wall": false,
+    "yard": "detached"
+  },
+  "shapes": [
+    {},
+    {
+      "masses": [
+        {
+          "width": 10.8,
+          "depth": 8.2,
+          "x": 0,
+          "z": -0.7,
+          "base": 0,
+          "roof": "hip",
+          "roof_material": "kawara",
+          "roof_pitch_deg": 18,
+          "eave": 0.98,
+          "span": 2.65,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.69,
+              "finish": "board",
+              "color": "#605043",
+              "window": "sliding-grille",
+              "window_width": 1.96,
+              "window_height": 1.83,
+              "sill": 0.27,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.08,
+                "depth": 0.13,
+                "color": "#615a4e"
+              }
+            }
+          ],
+          "roof_ridge": "long"
+        }
       ]
     },
-    "gate": "right",
-    "carport": true,
-    "street_wall": false
-  }
+    {
+      "masses": [
+        {
+          "width": 10.8,
+          "depth": 8.5,
+          "x": 0,
+          "z": -0.55,
+          "base": 0,
+          "roof": "hip",
+          "roof_material": "kawara",
+          "roof_pitch_deg": 18,
+          "eave": 0.8,
+          "span": 2.65,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.69,
+              "finish": "board",
+              "color": "#605043",
+              "window": "sliding-grille",
+              "window_width": 1.96,
+              "window_height": 1.83,
+              "sill": 0.27,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.08,
+                "depth": 0.13,
+                "color": "#615a4e"
+              }
+            }
+          ],
+          "roof_ridge": "long"
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 10.8,
+          "depth": 8.5,
+          "x": 0,
+          "z": -0.55,
+          "base": 0,
+          "roof": "hip",
+          "roof_material": "kawara",
+          "roof_pitch_deg": 18,
+          "eave": 0.98,
+          "span": 2.65,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.69,
+              "finish": "board",
+              "color": "#605043",
+              "window": "sliding-grille",
+              "window_width": 1.96,
+              "window_height": 1.83,
+              "sill": 0.27,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.08,
+                "depth": 0.13,
+                "color": "#615a4e"
+              }
+            }
+          ],
+          "roof_ridge": "long"
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 10.95,
+          "depth": 7.95,
+          "x": 0,
+          "z": -0.93,
+          "base": 0,
+          "roof": "hip",
+          "roof_material": "kawara",
+          "roof_pitch_deg": 18,
+          "eave": 0.86,
+          "span": 2.65,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.69,
+              "finish": "board",
+              "color": "#605043",
+              "window": "sliding-grille",
+              "window_width": 1.96,
+              "window_height": 1.83,
+              "sill": 0.27,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.08,
+                "depth": 0.13,
+                "color": "#615a4e"
+              }
+            }
+          ],
+          "roof_ridge": "long"
+        }
+      ]
+    }
+  ]
 }
