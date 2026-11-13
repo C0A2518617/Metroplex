@@ -68,6 +68,21 @@
       "terrace_rail": true,
       "windowless_sides": [
         "left"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 5.5,
+          "width": 3.2,
+          "height": 3.2
+        },
+        {
+          "side": "back",
+          "position": 9.2,
+          "width": 1.2,
+          "height": 2.25,
+          "personnel": true
+        }
       ]
     },
     {
@@ -146,6 +161,21 @@
           "terrace_rail": true,
           "windowless_sides": [
             "left"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 5.5,
+              "width": 3.2,
+              "height": 3.2
+            },
+            {
+              "side": "back",
+              "position": 9.2,
+              "width": 1.2,
+              "height": 2.25,
+              "personnel": true
+            }
           ]
         },
         {
@@ -219,6 +249,21 @@
           "terrace_rail": true,
           "windowless_sides": [
             "left"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 5.5,
+              "width": 3.2,
+              "height": 3.2
+            },
+            {
+              "side": "back",
+              "position": 9.2,
+              "width": 1.2,
+              "height": 2.25,
+              "personnel": true
+            }
           ]
         },
         {
@@ -292,6 +337,21 @@
           "terrace_rail": true,
           "windowless_sides": [
             "left"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 5.5,
+              "width": 3.2,
+              "height": 3.2
+            },
+            {
+              "side": "back",
+              "position": 9.2,
+              "width": 1.2,
+              "height": 2.25,
+              "personnel": true
+            }
           ]
         },
         {
@@ -365,6 +425,21 @@
           "terrace_rail": true,
           "windowless_sides": [
             "left"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 5.5,
+              "width": 3.2,
+              "height": 3.2
+            },
+            {
+              "side": "back",
+              "position": 9.2,
+              "width": 1.2,
+              "height": 2.25,
+              "personnel": true
+            }
           ]
         },
         {
@@ -438,6 +513,21 @@
           "terrace_rail": true,
           "windowless_sides": [
             "left"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 5.5,
+              "width": 3.2,
+              "height": 3.2
+            },
+            {
+              "side": "back",
+              "position": 9.2,
+              "width": 1.2,
+              "height": 2.25,
+              "personnel": true
+            }
           ]
         },
         {

@@ -68,7 +68,23 @@
           "sill": 0.68
         }
       ],
-      "windowless_sides": ["back", "right"]
+      "windowless_sides": ["back", "right"],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 5.6,
+          "width": 3.2,
+          "height": 3.2,
+          "count": 2
+        },
+        {
+          "side": "back",
+          "position": -8.5,
+          "width": 1.35,
+          "height": 2.25,
+          "personnel": true
+        }
+      ]
     },
     {
       "width": 25,
@@ -170,7 +186,23 @@
               "sill": 0.68
             }
           ],
-          "windowless_sides": ["back", "left"]
+          "windowless_sides": ["back", "left"],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": -5.6,
+              "width": 3.2,
+              "height": 3.2,
+              "count": 2
+            },
+            {
+              "side": "back",
+              "position": 8.5,
+              "width": 1.35,
+              "height": 2.25,
+              "personnel": true
+            }
+          ]
         },
         {
           "width": 25,
@@ -271,7 +303,23 @@
               "sill": 0.68
             }
           ],
-          "windowless_sides": ["back", "right"]
+          "windowless_sides": ["back", "right"],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 5.6,
+              "width": 3.2,
+              "height": 3.2,
+              "count": 2
+            },
+            {
+              "side": "back",
+              "position": -8.5,
+              "width": 1.35,
+              "height": 2.25,
+              "personnel": true
+            }
+          ]
         },
         {
           "width": 25,
@@ -372,7 +420,23 @@
               "sill": 0.68
             }
           ],
-          "windowless_sides": ["back", "right"]
+          "windowless_sides": ["back", "right"],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 5.6,
+              "width": 3.2,
+              "height": 3.2,
+              "count": 2
+            },
+            {
+              "side": "back",
+              "position": -8.5,
+              "width": 1.35,
+              "height": 2.25,
+              "personnel": true
+            }
+          ]
         },
         {
           "width": 22,

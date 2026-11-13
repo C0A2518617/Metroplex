@@ -82,6 +82,21 @@
       "span": 7.4,
       "windowless_sides": [
         "left"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": -6.4,
+          "width": 2.4,
+          "height": 2.7
+        },
+        {
+          "side": "back",
+          "position": -2.7,
+          "width": 1.2,
+          "height": 2.25,
+          "personnel": true
+        }
       ]
     },
     {
@@ -227,6 +242,21 @@
           "span": 7.4,
           "windowless_sides": [
             "right"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": -6.4,
+              "width": 2.4,
+              "height": 2.7
+            },
+            {
+              "side": "back",
+              "position": -2.7,
+              "width": 1.2,
+              "height": 2.25,
+              "personnel": true
+            }
           ]
         },
         {
@@ -367,6 +397,21 @@
           "span": 7.4,
           "windowless_sides": [
             "left"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": -6.4,
+              "width": 2.4,
+              "height": 2.7
+            },
+            {
+              "side": "back",
+              "position": -2.7,
+              "width": 1.2,
+              "height": 2.25,
+              "personnel": true
+            }
           ]
         },
         {
@@ -507,6 +552,21 @@
           "span": 7.4,
           "windowless_sides": [
             "left"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": -6.4,
+              "width": 2.4,
+              "height": 2.7
+            },
+            {
+              "side": "back",
+              "position": -2.7,
+              "width": 1.2,
+              "height": 2.25,
+              "personnel": true
+            }
           ]
         },
         {
@@ -647,6 +707,21 @@
           "span": 7.4,
           "windowless_sides": [
             "left"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": -6.4,
+              "width": 2.4,
+              "height": 2.7
+            },
+            {
+              "side": "back",
+              "position": -2.7,
+              "width": 1.2,
+              "height": 2.25,
+              "personnel": true
+            }
           ]
         },
         {
@@ -776,6 +851,21 @@
           "span": 7.4,
           "windowless_sides": [
             "left"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": -6.4,
+              "width": 2.4,
+              "height": 2.7
+            },
+            {
+              "side": "back",
+              "position": -2.7,
+              "width": 1.2,
+              "height": 2.25,
+              "personnel": true
+            }
           ]
         },
         {

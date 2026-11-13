@@ -56,7 +56,16 @@
           "sill": 1.7
         }
       ],
-      "windowless_sides": ["left", "back"]
+      "windowless_sides": ["left", "back"],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": -3.5,
+          "width": 1.2,
+          "height": 2.25,
+          "personnel": true
+        }
+      ]
     },
     {
       "width": 8.85,
@@ -141,7 +150,16 @@
               "sill": 1.7
             }
           ],
-          "windowless_sides": ["left", "back"]
+          "windowless_sides": ["left", "back"],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": -3.5,
+              "width": 1.2,
+              "height": 2.25,
+              "personnel": true
+            }
+          ]
         },
         {
           "width": 8.85,
@@ -225,7 +243,16 @@
               "sill": 1.7
             }
           ],
-          "windowless_sides": ["left", "back"]
+          "windowless_sides": ["left", "back"],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": -3.5,
+              "width": 1.2,
+              "height": 2.25,
+              "personnel": true
+            }
+          ]
         },
         {
           "width": 8.45,
@@ -309,7 +336,16 @@
               "sill": 1.7
             }
           ],
-          "windowless_sides": ["right", "back"]
+          "windowless_sides": ["right", "back"],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 3.5,
+              "width": 1.2,
+              "height": 2.25,
+              "personnel": true
+            }
+          ]
         },
         {
           "width": 8.85,
@@ -393,7 +429,16 @@
               "sill": 1.7
             }
           ],
-          "windowless_sides": ["right", "back"]
+          "windowless_sides": ["right", "back"],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 3.5,
+              "width": 1.2,
+              "height": 2.25,
+              "personnel": true
+            }
+          ]
         },
         {
           "width": 8.85,
@@ -477,7 +522,16 @@
               "sill": 1.7
             }
           ],
-          "windowless_sides": ["right", "back"]
+          "windowless_sides": ["right", "back"],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 3.5,
+              "width": 1.2,
+              "height": 2.25,
+              "personnel": true
+            }
+          ]
         },
         {
           "width": 8.45,

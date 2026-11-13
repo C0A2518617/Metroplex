@@ -36,6 +36,27 @@
       "span": 20,
       "windowless_sides": [
         "left"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": -6,
+          "width": 3.2,
+          "height": 3.2
+        },
+        {
+          "side": "back",
+          "position": 5.8,
+          "width": 3.2,
+          "height": 3.2
+        },
+        {
+          "side": "back",
+          "position": 12,
+          "width": 1.3,
+          "height": 2.25,
+          "personnel": true
+        }
       ]
     },
     {
