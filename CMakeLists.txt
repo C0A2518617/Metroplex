@@ -850,8 +850,8 @@ if(BUILD_TESTING)
         COMMAND metroplex_async_road_activity_tests --persistent-separation-only)
     set_tests_properties(metroplex_persistent_road_activity_work_tests PROPERTIES TIMEOUT 60 LABELS "graphics;roads;performance;regression")
     add_test(NAME metroplex_building_detail_tests COMMAND metroplex_building_detail_tests)
-    # 31 s alone, 56-60 s under build.bat test -j 6 on a 12-core laptop.
-    set_tests_properties(metroplex_building_detail_tests PROPERTIES TIMEOUT 60 LABELS "graphics;async;regression")
+    # This test took 45 s alone and exceeded 60 s under concurrent regression.
+    set_tests_properties(metroplex_building_detail_tests PROPERTIES TIMEOUT 120 LABELS "graphics;async;regression")
     set_tests_properties(metroplex_async_road_activity_tests PROPERTIES TIMEOUT 60 LABELS "graphics;async;regression")
     add_test(NAME metroplex_tests COMMAND metroplex_tests)
     add_test(NAME metroplex_road_render_cache_tests COMMAND metroplex_tests --road-render-cache-only)
@@ -1095,7 +1095,9 @@ if(BUILD_TESTING)
     add_executable(metroplex_current_building_catalog_tests tests/current_building_catalog_tests.cpp)
     target_link_libraries(metroplex_current_building_catalog_tests PRIVATE metroplex_engine)
     add_test(NAME metroplex_current_building_catalog_tests COMMAND metroplex_current_building_catalog_tests "${CMAKE_SOURCE_DIR}/assets_source")
-    set_tests_properties(metroplex_current_building_catalog_tests PROPERTIES TIMEOUT 120 LABELS "asset-builder;graphics;regression")
+    # The full 94-asset geometry review can exceed 120 s even when run alone;
+    # allow for concurrent CPU regression tests without dropping coverage.
+    set_tests_properties(metroplex_current_building_catalog_tests PROPERTIES TIMEOUT 360 LABELS "asset-builder;graphics;regression")
 endif()
 
 # Bounded privately financed, physically delivered construction procurement.

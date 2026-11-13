@@ -368,6 +368,7 @@ public:
     void notify_render_content_changed() noexcept {
         ++render_revision_;
         ++fixed_water_edit_revision_;
+        invalidate_render_content_hash();
         // A bounded worker snapshot may share the complete immutable coast
         // classification. Once mutated, it must use its own terrain instead.
         fixed_water_source_.reset();
@@ -381,6 +382,10 @@ private:
     struct FixedWaterConnectivity;
     [[nodiscard]] std::uint64_t render_config_hash() const noexcept;
     [[nodiscard]] std::uint64_t hash_pages(bool edited_only, bool use_page_cache = false) const noexcept;
+    void invalidate_render_content_hash() const noexcept {
+        std::lock_guard lock(render_content_hash_mutex_);
+        render_content_hash_valid_ = false;
+    }
     [[nodiscard]] TerrainPage generate_page(TerrainPageCoord coord) const;
     [[nodiscard]] TerrainAuthoredSurfaceSample apply_fixed_water_edits(
         TerrainAuthoredSurfaceSample surface, double world_x, double world_z) const noexcept;
@@ -399,6 +404,9 @@ private:
     std::vector<const TerrainPage*> page_views_;
     TerrainResidencyMetrics residency_metrics_{};
     std::uint64_t render_revision_ = 1U;
+    mutable std::mutex render_content_hash_mutex_;
+    mutable bool render_content_hash_valid_ = false;
+    mutable std::uint64_t render_content_hash_value_ = 0U;
     // Lazily derived when an edited, originally dry fixed-datum waterway is
     // below its water level. It is not save data and changes no terrain heights.
     std::uint64_t fixed_water_edit_revision_ = 1U;

@@ -2,6 +2,20 @@
 
 ルートの `dev.bat` を共通入口にする。必要環境は従来どおりWindows、python3、CMake、MSVC。facadeは `scripts/dev.py` で既存コマンドへ委譲し、終了コードをそのまま返す。全回帰の正本は **`build.bat test` / `web-ui-release`**、出荷前確認は **`build.bat verify-release`**。
 
+### Hachiyo の性能改善ループ
+
+`scripts/hachiyo_perf_loop.py` は既存ベンチマークの Hachiyo 章だけを Mid・1920×1080・内部解像度100%で実行する。既定は停止した準備120フレームと等速計測30秒。毎回存在しない出力先を指定し、ビルド・ゲーム・他のGPU計測を同時に走らせない。
+
+```powershell
+build.bat build
+python3 scripts/hachiyo_perf_loop.py --output out/hachiyo-loop/baseline
+# 5件の性能修正を実装してから、必須の web-ui-release を再ビルドする
+build.bat build
+python3 scripts/hachiyo_perf_loop.py --output out/hachiyo-loop/round1 --baseline out/hachiyo-loop/baseline/loop-result.json
+```
+
+結果を評価して採用または差分を戻し、採用した実行結果を次の `--baseline` に指定して5回繰り返す。`--minimum-improvement-percent` で FPS の比較閾値を設定できる。`loop-result.json` は 1% low、CPU/GPU 時間、シミュレーション速度、建物構成、品質 tier、自然終了も記録する。閾値一致だけで採用せず、これらとフレーム時間の悪化、画質、実行間の変動を確認する。Hachiyo は詳細の読み込みが計測中も続くため、建物数や tier が一致しても完成シーンの同一性は保証されない。実行ファイルのハッシュと元の `perf.txt`、CSV、ログを各出力先に保持する。
+
 ## PCとクラウドのGitHub同期
 
 リポジトリ直下の `cloud_upload.bat` と `cloud_download.bat` で、GitHubと同期する。GitHub認証が済んでいることが前提。
@@ -27,6 +41,21 @@
 | `dev.bat visual <preset> ...` | `tools/visual_review/check.py`。画像は明示指定 | `out/visual_review/` |
 
 build/test/verify/perf/captureの作業ディレクトリはリポジトリルート。visualの画像・contextファイルの相対パスは呼び出した作業ディレクトリ基準。レビューの `--output` は `out/visual_review/` 基準。
+
+## Metroplex Benchmark（試作版）
+
+`build.bat build` で必須の `web-ui-release` をビルドした後、ルートの `Metroplex Benchmark.bat` を起動する。Windowsと `python3`（Tkinterを含む）が必要。Low / Mid / High / XHigh / Maxと出力解像度を選び、開始する。内部解像度は100%固定、VSyncとFPS上限は無効。プレイヤー設定は使わず、章ごとに隔離したプロファイルと都市を使用する。ゲーム画面を前面に保つ。1章は5万人都市の俯瞰、2章は近めの移動、3章は1,000人都市で道路を3回建設、4章はHachiyoの俯瞰移動。実測は各30秒。1〜3章はシーン準備後に120フレーム待つ。Hachiyoは現行の準備完了判定を待つと計測に進まないため、準備中のシミュレーションを停止して120フレーム待った後に等速で計測する。建物数の検証は行うが、詳細の読み込みが計測中も続く可能性があり、暫定の測定条件として扱う。カメラの高さ設定はすべて40m以上。映像・実行時間・負荷の妥当性は試作段階で、完成版のシーン構成ではない。
+
+Hachiyoは手動でスキップでき、前の章の平均が5 FPS未満の場合もスキップする。Hachiyoのテレメトリーが90秒間更新されない場合は準備・計測の停滞として中断する。各章には300秒のタイムアウトがある。途中中断・失敗・スキップでは総合スコアを表示せず、完了した章の結果だけを残す。結果は `out/metroplex-benchmark/<日時>/result.html`、`result.json` と章ごとの `summary.json`、`perf.txt`、フレームCSV、5秒間隔のメモリCSV、ログに保存する。RAMはゲーム本体のワーキングセット、VRAMはDXGIのアダプターローカル使用量のサンプル最大。WebView2子プロセスを含まず、共有GPUではRAMとVRAMが重複する。CPU時間は描画提出時間。GPU時間は遅延読み出しで、同じフレームのCPU時間と単純加算できない。
+
+スコアは**未校正の試作値**。各章 `250 × (平均FPS/60)^0.4 × (1% Low/45)^0.4 × min(実効速度,1)^0.2`、総合は4章の合計。60 FPS・1% Low 45 FPS・等速を暫定基準とし、実機の基準PCを測定した値ではない。0.1% LowとP99.9は参考値で、サンプル数が少ないほど不安定。画質・解像度・シナリオ版・計測時間・ビルドが異なる結果を同条件として比較しない。描画予算の自動調整は通常のプリセットに従い、各章の `gpu_budget_tier_frames` に記録する。
+
+開発向けの非GUI実行例（`--skip-hachiyo` は総合未完了）:
+
+```powershell
+python3 -B scripts/metroplex_benchmark.py --headless --quality Mid --resolution 1920x1080 --skip-hachiyo
+python3 -B tests/metroplex_benchmark_tests.py
+```
 
 ```bat
 dev.bat visual chkdensity -i out\visual_review\legacy-inputs\01.webp --context "公園の空白は意図的"

@@ -1,4 +1,6 @@
 #include "engine/persistence/building_save.h"
+#include "engine/core/atomic_file.h"
+#include "engine/core/path_suffix.h"
 
 #include <algorithm>
 #include <cmath>
@@ -311,8 +313,15 @@ bool save_buildings(const std::filesystem::path& path, const building::ParcelBui
     std::vector<std::uint8_t> payload_bytes;
     if (!encode_building_state(state, payload_bytes, error)) return false;
     Writer file; file.pod(BuildingSaveMagic); file.pod(BuildingSaveVersion); file.pod(EndianMarker); file.pod(static_cast<std::uint64_t>(payload_bytes.size())); file.pod(checksum(payload_bytes)); file.bytes.insert(file.bytes.end(), payload_bytes.begin(), payload_bytes.end());
-    const auto temporary = std::filesystem::path(path.string() + ".tmp"); { std::ofstream output(temporary, std::ios::binary | std::ios::trunc); if (!output) { set_error(error, BuildingSaveErrorCode::Io, "cannot open building save temporary file"); return false; } output.write(reinterpret_cast<const char*>(file.bytes.data()), static_cast<std::streamsize>(file.bytes.size())); if (!output) { set_error(error, BuildingSaveErrorCode::Io, "cannot write building save"); return false; } }
-    std::error_code fs_error; std::filesystem::remove(path, fs_error); fs_error.clear(); std::filesystem::rename(temporary, path, fs_error); if (fs_error) { std::filesystem::remove(temporary); set_error(error, BuildingSaveErrorCode::Io, "cannot replace building save"); return false; }
+    const auto temporary = core::path_with_suffix(path, ".tmp");
+    {
+        std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
+        if (!output) { set_error(error, BuildingSaveErrorCode::Io, "cannot open building save temporary file"); return false; }
+        output.write(reinterpret_cast<const char*>(file.bytes.data()), static_cast<std::streamsize>(file.bytes.size()));
+        output.flush(); output.close();
+        if (!output) { std::error_code ignored; std::filesystem::remove(temporary, ignored); set_error(error, BuildingSaveErrorCode::Io, "cannot write building save"); return false; }
+    }
+    if (!core::replace_file_atomically(temporary, path)) { set_error(error, BuildingSaveErrorCode::Io, "cannot replace building save"); return false; }
     if (error != nullptr) *error = {}; return true;
 }
 

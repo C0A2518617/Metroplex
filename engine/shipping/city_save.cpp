@@ -1,5 +1,6 @@
 #include "engine/shipping/city_save.h"
 #include "engine/core/bounded_input_stream.h"
+#include "engine/core/path_suffix.h"
 
 #include <array>
 #include <chrono>
@@ -69,7 +70,7 @@ bool replace_atomic(const std::filesystem::path& temp, const std::filesystem::pa
 #ifdef _WIN32
     if (!MoveFileExW(temp.c_str(), destination.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return fail(error, "cannot replace city save");
 #else
-    ec.clear(); std::filesystem::remove(destination, ec); ec.clear(); std::filesystem::rename(temp, destination, ec); if (ec) return fail(error, "cannot replace city save");
+    ec.clear(); std::filesystem::rename(temp, destination, ec); if (ec) return fail(error, "cannot replace city save");
 #endif
     if (!backup_is_valid || !validate_city_file(destination))
         return fail(error, "replaced city save failed read-back validation");
@@ -84,7 +85,7 @@ bool save_city(const std::filesystem::path& path, const CitySaveState& state,
     const auto elapsed = [](auto from) { return std::chrono::duration<double, std::milli>(Clock::now() - from).count(); };
     CitySaveReport timings;
     if (report) *report = {};
-    const std::filesystem::path temp = path.string() + ".tmp";
+    const auto temp = core::path_with_suffix(path, ".tmp");
     std::error_code ec;
     if (!path.parent_path().empty()) std::filesystem::create_directories(path.parent_path(), ec);
     if (ec) return fail(error, "cannot create city save directory");
@@ -131,7 +132,7 @@ bool save_city(const std::filesystem::path& path, const CitySaveState& state,
     if (!validate_city_file(temp)) return abort("city save failed read-back validation");
     timings.validation_ms = elapsed(phase);
     phase = Clock::now();
-    if (!replace_atomic(temp, path, path.string() + ".bak", error)) {
+    if (!replace_atomic(temp, path, core::path_with_suffix(path, ".bak"), error)) {
         std::filesystem::remove(temp, ec);
         return false;
     }
@@ -145,13 +146,13 @@ bool save_city(const std::filesystem::path& path, const CitySaveState& state,
 CitySaveRotationResult rotate_city_save(const std::filesystem::path& source,
     const std::filesystem::path& destination, std::string* error) {
     if (error != nullptr) error->clear();
-    const auto source_backup=std::filesystem::path{source.string()+".bak"};
+    const auto source_backup=core::path_with_suffix(source,".bak");
     const std::filesystem::path* selected=nullptr;
     if (validate_city_file(source)) selected=&source;
     else if (validate_city_file(source_backup)) selected=&source_backup;
     else return CitySaveRotationResult::NoValidSource;
 
-    const auto staging=std::filesystem::path{destination.string()+".rotation.tmp"};
+    const auto staging=core::path_with_suffix(destination,".rotation.tmp");
     std::error_code ec;
     if (!destination.parent_path().empty())
         std::filesystem::create_directories(destination.parent_path(),ec);
@@ -172,7 +173,7 @@ CitySaveRotationResult rotate_city_save(const std::filesystem::path& source,
         return CitySaveRotationResult::IoFailure;
     }
     if (!replace_atomic(staging,destination,
-            std::filesystem::path{destination.string()+".bak"},error)) {
+            core::path_with_suffix(destination,".bak"),error)) {
         ec.clear();
         (void)std::filesystem::remove(staging,ec);
         return CitySaveRotationResult::IoFailure;

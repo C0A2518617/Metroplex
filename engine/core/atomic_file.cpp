@@ -37,8 +37,10 @@ bool replace_file_atomically(const std::filesystem::path& staging,
 #else
     std::filesystem::rename(staging, destination, ec);
     if (ec) {
-        std::filesystem::remove(staging, ec);
-        return fail(error, "cannot atomically replace file: " + ec.message());
+        const auto reason = ec.message();
+        std::error_code ignored;
+        std::filesystem::remove(staging, ignored);
+        return fail(error, "cannot atomically replace file: " + reason);
     }
 #endif
     return true;

@@ -9,9 +9,9 @@ Metroplex `0.1.0`。コードまたは出荷契約で今も正しいものだけ
 - チュートリアル `TutorialCourse::FirstCity` が教える鉄道は各駅停車 1 系統。快速・運賃戦略・複雑な運行はこのコースの対象外（`engine/game/game_session.h`）。
 - Asset Builder の glTF / GLB / FBX はメタデータ契約のみ。プレビュー import は OBJ。Workshop 公開は未実装（`engine/assets/asset_builder.cpp`）。
 - 道路上の車・歩行者はリンク流量の表示サンプル（上限 車両 320 / 歩行者 192）。個別エージェントではない（`engine/graphics/road_activity.h`）。
-- カメラ範囲なし・個体数上限なしの大量LOD0道路活動メッシュで、packed normalの必須フラグ欠落を断続的に検出する。原因は未確定。`scripts/stress_road_activity.bat --full-sequence` は診断なしで通常の前段試験を含めて実行し、`--suite` は全CTestを直列実行する。引数なしでは段階別診断を実行する。通常回帰の個体数を絞ったことを、この破損の修正とは扱わない。
-  通常プレイでは新規CPU形状の検査と最大1,024頂点/フレームの巡回検査を既定で行い、検知時に`%LOCALAPPDATA%\Metroplex\logs\actor_geometry`へJSONを自動保存する（1起動8件、保持32件）。GPUメモリは検査せず、サンプリングのため即時・全件検知や原因の特定を保証しない。原因調査は保留中。開発記録はリポジトリの`docs/records/renderer-remediation.md`。
-- バス・路面電車・空港・港の建設ツールは無い。`TravelMode` 列挙と `ConnectionMode::Port/Airport` は製品トレイに出ない。
+- カメラ範囲なし・個体数上限なしの大量LOD0道路活動メッシュで、packed normalの必須フラグ欠落を断続的に検出する。原因は未確定。無制限の独立試験は `metroplex_async_road_activity_tests.exe --terrain-parity-stress-only`、前段試験を含む同一プロセスの試行は環境変数 `METROPLEX_ACTOR_PARITY_STRESS=1` を設定して同exeを引数なしで実行できる。通常回帰の個体数を絞ったことを、この破損の修正とは扱わない。
+  通常プレイでは新規CPU形状の検査と最大1,024頂点/フレームの巡回検査を既定で行い、検知時に`%LOCALAPPDATA%\Metroplex\logs\actor_geometry`へJSONを自動保存する（1起動8件、保持32件）。GPUメモリは検査せず、サンプリングのため即時・全件検知や原因の特定を保証しない。
+- バス停・バス路線・簡易港・簡易飛行場は交通トレイと操作経路がある。配置、接続、運行、保存復元の一連の実機受入は別途確認する。路面電車の建設ツールは未確認。
 - 自治体は実在するチャンクを単位に管理する。自治体を作るだけでは新しい土地・住民・外部都市を生成しない。通信・地域・物流の診断更新は原則6シミュレーション秒ごと。保存形式28で保存した都市は以前の実行ファイルでは開けない。
 - 高倍率シミュレーションは指定倍率より実効が落ちることがある。x100 を仕様として保証しない。
 - パッケージは `docs/SUPPORT.md` と本ファイルを同梱する（`scripts/package_release.ps1`、CMake POST_BUILD）。
@@ -31,8 +31,8 @@ Metroplex `0.1.0`。コードまたは出荷契約で今も正しいものだけ
 - Tutorial covers one local rail service only.
 - glTF/GLB/FBX are metadata-only; OBJ is the importer; no Workshop.
 - Road cars/peds are presentation samples, not agents.
-- Unbounded, no-camera LOD0 road activity stress runs intermittently detect a missing packed-normal flag. The cause remains unresolved. `scripts/stress_road_activity.bat --full-sequence` includes preceding tests without staging diagnostics; `--suite` runs all CTest tests serially. With no arguments it runs the isolated staging diagnostics. Reducing ordinary regression size does not establish a corruption fix.
-  Normal play now checks newly produced CPU geometry and patrols at most 1,024 retained vertices per frame by default. Detected anomalies automatically produce JSON in `%LOCALAPPDATA%\Metroplex\logs\actor_geometry` (eight attempts/session; 32 retained reports). GPU memory is not inspected; sampling does not guarantee immediate detection, complete coverage or identification of the cause. Root-cause investigation remains on hold. Developer notes are in the repository at `docs/records/renderer-remediation.md`.
-- No bus/tram/port/airport build tools. Municipal territories use existing world chunks; creating a municipality does not create land or residents. Format28 saves require the updated executable.
+- Unbounded, no-camera LOD0 road activity stress runs intermittently detect a missing packed-normal flag. The cause remains unresolved. The isolated unbounded check is `metroplex_async_road_activity_tests.exe --terrain-parity-stress-only`; set `METROPLEX_ACTOR_PARITY_STRESS=1` and run it without arguments to include preceding tests in the same process. Reducing ordinary regression size does not establish a corruption fix.
+  Normal play now checks newly produced CPU geometry and patrols at most 1,024 retained vertices per frame by default. Detected anomalies automatically produce JSON in `%LOCALAPPDATA%\Metroplex\logs\actor_geometry` (eight attempts/session; 32 retained reports). GPU memory is not inspected; sampling does not guarantee immediate detection, complete coverage or identification of the cause.
+- The transport tray exposes bus stops, bus routes, small harbors and regional airfields; placement, connections, operation and save/restore still need end-to-end verification. A tram construction tool has not been verified. Municipal territories use existing world chunks; creating a municipality does not create land or residents. Format28 saves require the updated executable.
 - High sim-speed multipliers are not guaranteed.
 - External release gates: min-spec soak, 150% DPI, first-play. CTest does not replace them.

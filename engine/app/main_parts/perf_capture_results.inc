@@ -75,6 +75,7 @@
                 perf_accumulator.shadow_dynamic_caster_cascades += metrics.shadow_dynamic_caster_cascades;
                 perf_accumulator.shadow_static_bind_cascades += metrics.shadow_static_bind_cascades;
                 perf_accumulator.water_visible_page_candidates += metrics.water_visible_page_candidates;
+                perf_accumulator.glass_scene_copy_frames += metrics.glass_scene_copy_active;
                 perf_accumulator.water_scene_copy_passes += metrics.water_scene_copy_passes;
                 perf_accumulator.water_empty_passes_skipped += metrics.water_empty_passes_skipped;
                 for (std::size_t cascade = 0; cascade < 3; ++cascade)
@@ -155,6 +156,9 @@
                 perf_accumulator.glass_binding_run_ranges += static_cast<double>(metrics.glass_binding_run_ranges);
                 perf_accumulator.glass_binding_single_draw_runs += static_cast<double>(metrics.glass_binding_single_draw_runs);
                 perf_accumulator.glass_logical_draws += static_cast<double>(metrics.glass_logical_draws);
+                perf_accumulator.glass_far_blocks += static_cast<double>(metrics.glass_far_blocks);
+                perf_accumulator.glass_far_ranges += static_cast<double>(metrics.glass_far_ranges);
+                perf_accumulator.glass_far_draws += static_cast<double>(metrics.glass_far_draws);
                 perf_accumulator.glass_binding_run_max = std::max(perf_accumulator.glass_binding_run_max, metrics.glass_binding_run_max);
                 perf_accumulator.glass_binding_run_draw_max = std::max(perf_accumulator.glass_binding_run_draw_max, metrics.glass_binding_run_draw_max);
                 perf_accumulator.glass_range_culled += static_cast<double>(metrics.glass_range_culled);
@@ -665,6 +669,7 @@
 #endif
                         << "width=" << window.width() << "\nheight=" << window.height()
                         << "\ngraphics=" << static_cast<int>(shipping_settings.graphics)
+                        << "\nvisual_render_purpose=" << visual_tuning.get(graphics::VisualTuningId::RenderPurpose)
                         << "\nvsync=0\nframes=" << perf_accumulator.samples
                         << "\nperf_warmup_paused=" << perf_warmup_paused
                         << "\nperf_simulation_budget_override_ms=" << perf_simulation_budget_override_ms
@@ -801,6 +806,7 @@
                         << "\nshadow_static_bind_cascades=" << perf_accumulator.shadow_static_bind_cascades
                         << "\nwater_visible_page_candidates=" << perf_accumulator.water_visible_page_candidates
                         << "\nwater_scene_copy_passes=" << perf_accumulator.water_scene_copy_passes
+                        << "\nglass_scene_copy_frames=" << perf_accumulator.glass_scene_copy_frames
                         << "\nwater_empty_passes_skipped=" << perf_accumulator.water_empty_passes_skipped
                         << "\ngpu_terrain_roads_ms=" << perf_accumulator.gpu_phase_ms[1] / n
                         << "\ngpu_buildings_ms=" << perf_accumulator.gpu_phase_ms[2] / n
@@ -901,6 +907,9 @@
                         << "\nglass_binding_run_ranges=" << perf_accumulator.glass_binding_run_ranges / n
                         << "\nglass_binding_single_draw_runs=" << perf_accumulator.glass_binding_single_draw_runs / n
                         << "\nglass_logical_draws=" << perf_accumulator.glass_logical_draws / n
+                        << "\nglass_far_blocks=" << perf_accumulator.glass_far_blocks / n
+                        << "\nglass_far_ranges=" << perf_accumulator.glass_far_ranges / n
+                        << "\nglass_far_draws=" << perf_accumulator.glass_far_draws / n
                         << "\nglass_binding_run_max=" << perf_accumulator.glass_binding_run_max
                         << "\nglass_binding_run_draw_max=" << perf_accumulator.glass_binding_run_draw_max
                         << "\napi_draw_mismatch_frames=" << perf_accumulator.api_draw_mismatch_frames

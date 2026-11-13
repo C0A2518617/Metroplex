@@ -1,0 +1,4 @@
+# Fixed player-command construction chapter, on the flat 1,000-person fixture.
+2 road -520 100 -80 100 local
+8 road -520 200 -80 200 collector
+14 road -520 300 -80 300 arterial

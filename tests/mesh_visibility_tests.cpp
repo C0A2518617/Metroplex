@@ -1553,6 +1553,40 @@ int main() {
         }
     }
     {
+        std::vector<MeshVisibilityRange> far_glass_ranges(3);
+        for (std::size_t far_glass_i=0;far_glass_i<far_glass_ranges.size();++far_glass_i) {
+            far_glass_ranges[far_glass_i].first=static_cast<std::uint32_t>(far_glass_i*6);
+            far_glass_ranges[far_glass_i].count=6;
+            far_glass_ranges[far_glass_i].glass_cull_safe=true;
+            far_glass_ranges[far_glass_i].minimum={-2.F,1.F,4.F};
+            far_glass_ranges[far_glass_i].maximum={3.F,5.F,9.F};
+        }
+        auto far_glass_block=glass_range_blocks(far_glass_ranges).front();
+        const auto far_glass_span=glass_block_contiguous_range(far_glass_block,far_glass_ranges,18);
+        if (!far_glass_span || far_glass_span->first!=0 || far_glass_span->count!=18) return 190;
+        auto far_glass_gap=far_glass_ranges; far_glass_gap[1].first=7;
+        if (glass_block_contiguous_range(glass_range_blocks(far_glass_gap).front(),far_glass_gap,18)) return 191;
+        auto far_glass_descending=far_glass_ranges; far_glass_descending[0].first=9; far_glass_descending[1].first=3;
+        if (glass_block_contiguous_range(glass_range_blocks(far_glass_descending).front(),far_glass_descending,18)) return 192;
+        auto far_glass_unsafe=far_glass_ranges; far_glass_unsafe[1].glass_cull_safe=false;
+        if (glass_block_contiguous_range(glass_range_blocks(far_glass_unsafe).front(),far_glass_unsafe,18)) return 193;
+        if (glass_block_contiguous_range(far_glass_block,far_glass_ranges,17)) return 194;
+        GlassRangeBlock far_glass_empty;
+        if (glass_block_contiguous_range(far_glass_empty,far_glass_ranges,18) || glass_block_min_depth(far_glass_empty,0,0,std::array<float,4>{})) return 195;
+        const std::array<float,4> far_glass_row{2.F,-3.F,4.F,7.F};
+        const auto far_glass_depth=glass_block_min_depth(far_glass_block,10.0,20.0,far_glass_row);
+        double far_glass_expected=std::numeric_limits<double>::infinity();
+        for (unsigned far_glass_corner=0;far_glass_corner<8;++far_glass_corner) {
+            const double far_glass_x=(far_glass_corner&1 ? 3.0 : -2.0)-10.0;
+            const double far_glass_y=far_glass_corner&2 ? 5.0 : 1.0;
+            const double far_glass_z=(far_glass_corner&4 ? 9.0 : 4.0)-20.0;
+            far_glass_expected=std::min(far_glass_expected,2*far_glass_x-3*far_glass_y+4*far_glass_z+7);
+        }
+        if (!far_glass_depth || *far_glass_depth!=far_glass_expected) return 196;
+        far_glass_block.valid_bounds=false;
+        if (glass_block_min_depth(far_glass_block,0,0,far_glass_row) || glass_block_contiguous_range(far_glass_block,far_glass_ranges,18)) return 197;
+    }
+    {
         std::mt19937 bulk_proof_rng(9182);
         std::uniform_real_distribution<float> bulk_proof_coord(-1.e12F,1.e12F);
         std::uniform_real_distribution<float> bulk_proof_coeff(-1.e6F,1.e6F);

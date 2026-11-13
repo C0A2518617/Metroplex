@@ -1,4 +1,5 @@
 #include "engine/rail/rail_network.h"
+#include "engine/rail/rail_economy_calibration.h"
 #include "engine/finance/municipal_finance.h"
 #include "engine/economy/flow_units.h"
 #include <array>
@@ -47,7 +48,7 @@ struct Fixture {
     }
 };
 struct CashResult {double revenue=0,cost=0,cash=0;};
-CashResult post_rail(double fare,double cost) {
+CashResult post_rail(double fare,double cost,double multiplier=1.0,double regional_cost=0.0) {
     world::ChunkWorld world({0,1,17});economy::AggregateEconomy economy(world);
     land_use::ResidentialHousingSystem housing(world);land_use::GeneralizedLandUseSystem land(world,housing,economy);
     civic::CivicServiceSystem civic(world,economy,housing,land);transport::RoadNetworkSource roads;
@@ -55,7 +56,8 @@ CashResult post_rail(double fare,double cost) {
     config.initial_reserve=0;config.reserve_target=0;config.tax_rates={0,0,0,0};
     config.income_tax_rate=config.sales_tax_rate=config.utility_cost_per_chunk=config.utility_cost_per_person=config.other_operating_cost=0;
     finance::MunicipalFinanceSystem city(1,config);
-    city.set_rail_cash_flow(economy::monthly_from_hourly(fare),economy::monthly_from_hourly(cost));
+    city.set_rail_cash_flow(economy::monthly_from_hourly(fare),rail::scaled_operating_cost(
+        economy::monthly_from_hourly(cost)+regional_cost,multiplier));
     require(city.tick(0,world,economy,housing,land,civic,roads).updated,"rail finance not posted");
     return {city.revenue().total,city.expenditure().operating_total,city.cash_balance()};
 }
@@ -102,6 +104,17 @@ int main() try {
     invalid=caps;invalid[0]=1.1;require(!network.apply_modal_demand_limits(invalid),"excessive cap accepted");
     require(network.demand().fare_per_hour==limited.fare_per_hour && network.demand().served==limited.served,"invalid modal input mutated native demand");
     const auto full_cash=post_rail(raw.fare_per_hour,raw.operating_per_hour);
+    constexpr double regional_cost=37.0;
+    const auto normal_cash=post_rail(raw.fare_per_hour,raw.operating_per_hour,1.0,regional_cost);
+    for (const double multiplier : {0.8,1.2}) {
+        const auto adjusted=post_rail(raw.fare_per_hour,raw.operating_per_hour,multiplier,regional_cost);
+        near(adjusted.revenue,normal_cash.revenue,"difficulty changed rail fare revenue");
+        near(adjusted.cost-normal_cash.cost,
+            (economy::monthly_from_hourly(raw.operating_per_hour)+regional_cost)*(multiplier-1.0),
+            "difficulty did not scale local and regional operating costs");
+        near(adjusted.cash-normal_cash.cash,normal_cash.cost-adjusted.cost,
+            "difficulty-adjusted rail costs were not posted to cash");
+    }
     const auto limited_cash=post_rail(limited.fare_per_hour,limited.operating_per_hour);
     near(limited_cash.cost,full_cash.cost,"modal riders scaled real finance upkeep");
     near(full_cash.revenue-limited_cash.revenue,economy::monthly_from_hourly(raw.fare_per_hour-limited.fare_per_hour),"canonical fare income not posted exactly once");

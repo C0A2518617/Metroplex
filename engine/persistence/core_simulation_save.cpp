@@ -1,4 +1,6 @@
 #include "engine/persistence/core_simulation_save.h"
+#include "engine/core/atomic_file.h"
+#include "engine/core/path_suffix.h"
 
 #include <cstring>
 #include <fstream>
@@ -60,8 +62,15 @@ bool save_core_simulation(const std::filesystem::path& path, const CoreSimulatio
     if (!validate_state(state)) { set_error(error, CoreSaveErrorCode::InvalidState, "core simulation state is invalid"); return false; }
     Writer payload; write_state(payload, state); const auto checksum = hash_bytes(payload.bytes);
     Writer file; file.pod(CoreSimulationSaveMagic); file.pod(CoreSimulationSaveVersion); file.pod(EndianMarker); const auto size = static_cast<std::uint64_t>(payload.bytes.size()); file.pod(size); file.pod(checksum); file.bytes.insert(file.bytes.end(), payload.bytes.begin(), payload.bytes.end());
-    const auto temporary = std::filesystem::path(path.string() + ".tmp"); { std::ofstream output(temporary, std::ios::binary | std::ios::trunc); if (!output) { set_error(error, CoreSaveErrorCode::Io, "cannot open core save temporary file"); return false; } output.write(reinterpret_cast<const char*>(file.bytes.data()), static_cast<std::streamsize>(file.bytes.size())); if (!output) { set_error(error, CoreSaveErrorCode::Io, "cannot write core save file"); return false; } }
-    std::error_code fs_error; std::filesystem::remove(path, fs_error); fs_error.clear(); std::filesystem::rename(temporary, path, fs_error); if (fs_error) { std::filesystem::remove(temporary); set_error(error, CoreSaveErrorCode::Io, "cannot replace core save file"); return false; }
+    const auto temporary = core::path_with_suffix(path, ".tmp");
+    {
+        std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
+        if (!output) { set_error(error, CoreSaveErrorCode::Io, "cannot open core save temporary file"); return false; }
+        output.write(reinterpret_cast<const char*>(file.bytes.data()), static_cast<std::streamsize>(file.bytes.size()));
+        output.flush(); output.close();
+        if (!output) { std::error_code ignored; std::filesystem::remove(temporary, ignored); set_error(error, CoreSaveErrorCode::Io, "cannot write core save file"); return false; }
+    }
+    if (!core::replace_file_atomically(temporary, path)) { set_error(error, CoreSaveErrorCode::Io, "cannot replace core save file"); return false; }
     if (error != nullptr) *error = {}; return true;
 }
 

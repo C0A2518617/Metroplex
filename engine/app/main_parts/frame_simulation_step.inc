@@ -967,8 +967,10 @@
                         visual_finance.set_rail_cash_flow(
                             economy::monthly_from_hourly(rail_network.demand().fare_per_hour) * rail::ledger_units_per_fare_unit+
                                 std::accumulate(regional_transport.services().begin(),regional_transport.services().end(),0.0,[](double sum,const auto& s){return sum+s.monthly_revenue;}),
-                            economy::monthly_from_hourly(rail_network.demand().operating_per_hour)+
-                                std::accumulate(regional_transport.services().begin(),regional_transport.services().end(),0.0,[](double sum,const auto& s){return sum+s.monthly_cost;})*game_session.difficulty_config().maintenance_cost_multiplier);
+                            rail::scaled_operating_cost(
+                                economy::monthly_from_hourly(rail_network.demand().operating_per_hour) +
+                                    std::accumulate(regional_transport.services().begin(),regional_transport.services().end(),0.0,[](double sum,const auto& s){return sum+s.monthly_cost;}),
+                                game_session.difficulty_config().maintenance_cost_multiplier));
                         refresh_regional_tax_inputs();
                         (void)visual_finance.tick(utility_tick, utility_world, visual_economy,
                             visual_housing, visual_land_use, visual_civic, road_source);

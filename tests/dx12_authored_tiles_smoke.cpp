@@ -1280,6 +1280,9 @@ int main(int argc,char** argv) {
         auto queue=validation_queue(renderer);
         renderer.set_vsync(false);
         renderer.set_visual_quality(0);
+        auto transaction_tuning = renderer.visual_tuning();
+        (void)transaction_tuning.set(VisualTuningId::TiltShift, 0.F);
+        renderer.set_visual_tuning(transaction_tuning);
         renderer.set_time_of_day(10);
         renderer.set_animation_time(0);
         RoadCamera camera;
@@ -1763,6 +1766,48 @@ int main(int argc,char** argv) {
         require(capture(renderer,directory/"shadow-static-restored.png")==without_train,
             "dynamic-to-static transition changed the original framebuffer");
         render_issue_regressions(renderer,directory);
+        renderer.shutdown();
+        validate_gpu_messages(queue.Get());
+    });
+    run("glass-snapshot",[&] {
+        Renderer renderer;
+        renderer.initialize(window.native_handle(), window.width(), window.height());
+        auto queue=validation_queue(renderer);
+        renderer.set_vsync(false);
+        renderer.set_visual_quality(3U);
+        auto tuning=renderer.visual_tuning();
+        (void)tuning.set(VisualTuningId::GlassSceneReflection,1.F);
+        renderer.set_visual_tuning(tuning);
+        RoadCamera camera; camera.world_height=85; camera.distance=150; camera.pitch=.35; camera.target_height=8;
+        renderer.set_camera(camera,MetroZoomBand::Close);
+        renderer.set_authored_building_mesh(box(0,180,.1F,{.35F,.4F,.3F}));
+        renderer.set_authored_building_tiles_visible(true);
+        frame(renderer);
+        require(!renderer.frame_metrics().glass_scene_copy_active,
+            "empty visible tile set copied glass scene inputs");
+        RoadRenderMesh pane;
+        for(const auto& point:std::array<std::array<float,3>,4>{{{-18,1,0},{18,1,0},{18,30,0},{-18,30,0}}}) {
+            RoadRenderVertex vertex{};
+            for(unsigned i=0;i<3;++i) { vertex.position[i]=point[i]; vertex.color[i]=.8F; }
+            vertex.color[3]=.45F; vertex.asset_material=0x40000080U;
+            pane.vertices.push_back(vertex);
+        }
+        pane.indices={0,1,2,0,2,3}; pane.structural_values.assign(4,254U);
+        stage(renderer,301,1,pane);
+        require(commit(renderer,{{301,1}}),"glass snapshot tile commit failed");
+        frame(renderer);
+        require(renderer.frame_metrics().glass_scene_copy_active,
+            "visible glass tile did not copy scene inputs");
+        renderer.clear_authored_building_tiles();
+        renderer.set_authored_building_tiles_visible(false);
+        renderer.set_rail_train_mesh(box(0,12,28,{.7F,.3F,.1F}));
+        frame(renderer);
+        require(renderer.frame_metrics().glass_scene_copy_active,
+            "transparent train pass did not copy scene inputs");
+        renderer.set_visual_quality(0U);
+        frame(renderer);
+        require(!renderer.frame_metrics().glass_scene_copy_active,
+            "non-cinematic rendering copied glass scene inputs");
         renderer.shutdown();
         validate_gpu_messages(queue.Get());
     });

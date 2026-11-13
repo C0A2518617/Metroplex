@@ -1244,7 +1244,7 @@
                         << ",\"debtService\":" << web_expenditure.debt_service
                         << ",\"collectionEfficiency\":" << visual_finance.config().collection_efficiency
                         << ",\"railFareEstimate\":" << economy::monthly_from_hourly(rail_network.demand().fare_per_hour) * rail::ledger_units_per_fare_unit
-                        << ",\"railCostEstimate\":" << economy::monthly_from_hourly(rail_network.demand().operating_per_hour)
+                        << ",\"railCostEstimate\":" << rail::scaled_operating_cost(economy::monthly_from_hourly(rail_network.demand().operating_per_hour), game_session.difficulty_config().maintenance_cost_multiplier)
                         << ",\"healthcareOperatingCost\":" << web_expenditure.operating[static_cast<std::size_t>(finance::OperatingCategory::Healthcare)]
                         << ",\"healthcareFeeElasticity\":[" << visual_finance.config().healthcare_fee_elasticity[0] << ','
                         << visual_finance.config().healthcare_fee_elasticity[1] << ',' << visual_finance.config().healthcare_fee_elasticity[2] << "]"
@@ -2530,6 +2530,8 @@
                         const auto opening = rail_network.service_opening_status(service.id);
                         const auto fare_revenue = service.ridership_per_hour * service.fare *
                             rail::ledger_units_per_fare_unit;
+                        const auto operating_cost = rail::scaled_operating_cost(service.operating_cost_per_hour,
+                            game_session.difficulty_config().maintenance_cost_multiplier);
                         if (service_index != 0U) snapshot << ',';
                         double length = 0.0;
                         for (const auto edge_id : service.route_edges) {
@@ -2564,8 +2566,8 @@
                             << ",\"trainsets\":" << service.assigned_trainsets
                             << ",\"fare\":" << service.fare
                             << ",\"fareRevenue\":" << fare_revenue
-                            << ",\"operatingCost\":" << service.operating_cost_per_hour
-                            << ",\"operatingBalance\":" << fare_revenue - service.operating_cost_per_hour
+                            << ",\"operatingCost\":" << operating_cost
+                            << ",\"operatingBalance\":" << fare_revenue - operating_cost
                             << ",\"readiness\":\"" << rail_readiness_name(opening.status) << "\""
                             << ",\"readinessMessage\":\"" << json_escape(
                                 rail::rail_service_opening_status_message(opening.status)) << "\""

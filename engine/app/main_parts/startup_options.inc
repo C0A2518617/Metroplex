@@ -694,6 +694,24 @@
         std::filesystem::path ui_icon_capture_path;
         std::wstring perf_scenario = L"static";
         const bool perf_ui_soak = mv_path.has_value() || arguments.find(L"--perf-ui-soak") != std::wstring::npos;
+        // The standalone benchmark uses exactly the same five presets as the
+        // player settings screen, in an isolated perf profile.
+        if (const auto preset = launch_arguments.value(L"--metroplex-benchmark-quality="); !preset.empty()) {
+            if (!perf_ui_soak) throw std::runtime_error("benchmark quality requires perf-ui-soak");
+            unsigned purpose = 0;
+            if (preset == L"low") purpose = 1;
+            else if (preset == L"mid") purpose = 0;
+            else if (preset == L"high") purpose = 2;
+            else if (preset == L"xhigh") purpose = 4;
+            else if (preset == L"max") purpose = 5;
+            else throw std::runtime_error("unknown benchmark quality");
+            (void)app::apply_visual_render_preset(purpose, shipping_settings, visual_tuning);
+            shipping_settings.vsync = false;
+            (void)visual_tuning.set("renderScale", 1.F);
+            (void)visual_tuning.set("dynamicResolutionMinimum", 1.F);
+            (void)visual_tuning.set("dynamicResolutionTargetMs", 0.F);
+            (void)apply_city_detail_tuning();
+        }
         if (arguments.find(L"--hitch-threshold-ms=") != std::wstring::npos) {
             const auto value = launch_arguments.value(L"--hitch-threshold-ms=");
             std::size_t parsed = 0;

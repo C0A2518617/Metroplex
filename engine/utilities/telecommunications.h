@@ -21,9 +21,9 @@ struct TelecomFacilitySpec {
 
 [[nodiscard]] constexpr TelecomFacilitySpec telecom_facility_spec(TelecomFacilityKind kind) noexcept {
     switch (kind) {
-    case TelecomFacilityKind::RadioMast: return {1200, 2000, 1800, 18, 18, 18, 28};
-    case TelecomFacilityKind::TelecomTower: return {2800, 12000, 9000, 75, 32, 28, 64};
-    case TelecomFacilityKind::ServerFarm: return {0, 10000, 18000, 180, 48, 40, 0};
+    case TelecomFacilityKind::RadioMast: return {1200, 2000, 1800, 18, 25, 25, 28};
+    case TelecomFacilityKind::TelecomTower: return {2800, 12000, 9000, 75, 60, 60, 64};
+    case TelecomFacilityKind::ServerFarm: return {0, 10000, 18000, 180, 160, 110, 0};
     }
     return {};
 }

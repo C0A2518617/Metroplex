@@ -30,4 +30,16 @@ describe("authoritative direct building catalog", () => {
     expect(markup).toContain("3.6億円 · 市の資金で建設 · 敷地 20 × 25 m");
     expect(markup).toMatch(/mp-build-optbar[\s\S]*建物を検索[\s\S]*道路から3m以内に配置してください/);
   });
+  it("renders search, categories, selection and price errors in English", () => {
+    vi.stubGlobal("window", { MetroplexI18n:{ locale:"en-US" } });
+    vi.stubGlobal("formatYen", (value: number) => `¥${value}`);
+    patchUiSession({ activeFeature:"direct" });
+    authoritativeSnapshotStore.set({ type:"snapshot", construction:{ valid:false, reason:"PriceChanged" },
+      directConstruction:{ selectedId:"a:1", items } } as never);
+    const markup = renderToStaticMarkup(<DirectConstructionTray close={() => {}} />);
+    expect(markup).toContain('placeholder="Search buildings…"');
+    expect(markup).toContain('Price changed; select the building again');
+    expect(markup).toContain('Built with city funds');
+    expect(markup).not.toMatch(/[\u3040-\u30ff\u3400-\u9fff]/);
+  });
 });

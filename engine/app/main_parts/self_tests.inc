@@ -274,6 +274,38 @@
             shipping::CitySaveState loaded{}; shipping::SaveLoadReport report{};
             check(save_manager.load(shipping::SaveSlot::ManualSave,loaded,&report), "utility city load failed");
             check(persistence::authoritative_state_hash(loaded.world)==hash, "utility city save roundtrip changed state");
+            // Rejection must not clear the existing city's notices or replace
+            // any authoritative state before invalid territory is discovered.
+            check(notification_feed.push("restore rejection sentinel", ui::NotificationSeverity::Warning, utility_tick),
+                "restore rejection notice setup failed");
+            const auto before_rejected_load = persistence::authoritative_state_hash(capture_city_state().world);
+            const auto before_rejected_notices = notification_feed.visible().size();
+            auto invalid_territory = loaded;
+            invalid_territory.world.has_municipal_territory = true;
+            invalid_territory.world.municipal_territory.cell_size = 0.0;
+            check(!restore_city_state(invalid_territory,&error), "invalid territory was accepted");
+            check(persistence::authoritative_state_hash(capture_city_state().world) == before_rejected_load &&
+                notification_feed.visible().size() == before_rejected_notices,
+                "rejected territory changed the live city");
+            invalid_territory.world.municipal_territory.cell_size = 32.0;
+            invalid_territory.world.municipal_territory.cells = {{0,0,std::numeric_limits<regional::MunicipalityId>::max()}};
+            check(!restore_city_state(invalid_territory,&error), "unknown territory owner was accepted");
+            check(persistence::authoritative_state_hash(capture_city_state().world) == before_rejected_load &&
+                notification_feed.visible().size() == before_rejected_notices,
+                "rejected territory owner changed the live city");
+            auto invalid_city_systems = loaded;
+            invalid_city_systems.world.has_city_systems = true;
+            invalid_city_systems.world.city_systems.utilities.chunks.clear();
+            check(!restore_city_state(invalid_city_systems,&error), "invalid city systems were accepted");
+            check(persistence::authoritative_state_hash(capture_city_state().world) == before_rejected_load &&
+                notification_feed.visible().size() == before_rejected_notices,
+                "rejected city systems changed the live city");
+            auto invalid_regional_transport = loaded;
+            invalid_regional_transport.world.regional_transport.next_id = 0U;
+            check(!restore_city_state(invalid_regional_transport,&error), "invalid regional transport was accepted");
+            check(persistence::authoritative_state_hash(capture_city_state().world) == before_rejected_load &&
+                notification_feed.visible().size() == before_rejected_notices,
+                "rejected regional transport changed the live city");
             // A previous city's later clock must not keep its notices on screen
             // or suppress the same notice in the restored city.
             check(notification_feed.push("previous city notice", ui::NotificationSeverity::Warning,

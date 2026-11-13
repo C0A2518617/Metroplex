@@ -575,6 +575,7 @@ public:
     void set_glass_sort_cache(bool enabled) noexcept { experimental_glass_sort_cache_ = enabled; clear_glass_sort_cache(); }
     void set_glass_collection(bool enabled) noexcept { experimental_glass_collection_ = enabled; }
     void set_glass_indirect(bool enabled) noexcept { experimental_glass_indirect_ = enabled; }
+    void set_glass_far_unsorted(bool enabled) noexcept { experimental_glass_far_unsorted_ = enabled; }
     void set_glass_indirect_max_bytes(std::size_t bytes) noexcept { glass_indirect_max_bytes_ = bytes; }
     void set_actor_vertex_fast_path(bool enabled) noexcept { actor_vertex_fast_path_ = enabled; }
     // Diagnostic A/B policy. Set before publishing the first actor templates.
@@ -842,6 +843,7 @@ public:
     struct FrameMetrics {
         bool glass_sort_cache_used = false, glass_sort_cache_fallback = false;
         bool glass_range_cull_active = false;
+        bool glass_scene_copy_active = false;
         bool dynamic_resolution_active = false;
         float render_scale = 1.0F;
         std::uint32_t render_scale_changes = 0;
@@ -854,6 +856,7 @@ public:
         std::size_t glass_binding_runs = 0, glass_binding_run_ranges = 0, glass_binding_run_max = 0;
         std::size_t glass_binding_run_draw_max = 0, glass_binding_single_draw_runs = 0;
         std::size_t glass_logical_draws = 0;
+        std::size_t glass_far_blocks = 0, glass_far_ranges = 0, glass_far_draws = 0;
         std::size_t glass_indirect_calls = 0, glass_indirect_commands = 0, glass_indirect_bytes = 0;
         bool glass_indirect_fallback = false;
         std::size_t api_draw_calls = 0;
@@ -1537,6 +1540,7 @@ private:
     std::uint32_t authored_glass_index_count_ = 0U;
     std::vector<MeshVisibilityRange> authored_glass_ranges_;
     std::vector<GlassRangeBlock> authored_glass_blocks_;
+    std::vector<std::optional<GlassIndexRange>> authored_glass_block_ranges_;
     std::size_t authored_building_used_bytes_ = 0U;
     std::array<std::unique_ptr<Dx12Buffer>, vegetation_prototype_count> foliage_prototype_vertex_buffers_{};
     std::array<std::unique_ptr<Dx12Buffer>, vegetation_prototype_count> foliage_prototype_index_buffers_{};
@@ -1644,6 +1648,7 @@ private:
         double depth;
     };
     std::vector<GlassDraw> glass_draw_scratch_;
+    std::vector<GlassIndexRange> glass_far_draw_scratch_;
     // Only ordinals survive a frame; the temporary draw copies are cleared before submission.
     std::vector<std::uint32_t> glass_sort_ordinals_, glass_sort_slots_, glass_sort_existing_, glass_sort_new_;
     std::vector<GlassDraw> glass_sort_output_;
@@ -1714,6 +1719,8 @@ private:
     bool experimental_glass_sort_cache_ = true;
     bool experimental_glass_collection_ = true;
     bool experimental_glass_indirect_ = false;
+    bool experimental_glass_far_unsorted_ = false;
+    double experimental_glass_far_pixels_ = 12.0;
     std::size_t glass_indirect_max_bytes_ = 32U * 1024U * 1024U;
     Microsoft::WRL::ComPtr<ID3D12CommandSignature> glass_indirect_signature_;
     std::unique_ptr<Dx12Buffer> glass_indirect_uploads_[frame_count];

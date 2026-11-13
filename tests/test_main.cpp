@@ -12671,8 +12671,8 @@ void persistence_tests() {
     std::ifstream input(path, std::ios::binary);
     std::vector<char> bytes((std::istreambuf_iterator<char>(input)), {});
     CHECK(!bytes.empty());
-    // Rebuild the exact pre-demography envelope: world v25, Chronology v7,
-    // Disasters v3, no section 27. Legacy population history stays unchanged.
+    // Rebuild a pre-demography envelope and verify the current compatibility
+    // boundary rejects it without changing the caller's existing state.
     {
         const auto read_integer = [](const auto& data, std::size_t offset, std::size_t length) {
             std::uint64_t value = 0U;
@@ -12729,12 +12729,10 @@ void persistence_tests() {
         { std::ofstream output(legacy_path, std::ios::binary|std::ios::trunc);
           output.write(legacy.data(), static_cast<std::streamsize>(legacy.size())); }
         persistence::WorldSaveState old;
-        CHECK(persistence::load_world(legacy_path, old, nullptr, &error));
-        CHECK(!old.demography.initialized && old.demography.carries.empty());
-        CHECK(old.world.config.population == state.world.config.population);
-        CHECK(old.history.samples.front().values[static_cast<std::size_t>(ui::HistoryMetric::Population)] == 1'000.0);
-        for (std::size_t index = ui::HistoryMetricV7Count; index < ui::HistoryMetricCount; ++index)
-            CHECK(old.history.samples.front().values[index] == -1.0);
+        old.world.config.population = 765U;
+        CHECK(!persistence::load_world(legacy_path, old, nullptr, &error));
+        CHECK(error.code == persistence::SaveErrorCode::UnsupportedVersion);
+        CHECK(old.world.config.population == 765U);
     }
     // Load exact v1-v5 chronology payloads: missing utility histories must
     // remain unrecorded, not fabricated zeroes. Other sections are unchanged.
@@ -12847,15 +12845,10 @@ void persistence_tests() {
       legacy_output.write(legacy_bytes.data(), static_cast<std::streamsize>(legacy_bytes.size())); }
     persistence::WorldSaveState legacy_loaded{};
     persistence::SaveReport legacy_report{};
-    CHECK(persistence::load_world(legacy_path, legacy_loaded, &legacy_report, &error));
-    CHECK(legacy_report.format_version == 15U);
-    CHECK(legacy_loaded.corridors.embedded_definitions.empty());
-    CHECK(legacy_loaded.corridors.segment_bindings.empty());
-    transport::RoadNetworkSource legacy_roads;
-    CHECK(legacy_roads.restore_persistent_state(legacy_loaded.roads, &corridor_error));
-    corridor::CorridorRuntimeState migrated_corridors;
-    CHECK(migrated_corridors.restore(legacy_loaded.corridors, legacy_roads, {}, &corridor_error));
-    CHECK(migrated_corridors.bindings().size() == legacy_roads.segments().size());
+    legacy_loaded.world.config.population = 765U;
+    CHECK(!persistence::load_world(legacy_path, legacy_loaded, &legacy_report, &error));
+    CHECK(error.code == persistence::SaveErrorCode::UnsupportedVersion);
+    CHECK(legacy_loaded.world.config.population == 765U);
     bytes[0] ^= 0x7f;
     std::ofstream output(bad_path, std::ios::binary);
     output.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));

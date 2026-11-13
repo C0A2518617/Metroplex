@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/graphics/mesh_visibility.h"
+#include <optional>
 
 namespace metroplex::graphics {
 // Metadata only: slots retain their original order and index offsets.
@@ -10,6 +11,38 @@ struct GlassRangeBlock {
     bool all_cull_safe = true, valid_bounds = true, strictly_increasing_first = true;
 };
 enum class GlassBlockVisibility { partial, outside, inside };
+struct GlassIndexRange { std::uint32_t first = 0, count = 0; };
+// Validate once when the index buffer is built, not during frame enumeration.
+inline std::optional<GlassIndexRange> glass_block_contiguous_range(
+    const GlassRangeBlock& block, std::span<const MeshVisibilityRange> ranges,
+    std::size_t index_count) noexcept {
+    if (!block.count || !block.all_cull_safe || !block.valid_bounds ||
+        !block.strictly_increasing_first || block.first>ranges.size() ||
+        block.count>ranges.size()-block.first) return std::nullopt;
+    const auto first=ranges[block.first].first;
+    std::uint64_t end=first;
+    for (std::size_t i=block.first;i<block.first+block.count;++i) {
+        const auto& range=ranges[i];
+        if (!range.count || range.first!=end) return std::nullopt;
+        end+=range.count;
+        if (end>index_count || end>std::numeric_limits<std::uint32_t>::max()) return std::nullopt;
+    }
+    return GlassIndexRange{first,static_cast<std::uint32_t>(end-first)};
+}
+inline std::optional<double> glass_block_min_depth(const GlassRangeBlock& block,
+    double center_x, double center_y, std::span<const float,4> row) noexcept {
+    if (!block.count || !block.valid_bounds || !std::isfinite(center_x) || !std::isfinite(center_y))
+        return std::nullopt;
+    double depth=row[3];
+    for (unsigned axis=0;axis<3;++axis) {
+        const double lo=block.bounds.minimum[axis], hi=block.bounds.maximum[axis];
+        if (!std::isfinite(lo) || !std::isfinite(hi) || lo>hi || !std::isfinite(row[axis]))
+            return std::nullopt;
+        const double center=axis==0 ? center_x : axis==2 ? center_y : 0.0;
+        depth+=row[axis]*((row[axis]>=0 ? lo : hi)-center);
+    }
+    return std::isfinite(depth) ? std::optional<double>(depth) : std::nullopt;
+}
 inline std::vector<GlassRangeBlock> glass_range_blocks(std::span<const MeshVisibilityRange> ranges) {
     constexpr std::size_t block_size = glass_range_block_size;
     std::vector<GlassRangeBlock> blocks;

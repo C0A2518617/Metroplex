@@ -505,7 +505,7 @@ TerrainHeightfield& TerrainHeightfield::operator=(TerrainHeightfield&& other) no
 
 void TerrainHeightfield::swap_contents(TerrainHeightfield& other) noexcept {
     std::scoped_lock lock(world_snapshot_mutex_, other.world_snapshot_mutex_,
-        fixed_water_mutex_, other.fixed_water_mutex_);
+        fixed_water_mutex_, other.fixed_water_mutex_, render_content_hash_mutex_, other.render_content_hash_mutex_);
     using std::swap;
     swap(config_, other.config_);
     swap(blueprint_, other.blueprint_);
@@ -517,6 +517,8 @@ void TerrainHeightfield::swap_contents(TerrainHeightfield& other) noexcept {
     swap(page_views_, other.page_views_);
     swap(residency_metrics_, other.residency_metrics_);
     swap(render_revision_, other.render_revision_);
+    swap(render_content_hash_valid_, other.render_content_hash_valid_);
+    swap(render_content_hash_value_, other.render_content_hash_value_);
     swap(fixed_water_edit_revision_, other.fixed_water_edit_revision_);
     swap(fixed_water_connectivity_, other.fixed_water_connectivity_);
     swap(fixed_water_source_, other.fixed_water_source_);
@@ -564,6 +566,15 @@ bool TerrainHeightfield::restore_persistent_state(const TerrainPersistentState& 
     } catch (const std::exception&) {
         return fail("invalid terrain blueprint configuration");
     }
+    // Validate the entire page set before replacing any of the live terrain.
+    std::unordered_set<TerrainPageCoord, TerrainPageCoordHash> edited_coords;
+    edited_coords.reserve(state.edited_pages.size());
+    for (const auto& saved : state.edited_pages) {
+        if (!saved.edited || !saved.validate() || saved.resolution != state.config.resolution ||
+            std::abs(saved.sample_spacing - state.config.sample_spacing) > 1.0e-12 ||
+            !edited_coords.insert(saved.coord).second) return fail("invalid edited terrain page");
+    }
+    invalidate_render_content_hash();
     config_ = state.config;
     natural_ = std::move(restored_natural);
     blueprint_ = std::move(restored_resources.blueprint);
@@ -572,8 +583,6 @@ bool TerrainHeightfield::restore_persistent_state(const TerrainPersistentState& 
     pages_.clear();
     stored_pages_.clear();
     for (const auto& saved : state.edited_pages) {
-        if (!saved.edited || !saved.validate() || saved.resolution != config_.resolution ||
-            std::abs(saved.sample_spacing - config_.sample_spacing) > 1.0e-12) return fail("invalid edited terrain page");
         auto& page = ensure_resident(saved.coord);
         // Only saved height/edit authority replaces the freshly generated
         // page. Reconstruct all derived bank/body metadata after load instead
@@ -1603,6 +1612,7 @@ TerrainPage& TerrainHeightfield::ensure_resident(TerrainPageCoord coord) {
 
 TerrainPage& TerrainHeightfield::ensure_resident(TerrainPageCoord coord, TerrainPageLoadTimings* timings) {
     OptionalPageTimer ensure_timer(timings ? &timings->ensure_ms : nullptr);
+    invalidate_render_content_hash();
     if (timings != nullptr) ++timings->calls;
     // A caller can change even an unedited page (or render metadata) through
     // this reference. Retained references must use notify_render_content_changed().
@@ -1860,7 +1870,7 @@ const TerrainResidencyMetrics& TerrainHeightfield::update_residency(double world
 }
 
 void TerrainHeightfield::publish_pages(bool changed) {
-    if (changed) ++render_revision_;
+    if (changed) { ++render_revision_; invalidate_render_content_hash(); }
     page_views_.clear(); page_views_.reserve(pages_.size());
     std::vector<TerrainPageCoord> coords; coords.reserve(pages_.size());
     for (const auto& [coord, page] : pages_) { (void)page; coords.push_back(coord); }
@@ -1947,7 +1957,12 @@ std::uint64_t TerrainHeightfield::render_config_hash() const noexcept {
 }
 
 std::uint64_t TerrainHeightfield::render_content_hash() const noexcept {
-    return hash_pages(true, true);
+    std::lock_guard lock(render_content_hash_mutex_);
+    if (!render_content_hash_valid_) {
+        render_content_hash_value_ = hash_pages(true, true);
+        render_content_hash_valid_ = true;
+    }
+    return render_content_hash_value_;
 }
 
 std::uint64_t TerrainHeightfield::render_height_region_hash(

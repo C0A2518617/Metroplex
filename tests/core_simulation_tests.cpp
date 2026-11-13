@@ -521,6 +521,17 @@ void regional_phase_and_integrated_save_tests() {
     const auto path = std::filesystem::temp_directory_path() / "metroplex_core_simulation_test.mplxcore";
     const auto bad_path = std::filesystem::temp_directory_path() / "metroplex_core_simulation_test_bad.mplxcore";
     persistence::CoreSaveError save_error{}; CHECK(persistence::save_core_simulation(path, state, &save_error));
+    {
+        auto blocked=path;
+        blocked += ".replace-directory";
+        const bool created=std::filesystem::create_directory(blocked);
+        CHECK(created);
+        if (created) {
+            CHECK(!persistence::save_core_simulation(blocked, state, &save_error));
+            CHECK(std::filesystem::is_directory(blocked));
+            CHECK(std::filesystem::remove(blocked));
+        }
+    }
     persistence::CoreSimulationSaveState loaded{}; CHECK(persistence::load_core_simulation(path, loaded, &save_error));
     CHECK(persistence::authoritative_core_state_hash(state) == persistence::authoritative_core_state_hash(loaded));
     utilities::UtilitySystem utility_restored(0U); freight::LogisticsSystem logistics_restored(0U); transport::MultimodalTransportSystem transport_restored(0U); regional::RegionalSystem region_restored(0U);
@@ -1927,6 +1938,17 @@ void building_save_continuation_tests() {
     for (std::uint64_t tick = 0; tick < 1000U; ++tick) (void)split.tick(tick, input, true);
     const auto path = std::filesystem::temp_directory_path() / "metroplex_building_continuation.mplxbuild"; const auto bad_path = std::filesystem::temp_directory_path() / "metroplex_building_corrupt.mplxbuild";
     persistence::BuildingSaveError error{}; CHECK(persistence::save_buildings(path, split.capture_persistent_state(), &error)); building::ParcelBuildingPersistentState loaded{}; CHECK(persistence::load_buildings(path, loaded, &error));
+    {
+        auto blocked=path;
+        blocked += ".replace-directory";
+        const bool created=std::filesystem::create_directory(blocked);
+        CHECK(created);
+        if (created) {
+            CHECK(!persistence::save_buildings(blocked, split.capture_persistent_state(), &error));
+            CHECK(std::filesystem::is_directory(blocked));
+            CHECK(std::filesystem::remove(blocked));
+        }
+    }
     building::ParcelBuildingSystem resumed(0U); std::string restore_error; CHECK(resumed.restore_persistent_state(loaded, &restore_error));
     for (std::uint64_t tick = 1000U; tick < 2000U; ++tick) (void)resumed.tick(tick, input, true);
     for (std::uint64_t tick = 0; tick < 2000U; ++tick) (void)continuous.tick(tick, input, true);

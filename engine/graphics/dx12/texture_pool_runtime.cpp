@@ -139,17 +139,23 @@ bool TexturePoolRuntime::load(Source& source, Image& image) {
 }
 
 void TexturePoolRuntime::update_table(std::uint32_t frame) {
-    for (auto& reference : references_) {
-        if (reference.id <= assets::legacy_texture_count &&
-            std::find(legacy_redirects_.begin(), legacy_redirects_.end(), reference.id) == legacy_redirects_.end())
-            reference = {reference.id, 0, reference.id - 1U, 1};
-        else reference = cache_.reference(reference.id);
+    const auto generation = cache_.reference_generation();
+    if (table_generations_[frame] == generation) return;
+    if (reference_snapshot_generation_ != generation) {
+        for (auto& reference : references_) {
+            if (reference.id <= assets::legacy_texture_count &&
+                std::find(legacy_redirects_.begin(), legacy_redirects_.end(), reference.id) == legacy_redirects_.end())
+                reference = {reference.id, 0, reference.id - 1U, 1};
+            else reference = cache_.reference(reference.id);
+        }
+        reference_snapshot_generation_ = generation;
     }
     void* mapped = nullptr;
     const D3D12_RANGE no_read{};
     checked(tables_[frame]->Map(0, &no_read, &mapped), "texture reference table map");
     std::memcpy(mapped, references_.data(), references_.size() * sizeof(assets::TexturePoolReference));
     tables_[frame]->Unmap(0, nullptr);
+    table_generations_[frame] = generation;
 }
 
 void TexturePoolRuntime::stage(ID3D12Device* device, ID3D12GraphicsCommandList* commands,
@@ -168,6 +174,25 @@ void TexturePoolRuntime::stage(ID3D12Device* device, ID3D12GraphicsCommandList* 
         last_required_ = required;
         allocation_blocked_.clear();
         allocation_blocked_evictions_ = cache_.evictions();
+    }
+    // A completely resident working set with no outstanding decode cannot
+    // change the mapping. Keep its LRU timestamps and frame-fence retirement,
+    // but avoid cloning the resident cache and running allocation planning.
+    // Pending or decoded work always takes the normal publication path.
+    if (pending_.empty() && decoded_.empty() &&
+        std::all_of(required.begin(), required.end(),
+            [&](std::uint32_t id) { return cache_.reference(id).resident != 0U; })) {
+        cache_.begin_frame(required);
+        update_table(frame);
+        metrics_.retired_bytes = 0; metrics_.staging_bytes = 0;
+        for (const auto& retained : retained_) for (const auto& item : retained)
+            (item.upload ? metrics_.staging_bytes : metrics_.retired_bytes) += item.bytes;
+        metrics_.resident = static_cast<std::uint32_t>(cache_.resident_count());
+        metrics_.requested = static_cast<std::uint32_t>(required.size());
+        metrics_.pending = 0; metrics_.failed = 0;
+        for (const auto& source : sources_) if (source.failed) ++metrics_.failed;
+        metrics_.evictions = cache_.evictions(); metrics_.upload_bytes = 0;
+        return;
     }
     auto planned = cache_;
     planned.begin_frame(required);

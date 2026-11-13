@@ -119,7 +119,7 @@ private:
 
     RuntimePaths paths_;
     mutable std::array<SummaryCacheEntry, 3U> summary_cache_{};
-    mutable std::unordered_map<std::string, SummaryCacheEntry> path_summary_cache_;
+    mutable std::unordered_map<std::filesystem::path, SummaryCacheEntry> path_summary_cache_;
     mutable std::vector<CitySaveCatalogEntry> catalog_cache_;
     mutable bool catalog_cache_initialized_ = false;
     std::uint64_t catalog_revision_ = 1U;

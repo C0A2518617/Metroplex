@@ -3,6 +3,7 @@
 #include <memory>
 #include "engine/persistence/building_save.h"
 #include "engine/core/atomic_file.h"
+#include "engine/core/path_suffix.h"
 
 // Keep save serialization coupled to aggregate freight state layout changes.
 
@@ -3370,7 +3371,7 @@ bool write_world(std::ostream& output, const WorldSaveState& state, SaveReport* 
 }
 
 bool save_world(const std::filesystem::path& path, const WorldSaveState& state, SaveReport* report, SaveError* error_out) {
-    const auto temporary = path.string() + ".tmp";
+    const auto temporary = core::path_with_suffix(path, ".tmp");
     const auto started = std::chrono::steady_clock::now();
     {
         std::ofstream output(temporary, std::ios::binary | std::ios::trunc);

@@ -138,6 +138,7 @@
             std::uint64_t continuous_water_source_indices = 0, continuous_water_visible_indices = 0;
             std::uint64_t shadow_dynamic_caster_cascades = 0, shadow_static_bind_cascades = 0;
             std::uint64_t water_visible_page_candidates = 0, water_scene_copy_passes = 0, water_empty_passes_skipped = 0;
+            std::uint64_t glass_scene_copy_frames = 0;
             std::array<std::array<std::uint64_t, 6>, 3> shadow_invalidation_counts{};
             std::array<double, 4> gpu_scene_detail_ms{};
             std::array<double, 3> gpu_glass_detail_ms{};
@@ -195,6 +196,7 @@
             double glass_enumeration_ms = 0, glass_cull_ms = 0, glass_sort_ms = 0, glass_submit_ms = 0;
             double glass_binding_runs = 0, glass_binding_run_ranges = 0, glass_binding_single_draw_runs = 0;
             double glass_logical_draws = 0;
+            double glass_far_blocks = 0, glass_far_ranges = 0, glass_far_draws = 0;
             std::size_t glass_binding_run_max = 0, glass_binding_run_draw_max = 0;
             double glass_indirect_calls = 0, glass_indirect_commands = 0, glass_indirect_bytes = 0;
             std::uint64_t glass_indirect_fallback_frames = 0;

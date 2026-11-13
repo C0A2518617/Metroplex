@@ -7,6 +7,7 @@
 #include <array>
 #include <filesystem>
 #include <future>
+#include <limits>
 #include <span>
 #include <vector>
 
@@ -57,6 +58,12 @@ private:
     std::array<Ptr<ID3D12Resource>, frames> tables_;
     std::array<std::vector<Retained>, frames> retained_;
     std::vector<assets::TexturePoolReference> references_;
+    std::uint64_t reference_snapshot_generation_ = std::numeric_limits<std::uint64_t>::max();
+    std::array<std::uint64_t, frames> table_generations_ = [] {
+        std::array<std::uint64_t, frames> values{};
+        values.fill(std::numeric_limits<std::uint64_t>::max());
+        return values;
+    }();
     Metrics metrics_{};
     struct Loaded { Source source; Image image; bool success = false; };
     struct Pending { std::uint32_t id = 0; std::future<Loaded> result; };

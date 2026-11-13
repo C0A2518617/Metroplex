@@ -1,4 +1,26 @@
         const auto restore_city_state = [&](const shipping::CitySaveState& city, std::string* error) {
+            // Reject invalid session state before clearing presentation and
+            // placement state from the currently open city.
+            game::GameSession session_validator;
+            if (!session_validator.restore_persistent_state(city.session, error)) return false;
+            if (!transport::valid_regional_transport_state(city.world.regional_transport, error)) return false;
+            // Stage the independently owned systems and territory before
+            // clearing any state belonging to the currently open city.
+            auto restored_systems = std::make_unique<app::CitySystemsRuntime>(city.world.world.chunks.size());
+            if (city.world.has_city_systems &&
+                city.world.city_systems.utilities.chunks.size() != city.world.world.chunks.size()) {
+                if (error) *error = "city systems do not match world chunk count";
+                return false;
+            }
+            if (city.world.has_city_systems && !restored_systems->restore(city.world.city_systems,error)) return false;
+            if (city.world.has_municipal_territory) {
+                if (!restored_systems->territory.restore_persistent_state(city.world.municipal_territory, error)) return false;
+                for (const auto& cell : city.world.municipal_territory.cells)
+                    if (!restored_systems->regional.find_municipality(cell.municipality)) {
+                        if (error) *error = "municipal territory names an unknown municipality";
+                        return false;
+                    }
+            }
             environment_tick=std::numeric_limits<std::uint64_t>::max();
             river_quality={};water_polluters.clear();polluted_intake_message.clear();
             environment_warnings.fill(false);
@@ -117,7 +139,6 @@
                 !power_network.restore_persistent_state(loaded_power, error) || !power_loop.restore_persistent_state(city.world.power_loop, error) || !visual_land_value.restore_persistent_state(city.world.land_value, error) ||
                 !visual_civic.restore_persistent_state(city.world.civic, error) || !visual_outcomes.restore_persistent_state(city.world.outcomes, error, false) || !visual_transport.restore_persistent_state(city.world.transport_demand, error) || !visual_goods.restore_persistent_state(city.world.goods_flow, error) ||
                 !visual_development.restore_persistent_state(city.world.building_development, error) || !visual_finance.restore_persistent_state(city.world.municipal_finance, error) || !rail_network.restore_persistent_state(city.world.rail, error)) return false;
-            auto restored_systems = std::make_unique<app::CitySystemsRuntime>(utility_world.chunks().size());
             if (!regional_transport.restore(city.world.regional_transport,error)) return false;
             regional_facility_footprints.invalidate();
             regional_transport_tool=-1;pending_bus_stops.clear();regional_transport_selected=0;
@@ -133,18 +154,8 @@
             regional_transport_vehicle_rail_hash=UINT64_MAX;regional_transport_visual_time={};
             renderer.set_regional_transport_static_mesh({});renderer.set_regional_transport_vehicle_mesh({});
             renderer.set_rail_train_mesh(graphics::RoadRenderMesh{});
-            if (city.world.has_city_systems && !restored_systems->restore(city.world.city_systems,error)) return false;
             city_systems = std::move(restored_systems); city_services_last_update = UINT64_MAX;
             municipal_undo.clear();
-            if (city.world.has_municipal_territory) {
-                // Cells may only name towns that exist in the loaded regional state.
-                if (!city_systems->territory.restore_persistent_state(city.world.municipal_territory, error)) return false;
-                for (const auto& cell : city.world.municipal_territory.cells)
-                    if (!city_systems->regional.find_municipality(cell.municipality)) {
-                        if (error) *error = "municipal territory names an unknown municipality";
-                        return false;
-                    }
-            }
             if (!disasters.restore_persistent_state(city.world.disasters, error)) return false;
             disaster_presentation.reset();
             renderer.set_building_debris_mesh({});
