@@ -1,0 +1,285 @@
+{
+  "id": "com-low-bakery-05",
+  "extends": "shop-house",
+  "revision": 5,
+  "name": "焼成窓とマンサード屋根のパン店",
+  "use": "commercial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 16,
+  "lot_depth": 10,
+  "frontage": 16,
+  "seed": 730105,
+  "masses": [
+    {
+      "width": 12,
+      "depth": 6.1,
+      "x": -0.23,
+      "z": 0.35,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.2,
+          "finish": "brick",
+          "color": "#995f4b",
+          "window": "small",
+          "window_width": 0.68,
+          "window_height": 0.54,
+          "sill": 1.8,
+          "balcony": "none"
+        },
+        {
+          "count": 1,
+          "height": 2.72,
+          "finish": "brick",
+          "color": "#995f4b",
+          "window": "tall",
+          "window_width": 1.0,
+          "window_height": 1.62,
+          "sill": 0.56,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.08,
+            "color": "#423833",
+            "depth": 0.12
+          },
+          "pilasters": true
+        }
+      ],
+      "roof": "mansard",
+      "roof_material": "slate",
+      "roof_pitch_deg": 20,
+      "eave": 0.14,
+      "span": 3.65
+    }
+  ],
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 2,
+    "signs": [
+      {
+        "kind": "awning",
+        "text": "パン工房 ほの枝",
+        "style": "tent"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 0,
+    "water_heaters": 0,
+    "meters": 0,
+    "downpipes": 1,
+    "antenna": false,
+    "planters": false,
+    "truck_yard": true
+  },
+  "variants": 5,
+  "site": {
+    "kind": "landscaped",
+    "boundary": "none",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 4,
+  "ground": "shop-house",
+  "shapes": [
+    {},
+    {
+      "masses": [
+        {
+          "width": 12.35,
+          "depth": 6.1,
+          "x": -0.36,
+          "z": 0.35,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.2,
+              "finish": "brick",
+              "color": "#995f4b",
+              "window": "small",
+              "window_width": 0.68,
+              "window_height": 0.54,
+              "sill": 1.8,
+              "balcony": "none"
+            },
+            {
+              "count": 1,
+              "height": 2.72,
+              "finish": "brick",
+              "color": "#995f4b",
+              "window": "tall",
+              "window_width": 0.83,
+              "window_height": 1.62,
+              "sill": 0.56,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.08,
+                "color": "#423833",
+                "depth": 0.12
+              },
+              "pilasters": true,
+              "window_surround": {
+                "width": 0.12,
+                "color": "#8a6653"
+              }
+            }
+          ],
+          "roof": "mansard",
+          "roof_material": "slate",
+          "roof_pitch_deg": 20,
+          "eave": 0.14,
+          "span": 2.85
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 12,
+          "depth": 6.1,
+          "x": -0.23,
+          "z": 0.35,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.2,
+              "finish": "brick",
+              "color": "#995f4b",
+              "window": "small",
+              "window_width": 0.68,
+              "window_height": 0.54,
+              "sill": 1.8,
+              "balcony": "none"
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.14,
+          "span": 3.7,
+          "roof_edge_band": {
+            "color": "#64554e",
+            "depth": 0.08
+          }
+        },
+        {
+          "width": 11.5,
+          "depth": 5.45,
+          "x": -0.28,
+          "z": 0.02,
+          "base": 3.35,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.72,
+              "finish": "brick",
+              "color": "#995f4b",
+              "window": "tall",
+              "window_width": 0.79,
+              "window_height": 1.62,
+              "sill": 0.56,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.08,
+                "color": "#423833",
+                "depth": 0.12
+              },
+              "pilasters": true
+            }
+          ],
+          "roof": "mansard",
+          "roof_material": "slate",
+          "roof_pitch_deg": 23,
+          "eave": 0.16,
+          "span": 2.65
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 12,
+          "depth": 6.1,
+          "x": -0.23,
+          "z": 0.35,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.2,
+              "finish": "brick",
+              "color": "#995f4b",
+              "window": "small",
+              "window_width": 0.68,
+              "window_height": 0.54,
+              "sill": 1.8,
+              "balcony": "none"
+            },
+            {
+              "count": 1,
+              "height": 2.72,
+              "finish": "brick",
+              "color": "#995f4b",
+              "window": "tall",
+              "window_width": 1.0,
+              "window_height": 1.62,
+              "sill": 0.56,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.08,
+                "color": "#423833",
+                "depth": 0.12
+              },
+              "pilasters": true
+            }
+          ],
+          "roof": "mansard",
+          "roof_material": "slate",
+          "roof_pitch_deg": 20,
+          "eave": 0.14,
+          "span": 4.05
+        },
+        {
+          "width": 3.2,
+          "depth": 2.05,
+          "x": -0.23,
+          "z": 1.11,
+          "base": 5.92,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.0,
+              "finish": "brick",
+              "color": "#995f4b",
+              "window": "fixed",
+              "window_width": 1.37,
+              "window_height": 0.86,
+              "sill": 1.02,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.09,
+                "color": "#453936",
+                "depth": 0.12
+              }
+            }
+          ],
+          "roof": "gable",
+          "roof_material": "slate",
+          "roof_pitch_deg": 13,
+          "eave": 0.12,
+          "span": 2.1,
+          "roof_ridge": "short",
+          "windowless_sides": [
+            "left",
+            "right",
+            "back"
+          ]
+        }
+      ]
+    }
+  ]
+}

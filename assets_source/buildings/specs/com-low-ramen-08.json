@@ -1,7 +1,7 @@
 {
   "id": "com-low-ramen-08",
   "extends": "shop-house",
-  "revision": 5,
+  "revision": 6,
   "name": "高い妻面と縦格子の麺店",
   "use": "commercial",
   "density": "low",
@@ -61,6 +61,16 @@
       "eave_gable": 0.23,
       "windowless_sides": [
         "right"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": -1.1,
+          "count": 1,
+          "width": 1.0,
+          "height": 2.05,
+          "personnel": true
+        }
       ]
     }
   ],
@@ -127,6 +137,16 @@
           "span": 3.45,
           "windowless_sides": [
             "right"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": -1.1,
+              "count": 1,
+              "width": 1.0,
+              "height": 2.05,
+              "personnel": true
+            }
           ]
         },
         {
@@ -252,6 +272,16 @@
           "span": 3,
           "windowless_sides": [
             "right"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": -0.45,
+              "count": 1,
+              "width": 1.0,
+              "height": 2.05,
+              "personnel": true
+            }
           ]
         }
       ]
@@ -284,6 +314,16 @@
           "span": 3.45,
           "windowless_sides": [
             "right"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": -1.1,
+              "count": 1,
+              "width": 1.0,
+              "height": 2.05,
+              "personnel": true
+            }
           ]
         },
         {

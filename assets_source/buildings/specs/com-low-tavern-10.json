@@ -1,7 +1,7 @@
 {
   "id": "com-low-tavern-10",
   "extends": "shop-house",
-  "revision": 6,
+  "revision": 7,
   "name": "低い下屋にガラス戸を納めた居酒屋",
   "use": "commercial",
   "density": "low",
@@ -46,6 +46,16 @@
       },
       "windowless_sides": [
         "right"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": -0.85,
+          "count": 1,
+          "width": 1.0,
+          "height": 2.05,
+          "personnel": true
+        }
       ]
     },
     {
@@ -153,6 +163,16 @@
           },
           "windowless_sides": [
             "right"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": -0.85,
+              "count": 1,
+              "width": 1.0,
+              "height": 2.05,
+              "personnel": true
+            }
           ]
         },
         {
@@ -229,6 +249,16 @@
           },
           "windowless_sides": [
             "right"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": -0.85,
+              "count": 1,
+              "width": 1.0,
+              "height": 2.05,
+              "personnel": true
+            }
           ]
         },
         {
@@ -301,6 +331,16 @@
           "roof_follow_footprint": true,
           "windowless_sides": [
             "right"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": -0.85,
+              "count": 1,
+              "width": 1.0,
+              "height": 2.05,
+              "personnel": true
+            }
           ]
         },
         {

@@ -1,7 +1,7 @@
 {
   "id": "com-low-liquor-03",
   "extends": "shop-house",
-  "revision": 5,
+  "revision": 6,
   "name": "長い軒と小窓の酒販店住宅",
   "use": "commercial",
   "density": "low",
@@ -36,6 +36,16 @@
       "span": 2.7,
       "windowless_sides": [
         "back"
+      ],
+      "loading_entrances": [
+        {
+          "side": "right",
+          "position": 0.35,
+          "count": 1,
+          "width": 1.4,
+          "height": 2.1,
+          "personnel": true
+        }
       ]
     },
     {
@@ -168,6 +178,16 @@
           "span": 2.7,
           "windowless_sides": [
             "back"
+          ],
+          "loading_entrances": [
+            {
+              "side": "right",
+              "position": 0.35,
+              "count": 1,
+              "width": 1.4,
+              "height": 2.1,
+              "personnel": true
+            }
           ]
         },
         {
@@ -262,6 +282,16 @@
           "span": 2.7,
           "windowless_sides": [
             "back"
+          ],
+          "loading_entrances": [
+            {
+              "side": "right",
+              "position": 0.35,
+              "count": 1,
+              "width": 1.4,
+              "height": 2.1,
+              "personnel": true
+            }
           ]
         },
         {
@@ -356,6 +386,16 @@
           "span": 2.7,
           "windowless_sides": [
             "back"
+          ],
+          "loading_entrances": [
+            {
+              "side": "right",
+              "position": 0.35,
+              "count": 1,
+              "width": 1.4,
+              "height": 2.1,
+              "personnel": true
+            }
           ]
         },
         {

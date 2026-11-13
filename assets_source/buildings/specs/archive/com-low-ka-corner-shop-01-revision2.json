@@ -1,0 +1,75 @@
+{
+  "id": "com-low-ka-corner-shop-01",
+  "revision": 2,
+  "name": "Key Art Corner Shop",
+  "use": "commercial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 10,
+  "lot_depth": 10,
+  "frontage": 10,
+  "seed": 261137,
+  "variants": 0,
+  "masses": [
+    {
+      "width": 8.1,
+      "depth": 6.8,
+      "x": -0.33,
+      "z": 0.12,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.83,
+          "finish": "mortar",
+          "color": "#c6b9a5",
+          "window": "fixed",
+          "window_width": 1.15,
+          "window_height": 1.6,
+          "sill": 0.56,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.075,
+            "color": "#534d42",
+            "depth": 0.12
+          },
+          "window_sill_wall": {
+            "width_extra": 0.12,
+            "depth": 0.08,
+            "color": "#6f5541"
+          }
+        }
+      ],
+      "roof": "hip",
+      "roof_material": "kawara",
+      "roof_pitch_deg": 17,
+      "eave": 0.35,
+      "span": 1.5,
+      "corner_cut": 1.5,
+      "windowless_sides": [
+        "left"
+      ]
+    }
+  ],
+  "ground": "shop",
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 1,
+    "signs": [
+      {
+        "kind": "awning",
+        "text": "Hana",
+        "style": "green-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 1,
+    "downpipes": 1
+  },
+  "site": {
+    "kind": "default",
+    "carport": false,
+    "street_wall": false
+  }
+}

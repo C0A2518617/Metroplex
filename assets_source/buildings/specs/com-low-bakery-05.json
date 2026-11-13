@@ -1,7 +1,7 @@
 {
   "id": "com-low-bakery-05",
   "extends": "shop-house",
-  "revision": 5,
+  "revision": 6,
   "name": "焼成窓とマンサード屋根のパン店",
   "use": "commercial",
   "density": "low",
@@ -51,7 +51,17 @@
       "roof_material": "slate",
       "roof_pitch_deg": 20,
       "eave": 0.14,
-      "span": 3.65
+      "span": 3.65,
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 3.8,
+          "count": 1,
+          "width": 1.2,
+          "height": 2.1,
+          "personnel": true
+        }
+      ]
     }
   ],
   "storefront": {
@@ -131,7 +141,17 @@
           "roof_material": "slate",
           "roof_pitch_deg": 20,
           "eave": 0.14,
-          "span": 2.85
+          "span": 2.85,
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 3.8,
+              "count": 1,
+              "width": 1.2,
+              "height": 2.1,
+              "personnel": true
+            }
+          ]
         }
       ]
     },
@@ -164,7 +184,17 @@
           "roof_edge_band": {
             "color": "#64554e",
             "depth": 0.08
-          }
+          },
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 3.8,
+              "count": 1,
+              "width": 1.2,
+              "height": 2.1,
+              "personnel": true
+            }
+          ]
         },
         {
           "width": 11.5,
@@ -241,7 +271,17 @@
           "roof_material": "slate",
           "roof_pitch_deg": 20,
           "eave": 0.14,
-          "span": 4.05
+          "span": 4.05,
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 3.8,
+              "count": 1,
+              "width": 1.2,
+              "height": 2.1,
+              "personnel": true
+            }
+          ]
         },
         {
           "width": 3.2,

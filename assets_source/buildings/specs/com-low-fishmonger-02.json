@@ -1,7 +1,7 @@
 {
   "id": "com-low-fishmonger-02",
   "extends": "shop-house",
-  "revision": 5,
+  "revision": 6,
   "name": "荷受けの脇路地を持つ鮮魚店",
   "use": "commercial",
   "density": "low",
@@ -56,6 +56,16 @@
       "windowless_sides": [
         "right",
         "back"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": -1.25,
+          "count": 1,
+          "width": 1.1,
+          "height": 2.1,
+          "personnel": true
+        }
       ]
     }
   ],
@@ -135,6 +145,16 @@
           "span": 1.95,
           "windowless_sides": [
             "right"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": -1.25,
+              "count": 1,
+              "width": 1.1,
+              "height": 2.1,
+              "personnel": true
+            }
           ]
         }
       ]
@@ -214,6 +234,16 @@
           "span": 3,
           "windowless_sides": [
             "right"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": -0.55,
+              "count": 1,
+              "width": 1.1,
+              "height": 2.1,
+              "personnel": true
+            }
           ]
         }
       ]
@@ -246,6 +276,16 @@
           "span": 4.0,
           "windowless_sides": [
             "right"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": -1.25,
+              "count": 1,
+              "width": 1.1,
+              "height": 2.1,
+              "personnel": true
+            }
           ]
         },
         {

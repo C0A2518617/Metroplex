@@ -1,0 +1,427 @@
+{
+  "id": "com-low-liquor-03",
+  "extends": "shop-house",
+  "revision": 5,
+  "name": "長い軒と小窓の酒販店住宅",
+  "use": "commercial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 18,
+  "lot_depth": 20,
+  "frontage": 18,
+  "seed": 730103,
+  "masses": [
+    {
+      "width": 4.9,
+      "depth": 2.6,
+      "x": 3.06,
+      "z": 3.75,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.74,
+          "finish": "board",
+          "color": "#664d3d",
+          "window": "small",
+          "window_width": 0.68,
+          "window_height": 0.51,
+          "sill": 1.72
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.16,
+      "span": 2.7,
+      "windowless_sides": [
+        "back"
+      ]
+    },
+    {
+      "width": 13,
+      "depth": 9.9,
+      "x": -0.9,
+      "z": -1.85,
+      "base": 0.05,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.2,
+          "finish": "mortar",
+          "color": "#c4b9a0",
+          "window": "small",
+          "window_width": 0.64,
+          "window_height": 0.6,
+          "sill": 1.6,
+          "window_frame": {
+            "width": 0.085,
+            "color": "#5d4b39",
+            "depth": 0.1
+          },
+          "highside_ribbon": false
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "metal-dark",
+      "roof_pitch_deg": 6.5,
+      "eave": 1.35,
+      "span": 3.7,
+      "eave_gable": 0.16,
+      "roof_ridge": "long"
+    },
+    {
+      "width": 8.5,
+      "depth": 6.8,
+      "x": -1.45,
+      "z": -3.06,
+      "base": 3.25,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.81,
+          "finish": "mortar",
+          "color": "#c4b9a0",
+          "window": "fixed",
+          "window_width": 1.42,
+          "window_height": 0.65,
+          "sill": 1.11,
+          "window_frame": {
+            "width": 0.07,
+            "color": "#5d4b39",
+            "depth": 0.1
+          }
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 11.0,
+      "eave": 0.3,
+      "span": 2.48,
+      "eave_gable": 0.22,
+      "roof_ridge": "long"
+    }
+  ],
+  "storefront": {
+    "type": "wood-lattice",
+    "bays": 1,
+    "signs": [
+      {
+        "kind": "wall-lettering",
+        "text": "榎坂酒店",
+        "style": "ink-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 0,
+    "meters": 0,
+    "water_heaters": 0,
+    "downpipes": 0,
+    "planters": false,
+    "antenna": false,
+    "bicycle": false,
+    "truck_yard": true
+  },
+  "variants": 3,
+  "site": {
+    "carport": false,
+    "street_wall": false,
+    "boundary": "none",
+    "kind": "landscaped",
+    "planting_beds": [
+      {
+        "x": -7.95,
+        "z": 5.7,
+        "width": 1.14,
+        "depth": 1.62
+      }
+    ]
+  },
+  "variants_count": 4,
+  "shapes": [
+    {},
+    {
+      "masses": [
+        {
+          "width": 4.82,
+          "depth": 2.56,
+          "x": 3.14,
+          "z": 3.81,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.74,
+              "finish": "board",
+              "color": "#664d3d",
+              "window": "small",
+              "window_width": 0.68,
+              "window_height": 0.51,
+              "sill": 1.72
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.16,
+          "span": 2.7,
+          "windowless_sides": [
+            "back"
+          ]
+        },
+        {
+          "width": 13,
+          "depth": 10.0,
+          "x": -0.9,
+          "z": -1.745,
+          "base": 0.05,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.2,
+              "finish": "mortar",
+              "color": "#c4b9a0",
+              "window": "small",
+              "window_width": 0.64,
+              "window_height": 0.6,
+              "sill": 1.6,
+              "window_frame": {
+                "width": 0.085,
+                "color": "#5d4b39",
+                "depth": 0.1
+              },
+              "highside_ribbon": false
+            }
+          ],
+          "roof": "gable",
+          "roof_material": "metal-dark",
+          "roof_pitch_deg": 6.5,
+          "eave": 1.35,
+          "span": 3.7,
+          "eave_gable": 0.16,
+          "roof_ridge": "long"
+        },
+        {
+          "width": 7.85,
+          "depth": 6.6,
+          "x": -2.62,
+          "z": -3.25,
+          "base": 3.25,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.81,
+              "finish": "mortar",
+              "color": "#c4b9a0",
+              "window": "sliding",
+              "window_width": 1.85,
+              "window_height": 0.72,
+              "sill": 1.08,
+              "window_frame": {
+                "width": 0.07,
+                "color": "#5d4b39",
+                "depth": 0.1
+              }
+            }
+          ],
+          "roof": "gable",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 11.0,
+          "eave": 0.3,
+          "span": 3.14,
+          "eave_gable": 0.22,
+          "roof_ridge": "long"
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 4.38,
+          "depth": 2.76,
+          "x": 3.36,
+          "z": 3.74,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.73,
+              "finish": "board",
+              "color": "#664d3d",
+              "window": "small",
+              "window_width": 0.68,
+              "window_height": 0.51,
+              "sill": 1.72
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.16,
+          "span": 2.7,
+          "windowless_sides": [
+            "back"
+          ]
+        },
+        {
+          "width": 12.85,
+          "depth": 9.95,
+          "x": -0.97,
+          "z": -1.81,
+          "base": 0.05,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.19,
+              "finish": "mortar",
+              "color": "#c4b9a0",
+              "window": "small",
+              "window_width": 0.64,
+              "window_height": 0.6,
+              "sill": 1.6,
+              "window_frame": {
+                "width": 0.085,
+                "color": "#5d4b39",
+                "depth": 0.1
+              },
+              "highside_ribbon": false
+            }
+          ],
+          "roof": "gable",
+          "roof_material": "metal-dark",
+          "roof_pitch_deg": 6.0,
+          "eave": 1.23,
+          "span": 3.7,
+          "eave_gable": 0.16,
+          "roof_ridge": "long"
+        },
+        {
+          "width": 7.55,
+          "depth": 6.84,
+          "x": -1.48,
+          "z": -3.15,
+          "base": 3.24,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.79,
+              "finish": "mortar",
+              "color": "#c4b9a0",
+              "window": "fixed",
+              "window_width": 0.67,
+              "window_height": 1.59,
+              "sill": 0.66,
+              "window_frame": {
+                "width": 0.07,
+                "color": "#5d4b39",
+                "depth": 0.1
+              }
+            }
+          ],
+          "roof": "gable",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 11.5,
+          "eave": 0.3,
+          "span": 3.18,
+          "eave_gable": 0.22,
+          "roof_ridge": "long"
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 4.64,
+          "depth": 2.64,
+          "x": 3.23,
+          "z": 3.78,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.75,
+              "finish": "board",
+              "color": "#664d3d",
+              "window": "small",
+              "window_width": 0.68,
+              "window_height": 0.51,
+              "sill": 1.72
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.16,
+          "span": 2.7,
+          "windowless_sides": [
+            "back"
+          ]
+        },
+        {
+          "width": 12.9,
+          "depth": 10.05,
+          "x": -0.93,
+          "z": -1.72,
+          "base": 0.05,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.21,
+              "finish": "mortar",
+              "color": "#c4b9a0",
+              "window": "small",
+              "window_width": 0.64,
+              "window_height": 0.6,
+              "sill": 1.6,
+              "window_frame": {
+                "width": 0.085,
+                "color": "#5d4b39",
+                "depth": 0.1
+              },
+              "highside_ribbon": true
+            }
+          ],
+          "roof": "gable",
+          "roof_material": "metal-dark",
+          "roof_pitch_deg": 5.7,
+          "eave": 1.3,
+          "span": 3.7,
+          "eave_gable": 0.16,
+          "roof_ridge": "long"
+        },
+        {
+          "width": 7.7,
+          "depth": 6.6,
+          "x": -2.45,
+          "z": -2.83,
+          "base": 3.26,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.82,
+              "finish": "mortar",
+              "color": "#c4b9a0",
+              "window": "sliding",
+              "window_width": 1.34,
+              "window_height": 0.82,
+              "sill": 1.02,
+              "window_frame": {
+                "width": 0.07,
+                "color": "#5d4b39",
+                "depth": 0.1
+              }
+            }
+          ],
+          "roof": "gable",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 10.2,
+          "eave": 0.3,
+          "span": 2.7,
+          "eave_gable": 0.22,
+          "roof_ridge": "short"
+        }
+      ]
+    }
+  ]
+}

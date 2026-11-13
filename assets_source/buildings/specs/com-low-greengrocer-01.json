@@ -1,7 +1,7 @@
 {
   "id": "com-low-greengrocer-01",
   "extends": "shop-house",
-  "revision": 5,
+  "revision": 6,
   "name": "軒下に二つの売台を並べる青果店",
   "use": "commercial",
   "density": "low",
@@ -50,7 +50,17 @@
       "roof_material": "kawara",
       "roof_pitch_deg": 28,
       "eave": 0.39,
-      "span": 3.06
+      "span": 3.06,
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 1.9,
+          "count": 1,
+          "width": 1.15,
+          "height": 2.1,
+          "personnel": true
+        }
+      ]
     }
   ],
   "attachments": {
@@ -115,7 +125,17 @@
           "eave": 0.39,
           "span": 2.03,
           "roof_ridge": "long",
-          "eave_gable": 0.3
+          "eave_gable": 0.3,
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 1.9,
+              "count": 1,
+              "width": 1.15,
+              "height": 2.1,
+              "personnel": true
+            }
+          ]
         }
       ]
     },
@@ -144,7 +164,17 @@
           "roof_material": "membrane",
           "roof_pitch_deg": 0,
           "eave": 0.1,
-          "span": 3.1
+          "span": 3.1,
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 1.9,
+              "count": 1,
+              "width": 1.15,
+              "height": 2.1,
+              "personnel": true
+            }
+          ]
         },
         {
           "width": 7.2,
@@ -207,7 +237,17 @@
           "roof_edge_band": {
             "color": "#6d735c",
             "depth": 0.12
-          }
+          },
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 1.9,
+              "count": 1,
+              "width": 1.15,
+              "height": 2.1,
+              "personnel": true
+            }
+          ]
         },
         {
           "width": 5.8,

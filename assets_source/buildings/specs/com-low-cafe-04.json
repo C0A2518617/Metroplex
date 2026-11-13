@@ -1,7 +1,7 @@
 {
   "id": "com-low-cafe-04",
   "extends": "shop-house",
-  "revision": 5,
+  "revision": 6,
   "name": "片流れの上階とガラス縁の喫茶店",
   "use": "commercial",
   "density": "low",
@@ -42,7 +42,17 @@
       "span": 2.9,
       "corner_cut": 0.43,
       "corner_windows": true,
-      "roof_follow_footprint": true
+      "roof_follow_footprint": true,
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 1.9,
+          "count": 1,
+          "width": 1.05,
+          "height": 2.05,
+          "personnel": true
+        }
+      ]
     },
     {
       "width": 5.3,
@@ -144,7 +154,17 @@
           "roof_material": "membrane",
           "roof_pitch_deg": 0,
           "eave": 0.14,
-          "span": 2.08
+          "span": 2.08,
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 1.9,
+              "count": 1,
+              "width": 1.05,
+              "height": 2.05,
+              "personnel": true
+            }
+          ]
         },
         {
           "width": 5.3,
@@ -209,7 +229,17 @@
           "roof_material": "membrane",
           "roof_pitch_deg": 0,
           "eave": 0.29,
-          "span": 2.08
+          "span": 2.08,
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 1.9,
+              "count": 1,
+              "width": 1.05,
+              "height": 2.05,
+              "personnel": true
+            }
+          ]
         },
         {
           "width": 4.95,
@@ -277,7 +307,17 @@
           "span": 2.03,
           "corner_cut": 0.6,
           "corner_windows": true,
-          "roof_follow_footprint": true
+          "roof_follow_footprint": true,
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 1.9,
+              "count": 1,
+              "width": 1.05,
+              "height": 2.05,
+              "personnel": true
+            }
+          ]
         },
         {
           "width": 5.55,

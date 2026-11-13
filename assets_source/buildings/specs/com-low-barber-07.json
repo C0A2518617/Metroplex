@@ -1,7 +1,7 @@
 {
   "id": "com-low-barber-07",
   "extends": "shop-house",
-  "revision": 5,
+  "revision": 6,
   "name": "深い水平庇の理容店住宅",
   "use": "commercial",
   "density": "low",
@@ -45,7 +45,17 @@
       "roof_edge_band": {
         "color": "#d7d6ca",
         "depth": 0.2
-      }
+      },
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 1.6,
+          "count": 1,
+          "width": 1.0,
+          "height": 2.05,
+          "personnel": true
+        }
+      ]
     },
     {
       "width": 3.9,
@@ -145,7 +155,17 @@
           "roof_edge_band": {
             "color": "#d7d6ca",
             "depth": 0.2
-          }
+          },
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 1.6,
+              "count": 1,
+              "width": 1.0,
+              "height": 2.05,
+              "personnel": true
+            }
+          ]
         },
         {
           "width": 3.7,
@@ -214,7 +234,17 @@
           "roof_edge_band": {
             "color": "#d7d6ca",
             "depth": 0.27
-          }
+          },
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 1.6,
+              "count": 1,
+              "width": 1.0,
+              "height": 2.05,
+              "personnel": true
+            }
+          ]
         },
         {
           "width": 4.0,
@@ -283,7 +313,17 @@
           "roof_edge_band": {
             "color": "#d7d6ca",
             "depth": 0.2
-          }
+          },
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 1.6,
+              "count": 1,
+              "width": 1.0,
+              "height": 2.05,
+              "personnel": true
+            }
+          ]
         },
         {
           "width": 3.98,

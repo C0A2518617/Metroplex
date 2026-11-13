@@ -35,7 +35,17 @@
       "eave": 0.6,
       "span": 3.1,
       "eave_gable": 0.26,
-      "roof_ridge": "long"
+      "roof_ridge": "long",
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 1.8,
+          "count": 1,
+          "width": 1.05,
+          "height": 2.05,
+          "personnel": true
+        }
+      ]
     },
     {
       "width": 7.55,
@@ -76,7 +86,7 @@
       "roof_ridge": "long"
     }
   ],
-  "revision": 3,
+  "revision": 4,
   "storefront": {
     "type": "wood-lattice",
     "bays": 2,

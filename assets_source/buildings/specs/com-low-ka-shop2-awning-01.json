@@ -1,6 +1,6 @@
 {
   "id": "com-low-ka-shop2-awning-01",
-  "revision": 2,
+  "revision": 3,
   "name": "Key Art Awning Shop",
   "use": "commercial",
   "density": "low",
@@ -59,7 +59,17 @@
       "roof_edge_band": {
         "color": "#777368",
         "depth": 0.12
-      }
+      },
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 1.4,
+          "count": 1,
+          "width": 1.05,
+          "height": 2.05,
+          "personnel": true
+        }
+      ]
     }
   ],
   "ground": "shop",

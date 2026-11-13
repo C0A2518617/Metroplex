@@ -1,7 +1,7 @@
 {
   "id": "com-low-cleaners-11",
   "extends": "shop-house",
-  "revision": 5,
+  "revision": 6,
   "name": "縦ルーバーと脇搬入のクリーニング取次店住宅",
   "use": "commercial",
   "density": "low",
@@ -37,6 +37,16 @@
       "span": 2.1,
       "windowless_sides": [
         "left"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": -0.8,
+          "count": 1,
+          "width": 1.15,
+          "height": 2.1,
+          "personnel": true
+        }
       ]
     },
     {
@@ -162,6 +172,16 @@
           "span": 2.1,
           "windowless_sides": [
             "left"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": -0.8,
+              "count": 1,
+              "width": 1.15,
+              "height": 2.1,
+              "personnel": true
+            }
           ]
         },
         {
@@ -257,6 +277,16 @@
           "span": 2.1,
           "windowless_sides": [
             "left"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": -0.8,
+              "count": 1,
+              "width": 1.15,
+              "height": 2.1,
+              "personnel": true
+            }
           ]
         },
         {
@@ -352,6 +382,16 @@
           "span": 2.1,
           "windowless_sides": [
             "left"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 0.1,
+              "count": 1,
+              "width": 1.15,
+              "height": 2.1,
+              "personnel": true
+            }
           ]
         },
         {
