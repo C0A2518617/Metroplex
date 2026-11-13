@@ -14,6 +14,7 @@ using namespace metroplex;
 void require(bool value,const std::string& message) { if(!value)throw std::runtime_error(message); }
 int main(int argc,char** argv) try {
     require(argc==2,"asset root required");
+    graphics::AssetPreviewTextureScope texture_scope;
     assets::GrowableBuildingCatalog current,reviewed;
     current.reset_to_builtins(assets::BuiltinBuildingRevisions::Current, assets::GeneratedBuildingMode::Off);
     reviewed.reset_to_builtins(assets::BuiltinBuildingRevisions::BeforeReferenceBatch);

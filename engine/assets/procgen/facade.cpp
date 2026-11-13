@@ -1095,10 +1095,12 @@ void append_massing_and_facade(DocumentBuilder& b,const BuildingSpec& spec,Build
                 stones.array_count[2]=n; stones.array_spacing[2]=front_gap/static_cast<float>(n);
             } else {
                 ground_box("entrance approach",{x,.055F,z},{std::min(spec.attachments.house_details?1.2F:1.1F,mass.width-.1F),.06F,front_gap});
-                if(spec.attachments.house_details && spec.site_yard=="detached" && front_gap>.45F) {
+                constexpr float joint_pitch=.45F, joint_depth=.025F;
+                if(spec.attachments.house_details && spec.site_yard=="detached" && front_gap>=joint_pitch+joint_depth*.5F) {
                     const auto joint=b.material(Semantic::Ground,"approach joints","",{.35F,.34F,.31F,1});
-                    auto& lines=b.box("[lod:mid] approach joints",{x,.088F,mass.z+mass.depth*.5F+.45F},{1.18F,.008F,.025F},joint);
-                    lines.array_count[2]=static_cast<unsigned>(front_gap/.45F); lines.array_spacing[2]=.45F;
+                    auto& lines=b.box("[lod:mid] approach joints",{x,.088F,mass.z+mass.depth*.5F+joint_pitch},{1.18F,.008F,joint_depth},joint);
+                    lines.array_count[2]=static_cast<unsigned>((front_gap-joint_depth*.5F)/joint_pitch);
+                    lines.array_spacing[2]=joint_pitch;
                 }
             }
             if (wood && front_gap>1.F && mass.width>3.F) {
