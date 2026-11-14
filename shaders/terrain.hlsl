@@ -1592,7 +1592,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         waterTuning.w,vegetationTuning.w,weatherWetness());
     const float3 moonDirection = normalize(float3(-sun.x, max(0.32f, sun.y), -sun.z));
     const float moonNdotl = saturate(dot(normal, moonDirection));
-    const float3 moonColor = float3(0.15f, 0.20f, 0.34f) * nightFactor;
+    const float3 moonColor = sceneMoonIrradiance();
     const float forestMembership=saturate(input.woodlandWeights.x+
         input.woodlandWeights.y+input.woodlandWeights.z);
     const float grassWrap = pow(saturate(dot(normal, sun) * 0.55f + 0.45f), 1.8f);

@@ -32,6 +32,15 @@ inline bool apply_visual_render_preset(unsigned purpose, shipping::SettingsState
             (void)values.set("vegetationDetail", purpose == 5U ? 2.F : 1.5F);
             (void)values.set("smallPropFadeDistance", purpose == 5U ? 1.75F : 1.25F);
         }
+        if (purpose == 5U) {
+            (void)values.set(graphics::VisualTuningId::PlayDof, 1.F);
+            (void)values.set(graphics::VisualTuningId::PlayFocusDepth, 250.F);
+            (void)values.set(graphics::VisualTuningId::PlayFocusRange, 400.F);
+            (void)values.set(graphics::VisualTuningId::PlayBlur, .40F);
+            (void)values.set(graphics::VisualTuningId::TiltShift, 0.F);
+            (void)values.set(graphics::VisualTuningId::Dlaa, 1.F);
+            (void)values.set(graphics::VisualTuningId::MotionBlur, .15F);
+        }
     }
     if (!values.set("renderPurpose", static_cast<float>(purpose))) return false;
     settings.graphics = purpose == 1U ? shipping::GraphicsPreset::Low :

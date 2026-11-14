@@ -183,6 +183,7 @@
         bool cached_body_valid = false;
         graphics::GrowableRevisionCache growable_revision_cache;
         graphics::AsyncBuildingDetails building_detail_worker;
+        graphics::BuildingDetailResidency building_detail_residency;
         graphics::AsyncBuildingDetails building_base_worker;
         std::uint64_t pending_base_revision=0, cached_static_body_revision=0;
         std::optional<graphics::BuildingDetailResult> pending_building_detail;
@@ -196,6 +197,18 @@
         bool tiled_building_updates = false, construction_scene_ready = true;
         bool construction_first_view_ready = false;
         graphics::RoadRenderBounds construction_first_view_bounds{};
+        const bool bake_initial_details = launch_arguments.has_exact_flag(L"--bake-hachiyo-initial-details");
+        const auto initial_detail_path = runtime_paths.asset_root / "worlds/hachiyo-initial-details.mpx";
+        using InitialDetailResults = std::vector<graphics::BuildingDetailResult>;
+        std::future<std::optional<InitialDetailResults>> initial_detail_read;
+        InitialDetailResults baked_initial_details;
+        std::size_t initial_detail_cursor = 0;
+        app::HachiyoDetailTiles initial_detail_tiles;
+        std::array<std::vector<std::uint64_t>, 2> initial_detail_keys;
+        std::array<std::unordered_set<std::uint64_t>, 2> initial_detail_exported;
+        std::array<std::vector<std::uint64_t>, 2> initial_detail_retained;
+        std::uint64_t initial_detail_key = 0;
+        bool initial_details_required = false, initial_details_ready = false;
         bool construction_recheck = false;
         std::optional<graphics::BuildingBodyProof> pending_native_body_proof;
         std::shared_ptr<const WindHdrSceneSnapshot> pending_native_body_wind_hdr;
@@ -207,8 +220,17 @@
         std::array<std::unordered_map<std::uint64_t,std::uint64_t>,4> construction_keys;
         std::uint64_t next_construction_key = 1;
         std::unordered_map<std::uint64_t,std::uint64_t> committed_construction_keys;
+        std::unordered_map<std::uint64_t,std::uint64_t> committed_body_content;
         std::uint64_t committed_construction_layout=0;
         bool committed_construction_wind_empty=false;
+        std::uint64_t committed_base_scene_revision = 0, committed_lot_scene_revision = 0;
+        std::uint64_t committed_body_source = 0;
+        std::shared_ptr<const graphics::BuildingBaseScene> committed_base_scene;
+        const bool zoom_preparation_optimization = [] {
+            wchar_t value[3]{};
+            return GetEnvironmentVariableW(L"METROPLEX_ZOOM_PREPARATION_OPTIMIZATION", value, 3) != 1U ||
+                value[0] != L'0';
+        }();
         std::array<std::unordered_map<std::uint64_t,std::shared_ptr<const graphics::BuildingBaseTile>>,2> construction_facility_tiles;
         std::shared_ptr<const terrain::TerrainHeightfield> construction_terrain;
         const auto construction_key = [&](std::size_t layer, std::uint64_t semantic) {
@@ -216,6 +238,17 @@
             if (inserted) it->second = next_construction_key++;
             return it->second;
         };
+        struct ConstructionDecode {
+            std::unique_ptr<graphics::RoadRenderMesh> mesh;
+            std::unique_ptr<graphics::dx12::Dx12Renderer::PreparedAuthoredBuildingTile> prepared;
+            double decode_ms=0;
+        };
+        struct ConstructionDecodeRequest {
+            std::shared_ptr<const graphics::BuildingBaseTile> tile;
+            std::future<ConstructionDecode> future;
+            bool prefetched=false;
+        };
+        constexpr std::size_t construction_decode_lookahead = 4U;
         struct ConstructionUpdate {
             std::shared_ptr<const WindHdrSceneSnapshot> wind_hdr;
             std::shared_ptr<const building::ParcelBuildingSystem> model;
@@ -246,6 +279,7 @@
             double decode_ms=0,decode_wait_ms=0;
             std::uint64_t decode_jobs=0,prefetch_dispatched=0,prefetch_consumed=0,stale_decode_results=0;
             std::uint64_t prepared_preserved_ready_skips=0;
+            std::vector<ConstructionDecodeRequest> decode_queue;
             // A compressed CPU cache never expands the entire city at once.
             std::unique_ptr<graphics::RoadRenderMesh> decoded_upload;
             std::unique_ptr<graphics::dx12::Dx12Renderer::PreparedAuthoredBuildingTile> prepared_upload;
@@ -257,12 +291,11 @@
             bool lots_requested = false, prepared = false, replace_landscape = false, loading = false;
             std::chrono::steady_clock::time_point started;
         };
-        // One immutable tile may decode ahead of the render-thread upload.
-        // Futures do not own threads: reset/load never waits for a cancelled
-        // tile, and the pool outlives its captured tile/promise only.
+        // Prepare a bounded window of immutable tiles while the render thread
+        // uploads the head. The upload and publication order stays unchanged.
         const bool loading_prefetch_enabled =
             !launch_arguments.has_exact_flag(L"--perf-disable-loading-prefetch");
-        jobs::JobSystem construction_decode_jobs(1U);
+        jobs::JobSystem construction_decode_jobs(2U);
         struct FixtureLandscapeRequest {
             std::future<app::PopulationCityLandscapeResult> future;
             std::uint64_t terrain_revision = 0U, epoch = 0U;
@@ -338,14 +371,6 @@
             fixture_landscape_request = std::move(request);
             return FixtureLandscapeStatus::Pending;
         };
-        struct ConstructionDecode {
-            std::unique_ptr<graphics::RoadRenderMesh> mesh;
-            std::unique_ptr<graphics::dx12::Dx12Renderer::PreparedAuthoredBuildingTile> prepared;
-            double decode_ms=0;
-        };
-        std::future<ConstructionDecode> construction_decode_pending;
-        std::shared_ptr<const graphics::BuildingBaseTile> construction_decode_tile;
-        bool construction_decode_prefetched=false;
         std::unique_ptr<ConstructionUpdate> construction_update;
         std::shared_ptr<const graphics::ParcelDressingGroundSupport> construction_ground_support;
         std::uint64_t construction_support_revision = 0;
@@ -379,10 +404,8 @@
             pending_building_detail.reset(); failed_building_detail_tiles.clear();
             pending_native_body_proof.reset(); pending_native_body_wind_hdr.reset();
             pending_native_body_complete = false;
-            // JobSystem owns the running decode. Dropping this promise-backed
-            // future never joins a worker or lets its old result into a new city.
-            construction_decode_pending = {}; construction_decode_tile.reset();
-            construction_decode_prefetched=false;
+            // The update owns its result futures. Dropping it discards their
+            // results without waiting for queued workers or publishing old tiles.
             renderer.begin_building_detail_city(construction_epoch);
             construction_update.reset(); construction_ground_support.reset();
             prepared_fixture_landscape.reset();
@@ -390,10 +413,22 @@
             construction_terrain.reset();
             renderer.clear_authored_building_tiles();
             committed_construction_keys.clear();
+            committed_body_content.clear();
             committed_construction_layout=0;committed_construction_wind_empty=false;
+            committed_base_scene_revision = committed_lot_scene_revision = committed_body_source = 0;
+            committed_base_scene.reset();
             for (auto& cache : construction_facility_tiles) cache.clear();
             tiled_building_updates = false; construction_scene_ready = false;
             construction_first_view_ready = false;
+            initial_details_required = initial_details_ready = false;
+            initial_detail_read = {};
+            baked_initial_details.clear();
+            initial_detail_cursor = 0;
+            initial_detail_tiles = {};
+            initial_detail_keys = {};
+            initial_detail_exported = {};
+            initial_detail_retained = {};
+            initial_detail_key = 0;
             renderer.set_landscape_foliage({});
             landscape_cache_valid = false;
             construction_static_revision = 0; construction_recheck = true;
@@ -418,7 +453,9 @@
             update->detail_density = active_detail_density;
             update->base_layer = active_base_layer;
             update->body_proof=body_proof;
-            update->mid_cards = active_detail_layer == graphics::GrowableMeshLayer::MidDetails;
+            // Authored lot geometry is retained at full detail; view selection
+            // belongs to rendering, never the construction transaction.
+            update->mid_cards = false;
             if (!construction_terrain || construction_terrain->render_content_hash() != terrain_heightfield.render_content_hash())
                 construction_terrain = terrain_heightfield.render_world_snapshot();
             update->terrain = construction_terrain;
@@ -433,7 +470,9 @@
                 construction_base_view,update->loading,
                 hachiyo_city_fixture && bootstrap && !playable_city_capture ?
                     runtime_paths.asset_root / "worlds/hachiyo-buildings.mpx" : std::filesystem::path{},
-                launch_arguments.has_exact_flag(L"--bake-hachiyo-buildings"));
+                launch_arguments.has_exact_flag(L"--bake-hachiyo-buildings"),
+                hachiyo_city_fixture && bootstrap && !playable_city_capture
+                    ? runtime_paths.user_data_root / "cache/hachiyo-buildings.mpx" : std::filesystem::path{});
             const auto model_finished = std::chrono::steady_clock::now();
             const auto previous_landscape_misses = landscape_cache_misses;
             graphics::RoadRenderMesh unused;
@@ -527,6 +566,29 @@
                 // Guard the fixed startup camera and buildings crossing tile boundaries.
                 update->initial_bounds.minimum_x-=512.0; update->initial_bounds.minimum_y-=512.0;
                 update->initial_bounds.maximum_x+=512.0; update->initial_bounds.maximum_y+=512.0;
+                std::error_code detail_package_error;
+                const bool initial_package_available = bake_initial_details || std::filesystem::is_regular_file(
+                    initial_detail_path, detail_package_error);
+                if (growable_detail_focus.enabled && update->layout_identity && initial_package_available &&
+                    (bake_initial_details || initial_road_lod_in_range(camera.center_x, camera.center_y))) {
+                    initial_details_required = true;
+                    const auto tuning = graphics::visual_tuning_for_purpose(visual_tuning);
+                    initial_detail_tiles = app::hachiyo_initial_detail_tiles(
+                        camera, window.width(), window.height(), tuning);
+                    for (std::size_t layer = 0; layer < initial_detail_tiles.size(); ++layer)
+                        for (const auto tile : initial_detail_tiles[layer])
+                            initial_detail_keys[layer].push_back(tile.key());
+                    initial_details_ready = initial_detail_keys[0].empty() && initial_detail_keys[1].empty();
+                    // The same body/lot pairs must cover both detail levels.
+                    for (const auto& tiles : initial_detail_tiles)
+                        for (const auto tile : tiles) {
+                            const auto bounds = tile.bounds();
+                            update->initial_bounds.minimum_x = std::min(update->initial_bounds.minimum_x, bounds.minimum_x);
+                            update->initial_bounds.minimum_y = std::min(update->initial_bounds.minimum_y, bounds.minimum_y);
+                            update->initial_bounds.maximum_x = std::max(update->initial_bounds.maximum_x, bounds.maximum_x);
+                            update->initial_bounds.maximum_y = std::max(update->initial_bounds.maximum_y, bounds.maximum_y);
+                        }
+                }
             }
             update->paired_publication=update->initial_partial || (!bootstrap && !replace_landscape &&
                 update->layout_identity!=0 && update->layout_identity==committed_construction_layout &&
@@ -628,13 +690,8 @@
                 return !tile->compressed_geometry.empty() || tile->vertex_count()>=1024U;
             };
             const auto dispatch_decode=[&](const auto& tile,bool prefetched) {
-                // One future slot for demand and lookahead. Capture immutable
-                // tile ownership, never a vector entry or upload cursor.
-                if(construction_decode_pending.valid())return;
-                construction_decode_tile=tile;
-                construction_decode_prefetched=prefetched;
                 auto promise=std::make_shared<std::promise<ConstructionDecode>>();
-                construction_decode_pending=promise->get_future();
+                update.decode_queue.push_back({tile,promise->get_future(),prefetched});
                 ++update.decode_jobs;
                 if(prefetched)++update.prefetch_dispatched;
                 construction_decode_jobs.submit_named("construction tile decode",[tile,promise] {
@@ -653,77 +710,56 @@
                     } catch (...) { promise->set_exception(std::current_exception()); }
                 });
             };
-            const auto harvest_decode=[&](const auto& tile) {
-                const bool matches=construction_decode_tile==tile;
-                const bool prefetched=construction_decode_prefetched;
-                construction_decode_tile.reset();construction_decode_prefetched=false;
-                if(!matches) {
-                    // A cancelled transaction's preparation failure cannot
-                    // invalidate an unrelated city's immutable current tile.
-                    try { (void)construction_decode_pending.get(); } catch(...) {}
-                    ++update.stale_decode_results;
-                    return;
-                }
-                auto decoded=construction_decode_pending.get();
-                {
-                    update.decoded_upload=std::move(decoded.mesh);
-                    update.prepared_upload=std::move(decoded.prepared);
-                    update.decode_ms+=decoded.decode_ms;
-                    if(prefetched)++update.prefetch_consumed;
-                }
+            const auto find_decode=[&](const auto& tile) {
+                return std::find_if(update.decode_queue.begin(),update.decode_queue.end(),
+                    [&](const auto& request) { return request.tile==tile; });
             };
             const auto prefetch_tile=[&](std::uint64_t key,const auto& tile) {
                 if(!update.loading || !loading_prefetch_enabled || !tile ||
-                    construction_decode_pending.valid() || !needs_decode(tile) ||
+                    update.decode_queue.size()>=construction_decode_lookahead || !needs_decode(tile) ||
                     renderer.authored_building_tile_ready(key,tile->revision))return;
-                // A ready prefix may precede a body with a retained partial
-                // upload packet. Do not decode that same packet again.
                 if(update.decoded_upload_key==key &&
                     (update.decoded_upload || update.prepared_upload))return;
-                dispatch_decode(tile,true);
+                if(find_decode(tile)==update.decode_queue.end())dispatch_decode(tile,true);
             };
-            const auto stage_tile=[&](std::uint64_t key,const auto& tile,
-                std::uint64_t next_key,const auto& next_tile) {
+            const auto stage_tile=[&](std::uint64_t key,const auto& tile, const auto& prefetch) {
                 if(renderer.authored_building_tile_ready(key,tile->revision)) {
                     // Uploads revisit the ready prefix after body prestaging.
                     // Preserve another body's partially uploaded CPU packet.
                     if(update.decoded_upload_key==key)clear_prepared_upload();
                     else if(update.decoded_upload || update.prepared_upload)
                         ++update.prepared_preserved_ready_skips;
-                    if(construction_decode_pending.valid() && construction_decode_tile==tile &&
-                        construction_decode_pending.wait_for(std::chrono::seconds{0})==std::future_status::ready) {
-                        try { (void)construction_decode_pending.get(); } catch(...) {}
-                        construction_decode_tile.reset();construction_decode_prefetched=false;
+                    if(const auto pending=find_decode(tile);pending!=update.decode_queue.end()) {
+                        update.decode_queue.erase(pending);
                         ++update.stale_decode_results;
                     }
-                    prefetch_tile(next_key,next_tile);
+                    prefetch();
                     return true;
                 }
                 if(update.decoded_upload_key!=key) {
                     clear_prepared_upload();update.decoded_upload_key=key;
                 }
                 if(needs_decode(tile) && !update.decoded_upload && !update.prepared_upload) {
-                    if(construction_decode_pending.valid() &&
-                        construction_decode_pending.wait_for(std::chrono::seconds{0})==std::future_status::ready)
-                        harvest_decode(tile);
-                    if(!update.decoded_upload && !update.prepared_upload && !construction_decode_pending.valid())
+                    if(find_decode(tile)==update.decode_queue.end())
                         dispatch_decode(tile,false);
-                    // Preserve the bounded demand wait. Lookahead can finish
-                    // during the previous tile's main-thread allocation/upload.
-                    if(!update.decoded_upload && !update.prepared_upload) {
+                    prefetch();
+                    const auto pending=find_decode(tile);
+                    if(pending->future.wait_for(std::chrono::seconds{0})!=std::future_status::ready) {
                         const auto wait_started=std::chrono::steady_clock::now();
                         const auto wait=update.loading ? std::chrono::milliseconds(2) : std::chrono::milliseconds(0);
-                        const bool ready=construction_decode_pending.wait_for(wait)==std::future_status::ready;
+                        const bool ready=pending->future.wait_for(wait)==std::future_status::ready;
                         update.decode_wait_ms+=std::chrono::duration<double,std::milli>(
                             std::chrono::steady_clock::now()-wait_started).count();
                         if(!ready)return false;
-                        harvest_decode(tile);
-                        if(!update.decoded_upload && !update.prepared_upload)return false;
                     }
+                    auto decoded=pending->future.get();
+                    update.decode_ms+=decoded.decode_ms;
+                    update.prefetch_consumed+=pending->prefetched;
+                    update.decoded_upload=std::move(decoded.mesh);
+                    update.prepared_upload=std::move(decoded.prepared);
+                    update.decode_queue.erase(pending);
                 }
-                // Only CPU work crosses group boundaries. GPU staging and
-                // publication retain their original cursor and commit ordering.
-                prefetch_tile(next_key,next_tile);
+                prefetch();
                 const auto& mesh=update.decoded_upload ? *update.decoded_upload : tile->mesh;
                 if(!renderer.stage_authored_building_tile(key,tile->revision,mesh,
                     tile->bounds,tile->surface_tags,tile->smoke_ranges,
@@ -741,8 +777,7 @@
                                 update.body_progress_tile = construction_base_worker.poll_progress();
                             if (!update.body_progress_tile) break;
                             const auto key = construction_key(0,update.body_progress_tile->tile.key());
-                            if (!stage_tile(key,update.body_progress_tile,0,
-                                std::shared_ptr<const graphics::BuildingBaseTile>{})) break;
+                            if (!stage_tile(key,update.body_progress_tile,[] {})) break;
                             update.body_progress_tile.reset();
                             ++update.body_progress_staged;
                         } while (std::chrono::steady_clock::now()-started < std::chrono::milliseconds(32));
@@ -753,14 +788,36 @@
                     fail(result->error); return;
                 }
                 update.bodies = std::move(result->scene);
+                if (initial_details_required && update.initial_partial) {
+                    const auto fingerprint = update.bodies->package_fingerprint;
+                    if (fingerprint) {
+                        initial_detail_key = (update.layout_identity ^ fingerprint) * 1099511628211ULL;
+                        if (!bake_initial_details && !initial_details_ready) {
+                            auto read = std::make_shared<std::packaged_task<std::optional<InitialDetailResults>()>>(
+                                [path = initial_detail_path, key = initial_detail_key, wanted = initial_detail_tiles] {
+                                    return app::load_hachiyo_initial_details(path, key, wanted);
+                                });
+                            initial_detail_read = read->get_future();
+                            construction_decode_jobs.submit_named("read Hachiyo first zoom building details", [read] { (*read)(); });
+                        }
+                    } else {
+                        if (bake_initial_details)
+                            throw std::runtime_error("Hachiyo initial details require a building asset fingerprint");
+                        initial_details_required = false;
+                    }
+                    building_detail_worker.prepare_shared(update.model, growable_building_catalog,
+                        runtime_paths.asset_root, update.terrain, update.tick, construction_epoch);
+                }
                 update.body_prestage_order = update.bodies->tiles;
                 std::stable_sort(update.body_prestage_order.begin(),update.body_prestage_order.end(),
                     [&](const auto& a,const auto& b) {
                         return graphics::construction_tile_distance(a->tile.key(),update.focus_x,update.focus_z) <
                             graphics::construction_tile_distance(b->tile.key(),update.focus_x,update.focus_z);
                     });
-                core::log_format(core::LogLevel::Info,"Construction bodies ready: tiles={} rebuilt={} package_hits={} ms={:.3f}",
-                    update.bodies->tiles.size(),update.bodies->rebuilt_tiles,update.bodies->package_tiles,update.bodies->build_ms);
+                if (!zoom_preparation_optimization || update.loading || perf_ui_soak ||
+                    update.bodies->revision != committed_base_scene_revision)
+                    core::log_format(core::LogLevel::Info,"Construction bodies ready: tiles={} rebuilt={} package_hits={} ms={:.3f}",
+                        update.bodies->tiles.size(),update.bodies->rebuilt_tiles,update.bodies->package_tiles,update.bodies->build_ms);
             }
             if (!update.lots_requested) {
                 update.fallbacks = graphics::project_parcel_buildings(*update.model,
@@ -801,12 +858,15 @@
                     const auto started=std::chrono::steady_clock::now();
                     while(update.body_prestage_cursor<update.body_prestage_order.size()) {
                         const auto& tile=update.body_prestage_order[update.body_prestage_cursor];
-                        const auto next=update.body_prestage_cursor+1U<update.body_prestage_order.size() ?
-                            update.body_prestage_order[update.body_prestage_cursor+1U] :
-                            std::shared_ptr<const graphics::BuildingBaseTile>{};
                         const auto key=construction_key(0,tile->tile.key());
-                        const auto next_key=next ? construction_key(0,next->tile.key()) : 0U;
-                        if(!stage_tile(key,tile,next_key,next))break;
+                        if(!stage_tile(key,tile,[&] {
+                            const auto end=std::min(update.body_prestage_order.size(),
+                                update.body_prestage_cursor+1U+construction_decode_lookahead);
+                            for(auto i=update.body_prestage_cursor+1U;i<end;++i) {
+                                const auto& next=update.body_prestage_order[i];
+                                prefetch_tile(construction_key(0,next->tile.key()),next);
+                            }
+                        }))break;
                         ++update.body_prestage_cursor;
                         if(std::chrono::steady_clock::now()-started>
                             std::chrono::milliseconds(update.loading ? 32 : 2))break;
@@ -817,6 +877,22 @@
                     fail(result->error); return;
                 }
                 update.lots = std::move(result->scene);
+                // View changes can request the same resident bodies and lots.
+                // Their combined revisions identify all tile keys and data;
+                // the source proof also covers facilities and terrain.
+                if (zoom_preparation_optimization && !update.loading && !update.replace_landscape &&
+                    authored_building_revision_valid && update.body_proof.valid &&
+                    committed_body_source == update.body_proof.source &&
+                    committed_base_scene_revision == update.bodies->revision &&
+                    committed_lot_scene_revision == update.lots->revision &&
+                    !pending_native_body_proof && !pending_tile_wind_hdr &&
+                    (!update.wind_hdr || (committed_wind_hdr_source_revision &&
+                        *committed_wind_hdr_source_revision == update.wind_hdr->source_revision))) {
+                    authored_building_revision = update.revision;
+                    construction_update.reset();
+                    construction_recheck = true; // An actual edit may have arrived while the workers ran.
+                    return;
+                }
                 core::log_format(core::LogLevel::Info,"Construction lots ready: tiles={} rebuilt={} ms={:.3f}",
                     update.lots->tiles.size(),update.lots->rebuilt_tiles,update.lots->build_ms);
                 const auto& lot_metrics = update.lots->metrics;
@@ -848,14 +924,16 @@
                 for (const auto& tile : update.bodies->tiles) {
                     const auto key = construction_key(0,tile->tile.key());
                     next_body_keys.insert(key);
-                    if (!renderer.has_authored_building_tile(key,tile->revision)) {
+                    const auto committed_content=committed_body_content.find(key);
+                    if (committed_content==committed_body_content.end() ||
+                        committed_content->second!=tile->content_revision) {
                         update.replaced_detail_tiles.push_back(tile->tile.key());
                         update.replaced_detail_keys.emplace(key,tile->tile.key());
                     }
                     update.uploads.emplace_back(key,tile);
                 }
                 for (const auto& [semantic,key] : construction_keys[0])
-                    if (committed_construction_keys.contains(key) && !next_body_keys.contains(key)) {
+                    if (committed_body_content.contains(key) && !next_body_keys.contains(key)) {
                         update.replaced_detail_tiles.push_back(semantic);
                         update.replaced_detail_keys.emplace(key,semantic);
                     }
@@ -925,12 +1003,16 @@
                 update.prepared = true;
             }
             const auto stage_started = std::chrono::steady_clock::now();
+            // Yield the loading upload budget once the initial body/lot pairs have committed.
+            if (update.initial_partial && construction_first_view_ready &&
+                initial_details_required && startup_loading_active) return;
             while (update.upload_cursor < update.uploads.size()) {
                 const auto& [key,tile] = update.uploads[update.upload_cursor];
-                const auto next=update.upload_cursor+1U<update.uploads.size() ?
-                    update.uploads[update.upload_cursor+1U] :
-                    std::pair<std::uint64_t,std::shared_ptr<const graphics::BuildingBaseTile>>{};
-                if(!stage_tile(key,tile,next.first,next.second))break;
+                if(!stage_tile(key,tile,[&] {
+                    const auto end=std::min(update.uploads.size(),update.upload_cursor+1U+construction_decode_lookahead);
+                    for(auto i=update.upload_cursor+1U;i<end;++i)
+                        prefetch_tile(update.uploads[i].first,update.uploads[i].second);
+                }))break;
                 ++update.upload_cursor;
                 if(update.paired_publication && update.group_cursor<update.group_ends.size() &&
                     update.upload_cursor==update.group_ends[update.group_cursor] &&
@@ -945,6 +1027,8 @@
                         const auto& [group_key,group_tile]=update.uploads[i];
                         if(group_tile->index_count())committed_construction_keys[group_key]=group_tile->revision;
                         else committed_construction_keys.erase(group_key);
+                        if(group_tile->content_revision)committed_body_content[group_key]=group_tile->content_revision;
+                        else committed_body_content.erase(group_key);
                         if (const auto detail=update.replaced_detail_keys.find(group_key);
                             detail!=update.replaced_detail_keys.end())
                             replaced_group_details.push_back(detail->second);
@@ -953,6 +1037,8 @@
                     // visible. Paired spatial commits can precede the full city.
                     renderer.discard_building_details(replaced_group_details);
                 }
+                if (update.initial_partial && !construction_first_view_ready && initial_details_required &&
+                    update.upload_cursor >= update.initial_upload_end) break;
                 if (std::chrono::steady_clock::now()-stage_started >
                     std::chrono::duration<double,std::milli>(graphics::construction_upload_slice_ms(
                         renderer.frame_metrics().wait_for_frame_ms,update.loading))) break;
@@ -962,9 +1048,12 @@
                 renderer.set_authored_building_tiles_visible(true);
                 construction_first_view_bounds=update.initial_bounds;
                 construction_first_view_ready=true;
+                if (initial_details_required)
+                    renderer.publish_building_detail_body(construction_epoch);
                 core::log_format(core::LogLevel::Info,
                     "Construction first view committed: tiles={} total={}",
                     update.initial_upload_end,update.uploads.size());
+                if (initial_details_required && startup_loading_active) return;
             }
             if (update.upload_cursor != update.uploads.size() ||
                 !renderer.commit_authored_building_tiles(update.desired)) return;
@@ -999,10 +1088,24 @@
                 authored_building_upload_required = true;
             }
             committed_construction_keys.clear();
+            committed_body_content.clear();
             committed_construction_layout=update.layout_identity;
             committed_construction_wind_empty=update.wind_hdr && update.wind_hdr->mesh.legacy_geometry.vertices.empty();
+            const bool overview_bodies_changed = !zoom_preparation_optimization ||
+                committed_body_source != update.body_proof.source || !committed_base_scene ||
+                committed_base_scene->static_revision != update.bodies->static_revision;
+            committed_base_scene_revision = update.bodies->revision;
+            committed_lot_scene_revision = update.lots->revision;
+            committed_body_source = update.body_proof.source;
+            if (zoom_preparation_optimization) {
+                auto retired_base = std::exchange(committed_base_scene, update.bodies);
+                if (retired_base) construction_decode_jobs.submit_named("retire construction base snapshot",
+                    [retired = std::move(retired_base)] {});
+            }
             for (const auto& [key,tile] : update.uploads)
                 if (tile->index_count()) committed_construction_keys.emplace(key,tile->revision);
+            for (const auto& tile : update.bodies->tiles)
+                committed_body_content.emplace(construction_key(0,tile->tile.key()),tile->content_revision);
             authored_building_metrics = update.bodies->metrics;
             {
                 static std::array<std::uint64_t,3> previous{~0ULL,~0ULL,~0ULL};
@@ -1010,28 +1113,35 @@
                 if (current!=previous) { core::log_format(core::LogLevel::Info,"Growable fallback: unbound={} budget={} no_candidate={}",current[0],current[1],current[2]); previous=current; }
             }
             parcel_life_dressing_metrics = update.lots->metrics;
-            parcel_vehicle_pick_index.clear();parcel_person_pick_index.clear();parcel_tree_pick_index.clear();
-            selection_parcel_scene=update.lots;
-            for(const auto& batch:selection_parcel_scene->individuals) if(batch) {
-                parcel_vehicle_pick_index.add(&batch->mesh,batch->vehicles);
-                parcel_person_pick_index.add(&batch->mesh,batch->people);
-                parcel_tree_pick_index.add(&batch->mesh,batch->trees);
+            if (!zoom_preparation_optimization || !selection_parcel_scene ||
+                selection_parcel_scene->revision != update.lots->revision) {
+                parcel_vehicle_pick_index.clear();parcel_person_pick_index.clear();parcel_tree_pick_index.clear();
+                selection_parcel_scene=update.lots;
+                for(const auto& batch:selection_parcel_scene->individuals) if(batch) {
+                    parcel_vehicle_pick_index.add(&batch->mesh,batch->vehicles);
+                    parcel_person_pick_index.add(&batch->mesh,batch->people);
+                    parcel_tree_pick_index.add(&batch->mesh,batch->trees);
+                }
+                ++static_individual_revision;
             }
-            ++static_individual_revision;
             parcel_visual_pages = std::move(update.fallbacks);
             parcel_projection_cache_valid = false; building_upload_required = true;
             authored_building_revision = update.revision; authored_building_revision_valid = true;
             // Every published scaffold stage has physical bounds. Keep the far
             // representation on the same committed model/tick as the near mesh.
             const bool static_changed = construction_static_revision != update.static_revision;
-            ++metro_structure_generation;
+            if (overview_bodies_changed) ++metro_structure_generation;
             construction_static_revision = update.static_revision;
             construction_scene_ready = true;
-            if (static_changed) {
+            if (update.initial_partial && initial_details_required)
+                update.replaced_detail_tiles.clear(); // Same immutable scene as the early details.
+            if (static_changed || !update.replaced_detail_tiles.empty()) {
                 // Old ornaments belong to the replaced body. Keep unrelated
                 // details, but never leave a demolished roof floating in space.
                 renderer.discard_building_details(update.replaced_detail_tiles);
-                renderer.refresh_building_details(); pending_building_detail.reset();
+                // Removed/replaced tiles invalidate both LODs; unrelated tiles
+                // already match the still-published content and stay resident.
+                pending_building_detail.reset();
                 failed_building_detail_tiles.clear();
                 building_detail_worker.prepare_shared(update.model,growable_building_catalog,
                     runtime_paths.asset_root,update.terrain,update.tick,construction_epoch);
@@ -1155,14 +1265,16 @@
                 revision=mix_revision(revision,std::bit_cast<std::uint64_t>(growable_detail_focus.x));
                 revision=mix_revision(revision,std::bit_cast<std::uint64_t>(growable_detail_focus.z));
             }
-            if (!perf_legacy_building_updates && !playable_city_capture)
+            // Other callers also recheck after commits and simulation changes.
+            // Keep empty body scenes independent of the view on every path;
+            // facility, landscape and terrain revisions still apply below.
+            if (!perf_legacy_building_updates && !playable_city_capture && !parcel_buildings.buildings().empty())
                 revision=mix_revision(revision,construction_base_view_key);
             revision = mix_revision(revision, road_source.topology_version());
             revision = mix_revision(revision, construction_parcel_layout_revision);
             revision = mix_revision(revision, std::bit_cast<std::uint32_t>(active_detail_density));
             revision = mix_revision(revision, std::bit_cast<std::uint64_t>(active_body_focus_radius));
             revision = mix_revision(revision, static_cast<std::uint64_t>(active_base_layer));
-            revision = mix_revision(revision, static_cast<std::uint64_t>(active_detail_layer));
             revision = mix_revision(revision, graphics::city_detail_tuning_revision());
             // Landscape can change outside every building footprint. Include
             // its inputs before the early-out, including same-version save loads.

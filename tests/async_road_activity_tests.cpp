@@ -217,6 +217,56 @@ void japanese_left_hand_vehicle_lanes() {
     require(std::abs((min_z + max_z) * 0.5F - 12.0F) < 0.20F,
         "parked vehicle lost its requested world position");
 }
+
+void retained_actor_lods() {
+    transport::RoadNetworkSource roads;
+    require(roads.add_node({1U,{0.0,0.0},{}}) && roads.add_node({2U,{1000.0,0.0},{}}),
+        "actor preload fixture nodes");
+    require(roads.add_segment({1U,1U,2U,transport::RoadProfile::Local}),"actor preload fixture road");
+    const std::array statistics{transport::RoadSegmentTrafficStats{1U,2,50,50,100,.5,.5,.5}};
+    graphics::RoadActivityConfig config;
+    config.compact_instances=true;
+    config.prewarm_instance_lods=true;
+    config.maximum_vehicles=2U;
+    config.maximum_pedestrians=1U;
+    config.camera_lod_reference_valid=true;
+    config.camera_lod_viewport_height=1080U;
+    config.camera_lod_vertical_fov=1.0;
+    config.camera_lod_eye_height=50000.0;
+    graphics::RoadActivityCache cache;
+    graphics::RoadActivityMetrics cold,warm;
+    graphics::RoadActorInstanceScene far,near;
+    (void)graphics::build_representative_road_activity(roads,statistics,12.0,nullptr,nullptr,
+        config,&cold,&cache,&far);
+    require(far.actor_count>0U && cold.actor_template_prewarm_builds>0U,"actor siblings were not prepared");
+    std::map<std::uint32_t,std::shared_ptr<const graphics::RoadRenderMesh>> prepared;
+    std::size_t submitted=0U,bytes=0U;
+    bool found_focus=false;
+    for(const auto& group:far.groups) {
+        require(group.geometry && prepared.emplace(group.template_key,group.geometry).second,
+            "actor prewarm duplicated a template key");
+        bytes+=group.geometry->vertices.size()*sizeof(graphics::RoadRenderVertex)+
+            group.geometry->indices.size()*sizeof(std::uint32_t);
+        submitted+=group.instances.size();
+        if(!found_focus && !group.instances.empty()) {
+            config.camera_lod_x=group.instances.front().position[0];
+            config.camera_lod_z=group.instances.front().position[2];
+            found_focus=true;
+        }
+    }
+    require(submitted==far.actor_count,"geometry preload created extra visible actors");
+    config.camera_lod_eye_height=1.0;
+    (void)graphics::build_representative_road_activity(roads,statistics,12.0,nullptr,nullptr,
+        config,&warm,&cache,&near);
+    require(warm.actor_template_builds==0U && warm.instance_lod_counts[0]>0U,
+        "first near zoom generated a missing actor LOD");
+    for(const auto& group:near.groups)
+        require(prepared.contains(group.template_key) && prepared.at(group.template_key)==group.geometry,
+            "zoom replaced a retained actor template");
+    require(far.actor_count==near.actor_count && cold.actor_identity_signature==warm.actor_identity_signature,
+        "actor preload changed simulated presentation identities");
+    std::cout<<"retained actor templates="<<prepared.size()<<" bytes="<<bytes<<'\n';
+}
 void japanese_vehicle_silhouettes() {
     // Photo-based models have deliberately different cabins, axles and lamps.
     // Validate their full-size silhouettes, material contract and all LODs,
@@ -1804,6 +1854,7 @@ int main(int argc, char** argv) {
             std::string_view(argv[1])=="--publication-only";
         if(!gait_only && !publication_only) {
         japanese_left_hand_vehicle_lanes();
+        retained_actor_lods();
         vehicle_steering_template_identity();
         crossing_controls_and_narrow_road_layouts();
         japanese_vehicle_silhouettes();

@@ -819,6 +819,23 @@
             if (initial_road_pages) {
                 initial_road_pages->rebuild_views(); initial_road_package_key = key;
                 core::log(core::LogLevel::Info, "Hachiyo baked road pages validated before startup build");
+                if (use_retained_road_lods() && initial_road_lod_in_range(camera.center_x, camera.center_y)) {
+                    initial_road_lod_signature = road_lod_content_signature();
+                    initial_road_lod_stamp = road_source.committed_change_stamp();
+                    initial_road_lod_terrain_hash = terrain_heightfield.render_content_hash();
+                    initial_road_lod_driveways = city_driveway_revision;
+                    initial_road_lod_tuning = graphics::city_detail_tuning_revision();
+                    initial_road_lod_edit_generation = metro_edit_generation;
+                    auto read = std::make_shared<std::packaged_task<InitialRoadLods()>>(
+                        [root = runtime_paths.asset_root / "worlds", key] {
+                            using graphics::CorridorRenderLod;
+                            return InitialRoadLods{
+                                app::load_hachiyo_road_package(root / app::hachiyo_initial_road_package_name(CorridorRenderLod::Near), key),
+                                app::load_hachiyo_road_package(root / app::hachiyo_initial_road_package_name(CorridorRenderLod::Medium), key)};
+                        });
+                    initial_road_lod_read = read->get_future();
+                    road_lod_prewarm_jobs.submit_named("load Hachiyo initial road LODs", [read] { (*read)(); });
+                }
             }
         }
         if (!initial_road_pages) road_cache.rebuild_geometry(road_source);

@@ -39,6 +39,9 @@
                 double input_frame_wait_ms = 0.0, input_to_submit_ms = 0.0;
                 double frame_fence_wait_ms = 0.0, present_ms = 0.0;
                 double pump_ms = 0.0, pre_sim_ms = 0.0, post_sim_ms = 0.0, prepare_draw_ms = 0.0;
+                double prepare_draw_thread_cpu_ms = 0.0;
+                // Consecutive wall-time slices of draw preparation.
+                std::array<double, 10> draw_preparation{};
                 double commands_ms = 0.0, road_pick_ms = 0.0, road_snap_ms = 0.0;
                 std::array<double, 6> renderer_gpu_ms{};
                 double camera_pitch = 0.0, camera_world_height = 0.0;

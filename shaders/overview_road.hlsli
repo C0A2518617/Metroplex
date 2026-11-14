@@ -191,7 +191,7 @@ float4 overviewRoadPS(PixelInput input) : SV_TARGET {
     }
     const float3 sun=normalize(sunDirection);
     const float3 moon=normalize(float3(-sunDirection.x,max(.32f,sunDirection.y),-sunDirection.z));
-    const float3 moonColor=float3(.15f,.20f,.34f)*nightFactor;
+    const float3 moonColor=sceneMoonIrradiance();
     const float hemi=saturate(normal.y*.5f+.5f);
     const float shadow=directionalShadowFactor(input.worldPosition,normal);
     const float wetness=weatherWetness();
@@ -199,7 +199,8 @@ float4 overviewRoadPS(PixelInput input) : SV_TARGET {
         waterTuning.w,vegetationTuning.w,wetness);
     const float3 ambient=lerp(float3(.13f,.145f,.17f)*nightAmbientScale(),sceneAmbientColor(),daylight);
     float3 lit=albedo*(ambient*(.86f+hemi*.34f)+moonColor*saturate(dot(normal,moon))*.16f+
-        sunColor*saturate(dot(normal,sun))*.58f*shadow*cloudSun*daylight);
+        sunColor*(saturate(dot(normal,sun))*.58f+.30f*saturate(normal.y)*eveningLightWeight())*
+            shadow*cloudSun*daylight);
     const float roadWetness=max(wetness*(1.0f-roadSnow*.92f),winterSlush*.72f);
     float roughness=element==0U ? .82f : element==1U ? .90f : element==2U ? .88f : .92f;
     roughness=lerp(roughness,.83f,roadSnow);
@@ -208,7 +209,7 @@ float4 overviewRoadPS(PixelInput input) : SV_TARGET {
     const float spec=cinemaSpecularLobe(normal,view,sun,roughness,.04f);
     const float moonSpec=cinemaSpecularLobe(normal,view,moon,roughness,.04f);
     lit=saturate(lit*(1.0f-roadWetness*(element<=2U ? .18f : .08f))+
-        spec*lerp(1.0f,1.8f,roadWetness)*sunColor*cloudSun*daylight+moonSpec*.36f*moonColor);
+        spec*lerp(1.0f,1.8f,roadWetness)*sunColor*shadow*cloudSun*daylight+moonSpec*.36f*moonColor);
     const bool signal=junctionSignalLamp(input) ? junctionSignalActive(input) :
         ((input.roadFlags&(1U<<30U))!=0U && (element==6U || element==7U || element==10U));
     if (signal) lit=max(lit,overviewRoadMaterial(input)*(.72f+nightFactor*.55f));

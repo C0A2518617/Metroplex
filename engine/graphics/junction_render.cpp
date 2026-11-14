@@ -1077,6 +1077,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
     const CityDetailTuningScope tuning_scope;
     RoadJunctionGeometry result{};
     result.node_id = node.id;
+    result.lod = lod;
     std::vector<ApproachWork> approaches;
     approaches.reserve(node.connected_segments.size());
     double widest_width = 0.0;
@@ -2277,6 +2278,53 @@ bool RoadNodeRenderCache::set_detail_level(CorridorRenderLod lod) noexcept {
     return true;
 }
 
+CorridorRenderLod RoadNodeRenderCache::detail_for_node(const transport::RoadSourceNode& node) const noexcept {
+    if (!detail_focus_) return detail_level_;
+    const auto [x, z, radius] = *detail_focus_;
+    const double dx = node.position.x - x;
+    const double dz = node.position.y - z;
+    return dx * dx + dz * dz <= radius * radius ? detail_level_ : CorridorRenderLod::Far;
+}
+
+bool RoadNodeRenderCache::advance_detail_focus(const transport::RoadNetworkSource& source,
+    RoadDetailFocus focus, CorridorRenderLod lod, std::size_t node_budget) {
+    if (focus != detail_focus_ || lod != detail_level_) {
+        detail_focus_ = focus;
+        detail_level_ = lod;
+        pending_detail_focus_.clear();
+        for (const auto& [id, entry] : junctions_) {
+            if (const auto* node = source.find_node(id); node && detail_for_node(*node) != entry.lod)
+                pending_detail_focus_.push_back(id);
+        }
+        if (focus) {
+            const auto distance = [&](auto id) {
+                const auto& position = source.find_node(id)->position;
+                const double dx = position.x - (*focus)[0], dz = position.y - (*focus)[1];
+                return dx * dx + dz * dz;
+            };
+            std::sort(pending_detail_focus_.begin(), pending_detail_focus_.end(), [&](auto a, auto b) {
+                const auto da = distance(a), db = distance(b);
+                return da != db ? da > db : a > b;
+            });
+        } else {
+            std::sort(pending_detail_focus_.begin(), pending_detail_focus_.end(), std::greater<>{});
+        }
+    }
+    bool changed = false;
+    while (!pending_detail_focus_.empty() && node_budget > 0U) {
+        const auto id = pending_detail_focus_.back();
+        pending_detail_focus_.pop_back();
+        const auto entry = junctions_.find(id);
+        const auto* node = source.find_node(id);
+        if (!node || entry == junctions_.end() || detail_for_node(*node) == entry->second.lod) continue;
+        if (dirty_nodes_.insert(id).second) {
+            --node_budget;
+            changed = true;
+        }
+    }
+    return changed;
+}
+
 void RoadNodeRenderCache::mark_segment_created(transport::RoadSegmentId segment) {
     pending_segments_.insert(segment);
 }
@@ -2402,7 +2450,7 @@ const RoadNodeRenderMetrics& RoadNodeRenderCache::rebuild(const transport::RoadN
         const auto* node = source.find_node(node_id);
         RoadJunctionGeometry geometry{};
         if (node != nullptr) geometry = build_road_junction_geometry(
-            source, *node, terrain_, &corridor_bindings_, detail_level_);
+            source, *node, terrain_, &corridor_bindings_, detail_for_node(*node));
         for (const auto& approach : geometry.approaches) {
             affected_segments_.push_back(approach.segment_id);
         }

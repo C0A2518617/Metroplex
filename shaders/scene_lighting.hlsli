@@ -76,7 +76,8 @@ float3 buildingGlassEnvironment(float3 reflected, float3 worldPosition, bool pan
         const float skyline = 1.0f-smoothstep(skylineHeight-.065f,skylineHeight+.065f,rayHeight);
         const float3 city = lerp(float3(.095f,.13f,.17f),float3(.25f,.26f,.24f),sunSide);
         sky = lerp(sky,city,skyline*lerp(.81f,.67f,overcast));
-        return sky * lerp(1.0f.xxx,sunColor,.48f) * daylight +
+        return sky * lerp(1.0f.xxx,min(sunColor,1.0f.xxx),.48f) * daylight *
+            lerp(1.0f,.64f,eveningLightWeight()) +
             (float3(.012f,.018f,.032f)+float3(.045f,.024f,.010f)*(1.0f-smoothstep(.02f,.22f,abs(reflected.y)))) * (1.0f-daylight);
     }
     // Constant-colour fallback on low quality or distant detail bands.

@@ -2,6 +2,7 @@
 #include "engine/graphics/building_detail_publication.h"
 #include "engine/graphics/overlay_pass_ranges.h"
 #include "engine/graphics/authored_surface_tags.h"
+#include "engine/graphics/industrial_smoke.h"
 #include "builtin_catalog_fixture.h"
 #include "engine/graphics/asset_preview.h"
 #include "engine/graphics/building_material_palette.h"
@@ -18,6 +19,91 @@
 using namespace metroplex;
 namespace {
 void require(bool ok, const std::string& reason) { if (!ok) throw std::runtime_error(reason); }
+void check_compacted_detail(const char* label,const graphics::RoadRenderMesh& source,
+    const graphics::BuildingDetailRenderData& data) {
+    const auto indices=data.overlay_bins.upload_indices.empty() ?
+        std::span<const std::uint32_t>(source.indices) : std::span<const std::uint32_t>(data.overlay_bins.upload_indices);
+    const auto tags=graphics::authored_surface_tags(source);
+    const auto ordinary_bytes=source.vertices.size()*53U+indices.size()*4U;
+    if(!data.dictionary) {
+        require(data.compact.dictionary.vertices.empty(),"ordinary detail kept redundant compact data");
+        std::cout<<"detail compact "<<label<<" source_bytes="<<ordinary_bytes<<" ordinary fallback\n";
+        return;
+    }
+    const auto& compact=data.compact;
+    require(compact.dictionary.surface_tags_packed && !compact.shared_shape_mode(),"detail dictionary encoding mismatch");
+    const auto compact_count=compact.narrow_indices ? compact.indices16.size() : compact.indices32.size();
+    require(compact_count==indices.size(),"detail dictionary lost overlay/shadow index stream");
+    for(std::size_t i=0;i<indices.size();++i) {
+        const auto index=compact.narrow_indices ? static_cast<std::uint32_t>(compact.indices16[i]) : compact.indices32[i];
+        const auto& vertex=compact.dictionary.vertices.at(index);
+        const auto attributes=graphics::decode_packed_tile_attribute(compact.attribute_words,vertex.attribute&0x00ffffffU);
+        graphics::RoadRenderVertex decoded{};
+        std::memcpy(decoded.position,vertex.position,sizeof(decoded.position));
+        std::memcpy(reinterpret_cast<std::byte*>(&decoded)+offsetof(graphics::RoadRenderVertex,color),
+            attributes.words.data(),sizeof(attributes));
+        require(std::memcmp(&source.vertices.at(indices[i]),&decoded,sizeof(decoded))==0 &&
+            (vertex.attribute>>24U)==tags.at(indices[i]),
+            "GPU detail dictionary changed vertex bits, structural semantics or overlay index order");
+    }
+    const auto smoke=graphics::industrial_smoke_ranges(source.vertices,source.indices);
+    require(smoke.size()==data.smoke_ranges.size(),"detail dictionary lost smoke index ranges");
+    for(std::size_t i=0;i<smoke.size();++i) {
+        const auto& a=smoke[i];const auto& b=data.smoke_ranges[i];
+        require(a.first==b.first && a.count==b.count && a.minimum==b.minimum && a.maximum==b.maximum,
+            "detail dictionary changed smoke range bounds/order");
+    }
+    const auto stored_bytes=compact.dictionary.vertices.size()*sizeof(graphics::TileDictionaryVertex)+
+        compact.attribute_words.size()*4U+compact.index_bytes().size();
+    std::cout<<"detail compact "<<label<<" source_vertices="<<source.vertices.size()
+        <<" stored_vertices="<<compact.dictionary.vertices.size()<<" source_bytes="<<ordinary_bytes
+        <<" stored_bytes="<<stored_bytes<<" saved_percent="
+        <<(ordinary_bytes?100.0*(1.0-double(stored_bytes)/double(ordinary_bytes)):0.0)<<'\n';
+}
+void check_detail_dictionary() {
+    graphics::RoadRenderMesh mesh;
+    for(std::uint32_t i=0;i<12;++i) {
+        graphics::RoadRenderVertex vertex{};
+        vertex.position[0]=float(i%3);vertex.position[1]=float(i%2);
+        vertex.color[0]=.5F;vertex.color[3]=i<3?.4F:1.F;
+        if(i==3)vertex.road_coordinates[0]=std::bit_cast<float>(0x80000000U);
+        if(i==4)vertex.road_coordinates[1]=std::bit_cast<float>(0x7fc00042U);
+        if(i==5)vertex.color[0]=.7F;
+        if(i==6)vertex.asset_material=17U;
+        if(i==7)vertex.authored_texture_id=18U;
+        if(i==8)vertex.road_profile=19U;
+        if(i==9)vertex.road_flags=20U;
+        mesh.vertices.push_back(vertex);mesh.indices.push_back(i);
+    }
+    graphics::append_industrial_smoke(mesh,3.F,4.F,5.F,7U,1U);
+    mesh.structural_values.resize(mesh.vertices.size(),254U);
+    mesh.structural_values[10]=30U;
+    const auto vertex_count=static_cast<std::uint32_t>(mesh.vertices.size());
+    const auto original_vertices=mesh.vertices;
+    const auto original_indices=mesh.indices;
+    const auto original_tags=mesh.structural_values;
+    mesh.vertices.insert(mesh.vertices.end(),original_vertices.begin(),original_vertices.end());
+    mesh.structural_values.insert(mesh.structural_values.end(),original_tags.begin(),original_tags.end());
+    mesh.structural_values[vertex_count+10]=31U;
+    for(auto index:original_indices)mesh.indices.push_back(index+vertex_count);
+    auto data=graphics::prepare_building_detail_render_data(mesh);
+    require(data.dictionary && !data.overlay_bins.upload_indices.empty(),"fixture lacks compact overlay suffix");
+    check_compacted_detail("synthetic-full-tags",mesh,data);
+    mesh.structural_values.clear();
+    data=graphics::prepare_building_detail_render_data(mesh);
+    require(data.dictionary,"empty structural stream disabled lossless detail compaction");
+    check_compacted_detail("synthetic-empty-tags",mesh,data);
+    graphics::RoadRenderMesh wide;
+    wide.vertices.resize(65538U);
+    for(std::uint32_t i=0;i<wide.vertices.size();++i) {
+        wide.vertices[i].position[0]=static_cast<float>(i);
+        wide.vertices[i].color[3]=1.F;
+        wide.indices.push_back(i);
+    }
+    const auto wide_data=graphics::prepare_building_detail_render_data(wide);
+    require(wide_data.dictionary && !wide_data.compact.narrow_indices,"large detail truncated its vertex indices");
+    check_compacted_detail("synthetic-wide-indices",wide,wide_data);
+}
 // Compare oriented triangles INCLUDING material, UV, tint and lighting bits;
 // multiplicity catches duplicated outward panels / z-fighting as well as holes.
 using Triangle = std::array<std::uint32_t,36>;
@@ -139,9 +225,110 @@ std::optional<graphics::BuildingDetailResult> drain(graphics::AsyncBuildingDetai
     }
     return {};
 }
+void check_detail_storage_only() {
+    const auto root=std::filesystem::path(METROPLEX_BUILDING_DETAIL_FIXTURE);
+    assets::GrowableBuildingCatalog catalog;
+    catalog.reset_to_builtins(assets::BuiltinBuildingRevisions::BeforeReferenceBatch);
+    catalog=test::revision_one_catalog(catalog);
+    building::ParcelBuildingConfig config;
+    config.chunk_world_size=16;config.minimum_area=20;config.minimum_frontage=4;
+    config.maximum_frontage=16;config.usable_depth=10;config.update_period=1;
+    config.maximum_parcel_evaluations=8;config.maximum_building_evaluations=8;config.construction_duration_low=32;
+    building::ParcelBuildingSystem city(1,config);city.set_growable_asset_catalog(&catalog);
+    const std::vector<building::ParcelFormationInput> formation{
+        {1U,1.0,1U,.95,0.0,building::BuildingUse::Residential,1.0}};
+    (void)city.rebuild_dirty(formation);
+    std::vector<building::ParcelDevelopmentInput> inputs(1);
+    inputs[0].demand[0]=1;inputs[0].land_value=.2;inputs[0].accessibility=.2;
+    inputs[0].civic_quality=.5;inputs[0].freight_accessibility=.5;inputs[0].municipality_condition=.5;
+    for(std::uint64_t tick=0;tick<720;++tick)(void)city.tick(tick,inputs,true);
+    require(city.buildings().size()==1,"storage fixture lacks one building");
+    terrain::TerrainConfig terrain_config;terrain_config.fixture=terrain::TerrainFixture::Flat;
+    terrain::TerrainHeightfield terrain(terrain_config);
+    std::string error;
+    const auto audit=[&](bool tower) {
+        const auto* parcel=std::as_const(city).find(city.buildings().front().parcel);
+        require(parcel!=nullptr,"storage fixture lacks parcel");
+        const graphics::BuildingDetailTile tile{static_cast<std::int32_t>(std::floor(parcel->footprint.center_x/128.)),
+            static_cast<std::int32_t>(std::floor(parcel->footprint.center_z/128.))};
+        graphics::AsyncBuildingDetails worker;worker.prepare(city,catalog,root,terrain,720);
+        for(const auto layer:{graphics::GrowableMeshLayer::NearDetails,graphics::GrowableMeshLayer::MidDetails}) {
+            require(worker.request(tile,false,1.F,layer),"storage worker request failed");
+            const auto result=drain(worker);
+            require(result && result->error.empty() && !result->mesh.indices.empty(),"storage worker produced no details");
+            const auto label=tower ? (layer==graphics::GrowableMeshLayer::NearDetails?"tower-near":"tower-mid") :
+                (layer==graphics::GrowableMeshLayer::NearDetails?"residential-near":"residential-mid");
+            check_compacted_detail(label,result->mesh,result->render_data);
+        }
+    };
+    audit(false);
+    auto state=city.capture_persistent_state();
+    const auto asset=std::find_if(catalog.assets().begin(),catalog.assets().end(),[](const auto& item) {
+        return std::any_of(item.document.objects.begin(),item.document.objects.end(),
+            [](const auto& object){return object.name=="Reference sleeve housing";});
+    });
+    require(asset!=catalog.assets().end(),"storage fixture lacks tower asset");
+    state.buildings.front().floor_count=72U;
+    state.buildings.front().floor_area=state.parcels.front().area*.55*72.0;
+    state.buildings.front().development_level=building::DevelopmentDensity::High;
+    state.asset_bindings={{state.buildings.front().id,asset->revision,1.12F}};
+    state.metrics.state_hash=0;
+    require(city.restore_persistent_state(state,&error),error);city.set_growable_asset_catalog(&catalog);
+    audit(true);
 }
-int main() {
+}
+int main(int argc,char** argv) {
     try {
+        std::cout<<std::unitbuf;
+        check_detail_dictionary();
+        if(argc==2 && std::string_view(argv[1])=="--storage-only") {
+            check_detail_storage_only();
+            return 0;
+        }
+        // The retained working set must cover the production demand at every
+        // zoom that can actually draw optional geometry, including cell edges.
+        for (const auto projection : {graphics::CameraProjection::Perspective, graphics::CameraProjection::Orthographic})
+        for (const double pitch : {.2, .35, .64, .72, 1.1, 1.45})
+        for (const float radius : {1.F,2.F}) {
+            graphics::RoadCamera camera;
+            camera.center_x=-65.0;camera.center_y=127.0;camera.pitch=pitch;camera.yaw=2.1;
+            if (pitch==.64) {
+                // BAT Hachiyo: Slow play logs pitch before yaw.
+                camera.center_x=3840.0;camera.center_y=3072.0;
+                camera.yaw=.35;camera.vertical_fov=graphics::road_camera_default_vertical_fov;
+                camera.high_resolution=true;
+            }
+            camera.projection=projection;camera.allow_horizon=true;
+            graphics::VisualTuningValues tuning;
+            (void)tuning.set(graphics::VisualTuningId::DetailRadius,radius);
+            graphics::BuildingDetailResidency residency;
+            require(residency.update(camera,1920U,1080U,tuning),"initial residency missing");
+            const auto& near_keys=residency.keys(graphics::GrowableMeshLayer::NearDetails);
+            const auto& mid_keys=residency.keys(graphics::GrowableMeshLayer::MidDetails);
+            const std::set<std::uint64_t> near_set(near_keys.begin(),near_keys.end()),mid_set(mid_keys.begin(),mid_keys.end());
+            if(pitch==.64 && radius==2.F && projection==graphics::CameraProjection::Perspective)
+                std::cout<<"Hachiyo retained details near="<<near_keys.size()<<" mid="<<mid_keys.size()
+                    <<" union="<<residency.keys().size()<<'\n';
+            for (double height=2.0;height<100000.0;height*=1.13) {
+                camera.world_height=height;
+                camera.distance=height/(2.0*std::tan(camera.vertical_fov*.5));
+                require(!residency.update(camera,1920U,1080U,tuning),"zoom changed retained detail envelope");
+                for (auto previous : {graphics::VisualDetailBand::Near,graphics::VisualDetailBand::Mid}) {
+                    const auto band=graphics::visual_detail_band_for_camera(1080U,camera.distance,camera.vertical_fov,
+                        height,projection==graphics::CameraProjection::Perspective,previous,tuning);
+                    if (band>graphics::VisualDetailBand::Mid) continue;
+                    for (auto tile:graphics::building_detail_tiles(camera,1920U,1080U,tuning))
+                        require((band==graphics::VisualDetailBand::Mid?mid_set:near_set).contains(tile.key()),
+                            "zoom requested a tile outside its retained LOD envelope");
+                }
+            }
+            camera.center_x+=256.0;
+            require(residency.update(camera,1920U,1080U,tuning),"pan failed to move retained detail envelope");
+            camera.yaw+=3.141592653589793;
+            require(residency.update(camera,1920U,1080U,tuning),"yaw failed to move retained detail envelope");
+            camera.high_resolution=!camera.high_resolution;
+            require(residency.update(camera,1920U,1080U,tuning),"detail clip distance failed to update retained envelope");
+        }
         check_compact_overlay_bins();
         using assets::GrowableBuildingDensity;
         using assets::GrowableBuildingUse;
@@ -677,6 +864,7 @@ int main() {
         require(tower_ready&&tower_ready->error.empty()&&
             triangles(tower_ready->mesh)==triangles(tower_detail),
             "high-rise async detail changed rigid sign geometry");
+        check_compacted_detail("tower-near",tower_detail,tower_ready->render_data);
         tower_worker.prepare(tower_system,catalog,root,terrain,720);
         require(tower_worker.request({},true),"high-rise compact request failed");
         auto tower_compact_ready=drain(tower_worker);
@@ -694,8 +882,21 @@ int main() {
         system=building::ParcelBuildingSystem(0); // running job owns its source
         auto ready=drain(worker);
         require(ready && ready->error.empty(),"no ready tile");
+        require(ready->layer==graphics::GrowableMeshLayer::NearDetails,
+            "near worker result lost the destination LOD");
         require(triangles(ready->mesh)==triangles(detail),"snapshot tile changed");
+        check_compacted_detail("residential-near",detail,ready->render_data);
+        require(worker.request(tile,false,1.F,graphics::GrowableMeshLayer::MidDetails),
+            "retained mid detail request failed");
+        auto mid_ready=drain(worker);
+        require(mid_ready && mid_ready->error.empty() &&
+            mid_ready->layer==graphics::GrowableMeshLayer::MidDetails &&
+            mid_ready->tile.key()==ready->tile.key(),
+            "mid worker result could overwrite the retained near LOD");
         require(system.restore_persistent_state(state,&error),error);
+        graphics::RoadRenderMesh raw_mid;
+        build(graphics::GrowableMeshLayer::MidDetails,raw_mid);
+        check_compacted_detail("residential-mid",raw_mid,mid_ready->render_data);
         worker.prepare(system,catalog,root,terrain,720);
         require(worker.request({},true),"compact base request failed");
         auto base_ready=drain(worker);

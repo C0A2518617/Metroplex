@@ -24,6 +24,8 @@ struct PreparedVegetationTile {
     TerrainVegetationTileId id{};
     std::uint32_t lod=0U;
     std::vector<TerrainVegetationInstance> packed_instances;
+    MeshVisibilityRange draw_bounds{};
+    double maximum_feature_size=0.0;
     std::array<std::span<const TerrainVegetationInstance>,vegetation_prototype_count> instances;
     std::array<std::vector<VegetationVisibilityChunk>,vegetation_prototype_count> chunks;
     // Worker reuse validation maps canonical source order to spatial GPU
@@ -35,6 +37,7 @@ struct PreparedVegetationTile {
     PreparedVegetationTile()=default;
     PreparedVegetationTile(const PreparedVegetationTile& source)
         : id(source.id),lod(source.lod),packed_instances(source.packed_instances),
+          draw_bounds(source.draw_bounds),maximum_feature_size(source.maximum_feature_size),
           chunks(source.chunks),canonical_to_spatial(source.canonical_to_spatial),
           content_hash(source.content_hash),stand_member_count(source.stand_member_count) {
         std::size_t offset=0U;
@@ -418,6 +421,8 @@ prepare_vegetation_render_scene(std::span<const TerrainVegetationTile> tiles,
             // complete. Its allocation and immutable owning tile then remain
             // stable for the entire scene/GPU-cache lifetime.
             std::size_t offset=0U;
+            prepared->draw_bounds.minimum.fill(std::numeric_limits<float>::infinity());
+            prepared->draw_bounds.maximum.fill(-std::numeric_limits<float>::infinity());
             for(std::size_t variant=0U;variant<vegetation_prototype_count;++variant) {
                 prepared->instances[variant]=std::span<const TerrainVegetationInstance>(
                     prepared->packed_instances).subspan(offset,counts[variant]);
@@ -426,6 +431,15 @@ prepare_vegetation_render_scene(std::span<const TerrainVegetationTile> tiles,
                     prepared->instances[variant],variant==vegetation_stand_variant?24.0:terrain_vegetation_culling_radius,
                     variant==vegetation_stand_variant?48.0:10.5,
                     prepared_vegetation_visibility_chunk_size);
+                for(const auto& chunk:prepared->chunks[variant]) {
+                    prepared->maximum_feature_size=std::max(prepared->maximum_feature_size,
+                        (variant==vegetation_stand_variant?48.0:10.5)*chunk.maximum_scale);
+                    for(unsigned axis=0U;axis<3U;++axis) {
+                        auto& bounds=prepared->draw_bounds;
+                        bounds.minimum[axis]=std::min(bounds.minimum[axis],chunk.bounds.minimum[axis]);
+                        bounds.maximum[axis]=std::max(bounds.maximum[axis],chunk.bounds.maximum[axis]);
+                    }
+                }
             }
             result->tiles.push_back(std::move(prepared));
         }

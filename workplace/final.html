@@ -30,7 +30,6 @@
 <script src="legacy/loading-screen.js"></script>
 <script src="money.js"></script>
 <script src="legacy/material-theme.js"></script>
-<div id="metroplexCursor" aria-hidden="true"></div>
 <div id="dataHoverTooltip" class="data-hover-tooltip" hidden aria-live="polite"></div>
 <div id="frame">
   <section class="title-layer" id="titleLayer" hidden aria-label="Metroplex タイトル画面">
@@ -1301,7 +1300,7 @@
         <div class="system-row"><span class="system-label">都市管理</span><div class="system-controls"><button type="button" class="system-btn" id="cityToolsBtn" aria-controls="cityToolsPanel" aria-expanded="false">市有地・インフラ計画</button><button type="button" class="system-btn danger-outline" id="disasterToolsBtn" aria-controls="disasterToolsPanel" aria-expanded="false">災害・復旧</button></div></div>
         <div class="system-row"><span class="system-label">垂直同期 / FPS</span><div class="system-controls"><button class="system-btn" id="settingsVsync" data-system-control="SettingsVsync">VSync —</button><button class="system-btn" data-system-control="SettingsFrameRateDown">−</button><strong class="system-value" id="settingsFrameRate">—</strong><button class="system-btn" data-system-control="SettingsFrameRateUp">＋</button></div></div>
         <div class="system-row"><span class="system-label">デバッグ情報</span><div class="system-controls"><button class="system-btn" id="settingsPerformanceOverlay" data-system-control="SettingsPerformanceOverlay" aria-pressed="false">デバッグ情報 OFF</button><span class="system-hint">都市ステータスバーの下にFPS・座標・CPU/GPU時間を表示</span></div></div>
-        <div class="system-row"><span class="system-label">フィルム効果</span><div class="system-controls"><button class="system-btn" id="settingsCinematicLens" data-system-control="SettingsCinematicLens" aria-pressed="false" title="Cinematic専用：カメラブラー・微粒子・色収差。被写界深度はPhotoで調整。">Film lens</button></div></div>
+        <div class="system-row"><span class="system-label">フィルム効果</span><div class="system-controls"><button class="system-btn" id="settingsCinematicLens" data-system-control="SettingsCinematicLens" aria-pressed="false" title="Cinematic専用：微粒子・色収差。被写界深度はPhotoで調整。">Film lens</button></div></div>
         <div class="system-row"><span class="system-label">カメラ移動速度</span><div class="system-controls"><button class="system-btn" data-system-control="SettingsPanDown">−</button><strong class="system-value" id="settingsPanSpeed">—</strong><button class="system-btn" data-system-control="SettingsPanUp">＋</button></div></div>
         <div class="system-row"><span class="system-label">ズーム速度</span><div class="system-controls"><button class="system-btn" data-system-control="SettingsZoomDown">−</button><strong class="system-value" id="settingsZoomSpeed">—</strong><button class="system-btn" data-system-control="SettingsZoomUp">＋</button></div></div>
         <div class="system-row"><span class="system-label">操作</span><div class="system-controls"><button class="system-btn" id="settingsEdgeScroll" data-system-control="SettingsEdgeScroll">エッジスクロール —</button><button class="system-btn" id="settingsMute" data-system-control="SettingsMute">音声 —</button></div></div>

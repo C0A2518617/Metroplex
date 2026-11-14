@@ -68,29 +68,8 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
         }
     }
     if(analyticPane) albedo=lerp(float3(.042f,.052f,.061f),albedo*.38f,.55f);
-    // Far shells carry a facade on the wall itself, using the same baked
-    // window image as the detailed model. Filter the opening as well as the
-    // image so rows converge to a continuous wall when viewed from far away.
-    float facadeOpening=0.0f;
-    float2 facadeCell=0.0f.xx;
-    if(authored&&!ground&&!clearPane&&!window&&!analyticPane&&
-        (input.assetMaterial&0xff01U)==0x5a00U&&roadTextureSliceCount>=16U) {
-        const float2 tangent=normalize(float2(normal.z,-normal.x));
-        const float2 facade=float2(dot(input.worldPosition.xz,tangent)/3.25f,
-            input.worldPosition.y/3.2f);
-        facadeCell=floor(facade);
-        const float2 local=frac(facade)-.5f;
-        const float footprint=max(length(ddx(facade)),length(ddy(facade)));
-        const float aa=clamp(footprint,.008f,.15f);
-        facadeOpening=(1-smoothstep(.34f-aa,.34f+aa,abs(local.x)))*
-            (1-smoothstep(.28f-aa,.28f+aa,abs(local.y)));
-        facadeOpening=lerp(facadeOpening,.25f,smoothstep(.30f,.85f,footprint));
-        const float2 scale=float2(.68f,.56f);
-        const float2 uv=saturate(local/scale+.5f);
-        const float3 pane=sampleMaterialTextureGrad(float3(uv,14.0f),
-            ddx(facade)/scale,ddy(facade)/scale).rgb;
-        albedo=lerp(albedo,.037f+pane*.28f,facadeOpening*.91f);
-    }
+    const float3 farWindowLight=authored&&!ground&&!clearPane&&!window&&!analyticPane&&
+        hasFarFacadeWindows(input,normal) ? farFacadeWindows(input,normal,albedo) : 0.0f.xxx;
     // Roof normal is the snow-retention mask. Keep regional accumulation
     // and aspect, with one broad breakup field and no relief evaluation.
     if(roof&&!clearPane&&normal.y>.25f) {
@@ -114,8 +93,9 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
     const float hemi=saturate(normal.y*.5f+.5f);
     const float3 moon=normalize(float3(-sun.x,max(.32f,sun.y),-sun.z));
     const float3 lighting=sceneAmbientColor()*lerp(1.0f,.58f,daylight)*(.65f+hemi*.50f)+
-        float3(.15f,.20f,.34f)*nightFactor*saturate(dot(normal,moon))*.36f+
-        sunColor*saturate(dot(normal,sun))*1.10f*daylight*sunVisibility;
+        sceneMoonIrradiance()*saturate(dot(normal,moon))*.36f+
+        sunColor*(saturate(dot(normal,sun))*1.10f+.30f*saturate(normal.y)*eveningLightWeight())*
+            daylight*sunVisibility;
     float3 lit=saturate(albedo*lighting);
     const float cosine=saturate(abs(dot(normal,view)));
     const float fresnel=.04f+.96f*pow(1-cosine,5);
@@ -125,7 +105,7 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
     const float sky=smoothstep(-.10f,.45f,reflected.y);
     const float3 environment=lerp(float3(.12f,.13f,.135f),float3(.28f,.39f,.53f),sky)*
         daylight+float3(.008f,.012f,.025f)*nightFactor;
-    const float3 glassEnvironment=buildingGlassEnabled() && (clearPane||facadeOpening>.001f) ?
+    const float3 glassEnvironment=buildingGlassEnabled() && clearPane ?
         buildingGlassEnvironment(reflected,input.worldPosition,false) : environment;
     const bool legacyFacade=facadeClass==0U && (input.authoredTextureId&0xfff00000U)!=0U &&
         ((textureId>=31U&&textureId<=39U)||textureId==44U||textureId==45U||
@@ -148,12 +128,7 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
     }
     else lit+=sunColor*pow(saturate(dot(reflect(-sun,normal),view)),16.0f)*
         reflectivity*.12f*daylight*sunVisibility;
-    if(facadeOpening>.001f) {
-        const float occupancy=water_hash01(facadeCell,seedLo^seedHi,1.0f);
-        const float litRoom=step(.68f,occupancy);
-        lit+=facadeOpening*((buildingGlassEnabled()?glassEnvironment:environment)*.22f+
-            float3(.65f,.43f,.22f)*litRoom*nightFactor*.54f*disasterTuning.w);
-    }
+    lit+=farWindowLight;
     [branch] if(!ground&&!clearPane&&nightFactor>.001f) {
         const uint room=windowRoomHash(input,normal);
         const uint use=(input.assetMaterial>>16U)&3U;
@@ -162,7 +137,7 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
         if(nightWindowMode()!=0U && (analyticPane || window) && abs(normal.y)<.45f) {
             float selected; float3 tint;
             detailedNightWindow(input,normal,use,selected,tint);
-            lit+=tint*selected*windowOpening*2.0f*nightFactor*disasterTuning.w;
+            lit+=tint*selected*windowOpening*2.0f*nightFactor*disasterTuning.w*nightWindowEmissionScale();
             // The shared averaged palette/occupancy replaces legacy monochrome
             // pane emission, including when the close shader hands off here.
             emission=0.0f;
@@ -175,8 +150,10 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
                     1.0f-step(.4f,frac(waterAnimationTime/1.4f)*1.4f) :
                     step(.1f,sin(waterAnimationTime*4.4f+phase))):0.0f);
         }
+        const bool steadySignLight=facadeClass==12U && textureId==0U &&
+            is_authored_sign_light(input.assetMaterial);
         lit+=emissionColor*emission*nightFactor*disasterTuning.w*(aviationLamp?0.0f:1.0f)*
-            (occupied<saturate(density)?1.0f:0.0f);
+            (steadySignLight?4.2f:(occupied<saturate(density)?1.0f:0.0f));
         // FarBase retains broad facades instead of individual window quads.
         // Carry their integrated occupied-room light just as the full shader
         // does, so lowering geometric detail does not extinguish a district.

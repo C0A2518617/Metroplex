@@ -3309,15 +3309,13 @@ int main(int argc,char** argv) {
             std::string::npos);
     const auto vegetationWorkerSource=read_text(source_root/"engine"/"graphics"/
         "async_terrain_vegetation.cpp");
-    CHECK(mainSource.find("camera.target_height, true")!=std::string::npos &&
-        mainSource.find("next_vegetation_bounds")!=std::string::npos &&
-        mainSource.find("vegetation_priority_changed")!=std::string::npos &&
-        mainSource.find("view.center = {camera.center_x, camera.center_y}")!=
+    CHECK(mainSource.find("view.bounds = graphics::terrain_vegetation_residency_bounds")!=std::string::npos &&
+        mainSource.find("vegetation_focus_changed")!=std::string::npos &&
+        mainSource.find("view.center = {(next_vegetation_x+.5)*vegetation_tile_size")!=
             std::string::npos &&
         vegetationWorkerSource.find("request.priority_center = view.center")!=std::string::npos &&
         mainSource.find("terrain_vegetation_worker.request")!=std::string::npos &&
-        mainSource.find("terrain_vegetation_worker.poll()")!=std::string::npos &&
-        mainSource.find("vegetation_tile_bounds = next_vegetation_bounds")!=std::string::npos);
+        mainSource.find("terrain_vegetation_worker.poll()")!=std::string::npos);
     // Spatial tile rings bound work; the instance quota is explicitly
     // unlimited so it cannot empty a visible outer tile.
     CHECK(vegetationWorkerSource.find("request.base_instances_per_tile = 4096U")!=std::string::npos &&

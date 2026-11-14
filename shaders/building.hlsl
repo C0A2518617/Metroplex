@@ -216,7 +216,7 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
         sunColor * ((diffuse * 0.72f + .30f * saturate(pseudoNormal.y) * eveningLightWeight()) * shadow * daylight);
     const float3 moonDirection = normalize(float3(-lightDirection.x, max(0.32f, lightDirection.y), -lightDirection.z));
     const float moonDiffuse = saturate(dot(normalize(pseudoNormal), moonDirection));
-    const float3 moonColor = float3(0.15f, 0.20f, 0.34f) * nightFactor;
+    const float3 moonColor = sceneMoonIrradiance();
     const float rim = pow(1.0f-saturate(dot(pseudoNormal,viewToEye)), 3.0f) *
         pow(saturate(dot(-viewToEye,lightDirection)), 2.0f) * eveningLightWeight();
     const float3 rimLight = color * sunColor * rim * shadow * daylight * .35f;
@@ -462,7 +462,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const float horizontal=abs(normal.x)>abs(normal.z)?input.worldPosition.z:input.worldPosition.x;
         const float2 roomUv=float2(horizontal/3.1f,-input.worldPosition.y/3.0f);
         float selected;float3 tint;
-        nightRoomAppearance(roomUv,input.worldPosition,use,roomHash,selected,tint);
+        nightRoomAppearance(roomUv,use,roomHash,selected,tint);
         color.rgb+=tint*selected*nightRoomRadiance(roomUv,input.worldPosition,roomHash,use)*
             2.8f*nightFactor*disasterTuning.w*nightWindowEmissionScale();
     }

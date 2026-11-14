@@ -430,10 +430,32 @@ if(WIN32)
         engine/platform/windows/startup_loading_window.cpp
         engine/platform/windows/xaudio2_backend.cpp
         engine/graphics/dx12/dx12_renderer.cpp
+        engine/graphics/dx12/dx12_dlaa.cpp
         engine/graphics/dx12/texture_pool_runtime.cpp
     )
     target_include_directories(metroplex_dx12 PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(metroplex_dx12 PUBLIC metroplex_engine d3d12 dxgi dxguid windowscodecs ole32 imm32 xaudio2)
+    set(METROPLEX_DLAA_SDK "${CMAKE_SOURCE_DIR}/build/dependencies/nvidia-dlss" CACHE PATH
+        "Optional NVIDIA DLSS SDK directory")
+    if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND
+       EXISTS "${METROPLEX_DLAA_SDK}/LICENSE.txt" AND
+       EXISTS "${METROPLEX_DLAA_SDK}/include/nvsdk_ngx_helpers_d3d.h" AND
+       EXISTS "${METROPLEX_DLAA_SDK}/lib/Windows_x86_64/x64/nvsdk_ngx_s.lib" AND
+       EXISTS "${METROPLEX_DLAA_SDK}/lib/Windows_x86_64/rel/nvngx_dlss.dll")
+        target_include_directories(metroplex_dx12 SYSTEM PRIVATE "${METROPLEX_DLAA_SDK}/include")
+        target_compile_definitions(metroplex_dx12 PRIVATE $<$<NOT:$<CONFIG:Debug>>:METROPLEX_HAS_NGX=1>)
+        target_link_libraries(metroplex_dx12 PRIVATE
+            "$<$<NOT:$<CONFIG:Debug>>:${METROPLEX_DLAA_SDK}/lib/Windows_x86_64/x64/nvsdk_ngx_s.lib>")
+        add_custom_command(TARGET metroplex_dx12 POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "${METROPLEX_DLAA_SDK}/lib/Windows_x86_64/rel/nvngx_dlss.dll"
+                "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/nvngx_dlss.dll"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "${METROPLEX_DLAA_SDK}/LICENSE.txt"
+                "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/NVIDIA_DLSS_LICENSE.txt"
+            VERBATIM)
+    endif()
     target_compile_definitions(metroplex_dx12 PUBLIC
         $<$<BOOL:${METROPLEX_ENABLE_DX12_DEBUG_LAYER}>:METROPLEX_ENABLE_DX12_DEBUG_LAYER=1>
         $<$<BOOL:${METROPLEX_ENABLE_GPU_VALIDATION}>:METROPLEX_ENABLE_GPU_VALIDATION=1>
@@ -636,17 +658,23 @@ target_link_libraries(metroplex_hachiyo_landscape_baker PRIVATE metroplex_engine
 if(WIN32 AND NOT CMAKE_CROSSCOMPILING)
     set(hachiyo_landscape_package "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets/worlds/hachiyo-landscape.mpx")
     set(hachiyo_road_package "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets/worlds/hachiyo-roads.mpx")
-    add_custom_command(OUTPUT "${hachiyo_landscape_package}" "${hachiyo_road_package}"
+    set(hachiyo_initial_road_packages
+        "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets/worlds/hachiyo-roads-near.mpx"
+        "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets/worlds/hachiyo-roads-medium.mpx")
+    add_custom_command(OUTPUT "${hachiyo_landscape_package}" "${hachiyo_road_package}" ${hachiyo_initial_road_packages}
         COMMAND $<TARGET_FILE:metroplex_hachiyo_landscape_baker> "${hachiyo_landscape_package}"
         DEPENDS metroplex_hachiyo_landscape_baker
         COMMENT "Baking the Hachiyo landscape package"
         VERBATIM)
-    add_custom_target(metroplex_hachiyo_landscape_package DEPENDS "${hachiyo_landscape_package}" "${hachiyo_road_package}")
+    add_custom_target(metroplex_hachiyo_landscape_package DEPENDS
+        "${hachiyo_landscape_package}" "${hachiyo_road_package}" ${hachiyo_initial_road_packages})
     add_dependencies(metroplex metroplex_hachiyo_landscape_package)
-    install(FILES "${hachiyo_landscape_package}" "${hachiyo_road_package}" DESTINATION bin/assets/worlds)
+    install(FILES "${hachiyo_landscape_package}" "${hachiyo_road_package}" ${hachiyo_initial_road_packages}
+        DESTINATION bin/assets/worlds)
     # Exported from the final executable by scripts/bake_hachiyo_world.ps1.
     install(FILES "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets/worlds/hachiyo-buildings.mpx"
         "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets/worlds/hachiyo-overview-bounds.mpx"
+        "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets/worlds/hachiyo-initial-details.mpx"
         DESTINATION bin/assets/worlds OPTIONAL)
 endif()
 

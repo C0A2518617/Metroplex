@@ -175,6 +175,8 @@ std::uint32_t asset_material_flags(const assets::AssetMaterialSlot* material, bo
             flags |= architectural_lighting_material_marker | public_glazing_material_marker;
         else if (material->name.starts_with("Metropolitan continuous emission"))
             flags |= architectural_lighting_material_marker;
+        else if (material->name.starts_with(assets::procgen::building_sign_light_material))
+            flags |= authored_sign_light_marker;
     }
     // Explicit authoring semantic: paint remains a dielectric material.
     if(material->name.starts_with("Architectural bare metal: ") && material->texture.empty() &&

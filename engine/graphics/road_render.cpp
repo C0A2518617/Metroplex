@@ -12,12 +12,19 @@
 #include <numeric>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <numbers>
 #include <memory>
 #include <stdexcept>
 #include <string>
 #include <thread>
+
+#if defined(_WIN32)
+#include <windows.h>
+#include <compressapi.h>
+#pragma comment(lib, "Cabinet.lib")
+#endif
 
 namespace metroplex::graphics {
 namespace {
@@ -104,6 +111,19 @@ std::uint8_t packed_road_visual_value(const RoadRenderVertex& vertex,
     if (display == 255U) return display;
     if (vertex.road_profile == 0U && structural != 0U) return structural;
     return display != 0U ? display : structural;
+}
+
+// A retained page can recolour its traffic stream without decoding geometry.
+std::uint8_t road_surface_channel(const RoadRenderVertex& vertex) noexcept {
+    if (vertex.road_profile == 0U) return 1U;
+    const auto element = (vertex.road_flags >> road_render_element_shift) & 0xffU;
+    constexpr auto furniture = RoadRenderGuardrail | RoadRenderPedestrianFence |
+        RoadRenderStreetLight | RoadRenderLampHead | RoadRenderTrafficSignal | RoadRenderRoadsideProp;
+    if (element != 0U || (vertex.road_flags & furniture) != 0U) return 0U;
+    const auto direction = vertex.color[2];
+    if (direction == static_cast<float>(corridor::CorridorDirection::Forward)) return 3U;
+    if (direction == static_cast<float>(corridor::CorridorDirection::Backward)) return 4U;
+    return 2U;
 }
 
 std::uint8_t traffic_display_value(std::uint8_t traffic_class) noexcept {
@@ -3541,6 +3561,79 @@ RoadRenderPageCache::RoadRenderPageCache(double page_size) : page_size_(page_siz
     if (!std::isfinite(page_size_) || page_size_ <= 0.0) throw std::invalid_argument("road render page size must be finite and positive");
 }
 
+void RoadGeometryStorage::compact(RoadRenderMesh& mesh) {
+#if defined(_WIN32)
+    const auto vertex_bytes = mesh.vertices.size() * sizeof(RoadRenderVertex);
+    const auto index_bytes = mesh.indices.size() * sizeof(std::uint32_t);
+    if (vertex_bytes == 0U || index_bytes == 0U || vertex_bytes + index_bytes < 4096U) return;
+    struct Compressor {
+        COMPRESSOR_HANDLE handle = nullptr;
+        Compressor() { (void)CreateCompressor(COMPRESS_ALGORITHM_XPRESS, nullptr, &handle); }
+        ~Compressor() { if (handle) CloseCompressor(handle); }
+        std::vector<std::byte> raw;
+        std::vector<std::byte> packed;
+    };
+    thread_local Compressor compressor;
+    if (!compressor.handle) return;
+    auto& raw = compressor.raw;
+    auto& packed = compressor.packed;
+    raw.resize(vertex_bytes + index_bytes);
+    packed.resize(raw.size());
+    std::memcpy(raw.data(), mesh.vertices.data(), vertex_bytes);
+    std::memcpy(raw.data() + vertex_bytes, mesh.indices.data(), index_bytes);
+    SIZE_T written = 0U;
+    if (!Compress(compressor.handle, raw.data(), raw.size(), packed.data(), packed.size(), &written) ||
+        written >= raw.size()) return;
+    bytes.assign(packed.begin(), packed.begin() + written);
+    vertices = mesh.vertices.size();
+    indices = mesh.indices.size();
+    std::vector<RoadRenderVertex>().swap(mesh.vertices);
+    std::vector<std::uint32_t>().swap(mesh.indices);
+#else
+    (void)mesh;
+#endif
+}
+
+void RoadGeometryStorage::decode(RoadRenderMesh& mesh) const {
+    if (bytes.empty()) return;
+#if defined(_WIN32)
+    struct Decompressor {
+        DECOMPRESSOR_HANDLE handle = nullptr;
+        Decompressor() { (void)CreateDecompressor(COMPRESS_ALGORITHM_XPRESS, nullptr, &handle); }
+        ~Decompressor() { if (handle) CloseDecompressor(handle); }
+        std::vector<std::byte> raw;
+    };
+    thread_local Decompressor decompressor;
+    const auto vertex_bytes = vertices * sizeof(RoadRenderVertex);
+    const auto index_bytes = indices * sizeof(std::uint32_t);
+    auto& raw = decompressor.raw;
+    raw.resize(vertex_bytes + index_bytes);
+    SIZE_T written = 0U;
+    if (!decompressor.handle ||
+        !Decompress(decompressor.handle, bytes.data(), bytes.size(), raw.data(), raw.size(), &written) ||
+        written != raw.size()) throw std::runtime_error("Cannot decode retained road geometry");
+    mesh.vertices.resize(vertices);
+    mesh.indices.resize(indices);
+    std::memcpy(mesh.vertices.data(), raw.data(), vertex_bytes);
+    std::memcpy(mesh.indices.data(), raw.data() + vertex_bytes, index_bytes);
+#else
+    (void)mesh;
+#endif
+}
+
+void RoadRenderPageCache::copy_pending_geometry_to(RoadRenderPageCache& target) const {
+    for (const auto id : dirty_) target.mark_modified(id);
+    for (const auto id : removed_) target.mark_removed(id);
+}
+
+bool RoadRenderPageCache::decode_segment_mesh(transport::RoadSegmentId id, RoadRenderMesh& mesh) const {
+    const auto found = segment_entries_.find(id);
+    if (found == segment_entries_.end()) return false;
+    mesh = found->second.mesh;
+    found->second.geometry.decode(mesh);
+    return true;
+}
+
 void RoadRenderPageCache::set_corridor_bindings(std::span<const transport::RoadSegmentCorridorBinding> bindings) {
     node_cache_.set_corridor_bindings(bindings);
     std::unordered_map<transport::RoadSegmentId, const corridor::RuntimeCorridorType*> next;
@@ -3583,28 +3676,51 @@ CorridorRenderLod RoadRenderPageCache::detail_for_bounds(const RoadRenderBounds&
     return dx*dx+dz*dz<=radius*radius ? detail_level_ : CorridorRenderLod::Far;
 }
 
-bool RoadRenderPageCache::set_detail_focus(std::optional<std::array<double,3U>> focus) {
+bool RoadRenderPageCache::set_detail_focus(RoadDetailFocus focus) {
     return advance_detail_focus(focus, std::numeric_limits<std::size_t>::max());
 }
 
-bool RoadRenderPageCache::advance_detail_focus(std::optional<std::array<double,3U>> focus,
+bool RoadRenderPageCache::advance_detail_focus(RoadDetailFocus focus,
+    std::size_t segment_budget) {
+    return advance_segment_detail_focus(focus, detail_level_, segment_budget);
+}
+
+bool RoadRenderPageCache::advance_detail_focus(const transport::RoadNetworkSource& source,
+    RoadDetailFocus focus, CorridorRenderLod lod, std::size_t segment_budget, std::size_t node_budget) {
+    const bool segments_changed = advance_segment_detail_focus(focus, lod, segment_budget);
+    const bool nodes_changed = node_cache_.advance_detail_focus(source, focus, lod, node_budget);
+    return segments_changed || nodes_changed;
+}
+
+bool RoadRenderPageCache::advance_segment_detail_focus(RoadDetailFocus focus, CorridorRenderLod lod,
     std::size_t segment_budget) {
     if (focus && (!std::isfinite((*focus)[0]) || !std::isfinite((*focus)[1]) ||
         !std::isfinite((*focus)[2]) || (*focus)[2]<=0.0))
         throw std::invalid_argument("road detail focus must be finite with positive radius");
-    if (focus != detail_focus_) {
+    if (focus != detail_focus_ || lod != detail_level_) {
         detail_focus_ = focus;
+        detail_level_ = lod;
         pending_detail_focus_.clear();
         for (const auto& [id, entry] : segment_entries_)
             if (detail_for_bounds(entry.detail_bounds) != entry.lod)
                 pending_detail_focus_.push_back(id);
-        // With a moving camera, promote newly visible detail before retiring
-        // the previous focus. IDs make equal-priority batches deterministic.
-        std::sort(pending_detail_focus_.begin(), pending_detail_focus_.end(), [&](auto a, auto b) {
-            const bool promote_a = detail_for_bounds(segment_entries_.at(a).detail_bounds) != CorridorRenderLod::Far;
-            const bool promote_b = detail_for_bounds(segment_entries_.at(b).detail_bounds) != CorridorRenderLod::Far;
-            return promote_a != promote_b ? promote_a < promote_b : a > b;
-        });
+        // Drain changes from the centre outward. Retire off-focus geometry
+        // only after nearby detail is ready.
+        if (focus) {
+            const double x = (*focus)[0], z = (*focus)[1];
+            const auto distance = [&](const RoadRenderBounds& bounds) {
+                const double dx = std::max({bounds.minimum_x - x, 0.0, x - bounds.maximum_x});
+                const double dz = std::max({bounds.minimum_y - z, 0.0, z - bounds.maximum_y});
+                return dx * dx + dz * dz;
+            };
+            std::sort(pending_detail_focus_.begin(), pending_detail_focus_.end(), [&](auto a, auto b) {
+                const double da = distance(segment_entries_.at(a).detail_bounds);
+                const double db = distance(segment_entries_.at(b).detail_bounds);
+                return da != db ? da > db : a > b;
+            });
+        } else {
+            std::sort(pending_detail_focus_.begin(), pending_detail_focus_.end(), std::greater<>{});
+        }
     }
     bool changed=false;
     while (!pending_detail_focus_.empty() && segment_budget > 0U) {
@@ -3660,27 +3776,36 @@ RoadRenderPageCache::PageEntry& RoadRenderPageCache::ensure_page(RoadRenderPageI
 void RoadRenderPageCache::rebuild_page(PageEntry& entry, std::uint64_t revision) const {
     auto& page = entry.page;
     page.mesh = {};
+    page.geometry = {};
     page.traffic_values.clear();
     page.structural_values.clear();
+    entry.surface_channels.clear();
     entry.vertex_ranges.clear();
     std::vector<transport::RoadSegmentId> ids(entry.segments.begin(), entry.segments.end());
     std::sort(ids.begin(), ids.end());
+    RoadRenderMesh decoded;
     for (const auto id : ids) {
         const auto found = segment_entries_.find(id);
         if (found == segment_entries_.end()) continue;
         const auto& part = found->second.mesh;
+        const auto& geometry = found->second.geometry;
+        geometry.decode(decoded);
+        const auto& vertices = geometry.bytes.empty() ? part.vertices : decoded.vertices;
+        const auto& indices = geometry.bytes.empty() ? part.indices : decoded.indices;
         const auto vertex_base = page.mesh.vertices.size();
         const auto index_base = static_cast<std::uint32_t>(vertex_base);
-        page.mesh.vertices.insert(page.mesh.vertices.end(), part.vertices.begin(), part.vertices.end());
+        page.mesh.vertices.insert(page.mesh.vertices.end(), vertices.begin(), vertices.end());
         page.structural_values.insert(page.structural_values.end(), part.structural_values.begin(), part.structural_values.end());
         const auto display = traffic_display(id, selected_ == id);
-        for (std::size_t index = 0U; index < part.vertices.size(); ++index) {
+        for (std::size_t index = 0U; index < vertices.size(); ++index) {
             const auto structural = index < part.structural_values.size() ?
                 part.structural_values[index] : std::uint8_t{0U};
+            const auto channel = road_surface_channel(vertices[index]);
+            if (compact_retained_geometry_) entry.surface_channels.push_back(channel);
             page.traffic_values.push_back(
-                road_surface_value(found->second, part.vertices[index], structural, display));
+                road_surface_value(found->second, channel, structural, display));
         }
-        for (const auto index : part.indices) page.mesh.indices.push_back(index_base + index);
+        for (const auto index : indices) page.mesh.indices.push_back(index_base + index);
         page.mesh.bridge_deck_vertices += part.bridge_deck_vertices;
         page.mesh.pier_count += part.pier_count;
         page.mesh.cantilever_pier_count += part.cantilever_pier_count;
@@ -3704,7 +3829,7 @@ void RoadRenderPageCache::rebuild_page(PageEntry& entry, std::uint64_t revision)
         page.mesh.fill_slope_sections += part.fill_slope_sections;
         page.mesh.retaining_wall_sections += part.retaining_wall_sections;
         page.mesh.drainage_sections += part.drainage_sections;
-        entry.vertex_ranges.emplace(id, std::pair{vertex_base, part.vertices.size()});
+        entry.vertex_ranges.emplace(id, std::pair{vertex_base, vertices.size()});
     }
     std::vector<transport::RoadSourceNodeId> node_ids(entry.nodes.begin(), entry.nodes.end());
     std::sort(node_ids.begin(), node_ids.end());
@@ -3754,6 +3879,7 @@ void RoadRenderPageCache::rebuild_page(PageEntry& entry, std::uint64_t revision)
     const std::size_t requested = std::max<std::size_t>(4096U, used + used / 4U);
     page.allocated_bytes = align_up(requested, 4096U);
     page.geometry_revision = revision;
+    if (compact_retained_geometry_) page.geometry.compact(page.mesh);
     entry.dirty = false;
 }
 
@@ -3784,6 +3910,7 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transp
     }
     const auto total_start = std::chrono::steady_clock::now();
     metrics_ = {};
+    rebuilt_page_views_.clear();
     const auto& node_metrics = node_cache_.rebuild(source);
     if (profile) profile->junction_ms = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - total_start).count();
@@ -3832,6 +3959,7 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transp
         RoadRenderBounds bounds;
         CorridorRenderLod lod;
         RoadRenderMesh mesh;
+        RoadGeometryStorage geometry;
     };
     std::vector<SegmentWork> work;
     work.reserve(dirty_.size());
@@ -3860,7 +3988,7 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transp
         if (segment->curve) for (const auto point:{segment->curve->p0,segment->curve->p1,
             segment->curve->p2,segment->curve->p3}) include(point);
         const auto lod=detail_for_bounds(detail_bounds);
-        work.push_back({segment, runtime, page_id, detail_bounds, lod, {}});
+        work.push_back({segment, runtime, page_id, detail_bounds, lod, {}, {}});
     }
     if (profile) {
         profile->segments.resize(work.size());
@@ -3890,6 +4018,7 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transp
             terrain_, item.runtime, item.lod, node_cache_.find_segment_cutbacks(item.segment->id),
             segment_driveways(driveway_accesses_, item.segment->id), nullptr,
             profile ? &profile->segments[i] : nullptr);
+        if (compact_retained_geometry_) item.geometry.compact(item.mesh);
     };
     if (parallel_mesh) {
         std::vector<std::function<void()>> jobs;
@@ -3922,6 +4051,7 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transp
             (previous_entry != segment_entries_.end() && !previous_entry->second.mesh.utility_anchors.empty());
         auto& entry = segment_entries_[id];
         entry.mesh = std::move(mesh);
+        entry.geometry = std::move(item.geometry);
         entry.page = page_id;
         entry.detail_bounds = item.bounds;
         entry.lod = item.lod;
@@ -3970,8 +4100,9 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transp
     for (const auto [entry, revision] : rebuild_pages) {
         (void)revision;
         ++metrics_.rebuilt_pages;
-        metrics_.geometry_upload_bytes += entry->page.mesh.vertices.size() * sizeof(RoadRenderVertex) +
-            entry->page.mesh.indices.size() * sizeof(std::uint32_t);
+        rebuilt_page_views_.push_back(&entry->page);
+        metrics_.geometry_upload_bytes += entry->page.vertex_count() * sizeof(RoadRenderVertex) +
+            entry->page.index_count() * sizeof(std::uint32_t);
     }
     if (!empty.empty()) {
         page_views_dirty_ = true;
@@ -3979,21 +4110,23 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transp
     }
     metrics_.page_rebuild_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - page_start).count();
     const auto publication_start = std::chrono::steady_clock::now();
+    page_membership_changed_ = page_views_dirty_;
     publish_pages();
     metrics_.segments = segment_entries_.size();
     metrics_.pages = page_entries_.size();
     metrics_.draw_calls = metrics_.pages;
     for (const auto& [id, entry] : segment_entries_) {
         (void)id;
-        if (entry.mesh.vertices.empty()) continue;
+        const auto vertices = entry.geometry.vertex_count(entry.mesh);
+        if (vertices == 0U) continue;
         const auto class_index = presentation_class_index(
             entry.mesh.presentation_metrics.road_class);
         ++metrics_.hierarchy_segments[class_index];
-        metrics_.hierarchy_vertices[class_index] += entry.mesh.vertices.size();
+        metrics_.hierarchy_vertices[class_index] += vertices;
     }
     for (const auto* page : page_views_) {
-        metrics_.vertices += page->mesh.vertices.size();
-        metrics_.indices += page->mesh.indices.size();
+        metrics_.vertices += page->vertex_count();
+        metrics_.indices += page->index_count();
         metrics_.bridge_deck_vertices += page->mesh.bridge_deck_vertices;
         metrics_.pier_count += page->mesh.pier_count;
         metrics_.tunnel_portal_count += page->mesh.tunnel_portal_count;
@@ -4015,7 +4148,7 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transp
         metrics_.fill_slope_sections += page->mesh.fill_slope_sections;
         metrics_.retaining_wall_sections += page->mesh.retaining_wall_sections;
         metrics_.drainage_sections += page->mesh.drainage_sections;
-        const auto used = page->mesh.vertices.size() * sizeof(RoadRenderVertex) + page->mesh.indices.size() * sizeof(std::uint32_t);
+        const auto used = page->vertex_count() * sizeof(RoadRenderVertex) + page->index_count() * sizeof(std::uint32_t);
         metrics_.used_bytes += used;
         metrics_.allocated_bytes += page->allocated_bytes;
     }
@@ -4037,18 +4170,12 @@ std::uint8_t RoadRenderPageCache::traffic_display(transport::RoadSegmentId id,
 }
 
 std::uint8_t RoadRenderPageCache::road_surface_value(const SegmentEntry& segment,
-    const RoadRenderVertex& vertex, std::uint8_t structural, std::uint8_t display) const noexcept {
-    if (display != 0U) return packed_road_visual_value(vertex, structural, display);
-    if (!snow_traffic_visible_ || vertex.road_profile == 0U || structural == 41U)
-        return structural;
-    const auto element = (vertex.road_flags >> road_render_element_shift) & 0xffU;
-    const auto furniture = RoadRenderGuardrail | RoadRenderPedestrianFence |
-        RoadRenderStreetLight | RoadRenderLampHead | RoadRenderTrafficSignal | RoadRenderRoadsideProp;
-    if (element != 0U || (vertex.road_flags & furniture) != 0U) return structural;
-    const auto direction = vertex.color[2];
-    const auto wear = direction == static_cast<float>(corridor::CorridorDirection::Forward) ?
-        segment.snow_forward : direction == static_cast<float>(corridor::CorridorDirection::Backward) ?
-        segment.snow_backward : segment.snow_shared;
+    std::uint8_t channel, std::uint8_t structural, std::uint8_t display) const noexcept {
+    if (display != 0U) return display != 255U && channel == 1U && structural != 0U ?
+        structural : display;
+    if (!snow_traffic_visible_ || channel < 2U || structural == 41U) return structural;
+    const auto wear = channel == 3U ? segment.snow_forward :
+        channel == 4U ? segment.snow_backward : segment.snow_shared;
     // 128–143 surface, 144–159 bridge. The shader restores the normal
     // material tag before shading. Selection and diagnostic colours win.
     return wear == 0U ? structural :
@@ -4064,7 +4191,9 @@ bool RoadRenderPageCache::repack_traffic(PageEntry& entry,
     for (std::size_t index = range.first; index < range.first + range.second; ++index) {
         const auto structural = index < page.structural_values.size() ?
             page.structural_values[index] : std::uint8_t{0U};
-        const auto value = road_surface_value(segment, page.mesh.vertices[index], structural, display);
+        const auto channel = compact_retained_geometry_ ? entry.surface_channels[index] :
+            road_surface_channel(page.mesh.vertices[index]);
+        const auto value = road_surface_value(segment, channel, structural, display);
         if (page.traffic_values[index] == value) continue;
         page.traffic_values[index] = value;
         changed = true;

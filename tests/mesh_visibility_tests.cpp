@@ -14,6 +14,7 @@
 #include "engine/graphics/contiguous_mesh_visibility.h"
 #include "engine/graphics/continuous_water_visibility.h"
 #include "engine/graphics/mesh_visibility.h"
+#include "engine/graphics/spatial_visibility_index.h"
 #include "engine/graphics/transparent_ranges.h"
 #include "engine/graphics/metro_view.h"
 #include "engine/graphics/photo_effects.h"
@@ -104,6 +105,49 @@ inline int reference_choose_level(const TerrainRange& r,std::span<const float,20
 }
 
 int main() {
+    {
+        // A spatial query must never hide a visible building, including tall
+        // bounds crossing cell boundaries and shadow frusta without depth clip.
+        using namespace metroplex::graphics;
+        std::mt19937 random{78123};
+        std::uniform_real_distribution<float> position(-10000.F,10000.F), size(1.F,600.F);
+        std::vector<MeshVisibilityRange> tiles(4096);
+        for (auto& tile : tiles) {
+            tile.minimum = {position(random),0.F,position(random)};
+            tile.maximum = {tile.minimum[0]+size(random),size(random),tile.minimum[2]+size(random)};
+        }
+        SpatialVisibilityIndex index;
+        std::vector<std::size_t> actual, expected;
+        for (unsigned publication=0;publication<3;++publication) {
+            if (publication) {
+                // Model a moved/removed tile followed by a different city load.
+                tiles.resize(tiles.size()/2);
+                for (auto& tile : tiles) { tile.minimum[0]+=3000.F;tile.maximum[0]+=3000.F; }
+            }
+            index.reset(tiles);
+            for (unsigned view=0;view<80;++view) for (bool depth : {false,true}) {
+                std::array<float,20> camera{};
+                const auto angle = position(random)*.001F;
+                const float scale = 1.F/(size(random)+25.F);
+                camera[0]=std::cos(angle)*scale;camera[2]=std::sin(angle)*scale;
+                camera[4]=std::sin(angle)*scale*.5F;camera[5]=scale;
+                camera[6]=-std::cos(angle)*scale*.5F;
+                camera[9]=.00001F;camera[10]=.0001F;camera[11]=.5F;
+                camera[15]=1.F;
+                if(view%2) {camera[12]=camera[2]*.5F;camera[14]=-camera[0]*.5F;}
+                camera[16]=position(random);camera[17]=position(random);
+                const MeshVisibilityFrustum frustum(camera,depth);
+                expected.clear();
+                for (std::size_t i=0;i<tiles.size();++i) if(frustum.visible(tiles[i])) expected.push_back(i);
+                index.query(frustum,actual);
+                if(actual!=expected) {std::cerr<<"Spatial tile query lost visibility or draw order\n";return 1;}
+            }
+        }
+        index.reset({});
+        std::array<float,20> camera{};camera[15]=1.F;
+        index.query(MeshVisibilityFrustum(camera),actual);
+        if(!actual.empty()) {std::cerr<<"Spatial tile query retained a cleared city\n";return 1;}
+    }
     {
         // CPU reference of the compact shader's Y-up full-sphere oct encoding.
         // This bounds individual UNORM8 texel error, not filtered GPU/image error.
@@ -1445,12 +1489,39 @@ int main() {
         if(!dynamic_shadow_cascade_allowed(true,std::numeric_limits<double>::quiet_NaN(),1024U) ||
             !dynamic_shadow_cascade_allowed(true,600.0,0U))return 287;
     }
+    {
+        // Max keeps the exact near projection. Outside it the stable zoom
+        // bands are conservative supersets and switch fewer times.
+        std::array<double, 3> previous_legacy{}, previous_stable{};
+        std::array<unsigned, 3> legacy_changes{}, stable_changes{};
+        RoadCamera view{};
+        const std::array<float, 3> sun{.6F,.8F,0.F};
+        for (unsigned height = 40; height <= 3000; ++height) {
+            view.world_height = height;
+            const auto legacy = sun_shadow_cameras(view, sun, 512U, 3.0, true);
+            const auto stable_cameras = sun_shadow_cameras(view, sun, 512U, 3.0, true, 1U, 3U, 1., 1., true);
+            for (std::size_t i = 0; i < stable_cameras.size(); ++i) {
+                const auto old_span = legacy[i].world_height;
+                const auto new_span = stable_cameras[i].world_height;
+                if (new_span < old_span || new_span > old_span * 1.267 ||
+                    (i == 0 && camera_root_constants(stable_cameras[i],1.0) != camera_root_constants(legacy[i],1.0)))
+                    return 7002;
+                legacy_changes[i] += (old_span != previous_legacy[i]);
+                stable_changes[i] += (new_span != previous_stable[i]);
+                previous_legacy[i] = old_span;
+                previous_stable[i] = new_span;
+            }
+        }
+        if (stable_changes[1] >= legacy_changes[1] || stable_changes[2] >= legacy_changes[2]) return 7003;
+    }
     // Verify phase on actual near/far viewport grids across XY and height
     // cell boundaries; arbitrary far ratios must expose fractional shifts.
     for(unsigned step:{16U,32U}) {
         constexpr unsigned map=2048U, far=1024U;
         const unsigned snap=map/step;
-        if(!coarse_shadow_snap_allowed(map,far,false,step) ||
+        if(!shadow_snap_preserves_texel_phase(4096U,4096U,8U) ||
+            shadow_snap_preserves_texel_phase(4096U,3073U,8U) ||
+            !coarse_shadow_snap_allowed(map,far,false,step) ||
             coarse_shadow_snap_allowed(map,1495U,false,step) ||
             coarse_shadow_snap_allowed(map,far,true,step) || coarse_shadow_snap_allowed(0U,0U,false,step) ||
             coarse_shadow_snap_allowed(map,far,false,0U) || coarse_shadow_snap_allowed(map,far,false,64U))return 177;

@@ -99,6 +99,14 @@ struct SolarClock {
     return std::sin(solar_phase);
 }
 
+[[nodiscard]] inline float evening_light_weight(float hour) noexcept {
+    constexpr auto smooth = [](float start, float end, float value) {
+        const float t = std::clamp((value - start) / (end - start), 0.0F, 1.0F);
+        return t * t * (3.0F - 2.0F * t);
+    };
+    return smooth(15.75F, 17.35F, hour) * (1.0F - smooth(18.65F, 20.0F, hour));
+}
+
 [[nodiscard]] inline SolarLighting evaluate_solar_lighting(float hour,
     const SeasonalEnvironment& season = SeasonalEnvironment{}, float azimuth_offset_degrees = 0.F,
     float evening_sun_strength = 1.65F) noexcept {
@@ -122,7 +130,7 @@ struct SolarClock {
     constexpr float noon_azimuth = -2.4468544F;
     const float azimuth = noon_azimuth + (hour - 12.0F) * std::numbers::pi_v<float> / 12.0F +
         azimuth_offset_degrees * std::numbers::pi_v<float> / 180.F;
-    const float evening = smoothstep(16.F, 18.F, hour) * (1.F - smoothstep(19.F, 20.F, hour));
+    const float evening = evening_light_weight(hour);
     const float twilight = daylight * (1.0F - smoothstep(0.12F, 0.58F, elevation_wave));
     const float high_sun = smoothstep(0.08F, 0.90F, elevation_wave);
 
@@ -148,7 +156,7 @@ struct SolarClock {
             // attenuating the low sun twice into a nearly unlit evening.
             (0.60F + daylight * 0.40F) * direct_sun;
         result.sun_color[index] = std::lerp(result.sun_color[index],
-            std::array<float, 3>{1.F, .47F, .16F}[index] * direct_sun * evening_sun_strength, evening);
+            std::array<float, 3>{1.F, .40F, .115F}[index] * direct_sun * evening_sun_strength, evening);
         result.ambient_color[index] = night_ambient[index] +
             (day_ambient[index] - night_ambient[index]) * daylight;
         // Broad cool skylight keeps city masses legible at golden

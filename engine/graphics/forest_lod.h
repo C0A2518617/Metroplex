@@ -253,20 +253,25 @@ inline ForestBillboardProfile forest_billboard_profile(unsigned variant) {
     return result;
 }
 
-// One opaque, single-colour outline: no alpha atlas or duplicate back faces.
-// A centre fan carries the fitted front-surface depth, so terrain cannot bury
-// a crown merely because its former flat carrier sat at the crown centre.
+// Shadow draws use the fitted outline. Colour draws read the UV rectangle;
+// the shared centre vertex carries front-surface depth for both projections.
 inline RoadRenderMesh build_terrain_tree_billboard_prototype() {
     RoadRenderMesh result;
     constexpr std::array<std::array<float,2>,8> outline{{
         {0,1},{.72F,.65F},{1,.15F},{.80F,-.65F},
         {0,-1},{-.80F,-.65F},{-1,.15F},{-.72F,.65F}}};
-    for(const auto& point:outline) {
+    constexpr std::array<std::array<float,2>,8> uv{{
+        {.5F,0},{1,0},{1,.5F},{1,1},{.5F,1},{0,1},{0,.5F},{0,0}}};
+    for(std::size_t index=0;index<outline.size();++index) {
+        const auto& point=outline[index];
         forest_lod_detail::vertex(result,point[0],point[1],0,0,1,0,1.0F);
         result.vertices.back().asset_material|=forest_leaf_proxy_material_marker;
+        std::ranges::copy(uv[index],result.vertices.back().road_coordinates);
     }
     forest_lod_detail::vertex(result,0,0,0,0,1,0,1.0F);
     result.vertices.back().asset_material|=forest_leaf_proxy_material_marker;
+    result.vertices.back().road_coordinates[0]=.5F;
+    result.vertices.back().road_coordinates[1]=.5F;
     for(std::uint32_t i=0;i<outline.size();++i)
         result.indices.insert(result.indices.end(),{8U,i,(i+1U)%8U});
     return result;

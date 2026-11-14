@@ -2029,7 +2029,11 @@
                 const auto desired_road_lod = visual_road_lod_for_camera(
                     camera.world_height, active_road_lod);
                 const auto road_lod_request_started = std::chrono::steady_clock::now();
-                refresh_road_lod_prewarm(desired_road_lod);
+                if (startup_loading_active || std::abs(camera_zoom_velocity) > .04)
+                    initial_road_idle_since = {};
+                else if (initial_road_idle_since == std::chrono::steady_clock::time_point{})
+                    initial_road_idle_since = std::chrono::steady_clock::now();
+                refresh_road_lod_prewarm(desired_road_lod, geometry_dirty, selected.has_value());
                 frame_phases.road_lod_request_ms = std::chrono::duration<double, std::milli>(
                     std::chrono::steady_clock::now()-road_lod_request_started).count();
                 const auto maximum_terrain_radius = shipping_settings.graphics ==
@@ -2082,11 +2086,14 @@
                 if (graphics::metro_draw_detailed_terrain(zoom_band)) {
                     constexpr std::size_t request_window = 48U;
                     const auto in_flight_limit = camera_busy ? 16U : 24U;
-                    auto requests = terrain_heightfield.missing_residency_pages(
-                        camera.center_x, camera.center_y, residency_radius, request_window/2U);
-                    const auto ahead=terrain_heightfield.missing_residency_pages(
-                        stream_center_x,stream_center_z,residency_radius,request_window/2U);
-                    requests.insert(requests.end(),ahead.begin(),ahead.end());
+                    const bool prefetch = lookahead_pages != 0;
+                    auto requests = terrain_heightfield.missing_residency_pages(camera.center_x,
+                        camera.center_y, residency_radius, prefetch ? request_window/2U : request_window);
+                    if (prefetch) {
+                        const auto ahead=terrain_heightfield.missing_residency_pages(
+                            stream_center_x,stream_center_z,residency_radius,request_window/2U);
+                        requests.insert(requests.end(),ahead.begin(),ahead.end());
+                    }
                     for (const auto coord : requests) {
                         std::uint64_t request_epoch = 0U;
                         bool submit = false;
@@ -2399,7 +2406,7 @@
                     selection_overlay_checked_at=pick_time;preview_upload_required=true;
                 }
                 if (!entity_hover_enabled) {
-                    if (hovered_entity || hovered_train) preview_upload_required=true;
+                    if (visible_hover_selection(hovered_entity) || hovered_train) preview_upload_required=true;
                     hovered_entity={}; hovered_actor.reset(); hovered_tree.reset(); hovered_static_individual.reset(); hovered_station_person.reset(); hovered_train.reset();
                     entity_pick_checked_at={};
                 } else if (world_click || current_entity_ray != entity_pick_ray ||
@@ -2494,9 +2501,11 @@
                         static_hit(parcel_vehicle_pick_index,ui::SelectionKind::Vehicle);
                         static_hit(parcel_person_pick_index,ui::SelectionKind::Pedestrian);
                         static_hit(parcel_tree_pick_index,ui::SelectionKind::Tree);
-                        if (auto hit=entity_pick_index.pick_tree(cursor_ray_origin,cursor_ray_direction,nearest,
+                        if (auto hit=graphics::metro_draw_vegetation(stable_metro_band)?
+                            entity_pick_index.pick_tree(cursor_ray_origin,cursor_ray_direction,nearest,
                                 camera.center_x,camera.center_y,
-                                [&](const auto* tile){return renderer.vegetation_tile_pickable(tile);} )) {
+                                [&](const auto* tile){return renderer.vegetation_tile_pickable(tile);}) :
+                            std::nullopt) {
                             nearest=hit->distance;hovered_actor.reset();hovered_station_person.reset();hovered_tree=*hit;
                             hovered_entity={ui::SelectionKind::Tree,hit->tree.stable_id,0U};
                         }
@@ -2571,7 +2580,7 @@
                     // cached visible body before allowing that proxy to occlude.
                     if(building_target && building_proxy_distance<nearest) {
                         bool choose_building=!hovered_entity && !hovered_train;
-                        if(!choose_building) if(const auto* body=selection_building_body(building_target))
+                        if (!choose_building && world_click) if (const auto* body=selection_building_body(building_target))
                             choose_building=graphics::selection_mesh_ray(body->body,cursor_ray_origin,cursor_ray_direction,nearest).has_value();
                         if(choose_building) {
                             hovered_entity=building_target;hovered_actor.reset();hovered_station_person.reset();
@@ -2585,21 +2594,23 @@
                             return std::abs(dx*c+dz*s)<=f.width*.5+.5 &&
                                 std::abs(-dx*s+dz*c)<=f.depth*.5+.5;
                         };
-                        for(const auto& station:rail_network.stations()) {
-                            const auto site=rail::rail_station_site_layout(station,rail_network.station_heading_radians(station.id));
-                            if(std::any_of(site.protected_footprints().begin(),site.protected_footprints().end(),inside)) {
-                                hovered_entity={ui::SelectionKind::Station,station.id,0U};break;
+                        if (world_click) {
+                            for (const auto& station : rail_network.stations()) {
+                                const auto site=rail::rail_station_site_layout(station,rail_network.station_heading_radians(station.id));
+                                if (std::any_of(site.protected_footprints().begin(),site.protected_footprints().end(),inside)) {
+                                    hovered_entity={ui::SelectionKind::Station,station.id,0U};break;
+                                }
                             }
-                        }
-                        if(!hovered_entity) for(const auto& depot:rail_network.depots()) {
-                            if(inside(rail_depot_site(depot.x,depot.z,depot.heading_radians).footprint)) {
-                                hovered_entity={ui::SelectionKind::Depot,depot.id,0U};break;
+                            if (!hovered_entity) for (const auto& depot : rail_network.depots()) {
+                                if (inside(rail_depot_site(depot.x,depot.z,depot.heading_radians).footprint)) {
+                                    hovered_entity={ui::SelectionKind::Depot,depot.id,0U};break;
+                                }
                             }
-                        }
-                        if(!hovered_entity) for(const auto& facility:utility_facility_placements) {
-                            if(inside({facility.x,facility.z,facility.width,facility.depth,facility.rotation})) {
-                                hovered_entity={ui::SelectionKind::Utility,facility.id,
-                                    static_cast<std::uint32_t>(facility.kind)+1U};break;
+                            if (!hovered_entity) for (const auto& facility : utility_facility_placements) {
+                                if (inside({facility.x,facility.z,facility.width,facility.depth,facility.rotation})) {
+                                    hovered_entity={ui::SelectionKind::Utility,facility.id,
+                                        static_cast<std::uint32_t>(facility.kind)+1U};break;
+                                }
                             }
                         }
                         if(!hovered_entity) for(const auto& facility:visual_civic.facilities()) {
@@ -2608,14 +2619,10 @@
                                 hovered_entity={ui::SelectionKind::Civic,facility.id,0U};break;
                             }
                         }
-                        if(!hovered_entity && (player_ui.tool!=ui::PlayerTool::Demolition ||
-                            pick_demolition_rail().first==0U)) {
-                            const auto road=player_ui.tool==ui::PlayerTool::Demolition ?
-                                terrain::pick_demolition_road_ray(terrain_heightfield,road_source,cursor_ray_origin,
-                                    cursor_ray_direction,std::max(0.8,camera.world_height*.015),underground_view) :
-                                (underground_view ? graphics::pick_tunnel_road_segment(road_source,terrain_heightfield,
+                        if(world_click && !hovered_entity && player_ui.tool!=ui::PlayerTool::Demolition) {
+                            const auto road = underground_view ? graphics::pick_tunnel_road_segment(road_source,terrain_heightfield,
                                     cursor,std::max(0.8,camera.world_height*.015)) : graphics::pick_road_segment(road_source,
-                                    cursor,std::max(0.8,camera.world_height*.015)));
+                                    cursor,std::max(0.8,camera.world_height*.015));
                             if(road) hovered_entity={ui::SelectionKind::Road,*road,0U};
                         }
                     }
@@ -2623,7 +2630,9 @@
                     const auto selected_source=world_selection.current().generation;
                     const bool selected_moving=(selected_kind==ui::SelectionKind::Vehicle && selected_source==0U) ||
                         (selected_kind==ui::SelectionKind::Pedestrian && selected_source<4U) || train_selection.current().has_value();
-                    if(previous_entity!=hovered_entity || previous_train!=hovered_train || view_changed ||
+                    const auto visible_hover = visible_hover_selection(hovered_entity);
+                    if (visible_hover_selection(previous_entity)!=visible_hover || previous_train!=hovered_train ||
+                        (view_changed && (visible_hover || world_selection.current() || hovered_train || train_selection.current())) ||
                         (player_ui.speed!=ui::SimulationSpeed::Paused && (hovered_actor || hovered_station_person || hovered_train || selected_moving)))
                         preview_upload_required=true;
                 }

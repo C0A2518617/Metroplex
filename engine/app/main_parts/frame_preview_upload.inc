@@ -11,7 +11,8 @@
                     };
                     const auto selected_entity = selection_overlay_enabled ?
                         world_selection.current() : ui::SelectionRef{};
-                    const auto visual_selection = hovered_entity ? hovered_entity : selected_entity;
+                    const auto visible_hover = visible_hover_selection(hovered_entity);
+                    const auto visual_selection = visible_hover ? visible_hover : selected_entity;
                     const auto selected_train = selection_overlay_enabled ? train_selection.current() : std::nullopt;
                     const auto visual_hovered_train = hovered_train && hovered_train!=selected_train ?
                         hovered_train : std::nullopt;
@@ -60,7 +61,11 @@
                                 [&](const auto& value) {return value.id==selection.id;});
                             if(facility!=facilities.end()) surface=graphics::build_civic_facility_mesh(*facility,&terrain_heightfield);
                         } else if (selection.kind == ui::SelectionKind::Road) {
-                            if(const auto* mesh=road_cache.segment_mesh(selection.id)) surface=*mesh;
+                            const auto* detailed = selected_road_overlay_lod ?
+                                ready_road_lods[road_lod_index(*selected_road_overlay_lod)].get() : nullptr;
+                            if (!detailed || !detailed->decode_segment_mesh(selection.id, surface)) {
+                                if (const auto* mesh = road_cache.segment_mesh(selection.id)) surface = *mesh;
+                            }
                         } else if (selection.kind == ui::SelectionKind::Station || selection.kind == ui::SelectionKind::Depot) {
                             surface=graphics::rail_object_render_mesh(renderer.rail_mesh_for_selection(),cached_rail_object_ranges,
                                 selection.kind==ui::SelectionKind::Station ? graphics::RailObjectKind::Station :
@@ -83,15 +88,26 @@
                         if (selection.kind != ui::SelectionKind::Building) {
                             append_entity_overlay(entity_geometry(selection));return;
                         }
-                        auto* entry=selection_building_body(selection);
-                        if(!entry)return;
-                        if(!entry->overlay_valid || entry->eye!=overlay_eye || entry->stroke!=stroke ||
-                            entry->fill!=fill || entry->accent!=accent) {
-                            entry->eye=overlay_eye;entry->stroke=stroke;entry->fill=fill;entry->accent=accent;
-                            entry->overlay=graphics::entity_hover_overlay(entry->body,overlay_eye,stroke,fill,accent);
-                            entry->overlay_valid=true;
+                        const auto* building = std::as_const(parcel_buildings).find(
+                            building::BuildingReference{selection.id, selection.generation});
+                        if (!building) return;
+                        const auto footprint = occupied_building_footprint(*building);
+                        const double c = std::cos(footprint.rotation), s = std::sin(footprint.rotation);
+                        const double width = footprint.width * .5 + stroke;
+                        const double depth = footprint.depth * .5 + stroke;
+                        const auto corner = [&](double x, double z) {
+                            return transport::RoadWorldPosition{
+                                footprint.center_x + x*c - z*s, footprint.center_z + x*s + z*c};
+                        };
+                        const std::array corners{corner(-width,-depth), corner(width,-depth),
+                            corner(width,depth), corner(-width,depth)};
+                        auto color = accent;
+                        color[3] = selected_entity == selection ? .98F : .75F;
+                        for (std::size_t index = 0; index < corners.size(); ++index) {
+                            append_utility_overlay_link(entity_overlay, corners[index],
+                                corners[(index + 1U) % corners.size()], terrain_heightfield, color,
+                                std::max(.06, stroke));
                         }
-                        (void)append_rail_preview_mesh(entity_overlay,entry->overlay);
                     };
                     append_selection_overlay(visual_selection);
                     if (selected_entity && selected_entity!=visual_selection)
@@ -154,12 +170,6 @@
                         renderer.set_preview_mesh(preview.mesh);
                     } else if (!entity_overlay.vertices.empty() && !entity_overlay.indices.empty()) {
                         renderer.set_preview_mesh(std::move(entity_overlay));
-                    } else if (!hovered_entity && demolition_rail_hover_active && !demolition_rail_hover_edges.empty()) {
-                        auto color=theme_color;color[3]=0.96F;
-                        renderer.set_preview_mesh(graphics::build_rail_service_preview_mesh(
-                                rail_network, demolition_rail_hover_edges,
-                                std::span<const rail::RailServiceStop>{}, color, &terrain_heightfield,
-                                underground_view));
                     } else if (station_module_active) {
                         graphics::RoadRenderMesh ghost;
                         const auto& request = station_module_preview.request;

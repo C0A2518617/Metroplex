@@ -15,6 +15,16 @@ $executable=Join-Path $repo 'build/web-ui-release/bin/metroplex.exe'
 if (-not $SkipBuild -and ($Build -or $Mode -eq 'Capture' -or -not (Test-Path -LiteralPath $executable))) {
     & "$repo/build.bat" build
     if ($LASTEXITCODE -ne 0) { throw 'web-ui-release build failed' }
+    if ($Mode -eq 'Play') {
+        $runtime = Split-Path -Parent $executable
+        $builtAt = (Get-Item -LiteralPath $executable).LastWriteTimeUtc
+        $staleWorld = @('hachiyo-buildings.mpx','hachiyo-overview-bounds.mpx','hachiyo-initial-details.mpx' |
+            Where-Object {
+                $asset = Get-Item -LiteralPath (Join-Path $runtime "assets/worlds/$_") -ErrorAction SilentlyContinue
+                -not $asset -or $asset.LastWriteTimeUtc -lt $builtAt
+            })
+        if ($staleWorld.Count) { & "$PSScriptRoot/bake_hachiyo_world.ps1" -Runtime $runtime }
+    }
 }
 if (-not (Test-Path -LiteralPath $executable)) {
     throw 'No web-ui-release executable. Run build.bat build or launch with -Build.'

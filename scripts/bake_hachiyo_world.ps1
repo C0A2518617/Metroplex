@@ -9,14 +9,14 @@ $exe = Join-Path $runtimeRoot 'metroplex.exe'
 $profile = Join-Path ([IO.Path]::GetTempPath()) ('metroplex-hachiyo-bake-' + [Guid]::NewGuid().ToString('N'))
 $log = Join-Path $profile 'Metroplex/logs/metroplex.log'
 $worlds = Join-Path $runtimeRoot 'assets/worlds'
-$packages = 'hachiyo-buildings.mpx', 'hachiyo-overview-bounds.mpx'
+$packages = 'hachiyo-buildings.mpx', 'hachiyo-overview-bounds.mpx', 'hachiyo-initial-details.mpx'
 $started = [DateTime]::UtcNow
 $previousProfile = $env:LOCALAPPDATA
 $process = $null
 $missing = $packages
 $settings = Join-Path $profile 'Metroplex'
 New-Item -ItemType Directory -Path $settings -Force | Out-Null
-@('version=2','width=1920','height=1080','fullscreen=0','vsync=0','graphics=3') |
+@('version=2','width=1920','height=1080','fullscreen=1','vsync=0','graphics=3') |
     Set-Content -Encoding ascii -LiteralPath (Join-Path $settings 'settings.ini')
 @('renderPurpose=5','shadowResolution=2','detailRadius=2','dynamicResolutionMinimum=1',
     'drawDistance=1.5','vegetationDetail=2','smallPropFadeDistance=1.75') |
@@ -24,7 +24,8 @@ New-Item -ItemType Directory -Path $settings -Force | Out-Null
 try {
     $env:LOCALAPPDATA = $profile
     $process = Start-Process -FilePath $exe -WorkingDirectory $runtimeRoot -PassThru -WindowStyle Hidden `
-        -ArgumentList '--play-city=hachiyo','--bake-hachiyo-buildings','--bake-hachiyo-overview-bounds','--perf-flush-every-log'
+        -ArgumentList '--play-city=hachiyo','--region-center=0','--time-of-day=14.5','--bake-hachiyo-buildings',
+            '--bake-hachiyo-overview-bounds','--bake-hachiyo-initial-details','--perf-flush-every-log'
     while (-not $process.HasExited -and [DateTime]::UtcNow -lt $started.AddSeconds($TimeoutSeconds)) {
         $missing = @($packages | Where-Object {
             $asset = Get-Item -LiteralPath (Join-Path $worlds $_) -ErrorAction SilentlyContinue

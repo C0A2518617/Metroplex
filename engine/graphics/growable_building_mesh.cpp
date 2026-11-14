@@ -2549,6 +2549,20 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
             ++metrics.skipped_limits;
             continue;
         }
+        if (building.lifecycle != building::BuildingLifecycleState::UnderConstruction &&
+            condition_band < 2U && damage_band == 0U &&
+            layer != GrowableMeshLayer::NearDetails && layer != GrowableMeshLayer::MidDetails &&
+            building.land_use == building::BuildingUse::Commercial &&
+            assets::procgen::supports_building_signs(*document)) {
+            RoadRenderMesh signs;
+            if (append_building_signs(signs,*document,building.id,
+                    maximum_vertices-generated.vertices.size(),maximum_indices-generated.indices.size()) &&
+                !signs.vertices.empty()) {
+                if (append_transformed(generated,signs,placed_parcel,effective_scale,ground,
+                        visual_seed,document->growable.use,document->growable.density,vertical_scale,
+                        nullptr,true)) ++metrics.night_sign_props;
+            }
+        }
         const auto tenant_appearance=system.tenant_appearance(building.id);
         if (output_body_spans != nullptr)
             body_spans.push_back({building.id, tenant_body_first, generated.vertices.size() - tenant_body_first});
@@ -2911,6 +2925,17 @@ bool build_growable_building_gallery_range_mesh(
         // even though normal simulation already used a consistent seed.
         gallery_building.variation_seed = gallery_seed;
         mark_building_weathering(generated,gallery_first,gallery_building,gallery_band);
+        if (gallery_band<2U && assets::procgen::supports_building_signs(*display_document)) {
+            RoadRenderMesh signs;
+            if (!append_building_signs(signs,*display_document,gallery_seed,
+                    maximum_vertices-generated.vertices.size(),maximum_indices-generated.indices.size()) ||
+                !append_transformed(generated,signs,parcel,1.F,0.F,gallery_seed,
+                    display_document->growable.use,display_document->growable.density,gallery_vertical,
+                    nullptr,true)) {
+                if (error != nullptr) *error = "growable building gallery sign mesh exceeded limits";
+                return false;
+            }
+        }
         if (assets::procgen::automatic_building_signage_enabled() && gallery_band<2U) {
             const auto signs=assets::procgen::make_night_sign_layout(*display_document,
                 display_document->growable.use,display_document->growable.density,gallery_seed,1.F,

@@ -474,10 +474,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 // Initial city upload may still carry its coarser startup LOD.
                 // Wait for the requested road markings before capturing or
                 // timing the settled near view, as for the LOD-return capture.
-                const bool local_road_detail_ready = !initial_road_build && (!graphics::metro_draw_local_roads(local_activity_band) ||
-                    active_road_lod == graphics::corridor_lod_for_visual_detail(visual_road_band) ||
-                    road_lod_suppressed_signatures[road_lod_index(
-                        graphics::corridor_lod_for_visual_detail(visual_road_band))] == road_lod_signature);
+                const auto requested_road_lod = graphics::corridor_lod_for_visual_detail(visual_road_band);
+                const auto requested_road_index = road_lod_index(requested_road_lod);
+                const bool retained_road_detail_ready = ready_road_lod_gpu[requested_road_index] ||
+                    requested_road_lod == graphics::CorridorRenderLod::Far;
+                const bool local_road_detail_ready = !initial_road_build && (
+                    !graphics::metro_draw_local_roads(local_activity_band) ||
+                    (retained_road_mode ? retained_road_detail_ready : active_road_lod == requested_road_lod) ||
+                    road_lod_suppressed_signatures[requested_road_index] == road_lod_signature);
                 const bool overview_ready = graphics::metro_draw_detailed_terrain(stable_metro_band) ||
                     (metro_overview_hash != 0U && graphics::metro_overview_covers_footprint(
                         metro_overview.bounds, graphics::metro_camera_ground_footprint(

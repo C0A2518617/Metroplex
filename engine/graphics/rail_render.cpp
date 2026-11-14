@@ -1,4 +1,5 @@
 #include "engine/graphics/rail_render.h"
+#include "engine/graphics/road_wire_animation.h"
 #include "engine/graphics/building_surface_texture.h"
 #include "engine/graphics/night_signage_mesh.h"
 #include "engine/graphics/rail_cant.h"
@@ -227,6 +228,28 @@ void offset_ribbon(RoadRenderMesh& mesh, const RailPathSample& first, const Rail
     quad(mesh, first.x + nx * offset, first.z + nz * offset, first.elevation,
         second.x + nx * offset, second.z + nz * offset, second.elevation,
         width, color, visual_code, height_offset);
+}
+
+void catenary_wire(RoadRenderMesh& mesh, const RailPathSample& first, const RailPathSample& second,
+    double offset, const float color[4], double height) {
+    constexpr double half_width = .012;
+    const double dx = second.x - first.x, dz = second.z - first.z;
+    const double length = std::hypot(dx, dz);
+    if (!(length > .001) || !std::isfinite(length)) return;
+    const auto begin = mesh.vertices.size();
+    offset_ribbon(mesh, first, second, offset, half_width, color, rail_track_visual_code, height);
+    if (mesh.vertices.size() - begin != 4U) return;
+    const double x = -dz * half_width / length, z = dx * half_width / length;
+    for (std::size_t i = 0; i < 4U; ++i) {
+        const double side = i == 1U || i == 2U ? 1.0 : -1.0;
+        auto& vertex = mesh.vertices[begin + i];
+        vertex.asset_material = rail_wire_material_marker;
+        vertex.authored_texture_id = pack_wire_offset(x * side, 0.0, z * side);
+        // The shader uses the conductor axis to keep a narrow line visible
+        // even when the original horizontal ribbon is viewed edge-on.
+        vertex.road_coordinates[0] = static_cast<float>(dx * side / length);
+        vertex.road_coordinates[1] = static_cast<float>(dz * side / length);
+    }
 }
 
 void offset_prism(RoadRenderMesh& mesh, const RailPathSample& first,
@@ -3253,6 +3276,8 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                             for (auto i=head_begin;i<mesh.vertices.size();++i) mesh.vertices[i].asset_material |= rail_corridor_head_marker;
                         }
                         bank_track_vertices(mesh,track_begin,cant,edge.id,first,second,offset);
+                        if (render_catenary && edge.elevation_mode != rail::RailElevationMode::Underground)
+                            catenary_wire(mesh, first, second, offset, catenary_color, 5.05);
                     }
                 }
                 first_index = second_index;
@@ -3308,10 +3333,8 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                 // The thin contact wire survives the metropolitan camera and
                 // distinguishes an electrified railway from road markings.
                 if (render_catenary && edge.elevation_mode != rail::RailElevationMode::Underground) {
-                    offset_ribbon(mesh, shifted_first, shifted_second, 0.0, 0.012,
-                        catenary_color, rail_track_visual_code, 5.05);
-                    offset_ribbon(mesh, shifted_first, shifted_second, 0.0, 0.012,
-                        catenary_color, rail_track_visual_code, 5.65);
+                    catenary_wire(mesh, shifted_first, shifted_second, 0.0, catenary_color, 5.05);
+                    catenary_wire(mesh, shifted_first, shifted_second, 0.0, catenary_color, 5.65);
                     if (lod == CorridorRenderLod::Near) {
                         const double first_hanger=(std::floor(catenary_distance/6.0)+1.0)*6.0;
                         for (double at=first_hanger;at<=catenary_distance+length;at+=6.0) {
@@ -3457,7 +3480,7 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                 sleeper(mesh, a, b, static_cast<double>(i)/count, ties, rail_track_visual_code, surface);
             if (station.elevation_mode != rail::RailElevationMode::Underground) {
                 for (double height : {5.05, 5.65})
-                    offset_ribbon(mesh, a, b, 0.0, .012, catenary_color, rail_track_visual_code, height);
+                    catenary_wire(mesh, a, b, 0.0, catenary_color, height);
             }
         }
     };
@@ -4210,10 +4233,8 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                     station.x + nx * track_offset + tx * layout_spec.half_track_length,
                     station.z + nz * track_offset + tz * layout_spec.half_track_length,
                     elevation};
-                offset_ribbon(mesh, first, second, 0.0, 0.012, catenary_color,
-                    rail_track_visual_code, 5.05);
-                offset_ribbon(mesh, first, second, 0.0, 0.012, catenary_color,
-                    rail_track_visual_code, 5.65);
+                catenary_wire(mesh, first, second, 0.0, catenary_color, 5.05);
+                catenary_wire(mesh, first, second, 0.0, catenary_color, 5.65);
                 if (lod==CorridorRenderLod::Near) {
                     const double length=layout_spec.half_track_length*2.0;
                     for (double at=6.0;at<length;at+=6.0) {

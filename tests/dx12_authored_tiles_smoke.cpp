@@ -1,5 +1,7 @@
 #include "engine/graphics/dx12/dx12_renderer.h"
+#include "engine/graphics/async_building_details.h"
 #include "engine/graphics/authored_surface_tags.h"
+#include "engine/graphics/industrial_smoke.h"
 #include "engine/platform/windows/win32_window.h"
 #include "engine/terrain/terrain_material.h"
 
@@ -510,6 +512,62 @@ void render_issue_regressions(Renderer& renderer,const std::filesystem::path& di
     renderer.set_shadow_cache(true);
     renderer.clear_building_details();
     renderer.set_placed_props_mesh({});renderer.set_building_debris_mesh({});
+
+    // Compare ordinary and dictionary detail storage through the actual
+    // opaque/transparent, shadow and smoke PSOs. Pass bins append index
+    // suffixes, while shadow/smoke continue to address the original prefix.
+    append_industrial_smoke(mixed_detail,0,25,0,42U,2U);
+    const auto original_vertices=mixed_detail.vertices;
+    for (const bool wide : {false,true}) {
+        auto fixture=mixed_detail;
+        if (wide) {
+            for (std::uint32_t i=0;i<65537U;++i) {
+                auto vertex=original_vertices.front();
+                vertex.position[0]=float(i%257U)*.001F;
+                vertex.position[2]=float(i/257U)*.001F;
+                fixture.vertices.push_back(vertex);
+            }
+        } else while(fixture.vertices.size()<2048U)
+            fixture.vertices.push_back(original_vertices[fixture.vertices.size()%original_vertices.size()]);
+        fixture.structural_values.assign(fixture.vertices.size(),254U);
+        RoadCamera detail_camera;
+        detail_camera.world_height=85;detail_camera.distance=150;detail_camera.pitch=.35;detail_camera.target_height=8;
+        renderer.set_camera(detail_camera,MetroZoomBand::Close);
+        renderer.set_animation_time(0);renderer.set_shadow_cache(false);
+        renderer.begin_building_detail_city(9002U);renderer.publish_building_detail_body(9002U);
+        const BuildingDetailTile coordinate{0,0};
+        const std::array<std::uint64_t,1> keys{coordinate.key()};
+        renderer.select_building_details(keys);
+        const auto upload=[&](bool dictionary) {
+            BuildingDetailResult result;
+            result.tile=coordinate;result.city_epoch=9002U;result.layer=GrowableMeshLayer::NearDetails;
+            result.mesh=fixture;result.render_data=prepare_building_detail_render_data(result.mesh);
+            require(result.render_data.dictionary,"detail fixture failed to choose smaller dictionary storage");
+            require(result.render_data.compact.narrow_indices!=wide,"detail fixture index width mismatch");
+            require(!result.render_data.overlay_bins.upload_indices.empty(),"detail fixture did not exercise bin suffix");
+            require(!result.render_data.smoke_ranges.empty(),"detail fixture omitted smoke");
+            if (!dictionary) {result.render_data.dictionary=false;result.render_data.compact={};}
+            for (unsigned attempt=0;attempt<100U;++attempt) {
+                if(renderer.stage_building_detail(result))return;
+                frame(renderer);
+            }
+            throw std::runtime_error("dictionary detail upload made no progress");
+        };
+        upload(false);
+        const auto name=wide ? "detail-wide-" : "detail-narrow-";
+        const auto ordinary=capture(renderer,directory/(std::string(name)+"ordinary.png"));
+        require(renderer.frame_metrics().scene_detail_triangles[2]>0,"dictionary detail fixture was not drawn");
+        renderer.refresh_building_details();
+        require(capture(renderer,directory/(std::string(name)+"pending.png"))==ordinary,
+            "detail format refresh hid old buffers before publication");
+        upload(true);
+        require(capture(renderer,directory/(std::string(name)+"dictionary.png"))==ordinary,
+            "dictionary detail storage changed opaque/transparent/shadow/smoke pixels");
+        renderer.set_shadow_cache(true);
+        require(capture(renderer,directory/(std::string(name)+"cached.png"))==ordinary,
+            "dictionary detail storage changed cached shadow pixels");
+        renderer.clear_building_details();
+    }
 }
 
 std::vector<std::uint8_t> png_pixels(const std::filesystem::path& path) {
@@ -1419,6 +1477,20 @@ int main(int argc,char** argv) {
         renderer.select_building_details(detail_keys);
         stage_detail(renderer,10,old_mesh,8);
         require(renderer.has_building_detail(10),"new city detail could not upload");
+        const auto last_complete_view = capture(renderer,directory / "complete_detail_view.png");
+        const std::array<std::uint64_t,2> next_view{30U,40U};
+        require(!renderer.select_complete_building_detail_view(GrowableMeshLayer::NearDetails,next_view,next_view,{}),
+            "empty incoming view replaced its completed predecessor");
+        stage_detail(renderer,30,new_mesh,8);
+        require(!renderer.select_complete_building_detail_view(GrowableMeshLayer::NearDetails,next_view,next_view,{}),
+            "partial incoming view published");
+        require(capture(renderer,directory / "pending_detail_view.png") == last_complete_view,
+            "staged detail became visible before the view was complete");
+        stage_detail(renderer,40,distant,8);
+        require(renderer.select_complete_building_detail_view(GrowableMeshLayer::NearDetails,next_view,next_view,{}),
+            "complete incoming view could not publish");
+        require(capture(renderer,directory / "replacement_detail_view.png") != last_complete_view,
+            "published view did not replace the old detail");
         renderer.clear_building_details();
         std::vector<Revision> many;
         for (std::uint64_t key = 100; key < 230; ++key) {
@@ -1773,6 +1845,124 @@ int main(int argc,char** argv) {
         render_issue_regressions(renderer,directory);
         renderer.shutdown();
         validate_gpu_messages(queue.Get());
+    });
+    run("authored-tile-indirect",[&] {
+        constexpr auto setting = L"METROPLEX_AUTHORED_TILE_INDIRECT";
+        std::array<wchar_t, 32768> previous{};
+        const auto length = GetEnvironmentVariableW(setting, previous.data(), static_cast<DWORD>(previous.size()));
+        struct RestoreIndirectSetting {
+            const wchar_t* previous;
+            ~RestoreIndirectSetting() { SetEnvironmentVariableW(L"METROPLEX_AUTHORED_TILE_INDIRECT", previous); }
+        } restore{length != 0 && length < previous.size() ? previous.data() : nullptr};
+        const auto render_tiles = [&](bool indirect) {
+            require(SetEnvironmentVariableW(setting, indirect ? L"1" : L"0") != 0,
+                "could not select authored tile submission path");
+            Renderer renderer;
+            renderer.initialize(window.native_handle(), window.width(), window.height());
+            auto queue = validation_queue(renderer);
+            renderer.set_vsync(false);
+            renderer.set_visual_quality(3U);
+            renderer.set_deterministic_capture(true);
+            renderer.set_exact_flat_terrain(true);
+            renderer.set_shadow_cache(false);
+            renderer.set_time_of_day(14.5F);
+            RoadCamera camera;
+            camera.world_height = 180;
+            camera.pitch = 1.1;
+            renderer.set_camera(camera, MetroZoomBand::Close);
+            renderer.set_authored_building_mesh(box(0, 180, .1F, {.35F,.4F,.3F}));
+            renderer.set_authored_building_tiles_visible(true);
+            for (std::uint64_t key = 0; key < 36; ++key) {
+                auto mesh = box(static_cast<float>(key % 6) * 9.F - 22.5F, 2.5F, 8.F, {.7F,.3F,.2F});
+                const auto z = static_cast<float>(key / 6) * 9.F - 22.5F;
+                for (auto& vertex : mesh.vertices) vertex.position[2] += z;
+                if (key % 2U != 0U) mesh = dictionary_fixture(std::move(mesh));
+                stage(renderer, key, 1, mesh);
+                require(commit(renderer, {{key, 1}}), "indirect fixture tile commit failed");
+            }
+            const auto hash = capture(renderer, directory / (indirect ? "tile-indirect.png" : "tile-direct.png"));
+            const auto metrics = renderer.frame_metrics();
+            require((metrics.authored_shadow_indirect_draws >= 16U) == indirect,
+                "fixture did not exercise both shadow submission paths");
+            renderer.shutdown();
+            validate_gpu_messages(queue.Get());
+            return std::pair{hash, metrics.api_draw_calls};
+        };
+        const auto direct = render_tiles(false);
+        const auto indirect = render_tiles(true);
+        require(direct.first == indirect.first, "indirect authored tiles changed framebuffer pixels");
+        require(indirect.second < direct.second, "indirect authored tiles did not reduce API draw calls");
+    });
+    run("transport-shadow",[&] {
+        const auto capture_vehicle = [&](bool optimized) {
+            require(SetEnvironmentVariableW(L"METROPLEX_SHADOW_TRANSPORT_OPTIMIZATION",
+                optimized ? L"1" : L"0") != 0, "could not select transport shadow path");
+            Renderer renderer;
+            renderer.initialize(window.native_handle(), window.width(), window.height());
+            auto queue = validation_queue(renderer);
+            renderer.set_vsync(false);
+            renderer.set_visual_quality(3U);
+            renderer.set_deterministic_capture(true);
+            renderer.set_exact_flat_terrain(true);
+            renderer.set_shadow_cache(false);
+            renderer.set_time_of_day(14.5F);
+            renderer.set_animation_time(0);
+            RoadCamera camera;
+            camera.world_height = 40;
+            camera.pitch = .52;
+            sanitize_camera(camera);
+            renderer.set_camera(camera, MetroZoomBand::Close);
+            renderer.set_authored_building_mesh(box(0, 140, .1F, {.45F,.46F,.47F}));
+            const auto filename = optimized ? "vehicle-depth" : "vehicle-cutout";
+            const auto empty = capture(renderer, directory / (std::string(filename) + "-empty.png"));
+            auto vehicle = box(0, 3, 4, {.8F,.2F,.12F});
+            vehicle.structural_values.assign(vehicle.vertices.size(), road_activity_actor_visual_code);
+            for (auto& vertex : vehicle.vertices) {
+                vertex.road_flags = (1U << 15U) | (1U << 8U) | vehicle_material_paint;
+                vertex.road_profile = 0x200ffe00U;
+            }
+            vehicle.structural_values.back() = 52U; // A lamp lens shares the rigid template.
+            auto silhouette = std::make_shared<RoadRenderMesh>(vehicle);
+            vehicle.indices.insert(vehicle.indices.end(), silhouette->indices.begin(), silhouette->indices.end());
+            RoadActorInstanceGroup group;
+            group.geometry = std::make_shared<RoadRenderMesh>(std::move(vehicle));
+            group.instances.push_back({});
+            group.instances.front().stable_id = 1;
+            auto& faded = group.instances.emplace_back();
+            faded.stable_id = 2;
+            faded.position = faded.previous_position = {9.F, 0.F, 0.F};
+            faded.tint[3] = .99925F;
+            RoadActorInstanceScene scene;
+            scene.actor_count = group.instances.size();
+            scene.groups.push_back(std::move(group));
+            scene.groups.push_back({2U * road_actor_templates_per_lod, std::move(silhouette), {}});
+            renderer.set_road_actor_instances(std::move(scene));
+            for (unsigned attempt = 0; attempt < 300 && renderer.actor_template_residency()[1] < 2; ++attempt)
+                frame(renderer);
+            const auto result = capture(renderer, directory / (std::string(filename) + ".png"));
+            require(renderer.frame_metrics().shadow_dynamic_caster_cascades > 0U && result != empty,
+                "vehicle shadow fixture did not render");
+            require((renderer.frame_metrics().solid_actor_shadow_draws != 0U) == optimized,
+                "vehicle shadow fixture used the wrong pipeline");
+            require((renderer.frame_metrics().stock_actor_shadow_draws != 0U) == optimized,
+                "faded vehicle shadow fixture used the wrong pipeline");
+            require((renderer.frame_metrics().vehicle_shadow_lod_triangles_saved != 0U) == optimized,
+                "outer cascade did not select the resident silhouette");
+            renderer.shutdown();
+            validate_gpu_messages(queue.Get());
+            return result;
+        };
+        std::array<wchar_t, 32768> previous{};
+        const auto length = GetEnvironmentVariableW(L"METROPLEX_SHADOW_TRANSPORT_OPTIMIZATION",
+            previous.data(), static_cast<DWORD>(previous.size()));
+        struct RestoreShadowTransportSetting {
+            const wchar_t* previous;
+            ~RestoreShadowTransportSetting() {
+                SetEnvironmentVariableW(L"METROPLEX_SHADOW_TRANSPORT_OPTIMIZATION", previous);
+            }
+        } restore{length != 0 && length < previous.size() ? previous.data() : nullptr};
+        const auto original = capture_vehicle(false);
+        require(capture_vehicle(true) == original, "depth-only vehicle path changed shadow pixels");
     });
     run("glass-snapshot",[&] {
         Renderer renderer;

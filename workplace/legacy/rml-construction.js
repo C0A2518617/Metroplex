@@ -62,7 +62,7 @@
     }
   });
   const style=document.createElement('style');
-  style.textContent='body.retained-construction .construction-tools,body.retained-construction .construction-tools *{visibility:hidden!important;pointer-events:none!important}body.retained-construction:not(.modular-construction-open) #contextPanel{display:none!important}body.retained-pointer #frame{cursor:pointer!important}body.retained-pointer #metroplexCursor{opacity:0!important}body.retained-pointer .mp-placement-hint{visibility:hidden!important}';
+  style.textContent='body.retained-construction .construction-tools,body.retained-construction .construction-tools *{visibility:hidden!important;pointer-events:none!important}body.retained-construction:not(.modular-construction-open) #contextPanel{display:none!important}body.retained-pointer #frame{cursor:pointer!important}body.retained-pointer .mp-placement-hint{visibility:hidden!important}';
   document.head.appendChild(style);
   new MutationObserver(schedule).observe(document.body,{attributes:true,attributeFilter:['class','data-material-theme','data-material-motion','data-material-high-contrast','data-material-reduce-transparency']});
   const observer=new ResizeObserver(schedule);

@@ -73,14 +73,15 @@ if ($LASTEXITCODE -ne 0) { throw 'Runtime asset inventory validation failed' }
 $worlds = Join-Path $packageRoot 'assets\worlds'
 $worldInput = Join-Path $bin 'assets\worlds'
 $runtimeTimestamp = (Get-Item -LiteralPath $exe).LastWriteTimeUtc
-$requiresBake = @('hachiyo-buildings.mpx','hachiyo-overview-bounds.mpx' | Where-Object {
+$requiresBake = @('hachiyo-buildings.mpx','hachiyo-overview-bounds.mpx','hachiyo-initial-details.mpx' | Where-Object {
     $asset = Get-Item -LiteralPath (Join-Path $worldInput $_) -ErrorAction SilentlyContinue
     -not $asset -or $asset.LastWriteTimeUtc -lt $runtimeTimestamp
 }).Count -ne 0
 if ($requiresBake -and (Test-Path -LiteralPath (Join-Path $worldInput 'hachiyo-landscape.mpx') -PathType Leaf)) {
     & (Join-Path $PSScriptRoot 'bake_hachiyo_world.ps1') -Runtime $bin
 }
-foreach ($name in 'hachiyo-landscape.mpx','hachiyo-overview-bounds.mpx','hachiyo-buildings.mpx','hachiyo-roads.mpx') {
+foreach ($name in 'hachiyo-landscape.mpx','hachiyo-overview-bounds.mpx','hachiyo-buildings.mpx',
+    'hachiyo-initial-details.mpx','hachiyo-roads.mpx','hachiyo-roads-near.mpx','hachiyo-roads-medium.mpx') {
     $worldAsset = Join-Path $bin "assets\worlds\$name"
     if (Test-Path -LiteralPath $worldAsset -PathType Leaf) {
         New-Item -ItemType Directory -Path $worlds -Force | Out-Null

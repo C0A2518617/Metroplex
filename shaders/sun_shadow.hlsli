@@ -82,7 +82,13 @@ float disasterExplosionLight(float2 worldXZ, float height) {
     return falloff * disasterExplosion.y * pulse;
 }
 
-float sceneIndirectScale() { return clamp(lightingResponse.x, .5f, 1.5f); }
+float sceneIndirectScale() { return clamp(lightingResponse.x, .25f, 1.5f); }
+
+// Moonlight shares the scene's indirect level during twilight. Keep its
+// spectrum closer to neutral so white walls stay dark blue-grey at night.
+float3 sceneMoonIrradiance() {
+    return float3(.11f,.135f,.19f)*nightFactor*sceneIndirectScale();
+}
 float paddyYearPhase() { return frac(captureSample.w); }
 
 float nightUseDensity(uint use) {

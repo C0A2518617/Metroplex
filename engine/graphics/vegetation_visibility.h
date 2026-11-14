@@ -29,6 +29,32 @@ struct VegetationVisibilityChunk {
     std::uint32_t readiness_masks=0U;
 };
 
+// Physical output pixels are stable across dynamic scene resolution and
+// quality changes. Subpixel crowns hand off to the terrain's canopy layer.
+struct VegetationDrawCoverage {
+    std::array<float,4U> clip_w{};
+    std::array<float,2U> origin{};
+    double focal_pixels=0.0;
+
+    VegetationDrawCoverage(const std::array<float,20U>& camera,unsigned display_height) noexcept
+        : clip_w{camera[12U],camera[13U],camera[14U],camera[15U]},
+          origin{camera[16U],camera[17U]},
+          focal_pixels(.5*display_height*std::hypot(camera[4U],camera[5U],camera[6U])) {}
+
+    [[nodiscard]] double projected_pixels(const MeshVisibilityRange& bounds,double size) const noexcept {
+        if(focal_pixels<=0.0 || !std::isfinite(size)) return 1e30;
+        double depth=clip_w[3U];
+        for(unsigned axis=0U;axis<3U;++axis) {
+            double nearest=clip_w[axis]>=0.0F?bounds.minimum[axis]:bounds.maximum[axis];
+            if(axis!=1U) nearest-=origin[axis/2U];
+            depth+=nearest*clip_w[axis];
+        }
+        // A minor guard here keeps the bound conservative against shader
+        // float roundoff at the near-plane and fade boundary.
+        return size*focal_pixels/std::max(1.0,depth-.01);
+    }
+};
+
 inline MeshVisibilityRange vegetation_instance_bounds(
     const TerrainVegetationInstance& instance,double radius,double height) noexcept {
     const double scale=std::abs(static_cast<double>(instance.scale));
@@ -134,7 +160,7 @@ inline bool vegetation_chunk_has_colour_owner(const VegetationVisibilityChunk& c
     const double dz=std::max(std::abs(chunk.center_minimum[1]-camera_z),
         std::abs(chunk.center_maximum[1]-camera_z));
     const double far_distance=std::hypot(dx,dz)+.05;
-    if(near_distance>12128.0 || (stand_proxy && far_distance<2936.0*lod_scale) ||
+    if(near_distance>vegetation_canopy_distance_end || (stand_proxy && far_distance<2936.0*lod_scale) ||
         (chunk.all_stand_members && near_distance>3440.0*lod_scale)) return false;
     const double low=near_distance/lod_scale,high=far_distance/lod_scale;
     const auto selected=[&](double distance) {

@@ -423,6 +423,7 @@ struct RoadJunctionGeometry {
     bool width_transition = false;
     bool used_bounded_fallback = false;
     bool used_convex_hull_fallback = false;
+    CorridorRenderLod lod = CorridorRenderLod::Near;
 };
 
 struct RoadNodeRenderMetrics {
@@ -436,6 +437,7 @@ struct RoadNodeRenderMetrics {
 
 using RoadCorridorRuntimeMap =
     std::unordered_map<transport::RoadSegmentId, const corridor::RuntimeCorridorType*>;
+using RoadDetailFocus = std::optional<std::array<double, 3U>>;
 
 // A sub-width terminal wholly inside a junction is part of its shared floor,
 // not a separate cul-de-sac mouth. Source topology remains intact for saves.
@@ -455,6 +457,8 @@ public:
     void set_terrain(const terrain::TerrainHeightfield* terrain) noexcept { terrain_ = terrain; }
     void set_corridor_bindings(std::span<const transport::RoadSegmentCorridorBinding> bindings);
     bool set_detail_level(CorridorRenderLod lod) noexcept;
+    bool advance_detail_focus(const transport::RoadNetworkSource& source,
+        RoadDetailFocus focus, CorridorRenderLod lod, std::size_t node_budget);
     void mark_segment_created(transport::RoadSegmentId segment);
     void mark_segment_modified(transport::RoadSegmentId segment);
     void mark_segment_removed(transport::RoadSegmentId segment);
@@ -478,6 +482,9 @@ public:
     [[nodiscard]] const RoadNodeRenderMetrics& metrics() const noexcept { return metrics_; }
 
 private:
+    [[nodiscard]] CorridorRenderLod detail_for_node(const transport::RoadSourceNode& node) const noexcept;
+    RoadDetailFocus detail_focus_;
+    std::vector<transport::RoadSourceNodeId> pending_detail_focus_;
     const terrain::TerrainHeightfield* terrain_ = nullptr;
     RoadCorridorRuntimeMap corridor_bindings_;
     std::unordered_map<transport::RoadSegmentId, std::uint64_t> corridor_binding_hashes_;
@@ -528,6 +535,21 @@ struct RoadRenderBounds {
     double maximum_y = 0.0;
 };
 
+struct RoadGeometryStorage {
+    std::vector<std::byte> bytes;
+    std::size_t vertices = 0U;
+    std::size_t indices = 0U;
+
+    void compact(RoadRenderMesh& mesh);
+    void decode(RoadRenderMesh& mesh) const;
+    [[nodiscard]] std::size_t vertex_count(const RoadRenderMesh& mesh) const noexcept {
+        return bytes.empty() ? mesh.vertices.size() : vertices;
+    }
+    [[nodiscard]] std::size_t index_count(const RoadRenderMesh& mesh) const noexcept {
+        return bytes.empty() ? mesh.indices.size() : indices;
+    }
+};
+
 struct RoadRenderPage {
     RoadRenderPageId id{};
     RoadRenderBounds bounds{};
@@ -539,6 +561,10 @@ struct RoadRenderPage {
     std::size_t allocated_bytes = 0;
     std::uint64_t geometry_revision = 0;
     std::uint64_t traffic_revision = 0;
+    RoadGeometryStorage geometry;
+
+    [[nodiscard]] std::size_t vertex_count() const noexcept { return geometry.vertex_count(mesh); }
+    [[nodiscard]] std::size_t index_count() const noexcept { return geometry.index_count(mesh); }
 };
 
 struct RoadPagedRenderMetrics {
@@ -692,15 +718,19 @@ class RoadRenderPageCache {
 public:
     void set_driveway_accesses(std::span<const RoadDrivewayAccess> accesses);
     explicit RoadRenderPageCache(double page_size = 64.0);
+    void compact_retained_geometry() noexcept { compact_retained_geometry_ = true; }
+    void copy_pending_geometry_to(RoadRenderPageCache& target) const;
     void set_terrain(const terrain::TerrainHeightfield* terrain) noexcept {
         terrain_ = terrain;
         node_cache_.set_terrain(terrain);
     }
     void set_corridor_bindings(std::span<const transport::RoadSegmentCorridorBinding> bindings);
     bool set_detail_level(CorridorRenderLod lod) noexcept;
-    bool set_detail_focus(std::optional<std::array<double,3U>> focus);
-    // Drain camera-only LOD changes separately from authoritative edits.
-    bool advance_detail_focus(std::optional<std::array<double,3U>> focus, std::size_t segment_budget);
+    bool set_detail_focus(RoadDetailFocus focus);
+    bool advance_detail_focus(RoadDetailFocus focus, std::size_t segment_budget);
+    // Drain camera-only changes to both segments and junctions over several frames.
+    bool advance_detail_focus(const transport::RoadNetworkSource& source, RoadDetailFocus focus,
+        CorridorRenderLod lod, std::size_t segment_budget, std::size_t node_budget);
 
     void mark_created(transport::RoadSegmentId segment);
     void mark_modified(transport::RoadSegmentId segment);
@@ -719,17 +749,28 @@ public:
     void set_selected(std::optional<transport::RoadSegmentId> segment);
 
     [[nodiscard]] std::span<const RoadRenderPage* const> pages() const noexcept { return page_views_; }
+    // Rebuilt page views remain valid until the next geometry rebuild.
+    [[nodiscard]] std::span<const RoadRenderPage* const> rebuilt_pages() const noexcept { return rebuilt_page_views_; }
+    [[nodiscard]] bool page_membership_changed() const noexcept { return page_membership_changed_; }
     [[nodiscard]] const RoadPagedRenderMetrics& metrics() const noexcept { return metrics_; }
     [[nodiscard]] double page_size() const noexcept { return page_size_; }
+    [[nodiscard]] std::uint64_t publication_revision() const noexcept { return next_revision_; }
+    [[nodiscard]] std::optional<RoadRenderPageId> segment_page(transport::RoadSegmentId id) const noexcept {
+        const auto found = segment_entries_.find(id);
+        if (found == segment_entries_.end()) return std::nullopt;
+        return found->second.page;
+    }
     [[nodiscard]] const RoadRenderMesh* segment_mesh(transport::RoadSegmentId id) const noexcept {
         const auto found=segment_entries_.find(id);
         return found==segment_entries_.end() ? nullptr : &found->second.mesh;
     }
+    bool decode_segment_mesh(transport::RoadSegmentId id, RoadRenderMesh& mesh) const;
 
 private:
     std::unordered_map<transport::RoadSegmentId, std::vector<RoadDrivewayAccess>> driveway_accesses_;
     struct SegmentEntry {
         RoadRenderMesh mesh;
+        RoadGeometryStorage geometry;
         RoadRenderPageId page{};
         RoadRenderBounds detail_bounds{};
         CorridorRenderLod lod=CorridorRenderLod::Near;
@@ -742,6 +783,7 @@ private:
         std::unordered_set<transport::RoadSourceNodeId> nodes;
         std::unordered_map<transport::RoadSegmentId, std::pair<std::size_t, std::size_t>> vertex_ranges;
         RoadRenderPage page;
+        std::vector<std::uint8_t> surface_channels;
         bool dirty = false;
     };
 
@@ -752,14 +794,15 @@ private:
     [[nodiscard]] std::uint8_t traffic_display(transport::RoadSegmentId id,
         bool selected) const noexcept;
     [[nodiscard]] std::uint8_t road_surface_value(const SegmentEntry& segment,
-        const RoadRenderVertex& vertex, std::uint8_t structural,
+        std::uint8_t channel, std::uint8_t structural,
         std::uint8_t display) const noexcept;
     bool repack_traffic(PageEntry& page, std::pair<std::size_t, std::size_t> range,
         transport::RoadSegmentId id, const SegmentEntry& segment, bool selected) const;
     void publish_pages();
 
     [[nodiscard]] CorridorRenderLod detail_for_bounds(const RoadRenderBounds& bounds) const noexcept;
-    std::optional<std::array<double,3U>> detail_focus_;
+    bool advance_segment_detail_focus(RoadDetailFocus focus, CorridorRenderLod lod, std::size_t segment_budget);
+    RoadDetailFocus detail_focus_;
     std::vector<transport::RoadSegmentId> pending_detail_focus_;
     double page_size_ = 64.0;
     std::unordered_map<transport::RoadSegmentId, SegmentEntry> segment_entries_;
@@ -769,7 +812,9 @@ private:
     std::unordered_set<transport::RoadSegmentId> dirty_;
     std::unordered_set<transport::RoadSegmentId> removed_;
     std::vector<const RoadRenderPage*> page_views_;
+    std::vector<const RoadRenderPage*> rebuilt_page_views_;
     bool page_views_dirty_ = false;
+    bool page_membership_changed_ = false;
     RoadPagedRenderMetrics metrics_{};
     std::optional<transport::RoadSegmentId> selected_;
     bool traffic_visible_ = false;
@@ -781,6 +826,7 @@ private:
     CorridorRenderLod detail_level_ = CorridorRenderLod::Near;
     std::uint64_t detail_tuning_revision_ = 0;
     RoadNodeRenderCache node_cache_;
+    bool compact_retained_geometry_ = false;
     // Destroy and join outside thread-local destruction and the loader lock.
     std::unique_ptr<jobs::JobSystem> geometry_jobs_;
 };

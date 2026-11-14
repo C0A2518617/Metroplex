@@ -534,9 +534,9 @@
             road_cache.set_terrain(&terrain_heightfield);
             road_cache.set_corridor_bindings(corridor_runtime.bindings());
             active_road_lod = visual_road_lod_for_camera(camera.world_height);
-            (void)road_cache.set_detail_level(active_road_lod);
+            (void)road_cache.set_detail_level(base_road_lod());
             cancel_road_lod_prewarm();
-            renderer.reset_road_lod(active_road_lod);
+            renderer.reset_road_lod(base_road_lod());
             road_cache.mark_all_dirty(road_source);
             water_stream_pending.clear();
             terrain_heightfield.update_residency(camera.center_x, camera.center_y, 1U);

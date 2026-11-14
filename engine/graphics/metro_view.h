@@ -3,6 +3,7 @@
 #include "engine/graphics/road_render.h"
 #include "engine/graphics/terrain_render.h"
 #include "engine/graphics/virtual_material_range_types.h"
+#include "engine/graphics/lake_reflection.h"
 #include "engine/rail/rail_network.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/transport/road_network_source.h"
@@ -164,6 +165,8 @@ struct MetroOverviewMesh {
     std::uint32_t prepared_virtual_proof_count = 0U;
     std::size_t prepared_virtual_vertex_count = 0U;
     std::size_t prepared_virtual_index_count = 0U;
+    std::optional<LakeReflectionPlane> prepared_lake_reflection;
+    MetroOverviewSurfaceWaterParameters prepared_lake_reflection_parameters;
     // Immutable worker result for this snapshot. Rebuild/clear attachments when
     // modifying the source arrays, just as for prepared_virtual_ranges.
     std::shared_ptr<const RoadRenderMesh> prepared_surface_water;

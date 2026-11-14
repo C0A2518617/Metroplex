@@ -303,7 +303,6 @@ window.enrichCityArticle = (source, locale) => {
       border: 1px solid rgba(255,255,255,.09); font-size: var(--mp-type-caption); max-width: min(520px, calc(100% - 32px));
       pointer-events: none; transition: opacity .3s ease;
     }
-    html.native-runtime #frame.terrain-active { cursor:none; }
     #photoSettingsPanel input[type=number] { background:#10212b;color:#edf3f6;border:1px solid #6a8c9c;border-radius:3px;padding:4px; }
     #photoSettingsPanel input:disabled { opacity:.5; }
     #photoSettingsPanel input[type=range] { accent-color:#5bc5e9; }

@@ -1320,6 +1320,11 @@ TerrainPage TerrainHeightfield::generate_page(TerrainPageCoord coord) const {
     const auto base_x = static_cast<std::int64_t>(coord.x) * stride;
     const auto base_z = static_cast<std::int64_t>(coord.z) * stride;
     const bool coast = terrain_generator_is_japanese_coast(config_.generator_version);
+    const bool combined_sample = natural_ || (!blueprint_ &&
+        !config_.diagnostic_hills_enabled && !config_.diagnostic_tilt_enabled &&
+        (terrain_fixture_is_japan(config_.fixture) ||
+            config_.generator_version == terrain_generator_new200k_version ||
+            terrain_generator_is_hachiyo(config_.generator_version)));
     for (std::uint32_t z = 0; z < config_.resolution; ++z) {
         const auto sample_z = base_z + z;
         const auto coast_row = coast ?
@@ -1337,6 +1342,13 @@ TerrainPage TerrainHeightfield::generate_page(TerrainPageCoord coord) const {
                 // neighbouring page owns the metadata query at a shared edge.
                 page.heights[index] = static_cast<float>(generated.terrain_height);
                 authored = apply_fixed_water_edits(generated, world_x, world_z);
+            } else if (combined_sample && !page.authored_flags.empty()) {
+                // Here the authored recipe owns the height too. Reuse the
+                // same sample instead of evaluating the procedural relief twice.
+                authored = sample_authored_surface(
+                    static_cast<double>(sample_x) * config_.sample_spacing,
+                    static_cast<double>(sample_z) * config_.sample_spacing);
+                page.heights[index] = static_cast<float>(authored.terrain_height);
             } else {
                 page.heights[index] = generated_height(sample_x, sample_z);
                 if (!page.authored_flags.empty())

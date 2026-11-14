@@ -1,4 +1,5 @@
 #include "engine/graphics/vegetation_visibility.h"
+#include "engine/graphics/forest_impostor.h"
 #include "engine/graphics/vegetation_facility_exclusion.h"
 #include "engine/graphics/road_render.h"
 
@@ -49,6 +50,27 @@ void require_same(const std::vector<TerrainVegetationInstance>& expected,
 
 int main() {
     try {
+        {
+            // A real species mesh with a constant leaf texture isolates the
+            // rasterized coverage from the source image and driver.
+            const auto tree = build_terrain_tree_mid_prototype(0);
+            const auto profile = forest_billboard_profile(0);
+            const std::array leaf{std::byte{54},std::byte{105},std::byte{26},std::byte{255}};
+            const auto side = bake_forest_impostor(tree,profile,0,0,leaf,1,true);
+            const auto top = bake_forest_impostor(tree,profile,0,2,leaf,1,true);
+            require(side.size()==forest_impostor_mips && side!=top,
+                "bake lost view-dependent coverage or a mip");
+            for (const auto& image : {&side,&top}) {
+                unsigned covered = 0;
+                for (std::size_t i = 3; i < image->front().size(); i += 4)
+                    covered += std::to_integer<unsigned>(image->front()[i]);
+                const auto terminal = std::to_integer<unsigned>(image->back()[3]);
+                const auto pixels = forest_impostor_size * forest_impostor_size;
+                require(terminal>0 && terminal<255 &&
+                    std::abs(static_cast<double>(covered)/pixels-terminal)<=.51,
+                    "forest impostor lost silhouette coverage during mip filtering");
+            }
+        }
         {
             // An old GPU tile may remain active while the filtered replacement
             // uploads. Only trees in the restored, rotated site disappear.
@@ -101,7 +123,7 @@ int main() {
             // Conservative range selection may overdraw a boundary, but must
             // never reject any shader-selected source, including partial readiness.
             for(unsigned mask=1U;mask<8U;++mask) for(unsigned lod=0U;lod<3U;++lod)
-            for(double scale:{.5,1.0,2.0}) for(double center:{0.,650.,800.,950.,2200.,2600.,3000.,12128.}) {
+            for(double scale:{.5,1.0,2.0}) for(double center:{0.,650.,800.,950.,2200.,2600.,3000.,4000.}) {
                 std::array<TerrainVegetationInstance,5> trees{};
                 for(unsigned i=0;i<trees.size();++i) {
                     trees[i].position[0]=static_cast<float>(center*scale+(static_cast<int>(i)-2)*16.0);
@@ -133,6 +155,24 @@ int main() {
             overhead.vertical_fov*=.5;
             require(vegetation_chunk_projected_pixels(chunk,overhead,1080U)>pixels,
                 "pixel LOD ignored the camera lens");
+            RoadCamera zoomed_out=overhead;
+            zoomed_out.world_height=25'000.0;
+            RoadCamera zoomed_in=overhead;
+            zoomed_in.world_height=1600.0;
+            const VegetationDrawCoverage distant(camera_root_constants(zoomed_out,16.0/9.0),1080U);
+            const VegetationDrawCoverage returned(camera_root_constants(zoomed_in,16.0/9.0),1080U);
+            require(distant.projected_pixels(chunk.bounds,10.5)<=vegetation_canopy_fade_start_pixels &&
+                returned.projected_pixels(chunk.bounds,10.5)>vegetation_canopy_fade_end_pixels,
+                "the same resident crown must return from canopy coverage after a zoom");
+            require(distant.projected_pixels(chunk.bounds,48.0)>vegetation_canopy_fade_start_pixels,
+                "crown culling incorrectly removed a resolved stand canopy");
+            const TerrainVegetationTileId focus{-3,2};
+            const auto storage=terrain_vegetation_residency_bounds(focus);
+            require(storage.maximum_x-storage.minimum_x==17.0*terrain_vegetation_tile_size &&
+                storage.maximum_y-storage.minimum_y==17.0*terrain_vegetation_tile_size &&
+                focus.x*terrain_vegetation_tile_size-storage.minimum_x>=vegetation_canopy_distance_end &&
+                storage.maximum_y-(focus.z+1.0)*terrain_vegetation_tile_size>=vegetation_canopy_distance_end,
+                "fixed forest storage exceeded its window or clipped the live canopy radius");
             for(unsigned lod=0U;lod<3U;++lod) {
                 for(double size:{100.,64.,40.,24.,16.,12.,std::numeric_limits<double>::infinity()}) {
                     const auto selected=vegetation_screen_lod(size,lod);

@@ -1,7 +1,10 @@
 #pragma once
+
+#include "engine/graphics/dx12/dx12_dlaa.h"
 #include "engine/graphics/dx12/dx12_pipeline_cache.h"
 #include "engine/graphics/dx12/texture_pool_runtime.h"
 #include "engine/graphics/building_detail_publication.h"
+#include "engine/graphics/growable_building_mesh.h"
 #include "engine/graphics/overlay_pass_ranges.h"
 #include "engine/graphics/empty_overlay_retention.h"
 #include "engine/graphics/tile_mesh_compaction.h"
@@ -10,6 +13,7 @@
 #include "engine/graphics/rhi/rhi.h"
 #include "engine/graphics/upload_delta.h"
 #include "engine/graphics/mesh_visibility.h"
+#include "engine/graphics/spatial_visibility_index.h"
 #include "engine/graphics/transparent_ranges.h"
 #include "engine/graphics/rail_mesh_presentation.h"
 #include "engine/graphics/dynamic_resolution.h"
@@ -17,6 +21,7 @@
 #include "engine/graphics/information_view.h"
 #include "engine/graphics/fallback_building_mesh.h"
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/road_lod_residency.h"
 #include "engine/graphics/road_activity.h"
 #include "engine/graphics/street_lighting.h"
 #include "engine/graphics/metro_view.h"
@@ -54,6 +59,7 @@
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <future>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -65,6 +71,11 @@
 #include <vector>
 #include <array>
 #include <map>
+
+namespace metroplex::graphics {
+struct BuildingDetailRenderData;
+struct BuildingDetailResult;
+}
 
 namespace metroplex::graphics::dx12 {
 struct VirtualMaterialAtlasResources;
@@ -79,7 +90,7 @@ public:
     [[nodiscard]] bool cpu_visible() const noexcept { return cpu_visible_; }
     [[nodiscard]] D3D12_VERTEX_BUFFER_VIEW vertex_buffer_view(std::uint32_t stride_bytes) const noexcept;
     [[nodiscard]] D3D12_INDEX_BUFFER_VIEW index_buffer_view() const noexcept;
-    void update(std::span<const std::byte> data);
+    void update(std::span<const std::byte> data, std::size_t offset = 0U);
     void mark_updated();
     [[nodiscard]] std::uint64_t revision() const { return revision_; }
 
@@ -89,44 +100,6 @@ private:
     bool cpu_visible_ = false;
     std::uint64_t revision_ = 0;
 };
-
-namespace temporal_jitter_policy {
-// Hold only an identical valid camera; no epsilon or motion deadband.
-struct State {
-    RoadCamera anchor{};
-    std::uint32_t width=0,height=0,phase=1;
-    bool initialized=false;
-};
-[[nodiscard]] inline bool finite_pose(const RoadCamera& c) noexcept {
-    return std::isfinite(c.center_x) && std::isfinite(c.center_y) &&
-        std::isfinite(c.target_height) && std::isfinite(c.world_height) &&
-        std::isfinite(c.distance) && std::isfinite(c.yaw) &&
-        std::isfinite(c.pitch) && std::isfinite(c.vertical_fov) &&
-        c.world_height>0. && c.distance>0. && c.vertical_fov>0. && c.vertical_fov<3.141592653589793;
-}
-[[nodiscard]] inline bool moved(const RoadCamera& a,const RoadCamera& b,
-    std::uint32_t height) noexcept {
-    if(!height || !finite_pose(a) || !finite_pose(b))return true;
-    // No deadband: every representable camera change advances the next sample.
-    return a.center_x!=b.center_x || a.center_y!=b.center_y ||
-        a.target_height!=b.target_height || a.world_height!=b.world_height ||
-        a.distance!=b.distance || a.yaw!=b.yaw || a.pitch!=b.pitch ||
-        a.vertical_fov!=b.vertical_fov || a.projection!=b.projection ||
-        a.allow_horizon!=b.allow_horizon || a.high_resolution!=b.high_resolution;
-}
-[[nodiscard]] inline std::uint32_t select(State& s,const RoadCamera& current,
-    std::uint32_t width,std::uint32_t height,bool deterministic_capture) noexcept {
-    // A canonical diagnostic frame must never consume or replace normal-play state.
-    if(deterministic_capture)return 1U;
-    if(!width || !height)return s.phase;
-    if(!finite_pose(current)){s.phase=(s.phase+1U)%8U;return s.phase;}
-    if(!s.initialized){s.anchor=current;s.width=width;s.height=height;s.initialized=true;return s.phase;}
-    if(width!=s.width || height!=s.height || moved(current,s.anchor,height)){
-        s.phase=(s.phase+1U)%8U;s.anchor=current;s.width=width;s.height=height;
-    }
-    return s.phase;
-}
-} // namespace temporal_jitter_policy
 
 // Opt-in single DOM toolbar metadata in physical backbuffer pixels. Main thread only.
 struct NativeGlassToolbar {
@@ -156,7 +129,8 @@ struct NativeGlassSnapshot {
 class Dx12Renderer final : public rhi::RenderDevice {
 public:
     static constexpr std::uint32_t frame_count = 2;
-    static constexpr std::uint32_t timestamps_per_frame = 51;
+    static constexpr std::uint32_t shadow_transport_timestamp_first = 53;
+    static constexpr std::uint32_t timestamps_per_frame = shadow_transport_timestamp_first + 3U * 3U;
 
     Dx12Renderer();
     ~Dx12Renderer() override;
@@ -324,17 +298,26 @@ public:
     }
     [[nodiscard]] std::uint64_t frame_serial() const noexcept { return frame_serial_; }
     void set_road_mesh(const RoadRenderMesh& mesh);
-    void update_road_pages(std::span<const RoadRenderPage* const> pages);
+    enum class RoadPageUpdate { Full, GeometryDelta };
+    void update_road_pages(std::span<const RoadRenderPage* const> pages,
+        RoadPageUpdate update = RoadPageUpdate::Full);
     [[nodiscard]] bool stage_road_lod(CorridorRenderLod lod,
         std::span<const RoadRenderPage* const> pages,
         std::size_t upload_budget_bytes = 4U * 1024U * 1024U,
         std::size_t* uploaded_bytes = nullptr,
-        bool* capacity_rejected = nullptr);
+        bool* capacity_rejected = nullptr, bool retained = false);
     // Activates a completed staged set. Staging the currently active LOD is a
     // valid full replacement used to recover from caller/renderer LOD drift.
     [[nodiscard]] bool activate_staged_road_lod(CorridorRenderLod lod);
-    void reset_road_lod(CorridorRenderLod lod) noexcept;
+    void reset_road_lod(CorridorRenderLod lod, bool preserve_retained = false) noexcept;
+    void set_active_road_lod(CorridorRenderLod lod) noexcept { active_road_lod_ = lod; }
+    void set_retained_road_lod(CorridorRenderLod lod, double center_x, double center_z,
+        double radius) noexcept;
+    [[nodiscard]] CorridorRenderLod retained_road_lod() const noexcept { return retained_road_lod_; }
+    [[nodiscard]] CorridorRenderLod rendered_road_page_lod(RoadRenderPageId id) const noexcept;
     void invalidate_staged_road_lod_traffic(CorridorRenderLod lod) noexcept;
+    void invalidate_retained_road_pages(CorridorRenderLod lod,
+        std::span<const RoadRenderPage* const> rebuilt) noexcept;
     void cancel_staged_road_lods() noexcept;
     void release_other_staged_road_lods(CorridorRenderLod keep) noexcept;
     // Budgeted replacement keeps the old complete layout drawable until every
@@ -456,8 +439,7 @@ public:
         std::span<const land_use::PlacedArea> areas = {});
     [[nodiscard]] float road_actor_interpolation() const noexcept { return road_actor_instance_interpolation_; }
     [[nodiscard]] bool vegetation_tile_pickable(const PreparedVegetationTile* tile) const noexcept {
-        const auto found=resident_vegetation_tiles_.find(tile);
-        return found!=resident_vegetation_tiles_.end() && found->second.uploaded_mask==15U;
+        return metro_draw_vegetation(stable_metro_band_) && vegetation_pickable_tiles_.contains(tile);
     }
     void update_terrain_vegetation_visibility();
     void set_riparian_dressing_mesh(const RoadRenderMesh& mesh);
@@ -468,7 +450,9 @@ public:
         building_detail_publication_.begin_city(epoch);
     }
     void publish_building_detail_body(std::uint64_t epoch) noexcept {
+        const bool was_ready = building_detail_publication_.accepts(epoch);
         building_detail_publication_.publish_body(epoch);
+        if (!was_ready && building_detail_publication_.accepts(epoch)) ++building_detail_revision_;
     }
     [[nodiscard]] bool building_detail_body_ready(std::uint64_t epoch) const noexcept {
         return building_detail_publication_.accepts(epoch);
@@ -479,14 +463,25 @@ public:
     // Begin a transactional detail refresh. Complete old tiles stay drawable
     // until their replacement has uploaded all three buffers.
     void refresh_building_details() noexcept;
-    void select_building_details(std::span<const std::uint64_t> keys);
+    void select_building_detail_layer(GrowableMeshLayer layer);
+    void select_building_details(std::span<const std::uint64_t> keys,
+        std::span<const std::uint64_t> retained_near = {}, std::span<const std::uint64_t> retained_mid = {});
+    // Keep the last complete display selection while a new view is staged.
+    bool select_complete_building_detail_view(GrowableMeshLayer layer, std::span<const std::uint64_t> keys,
+        std::span<const std::uint64_t> retained_near, std::span<const std::uint64_t> retained_mid);
     [[nodiscard]] BuildingDetailDrawIntent preview_building_detail_draw_intent(
         const RoadCamera& camera, std::uint32_t width, std::uint32_t height) const noexcept;
     [[nodiscard]] bool has_building_detail(std::uint64_t key) const;
+    [[nodiscard]] bool has_building_detail(std::uint64_t key, GrowableMeshLayer layer) const;
+    [[nodiscard]] std::array<std::size_t, 4> building_detail_residency() const;
+    [[nodiscard]] std::array<std::uint64_t, 2> building_detail_transfers() const noexcept {
+        return {building_detail_uploaded_bytes_, building_detail_publications_};
+    }
     // Upload at most budget bytes; the tile is drawable only after ALL buffers
     // have been queued. The renderer's normal fence retirement owns eviction.
     bool stage_building_detail(std::uint64_t key, const RoadRenderMesh& mesh, std::uint64_t city_epoch,
         std::size_t budget = 2U * 1024U * 1024U);
+    bool stage_building_detail(BuildingDetailResult& result, bool loading = false);
     void set_building_visual_events(std::span<const BuildingVisualEvent> events);
     void set_preview_mesh(const RoadRenderMesh& mesh);
     void set_wind_hdr_v1_enabled(bool enabled);
@@ -591,6 +586,7 @@ public:
     // and releases compact templates/arenas while retaining device/pipelines.
     // Publishing an empty scene still retains residency for ordinary play.
     void clear_actor_instance_residency();
+    [[nodiscard]] std::array<std::uint64_t,5> actor_template_residency() const noexcept;
     void set_full_authored_uploads(bool enabled) noexcept { full_authored_uploads_ = enabled; }
     struct AuthoredUploadMetrics { std::uint64_t requested = 0, transferred = 0, updates = 0, spatial_reused = 0, spatial_rebuilt = 0; double spatial_ms = 0; std::uint64_t shadow_reused = 0, shadow_rendered = 0, shadow_partial = 0; };
     [[nodiscard]] const AuthoredUploadMetrics& authored_upload_metrics() const { return authored_upload_metrics_; }
@@ -672,7 +668,7 @@ public:
     void observe_presentation_pressure(float cpu_ms, bool moving, bool photo) noexcept {
         presentation_moving_=moving;
         presentation_photo_=photo;
-        if (!photo && !deterministic_capture_ && photo_effects_[1]<=0.F)
+        if (!photo && !deterministic_capture_ && (gameplay_dof_ || photo_effects_[1]<=0.F))
             gpu_budget_controller_.observe_cpu(cpu_ms,gpu_time_budget_ms());
     }
     void set_adaptive_resolution_context(unsigned fps, bool loading) noexcept {
@@ -776,8 +772,10 @@ public:
         return (static_cast<std::uint64_t>(extent_.width)*extent_.height +
             2ULL*((extent_.width+1U)/2U)*((extent_.height+1U)/2U))*8ULL;
     }
-    void set_photo_lens(std::array<float,2> cursor, bool autofocus, float sharp_range) noexcept {
+    void set_photo_lens(std::array<float,2> cursor, bool autofocus, float sharp_range,
+        bool gameplay = false) noexcept {
         photo_cursor_ = cursor; photo_autofocus_ = autofocus; photo_sharp_range_ = sharp_range;
+        gameplay_dof_ = gameplay;
     }
     void set_horizon_haze(bool enabled, float width = 0, float depth = 0) noexcept {
         horizon_haze_ = enabled; horizon_city_size_ = {width,depth};
@@ -794,6 +792,9 @@ public:
     void begin_resource_uploads() noexcept {
         frame_metrics_.last_upload_bytes = 0U;
         frame_metrics_.road_prewarm_metadata_pages = 0U;
+        frame_metrics_.retained_road_upload_bytes = 0U;
+        frame_metrics_.retained_road_reused_pages = 0U;
+        frame_metrics_.retained_road_evicted_chunks = 0U;
         frame_metrics_.terrain_upload_pages = 0U;
         frame_metrics_.terrain_upload_bytes = 0U;
         frame_metrics_.resource_creations = 0U;
@@ -895,8 +896,13 @@ public:
         std::size_t instances = 0;
         std::size_t rebuild_count = 0;
         std::size_t visible_pages = 0;
+        std::array<std::size_t, 3U> retained_road_draw_pages{};
+        std::size_t retained_road_fallback_pages = 0U;
         // Cold page metadata actually visited by incremental LOD staging.
         std::size_t road_prewarm_metadata_pages = 0;
+        std::size_t retained_road_upload_bytes = 0;
+        std::size_t retained_road_reused_pages = 0;
+        std::size_t retained_road_evicted_chunks = 0;
         std::size_t visible_terrain_pages = 0;
         std::size_t overview_terrain_draws = 0;
         std::size_t detailed_terrain_draws = 0;
@@ -974,6 +980,19 @@ public:
         std::array<double, 6> gpu_phase_ms{};
         // Static shadow redraw, static-to-live copy, and dynamic caster pass.
         std::array<double, 3> gpu_shadow_detail_ms{};
+        double gpu_train_shadow_ms = 0.0;
+        double gpu_road_actor_shadow_ms = 0.0;
+        std::size_t solid_actor_shadow_draws = 0;
+        std::size_t stock_actor_shadow_draws = 0;
+        std::uint64_t solid_actor_shadow_triangles = 0;
+        std::uint64_t rail_shadow_triangles = 0;
+        std::uint64_t regional_actor_shadow_triangles = 0;
+        std::uint64_t baked_actor_shadow_triangles = 0;
+        std::uint64_t vehicle_shadow_triangles = 0;
+        std::uint64_t pedestrian_shadow_triangles = 0;
+        std::uint64_t vehicle_shadow_lod_triangles_saved = 0;
+        std::size_t authored_tile_indirect_calls = 0, authored_tile_indirect_draws = 0;
+        std::size_t authored_shadow_indirect_calls = 0, authored_shadow_indirect_draws = 0;
         // First cascade: ground, roads/rail, foliage, authored, fallback/detail.
         std::array<double, 5> gpu_shadow_near_detail_ms{};
         std::uint32_t shadow_static_redraw_cascades = 0;
@@ -1138,6 +1157,8 @@ private:
     void create_building_mesh(const BuildingAssetCatalog& assets);
     void create_building_textures();
     void create_road_textures();
+    void create_forest_impostors(std::span<const std::byte> broadleaf,
+        std::span<const std::byte> pine, unsigned leaf_size);
     void create_material_normal_maps();
     void write_scene_sampling_descriptors();
     void snapshot_opaque_depth();
@@ -1154,6 +1175,7 @@ private:
     void upload_ui_icon_atlas(const ui::UiIconAtlas& atlas);
     void release_render_targets() noexcept;
     void release_post_process_resources() noexcept;
+    bool prepare_dlaa_inputs();
     void wait_for_frame(std::uint32_t frame);
     void read_gpu_timestamp(std::uint32_t frame);
     void retire_default_buffer(std::unique_ptr<Dx12Buffer>& buffer);
@@ -1189,6 +1211,8 @@ private:
     void throw_if_device_failed(HRESULT result, const char* operation) const;
     void wait_for_gpu_fence(const char* operation) const;
     [[nodiscard]] unsigned shadow_cascade_resolution(std::size_t cascade) const noexcept;
+    [[nodiscard]] std::array<RoadCamera, 3> shadow_cascade_cameras(
+        const std::array<float, 3>& sun) const noexcept;
 
     struct PendingDefaultCopy {
         ID3D12Resource* destination = nullptr;
@@ -1218,7 +1242,9 @@ private:
     int building_light_shader_override_ = -1; // -1 budget, 0 full, 1 light
     // Full, full culled, aerial, aerial culled; colour PSOs retain their state.
     std::array<Microsoft::WRL::ComPtr<ID3D12PipelineState>,4> authored_prepass_pipeline_states_;
+    std::array<Microsoft::WRL::ComPtr<ID3D12PipelineState>,4> authored_after_prepass_pipeline_states_;
     bool building_depth_prepass_enabled_ = false;
+    bool occluders_before_building_color_ = true;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> aerial_glass_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> aerial_actor_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> stock_actor_pipeline_state_,stock_actor_transparent_pipeline_state_;
@@ -1247,6 +1273,8 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> overview_road_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> opaque_overlay_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> aerial_building_detail_pipeline_state_;
+    std::array<Microsoft::WRL::ComPtr<ID3D12PipelineState>,2> building_detail_prepass_pipelines_;
+    std::array<Microsoft::WRL::ComPtr<ID3D12PipelineState>,2> building_detail_after_prepass_pipelines_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> opaque_overlay_shadow_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_actor_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_actor_transparent_pipeline_state_;
@@ -1256,6 +1284,9 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> aerial_vehicle_coverage_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> stock_vehicle_coverage_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_actor_instance_shadow_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> solid_vehicle_shadow_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> stock_actor_shadow_pipeline_state_;
+    bool shadow_transport_optimization_ = true;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> preview_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> water_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> water_coverage_pipeline_state_;
@@ -1358,6 +1389,13 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> photo_prepare_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> photo_bokeh_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> post_process_rtv_heap_;
+    Dx12Dlaa dlaa_;
+    bool dlaa_checked_ = false;
+    bool dlaa_history_ = false;
+    std::chrono::steady_clock::time_point previous_render_started_{};
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> dlaa_input_pipeline_;
+    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> dlaa_rtv_heap_;
+    std::array<Microsoft::WRL::ComPtr<ID3D12Resource>, 4> dlaa_inputs_;
     // Two temporal history slots and one direct scene input for overview post.
     std::array<Microsoft::WRL::ComPtr<ID3D12DescriptorHeap>, 3> post_process_srv_heaps_;
     Microsoft::WRL::ComPtr<ID3D12Resource> hdr_scene_target_;
@@ -1373,7 +1411,6 @@ private:
     std::array<float, 16U> previous_temporal_clip_rows_{};
     std::array<float, 2U> previous_temporal_origin_xz_{};
     RoadCamera previous_temporal_camera_{};
-    temporal_jitter_policy::State temporal_jitter_state_{};
     bool temporal_history_valid_ = false;
     bool deterministic_capture_ = false;
     bool unlimited_gpu_budget_ = false; // METROPLEX_UNLIMITED_GPU_BUDGET=1: reproducible stills at full quality
@@ -1408,13 +1445,39 @@ private:
         std::uint32_t packed_vertex_bytes = 0U;
         std::uint32_t packed_traffic_bytes = 0U;
         bool packed = false;
+        bool retained_chunk = false;
+        RoadRenderPageId chunk_id{};
     };
-    [[nodiscard]] std::array<D3D12_VERTEX_BUFFER_VIEW, 2U> road_page_vertex_views(
-        const GpuRoadPage& page) const noexcept;
-    [[nodiscard]] D3D12_INDEX_BUFFER_VIEW road_page_index_view(
-        const GpuRoadPage& page) const noexcept;
+    struct RoadPageGeometry {
+        const GpuRoadPage* page;
+        const Dx12Buffer* vertices;
+        const Dx12Buffer* indices;
+        const Dx12Buffer* traffic;
+        CorridorRenderLod lod;
+        bool fallback;
+
+        [[nodiscard]] explicit operator bool() const noexcept {
+            return vertices && indices && traffic && page->index_count;
+        }
+        [[nodiscard]] std::array<D3D12_VERTEX_BUFFER_VIEW, 2U> vertex_views() const noexcept;
+        [[nodiscard]] D3D12_INDEX_BUFFER_VIEW index_view() const noexcept;
+    };
+    [[nodiscard]] RoadPageGeometry road_page_geometry(RoadRenderPageId id,
+        const GpuRoadPage& base) const noexcept;
+    struct RoadVisiblePage {
+        RoadRenderPageId id;
+        const GpuRoadPage* base;
+    };
+    SpatialVisibilityIndex road_page_visibility_index_;
+    std::uint64_t road_visibility_bounds_revision_ = 0, road_visibility_index_revision_ = UINT64_MAX;
+    std::vector<RoadVisiblePage> road_visibility_entries_, road_visibility_candidates_;
+    std::vector<std::size_t> road_visibility_query_scratch_;
+    void prepare_road_visibility_index();
+    std::span<const RoadVisiblePage> visible_road_pages(const std::array<float,20>& camera);
+    std::span<const RoadVisiblePage> visible_road_pages(const RoadRenderBounds& footprint);
     template<class Visible>
-    void draw_road_pages(DrawPass pass, std::size_t slot, Visible&& visible);
+    void draw_road_pages(DrawPass pass, std::size_t slot,
+        std::span<const RoadVisiblePage> candidates, Visible&& visible);
     bool draw_road_pages_gpu(const std::array<float, 20>& camera, ID3D12PipelineState* road_pipeline,
         D3D12_CPU_DESCRIPTOR_HANDLE scene_rtv, D3D12_CPU_DESCRIPTOR_HANDLE dsv,
         bool terrain = false, const RoadRenderBounds* terrain_ready_bounds = nullptr);
@@ -1449,15 +1512,27 @@ private:
         staged_road_pages_{};
     struct PackedRoadArena {
         std::unique_ptr<Dx12Buffer> vertices, indices, traffic;
+        std::vector<RoadRenderPageId> pages;
+        RoadRenderBounds bounds{};
     };
     std::array<PackedRoadArena, 3U> staged_road_arenas_{};
-    bool stage_packed_road_lod(CorridorRenderLod lod,
+    std::array<std::unordered_map<RoadRenderPageId, PackedRoadArena, RoadRenderPageIdHash>, 3U>
+        retained_road_arenas_{};
+    bool stage_retained_road_lod(CorridorRenderLod lod,
         std::span<const RoadRenderPage* const> pages, std::size_t upload_budget_bytes,
         std::size_t* uploaded_bytes, bool* capacity_rejected);
+    void release_retained_road_chunk(std::size_t index, RoadRenderPageId chunk) noexcept;
+    bool stage_packed_road_lod(CorridorRenderLod lod,
+        std::span<const RoadRenderPage* const> pages, std::size_t upload_budget_bytes,
+        std::size_t* uploaded_bytes, bool* capacity_rejected, bool retained,
+        const RoadRenderPageId* retained_chunk = nullptr);
+    std::uint64_t retained_road_budget_headroom_ = 0U;
     void release_staged_road_lod(std::size_t index) noexcept;
     std::array<bool, 3U> staged_road_lod_has_allocated_{};
     std::array<bool, 3U> staged_road_lod_ready_{};
     CorridorRenderLod active_road_lod_ = CorridorRenderLod::Near;
+    CorridorRenderLod retained_road_lod_ = CorridorRenderLod::Far;
+    std::array<double, 3U> retained_road_focus_{};
     struct GpuTerrainPage {
         virtual_material_cache::TerrainRanges virtual_ranges;
         bool contains_edited_terrain = false;
@@ -1642,9 +1717,12 @@ private:
     std::unordered_map<const PreparedVegetationTile*,ResidentVegetationTile>
         resident_vegetation_tiles_;
     std::unordered_set<const PreparedVegetationTile*> vegetation_retained_tiles_;
+    std::unordered_set<const PreparedVegetationTile*> vegetation_pickable_tiles_;
     std::shared_ptr<const PreparedVegetationScene> active_vegetation_scene_;
     std::shared_ptr<const PreparedVegetationScene> staging_vegetation_scene_;
     std::shared_ptr<const PreparedVegetationScene> queued_vegetation_scene_;
+    std::unordered_map<std::pair<int,int>,std::size_t,SpatialTileKeyHash>
+        vegetation_staging_tiles_remaining_;
     std::vector<VegetationFacilityExclusion> vegetation_exclusions_;
     std::shared_ptr<const PreparedVegetationScene> vegetation_exclusion_safe_scene_;
     std::unordered_set<const PreparedVegetationTile*> vegetation_exclusion_safe_tiles_;
@@ -1679,6 +1757,15 @@ private:
     std::uint32_t riparian_index_count_ = 0U;
     std::unique_ptr<Dx12Buffer> near_grass_vertex_buffer_, near_grass_index_buffer_, near_grass_traffic_buffer_;
     std::uint32_t near_grass_index_count_ = 0U;
+    // D3D12 indirect arguments are packed consecutively, including the raw
+    // dictionary SRV ahead of the vertex and index views.
+    struct AuthoredTileDraw {
+        D3D12_GPU_VIRTUAL_ADDRESS dictionary;
+        std::array<D3D12_VERTEX_BUFFER_VIEW, 2> vertices;
+        D3D12_INDEX_BUFFER_VIEW indices;
+        D3D12_DRAW_INDEXED_ARGUMENTS draw;
+    };
+    static_assert(offsetof(AuthoredTileDraw, draw) == 56U);
     struct AuthoredBuildingTileGpu {
         std::vector<std::uint32_t> texture_ids, next_texture_ids;
         std::array<std::unique_ptr<Dx12Buffer>, 4> buffers, next_buffers;
@@ -1699,6 +1786,7 @@ private:
         std::size_t bytes = 0, next_bytes = 0;
         std::uint32_t count = 0, next_count = 0;
         bool published = false, staging = false, ready = false;
+        AuthoredTileDraw draw_bindings{};
     };
     struct GlassDraw {
         const AuthoredBuildingTileGpu* tile;
@@ -1739,8 +1827,30 @@ private:
     std::vector<D3D12_DRAW_INDEXED_ARGUMENTS> glass_indirect_args_scratch_;
     std::vector<GlassIndirectRun> glass_indirect_runs_scratch_;
     std::unordered_map<std::uint64_t, AuthoredBuildingTileGpu> authored_building_tiles_;
+    struct AuthoredVisibleTile {
+        std::uint64_t key;
+        const AuthoredBuildingTileGpu* tile;
+    };
+    struct AuthoredTileVisibility {
+        std::array<float,20> camera{};
+        bool clip_depth = true, cull = true, valid = false;
+        std::vector<AuthoredVisibleTile> tiles;
+    };
+    SpatialVisibilityIndex authored_tile_visibility_index_;
+    std::uint64_t authored_tile_index_revision_ = UINT64_MAX;
+    std::vector<AuthoredVisibleTile> authored_tile_index_entries_;
+    std::vector<std::size_t> authored_tile_query_scratch_;
+    std::array<AuthoredTileVisibility,8> authored_tile_visibility_cache_;
+    std::size_t authored_tile_visibility_cursor_ = 0;
+    std::span<const AuthoredVisibleTile> visible_authored_tiles(
+        const std::array<float,20>& camera, bool clip_depth);
     AuthoredTileMetrics authored_tile_metrics_;
     std::uint64_t authored_tile_revision_ = 0;
+    bool authored_tile_indirect_enabled_ = true;
+    Microsoft::WRL::ComPtr<ID3D12CommandSignature> authored_tile_draw_signature_;
+    // A frame records one depth prepass and up to three light projections.
+    std::array<std::array<std::unique_ptr<Dx12Buffer>, 4>, frame_count> authored_tile_draw_uploads_;
+    std::array<std::vector<AuthoredTileDraw>, 3> authored_tile_draw_scratch_;
     bool authored_building_tiles_visible_ = false;
     BuildingBodyProof body_wanted_{},body_published_{};
     std::uint64_t body_request_serial_=0;
@@ -1762,16 +1872,29 @@ private:
         // The temporary index copy is released once staging completes.
         OverlayPassBins overlay_pass_bins, next_overlay_pass_bins;
         std::vector<std::uint32_t> staging_indices;
+        CompactedTileMesh staging_compact;
+        bool staging_dictionary = false, staging_data_ready = false;
+        bool dictionary = false, next_dictionary = false;
+        bool narrow_indices = false, next_narrow_indices = false;
         std::size_t bytes = 0, next_bytes = 0;
         std::uint64_t last_used = 0;
         std::uint64_t generation = 0, city_epoch = 0;
         std::uint32_t count = 0;
-        bool active = false, ready = false;
+        bool active = false, ready = false, retained = false;
     };
+    bool stage_building_detail(std::uint64_t key, const RoadRenderMesh& mesh, std::uint64_t city_epoch,
+        std::size_t budget, BuildingDetailRenderData* prepared, GrowableMeshLayer layer,
+        std::uint32_t baked_index_count = 0, bool loading = false);
     BuildingDetailPublication building_detail_publication_;
-    std::unordered_map<std::uint64_t, BuildingDetailGpu> building_details_;
+    // Only the active map is visited by colour/shadow passes. Camera LOD
+    // swaps maps without rebuilding, allocating, or copying GPU geometry.
+    std::unordered_map<std::uint64_t, BuildingDetailGpu> building_details_, alternate_building_details_;
+    GrowableMeshLayer building_detail_layer_ = GrowableMeshLayer::NearDetails;
+    bool building_detail_selection_dirty_ = true;
+    std::uint64_t building_detail_uploaded_bytes_ = 0, building_detail_publications_ = 0;
     std::unordered_set<std::uint64_t> building_detail_capacity_rejections_;
-    std::vector<std::uint64_t> selected_building_details_;
+    std::vector<std::uint64_t> selected_building_details_, retained_building_details_;
+    std::vector<std::uint64_t> retained_mid_building_details_;
     std::uint64_t building_detail_revision_ = 0, building_detail_clock_ = 0,
         building_detail_generation_ = 1;
     UploadDeltaTracker authored_vertex_delta_, authored_index_delta_, authored_traffic_delta_,
@@ -1813,7 +1936,12 @@ private:
     bool local_lamp_tiling_ = true;
     bool capture_lamp_enabled_ = false;
     std::array<double, 3> capture_lamp_position_{};
-    std::unordered_map<std::pair<int,int>, std::vector<StreetLampEmitter>, SpatialTileKeyHash> street_lamp_grid_;
+    struct RoadLamp {
+        StreetLampEmitter emitter;
+        RoadRenderPageId page;
+        CorridorRenderLod lod;
+    };
+    std::unordered_map<std::pair<int,int>, std::vector<RoadLamp>, SpatialTileKeyHash> street_lamp_grid_;
     bool street_lamp_grid_dirty_ = true;
     bool vehicle_headlights_enabled_ = true, street_light_colours_enabled_ = true;
     std::size_t vehicle_headlight_count_ = 0U;
@@ -1825,9 +1953,29 @@ private:
         std::array<float,3> minimum{}, maximum{};
         std::vector<std::uint64_t> signature;
     };
+    struct AuthoredShadowDependencies {
+        std::uint64_t publication = UINT64_MAX, revision = 0;
+        std::array<float,20> camera{};
+        float fade_scale = 0;
+        bool enabled = false, cull = false;
+        std::vector<std::uint64_t> key, scratch;
+        std::vector<ShadowTileSnapshot> tiles;
+    };
+    std::array<AuthoredShadowDependencies,shadow_cascade_count_> authored_shadow_dependencies_;
+    struct DetailShadowDependencies {
+        std::uint64_t publication = UINT64_MAX, revision = 0;
+        std::array<float, 20> camera{};
+        float fade_scale = 0.F;
+        bool draw = false, cull = false;
+        std::vector<std::uint64_t> key, scratch;
+    };
+    std::array<DetailShadowDependencies, shadow_cascade_count_> detail_shadow_dependencies_;
+    bool detail_shadow_dependency_cache_enabled_ = true;
     std::array<std::vector<ShadowTileSnapshot>,shadow_cascade_count_> shadow_tile_snapshots_;
     std::array<std::array<std::size_t,2>,shadow_cascade_count_> shadow_tile_key_offsets_{};
     std::uint64_t active_road_pages_revision_ = 1U, active_terrain_pages_revision_ = 1U;
+    std::uint64_t road_shadow_publication_ = 0U;
+    std::chrono::steady_clock::time_point road_shadow_refresh_after_{};
     struct RoadShadowDependencies {
         std::uint64_t publication = 0, revision = 0;
         std::array<double, 3> footprint{};
@@ -1853,6 +2001,7 @@ private:
     std::vector<std::uint32_t> terrain_shadow_coverage_;
     std::uint64_t authored_visibility_revision_ = 0;
     Microsoft::WRL::ComPtr<ID3D12Resource> road_texture_array_;
+    Microsoft::WRL::ComPtr<ID3D12Resource> forest_impostor_array_;
     Microsoft::WRL::ComPtr<ID3D12Resource> road_normal_map_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> road_texture_heap_;
     std::uint32_t road_texture_slices_ = 0;
@@ -1972,6 +2121,7 @@ private:
         // Byte slices in the frame-slot arena: color stream then shadow cascades.
         std::size_t instance_offsets[frame_count][1U+shadow_cascade_count_]{};
         std::uint32_t visible_counts[frame_count][1U+shadow_cascade_count_]{};
+        std::uint32_t solid_shadow_counts[frame_count][shadow_cascade_count_]{};
         std::uint32_t index_count = 0U;
         std::uint32_t index_stride = sizeof(std::uint32_t);
         float bounds_radius = 0.25F;
@@ -1985,8 +2135,25 @@ private:
         std::uint64_t opaque_index_offset = 0U;
         std::uint32_t opaque_index_count = 0U;
         bool stock_vertex_compatible = false;
+        bool stock_shadow_compatible = false;
+        bool solid_vehicle_shadow = false;
+        float minimum_shadow_alpha = 1.0F;
         float maximum_source_alpha = 0.0F;
+        bool upload_queued = false;
     };
+    struct PreparedActorTemplateBatch {
+        std::vector<std::size_t> keys;
+        std::vector<RoadActorInstanceTemplate> templates;
+        std::vector<std::byte> bytes;
+        std::shared_ptr<Dx12Buffer> buffer;
+        std::size_t progress = 0;
+    };
+    std::future<std::vector<PreparedActorTemplateBatch>> actor_template_preparation_;
+    std::vector<PreparedActorTemplateBatch> actor_template_uploads_;
+    std::size_t actor_template_upload_cursor_ = 0;
+    std::uint64_t actor_template_transferred_bytes_ = 0, actor_template_publications_ = 0;
+    jobs::JobSystem actor_template_jobs_{1U};
+    void stage_actor_templates();
     // Catalogue size grows with steering/LOD variants. Keep the fixed-size
     // storage on the heap: nested renderer lifetimes otherwise exhaust the
     // default Windows thread stack before the second renderer initializes.
@@ -2108,6 +2275,7 @@ private:
     std::array<float,2> photo_cursor_{0.5F,0.5F};
     bool photo_autofocus_ = false;
     float photo_sharp_range_ = 0.0F;
+    bool gameplay_dof_ = false;
     bool horizon_haze_ = false;
     bool exact_flat_terrain_ = false;
     std::array<float,2> horizon_city_size_{};

@@ -27,4 +27,17 @@ inline void prepare_overview_surface_water(MetroOverviewMesh& overview) {
         metro_overview_surface_water_parameters(overview) ? overview.prepared_surface_water.get() : nullptr;
 }
 
+inline void prepare_overview_lake_reflection(MetroOverviewMesh& overview,std::size_t water_index_begin) {
+    overview.prepared_lake_reflection=lake_reflection_plane(
+        overview.terrain,overview.terrain_visual,water_index_begin);
+    overview.prepared_lake_reflection_parameters=metro_overview_surface_water_parameters(overview);
+}
+
+[[nodiscard]] inline LakeReflectionPlane overview_lake_reflection(
+    const MetroOverviewMesh& overview,std::size_t water_index_begin) {
+    if (overview.prepared_lake_reflection && overview.prepared_lake_reflection_parameters==
+        metro_overview_surface_water_parameters(overview)) return *overview.prepared_lake_reflection;
+    return lake_reflection_plane(overview.terrain,overview.terrain_visual,water_index_begin);
+}
+
 } // namespace metroplex::graphics

@@ -4,15 +4,16 @@
 #include "engine/core/log.h"
 #include "engine/graphics/city_detail_tuning.h"
 #include "engine/graphics/geometry_checksum.h"
+#include "engine/graphics/gameplay_camera_limits.h"
 #include "world_package_fingerprint.h"
 
 #include <algorithm>
 #include <bit>
 #include <cmath>
-#include <cmath>
 #include <fstream>
 #include <span>
 #include <type_traits>
+#include <unordered_set>
 
 namespace metroplex::app {
 namespace {
@@ -200,6 +201,14 @@ void HachiyoRoadPackage::rebuild_views() {
     for (const auto& page : pages) views.push_back(&page);
 }
 
+const char* hachiyo_initial_road_package_name(graphics::CorridorRenderLod lod) {
+    switch (lod) {
+    case graphics::CorridorRenderLod::Near: return "hachiyo-roads-near.mpx";
+    case graphics::CorridorRenderLod::Medium: return "hachiyo-roads-medium.mpx";
+    default: return "hachiyo-roads.mpx";
+    }
+}
+
 std::uint64_t hachiyo_road_package_key(const transport::RoadNetworkSource& roads,
     const terrain::TerrainHeightfield& terrain, std::span<const graphics::RoadDrivewayAccess> driveways,
     std::span<const transport::RoadSegmentCorridorBinding> bindings, double page_size) {
@@ -293,6 +302,146 @@ std::optional<HachiyoRoadPackage> load_hachiyo_road_package(const std::filesyste
     }
     if (stream.peek() != std::char_traits<char>::eof()) return std::nullopt;
     result.rebuild_views(); return result;
+}
+
+HachiyoDetailTiles hachiyo_initial_detail_tiles(const graphics::RoadCamera& source,
+    unsigned width, unsigned height, const graphics::VisualTuningValues& tuning) {
+    using namespace graphics;
+    HachiyoDetailTiles result;
+    std::array<std::unordered_set<std::uint64_t>, 2> seen;
+    const auto add_view = [&](const RoadCamera& camera) {
+        std::array<bool, 2> needed{};
+        for (const auto previous : {VisualDetailBand::Near, VisualDetailBand::Mid, VisualDetailBand::Far}) {
+            const auto band = visual_detail_band_for_camera(height, camera.distance, camera.vertical_fov,
+                camera.world_height, camera.projection == CameraProjection::Perspective, previous, tuning);
+            if (band <= VisualDetailBand::Mid) needed[band == VisualDetailBand::Mid] = true;
+        }
+        if (!needed[0] && !needed[1]) return;
+        for (const auto tile : building_detail_tiles(camera, width, height, tuning))
+            for (std::size_t layer = 0; layer < result.size(); ++layer)
+                if (needed[layer] && seen[layer].insert(tile.key()).second) result[layer].push_back(tile);
+    };
+    add_view(source);
+    const double lowest = gameplay_camera_minimum_world_height;
+    // Demand follows the moving eye. Sample across the same fixed-focus
+    // zoom sweep on both sides of every Near/Mid hysteresis transition.
+    const double highest = std::min(2700.0, .35 * height / (tuning.get(VisualTuningId::DetailPixelThreshold) *
+        .4 * (1.0 - tuning.get(VisualTuningId::DetailHysteresis))));
+    for (double h = lowest; h < highest + 8.0; h += 8.0) {
+        auto camera = source;
+        camera.world_height = std::min(h, highest);
+        sanitize_camera(camera);
+        camera.pitch = limit_gameplay_camera(camera.world_height, camera.pitch,
+            camera.eye_position()[1] - camera.target_height, true).pitch;
+        add_view(camera);
+    }
+    return result;
+}
+
+namespace {
+constexpr std::uint64_t initial_detail_format = 0x4d50584445544101ULL ^ METROPLEX_WORLD_PACKAGE_SOURCE_HASH;
+constexpr std::uint64_t maximum_initial_detail_bytes = 3ULL * 1024U * 1024U * 1024U;
+constexpr std::uint64_t maximum_detail_vertices = 5'000'000U;
+constexpr std::uint64_t maximum_detail_indices = 24'000'000U;
+}
+
+bool write_hachiyo_initial_details(const std::filesystem::path& path, std::uint64_t key,
+    std::span<const graphics::BuildingDetailResult> details) {
+    std::error_code error;
+    std::filesystem::create_directories(path.parent_path(), error);
+    if (error || !key || details.empty()) return false;
+    auto staging = path; staging += ".tmp";
+    std::ofstream stream(staging, std::ios::binary | std::ios::trunc);
+    const std::array<std::uint64_t, 3> header{initial_detail_format, key, details.size()};
+    bool ok = transfer(stream, std::span{header});
+    for (const auto& tile : details) {
+        if (!ok || !tile.error.empty()) { ok = false; break; }
+        const auto& data = tile.render_data;
+        const auto& compact = data.compact;
+        const std::array<std::uint64_t, 4> info{tile.tile.key(), static_cast<unsigned>(tile.layer),
+            tile.baked_index_count ? tile.baked_index_count : tile.mesh.indices.size(),
+            static_cast<std::uint64_t>(data.dictionary)};
+        ok = transfer(stream, std::span{info});
+        if (!ok || !info[2]) continue;
+        ok = transfer(stream, std::span{&data.bounds, 1}) && write_vector(stream, data.smoke_ranges) &&
+            write_vector(stream, data.colour_ranges) && write_vector(stream, data.texture_ids) &&
+            write_vector(stream, data.overlay_bins.ranges);
+        if (data.dictionary) {
+            ok = ok && write_vector(stream, compact.dictionary.vertices) &&
+                write_vector(stream, compact.attribute_words) && write_vector(stream, compact.indices16) &&
+                write_vector(stream, compact.indices32);
+        } else {
+            ok = ok && write_vector(stream, tile.mesh.vertices) && write_vector(stream, tile.mesh.indices) &&
+                write_vector(stream, data.surface_tags) && write_vector(stream, data.overlay_bins.upload_indices);
+        }
+    }
+    if (stream.tellp() > static_cast<std::streamoff>(maximum_initial_detail_bytes)) ok = false;
+    stream.close();
+    if (ok && stream) return core::replace_file_atomically(staging, path);
+    std::filesystem::remove(staging, error);
+    return false;
+}
+
+std::optional<std::vector<graphics::BuildingDetailResult>> load_hachiyo_initial_details(
+    const std::filesystem::path& path, std::uint64_t key, const HachiyoDetailTiles& wanted) {
+    using namespace graphics;
+    std::error_code error;
+    const auto bytes = std::filesystem::file_size(path, error);
+    if (error || !key || bytes > maximum_initial_detail_bytes) return std::nullopt;
+    std::ifstream stream(path, std::ios::binary);
+    std::array<std::uint64_t, 3> header{};
+    if (!transfer(stream, std::span{header}) || header[0] != initial_detail_format ||
+        header[1] != key || header[2] > 4096U || header[2] > bytes / 40U) return std::nullopt;
+    std::array<std::unordered_set<std::uint64_t>, 2> missing;
+    for (std::size_t layer = 0; layer < wanted.size(); ++layer)
+        for (auto tile : wanted[layer]) missing[layer].insert(tile.key());
+    std::vector<BuildingDetailResult> tiles;
+    tiles.reserve(wanted[0].size() + wanted[1].size());
+    for (std::uint64_t i = 0; i < header[2]; ++i) {
+        std::array<std::uint64_t, 4> info{};
+        if (!transfer(stream, std::span{info}) || info[2] > maximum_detail_indices || info[2] % 3U || info[3] > 1U)
+            return std::nullopt;
+        const auto layer = info[1] == static_cast<unsigned>(GrowableMeshLayer::MidDetails) ? 1U : 0U;
+        if (info[1] != static_cast<unsigned>(hachiyo_detail_layers[layer])) return std::nullopt;
+        BuildingDetailResult tile;
+        tile.layer = hachiyo_detail_layers[layer];
+        tile.tile = {std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(info[0] >> 32U)),
+            std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(info[0]))};
+        auto& data = tile.render_data;
+        auto& compact = data.compact;
+        data.dictionary = info[3] != 0U;
+        if (info[2]) {
+            if (!transfer(stream, std::span{&data.bounds, 1}) ||
+                !read_vector(stream, data.smoke_ranges, maximum_metadata_items, bytes) ||
+                !read_vector(stream, data.colour_ranges, maximum_metadata_items, bytes) ||
+                !read_vector(stream, data.texture_ids, maximum_metadata_items, bytes) ||
+                !read_vector(stream, data.overlay_bins.ranges, data.colour_ranges.size(), bytes))
+                return std::nullopt;
+            data.overlay_bins.usable = !data.overlay_bins.ranges.empty();
+            if (data.dictionary) {
+                if (!read_vector(stream, compact.dictionary.vertices, maximum_detail_vertices, bytes) ||
+                    !read_vector(stream, compact.attribute_words, maximum_detail_indices, bytes) ||
+                    !read_vector(stream, compact.indices16, maximum_detail_indices, bytes) ||
+                    !read_vector(stream, compact.indices32, maximum_detail_indices, bytes) ||
+                    compact.dictionary.vertices.empty() || compact.attribute_words.empty() ||
+                    compact.indices16.empty() == compact.indices32.empty()) return std::nullopt;
+                compact.narrow_indices = !compact.indices16.empty();
+                const auto count = compact.narrow_indices ? compact.indices16.size() : compact.indices32.size();
+                if (count < info[2]) return std::nullopt;
+                tile.baked_index_count = static_cast<std::uint32_t>(info[2]);
+            } else if (!read_vector(stream, tile.mesh.vertices, maximum_detail_vertices, bytes) ||
+                !read_vector(stream, tile.mesh.indices, info[2], bytes) ||
+                !read_vector(stream, data.surface_tags, tile.mesh.vertices.size(), bytes) ||
+                !read_vector(stream, data.overlay_bins.upload_indices, maximum_detail_indices, bytes) ||
+                tile.mesh.indices.size() != info[2] || data.surface_tags.size() != tile.mesh.vertices.size()) {
+                return std::nullopt;
+            }
+        }
+        if (missing[layer].erase(info[0])) tiles.push_back(std::move(tile));
+    }
+    if (!missing[0].empty() || !missing[1].empty() || stream.peek() != std::char_traits<char>::eof())
+        return std::nullopt;
+    return tiles;
 }
 
 } // namespace metroplex::app

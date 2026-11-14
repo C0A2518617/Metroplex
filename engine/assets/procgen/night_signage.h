@@ -3,10 +3,36 @@
 #include "engine/assets/asset_builder.h"
 #include <array>
 #include <cstdint>
+#include <span>
 #include <string_view>
 #include <vector>
 
 namespace metroplex::assets::procgen {
+
+class DocumentBuilder;
+struct BuildingSpec;
+struct BuildingFrame;
+
+// The authored mounting plate is also the attachment point for a 3D logo.
+inline constexpr std::string_view building_sign_spot_prefix = "[lod:body] [sign-spot] ";
+inline constexpr std::string_view building_sign_light_material = "[pg:emissive] Tenant roof strip ";
+
+struct BuildingSignStroke {
+    float x0, y0, x1, y1;
+};
+struct BuildingSignDesign {
+    GrowableBuildingUse use;
+    float aspect;
+    std::array<float, 3> color;
+    std::span<const BuildingSignStroke> strokes;
+};
+
+[[nodiscard]] const BuildingSignDesign* choose_building_sign(
+    GrowableBuildingUse use, float aspect, std::uint64_t building_id,
+    std::string_view identity, unsigned position = 0U) noexcept;
+[[nodiscard]] bool supports_building_signs(const AssetDocument& document) noexcept;
+[[nodiscard]] bool uses_dining_tower_signage(const BuildingSpec&) noexcept;
+void author_dining_tower_signage(DocumentBuilder&, const BuildingSpec&, const BuildingFrame&);
 
 enum class NightSignKind : std::uint32_t { Wall, TopLogo, Vertical, Billboard, Station, WindowRoom, Banner };
 struct NightSignCell {

@@ -547,14 +547,6 @@
         };
         transport::RoadWorldPosition uploaded_rail_preview_cursor{};
         bool uploaded_rail_preview_active = false;
-        bool demolition_rail_hover_active = false;
-        std::uint64_t demolition_rail_hover_invalidation = std::numeric_limits<std::uint64_t>::max();
-        bool demolition_rail_hover_underground = false;
-        double demolition_rail_hover_height = 0.0;
-        transport::RoadWorldPosition demolition_rail_hover_cursor{};
-        std::array<double, 3> demolition_rail_hover_ray_origin{};
-        std::array<double, 3> demolition_rail_hover_ray_direction{};
-        std::vector<rail::RailEdgeId> demolition_rail_hover_edges;
         graphics::RoadCamera camera = road_benchmark_count > 0U ?
             graphics::RoadCamera{static_cast<double>(road_benchmark_count) * 0.5, 0.0,
                 std::max(16.0, static_cast<double>(road_benchmark_count) * 0.60)} : graphics::RoadCamera{5.5, 4.0, 16.0};
@@ -1582,9 +1574,13 @@
             visual_road_band = graphics::visual_detail_band(pixels, visual_road_band, effective_visual_tuning);
             return graphics::corridor_lod_for_visual_detail(visual_road_band);
         };
+        const auto use_retained_road_lods = [&] { return road_source.segments().size() >= 8192U; };
         active_road_lod = visual_road_lod_for_camera(camera.world_height);
-        (void)road_cache.set_detail_level(active_road_lod);
-        renderer.reset_road_lod(active_road_lod);
+        const auto base_road_lod = [&] {
+            return use_retained_road_lods() ? graphics::CorridorRenderLod::Far : active_road_lod;
+        };
+        (void)road_cache.set_detail_level(base_road_lod());
+        renderer.reset_road_lod(base_road_lod());
         struct RoadLodCorridorSnapshot {
             transport::RoadSegmentId segment_id = 0U;
             corridor::RuntimeCorridorType runtime{};
@@ -1597,11 +1593,38 @@
             std::vector<graphics::RoadDrivewayAccess> driveway_accesses;
         };
         std::shared_ptr<const RoadLodSceneSnapshot> road_lod_scene;
+        std::optional<std::array<double, 2>> retained_road_center;
+        std::array<std::vector<const graphics::RoadRenderPage*>, 3> retained_road_upload_pages;
+        std::array<bool, 3> retained_road_attribute_refresh{};
+        constexpr double retained_road_draw_radius = 640.0;
+        constexpr double retained_road_pan_margin = 128.0;
+        using InitialRoadLods = std::array<std::optional<app::HachiyoRoadPackage>, 2>;
+        std::future<InitialRoadLods> initial_road_lod_read;
+        InitialRoadLods initial_road_lods;
+        std::array<bool, 2> using_initial_road_lod{};
+        std::array<bool, 2> initial_road_lod_rejected{};
+        std::chrono::steady_clock::time_point initial_road_idle_since{};
+        std::uint64_t initial_road_lod_signature = 0U;
+        std::uint64_t initial_road_lod_stamp = 0U, initial_road_lod_terrain_hash = 0U;
+        std::uint64_t initial_road_lod_driveways = 0U, initial_road_lod_tuning = 0U;
+        std::uint64_t initial_road_lod_edit_generation = 0U;
+        const auto initial_road_lod_content_valid = [&] {
+            return initial_road_lod_stamp == road_source.committed_change_stamp() &&
+                initial_road_lod_terrain_hash == terrain_heightfield.render_content_hash() &&
+                initial_road_lod_driveways == city_driveway_revision &&
+                initial_road_lod_tuning == graphics::city_detail_tuning_revision() &&
+                initial_road_lod_edit_generation == metro_edit_generation;
+        };
+        const auto initial_road_lod_in_range = [&](double x, double z) {
+            return std::hypot(x - app::hachiyo_initial_road_x, z - app::hachiyo_initial_road_z) +
+                retained_road_draw_radius + retained_road_pan_margin <= app::hachiyo_initial_road_radius;
+        };
         const auto road_lod_content_signature = [&] {
             std::uint64_t hash = road_source_content_hash();
             hash ^= metro_edit_generation + 0x9E3779B97F4A7C15ULL + (hash << 6U) + (hash >> 2U);
             hash ^= terrain_heightfield.config().seed;
             hash ^= static_cast<std::uint64_t>(terrain_heightfield.config().fixture) << 56U;
+            hash ^= graphics::city_detail_tuning_revision();
             for (const auto& access : city_driveway_accesses) {
                 hash ^= access.segment_id + 0x9E3779B97F4A7C15ULL + (hash << 6U) + (hash >> 2U);
                 for (double value : {access.center.x, access.center.y, access.width})
@@ -1630,6 +1653,9 @@
             ++road_lod_generation;
             ++metro_overview_generation;
             for (auto& ready : ready_road_lods) retire_road_cpu_cache(ready);
+            retained_road_center.reset();
+            for (auto& pages : retained_road_upload_pages) pages.clear();
+            retained_road_attribute_refresh.fill(false);
             ready_road_lod_gpu.fill(false);
             road_lod_retry_after_frame.fill(0U);
             road_lod_capacity_rejections.fill(0U);
@@ -1684,21 +1710,28 @@
         (void)capture_road_lod_scene();
         const auto schedule_road_lod_prewarm = [&](graphics::CorridorRenderLod lod) {
             const auto lod_index = road_lod_index(lod);
-            if (lod == active_road_lod || road_lod_in_flight.has_value() ||
+            const bool retained = use_retained_road_lods();
+            if (lod == base_road_lod() || road_lod_in_flight.has_value() ||
                 ready_road_lods[lod_index] != nullptr ||
                 road_lod_suppressed_signatures[lod_index] == road_lod_signature) return;
+            if (retained) {
+                road_lod_scene.reset();
+                road_lod_signature = road_lod_content_signature();
+            }
             const auto scene = capture_road_lod_scene();
             const auto generation = road_lod_generation;
             const auto page_size = road_cache.page_size();
+            const auto tuning = graphics::city_detail_tuning_revision();
             road_lod_in_flight = lod;
             road_lod_in_flight_generation = generation;
             road_lod_prewarm_jobs.submit_named("road/overview prewarm", [
-                generation, lod, page_size, scene,
+                generation, lod, page_size, scene, tuning, retained,
                 &road_lod_prewarm_mutex, &completed_road_lods]() mutable {
                 CompletedRoadLod completed{};
                 completed.generation = generation;
                 completed.lod = lod;
                 try {
+                    const graphics::CityDetailTuningScope tuning_scope(tuning);
                     terrain::TerrainHeightfield terrain_snapshot(scene->terrain.config);
                     std::string terrain_error;
                     if (!terrain_snapshot.restore_persistent_state(scene->terrain, &terrain_error))
@@ -1710,12 +1743,15 @@
                             binding.use_runtime_simulation});
                     }
                     auto cache = std::make_unique<graphics::RoadRenderPageCache>(page_size);
+                    if (retained) cache->compact_retained_geometry();
                     cache->set_terrain(&terrain_snapshot);
                     cache->set_corridor_bindings(bindings);
                     cache->set_driveway_accesses(scene->driveway_accesses);
                     (void)cache->set_detail_level(lod);
                     cache->mark_all_dirty(scene->roads);
-                    (void)cache->rebuild_geometry(scene->roads);
+                    constexpr std::size_t retained_road_build_workers = 4U;
+                    (void)cache->rebuild_geometry(scene->roads, nullptr,
+                        retained ? retained_road_build_workers : 0U);
                     completed.cache = std::move(cache);
                 } catch (const std::exception& exception) {
                     completed.error = exception.what();
@@ -1724,20 +1760,47 @@
                 completed_road_lods.push_back(std::move(completed));
             });
         };
-        const auto refresh_road_lod_prewarm = [&](graphics::CorridorRenderLod desired_lod) {
-            // Large scenes use a mixed cache: near detail only around the
-            // camera, with real Far pavement everywhere else. Do not prebuild
-            // another uniform city-sized near/medium cache in the background.
-            if (road_source.segments().size()>=8192U) {
-                if (road_lod_in_flight || std::any_of(ready_road_lods.begin(),ready_road_lods.end(),
-                    [](const auto& cache){return cache!=nullptr;})) cancel_road_lod_prewarm();
-                return;
+        const auto refresh_road_lod_prewarm = [&](graphics::CorridorRenderLod desired_lod,
+            bool road_geometry_changed, bool road_selected) {
+            const bool retained = use_retained_road_lods();
+            if (initial_road_lod_read.valid() &&
+                initial_road_lod_read.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+                auto packages = initial_road_lod_read.get();
+                if (initial_road_lod_content_valid() && packages[0] && packages[1] &&
+                    initial_road_lod_signature == road_lod_content_signature()) {
+                    initial_road_lods = std::move(packages);
+                    core::log_format(core::LogLevel::Info, "Hachiyo first zoom road packages loaded: Near={} Medium={}",
+                        initial_road_lods[0]->views.size(), initial_road_lods[1]->views.size());
+                }
             }
+            if (initial_road_lods[0] && (!initial_road_lod_content_valid() ||
+                ((road_geometry_changed || city_driveway_accesses_dirty) &&
+                    initial_road_lod_signature != road_lod_content_signature()))) {
+                cancel_road_lod_prewarm();
+                auto expired = std::make_shared<InitialRoadLods>(std::move(initial_road_lods));
+                initial_road_lods = {};
+                using_initial_road_lod.fill(false);
+                road_lod_prewarm_jobs.submit_named("retire baked road LODs", [expired] {});
+            }
+            const bool local_startup_roads = (initial_road_lods[0] || initial_road_lod_read.valid()) &&
+                !initial_road_lod_rejected[0] && !initial_road_lod_rejected[1] &&
+                initial_road_lod_content_valid() && !road_selected &&
+                !(transport_view && transport_view_mode >= 4U) &&
+                weather_state != graphics::WeatherState::Snow && snow_cover.amount() <= .01 &&
+                initial_road_lod_in_range(std::round(camera.center_x / retained_road_pan_margin) * retained_road_pan_margin,
+                    std::round(camera.center_y / retained_road_pan_margin) * retained_road_pan_margin);
             road_lod_suppressed_signatures[road_lod_index(desired_lod)]=0U;
-            const auto signature = road_lod_content_signature();
+            // Ordinary edits are forwarded to completed retained caches.
+            // A loader job has an immutable snapshot and must be discarded
+            // if road content changes before it has finished building.
+            const auto signature = retained && !road_lod_in_flight ?
+                road_lod_signature : road_lod_content_signature();
             if (signature != road_lod_signature) {
                 road_lod_signature = signature;
-                cancel_road_lod_prewarm();
+                if (retained) {
+                    ++road_lod_generation;
+                    road_lod_scene.reset();
+                } else cancel_road_lod_prewarm();
             }
             std::deque<CompletedRoadLod> completed;
             {
@@ -1760,17 +1823,35 @@
                 }
                 result.cache->set_terrain(&terrain_heightfield);
                 result.cache->set_corridor_bindings(corridor_runtime.bindings());
-                retire_road_cpu_cache(ready_road_lods[road_lod_index(result.lod)]);
-                ready_road_lods[road_lod_index(result.lod)] = std::move(result.cache);
-                ready_road_lod_gpu[road_lod_index(result.lod)] = false;
-                road_lod_retry_after_frame[road_lod_index(result.lod)] = 0U;
-                road_lod_capacity_rejections[road_lod_index(result.lod)] = 0U;
+                const auto index = road_lod_index(result.lod);
+                const bool preserve_baked = index < using_initial_road_lod.size() && using_initial_road_lod[index];
+                if (retained) {
+                    if (!preserve_baked) retained_road_upload_pages[index].clear();
+                    retained_road_attribute_refresh[index] = true;
+                    core::log_format(core::LogLevel::Info, "Retained road LOD prepared: lod={} pages={} mesh_bytes={}",
+                        static_cast<unsigned>(result.lod), result.cache->pages().size(), result.cache->metrics().used_bytes);
+                }
+                retire_road_cpu_cache(ready_road_lods[index]);
+                ready_road_lods[index] = std::move(result.cache);
+                if (!preserve_baked) ready_road_lod_gpu[index] = false;
+                road_lod_retry_after_frame[index] = 0U;
+                road_lod_capacity_rejections[index] = 0U;
                 // A cached GPU geometry set can be reused when returning to a
                 // LOD, but traffic and selection are live state and must be
                 // repacked from the newly completed CPU cache.
-                renderer.invalidate_staged_road_lod_traffic(result.lod);
+                if (!preserve_baked) renderer.invalidate_staged_road_lod_traffic(result.lod);
             }
-            if (desired_lod != active_road_lod) {
+            if (!startup_loading_active && !local_startup_roads) {
+                initial_road_idle_since = {};
+            }
+            if (retained) {
+                const bool fill_city = initial_road_idle_since != std::chrono::steady_clock::time_point{} &&
+                    std::chrono::steady_clock::now() - initial_road_idle_since >= std::chrono::seconds(6);
+                if (!local_startup_roads || fill_city) {
+                    schedule_road_lod_prewarm(graphics::CorridorRenderLod::Medium);
+                    schedule_road_lod_prewarm(graphics::CorridorRenderLod::Near);
+                }
+            } else if (desired_lod != active_road_lod) {
                 schedule_road_lod_prewarm(desired_lod);
             } else if (!megacity_road_lod_profile &&
                 active_road_lod == graphics::CorridorRenderLod::Near) {
@@ -1928,6 +2009,8 @@
                         playable_city_blueprint->config == app::hachiyo_city_config() && source.terrain &&
                         source.terrain->edited_page_coords().empty()) {
                         source.baked_bounds_path = runtime_paths.asset_root / "worlds/hachiyo-overview-bounds.mpx";
+                        if (!playable_city_capture && startup_loading_active)
+                            source.cached_bounds_path = runtime_paths.user_data_root / "cache/hachiyo-overview-bounds.mpx";
                         source.bake_bounds = launch_arguments.has_exact_flag(L"--bake-hachiyo-overview-bounds");
                     }
                     source.facilities = capture_metro_overview_facilities();
@@ -2014,8 +2097,10 @@
                                 const auto revision = source.baked_bounds_path.empty() ? 0U :
                                     graphics::growable_building_body_revision(*source.buildings,
                                         source.terrain.get(), source.tick, nullptr, source.catalog.get());
-                                const bool loaded = revision && !source.bake_bounds && app::load_hachiyo_overview_bounds(
-                                    source.baked_bounds_path, revision, bounds);
+                                const bool loaded = revision && !source.bake_bounds &&
+                                    (app::load_hachiyo_overview_bounds(source.baked_bounds_path, revision, bounds) ||
+                                        (!source.cached_bounds_path.empty() &&
+                                            app::load_hachiyo_overview_bounds(source.cached_bounds_path, revision, bounds)));
                                 const bool bounds_captured = loaded || graphics::capture_growable_building_physical_bounds(
                                         *source.buildings, *source.catalog, source.asset_root,
                                         source.terrain.get(), source.tick, bounds, nullptr, &error, landscape_stop_token,
@@ -2026,9 +2111,11 @@
                                     throw graphics::MetroOverviewCancelled{};
                                 check_landscape_stop();
                                 if (loaded) core::log(core::LogLevel::Info, "Hachiyo prebuilt overview bounds loaded");
-                                else if (source.bake_bounds && revision && app::write_hachiyo_overview_bounds(
-                                    source.baked_bounds_path, revision, bounds))
-                                    core::log(core::LogLevel::Info, "Hachiyo prebuilt overview bounds written");
+                                else if (revision) {
+                                    const auto& output = source.bake_bounds ? source.baked_bounds_path : source.cached_bounds_path;
+                                    if (!output.empty() && app::write_hachiyo_overview_bounds(output, revision, bounds))
+                                        core::log(core::LogLevel::Info, "Hachiyo overview bounds cached");
+                                }
                                 structures.reserve(bounds.size() + source.facilities.size());
                                 for (const auto& bound : bounds) {
                                     check_landscape_stop();
@@ -2054,6 +2141,9 @@
                         check_landscape_stop();
                         landscape_stage("overview end; keyart begin");
                         if (keyart_world) app::keyart::refine_overview(*completed.mesh);
+                        graphics::prepare_overview_virtual_ranges(*completed.mesh);
+                        graphics::prepare_overview_lake_reflection(*completed.mesh,
+                            graphics::metro_overview_virtual_range_parameters(*completed.mesh).land_index_count);
                         landscape_stage("keyart end; logging begin");
                         check_landscape_stop();
                         core::log_format(core::LogLevel::Info,
@@ -2493,8 +2583,8 @@
                 camera = view->camera;
                 train_cab_speed_kmh = view->speed_kmh;
                 active_road_lod = visual_road_lod_for_camera(camera.world_height);
-                (void)road_cache.set_detail_level(active_road_lod);
-                renderer.reset_road_lod(active_road_lod);
+                (void)road_cache.set_detail_level(base_road_lod());
+                renderer.reset_road_lod(base_road_lod());
             }
             rail_network.tick(utility_tick);
         }
@@ -2544,6 +2634,19 @@
         bool entity_hover_enabled=false;
         bool selection_overlay_enabled=false;
         ui::SelectionRef hovered_entity{};
+        const auto visible_hover_selection = [](ui::SelectionRef selection) {
+            switch (selection.kind) {
+            case ui::SelectionKind::Road:
+            case ui::SelectionKind::RailTrack:
+            case ui::SelectionKind::Station:
+            case ui::SelectionKind::Depot:
+            case ui::SelectionKind::Service:
+            case ui::SelectionKind::Utility:
+                return ui::SelectionRef{};
+            default:
+                return selection;
+            }
+        };
         std::optional<graphics::EntityPickIndex::ActorHit> hovered_actor;
         std::optional<graphics::EntityPickIndex::TreeHit> hovered_tree;
         std::optional<app::TrainIdentity> hovered_train;
@@ -2568,16 +2671,15 @@
             ui::SelectionRef selection{};
             std::optional<std::uint64_t> spatial_revision;
             std::uint64_t session=0U,terrain_revision=0U,visual_revision=0U,construction_step=0U;
-            bool body_valid=false,overlay_valid=false;
-            std::array<double,3> eye{};
-            double stroke=0.0;
-            std::array<float,4> fill{},accent{};
-            graphics::RoadRenderMesh body,overlay;
+            bool body_valid=false;
+            graphics::RoadRenderMesh body;
         };
         std::array<BuildingHoverCache,2U> building_hover_cache{};
         std::size_t building_hover_cache_next=0U;
         bool geometry_dirty = true;
         bool page_upload_required = true;
+        bool retained_road_mode = use_retained_road_lods();
+        std::optional<graphics::CorridorRenderLod> selected_road_overlay_lod;
         bool preview_upload_required = true;
         // Shared epoch is never reset by selection changes, history or load.
         const auto cancel_station_module = [&] {
@@ -2599,7 +2701,7 @@
                 [&](const auto& item){return item.body_valid && item.selection==selection;});
             if(entry==building_hover_cache.end()) {
                 entry=building_hover_cache.begin()+(building_hover_cache_next++%building_hover_cache.size());
-                entry->body_valid=entry->overlay_valid=false;
+                entry->body_valid=false;
             }
             std::uint64_t step=255U;
             if(entity->lifecycle==building::BuildingLifecycleState::UnderConstruction) {
@@ -2628,7 +2730,7 @@
                 }
                 if(!fallback) (void)graphics::capture_growable_building_body_mesh(parcel_buildings,growable_building_catalog,
                     runtime_paths.asset_root,&terrain_heightfield,utility_tick,entity->id,entry->body);
-                entry->body_valid=!entry->body.vertices.empty() && !entry->body.indices.empty();entry->overlay_valid=false;
+                entry->body_valid=!entry->body.vertices.empty() && !entry->body.indices.empty();
             }
             return entry->body_valid ? &*entry : nullptr;
         };

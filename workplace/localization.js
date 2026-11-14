@@ -338,7 +338,7 @@
     '人口と開発床面積を増やすと、実在する建設機能が解禁されます。':'Grow population and developed floor area to unlock real construction features.',
     '美観優先：材質・反射・間接光・大気。RT/PT/FG不使用。GPU負荷増。':'Beauty first: materials, reflections, indirect light and atmosphere. No RT/PT/FG. Higher GPU cost.',
     'フィルム効果':'Film effects',
-    'Cinematic専用：カメラブラー・微粒子・色収差。被写界深度はPhotoで調整。':'Cinematic only: camera motion blur, grain and chromatic aberration. Adjust depth of field in Photo.',
+    'Cinematic専用：微粒子・色収差。被写界深度はPhotoで調整。':'Cinematic only: grain and chromatic aberration. Adjust depth of field in Photo.',
     '自前の発電能力':'Local generation capacity',
     '外部契約の供給能力':'External generation capacity',
     '自前の実発電量':'Local dispatched generation',

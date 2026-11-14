@@ -86,11 +86,13 @@ cbuffer PostProcessConstants : register(b0) {
     float4 currentClipRow2;
     float4 currentClipRow3;
     float4 captureSample; // accumulation capture: cos, sin of the per-sample tap rotation
-    float4 snowTuning; // cover, snowfall, direct overview post, reserved
+    float4 snowTuning; // cover, snowfall, direct overview post, gameplay DoF
     float4 lookLift; // RGB shadow lift, preset strength (night fades to identity)
     float4 lookGamma; // quadratic midtone lift RGB, contrast
     float4 lookGain; // RGB highlight gain / temperature, saturation
     float4 tiltShift; // strength, centre Y, full sharp width, twilight weight
+    float4 motionTuning; // blur fraction, valid camera history, jitter XY (UV)
+    float4 aaTuning; // DLAA resolved
 };
 
 float2 captureRotate(float2 v) {
@@ -652,6 +654,46 @@ float3 acesFilm(float3 color) {
     return saturate((color * (a * color + b)) / (color * (c * color + d) + e));
 }
 
+float2 previousFrameUv(float2 uv, float depth, out bool valid) {
+    float4 currentRelative = float4(lakeSourceWorld(uv, depth), 1.0f);
+    currentRelative.xz += cameraOriginDeltaXZ;
+    const float4 clip = float4(dot(previousClipRow0, currentRelative),
+        dot(previousClipRow1, currentRelative), dot(previousClipRow2, currentRelative),
+        dot(previousClipRow3, currentRelative));
+    const float2 previousUv = float2(.5f, .5f) + clip.xy / max(abs(clip.w), 1.0e-5f) * float2(.5f, -.5f);
+    valid = clip.w > 0.0f && all(previousUv >= 0.0f) && all(previousUv <= 1.0f);
+    return previousUv;
+}
+
+struct DlaaInputs {
+    float4 color : SV_TARGET0;
+    float2 motion : SV_TARGET1;
+    float depth : SV_TARGET2;
+    float reactive : SV_TARGET3;
+};
+
+DlaaInputs dlaaInputsPS(FullscreenOutput input) {
+    DlaaInputs result;
+    const int2 pixel = int2(input.position.xy);
+    result.depth = sceneDepth.Load(int3(pixel, 0));
+    const float3 raw = max(0.0f, hdrScene.Load(int3(pixel, 0)).rgb);
+    result.color = float4(applyAmbientOcclusion(input.uv, result.depth, raw), 1.0f);
+    bool valid;
+    const float2 previous = previousFrameUv(input.uv, result.depth, valid);
+    valid = valid && motionTuning.y > 0.5f;
+    const int2 last = int2(round(1.0f / inverseFullResolution)) - 1;
+    bool reactive = !valid || result.depth >= .999999f;
+    [unroll] for (int y = -1; y <= 1; ++y)
+        [unroll] for (int x = -1; x <= 1; ++x)
+            reactive = reactive || (temporalReactiveStencil.Load(
+                int3(clamp(pixel + int2(x,y), 0, last), 0)).y & 16U) != 0U;
+    // The previous projection is unjittered. Remove the current raster
+    // offset from the current pixel before computing current-to-previous motion.
+    result.motion = valid ? (previous - input.uv + motionTuning.zw) / inverseFullResolution : 0.0f;
+    result.reactive = reactive ? 1.0f : 0.0f;
+    return result;
+}
+
 float4 temporalResolvePS(FullscreenOutput input) : SV_TARGET {
     const float depth = loadSceneDepth(input.uv);
     const int2 reactivePixel=int2(input.uv / inverseFullResolution);
@@ -937,6 +979,7 @@ float3 fsrScene(float2 uv) {
 }
 
 float3 fxaaScene(float2 uv) {
+    [branch] if (aaTuning.x > 0.5f) return max(0.0f, temporalCurrent.SampleLevel(linearClamp, uv, 0).rgb);
     [branch] if (captureSample.z > 0.5f) return fsrScene(uv);
     const float3 center = max(0.0f, temporalCurrent.SampleLevel(linearClamp, uv, 0.0f).rgb);
     const float3 north = max(0.0f, temporalCurrent.SampleLevel(linearClamp,
@@ -1445,28 +1488,7 @@ float3 cinemaLens(float2 uv,float depth,float3 color) {
     // Subpixel lateral chromatic aberration; never offsets HUD or depth.
     color.r+=temporalCurrent.SampleLevel(linearClamp,uv+radial,0).r-center.r;
     color.b+=temporalCurrent.SampleLevel(linearClamp,uv-radial,0).b-center.b;
-    if (historyValid<.5f || photoBlurStrength>0.0f) return max(0.0f,color);
-    float4 clip=float4(uv.x*2-1,1-uv.y*2,depth,1);
-    float4 world=float4(dot(currentInverseRow0,clip),dot(currentInverseRow1,clip),
-        dot(currentInverseRow2,clip),dot(currentInverseRow3,clip));
-    world/=world.w; world.xz+=cameraOriginDeltaXZ;
-    float4 previous=float4(dot(previousClipRow0,world),dot(previousClipRow1,world),
-        dot(previousClipRow2,world),dot(previousClipRow3,world));
-    if(previous.w<=0) return max(0.0f,color);
-    float2 oldUv=float2(previous.x/previous.w*.5f+.5f,.5f-previous.y/previous.w*.5f);
-    float2 velocity=(oldUv-uv)*.3f;
-    float pixels=length(velocity/inverseFullResolution);
-    if(pixels<1.0f) return max(0.0f,color); // ignore TAA jitter
-    velocity*=min(1.0f,6.0f/max(1.0f,pixels));
-    float3 blurred=center; float weight=1;
-    [unroll] for(uint i=1;i<=4;++i) {
-        float2 sampleUv=uv+velocity*(float(i)/4-.5f);
-        if(any(sampleUv<0)||any(sampleUv>1)) continue;
-        float sampledDepth=sceneDepth.SampleLevel(linearClamp,sampleUv,0);
-        if(abs(linearViewDepth(sampledDepth)-linearViewDepth(depth))>max(.25f,linearViewDepth(depth)*.01f)) continue;
-        blurred+=temporalCurrent.SampleLevel(linearClamp,sampleUv,0).rgb; weight+=1;
-    }
-    return max(0.0f,color+(blurred/weight-center)*.65f);
+    return max(0.0f,color);
 }
 
 float3 sceneAtmosphere(float3 color,float2 uv,float3 world,float3 viewRay,float pathLength,float eyeHeight) {
@@ -1494,7 +1516,7 @@ float3 sceneAtmosphere(float3 color,float2 uv,float3 world,float3 viewRay,float 
     const float facingSun=pow(sunCos,6.5f);
     const float broadMie=pow(sunCos,1.8f);
     const float twilightMist=tiltShift.w*atmosphericStrength*
-        lerp(.14f,.37f,morning)*(.34f+.66f*broadMie)*
+        lerp(.08f,.17f,morning)*(.34f+.66f*broadMie)*
         smoothstep(250.0f,1600.0f,pathLength)*exp(-max(0.0f,world.y)/500.0f);
     const float3 opticalDepth=air.molecular*1.16f*float3(.64f,1.0f,1.58f)+
         air.aerosol*1.32f+(valleyMist+horizonVeil+twilightMist)*float3(.85f,.96f,1.08f);
@@ -1526,6 +1548,20 @@ float3 sceneAtmosphere(float3 color,float2 uv,float3 world,float3 viewRay,float 
     const float3 activeAir=lerp(lerp(float3(.014f,.025f,.054f),distantHorizonBlend,airDay),
         rainyAir,rainWetness*.78f);
     color=color*transmission+activeAir*(1.0f-transmission);
+    // Low sunlight adds a coloured scattering lobe beyond the foreground.
+    // Use horizontal alignment so a downward aerial camera can still see
+    // backlit air between buildings below the apparent horizon.
+    const float horizontalSun=dot(viewRay.xz,skySunDirection.xz) *
+        rsqrt(max(dot(viewRay.xz,viewRay.xz),.01f));
+    const float forwardScatter=lerp(.26f,1.0f,smoothstep(-.62f,.83f,horizontalSun));
+    const float twilightDistance=smoothstep(lerp(220.0f,350.0f,morning),1050.0f,pathLength);
+    const float eveningAirlight=1.0f-smoothstep(18.65f,19.65f,skySunDirection.w*24.0f);
+    const float twilightAirlight=tiltShift.w*lerp(eveningAirlight,1.0f,morning)*
+        (1.0f-exp(-14.0f*atmosphericStrength))*
+        (1.0f-rainWetness)*twilightDistance*forwardScatter*exp(-max(world.y,0.0f)/650.0f);
+    const float3 glow=lerp(float3(1.04f,.32f,.115f),
+        lerp(float3(.69f,.68f,.66f),float3(1.23f,.66f,.46f),forwardScatter),morning);
+    color=lerp(color,glow,twilightAirlight*lerp(.31f,.63f,morning));
     return color;
 }
 
@@ -1534,6 +1570,27 @@ float3 sceneAtmosphere(float3 color,float2 uv,float3 world,float3 viewRay,float 
 float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
     float3 color = fxaaScene(input.uv);
     const float sceneDepthValue = sceneDepth.SampleLevel(linearClamp, input.uv, 0.0f);
+    [branch] if (motionTuning.x > 0.0f && motionTuning.y > .5f && sceneDepthValue < .999999f) {
+        bool valid;
+        const float2 previous = previousFrameUv(input.uv, sceneDepthValue, valid);
+        const float2 motion = (previous - input.uv + motionTuning.zw) / inverseFullResolution;
+        const float pixels = length(motion);
+        if (valid && pixels > .5f) {
+            const float2 offset = motion * min(motionTuning.x, 2.5f / pixels) * inverseFullResolution;
+            const float centerDepth = linearViewDepth(sceneDepthValue);
+            float weight = 1.0f;
+            [unroll] for (int tap = -2; tap <= 2; ++tap) {
+                if (tap == 0) continue;
+                const float2 uv = input.uv + offset * (tap * .5f);
+                const float sampleDepth = linearViewDepth(loadSceneDepth(uv));
+                const float w = .25f * (1.0f - smoothstep(.5f, max(1.5f, centerDepth * .04f),
+                    abs(sampleDepth - centerDepth)));
+                color += w * max(0.0f, temporalCurrent.SampleLevel(linearClamp, uv, 0).rgb);
+                weight += w;
+            }
+            color /= weight;
+        }
+    }
     if(snowTuning.z>.5f)
         color=applyOverviewOcclusion(input.uv,loadSceneDepth(input.uv),color);
     color=cinemaScreenLighting(input.uv,sceneDepthValue,color,localOcclusionEnabled);
@@ -1626,10 +1683,18 @@ float resolvedPhotoFocus() {
 float signedPhotoCoC(float viewDepth) {
     const float sharpRange = photoSharpRange > 0.0f ? photoSharpRange : max(14.0f, cameraWorldHeight * 0.22f);
     const float delta = viewDepth - resolvedPhotoFocus();
+    const float outsideFocus = max(0.0f, abs(delta) - sharpRange);
+    if (snowTuning.w > .5f) {
+        // Ease into blur over hundreds of metres to avoid a visible boundary
+        // as buildings pass through the edge of the gameplay focus band.
+        const float transition = delta < 0.0f ?
+            max(160.0f, sharpRange) : max(550.0f, sharpRange * 2.0f);
+        return sign(delta) * 8.0f * smoothstep(0.0f, transition, outsideFocus) *
+            photoBlurStrength;
+    }
     // Reciprocal-depth lens response, with a deliberately broad in-focus
     // district for station photography. Negative is foreground, positive far.
-    const float defocus = max(0.0f, abs(delta) - sharpRange) /
-        max(1.0f, viewDepth);
+    const float defocus = outsideFocus / max(1.0f, viewDepth);
     return sign(delta) * 8.0f * saturate(defocus * 2.0f) * photoBlurStrength;
 }
 
@@ -1695,7 +1760,9 @@ PhotoLayers photoBokehPS(FullscreenOutput input) {
         sharp.nearLayer=0.0f;
         return sharp;
     }
-    const uint sampleCount=photoBlurStrength>0.0f ? 128U : tiltShift.x<.25f ? 8U : 32U;
+    const uint sampleCount=photoBlurStrength>0.0f ?
+        (snowTuning.w>.5f ? (photoBlurStrength<=.5f ? 24U : 48U) : 128U) :
+        (tiltShift.x<.25f ? 8U : 32U);
     [loop] for (uint i = 0; i < sampleCount; ++i) {
         const float angle = float(i) * 2.39996323f;
         // Six-blade aperture: map the disk onto a soft-cornered hexagon.
@@ -1848,7 +1915,7 @@ float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
     const float hour=skySunDirection.w*24.0f;
     const float quietNight=max(smoothstep(22.0f,23.8f,hour),1.0f-smoothstep(3.0f,4.8f,hour));
     const float nightMidtone=1.0f-smoothstep(.16f,.65f,smartLuma);
-    color*=1.0f-.24f*quietNight*nightFactor*nightMidtone;
+    color*=1.0f-.37f*quietNight*nightFactor*nightMidtone;
     // Parametric equivalent of a small colour LUT. SDR-linear lift, gamma
     // approximation, gain and saturation; highlights retain warm window colour.
     [branch] if(lookLift.w>0.0f) {

@@ -470,7 +470,7 @@ struct AsyncBuildingBase::State {
         GrowableDetailFocus body_focus{};
         BuildingBaseView view{};
         bool report_progress = false;
-        std::filesystem::path package_path;
+        std::filesystem::path package_path, cache_package_path;
         bool write_package = false;
     };
     struct Output { BuildingBaseResult result; std::uint64_t sequence = 0; };
@@ -489,7 +489,10 @@ struct AsyncBuildingBase::State {
     std::uint64_t reset_generation = 0;
     std::shared_ptr<const terrain::TerrainHeightfield> terrain_snapshot;
     std::shared_ptr<const Snapshot> pending;
-    std::shared_ptr<const BuildingBaseScene> published;
+    // Tombstones need coordinates, not another owner of the complete scene.
+    // Keeping geometry here would destroy the old city on the polling thread
+    // when a worker replaces every cached tile after a camera LOD change.
+    std::vector<BuildingDetailTile> published_tiles;
     std::future<Output> running;
     // Only the worker accesses these. Completed tiles survive cancellation,
     // allowing a new request to continue without rebuilding unchanged tiles.
@@ -548,6 +551,9 @@ struct AsyncBuildingBase::State {
                 auto package = !package_path.empty() && !input->write_package ?
                     read_building_package(package_path,package_fingerprint) :
                     std::unordered_map<std::uint64_t,BuildingPackageEntry>{};
+                if (package.empty() && !package_path.empty() && !input->write_package &&
+                    !input->cache_package_path.empty())
+                    package = read_building_package(input->cache_package_path,package_fingerprint);
                 std::unordered_map<std::uint64_t,std::uint64_t> package_revisions;
                 auto revisions = growable_building_tile_revisions(*input->buildings,
                     input->terrain.get(), input->tick, &grounding, &input->catalog);
@@ -570,6 +576,7 @@ struct AsyncBuildingBase::State {
                 std::erase_if(cache, [&](const auto& item) { return !active.contains(item.first); });
                 auto scene = std::make_shared<BuildingBaseScene>();
                 scene->epoch = input->epoch;
+                if (!package_path.empty()) scene->package_fingerprint = package_fingerprint;
                 // Per-tile revisions include both parcel and fitted
                 // footprint height dependencies, so a distant edit can keep
                 // cached mesh geometry. Publication still identifies the full
@@ -601,7 +608,7 @@ struct AsyncBuildingBase::State {
                     double wall_ms = 0, cpu_ms = 0, worker_cpu_ms = 0, tags_ms = 0;
                     std::string error;
                 };
-                const auto build_tile = [&](BuildingDetailTile coordinate, std::uint64_t revision,
+                const auto build_tile = [&](BuildingDetailTile coordinate, std::uint64_t revision, std::uint64_t content_revision,
                     BuildingBaseLod lod, std::span<const building::BuildingEntity* const> tile_members) {
                     TileGeometry built;
                     if (sequence.load() != input->sequence) return built;
@@ -609,6 +616,7 @@ struct AsyncBuildingBase::State {
                     auto tile = std::make_shared<BuildingBaseTile>();
                     tile->tile = coordinate;
                     tile->revision = revision;
+                    tile->content_revision = content_revision;
                     tile->lod = lod;
                     const auto region = coordinate.bounds();
                     const auto tile_layer = lod == BuildingBaseLod::Compact ?
@@ -725,7 +733,7 @@ struct AsyncBuildingBase::State {
                     auto packaged=package.find(coordinate.key());
                     if(found==cache.end() && packaged!=package.end() && packaged->second.semantic_revision==semantic_revision) {
                         auto tile=std::const_pointer_cast<BuildingBaseTile>(packaged->second.tile);
-                        tile->revision=revision;cache.emplace(coordinate.key(),tile);
+                        tile->revision=revision;tile->content_revision=item.revision;cache.emplace(coordinate.key(),tile);
                         scene->tiles[slot]=std::move(tile);++scene->reused_tiles;++scene->package_tiles;
                         if (input->report_progress) report_tile(input->sequence,scene->tiles[slot]);
                     } else if(found!=cache.end() && found->second->revision==revision) {
@@ -733,14 +741,14 @@ struct AsyncBuildingBase::State {
                         if (input->report_progress) report_tile(input->sequence,found->second);
                     } else if (parallel_geometry) {
                         auto task = std::make_shared<std::packaged_task<TileGeometry()>>(
-                            [&, coordinate, revision, lod, selected=std::span<const building::BuildingEntity* const>{tile_members}] {
-                                return build_tile(coordinate, revision, lod, selected);
+                            [&, coordinate, revision, content_revision=item.revision, lod, selected=std::span<const building::BuildingEntity* const>{tile_members}] {
+                                return build_tile(coordinate, revision, content_revision, lod, selected);
                             });
                         auto& pending = pending_geometry.tiles.emplace_back(slot, std::future<TileGeometry>{});
                         geometry_workers->submit_named("building base tile geometry", [task] { (*task)(); });
                         pending.second = task->get_future();
                         if (pending_geometry.tiles.size() >= geometry_width && !finish_geometry()) return output;
-                    } else if (!publish_tile(build_tile(coordinate, revision, lod, tile_members), slot)) {
+                    } else if (!publish_tile(build_tile(coordinate, revision, item.revision, lod, tile_members), slot)) {
                         return output;
                     }
                 }
@@ -757,11 +765,13 @@ struct AsyncBuildingBase::State {
                             graphics::geometry_checksum(std::as_bytes(std::span(tile->mesh.indices)))) : tile->geometry_checksum;
                     scene->content_hash=combine(combine(scene->content_hash,tile->tile.key()),checksum);
                 }
-                if (input->write_package && !package_path.empty()) {
+                const auto cache_output = input->write_package ? package_path : input->cache_package_path;
+                if (!package_path.empty() && !cache_output.empty() &&
+                    (input->write_package || scene->package_tiles != scene->tiles.size())) {
                     std::vector<BuildingPackageEntry> entries;entries.reserve(scene->tiles.size());
                     for (const auto& tile : scene->tiles)
                         entries.push_back({package_revisions.at(tile->tile.key()),tile});
-                    if (!write_building_package(package_path,package_fingerprint,entries))
+                    if (!write_building_package(cache_output,package_fingerprint,entries) && input->write_package)
                         throw std::runtime_error("Failed to write building package");
                 }
                 scene->worker_cpu_ms+=current_thread_cpu_ms()-worker_cpu_started;
@@ -786,7 +796,7 @@ void AsyncBuildingBase::invalidate() {
     ++state_->sequence;
     state_->clear_progress();
     ++state_->reset_generation;
-    state_->pending.reset(); state_->published.reset(); state_->terrain_snapshot.reset();
+    state_->pending.reset(); state_->published_tiles.clear(); state_->terrain_snapshot.reset();
     if (!state_->running.valid()) { state_->cache.clear(); state_->cache_valid = false; }
 }
 void AsyncBuildingBase::request(const building::ParcelBuildingSystem& buildings,
@@ -801,7 +811,7 @@ void AsyncBuildingBase::request_shared(std::shared_ptr<const building::ParcelBui
     const terrain::TerrainHeightfield& terrain, std::uint64_t tick, std::uint64_t scene_epoch,
     GrowableMeshLayer layer, GrowableDetailFocus body_focus,
     std::shared_ptr<const terrain::TerrainHeightfield> terrain_snapshot, BuildingBaseView view, bool report_progress,
-    std::filesystem::path package_path, bool write_package) {
+    std::filesystem::path package_path, bool write_package, std::filesystem::path cache_package_path) {
     if (!buildings) throw std::invalid_argument("building snapshot is null");
     auto& state = *state_;
     if (terrain_snapshot) state.terrain_snapshot=std::move(terrain_snapshot);
@@ -817,6 +827,7 @@ void AsyncBuildingBase::request_shared(std::shared_ptr<const building::ParcelBui
     snapshot->view=view;
     snapshot->report_progress=report_progress;
     snapshot->package_path=std::move(package_path);snapshot->write_package=write_package;
+    snapshot->cache_package_path = std::move(cache_package_path);
     snapshot->reset_generation = state.reset_generation;
     snapshot->sequence = ++state.sequence;
     state.clear_progress();
@@ -845,9 +856,11 @@ std::optional<BuildingBaseResult> AsyncBuildingBase::poll() {
         std::unordered_set<std::uint64_t> active;
         active.reserve(scene->tiles.size());
         for (const auto& tile : scene->tiles) active.insert(tile->tile.key());
-        if (state.published) for (const auto& tile : state.published->tiles)
-            if (!active.contains(tile->tile.key())) scene->removed_tiles.push_back(tile->tile);
-        state.published = output.result.scene;
+        for (const auto& tile : state.published_tiles)
+            if (!active.contains(tile.key())) scene->removed_tiles.push_back(tile);
+        state.published_tiles.clear();
+        state.published_tiles.reserve(scene->tiles.size());
+        for (const auto& tile : scene->tiles) state.published_tiles.push_back(tile->tile);
     }
     state.start();
     if (!current) return {};

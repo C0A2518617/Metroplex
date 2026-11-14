@@ -272,6 +272,7 @@ TerrainVegetationResult build_terrain_vegetation_view(TerrainVegetationCanonical
         request.lod = lod;
         request.minimum_distance = minimum;
         request.maximum_distance = maximum;
+        request.include_complete_tiles = true;
         TerrainVegetationMetrics metrics{};
         auto layer = cache.select_lod(terrain, roads, terrain.config().seed, request, &metrics);
         result.population.trees += metrics.trees;
@@ -306,6 +307,7 @@ TerrainVegetationResult build_terrain_vegetation_bootstrap(
     request.tile_size=512.0;request.maximum_resident_tiles=9U;
     request.maximum_instances=std::numeric_limits<std::size_t>::max();
     request.base_instances_per_tile=4096U;
+    request.include_complete_tiles=true;
     request.lod=TerrainVegetationLod::Near;request.minimum_distance=0.0;
     request.maximum_distance=900.0;
     result.tiles=cache.select_lod(terrain,roads,terrain.config().seed,request,&result.population);
@@ -579,6 +581,7 @@ void AsyncTerrainVegetation::launch() {
                 const auto& ring=terrain_vegetation_lod_rings[static_cast<std::size_t>(work.lod)];
                 request.minimum_distance=ring.resident_minimum;
                 request.maximum_distance=ring.resident_maximum;
+                request.include_complete_tiles=true;
                 TerrainVegetationMetrics metrics{};
                 auto tiles=state.cache.select_lod(terrain,*input->scene->roads,
                     terrain.config().seed,request,&metrics);

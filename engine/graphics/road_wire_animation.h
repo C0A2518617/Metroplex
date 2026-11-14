@@ -10,6 +10,16 @@ namespace metroplex::graphics {
 // basic.hlsl checks the entire marker before interpreting the otherwise
 // unused hardware UV as {span parameter, phase in radians}.
 inline constexpr std::uint32_t road_wire_animation_marker = 0x57495245U;
+inline constexpr std::uint32_t rail_wire_material_marker = 1U << 6U; // Track traffic 21.
+
+// Pack a render-only cross-section vector in the unused texture lane of a
+// conductor. The vertex shader consumes it before interpreting texture IDs.
+inline std::uint32_t pack_wire_offset(double x, double y, double z) noexcept {
+    const auto pack = [](double value) {
+        return static_cast<std::uint32_t>(std::lround(std::clamp(value, -.498, .498) * 1024.0)) & 1023U;
+    };
+    return pack(x) | (pack(y) << 10U) | (pack(z) << 20U);
+}
 
 inline float road_wire_span_phase(transport::RoadGeometryPoint a,
     transport::RoadGeometryPoint b, double offset) noexcept {
@@ -34,8 +44,16 @@ inline void tag_road_wire_slab(RoadRenderMesh& mesh, std::size_t first,
     if (first>mesh.vertices.size() || mesh.vertices.size()-first != 8U) return;
     for (std::size_t i=0;i<8U;++i) {
         auto& vertex=mesh.vertices[first+i];
+        const bool last = i % 4U == 1U || i % 4U == 2U;
+        const auto end = last ? 1U : 0U;
+        const auto& lower = mesh.vertices[first + end].position;
+        const auto& upper = mesh.vertices[first + 7U - end].position;
+        vertex.authored_texture_id = pack_wire_offset(
+            double(vertex.position[0]) - (double(lower[0]) + upper[0]) * .5,
+            double(vertex.position[1]) - (double(lower[1]) + upper[1]) * .5,
+            double(vertex.position[2]) - (double(lower[2]) + upper[2]) * .5);
         vertex.asset_material=road_wire_animation_marker;
-        vertex.road_coordinates[0]=(i%4U==1U || i%4U==2U)?t1:t0;
+        vertex.road_coordinates[0]=last ? t1 : t0;
         vertex.road_coordinates[1]=phase;
     }
 }

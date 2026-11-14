@@ -1,5 +1,6 @@
 #include "engine/app/hachiyo_landscape_package.h"
 #include "engine/corridor/corridor_save.h"
+#include "engine/graphics/road_lod_residency.h"
 
 #include <iostream>
 
@@ -33,15 +34,29 @@ int main(int argc, char** argv) {
     (void)roads.set_detail_level(metroplex::graphics::CorridorRenderLod::Far);
     roads.mark_all_dirty(blueprint.roads);
     (void)roads.rebuild_geometry(blueprint.roads);
-    auto road_path = std::filesystem::path(argv[1]).parent_path() / "hachiyo-roads.mpx";
     const auto key = metroplex::app::hachiyo_road_package_key(blueprint.roads, terrain,
         landscape.driveway_accesses, corridors.bindings(), roads.page_size());
     std::cout << "Road package identity: road=" << blueprint.roads.state_hash()
               << " terrain=" << terrain.render_content_hash() << " driveways=" << landscape.driveway_accesses.size()
               << " corridors=" << corridors.bindings().size() << " key=" << key << '\n';
-    if (!metroplex::app::write_hachiyo_road_package(road_path, key, roads.pages())) {
-        std::cerr << "Failed to write Hachiyo road package\n";
-        return 1;
+    using metroplex::graphics::CorridorRenderLod;
+    for (const auto lod : {CorridorRenderLod::Far, CorridorRenderLod::Medium, CorridorRenderLod::Near}) {
+        const auto name = metroplex::app::hachiyo_initial_road_package_name(lod);
+        const auto road_path = std::filesystem::path(argv[1]).parent_path() / name;
+        if (roads.set_detail_level(lod)) {
+            roads.mark_all_dirty(blueprint.roads);
+            (void)roads.rebuild_geometry(blueprint.roads);
+        }
+        const auto local_pages = lod == CorridorRenderLod::Far ? std::vector<const metroplex::graphics::RoadRenderPage*>{} :
+            metroplex::graphics::select_retained_road_pages(roads.pages(),
+                metroplex::app::hachiyo_initial_road_x, metroplex::app::hachiyo_initial_road_z,
+                metroplex::app::hachiyo_initial_road_radius, roads.page_size());
+        const auto pages = lod == CorridorRenderLod::Far ? roads.pages() :
+            std::span<const metroplex::graphics::RoadRenderPage* const>(local_pages);
+        if (!metroplex::app::write_hachiyo_road_package(road_path, key, pages)) {
+            std::cerr << "Failed to write " << name << '\n';
+            return 1;
+        }
     }
     std::cout << "Packed Hachiyo landscape: " << landscape.mesh.vertices.size() << " vertices, "
               << landscape.mesh.indices.size() << " indices\n";

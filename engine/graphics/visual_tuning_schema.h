@@ -32,7 +32,7 @@ enum class VisualTuningId : std::size_t {
     TsunamiBandWidth, MidDetailDensity, NightAmbient,
     ColorContrast, ColorSaturation, ColorTemperature, ColorVignette, ColorGrain,
     BloomThreshold, BloomKnee, BloomRadius, NightBloomStrength,
-    IndirectLight, ShadowSoftness, GlassReflection, GlassTransmission, MaterialMicroDetail, SpecularAntiAliasing, AoRadius, AoMinimumVisibility, TemporalStability, SoftShadowFilter, BloomLowCost, GlassSceneReflection, GlassPhysicalTransmission, RenderPurpose, InteriorSkyOcclusion, RenderScale, DynamicResolutionMinimum, ShadowFarResolution, ShadowDetailPixels, DistantShadowFilter, TerrainDetailBudget, PostDetailBudget, ShadowResolution, DynamicResolutionTargetMs, DynamicResolutionAutoTarget, ShadowLength, UpscaleMode, UpscaleSharpness, BuildingWeather, LookGradeStrength, TiltShift, TiltShiftStrength, TiltShiftCenter, TiltShiftWidth, SunAzimuthOffset, EveningSunStrength, Count
+    IndirectLight, ShadowSoftness, GlassReflection, GlassTransmission, MaterialMicroDetail, SpecularAntiAliasing, AoRadius, AoMinimumVisibility, TemporalStability, SoftShadowFilter, BloomLowCost, GlassSceneReflection, GlassPhysicalTransmission, RenderPurpose, InteriorSkyOcclusion, RenderScale, DynamicResolutionMinimum, ShadowFarResolution, ShadowDetailPixels, DistantShadowFilter, TerrainDetailBudget, PostDetailBudget, ShadowResolution, DynamicResolutionTargetMs, DynamicResolutionAutoTarget, ShadowLength, UpscaleMode, UpscaleSharpness, BuildingWeather, LookGradeStrength, TiltShift, TiltShiftStrength, TiltShiftCenter, TiltShiftWidth, SunAzimuthOffset, EveningSunStrength, Dlaa, MotionBlur, Count
 };
 
 struct VisualTuningDescriptor {
@@ -160,6 +160,8 @@ inline constexpr std::array<VisualTuningDescriptor,
     {VisualTuningId::TiltShiftWidth, "tiltShiftWidth", "camera", "合焦帯の幅", .05F, 1.F, .01F, .36F},
     {VisualTuningId::SunAzimuthOffset, "sunAzimuthOffset", "lighting", "Sun azimuth offset (degrees)", -180.F, 180.F, 1.F, 0.F},
     {VisualTuningId::EveningSunStrength, "eveningSunStrength", "lighting", "Evening sun strength", 0.F, 3.F, .05F, 1.65F},
+    {VisualTuningId::Dlaa, "dlaa", "performance", "NVIDIA DLAA (Preset K)", 0.F, 1.F, 1.F, 0.F},
+    {VisualTuningId::MotionBlur, "motionBlur", "camera", "カメラのモーションブラー", 0.F, .25F, .05F, 0.F},
 }};
 
 [[nodiscard]] constexpr std::span<const VisualTuningDescriptor> visual_tuning_descriptors() noexcept {

@@ -17,6 +17,9 @@ enum class BuildingBaseLod : std::uint8_t { Compact, Far, District };
 struct BuildingBaseTile {
     BuildingDetailTile tile;
     std::uint64_t revision = 0;
+    // World/material content before representation LOD or worker identity.
+    // Optional detail residency depends on this, never on a camera LOD swap.
+    std::uint64_t content_revision = 0;
     BuildingBaseLod lod = BuildingBaseLod::Compact;
     RoadRenderMesh mesh;
     GrowableBuildingMeshMetrics metrics;
@@ -61,6 +64,7 @@ struct BuildingBaseScene {
     double geometry_ms=0, tags_ms=0, compression_ms=0;
     double geometry_cpu_ms=0, compression_cpu_ms=0, worker_cpu_ms=0, compression_wait_ms=0;
     std::uint64_t content_hash=0;
+    std::uint64_t package_fingerprint=0;
     double compression_probe_ms=0, compression_encode_ms=0, compression_hash_ms=0;
 };
 struct BuildingBaseResult {
@@ -87,7 +91,8 @@ public:
         GrowableDetailFocus body_focus = {},
         std::shared_ptr<const terrain::TerrainHeightfield> terrain_snapshot = {},
         BuildingBaseView view = {}, bool report_progress = false,
-        std::filesystem::path package_path = {}, bool write_package = false);
+        std::filesystem::path package_path = {}, bool write_package = false,
+        std::filesystem::path cache_package_path = {});
     // Bounded immutable staging hints for the current request. A hint is never
     // a publication: callers must still commit only a complete valid scene.
     [[nodiscard]] std::shared_ptr<const BuildingBaseTile> poll_progress();

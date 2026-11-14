@@ -2026,6 +2026,7 @@
             std::shared_ptr<const assets::GrowableBuildingCatalog> catalog;
             std::filesystem::path asset_root;
             std::filesystem::path baked_bounds_path;
+            std::filesystem::path cached_bounds_path;
             bool bake_bounds = false;
             std::vector<graphics::MetroOverviewStructure> facilities;
             std::uint64_t tick = 0;

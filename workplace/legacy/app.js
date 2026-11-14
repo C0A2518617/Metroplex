@@ -1,4 +1,3 @@
-const metroplexCursor = document.getElementById('metroplexCursor');
 const dataHoverTooltip = document.getElementById('dataHoverTooltip');
 const uiDensityStorageKey = 'metroplex.ui.density';
 const validUiDensities = new Set(['compact', 'standard', 'accessible']);
@@ -805,27 +804,19 @@ const uiSource = value => window.MetroplexI18n?.source(value) || String(value ??
 const uiLocale = () => window.MetroplexI18n?.locale || 'ja-JP';
 const uiString = (ja, en) => uiLocale().toLowerCase().startsWith('ja') ? ja : en;
 const uiText = value => window.MetroplexI18n?.text(value) || String(value ?? '');
-const updateMetroplexCursorMode = () => {
-  const selectedTool = document.querySelector('.tool.selected')?.dataset.tool;
-  metroplexCursor.classList.toggle('road-mode', selectedTool === 'roads');
-};
-let pendingCursorEvent = null;
-let cursorAnimationFrame = 0;
-const paintMetroplexCursor = () => {
-  cursorAnimationFrame = 0;
-  const event = pendingCursorEvent;
-  pendingCursorEvent = null;
+let pendingDataHoverEvent = null;
+let dataHoverAnimationFrame = 0;
+const paintDataHover = () => {
+  dataHoverAnimationFrame = 0;
+  const event = pendingDataHoverEvent;
+  pendingDataHoverEvent = null;
   if (!event) return;
-  // left/top invalidated layout on every raw WebView pointer event. A single
-  // compositor transform per display frame stays under the hardware cursor.
-  metroplexCursor.style.setProperty('--cursor-x', `${event.clientX}px`);
-  metroplexCursor.style.setProperty('--cursor-y', `${event.clientY}px`);
-  metroplexCursor.classList.add('visible');
-  updateMetroplexCursorMode();
   if (dataHoverTooltip) {
     const overUi = Boolean(event.target.closest?.(
       'button, input, select, textarea, .panel, .hud, .modal-window, .context-dock, ' +
-      '.side-panel, .top-status, .bottom, .news-dock, .tutorial-card, .corner-left, .corner-right'));
+      '.side-panel, .top-status, .bottom, .news-dock, .tutorial-card, .corner-left, .corner-right, ' +
+      '.system-layer, .modal-layer, .menu-layer, .title-layer, .data-layer, .article-layer, ' +
+      '.mp-feature-tray, [role="button"], [role="dialog"], [role="menu"]'));
     const visible = dataHoverTooltip.dataset.available === 'true' && !overUi;
     dataHoverTooltip.classList.toggle('visible', visible);
     if (visible) {
@@ -838,32 +829,22 @@ const paintMetroplexCursor = () => {
     }
   }
 };
-const nativeCursorUiSelector = '.system-layer,.modal-layer,.menu-layer,.title-layer,.data-layer,.article-layer,.side-panel,.context-dock,.top-status,.bottom,.corner-left,.corner-right,.panel,.hud,.tutorial-card,.mp-feature-tray,button,input,select,textarea,[role="button"],[role="dialog"],[role="menu"]';
+const clearDataHover = () => {
+  pendingDataHoverEvent = null;
+  if (dataHoverAnimationFrame) cancelAnimationFrame(dataHoverAnimationFrame);
+  dataHoverAnimationFrame = 0;
+  dataHoverTooltip?.classList.remove('visible');
+};
 document.addEventListener('pointermove', event => {
-  if (document.documentElement.classList.contains('native-runtime') && event.target.closest?.(nativeCursorUiSelector)) {
-    // Menus and controls use the platform cursor, independently of WebView/GPU
-    // frame scheduling. Keep the existing world/road placement cursor.
-    pendingCursorEvent = null;
-    if (cursorAnimationFrame) { cancelAnimationFrame(cursorAnimationFrame); cursorAnimationFrame = 0; }
-    if (metroplexCursor.classList.contains('visible')) metroplexCursor.classList.remove('visible');
-    if (!metroplexCursor.classList.contains('ui-system-pointer')) metroplexCursor.classList.add('ui-system-pointer');
-    if (dataHoverTooltip?.classList.contains('visible')) dataHoverTooltip.classList.remove('visible');
+  if (dataHoverTooltip?.dataset.available !== 'true') {
+    clearDataHover();
     return;
   }
-  if (metroplexCursor.classList.contains('ui-system-pointer')) metroplexCursor.classList.remove('ui-system-pointer');
-  pendingCursorEvent = event;
-  if (!cursorAnimationFrame) cursorAnimationFrame = requestAnimationFrame(paintMetroplexCursor);
+  pendingDataHoverEvent = event;
+  if (!dataHoverAnimationFrame) dataHoverAnimationFrame = requestAnimationFrame(paintDataHover);
 }, { passive:true });
-document.addEventListener('pointerdown', () => metroplexCursor.classList.add('pressed'));
-document.addEventListener('pointerup', () => metroplexCursor.classList.remove('pressed'));
-document.documentElement.addEventListener('mouseleave', () => {
-  metroplexCursor.classList.remove('visible');
-  dataHoverTooltip?.classList.remove('visible');
-});
-window.addEventListener('blur', () => {
-  metroplexCursor.classList.remove('visible');
-  dataHoverTooltip?.classList.remove('visible');
-});
+document.documentElement.addEventListener('mouseleave', clearDataHover);
+window.addEventListener('blur', clearDataHover);
 
 const heatBtn = document.getElementById('heatBtn');
 const feedBtn = document.getElementById('feedBtn');

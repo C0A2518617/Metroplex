@@ -17,14 +17,14 @@ struct LookGrade {
     float contrast;
     float exposure;
 };
-inline constexpr LookGrade look_day{{.001F,.003F,.006F}, {-.040F,-.036F,-.032F},
-    {1.035F,1.015F,.985F}, 1.08F, 1.14F, 1.F};
-inline constexpr LookGrade look_dawn{{.024F,.022F,.027F}, {.105F,.066F,.050F},
-    {1.110F,1.025F,.975F}, 1.04F, 1.01F, 1.46F};
-inline constexpr LookGrade look_evening{{.003F,.005F,.010F}, {-.034F,-.062F,-.074F},
-    {1.180F,1.000F,.855F}, 1.22F, 1.12F, .97F};
-inline constexpr LookGrade look_blue_hour{{.002F,.005F,.015F}, {.003F,.012F,.028F},
-    {1.005F,1.030F,1.105F}, 1.09F, 1.07F, 1.03F};
+inline constexpr LookGrade look_day{{.0F,.001F,.002F}, {-.074F,-.070F,-.066F},
+    {1.035F,1.025F,1.00F}, 1.08F, 1.25F, .83F};
+inline constexpr LookGrade look_dawn{{.017F,.019F,.024F}, {.072F,.056F,.046F},
+    {1.105F,1.035F,.990F}, 1.04F, 1.03F, 1.52F};
+inline constexpr LookGrade look_evening{{.002F,.003F,.005F}, {-.052F,-.080F,-.081F},
+    {1.190F,1.010F,.895F}, 1.23F, 1.14F, 1.01F};
+inline constexpr LookGrade look_blue_hour{{.001F,.003F,.009F}, {.006F,.013F,.022F},
+    {1.025F,1.035F,1.070F}, 1.07F, 1.08F, 1.04F};
 
 inline float look_smooth(float low, float high, float value) noexcept {
     const float t=std::clamp((value-low)/(high-low),0.F,1.F);
@@ -50,7 +50,9 @@ inline LookGrade blend_look_grades(const LookGrade& a,const LookGrade& b,float w
 inline LookGrade evaluate_look_grade(float hour) noexcept {
     hour=wrap_hour(hour);
     const auto& solar_grade=hour<12.F ? look_dawn : look_evening;
-    const auto warm=blend_look_grades(look_day,solar_grade,look_twilight(hour));
+    const float twilight=look_twilight(hour);
+    const auto warm=blend_look_grades(look_day,solar_grade,
+        hour<12.F ? twilight : std::max(twilight,evening_light_weight(hour)));
     const float elevation=solar_elevation_wave(hour);
     const float blue_hour=(1.F-look_smooth(-.22F,-.055F,elevation))*
         look_smooth(-.45F,-.27F,elevation);

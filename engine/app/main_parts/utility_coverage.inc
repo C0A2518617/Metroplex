@@ -905,21 +905,42 @@
             preview_upload_required = true;
         };
         const auto refresh_tenant_appearance = [&] {
-            bool changed = false;
+            std::size_t changed = 0;
+            std::unordered_set<std::uint64_t> changed_detail_tiles;
             for (const auto& entity : std::as_const(parcel_buildings).buildings()) {
                 parcel_buildings.set_building_market_viability(entity.id,
                     visual_economy.building_gpu_market_viability(entity.id));
-                changed = parcel_buildings.set_tenant_appearance(entity.id,
-                    app::tenant_appearance(visual_economy.find_building_tenants(entity.id))) || changed;
+                if (parcel_buildings.set_tenant_appearance(entity.id,
+                    app::tenant_appearance(visual_economy.find_building_tenants(entity.id)))) {
+                    ++changed;
+                    if (const auto* parcel=std::as_const(parcel_buildings).find(entity.parcel)) {
+                        const graphics::BuildingDetailTile tile{
+                            static_cast<std::int32_t>(std::floor(parcel->footprint.center_x/128.0)),
+                            static_cast<std::int32_t>(std::floor(parcel->footprint.center_z/128.0))};
+                        changed_detail_tiles.insert(tile.key());
+                    }
+                }
             }
             if (changed) {
                 construction_recheck = true;
                 building_upload_required = true;
                 authored_building_revision_valid = false;
-                pending_building_detail.reset();
-                failed_building_detail_tiles.clear();
-                renderer.refresh_building_details();
-                prepare_published_building_details();
+                // The tiled body transaction includes each building's tenant
+                // appearance in its owning tile revision. Keep both detail LODs
+                // until that body tile is replaced; publication invalidates only
+                // replaced_detail_tiles and then installs the new worker scene.
+                // A monthly tenant change must not invalidate unrelated tiles
+                // or restart all zoom prewarming before any body has changed.
+                if (!tiled_building_updates) {
+                    pending_building_detail.reset();
+                    failed_building_detail_tiles.clear();
+                    renderer.refresh_building_details();
+                    prepare_published_building_details();
+                }
+                core::log_format(core::LogLevel::Info,
+                    "Tenant appearance changed: buildings={} tiles={} detail_invalidation={}",
+                    changed,changed_detail_tiles.size(),
+                    tiled_building_updates ? "body-tile-publication" : "merged-body-refresh");
             }
         };
 #include "engine/app/city_systems_wiring.inc"

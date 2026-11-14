@@ -648,6 +648,36 @@ int main(int argc,char** argv) {
         auto first=drain(worker);
         require(first&&first->tiles.size()==3&&first->rebuilt_tiles==3,"initial tiles missing");
         geometry_equal(*first,system,catalog,root,terrain,720);
+        {
+            // Monthly tenant changes must identify only the owning body tile,
+            // so publishing it invalidates that tile's two optional LODs only.
+            auto tenant_city=system;
+            graphics::AsyncBuildingBase tenant_worker;
+            tenant_worker.request(tenant_city,catalog,root,terrain,720,1);
+            const auto before_tenant=drain(tenant_worker);
+            require(tenant_city.set_tenant_appearance(initial.buildings[0].id,
+                building::TenantAppearance::Retail),"tenant appearance did not change");
+            tenant_worker.request(tenant_city,catalog,root,terrain,720,1);
+            const auto after_tenant=drain(tenant_worker);
+            require(before_tenant && after_tenant && after_tenant->rebuilt_tiles==1 &&
+                after_tenant->reused_tiles==2,"tenant change invalidated unrelated body tiles");
+            std::size_t retained=0;
+            for(const auto& tile:after_tenant->tiles)
+                retained+=std::find(before_tenant->tiles.begin(),before_tenant->tiles.end(),tile)!=
+                    before_tenant->tiles.end() ? 1U : 0U;
+            require(retained==2,"tenant change discarded unrelated immutable tile geometry");
+            std::size_t changed_content=0;
+            for(const auto& tile:after_tenant->tiles) {
+                const auto previous=std::find_if(before_tenant->tiles.begin(),before_tenant->tiles.end(),
+                    [&](const auto& old){return old->tile.key()==tile->tile.key();});
+                require(previous!=before_tenant->tiles.end() && tile->content_revision!=0,
+                    "tenant tile lost its content identity");
+                changed_content+=(*previous)->content_revision!=tile->content_revision ? 1U : 0U;
+            }
+            require(changed_content==1,"tenant content identity invalidated unrelated detail tiles");
+            require(!tenant_city.set_tenant_appearance(initial.buildings[0].id,
+                building::TenantAppearance::Retail),"unchanged tenant forced refresh");
+        }
         graphics::AsyncBuildingBase progress_worker;
         progress_worker.request_shared(std::make_shared<const building::ParcelBuildingSystem>(system),catalog,root,
             terrain,720,1,graphics::GrowableMeshLayer::CompactBase,{},terrain.render_world_snapshot(),{},true);
@@ -693,6 +723,9 @@ int main(int argc,char** argv) {
             imported_scene->revision==exported_scene->revision,
             "building worker package changed canonical geometry or missed tiles");
         geometry_equal(*imported_scene,system,catalog,root,terrain,720);
+        for(std::size_t i=0;i<imported_scene->tiles.size();++i)
+            require(imported_scene->tiles[i]->content_revision==exported_scene->tiles[i]->content_revision &&
+                imported_scene->tiles[i]->content_revision!=0,"package reuse lost body content identity");
         std::filesystem::remove(worker_package_path);
         graphics::AsyncBuildingBase serial_worker(false);
         serial_worker.request_shared(std::make_shared<const building::ParcelBuildingSystem>(system),catalog,root,terrain,720,1,graphics::GrowableMeshLayer::CompactBase,{},terrain.render_world_snapshot());const auto serial_first=drain(serial_worker);
@@ -826,6 +859,11 @@ int main(int argc,char** argv) {
         worker.request(system,catalog,root,terrain,820,3);
         auto reset=drain(worker);
         require(reset&&reset->rebuilt_tiles==3,"invalidate reused old cache generation");
+        const std::weak_ptr<const graphics::BuildingBaseScene> released_scene=reset;
+        const std::weak_ptr<const graphics::BuildingBaseTile> cached_tile=reset->tiles.front();
+        reset.reset();
+        require(released_scene.expired(),"body worker retained an unnecessary full published scene");
+        require(!cached_tile.expired(),"dropping publication metadata removed needed worker cache geometry");
         // Demolition publishes a complete empty scene plus all tombstones.
         auto demolished=moved;
         for(auto& entity:demolished.buildings) entity.lifecycle=building::BuildingLifecycleState::Demolished;
@@ -834,6 +872,7 @@ int main(int argc,char** argv) {
         auto cleared=drain(worker);
         require(cleared&&cleared->tiles.empty()&&cleared->removed_tiles.size()==3,
             "demolition retained old geometry or omitted tombstones");
+        require(cached_tile.expired(),"demolished body geometry remained pinned by publication metadata");
         require(first->metrics.authored_buildings==3&&!first->tiles[0]->decoded_geometry().indices.empty(),
             "later changes mutated previously published immutable scene");
         // Uncertified far substitution is disabled. Moving the focus must
@@ -895,6 +934,14 @@ int main(int argc,char** argv) {
         const auto returned_far=drain(distance_worker);
         require(returned_far && returned_far->metrics.rendered_building_ids==full->metrics.rendered_building_ids,
             "zooming back into a district lost a building");
+        for(const auto& representation:{far_scene,district_scene,returned_far})
+            for(const auto& tile:representation->tiles) {
+                const auto source_tile=std::find_if(full->tiles.begin(),full->tiles.end(),
+                    [&](const auto& candidate){return candidate->tile.key()==tile->tile.key();});
+                require(source_tile!=full->tiles.end() && tile->content_revision!=0 &&
+                    tile->content_revision==(*source_tile)->content_revision,
+                    "pure body LOD switch invalidated optional detail content");
+            }
         // Bounds must contain the shader-transformed geometry, including the
         // foundation's independent vertical scale and rotated roof/attachments.
         graphics::FallbackBuildingMeshAtlas atlas;

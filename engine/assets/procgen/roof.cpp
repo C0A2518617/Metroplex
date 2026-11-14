@@ -1,4 +1,5 @@
 #include "engine/assets/procgen/c_detail.h"
+#include "engine/assets/procgen/night_signage.h"
 #include "engine/assets/procgen/signs_kit.h"
 
 namespace metroplex::assets::procgen {
@@ -485,7 +486,8 @@ void rooftop_equipment(DocumentBuilder& b,const BuildingSpec& spec,const MassSpe
         }
     }
     const bool requested_sign=std::any_of(spec.storefront.signs.begin(),spec.storefront.signs.end(),[](const auto& sign){return sign.kind==SignKind::Rooftop;});
-    if (tall && !requested_sign && (spec.use==Use::Commercial || (spec.use==Use::Office && !spec.office_curtain_wall)) &&
+    if (tall && !requested_sign && !uses_dining_tower_signage(spec) &&
+        (spec.use==Use::Commercial || (spec.use==Use::Office && !spec.office_curtain_wall)) &&
         m.width>=5.F && k.room(6)) {
         const float width=std::min(m.width-1.F,4.F), z=m.depth*.5F-.35F;
         const P centre=p(0,y+1.5F,z), size{width,1.2F,.12F};

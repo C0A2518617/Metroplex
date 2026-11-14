@@ -1,4 +1,5 @@
 #include "engine/assets/procgen/night_signage.h"
+#include "engine/assets/procgen/c_detail.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -13,6 +14,36 @@ std::uint64_t mix(std::uint64_t v) {
     v = (v ^ (v >> 27U)) * 0x94d049bb133111ebULL;
     return v ^ (v >> 31U);
 }
+
+// Monoline marks drawn in units of panel height. Each stroke becomes a
+// solid metal letter part on the building, with a softly lit front face.
+constexpr BuildingSignStroke ao[] = {
+    {-1.55F,0,-1.25F,.31F}, {-1.25F,.31F,-.95F,0},
+    {-.95F,0,-1.25F,-.31F}, {-1.25F,-.31F,-1.55F,0},
+    {-.69F,-.30F,-.35F,.31F}, {-.35F,.31F,-.01F,-.30F},
+    {-.55F,-.07F,-.15F,-.07F},
+    {.23F,.18F,.42F,.30F},{.42F,.30F,.82F,.30F},{.82F,.30F,1.01F,.18F},
+    {1.01F,.18F,1.01F,-.18F},{1.01F,-.18F,.82F,-.30F},{.82F,-.30F,.42F,-.30F},
+    {.42F,-.30F,.23F,-.18F},{.23F,-.18F,.23F,.18F},
+};
+constexpr BuildingSignStroke en[] = {
+    {-1.59F,-.20F,-1.30F,.29F},{-1.30F,.29F,-1.01F,-.20F},{-1.01F,-.20F,-1.59F,-.20F},
+    {-.70F,-.30F,-.70F,.30F},{-.70F,.30F,-.15F,.30F},{-.70F,0,-.23F,0},
+    {-.70F,-.30F,-.15F,-.30F},{.16F,-.30F,.16F,.30F},
+    {.16F,.30F,.83F,-.30F},{.83F,-.30F,.83F,.30F},
+};
+constexpr BuildingSignStroke kai[] = {
+    {-1.69F,.24F,-1.21F,.24F},{-1.45F,.24F,-1.15F,-.26F},{-1.45F,.24F,-1.75F,-.26F},
+    {-.85F,-.30F,-.85F,.30F},{-.25F,.30F,-.85F,-.02F},{-.63F,.08F,-.22F,-.30F},
+    {.02F,-.30F,.36F,.31F},{.36F,.31F,.70F,-.30F},{.16F,-.07F,.56F,-.07F},
+    {.96F,.30F,1.38F,.30F},{1.17F,.30F,1.17F,-.30F},{.96F,-.30F,1.38F,-.30F},
+};
+constexpr BuildingSignDesign building_signs[] = {
+    {GrowableBuildingUse::Commercial,4.F,{.71F,.86F,.81F},ao},
+    {GrowableBuildingUse::Commercial,4.F,{.92F,.78F,.55F},en},
+    {GrowableBuildingUse::Commercial,4.F,{.90F,.88F,.77F},kai},
+};
+
 struct Slab { float x0, x1, y0, y1, z0, z1; };
 struct Face { float lo, hi, plane; };
 bool architectural(const AssetDocument& doc, const AssetObject& object) {
@@ -63,6 +94,89 @@ std::uint32_t cell_for(NightSignKind kind, std::uint64_t key) {
     return first + static_cast<std::uint32_t>(mix(key) % std::max(1U, count));
 }
 } // namespace
+
+const BuildingSignDesign* choose_building_sign(GrowableBuildingUse use, float aspect,
+    std::uint64_t building_id, std::string_view identity, unsigned position) noexcept {
+    std::array<const BuildingSignDesign*,std::size(building_signs)> compatible{};
+    std::size_t count = 0;
+    for (const auto& design : building_signs)
+        if (design.use == use && std::abs(aspect - design.aspect) <= design.aspect * .01F)
+            compatible[count++] = &design;
+    if (count == 0U) return nullptr;
+    // The entrance and crown share an identity. Independent tenants can
+    // author their own identity in the spot name.
+    auto key = building_id;
+    for (const unsigned char letter : identity) key = mix(key ^ letter);
+    return compatible[(mix(key) % count + position) % count];
+}
+
+bool supports_building_signs(const AssetDocument& document) noexcept {
+    return document.growable.use == GrowableBuildingUse::Commercial &&
+        (document.growable.density == GrowableBuildingDensity::Medium ||
+         document.growable.density == GrowableBuildingDensity::High);
+}
+
+bool uses_dining_tower_signage(const BuildingSpec& spec) noexcept {
+    return spec.id == "com-high-dining-tower-07" && spec.revision >= 6U &&
+        spec.variant_index == 0U && spec.use == Use::Commercial;
+}
+
+void author_dining_tower_signage(DocumentBuilder& b, const BuildingSpec& spec,
+    const BuildingFrame& frame) {
+    if (!uses_dining_tower_signage(spec) || spec.masses.empty() || frame.mass == nullptr) return;
+
+    using namespace c_detail;
+    const auto trim = b.material(Semantic::Trim,"Tenant sign graphite housing","",
+        {.034F,.045F,.055F,1.F},.63F,.24F);
+    const auto panel = b.material(Semantic::Sign,"Tenant sign removable dark backing","",
+        {.020F,.027F,.033F,1.F},.77F,.06F);
+    const auto mount = [&](P center, float height) {
+        const float width = 4.F * height;
+        auto& mount = b.box(std::string(building_sign_spot_prefix)+"main",center,
+            {width,height,.14F},trim);
+        mount.face_materials[0] = panel;
+    };
+    const auto& front = frame.sides[0];
+    mount({(front.u0+front.u1)*.5F,frame.ground_floor_height-.31F,front.plane+.095F},.49F);
+
+    const auto crown = std::max_element(spec.masses.begin(),spec.masses.end(),
+        [](const auto& a,const auto& c) { return top(a) < top(c); });
+    if (flat(*crown)) {
+        const float face = crown->z + crown->depth*.5F;
+        const float y = eave(*crown,frame);
+        auto& supports = b.box("[lod:body] Crown sign bolted steel upright",
+            {crown->x-1.95F,y+.63F,face-.09F},{.12F,1.0F,.25F},trim);
+        supports.array_count[0] = 2U;
+        supports.array_spacing[0] = 3.9F;
+        mount({crown->x,y+.70F,face+.11F},1.12F);
+    }
+
+    for (const auto& mass : spec.masses) {
+        if (!flat(mass)) continue;
+        const float roof_y = eave(mass,frame);
+        const float front_z = mass.z + mass.depth*.5F;
+        const bool uppermost = &mass == &*crown;
+        const float upper = std::clamp((roof_y - 17.5F) / 10.F,0.F,1.F);
+        const std::array tint{std::lerp(.085F,.34F,upper),std::lerp(.32F,.13F,upper),1.F,1.F};
+        const auto led = b.material(Semantic::Emissive,
+            "Tenant roof strip "+std::to_string(&mass-spec.masses.data()),"",tint,.59F,.03F,.82F);
+        const float width = mass.width-.24F;
+        const float height = uppermost ? .21F : .15F;
+        const float y = roof_y + .055F;
+        const auto strip = [&](P center, float length, float yaw) {
+            auto& channel = b.oriented_box("[lod:body] Blue violet roof LED channel",center,
+                {length,height,.15F},{0,yaw,0},trim);
+            channel.face_materials[0] = led;
+            channel.face_materials[4] = led;
+        };
+        strip({mass.x,y,front_z+.065F},width,0.F);
+        if (!uppermost) continue;
+        strip({mass.x,y,mass.z-mass.depth*.5F-.065F},width,180.F);
+        for (const float side : {-1.F,1.F})
+            strip({mass.x+side*(mass.width*.5F+.065F),y,mass.z},
+                mass.depth-.24F,90.F*side);
+    }
+}
 
 bool automatic_building_signage_enabled() noexcept {
     return false;

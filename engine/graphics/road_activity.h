@@ -85,6 +85,9 @@ struct RoadActivityConfig {
     // Bounded geometry/route reuse; false retains the reference path for A/B tests.
     bool cache_centerlines = true;
     bool compact_instances = false;
+    // Live worker prepares every supported LOD/pose of encountered families.
+    // Reference callers may leave this off to request only visible templates.
+    bool prewarm_instance_lods = false;
     // Disable history only for deterministic reference/capture comparisons.
     // Live actors normally ease their front axle toward the route curvature.
     bool smooth_vehicle_steering = true;
@@ -187,6 +190,8 @@ struct RoadActivityMetrics {
     std::uint64_t actor_identity_signature = 0U;
     std::array<std::size_t, 3U> instance_lod_counts{};
     std::array<std::size_t, 3U> authored_pedestrian_lod_counts{};
+    std::size_t actor_template_builds = 0U, actor_template_prewarm_builds = 0U;
+    std::size_t resident_actor_templates = 0U;
     std::size_t baked_budget_rejected_actor_count = 0U;
     std::size_t baked_distance_culled_actor_count = 0U;
 };

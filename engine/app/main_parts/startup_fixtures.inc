@@ -259,9 +259,6 @@
         // synchronous. Publication still uses the single owner-thread path.
         std::optional<app::PopulationCityLandscapeResult> prepared_fixture_landscape;
         std::uint64_t prepared_fixture_landscape_terrain = 0;
-        graphics::RoadRenderBounds vegetation_tile_bounds{1.0, 1.0, -1.0, -1.0};
-        std::int32_t vegetation_priority_x = std::numeric_limits<std::int32_t>::min();
-        std::int32_t vegetation_priority_z = std::numeric_limits<std::int32_t>::min();
         std::int32_t vegetation_residency_x = std::numeric_limits<std::int32_t>::min();
         std::int32_t vegetation_residency_z = std::numeric_limits<std::int32_t>::min();
         bool vegetation_resident = false;

@@ -1,5 +1,6 @@
 #include "engine/assets/procgen/procgen_contract.h"
 #include "engine/assets/procgen/signs_kit.h"
+#include "engine/assets/procgen/night_signage.h"
 #include "engine/assets/procgen/c_detail.h"
 #include <algorithm>
 #include <charconv>
@@ -291,6 +292,7 @@ AssetDocument generate_building(const BuildingSpec& source, SiteDiagnostics* dia
         roof_frame.sides={{{0,mass.x-mass.width*.5F,mass.x+mass.width*.5F,mass.z+mass.depth*.5F},{1,mass.x-mass.width*.5F,mass.x+mass.width*.5F,mass.z-mass.depth*.5F},{2,mass.z-mass.depth*.5F,mass.z+mass.depth*.5F,mass.x-mass.width*.5F},{3,mass.z-mass.depth*.5F,mass.z+mass.depth*.5F,mass.x+mass.width*.5F}}};
         append_roof(builder,spec,mass,roof_frame);
     }
+    author_dining_tower_signage(builder,spec,frame);
     const auto first_tenant_sign=doc.objects.size(); signs::append_tenant_signs(builder,spec);
     if(spec.street_wall) fit_street_objects(doc,first_tenant_sign,spec);
     append_gallery_stairs(builder,spec);

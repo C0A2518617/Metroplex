@@ -1,4 +1,5 @@
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/road_lod_residency.h"
 #include "engine/corridor/corridor_registry.h"
 #include "engine/terrain/terrain_heightfield.h"
 
@@ -19,6 +20,67 @@ using namespace metroplex;
 
 void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
+}
+
+void retained_pan_ownership() {
+    using namespace graphics;
+    // A pan changes the requested border, never an overlapping arena's page
+    // order/membership. Include zero crossings and a deliberately shuffled
+    // producer order, both common in cities centered at the world origin.
+    std::vector<RoadRenderPage> storage;
+    for (int x=-12;x<12;++x) for(int z=-8;z<8;++z) {
+        auto& page=storage.emplace_back();
+        page.id={x,z};
+        page.bounds={x*64.0,z*64.0,(x+1)*64.0,(z+1)*64.0};
+        page.mesh.indices={0U,1U,2U};
+    }
+    std::vector<const RoadRenderPage*> source;
+    for(auto& page:storage)source.push_back(&page);
+    const auto left=select_retained_road_pages(source,-120.0,20.0,280.0,64.0);
+    std::reverse(source.begin(),source.end());
+    const auto right=select_retained_road_pages(source,140.0,20.0,280.0,64.0);
+    const auto members=[](const auto& selection,RoadRenderPageId chunk) {
+        std::vector<RoadRenderPageId> result;
+        for(const auto* page:selection)
+            if(retained_road_chunk_id(page->id)==chunk)result.push_back(page->id);
+        return result;
+    };
+    std::size_t shared=0U,new_pages=0U;
+    for(const auto* page:right) {
+        const auto chunk=retained_road_chunk_id(page->id);
+        const auto previous=members(left,chunk);
+        if(previous.empty()) {++new_pages;continue;}
+        require(previous==members(right,chunk),"pan reordered or partially replaced a retained road chunk");
+        require(previous.size()==16U,"requested chunk omitted an offscreen member");
+        ++shared;
+    }
+    require(shared>0U && new_pages>0U && new_pages<right.size(),"pan fixture did not exercise overlap and new border");
+    require(retained_road_chunk_id({-1,-4})==RoadRenderPageId{-1,-1} &&
+        retained_road_chunk_id({-5,0})==RoadRenderPageId{-2,0},"negative road chunk ownership wraps across origin");
+    // Editing one page must not perturb the neighboring chunk's ownership.
+    const auto before=members(right,{0,0});
+    storage.front().mesh.indices.clear();
+    const auto edited=select_retained_road_pages(source,140.0,20.0,280.0,64.0);
+    require(before==members(edited,{0,0}),"remote edit perturbed resident road chunk");
+
+    // A road is owned by its midpoint page, not clipped into spatial cells.
+    // Its visible end must bring the whole remote owner chunk into residency.
+    std::array<RoadRenderPage,2> long_road_pages;
+    long_road_pages[0].id={40,0};
+    long_road_pages[0].bounds={-10.0,-5.0,5130.0,5.0};
+    long_road_pages[1].id={41,0};
+    long_road_pages[1].bounds={2624.0,0.0,2688.0,64.0};
+    for(auto& page:long_road_pages)page.mesh.indices={0U,1U,2U};
+    const std::array<const RoadRenderPage*,2> long_source{&long_road_pages[1],&long_road_pages[0]};
+    const auto end_view=select_retained_road_pages(long_source,0.0,0.0,40.0,64.0);
+    require(end_view.size()==2U && end_view[0]->id==RoadRenderPageId{40,0},
+        "visible long road omitted its remote owner chunk or stable member order");
+    const auto end_pan=select_retained_road_pages(long_source,120.0,0.0,40.0,64.0);
+    require(members(end_view,{10,0})==members(end_pan,{10,0}),
+        "long road pan changed its owner chunk membership");
+    long_road_pages[0].bounds={2560.0,0.0,2624.0,64.0};
+    require(select_retained_road_pages(long_source,0.0,0.0,40.0,64.0).empty(),
+        "edited long road retained obsolete geometry bounds");
 }
 
 void material_finishes() {
@@ -222,6 +284,73 @@ void equal_cache(const graphics::RoadRenderPageCache& a, const graphics::RoadRen
     equal_metrics(a.metrics(),b.metrics());
 }
 
+void retained_geometry() {
+    using namespace graphics;
+    transport::RoadNetworkSource source;
+    require(source.add_node({1U,{0,0},{}}) && source.add_node({2U,{64,0},{}}) &&
+        source.add_node({3U,{64,64},{}}),"retained fixture nodes");
+    require(source.add_segment({1U,1U,2U,transport::RoadProfile::Arterial}),"retained fixture road");
+    RoadRenderPageCache base(32.), near_cache(32.), medium_cache(32.);
+    (void)base.set_detail_level(CorridorRenderLod::Far);
+    (void)medium_cache.set_detail_level(CorridorRenderLod::Medium);
+    near_cache.compact_retained_geometry();
+    medium_cache.compact_retained_geometry();
+    const std::array accesses{RoadDrivewayAccess{1U,{24.,0.},4.}};
+    const std::array flow{transport::RoadSegmentTrafficStats{
+        .segment_id=1U,.direction_a_flow=8.0,.direction_b_flow=25.0,.combined_vc=1.2}};
+    const auto verify = [&](const RoadRenderPageCache& candidate, CorridorRenderLod lod,
+                            bool traffic, bool snow, std::optional<transport::RoadSegmentId> selected) {
+        RoadRenderPageCache reference(32.);
+        (void)reference.set_detail_level(lod);
+        reference.set_driveway_accesses(accesses);
+        reference.mark_all_dirty(source);
+        reference.rebuild_geometry(source, nullptr, 1U);
+        reference.set_traffic_visible(traffic,snow);
+        reference.update_traffic(flow);
+        reference.set_selected(selected);
+        require(reference.pages().size() == candidate.pages().size(),"retained geometry page count");
+        for (std::size_t i=0; i<candidate.pages().size(); ++i) {
+            auto decoded = *candidate.pages()[i];
+            decoded.geometry.decode(decoded.mesh);
+            equal_page(*reference.pages()[i],decoded,false);
+        }
+    };
+    const auto publish = [&](bool traffic, bool snow,
+                             std::optional<transport::RoadSegmentId> selected) {
+        base.set_driveway_accesses(accesses);
+        for (auto* cache : {&near_cache,&medium_cache}) {
+            cache->set_driveway_accesses(accesses);
+            base.copy_pending_geometry_to(*cache);
+            cache->rebuild_geometry(source, nullptr, 1U);
+            cache->set_traffic_visible(traffic,snow);
+            cache->update_traffic(flow);
+            cache->set_selected(selected);
+        }
+        base.rebuild_geometry(source, nullptr, 1U);
+        verify(near_cache,CorridorRenderLod::Near,traffic,snow,selected);
+        verify(medium_cache,CorridorRenderLod::Medium,traffic,snow,selected);
+    };
+
+    base.mark_created(1U);
+    publish(false,true,1U);
+#if defined(_WIN32)
+    require(std::any_of(near_cache.pages().begin(),near_cache.pages().end(),
+        [](const auto* page) { return !page->geometry.bytes.empty(); }), "near road geometry must be compacted");
+#endif
+    require(source.add_segment({2U,2U,3U,transport::RoadProfile::Collector}),"add retained road");
+    require(source.update_segment_profile(1U,transport::RoadProfile::Collector),"edit retained road");
+    base.mark_created(2U);
+    base.mark_modified(1U);
+    publish(true,false,std::nullopt);
+    require(source.remove_segment(2U),"remove retained road");
+    base.mark_removed(2U);
+    publish(false,true,std::nullopt);
+    require(source.remove_segment(1U),"remove final road");
+    base.mark_removed(1U);
+    publish(false,false,std::nullopt);
+    require(near_cache.pages().empty() && medium_cache.pages().empty(),"remove every retained page");
+}
+
 void equivalence() {
     const auto hardware = std::max(1U,std::thread::hardware_concurrency());
     const std::array worker_counts{1U,2U,4U,hardware,0U};
@@ -317,6 +446,38 @@ void equivalence() {
             require(serial.pages().size() == parallel.pages().size(), "focus page count");
             for (std::size_t i = 0; i < serial.pages().size(); ++i)
                 equal_page(*serial.pages()[i], *parallel.pages()[i], false);
+            // The focused LOD path must preserve Far pages across camera zoom.
+            const auto focused = std::array<double,3>{-110., -270., 80.};
+            const auto unlimited = std::numeric_limits<std::size_t>::max();
+            graphics::RoadRenderPageCache focused_reference(page_size);
+            focused_reference.set_terrain(&field);
+            focused_reference.advance_detail_focus(source, focused, graphics::CorridorRenderLod::Far, 0U, 0U);
+            focused_reference.mark_all_dirty(source);
+            focused_reference.rebuild_geometry(source, nullptr, 1U);
+            const auto* distant_page = (*focused_reference.pages().rbegin());
+            const auto distant_revision = distant_page->geometry_revision;
+            std::size_t zoom_batches = 0;
+            while (focused_reference.advance_detail_focus(source, focused, graphics::CorridorRenderLod::Near, 3U, 2U)) {
+                const auto& update = focused_reference.rebuild_geometry(source, nullptr, workers);
+                require(update.dirty_nodes <= 2U && update.dirty_segments < source.segments().size(),
+                    "focused zoom rebuilds a limited set of segments and junctions");
+                require(!focused_reference.page_membership_changed() &&
+                    focused_reference.rebuilt_pages().size() == update.rebuilt_pages &&
+                    std::find(focused_reference.rebuilt_pages().begin(), focused_reference.rebuilt_pages().end(),
+                        distant_page) == focused_reference.rebuilt_pages().end(),
+                    "focused zoom publishes only rebuilt pages");
+                require(++zoom_batches < source.segments().size(), "focused zoom must drain");
+            }
+            require(zoom_batches > 1U && distant_page->geometry_revision == distant_revision,
+                "focused zoom keeps off-focus Far geometry resident");
+            graphics::RoadRenderPageCache focused_fresh(page_size);
+            focused_fresh.set_terrain(&field);
+            focused_fresh.advance_detail_focus(source, focused, graphics::CorridorRenderLod::Near, unlimited, unlimited);
+            focused_fresh.mark_all_dirty(source);
+            focused_fresh.rebuild_geometry(source, nullptr, 1U);
+            require(focused_fresh.pages().size() == focused_reference.pages().size(), "focused zoom page count");
+            for (std::size_t i = 0; i < focused_fresh.pages().size(); ++i)
+                equal_page(*focused_fresh.pages()[i], *focused_reference.pages()[i], false);
             // Refresh the reference cache to match the same publication
             // sequence for subsequent revision-equivalence checks.
             serial = graphics::RoadRenderPageCache(page_size);
@@ -404,7 +565,9 @@ int main(int argc, char** argv) {
         if (argc > 1 && std::string_view(argv[1]) == "--benchmark")
             benchmark(argc > 2 ? std::stoul(argv[2]) : 0, argc > 3 ? std::stod(argv[3]) : 32.);
         else {
+            retained_pan_ownership();
             material_finishes();
+            retained_geometry();
             equivalence();
         }
         return 0;
