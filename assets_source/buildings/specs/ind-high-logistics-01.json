@@ -1,114 +1,153 @@
 {
-  "extends": "logistics",
   "id": "ind-high-logistics-01",
-  "revision": 4,
-  "name": "濃紺の三層物流倉庫",
   "use": "industrial",
   "density": "high",
   "level": 3,
-  "lot_width": 28,
-  "lot_depth": 28,
-  "frontage": 28,
   "seed": 4103001,
+  "revision": 5,
+  "name": "連続庇と水平開口の三層物流倉庫",
+  "lot_width": 39,
+  "lot_depth": 59,
+  "frontage": 39,
   "variants_count": 6,
-  "site": {
-    "gate": {
-      "any": [
-        "centre",
-        "right"
-      ]
-    },
-    "carport": false,
-    "street_wall": false
-  },
+  "variants": 5,
+  "ground": "loading",
   "masses": [
     {
-      "width": {
-        "min": 18.92,
-        "max": 22
-      },
-      "depth": {
-        "min": 16.65,
-        "max": 18.5
-      },
-      "x": {
-        "min": -0.25,
-        "max": 0.25
-      },
-      "z": {
-        "min": -2.75,
-        "max": -2.35
-      },
-      "base": 0,
+      "width": 28,
+      "depth": 23.0,
+      "x": 0,
+      "z": -11.8,
       "storeys": [
         {
-          "count": 3,
-          "height": {
-            "min": 4.68,
-            "max": 4.96
-          },
-          "finish": "precast",
-          "color": {
-            "any": [
-              "#61666c",
-              "#505459",
-              "#6b7077"
-            ]
-          },
-          "window": "small",
-          "window_width": {
-            "min": 0.924,
-            "max": 1.092
-          },
-          "window_height": 0.7,
-          "sill": 3.5,
-          "balcony": "none",
-          "highside_ribbon": true
+          "count": 1,
+          "height": 5.66,
+          "finish": "exposed-concrete",
+          "color": "#a8aaa5",
+          "window": "louvre",
+          "window_width": 1.6,
+          "window_height": 0.56,
+          "sill": 4.33
+        },
+        {
+          "count": 1,
+          "height": 4.33,
+          "finish": "metal-siding",
+          "color": "#414e68",
+          "window": "ribbon",
+          "window_width": 1.9,
+          "window_height": 0.75,
+          "sill": 3.19,
+          "emphasized_mullions": true
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": {
+        "min": 5.5,
+        "max": 6.7
+      },
+      "loading_entrances": [
+        {
+          "side": "front",
+          "position": -7.2,
+          "count": 2,
+          "width": 3.6,
+          "height": 2.75
+        },
+        {
+          "side": "front",
+          "position": 5.3,
+          "count": 2,
+          "width": 3.6,
+          "height": 2.75
+        },
+        {
+          "side": "front",
+          "position": 12.15,
+          "count": 1,
+          "width": 1.18,
+          "height": 2.4,
+          "personnel": true
+        },
+        {
+          "side": "back",
+          "position": -8,
+          "count": 1,
+          "width": 0.95,
+          "height": 2.4,
+          "personnel": true
+        },
+        {
+          "side": "back",
+          "position": 8,
+          "count": 1,
+          "width": 0.95,
+          "height": 2.4,
+          "personnel": true
+        }
+      ]
+    },
+    {
+      "width": 27.88,
+      "depth": 22.88,
+      "x": 0,
+      "z": -11.8,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 4.61,
+          "finish": "metal-siding",
+          "color": "#37435a",
+          "window": "fixed",
+          "window_width": 0.75,
+          "window_height": 0.55,
+          "sill": 1.2
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.2,
-      "span": {
-        "min": 6.48,
-        "max": 8.064
-      },
-      "podium_storeys": 1,
-      "podium_finish": "exposed-concrete",
-      "podium_color": {
-        "any": [
-          "#96968c",
-          "#7b7b73",
-          "#9d9d94"
-        ]
-      },
-      "crown": {
-        "any": [
-          "penthouse",
-          "parapet"
-        ]
-      }
+      "eave": 0.06,
+      "span": 4,
+      "base": 10.14,
+      "windowless_sides": [
+        "front",
+        "back",
+        "left",
+        "right"
+      ]
     }
   ],
   "storefront": {
-    "bays": {
-      "min": 3,
-      "max": 4
-    }
+    "type": "shutter",
+    "bays": 4,
+    "signs": []
+  },
+  "site": {
+    "kind": "default",
+    "boundary": "none",
+    "gate": "left",
+    "life": "none",
+    "carport": false,
+    "street_wall": false,
+    "planting_beds": [
+      {
+        "x": 10.0,
+        "z": 14.5,
+        "width": 0.95,
+        "depth": 21.5
+      }
+    ]
   },
   "attachments": {
-    "loading_shutters": {
-      "min": 3,
-      "max": 4
-    },
-    "meters": {
-      "min": 3,
-      "max": 4
-    },
-    "downpipes": {
-      "min": 3,
-      "max": 4
-    }
+    "loading_shutters": 4,
+    "truck_yard": true,
+    "entrance_canopy": false,
+    "ac_units": 0,
+    "meters": 0,
+    "downpipes": 4
   }
 }

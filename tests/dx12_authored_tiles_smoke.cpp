@@ -1,5 +1,7 @@
 #include "engine/graphics/dx12/dx12_renderer.h"
+#include "engine/graphics/async_building_details.h"
 #include "engine/graphics/authored_surface_tags.h"
+#include "engine/graphics/industrial_smoke.h"
 #include "engine/platform/windows/win32_window.h"
 #include "engine/terrain/terrain_material.h"
 
@@ -9,6 +11,7 @@
 #include <array>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <iostream>
 #include <stdexcept>
 #include <string_view>
@@ -76,7 +79,8 @@ void stage(Renderer& renderer, std::uint64_t key, std::uint64_t revision,
     // Cover both owner-packed and worker-prepared transactions, including
     // narrow/wide indices and shared shapes. Readbacks below verify exact bytes.
     const bool prepare=mesh.vertices.size()>=1024U && key%2U==0U;
-    auto packed=prepare?compact_tile_mesh(mesh,tags):CompactedTileMesh{};
+    auto packed=prepare ? Renderer::prepare_authored_building_tile(mesh,tags) :
+        Renderer::PreparedAuthoredBuildingTile{};
     for (int attempt = 0; attempt < 200; ++attempt) {
         if (renderer.stage_authored_building_tile(key, revision, mesh, bounds, tags, {}, budget, loading,
             prepare?&packed:nullptr)) return;
@@ -136,6 +140,44 @@ void render_issue_regressions(Renderer& renderer,const std::filesystem::path& di
         return mesh;
     };
     const auto red=pane(-2,{.9F,.08F,.04F}),blue=pane(2,{.04F,.12F,.9F});
+    // Deliberately interleave source depths: neither eye direction can reduce
+    // this sorted stream to a single contiguous indexed draw.
+    auto indirect_mesh=pane(0,{.2F,.7F,.2F});
+    for (const auto& part : {pane(8,{.1F,.2F,.8F}),pane(-8,{.8F,.2F,.1F})}) {
+        const auto base=static_cast<std::uint32_t>(indirect_mesh.vertices.size());
+        indirect_mesh.vertices.insert(indirect_mesh.vertices.end(),part.vertices.begin(),part.vertices.end());
+        for (const auto index : part.indices) indirect_mesh.indices.push_back(base+index);
+    }
+    indirect_mesh.structural_values.assign(indirect_mesh.vertices.size(),254U);
+    renderer.set_authored_building_mesh(indirect_mesh);
+    renderer.set_glass_range_cull(false);
+    renderer.set_glass_indirect(false);
+    const auto direct_glass=capture(renderer,directory/"glass-indirect-reference.png");
+    const auto direct_metrics=renderer.frame_metrics();
+    require(direct_metrics.glass_binding_run_draw_max>1,"indirect fixture collapsed to one command");
+    renderer.set_glass_indirect(true);
+    for (unsigned repeat=0;repeat<4;++repeat) {
+        require(capture(renderer,directory/("glass-indirect-"+std::to_string(repeat)+".png"))==direct_glass,
+            "ordered indirect glass changed visible pixels");
+        const auto& metrics=renderer.frame_metrics();
+        require(metrics.glass_indirect_calls>0 && metrics.glass_indirect_commands>1,
+            "glass indirect experiment issued no multi-command call");
+        require(metrics.glass_logical_draws==direct_metrics.glass_logical_draws &&
+            metrics.scene_detail_triangles[3]==direct_metrics.scene_detail_triangles[3],
+            "indirect changed logical glass geometry");
+        require(metrics.api_draw_passes[static_cast<std::size_t>(Renderer::DrawPass::Glass)]<
+            direct_metrics.api_draw_passes[static_cast<std::size_t>(Renderer::DrawPass::Glass)],
+            "indirect glass did not reduce API calls");
+        require(!metrics.glass_indirect_fallback,"valid indirect fixture fell back");
+    }
+    renderer.set_glass_indirect_max_bytes(0);
+    require(capture(renderer,directory/"glass-indirect-fallback.png")==direct_glass,
+        "indirect capacity fallback changed pixels");
+    require(renderer.frame_metrics().glass_indirect_fallback && renderer.frame_metrics().glass_indirect_calls==0,
+        "indirect capacity fallback did not use direct draws");
+    renderer.set_glass_indirect_max_bytes(32U*1024U*1024U);
+    renderer.set_glass_indirect(false);
+    renderer.set_authored_building_mesh(box(0,180,.1F,{.35F,.4F,.3F}));
     const auto empty=capture(renderer,directory/"glass-empty.png");
     stage(renderer,301,1,red);stage(renderer,302,1,blue);
     require(commit(renderer,{{301,1},{302,1}}),"glass order initial commit failed");
@@ -172,6 +214,128 @@ void render_issue_regressions(Renderer& renderer,const std::filesystem::path& di
     with_outside.vertices.insert(with_outside.vertices.end(),crossing.vertices.begin(),crossing.vertices.end());
     for(auto index:crossing.indices)with_outside.indices.push_back(index+crossing_first);
     with_outside.structural_values.assign(with_outside.vertices.size(),254U);
+    // Distinct planes prevent the range builder from coalescing the outside
+    // block; retain visible and edge-crossing panes in later blocks.
+    RoadRenderMesh blocks_mesh;
+    const auto append_pane=[&](RoadRenderMesh part) {
+        const auto base=static_cast<std::uint32_t>(blocks_mesh.vertices.size());
+        blocks_mesh.vertices.insert(blocks_mesh.vertices.end(),part.vertices.begin(),part.vertices.end());
+        for (auto index:part.indices) blocks_mesh.indices.push_back(base+index);
+    };
+    for (unsigned i=0;i<256;++i) {
+        auto part=pane(-60.F+float(i)*.5F,{.2F,.8F,.3F});
+        for (auto& vertex:part.vertices) vertex.position[0]+=100000.F;
+        append_pane(std::move(part));
+    }
+    for (unsigned i=0;i<128;++i) append_pane(pane(-30.F+float(i)*.4F,{.2F,.4F,.8F}));
+    append_pane(crossing);
+    blocks_mesh.structural_values.assign(blocks_mesh.vertices.size(),254U);
+    renderer.set_authored_building_tiles_visible(false);
+    renderer.set_authored_building_mesh(blocks_mesh);
+    renderer.set_authored_culling(true);renderer.set_glass_range_cull(true);
+    renderer.set_glass_collection(true);renderer.set_glass_sort_cache(false);
+    for (const auto projection:{CameraProjection::Perspective,CameraProjection::Orthographic}) {
+        camera.projection=projection;renderer.set_camera(camera,MetroZoomBand::Close);
+        renderer.set_weather(projection==CameraProjection::Perspective?WeatherState::Clear:WeatherState::Rain);
+        renderer.set_time_of_day(projection==CameraProjection::Perspective?10.F:22.F);
+        renderer.set_glass_blocks(false);
+        const auto reference=capture(renderer,directory/(projection==CameraProjection::Perspective?"blocks-perspective-off.png":"blocks-ortho-off.png"));
+        const auto reference_metrics=renderer.frame_metrics();
+        renderer.set_glass_blocks(true);
+        require(capture(renderer,directory/(projection==CameraProjection::Perspective?"blocks-perspective-on.png":"blocks-ortho-on.png"))==reference,
+            "glass blocks changed pixels");
+        const auto& metrics=renderer.frame_metrics();
+        if (metrics.glass_blocks_tested==0 || metrics.glass_bulk_culled_ranges<128)
+            throw std::runtime_error(std::format("outside glass block was not bulk culled: tested={} bulk={} candidates={} culled={} active={}",
+                metrics.glass_blocks_tested,metrics.glass_bulk_culled_ranges,
+                metrics.glass_range_candidates,metrics.glass_range_culled,metrics.glass_range_cull_active));
+        require(metrics.glass_logical_draws==reference_metrics.glass_logical_draws &&
+            metrics.scene_detail_triangles[3]==reference_metrics.scene_detail_triangles[3],
+            "glass blocks changed logical geometry");
+        for (const bool bulk_proof_cached:{false,true}) {
+            renderer.set_glass_sort_cache(bulk_proof_cached);
+            renderer.set_glass_bulk_validation(false);
+            if (bulk_proof_cached) capture(renderer,directory/"bulk-reference-warm.png");
+            const auto bulk_proof_reference=capture(renderer,directory/"bulk-reference.png");
+            const auto bulk_proof_reference_metrics=renderer.frame_metrics();
+            if (bulk_proof_cached) require(bulk_proof_reference_metrics.glass_sort_cache_used,
+                "bulk reference did not use warmed sort cache");
+            renderer.set_glass_bulk_validation(true);
+            if (bulk_proof_cached) capture(renderer,directory/"bulk-validation-warm.png");
+            require(capture(renderer,directory/"bulk-validation.png")==bulk_proof_reference,
+                "bulk validation changed pixels");
+            const auto& bulk_proof_metrics=renderer.frame_metrics();
+            require(!bulk_proof_cached || bulk_proof_metrics.glass_sort_cache_used,
+                "bulk validation did not use warmed sort cache");
+            require(bulk_proof_metrics.glass_bulk_depth_proven_ranges>0,
+                "bulk validation did not prove any outside ranges");
+            require(bulk_proof_metrics.glass_logical_draws==bulk_proof_reference_metrics.glass_logical_draws &&
+                bulk_proof_metrics.scene_detail_triangles[3]==bulk_proof_reference_metrics.scene_detail_triangles[3] &&
+                bulk_proof_metrics.glass_range_candidates==bulk_proof_reference_metrics.glass_range_candidates &&
+                bulk_proof_metrics.glass_range_culled==bulk_proof_reference_metrics.glass_range_culled,
+                "bulk validation changed logical geometry or range counts");
+        }
+        renderer.set_glass_sort_cache(false);
+    }
+    renderer.set_weather(WeatherState::Clear);renderer.set_time_of_day(10.F);
+    camera.projection=CameraProjection::Perspective;renderer.set_camera(camera,MetroZoomBand::Close);
+    renderer.set_glass_indirect(true);
+    renderer.set_glass_sort_cache(false);
+    const auto sort_reference=capture(renderer,directory/"sort-full.png");
+    const auto sort_metrics=renderer.frame_metrics();
+    renderer.set_glass_sort_cache(true);
+    capture(renderer,directory/"sort-warm.png");
+    require(renderer.frame_metrics().glass_sort_cache_fallback,"initial sort did not fall back");
+    require(capture(renderer,directory/"sort-cached.png")==sort_reference && renderer.frame_metrics().glass_sort_cache_used,
+        "warmed glass sort changed pixels or missed cache");
+    require(renderer.frame_metrics().glass_logical_draws==sort_metrics.glass_logical_draws &&
+        renderer.frame_metrics().scene_detail_triangles[3]==sort_metrics.scene_detail_triangles[3],
+        "cached sort changed logical geometry");
+    const auto initial_visible=renderer.frame_metrics().glass_range_candidates-renderer.frame_metrics().glass_range_culled;
+    for (const float x:{80.F,0.F}) {
+        camera.center_x=x;renderer.set_camera(camera,MetroZoomBand::Close);
+        const auto cached=capture(renderer,directory/(x==0.F?"sort-pan-back.png":"sort-pan.png"));
+        require(renderer.frame_metrics().glass_sort_cache_used,"pan did not use sort cache");
+        const auto visible=renderer.frame_metrics().glass_range_candidates-renderer.frame_metrics().glass_range_culled;
+        require(x==0.F ? visible==initial_visible : visible!=initial_visible,
+            "pan fixture did not remove and readmit glass ranges");
+        renderer.set_glass_sort_cache(false);
+        require(capture(renderer,directory/(x==0.F?"sort-pan-back-full.png":"sort-pan-full.png"))==cached,
+            "sort cache changed panned pixels");
+        renderer.set_glass_sort_cache(true);capture(renderer,directory/"sort-rewarm.png");
+    }
+    camera.yaw+=.2F;renderer.set_camera(camera,MetroZoomBand::Close);
+    const auto rotated=capture(renderer,directory/"sort-rotated.png");
+    renderer.set_glass_sort_cache(false);
+    require(capture(renderer,directory/"sort-rotated-full.png")==rotated,"rotated sort cache changed pixels");
+    renderer.set_glass_sort_cache(true);capture(renderer,directory/"sort-rotated-warm.png");
+    camera.projection=CameraProjection::Orthographic;renderer.set_camera(camera,MetroZoomBand::Close);
+    const auto projected=capture(renderer,directory/"sort-projection.png");
+    renderer.set_glass_sort_cache(false);
+    require(capture(renderer,directory/"sort-projection-full.png")==projected,"projection sort cache changed pixels");
+    renderer.set_glass_sort_cache(true);capture(renderer,directory/"sort-projection-warm.png");
+    auto replacement=blocks_mesh;
+    for (auto& vertex:replacement.vertices) vertex.position[2]+=.1F;
+    renderer.set_authored_building_mesh(replacement);
+    const auto replaced=capture(renderer,directory/"sort-replaced.png");
+    require(renderer.frame_metrics().glass_sort_cache_fallback,"same-size replacement retained sort cache");
+    renderer.set_glass_sort_cache(false);
+    require(capture(renderer,directory/"sort-replaced-full.png")==replaced,"replacement sort fallback changed pixels");
+    renderer.set_glass_sort_cache(true);capture(renderer,directory/"sort-replaced-warm.png");
+    stage(renderer,305,1,red);require(commit(renderer,{{305,1}}),"mixed sort tile commit failed");
+    renderer.set_authored_building_tiles_visible(true);
+    const auto mixed=capture(renderer,directory/"sort-mixed.png");
+    require(renderer.frame_metrics().glass_sort_cache_fallback && !renderer.frame_metrics().glass_sort_cache_used,
+        "mixed tile glass retained pre-publication sort order");
+    require(capture(renderer,directory/"sort-mixed-cached.png")==mixed &&
+        renderer.frame_metrics().glass_sort_cache_used,
+        "warmed mixed tile glass missed the cache or changed pixels");
+    renderer.set_glass_sort_cache(false);
+    require(capture(renderer,directory/"sort-mixed-full.png")==mixed,"mixed sort fallback changed pixels");
+    renderer.clear_authored_building_tiles();renderer.set_authored_building_tiles_visible(false);
+    renderer.set_glass_sort_cache(false);renderer.set_glass_blocks(true);renderer.set_glass_indirect(false);
+    camera.center_x=0;camera.yaw-=.2F;camera.projection=CameraProjection::Perspective;
+    renderer.set_camera(camera,MetroZoomBand::Close);
     renderer.set_authored_building_mesh(with_outside);
     renderer.set_glass_range_cull(false);
     const auto outside_reference=capture(renderer,directory/"glass-outside-reference.png");
@@ -179,6 +343,12 @@ void render_issue_regressions(Renderer& renderer,const std::filesystem::path& di
     require(capture(renderer,directory/"glass-outside-cull.png")==outside_reference,
         "outside glass culling changed pixels");
     require(renderer.frame_metrics().glass_range_culled>0,"outside glass range was not culled");
+    renderer.set_glass_collection(false);
+    require(capture(renderer,directory/"glass-collection-reference.png")==outside_reference,
+        "reference glass collection changed pixels");
+    renderer.set_glass_collection(true);
+    require(capture(renderer,directory/"glass-collection-early.png")==outside_reference,
+        "early glass collection changed visible order or edge coverage");
     for(const auto projection:{CameraProjection::Perspective,CameraProjection::Orthographic}) {
         camera.projection=projection;renderer.set_camera(camera,MetroZoomBand::Close);
         renderer.set_time_of_day(22.F);renderer.set_weather(WeatherState::Rain);renderer.set_animation_time(4.0);
@@ -211,6 +381,10 @@ void render_issue_regressions(Renderer& renderer,const std::filesystem::path& di
     require(capture(renderer,directory/"glass-packed-cull.png")==packed_reference,
         "packed tile glass culling changed pixels");
     require(renderer.frame_metrics().glass_range_culled>0,"packed glass fixture did not cull");
+    renderer.set_glass_collection(false);
+    require(capture(renderer,directory/"glass-packed-collection-reference.png")==packed_reference,
+        "packed glass collection differs from reference");
+    renderer.set_glass_collection(true);
     renderer.clear_authored_building_tiles();
     // Legacy and tile key zero share the old sort tie-breaker. Preserve the
     // entire old sort input instead of changing ordering of equal elements.
@@ -225,6 +399,22 @@ void render_issue_regressions(Renderer& renderer,const std::filesystem::path& di
         "glass key collision changed pixels");
     require(!renderer.frame_metrics().glass_range_cull_active && renderer.frame_metrics().glass_range_culled==0,
         "glass key collision did not bypass culling");
+    renderer.set_authored_building_tiles_visible(false);
+    renderer.set_authored_building_mesh(blocks_mesh);
+    capture(renderer,directory/"glass-key-collision-bulk-prime.png");
+    require(renderer.frame_metrics().glass_bulk_depth_proven_ranges>0 && renderer.frame_metrics().glass_bulk_culled_ranges>0,
+        "key collision bulk fixture did not prime speculative counters");
+    renderer.set_authored_building_tiles_visible(true);
+    renderer.set_glass_range_cull(false);
+    const auto bulk_proof_collision_reference=capture(renderer,directory/"glass-key-collision-bulk-reference.png");
+    renderer.set_glass_range_cull(true);
+    require(capture(renderer,directory/"glass-key-collision-bulk-cull.png")==bulk_proof_collision_reference,
+        "bulk glass key collision changed pixels");
+    require(!renderer.frame_metrics().glass_range_cull_active && renderer.frame_metrics().glass_range_culled==0,
+        "bulk glass key collision did not bypass culling");
+    require(renderer.frame_metrics().glass_bulk_depth_proven_ranges==0 &&
+        renderer.frame_metrics().glass_bulk_culled_ranges==0 && renderer.frame_metrics().glass_bulk_accepted_ranges==0,
+        "glass key collision retained speculative bulk counters");
     renderer.clear_authored_building_tiles();
     renderer.set_authored_building_tiles_visible(false);
     renderer.set_glass_range_cull(false);
@@ -322,6 +512,62 @@ void render_issue_regressions(Renderer& renderer,const std::filesystem::path& di
     renderer.set_shadow_cache(true);
     renderer.clear_building_details();
     renderer.set_placed_props_mesh({});renderer.set_building_debris_mesh({});
+
+    // Compare ordinary and dictionary detail storage through the actual
+    // opaque/transparent, shadow and smoke PSOs. Pass bins append index
+    // suffixes, while shadow/smoke continue to address the original prefix.
+    append_industrial_smoke(mixed_detail,0,25,0,42U,2U);
+    const auto original_vertices=mixed_detail.vertices;
+    for (const bool wide : {false,true}) {
+        auto fixture=mixed_detail;
+        if (wide) {
+            for (std::uint32_t i=0;i<65537U;++i) {
+                auto vertex=original_vertices.front();
+                vertex.position[0]=float(i%257U)*.001F;
+                vertex.position[2]=float(i/257U)*.001F;
+                fixture.vertices.push_back(vertex);
+            }
+        } else while(fixture.vertices.size()<2048U)
+            fixture.vertices.push_back(original_vertices[fixture.vertices.size()%original_vertices.size()]);
+        fixture.structural_values.assign(fixture.vertices.size(),254U);
+        RoadCamera detail_camera;
+        detail_camera.world_height=85;detail_camera.distance=150;detail_camera.pitch=.35;detail_camera.target_height=8;
+        renderer.set_camera(detail_camera,MetroZoomBand::Close);
+        renderer.set_animation_time(0);renderer.set_shadow_cache(false);
+        renderer.begin_building_detail_city(9002U);renderer.publish_building_detail_body(9002U);
+        const BuildingDetailTile coordinate{0,0};
+        const std::array<std::uint64_t,1> keys{coordinate.key()};
+        renderer.select_building_details(keys);
+        const auto upload=[&](bool dictionary) {
+            BuildingDetailResult result;
+            result.tile=coordinate;result.city_epoch=9002U;result.layer=GrowableMeshLayer::NearDetails;
+            result.mesh=fixture;result.render_data=prepare_building_detail_render_data(result.mesh);
+            require(result.render_data.dictionary,"detail fixture failed to choose smaller dictionary storage");
+            require(result.render_data.compact.narrow_indices!=wide,"detail fixture index width mismatch");
+            require(!result.render_data.overlay_bins.upload_indices.empty(),"detail fixture did not exercise bin suffix");
+            require(!result.render_data.smoke_ranges.empty(),"detail fixture omitted smoke");
+            if (!dictionary) {result.render_data.dictionary=false;result.render_data.compact={};}
+            for (unsigned attempt=0;attempt<100U;++attempt) {
+                if(renderer.stage_building_detail(result))return;
+                frame(renderer);
+            }
+            throw std::runtime_error("dictionary detail upload made no progress");
+        };
+        upload(false);
+        const auto name=wide ? "detail-wide-" : "detail-narrow-";
+        const auto ordinary=capture(renderer,directory/(std::string(name)+"ordinary.png"));
+        require(renderer.frame_metrics().scene_detail_triangles[2]>0,"dictionary detail fixture was not drawn");
+        renderer.refresh_building_details();
+        require(capture(renderer,directory/(std::string(name)+"pending.png"))==ordinary,
+            "detail format refresh hid old buffers before publication");
+        upload(true);
+        require(capture(renderer,directory/(std::string(name)+"dictionary.png"))==ordinary,
+            "dictionary detail storage changed opaque/transparent/shadow/smoke pixels");
+        renderer.set_shadow_cache(true);
+        require(capture(renderer,directory/(std::string(name)+"cached.png"))==ordinary,
+            "dictionary detail storage changed cached shadow pixels");
+        renderer.clear_building_details();
+    }
 }
 
 std::vector<std::uint8_t> png_pixels(const std::filesystem::path& path) {
@@ -1094,6 +1340,9 @@ int main(int argc,char** argv) {
         auto queue=validation_queue(renderer);
         renderer.set_vsync(false);
         renderer.set_visual_quality(0);
+        auto transaction_tuning = renderer.visual_tuning();
+        (void)transaction_tuning.set(VisualTuningId::TiltShift, 0.F);
+        renderer.set_visual_tuning(transaction_tuning);
         renderer.set_time_of_day(10);
         renderer.set_animation_time(0);
         RoadCamera camera;
@@ -1160,8 +1409,11 @@ int main(int argc,char** argv) {
         stage(renderer,1,20,new_mesh,256);
         require(capture(renderer, directory / "ready_uncommitted.png") == old_pixels,
             "ready replacement changed geometry before batch commit");
+        const auto partial_before=renderer.authored_upload_metrics().shadow_partial;
         require(commit(renderer, {{1,20}}), "replacement commit failed");
         const auto new_pixels = capture(renderer,directory / "replacement.png");
+        require(renderer.authored_upload_metrics().shadow_partial>partial_before,
+            "localized tile replacement did not use a partial static shadow update");
         require(new_pixels != old_pixels && new_pixels != empty, "replacement did not change actual geometry");
         require(renderer.verify_authored_building_tile(1,20,new_mesh,new_tags), "replacement GPU contents differ");
         renderer.set_shadow_cache(false);
@@ -1225,6 +1477,20 @@ int main(int argc,char** argv) {
         renderer.select_building_details(detail_keys);
         stage_detail(renderer,10,old_mesh,8);
         require(renderer.has_building_detail(10),"new city detail could not upload");
+        const auto last_complete_view = capture(renderer,directory / "complete_detail_view.png");
+        const std::array<std::uint64_t,2> next_view{30U,40U};
+        require(!renderer.select_complete_building_detail_view(GrowableMeshLayer::NearDetails,next_view,next_view,{}),
+            "empty incoming view replaced its completed predecessor");
+        stage_detail(renderer,30,new_mesh,8);
+        require(!renderer.select_complete_building_detail_view(GrowableMeshLayer::NearDetails,next_view,next_view,{}),
+            "partial incoming view published");
+        require(capture(renderer,directory / "pending_detail_view.png") == last_complete_view,
+            "staged detail became visible before the view was complete");
+        stage_detail(renderer,40,distant,8);
+        require(renderer.select_complete_building_detail_view(GrowableMeshLayer::NearDetails,next_view,next_view,{}),
+            "complete incoming view could not publish");
+        require(capture(renderer,directory / "replacement_detail_view.png") != last_complete_view,
+            "published view did not replace the old detail");
         renderer.clear_building_details();
         std::vector<Revision> many;
         for (std::uint64_t key = 100; key < 230; ++key) {
@@ -1577,6 +1843,166 @@ int main(int argc,char** argv) {
         require(capture(renderer,directory/"shadow-static-restored.png")==without_train,
             "dynamic-to-static transition changed the original framebuffer");
         render_issue_regressions(renderer,directory);
+        renderer.shutdown();
+        validate_gpu_messages(queue.Get());
+    });
+    run("authored-tile-indirect",[&] {
+        constexpr auto setting = L"METROPLEX_AUTHORED_TILE_INDIRECT";
+        std::array<wchar_t, 32768> previous{};
+        const auto length = GetEnvironmentVariableW(setting, previous.data(), static_cast<DWORD>(previous.size()));
+        struct RestoreIndirectSetting {
+            const wchar_t* previous;
+            ~RestoreIndirectSetting() { SetEnvironmentVariableW(L"METROPLEX_AUTHORED_TILE_INDIRECT", previous); }
+        } restore{length != 0 && length < previous.size() ? previous.data() : nullptr};
+        const auto render_tiles = [&](bool indirect) {
+            require(SetEnvironmentVariableW(setting, indirect ? L"1" : L"0") != 0,
+                "could not select authored tile submission path");
+            Renderer renderer;
+            renderer.initialize(window.native_handle(), window.width(), window.height());
+            auto queue = validation_queue(renderer);
+            renderer.set_vsync(false);
+            renderer.set_visual_quality(3U);
+            renderer.set_deterministic_capture(true);
+            renderer.set_exact_flat_terrain(true);
+            renderer.set_shadow_cache(false);
+            renderer.set_time_of_day(14.5F);
+            RoadCamera camera;
+            camera.world_height = 180;
+            camera.pitch = 1.1;
+            renderer.set_camera(camera, MetroZoomBand::Close);
+            renderer.set_authored_building_mesh(box(0, 180, .1F, {.35F,.4F,.3F}));
+            renderer.set_authored_building_tiles_visible(true);
+            for (std::uint64_t key = 0; key < 36; ++key) {
+                auto mesh = box(static_cast<float>(key % 6) * 9.F - 22.5F, 2.5F, 8.F, {.7F,.3F,.2F});
+                const auto z = static_cast<float>(key / 6) * 9.F - 22.5F;
+                for (auto& vertex : mesh.vertices) vertex.position[2] += z;
+                if (key % 2U != 0U) mesh = dictionary_fixture(std::move(mesh));
+                stage(renderer, key, 1, mesh);
+                require(commit(renderer, {{key, 1}}), "indirect fixture tile commit failed");
+            }
+            const auto hash = capture(renderer, directory / (indirect ? "tile-indirect.png" : "tile-direct.png"));
+            const auto metrics = renderer.frame_metrics();
+            require((metrics.authored_shadow_indirect_draws >= 16U) == indirect,
+                "fixture did not exercise both shadow submission paths");
+            renderer.shutdown();
+            validate_gpu_messages(queue.Get());
+            return std::pair{hash, metrics.api_draw_calls};
+        };
+        const auto direct = render_tiles(false);
+        const auto indirect = render_tiles(true);
+        require(direct.first == indirect.first, "indirect authored tiles changed framebuffer pixels");
+        require(indirect.second < direct.second, "indirect authored tiles did not reduce API draw calls");
+    });
+    run("transport-shadow",[&] {
+        const auto capture_vehicle = [&](bool optimized) {
+            require(SetEnvironmentVariableW(L"METROPLEX_SHADOW_TRANSPORT_OPTIMIZATION",
+                optimized ? L"1" : L"0") != 0, "could not select transport shadow path");
+            Renderer renderer;
+            renderer.initialize(window.native_handle(), window.width(), window.height());
+            auto queue = validation_queue(renderer);
+            renderer.set_vsync(false);
+            renderer.set_visual_quality(3U);
+            renderer.set_deterministic_capture(true);
+            renderer.set_exact_flat_terrain(true);
+            renderer.set_shadow_cache(false);
+            renderer.set_time_of_day(14.5F);
+            renderer.set_animation_time(0);
+            RoadCamera camera;
+            camera.world_height = 40;
+            camera.pitch = .52;
+            sanitize_camera(camera);
+            renderer.set_camera(camera, MetroZoomBand::Close);
+            renderer.set_authored_building_mesh(box(0, 140, .1F, {.45F,.46F,.47F}));
+            const auto filename = optimized ? "vehicle-depth" : "vehicle-cutout";
+            const auto empty = capture(renderer, directory / (std::string(filename) + "-empty.png"));
+            auto vehicle = box(0, 3, 4, {.8F,.2F,.12F});
+            vehicle.structural_values.assign(vehicle.vertices.size(), road_activity_actor_visual_code);
+            for (auto& vertex : vehicle.vertices) {
+                vertex.road_flags = (1U << 15U) | (1U << 8U) | vehicle_material_paint;
+                vertex.road_profile = 0x200ffe00U;
+            }
+            vehicle.structural_values.back() = 52U; // A lamp lens shares the rigid template.
+            auto silhouette = std::make_shared<RoadRenderMesh>(vehicle);
+            vehicle.indices.insert(vehicle.indices.end(), silhouette->indices.begin(), silhouette->indices.end());
+            RoadActorInstanceGroup group;
+            group.geometry = std::make_shared<RoadRenderMesh>(std::move(vehicle));
+            group.instances.push_back({});
+            group.instances.front().stable_id = 1;
+            auto& faded = group.instances.emplace_back();
+            faded.stable_id = 2;
+            faded.position = faded.previous_position = {9.F, 0.F, 0.F};
+            faded.tint[3] = .99925F;
+            RoadActorInstanceScene scene;
+            scene.actor_count = group.instances.size();
+            scene.groups.push_back(std::move(group));
+            scene.groups.push_back({2U * road_actor_templates_per_lod, std::move(silhouette), {}});
+            renderer.set_road_actor_instances(std::move(scene));
+            for (unsigned attempt = 0; attempt < 300 && renderer.actor_template_residency()[1] < 2; ++attempt)
+                frame(renderer);
+            const auto result = capture(renderer, directory / (std::string(filename) + ".png"));
+            require(renderer.frame_metrics().shadow_dynamic_caster_cascades > 0U && result != empty,
+                "vehicle shadow fixture did not render");
+            require((renderer.frame_metrics().solid_actor_shadow_draws != 0U) == optimized,
+                "vehicle shadow fixture used the wrong pipeline");
+            require((renderer.frame_metrics().stock_actor_shadow_draws != 0U) == optimized,
+                "faded vehicle shadow fixture used the wrong pipeline");
+            require((renderer.frame_metrics().vehicle_shadow_lod_triangles_saved != 0U) == optimized,
+                "outer cascade did not select the resident silhouette");
+            renderer.shutdown();
+            validate_gpu_messages(queue.Get());
+            return result;
+        };
+        std::array<wchar_t, 32768> previous{};
+        const auto length = GetEnvironmentVariableW(L"METROPLEX_SHADOW_TRANSPORT_OPTIMIZATION",
+            previous.data(), static_cast<DWORD>(previous.size()));
+        struct RestoreShadowTransportSetting {
+            const wchar_t* previous;
+            ~RestoreShadowTransportSetting() {
+                SetEnvironmentVariableW(L"METROPLEX_SHADOW_TRANSPORT_OPTIMIZATION", previous);
+            }
+        } restore{length != 0 && length < previous.size() ? previous.data() : nullptr};
+        const auto original = capture_vehicle(false);
+        require(capture_vehicle(true) == original, "depth-only vehicle path changed shadow pixels");
+    });
+    run("glass-snapshot",[&] {
+        Renderer renderer;
+        renderer.initialize(window.native_handle(), window.width(), window.height());
+        auto queue=validation_queue(renderer);
+        renderer.set_vsync(false);
+        renderer.set_visual_quality(3U);
+        auto tuning=renderer.visual_tuning();
+        (void)tuning.set(VisualTuningId::GlassSceneReflection,1.F);
+        renderer.set_visual_tuning(tuning);
+        RoadCamera camera; camera.world_height=85; camera.distance=150; camera.pitch=.35; camera.target_height=8;
+        renderer.set_camera(camera,MetroZoomBand::Close);
+        renderer.set_authored_building_mesh(box(0,180,.1F,{.35F,.4F,.3F}));
+        renderer.set_authored_building_tiles_visible(true);
+        frame(renderer);
+        require(!renderer.frame_metrics().glass_scene_copy_active,
+            "empty visible tile set copied glass scene inputs");
+        RoadRenderMesh pane;
+        for(const auto& point:std::array<std::array<float,3>,4>{{{-18,1,0},{18,1,0},{18,30,0},{-18,30,0}}}) {
+            RoadRenderVertex vertex{};
+            for(unsigned i=0;i<3;++i) { vertex.position[i]=point[i]; vertex.color[i]=.8F; }
+            vertex.color[3]=.45F; vertex.asset_material=0x40000080U;
+            pane.vertices.push_back(vertex);
+        }
+        pane.indices={0,1,2,0,2,3}; pane.structural_values.assign(4,254U);
+        stage(renderer,301,1,pane);
+        require(commit(renderer,{{301,1}}),"glass snapshot tile commit failed");
+        frame(renderer);
+        require(renderer.frame_metrics().glass_scene_copy_active,
+            "visible glass tile did not copy scene inputs");
+        renderer.clear_authored_building_tiles();
+        renderer.set_authored_building_tiles_visible(false);
+        renderer.set_rail_train_mesh(box(0,12,28,{.7F,.3F,.1F}));
+        frame(renderer);
+        require(renderer.frame_metrics().glass_scene_copy_active,
+            "transparent train pass did not copy scene inputs");
+        renderer.set_visual_quality(0U);
+        frame(renderer);
+        require(!renderer.frame_metrics().glass_scene_copy_active,
+            "non-cinematic rendering copied glass scene inputs");
         renderer.shutdown();
         validate_gpu_messages(queue.Get());
     });

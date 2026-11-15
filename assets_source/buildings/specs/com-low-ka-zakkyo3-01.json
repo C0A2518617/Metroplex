@@ -1,6 +1,6 @@
 {
   "id": "com-low-ka-zakkyo3-01",
-  "revision": 1,
+  "revision": 2,
   "name": "Key Art Small Mixed Tenant Building",
   "use": "commercial",
   "density": "low",
@@ -12,38 +12,150 @@
   "variants": 0,
   "masses": [
     {
-      "width": 6.2,
+      "width": 3.8,
       "depth": 8,
+      "x": -1.2,
+      "z": 0.1,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.04,
+          "finish": "exposed-concrete",
+          "color": "#c3beb4",
+          "window": "small",
+          "window_width": 0.68,
+          "window_height": 0.58,
+          "sill": 1.52,
+          "balcony": "none"
+        },
+        {
+          "count": 1,
+          "height": 2.88,
+          "finish": "exposed-concrete",
+          "color": "#bbb8ae",
+          "window": "ribbon",
+          "window_width": 1.6,
+          "window_height": 1.25,
+          "sill": 0.95,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.105,
+            "color": "#4e504c",
+            "depth": 0.14
+          }
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 2.75,
+      "windowless_sides": [
+        "right"
+      ]
+    },
+    {
+      "width": 3.8,
+      "depth": 7.4,
+      "x": -1.2,
+      "z": -0.2,
+      "base": 6.07,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.81,
+          "finish": "exposed-concrete",
+          "color": "#d1c9be",
+          "window": "fixed",
+          "window_width": 0.66,
+          "window_height": 1.52,
+          "sill": 0.67,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.085,
+            "color": "#53524c",
+            "depth": 0.13
+          }
+        }
+      ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0,
-      "span": 3,
+      "span": 1.53,
+      "windowless_sides": [
+        "right"
+      ]
+    },
+    {
+      "width": 2.4,
+      "depth": 7.25,
+      "x": 1.9,
+      "z": -0.275,
+      "base": 0.04,
       "storeys": [
         {
           "count": 1,
-          "height": 3.2,
-          "finish": "mortar",
-          "color": "#b7aea1",
-          "window": "sliding",
-          "window_width": 1.6,
+          "height": 3.15,
+          "finish": "standing-seam",
+          "color": "#6d5b49",
+          "window": "fixed",
+          "window_width": 1.1,
           "window_height": 1.8,
-          "sill": 0.25,
-          "balcony": "none"
+          "sill": 0.38,
+          "balcony": "none",
+          "standing_seam_width": 0.043
         },
         {
-          "count": 2,
-          "height": 3,
-          "finish": "mortar",
-          "color": "#ccc5b6",
-          "window": "sliding",
-          "window_width": 1.6,
-          "window_height": 1.8,
-          "sill": 0.25,
-          "balcony": "none"
+          "count": 1,
+          "height": 2.88,
+          "finish": "standing-seam",
+          "color": "#786452",
+          "window": "fixed",
+          "window_width": 1.22,
+          "window_height": 1.62,
+          "sill": 0.64,
+          "balcony": "none",
+          "standing_seam_width": 0.043,
+          "window_grille": {
+            "kind": "bars",
+            "spacing": 0.19,
+            "width": 0.039,
+            "color": "#72533d"
+          }
+        },
+        {
+          "count": 1,
+          "height": 2.6,
+          "finish": "standing-seam",
+          "color": "#786452",
+          "window": "fixed",
+          "window_width": 1.22,
+          "window_height": 1.48,
+          "sill": 0.66,
+          "balcony": "none",
+          "standing_seam_width": 0.043,
+          "window_grille": {
+            "kind": "bars",
+            "spacing": 0.19,
+            "width": 0.039,
+            "color": "#72533d"
+          }
         }
       ],
-      "z": -0.7
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 3.2,
+      "windowless_sides": [
+        "left"
+      ],
+      "roof_edge_band": {
+        "color": "#4f4740",
+        "depth": 0.1
+      }
     }
   ],
   "ground": "shop",
@@ -59,7 +171,8 @@
     ]
   },
   "attachments": {
-    "ac_units": 2
+    "ac_units": 2,
+    "downpipes": 1
   },
   "site": {
     "kind": "default",

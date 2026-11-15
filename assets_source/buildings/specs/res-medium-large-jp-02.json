@@ -1,6 +1,6 @@
 {
   "id": "res-medium-large-jp-02",
-  "name": "Japanese res large 02",
+  "name": "七階の横長分譲棟",
   "extends": "slab-apartment",
   "use": "residential",
   "density": "medium",
@@ -11,28 +11,137 @@
   "seed": 91001,
   "masses": [
     {
-      "width": 28,
-      "depth": 10,
-      "storeys": [
-        {
-          "count": 6,
-          "height": 3.2,
-          "finish": "sprayed-plaster",
-          "color": "#c7c4bc",
-          "window": "ribbon",
-          "window_width": 1.6,
-          "window_height": 2.0,
-          "sill": 0.4,
-          "balcony": "continuous",
-          "balcony_depth": 0.8,
-          "cornice": true
-        }
-      ],
+      "width": 21.96,
+      "depth": 10.28,
+      "x": 0.0,
+      "z": -1.4836,
+      "base": 0,
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.2,
-      "span": 3.0
+      "eave": 0,
+      "span": 5.4,
+      "apartment_entries": [
+        {
+          "x": -4.8312,
+          "width": 2.2
+        }
+      ],
+      "storeys": [
+        {
+          "finish": "sprayed-plaster",
+          "color": "#c7c4bc",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 2.0,
+          "sill": 0.4,
+          "count": 1,
+          "height": 2.755,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#545455",
+            "depth": 0.14
+          }
+        },
+        {
+          "finish": "sprayed-plaster",
+          "color": "#c7c4bc",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 2.0,
+          "sill": 0.4,
+          "count": 6,
+          "height": 2.755,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#545455",
+            "depth": 0.14
+          },
+          "balcony": "continuous",
+          "balcony_depth": 0.96,
+          "guard_material": "solid",
+          "rail_frame_color": "#545455",
+          "gallery_front": false,
+          "opposite_balcony": true,
+          "gallery_pillar_spacing": 5.4,
+          "gallery_pillar_width": 0.1,
+          "balcony_side": {
+            "kind": "rail",
+            "height": 1.1
+          }
+        }
+      ],
+      "gallery_units": 3
+    },
+    {
+      "width": 3.0,
+      "depth": 2.0,
+      "x": 7.0272,
+      "z": 4.6564,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 5.4,
+      "apartment_entries": [],
+      "windowless_sides": [
+        "back",
+        "left",
+        "right"
+      ],
+      "storeys": [
+        {
+          "finish": "precast",
+          "color": "#bcbab0",
+          "window": "fixed",
+          "window_width": 0.58,
+          "window_height": 1.48,
+          "sill": 0.67,
+          "count": 1,
+          "height": 2.755,
+          "window_frame": {
+            "width": 0.05,
+            "color": "#545455",
+            "depth": 0.14
+          }
+        },
+        {
+          "finish": "precast",
+          "color": "#bcbab0",
+          "window": "fixed",
+          "window_width": 0.58,
+          "window_height": 1.48,
+          "sill": 0.67,
+          "count": 6,
+          "height": 2.85417,
+          "window_frame": {
+            "width": 0.05,
+            "color": "#545455",
+            "depth": 0.14
+          }
+        }
+      ]
     }
-  ]
+  ],
+  "revision": 2,
+  "ground": "residential",
+  "site": {
+    "kind": "landscaped",
+    "boundary": "none",
+    "life": "light",
+    "carport": false,
+    "street_wall": false
+  },
+  "attachments": {
+    "external_stair": false,
+    "roof_sign_box": false,
+    "rooftop_tank": true,
+    "rooftop_cooling": false,
+    "antenna": false,
+    "satellite_dish": false,
+    "bicycle_shelter": true,
+    "garden_trees": 1,
+    "entrance_canopy": false
+  }
 }

@@ -1,4 +1,5 @@
 #include "engine/graphics/area_render.h"
+#include "engine/graphics/building_surface_texture.h"
 #include "engine/terrain/terrain_heightfield.h"
 
 #include <algorithm>
@@ -169,6 +170,7 @@ RoadRenderMesh build_area_mesh(const land_use::PlacedArea& area, const terrain::
             }
         }
     }
+    fill_building_surface_images(mesh,area.kind == land_use::AreaKind::Parking ? surface_paint : surface_plastic);
     return mesh;
 }
 } // namespace metroplex::graphics

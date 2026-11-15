@@ -87,7 +87,7 @@ private:
     }
     // Mid and Low may drop the adaptive 3D scale further to hold the frame
     // target; High and above keep the previous floor.
-    set(VisualTuningId::DynamicResolutionMinimum,enhanced ? .75F : stored.get(VisualTuningId::DynamicResolutionMinimum));
+    set(VisualTuningId::DynamicResolutionMinimum,enhanced ? .67F : stored.get(VisualTuningId::DynamicResolutionMinimum));
     // Roof moss and wall rain streaks: off on Low, full on High and above.
     set(VisualTuningId::BuildingWeather,low ? 0.F : enhanced ? 1.F : stored.get(VisualTuningId::BuildingWeather));
     set(VisualTuningId::TerrainDetailBudget,enhanced ? 1.F : low ? .5F : .85F);
@@ -115,8 +115,8 @@ struct VisualGpuBudgetStatus {
 // longer than reduction. A zero target bypasses the controller entirely.
 class VisualGpuBudgetController {
 public:
-    // A decaying upper envelope reacts to repeated slow frames, while the
-    // ordinary GPU EMA continues to govern pixel-heavy quality settings.
+    // CPU pressure lowers geometry detail. GPU timestamps govern the pixel
+    // workload and cascade count independently.
     void observe_cpu(float cpu_ms,float budget_ms) noexcept {
         if (!(budget_ms>0.F)) {cpu_tier_=cpu_over_=cpu_under_=0U;cpu_tail_ms_=0.F;return;}
         if (!std::isfinite(cpu_ms) || cpu_ms<=0.F || cpu_ms>250.F) return;
@@ -182,9 +182,11 @@ public:
         constexpr std::array<float, 4U> material{1.0F, .85F, .65F, .45F};
         constexpr std::array<float, 4U> post{1.0F, .80F, .60F, .40F};
         constexpr std::array<std::uint32_t, 4U> cascades{3U, 3U, 2U, 1U};
-        const auto tier = tuning.get(VisualTuningId::GpuTimeBudgetMs) > 0.0F ? std::max(tier_,cpu_tier_) : 0U;
+        const bool enabled = tuning.get(VisualTuningId::GpuTimeBudgetMs) > 0.0F;
+        const auto tier = enabled ? tier_ : 0U;
+        const auto detail_tier = enabled ? std::max(tier, cpu_tier_) : 0U;
         return {ema_ms_, tier,
-            tuning.get(VisualTuningId::GpuNearRadiusLimit) * detail[tier],
+            tuning.get(VisualTuningId::GpuNearRadiusLimit) * detail[detail_tier],
             tuning.get(VisualTuningId::GpuMaterialQualityLimit) * material[tier],
             tuning.get(VisualTuningId::GpuPostQualityLimit) * post[tier],
             std::min(static_cast<std::uint32_t>(tuning.get(

@@ -47,12 +47,43 @@ float3 buildingWeatherAerial(float3 color, uint band) {
     return lerp(color,grey.xxx,band>=2U?.12f+.08f*float(band-2U):0.0f)*
         (1.0f-.045f*float(band));
 }
+
+float buildingWeatherExposure(uint band, uint seed6) {
+    // The seed varies buildings in the same condition band. Lifecycle
+    // condition controls the larger changes across the city.
+    const float variation = float(seed6)/63.0f;
+    return .12f + .28f*variation*variation + .20f*float(band);
+}
+
+float3 buildingRoofWeather(float3 color, float2 position, float3 normal,
+    uint cls, float exposure) {
+    const float upward = smoothstep(.25f,.68f,normal.y);
+    if (upward <= .001f) return color;
+    const float shade = saturate(.48f-.65f*normal.z);
+    const float patch = smoothstep(.36f,.72f,cinemaNoise(position*.36f+17.0f));
+    const float damp = upward*patch*exposure*(.35f+.65f*shade)*
+        lerp(.60f,1.0f,saturate(seasonalGround.z));
+    // Tile supports more visible moss. Slate, flat roofs and coated metal
+    // share a roof tag, so give them a softer damp and soot response.
+    const float3 stain = cls==9U ? float3(.59f,.71f,.51f) : float3(.69f,.74f,.68f);
+    return lerp(color,color*stain,damp);
+}
+
 float3 buildingWeather(float3 color, float3 p, float3 n, float2 uv,
     uint band, uint seed6, uint cls, bool legacyWall, bool lightMode) {
     if (!buildingWeatherSurface(cls,legacyWall)) return color;
-    float age=float(seed6)/63.0f;
-    // Strongly skew normal buildings toward subtle ageing.
-    float strength=.018f+.10f*age*age*age + float(band)*.085f;
+    const float exposure = buildingWeatherExposure(band,seed6);
+    const float strength = exposure*.48f;
+    const float sunExposure = saturate(.5f+.5f*n.z);
+    const float fading = exposure*lerp(.12f,.27f,sunExposure);
+    const float luma = dot(color,float3(.2126f,.7152f,.0722f));
+    const bool painted = cls==1U || cls==2U || cls==5U || cls==11U;
+    color = lerp(color,lerp(color,luma.xxx,.68f)*1.07f,fading*(painted?1.0f:.36f));
+    if (cls==9U || cls==11U) {
+        if (!lightMode)
+            color = buildingRoofWeather(color,p.xz,n,cls,exposure);
+        return buildingWeatherAerial(color,band);
+    }
     float horizontal=abs(n.x)>abs(n.z) ? p.z : p.x;
     float column=floor(horizontal*5.0f);
     float random=buildingWeatherHash(float2(column,float(seed6)+17.0f));
@@ -72,10 +103,10 @@ float3 buildingWeather(float3 color, float3 p, float3 n, float2 uv,
         if (abs(det)>1.e-9f) {
             float yPerV=(-ddx(p.y)*uvy.x+ddy(p.y)*uvx.x)/det;
             float height=max(0.0f,uv.y*yPerV);
-            ground=(1-smoothstep(.0f,.6f,height))*vertical;
+            ground=(1-smoothstep(.12f,1.15f,height))*vertical;
         }
     }
-    float dirt=strength*(grime*.70f+ground*.70f);
+    float dirt=strength*(grime*.78f+ground*.85f);
     if (!lightMode) {
         if (cls==10U)
             color=lerp(color,color*float3(.72f,.45f,.30f),saturate(grime*strength*.8f));
@@ -86,20 +117,9 @@ float3 buildingWeather(float3 color, float3 p, float3 n, float2 uv,
         dirt+=strength*vertical*(seam*.18f+coarse*.12f);
         bool mineral=cls==1U || cls==3U || cls==4U || (cls==0U && legacyWall);
         if (mineral) {
-            float shade=saturate(-n.z*.6f+.35f)+saturate(n.y)*.4f;
-            float moss=saturate(ground*.8f+shade*.25f)*smoothstep(.42f,.76f,coarse)*strength;
+            float shade=saturate(-n.z*.6f+.35f);
+            float moss=ground*lerp(.35f,.9f,shade)*smoothstep(.42f,.76f,coarse)*exposure;
             color=lerp(color,color*float3(.60f,.73f,.55f),saturate(moss));
-        }
-        // Roofs have tiled UVs, not an absolute roof footprint or drain
-        // positions. Bias small deposits to seams and shaded slopes; do not
-        // pretend that a repeated texture edge is a real roof boundary.
-        if ((cls==9U || cls==10U || cls==11U) && band>0U && n.y>.25f) {
-            float seamRoof=1-smoothstep(.025f,.10f,abs(frac(uv.x)-.5f));
-            float shade=saturate(.35f-n.z*.65f);
-            float spots=buildingWeatherHash(floor(p.xz*2.0f)+float(seed6));
-            float amount=(band==1U?.018f:band==2U?.065f:.105f);
-            float moss=amount*shade*seamRoof*smoothstep(.55f,.85f,spots);
-            color=lerp(color,color*float3(.68f,.77f,.62f),moss);
         }
         if ((cls==1U || cls==4U || (cls==0U && legacyWall)) && band>0U) {
             float2 crackp=float2(horizontal,p.y)*1.25f;

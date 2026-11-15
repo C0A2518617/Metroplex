@@ -1,100 +1,91 @@
 {
   "extends": "small-office",
   "id": "off-low-narrow-office-01",
-  "name": "細い敷地の事務所",
-  "revision": 4,
+  "name": "縦ルーバーの細間口事務所",
+  "revision": 5,
   "use": "office",
   "density": "low",
   "level": 1,
-  "lot_width": 5,
-  "lot_depth": 7.5,
+  "lot_width": 5.6,
+  "lot_depth": 8.6,
   "frontage": 5,
   "seed": 840204,
   "ground": "lobby",
   "masses": [
     {
-      "width": {
-        "min": 3.696,
-        "max": 4.2
-      },
-      "depth": {
-        "min": 5.58,
-        "max": 6.2
-      },
+      "width": 4.1,
+      "depth": 6.1,
+      "x": 0.35,
       "z": -0.15,
-      "eave": 0.1,
-      "roof": {
-        "any": [
-          "flat",
-          "flat-parapet"
-        ]
-      },
+      "base": 0,
+      "roof": "flat-parapet",
       "roof_material": "membrane",
-      "span": {
-        "min": 2.325,
-        "max": 2.625
-      },
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 1.0,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 2.84,
-            "max": 2.96
-          },
+          "height": 2.81,
           "finish": "sprayed-plaster",
-          "color": "#99948a",
-          "window": "ribbon",
-          "window_width": {
-            "min": 1.5,
-            "max": 1.8
-          },
-          "window_height": {
-            "min": 1.25,
-            "max": 1.4
-          },
-          "sill": 0.8
+          "color": "#a19e95",
+          "window": "tall",
+          "window_width": 0.46,
+          "window_height": 1.69,
+          "sill": 0.58,
+          "window_frame": {
+            "width": 0.08,
+            "color": "#4a5854",
+            "depth": 0.17
+          }
         },
         {
           "count": 1,
-          "height": {
-            "min": 2.84,
-            "max": 2.96
-          },
+          "height": 2.58,
           "finish": "sprayed-plaster",
-          "color": "#a7a79e",
+          "color": {
+            "any": [
+              "#b0b0a4",
+              "#a3a599",
+              "#b4b4a7"
+            ]
+          },
           "window": "ribbon",
-          "window_width": {
-            "min": 1.5,
-            "max": 1.8
-          },
+          "window_width": 2.2,
           "window_height": {
-            "min": 1.25,
-            "max": 1.4
+            "min": 1.64,
+            "max": 1.86
           },
-          "sill": 0.8,
+          "sill": 0.47,
           "window_frame": {
-            "width": 0.12,
-            "color": "#424a49",
-            "depth": 0.16
+            "width": 0.08,
+            "color": "#465651",
+            "depth": 0.2
+          },
+          "window_grille": {
+            "kind": "bars",
+            "spacing": 0.72,
+            "color": "#4a5854",
+            "width": 0.05
           }
         }
       ],
-      "crown": {
-        "any": [
-          "parapet",
-          "louvres"
-        ]
-      },
-      "wall_sign": {
-        "side": "right",
-        "width": 0.6,
-        "height": 1.7,
-        "color": "#d3c9ac"
-      },
+      "windowless_sides": [
+        "right"
+      ],
       "roof_edge_band": {
-        "color": "#565e5b",
-        "depth": 0.35
-      }
+        "color": "#505956",
+        "depth": 0.17
+      },
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": -1.08,
+          "width": 0.95,
+          "height": 2.15,
+          "personnel": true
+        }
+      ]
     }
   ],
   "attachments": {
@@ -102,17 +93,18 @@
     "meters": 1,
     "downpipes": 1,
     "garden_trees": 0,
-    "planters": true,
+    "planters": false,
+    "bicycle": false,
     "rooftop_cooling": false,
     "entrance_canopy": true
   },
   "variants_count": 4,
   "site": {
+    "kind": "landscaped",
+    "boundary": "none",
     "gate": "centre",
     "carport": false,
-    "street_wall": {
-      "chance": 0.6
-    }
+    "street_wall": false
   },
   "storefront": {
     "signs": []

@@ -27,8 +27,12 @@ float3 nightRoomMeanTint(uint use) {
         float3(1,.86f,.66f)*(.98f-duskWarm)+float3(.72f,.82f,1)*.02f;
     return lerp(nightTint,duskTint,eveningLightWeight());
 }
+float nightQuietHours() {
+    const float hour=lightPadding0*24.0f;
+    return max(smoothstep(22.0f,23.8f,hour),1.0f-smoothstep(5.25f,6.25f,hour));
+}
 float nightRoomChance(uint use) {
-    const float rate=use==0U ? .62f : use==1U ? .68f : use==3U ? .64f : .55f;
+    const float rate=use==0U ? .48f : use==1U ? .52f : use==3U ? .40f : .45f;
     // Early twilight starts near 30%; the sunset plateau is 28% of rooms.
     // Retain the use-specific schedule once the evening envelope fades.
     const float evening=lerp(.30f,rate,smoothstep(.08f,.70f,nightFactor));
@@ -36,19 +40,28 @@ float nightRoomChance(uint use) {
     // Dusk: light gathers where people are. Shops and the station front stay
     // lit, offices half, homes sparse, so roofs and hills keep their dusk dark.
     const float dusk=use==1U ? .85f : use==3U ? .45f : .20f;
-    return saturate(lerp(chance,dusk,eveningLightWeight())*nightNearDensity(use));
+    const float quietRate=use==0U ? .56f : use==1U ? .34f : use==3U ? .24f : .49f;
+    return saturate(lerp(chance,dusk,eveningLightWeight())*nightNearDensity(use)*
+        lerp(1.0f,quietRate,nightQuietHours()));
 }
 float nightWindowEmissionScale() {
-    // Restore warm room radiance at dusk; broad bloom remains restrained.
-    return lerp(1.0f,1.35f,eveningLightWeight());
+    const float hour=lightPadding0*24.0f;
+    const float activeEvening=smoothstep(17.0f,20.0f,hour)*(1.0f-smoothstep(21.5f,23.0f,hour));
+    const float aerial = smoothstep(120.0f,420.0f,cameraWorldHeight);
+    return (1.0f+.35f*eveningLightWeight()+.16f*activeEvening)*
+        lerp(1.0f,.60f,aerial)*
+        lerp(1.0f,.62f,nightQuietHours());
 }
 float nightRoomDetail(float2 uv,float3 worldPosition) {
     const float footprint=max(length(ddx(uv)),length(ddy(uv)));
     return (1-smoothstep(.06f,.30f,footprint)) *
         (1-smoothstep(180.0f,420.0f,length(worldPosition.xz-cameraOriginXZ)));
 }
-void nightRoomAppearance(float2 uv,float3 worldPosition,uint use,uint room,out float schedule,out float3 tint) {
-    const float detail=nightRoomDetail(uv,worldPosition);
+void nightRoomAppearance(float2 uv,uint use,uint room,out float schedule,out float3 tint) {
+    // Keep rooms individually lit while their windows still cover several
+    // pixels. Interior patterns can fade at a shorter distance.
+    const float footprint=max(length(ddx(uv)),length(ddy(uv)));
+    const float detail=1.0f-smoothstep(.18f,.65f,footprint);
     const float chance=nightRoomChance(use);
     [branch] if (detail<.001f) {
         schedule=chance*1.05f;

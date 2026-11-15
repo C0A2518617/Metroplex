@@ -825,11 +825,11 @@
             while (start < ids.size()) {
                 const auto end = ids.find(',', start);
                 const auto id = ids.substr(start, end == std::string::npos ? end : end - start);
-                const auto provenance = "Metroplex procedural building: " + id;
                 auto found = catalog.end();
                 int shape = 0;
                 for (auto it = catalog.begin(); it != catalog.end(); ++it) {
-                    if (it->document.provenance == provenance && shape++ == spec_shot_shape) { found = it; break; }
+                    if (it->document.provenance.starts_with("Metroplex procedural building: ") &&
+                        app::keyart::spec_id(it->document) == id && shape++ == spec_shot_shape) { found = it; break; }
                 }
                 if (found == catalog.end()) throw std::runtime_error("unknown spec shot ID or shape: " + id);
                 const auto index = static_cast<std::size_t>(found - catalog.begin());
@@ -1221,15 +1221,11 @@
                     utility_facility_angle_snap_enabled = false;
                     utility_facility_rotation = 0.0;
                 }
-                if (*utility_facility_mode == ui::UtilityFacilityKind::WaterPlant ||
-                    *utility_facility_mode == ui::UtilityFacilityKind::WaterIntakePump ||
-                    *utility_facility_mode == ui::UtilityFacilityKind::WellPump) {
+                if (water::water_facility(*utility_facility_mode)) {
                     player_ui.active_option = ui::UiControlId::UtilityWater;
                     player_ui.hovered_control = ui::UiControlId::UtilityWater;
                     utility_mode = UtilityMode::Water;
-                } else if (*utility_facility_mode == ui::UtilityFacilityKind::SewagePlant ||
-                    *utility_facility_mode == ui::UtilityFacilityKind::SewageOutfall ||
-                    *utility_facility_mode == ui::UtilityFacilityKind::SewageLiftStation) {
+                } else if (water::sewage_facility(*utility_facility_mode)) {
                     player_ui.active_option = ui::UiControlId::UtilitySewage;
                     player_ui.hovered_control = ui::UiControlId::UtilitySewage;
                     utility_mode = UtilityMode::Sewage;
@@ -1260,6 +1256,12 @@
                 case ui::UtilityFacilityKind::WaterPlant:
                     camera.world_height = std::max(camera.world_height, 58.0);
                     break;
+                case ui::UtilityFacilityKind::WaterTowerSmall:
+                case ui::UtilityFacilityKind::WaterTowerMedium:
+                case ui::UtilityFacilityKind::WaterTowerLarge:
+                    camera.world_height = capture_width*2.9;
+                    camera.center_y = 20.0;
+                    break;
                 case ui::UtilityFacilityKind::NuclearPowerPlant:
                     camera.world_height = std::max(camera.world_height, 130.0);
                     break;
@@ -1279,12 +1281,15 @@
                     camera.world_height = std::max(camera.world_height, 270.0);
                     break;
                 case ui::UtilityFacilityKind::SewagePlant:
+                case ui::UtilityFacilityKind::SewagePlantCompact:
                 case ui::UtilityFacilityKind::RecyclingCenter:
                 case ui::UtilityFacilityKind::Landfill:
                     camera.world_height = std::max(camera.world_height, 76.0);
                     break;
                 case ui::UtilityFacilityKind::PocketPark:
                 case ui::UtilityFacilityKind::StationPlaza:
+                case ui::UtilityFacilityKind::DistrictPark:
+                case ui::UtilityFacilityKind::DisasterPark:
                     break;
                 case ui::UtilityFacilityKind::RadioMast:
                     camera.world_height = std::max(camera.world_height, 110.0);

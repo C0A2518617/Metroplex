@@ -1,6 +1,8 @@
 {
+  "extends": "podium-office",
   "id": "arch-podium-office",
-  "name": "??????????",
+  "revision": 3,
+  "name": "三連アーチ基壇のオフィス",
   "use": "office",
   "density": "high",
   "level": 3,
@@ -8,89 +10,149 @@
   "lot_depth": 30,
   "frontage": 30,
   "seed": 10020,
-  "extends": "podium-office",
+  "ground": "lobby",
+  "office_curtain_wall": true,
   "masses": [
     {
-      "width": {
-        "min": 24.444,
-        "max": 25.2
-      },
-      "depth": {
-        "min": 23.28,
-        "max": 24
-      },
+      "width": 24.7,
+      "depth": 23.3,
       "x": 0,
-      "z": 1.0,
+      "z": 0.5,
       "base": 0,
       "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.1,
-      "span": 6.4,
+      "eave": 0,
+      "span": 7.4,
       "storeys": [
         {
-          "count": 2,
-          "height": {
-            "min": 3.95,
-            "max": 4.05
+          "count": 1,
+          "height": 4.15,
+          "finish": "precast",
+          "color": "#b8ad96",
+          "window": "fixed",
+          "window_width": 4.6,
+          "window_height": 2.85,
+          "sill": 0.32,
+          "window_frame": {
+            "width": 0.11,
+            "depth": 0.2,
+            "color": "#4d5658"
           },
-          "finish": "ceramic-tile",
-          "color": {
-            "any": [
-              "#57554c",
-              "warm-gray",
-              "ivory"
-            ]
+          "pilasters": true
+        },
+        {
+          "count": 1,
+          "height": 3.85,
+          "finish": "precast",
+          "color": "#b8ad96",
+          "window": "fixed",
+          "window_width": 4.6,
+          "window_height": 2.65,
+          "sill": 0.25,
+          "window_frame": {
+            "width": 0.11,
+            "depth": 0.2,
+            "color": "#4d5658"
           },
-          "window": "ribbon",
-          "window_width": 2.6,
-          "window_height": 2.4,
-          "sill": 0.7,
-          "balcony": "none"
+          "pilasters": true
         }
       ],
-      "terrace_rail": true
+      "podium_storeys": 2,
+      "terrace_rail": true,
+      "roof_edge_band": {
+        "depth": 0.3,
+        "color": "#bbaf98"
+      },
+      "tower_textures": {
+        "podium": {
+          "id": "jp_tower_podium_granite_v01",
+          "tint": "#c5bbab",
+          "scale_m": 1.5
+        }
+      },
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 9.0,
+          "count": 1,
+          "width": 1.5,
+          "height": 2.2,
+          "personnel": true
+        }
+      ]
     },
     {
-      "width": {
-        "min": 19.4,
-        "max": 20
-      },
-      "depth": {
-        "min": 18.042,
-        "max": 18.6
-      },
-      "x": -0.7,
-      "z": -0.7,
+      "width": 19.5,
+      "depth": 17.8,
+      "x": -1,
+      "z": -1,
       "base": 8,
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.1,
-      "span": 4.2,
+      "eave": 0,
+      "span": 3.7,
       "storeys": [
         {
           "count": 12,
-          "height": {
-            "min": 3.3,
-            "max": 3.4
-          },
-          "finish": "curtain",
-          "color": "#405158",
-          "window": "ribbon",
-          "window_width": 2.4,
-          "window_height": 2.55,
-          "sill": 0.35,
-          "balcony": "none",
-          "spandrel_color": "#a9aeac",
-          "tower_facade": true,
-          "slab_color": "#d8d8d2"
+          "height": 3.375,
+          "finish": "precast",
+          "color": "#758087",
+          "window": "fixed",
+          "window_width": 2.3,
+          "window_height": 2.43,
+          "sill": 0.52,
+          "emphasized_mullions": true,
+          "window_frame": {
+            "width": 0.08,
+            "depth": 0.18,
+            "color": "#3c4c54"
+          }
         }
       ],
-      "crown": "louvres",
-      "corner_cut": 1.2,
-      "corner_windows": true
+      "windowless_sides": [
+        "right"
+      ]
     }
   ],
-  "revision": 2
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 1,
+    "signs": []
+  },
+  "attachments": {
+    "ac_units": 0,
+    "meters": 1,
+    "downpipes": 1,
+    "garden_trees": 0,
+    "bicycle": false,
+    "planters": false,
+    "rooftop_cooling": true,
+    "entrance_canopy": true,
+    "entrance_arch": true
+  },
+  "site": {
+    "kind": "danchi-court",
+    "boundary": "none",
+    "gate": "centre",
+    "life": "none",
+    "carport": false,
+    "street_wall": false,
+    "planting_beds": [
+      {
+        "x": -8.0,
+        "z": 13.65,
+        "width": 4.6,
+        "depth": 0.9
+      }
+    ],
+    "paving": "paving-grey",
+    "grass_ratio": 0,
+    "bicycles": 0,
+    "shelter": false,
+    "slide": false
+  },
+  "variants": 6,
+  "variants_count": 1
 }

@@ -1,4 +1,4 @@
-                    std::chrono::duration<double>(frame_time - last_web_ui_snapshot).count() >= 0.10)) {
+                    std::chrono::duration<double>(frame_time - last_web_ui_snapshot).count() >= 0.25)) {
                     const auto web_snapshot_started = std::chrono::steady_clock::now();
                     // Diagnostics are opt-in; disabled builds perform no extra clock reads.
                     static const bool ui_timing_enabled = [] {
@@ -387,6 +387,10 @@
                             const auto facility_type_name = [](ui::UtilityFacilityKind kind)
                                 -> std::string_view {
                                 switch (kind) {
+                                case ui::UtilityFacilityKind::WaterTowerSmall: return "Small Water Tower";
+                                case ui::UtilityFacilityKind::WaterTowerMedium: return "Medium Water Tower";
+                                case ui::UtilityFacilityKind::WaterTowerLarge: return "Large Water Tower";
+                                case ui::UtilityFacilityKind::SewagePlantCompact: return "Compact Sewage Treatment Plant";
                                 case ui::UtilityFacilityKind::WaterPlant:
                                     return "Water Plant";
                                 case ui::UtilityFacilityKind::SewagePlant:
@@ -404,6 +408,10 @@
                                     return "Pocket Park";
                                 case ui::UtilityFacilityKind::StationPlaza:
                                     return "Station Plaza";
+                                case ui::UtilityFacilityKind::DistrictPark:
+                                    return "District Park";
+                                case ui::UtilityFacilityKind::DisasterPark:
+                                    return "Disaster Park";
                                 case ui::UtilityFacilityKind::MegaSolar:
                                     return "Mega Solar Farm";
                                 case ui::UtilityFacilityKind::WindTurbine:
@@ -447,6 +455,11 @@
                                     ui::format_money(spec.upkeep * (facility->kind==ui::UtilityFacilityKind::WaterPlant?water_network.metrics().treatment_cost_multiplier:1.0) *
                                         game_session.difficulty_config().maintenance_cost_multiplier)});
                                 switch (facility->kind) {
+                                case ui::UtilityFacilityKind::WaterTowerSmall:
+                                case ui::UtilityFacilityKind::WaterTowerMedium:
+                                case ui::UtilityFacilityKind::WaterTowerLarge:
+                                    web_inspection.rows.push_back({"Function", "Water distribution junction"});
+                                    break;
                                 case ui::UtilityFacilityKind::WaterIntakePump:
                                 case ui::UtilityFacilityKind::WellPump:
                                     for(const auto& source:water_network.sources()) if(source.node==facility->id) {
@@ -466,6 +479,7 @@
                                 case ui::UtilityFacilityKind::SewageOutfall:
                                 case ui::UtilityFacilityKind::SewageLiftStation:
                                 case ui::UtilityFacilityKind::SewagePlant:
+                                case ui::UtilityFacilityKind::SewagePlantCompact:
                                     web_inspection.rows.push_back({"Treatment capacity",
                                         ui::format_compact_number(spec.capacity)});
                                     web_inspection.rows.push_back({"Network treatment",
@@ -516,9 +530,14 @@
                                     web_inspection.rows.push_back({"City network service",ui::format_precise_number(city_systems->telecom.average_service*100.0,1U)+"%"});
                                     break;
                                 case ui::UtilityFacilityKind::PocketPark:
+                                case ui::UtilityFacilityKind::DistrictPark:
+                                case ui::UtilityFacilityKind::DisasterPark: {
+                                    const auto amenity = ui::park_amenity(facility->kind);
                                     web_inspection.rows.push_back({"Local effect",
-                                        "Civic quality +18% within 150 m"});
+                                        std::format("Civic quality +{:.0f}% within {:.0f} m",
+                                            amenity.civic_quality*100, amenity.radius)});
                                     break;
+                                }
                                 case ui::UtilityFacilityKind::StationPlaza:
                                     web_inspection.rows.push_back({"Passenger access",
                                         "+12% within 120 m"});
@@ -530,11 +549,9 @@
                             web_inspection.valid = true;
                             web_inspection_info_view =
                                 facility == utility_facility_placements.end() ||
-                                    facility->kind == ui::UtilityFacilityKind::WaterPlant ?
-                                        "DataWater" : facility->kind ==
-                                            ui::UtilityFacilityKind::SewagePlant ?
-                                                "DataSewage" : facility->kind ==
-                                                    ui::UtilityFacilityKind::PocketPark ?
+                                    water::water_facility(facility->kind) ?
+                                        "DataWater" : water::sewage_facility(facility->kind) ?
+                                                "DataSewage" : ui::park_amenity(facility->kind).radius > 0.0 ?
                                                         "DataCivic" : facility->kind ==
                                                             ui::UtilityFacilityKind::StationPlaza ?
                                                                 "DataTransportation" : facility->kind ==
@@ -556,7 +573,9 @@
                                     find(selection.id,selection.generation) : nullptr;
                             if(vehicle && selection.generation==5U) {
                                 for(const auto& v:regional_transport.vehicles(regional_transport_height))if(v.id==selection.id) {
-                                    web_inspection.title=v.kind==transport::RegionalTransportKind::BusStop?"路線バス":v.kind==transport::RegionalTransportKind::Harbor?"連絡船":"地域航空機";
+                                    web_inspection.title=v.kind==transport::RegionalTransportKind::BusStop?"路線バス":
+                                        v.kind==transport::RegionalTransportKind::CargoPort?"コンテナ船":
+                                        transport::regional_is_seaport(v.kind)?"連絡船":"地域航空機";
                                     web_inspection.subtitle="公共交通";
                                     for(const auto& l:regional_transport.state().lines)if(l.id==v.service_id)web_inspection.subtitle=l.name;
                                     if(const auto* f=regional_transport.facility(v.service_id))web_inspection.subtitle=f->name;
@@ -813,63 +832,140 @@
                         return "都市";
                     };
                     ui_timing_mark(0); // snapshot preparation and model
-                    std::ostringstream web_city_feed_json;
-                    web_city_feed_json << '[';
-                    bool web_feed_first = true;
-                    const auto append_web_feed = [&](std::string_view id, std::string_view title,
-                        std::string_view summary, std::string_view category, ui::NotificationSeverity severity,
-                        std::string_view cause = {}, std::string_view action = {},
-                        std::string_view source_key = {}, const ui::NewsItem* news = nullptr,
-                        const std::vector<std::pair<std::string,double>>* facts = nullptr) {
-                        if (!web_feed_first) web_city_feed_json << ',';
-                        web_feed_first = false;
-                        web_city_feed_json << "{\"id\":\"" << json_escape(id)
-                            << "\",\"title\":\"" << json_escape(title)
-                            << "\",\"summary\":\"" << json_escape(summary)
-                            << "\",\"category\":\"" << json_escape(category)
-                            << "\",\"tier\":\"" << web_feed_tier(severity)
-                            << "\",\"tone\":" << static_cast<unsigned int>(severity)
-                            << ",\"time\":\"" << static_cast<unsigned int>(clock.display_hour) << ':'
-                            << std::setfill('0') << std::setw(2) << static_cast<unsigned int>(clock.minute)
-                            << std::setfill(' ') << "\",\"cause\":\"" << json_escape(cause)
-                            << "\",\"action\":\"" << json_escape(action)
-                            << "\",\"sourceKey\":\"" << json_escape(source_key) << "\"";
-                        if (news) web_city_feed_json
-                            << ",\"titleJa\":\"" << json_escape(news->headline_ja)
-                            << "\",\"summaryJa\":\"" << json_escape(news->summary_ja)
-                            << "\",\"publishedTick\":" << news->created_tick
-                            << ",\"archived\":" << (news->expires_tick<=utility_tick?"true":"false");
-                        const auto* observation = news ? &news->facts : facts;
-                        if (observation && !observation->empty()) {
-                            web_city_feed_json << ",\"facts\":{";
-                            bool first_fact=true;
-                            for (const auto& [key,value]:*observation) {
-                                if (!std::isfinite(value)) continue;
-                                if (!first_fact) web_city_feed_json << ',';
-                                first_fact=false;
-                                web_city_feed_json << '\"' << json_escape(key) << "\":" << std::setprecision(15) << value;
+                    const auto advisor_snap = advisor_system.snapshot();
+                    const auto news_history = city_news.history();
+                    const auto visible_notifications = notification_feed.visible();
+                    static bool web_feed_cache_valid = false;
+                    static std::uint64_t cached_feed_session = 0;
+                    static unsigned cached_feed_hour = 0, cached_feed_minute = 0;
+                    struct CachedNotifEntry {
+                        std::uint64_t id;
+                        std::uint8_t severity;
+                        std::string message_key;
+                        bool operator==(const CachedNotifEntry&) const = default;
+                    };
+                    struct CachedAdvisorEntry {
+                        std::uint64_t id;
+                        std::uint8_t severity;
+                        std::string headline, body, cause, action, issue_key;
+                        std::vector<std::pair<std::string, double>> facts;
+                        bool operator==(const CachedAdvisorEntry&) const = default;
+                    };
+                    struct CachedNewsEntry {
+                        std::uint64_t id;
+                        std::uint64_t created_tick;
+                        bool archived;
+                        bool operator==(const CachedNewsEntry&) const = default;
+                    };
+                    static std::vector<CachedNotifEntry> cached_feed_notifs;
+                    static std::vector<CachedAdvisorEntry> cached_feed_advisors;
+                    static std::vector<CachedNewsEntry> cached_feed_news;
+                    static std::string cached_web_feed_json;
+                    bool feed_cache_hit = web_feed_cache_valid &&
+                        cached_feed_session == news_session_revision &&
+                        cached_feed_hour == static_cast<unsigned>(clock.display_hour) &&
+                        cached_feed_minute == static_cast<unsigned>(clock.minute) &&
+                        cached_feed_notifs.size() == visible_notifications.size() &&
+                        cached_feed_advisors.size() == advisor_snap.messages.size() &&
+                        cached_feed_news.size() == news_history.size();
+                    if (feed_cache_hit) {
+                        for (std::size_t i = 0; i < visible_notifications.size() && feed_cache_hit; ++i) {
+                            const auto& n = visible_notifications[i];
+                            const auto& c = cached_feed_notifs[i];
+                            if (c.id != n.id || c.severity != static_cast<std::uint8_t>(n.severity) ||
+                                c.message_key != n.message_key) feed_cache_hit = false;
+                        }
+                        for (std::size_t i = 0; i < advisor_snap.messages.size() && feed_cache_hit; ++i) {
+                            const auto& a = advisor_snap.messages[i];
+                            const auto& c = cached_feed_advisors[i];
+                            if (c.id != a.id || c.severity != static_cast<std::uint8_t>(a.severity) ||
+                                c.headline != a.headline || c.body != a.body || c.cause != a.cause ||
+                                c.action != a.recommended_action || c.issue_key != a.issue_key ||
+                                c.facts != a.facts) feed_cache_hit = false;
+                        }
+                        for (std::size_t i = 0; i < news_history.size() && feed_cache_hit; ++i) {
+                            const auto& item = news_history[i];
+                            const auto& c = cached_feed_news[i];
+                            if (c.id != item.id || c.created_tick != item.created_tick ||
+                                c.archived != (item.expires_tick <= utility_tick)) feed_cache_hit = false;
+                        }
+                    }
+                    if (!feed_cache_hit) {
+                        std::ostringstream web_city_feed_json;
+                        web_city_feed_json << '[';
+                        bool web_feed_first = true;
+                        const auto append_web_feed = [&](std::string_view id, std::string_view title,
+                            std::string_view summary, std::string_view category, ui::NotificationSeverity severity,
+                            std::string_view cause = {}, std::string_view action = {},
+                            std::string_view source_key = {}, const ui::NewsItem* news = nullptr,
+                            const std::vector<std::pair<std::string,double>>* facts = nullptr) {
+                            if (!web_feed_first) web_city_feed_json << ',';
+                            web_feed_first = false;
+                            web_city_feed_json << "{\"id\":\"" << json_escape(id)
+                                << "\",\"title\":\"" << json_escape(title)
+                                << "\",\"summary\":\"" << json_escape(summary)
+                                << "\",\"category\":\"" << json_escape(category)
+                                << "\",\"tier\":\"" << web_feed_tier(severity)
+                                << "\",\"tone\":" << static_cast<unsigned int>(severity)
+                                << ",\"time\":\"" << static_cast<unsigned int>(clock.display_hour) << ':'
+                                << std::setfill('0') << std::setw(2) << static_cast<unsigned int>(clock.minute)
+                                << std::setfill(' ') << "\",\"cause\":\"" << json_escape(cause)
+                                << "\",\"action\":\"" << json_escape(action)
+                                << "\",\"sourceKey\":\"" << json_escape(source_key) << "\"";
+                            if (news) web_city_feed_json
+                                << ",\"titleJa\":\"" << json_escape(news->headline_ja)
+                                << "\",\"summaryJa\":\"" << json_escape(news->summary_ja)
+                                << "\",\"publishedTick\":" << news->created_tick
+                                << ",\"archived\":" << (news->expires_tick<=utility_tick?"true":"false");
+                            const auto* observation = news ? &news->facts : facts;
+                            if (observation && !observation->empty()) {
+                                web_city_feed_json << ",\"facts\":{";
+                                bool first_fact=true;
+                                for (const auto& [key,value]:*observation) {
+                                    if (!std::isfinite(value)) continue;
+                                    if (!first_fact) web_city_feed_json << ',';
+                                    first_fact=false;
+                                    web_city_feed_json << '\"' << json_escape(key) << "\":" << std::setprecision(15) << value;
+                                }
+                                web_city_feed_json << '}';
                             }
                             web_city_feed_json << '}';
+                        };
+                        cached_feed_notifs.clear();
+                        cached_feed_notifs.reserve(visible_notifications.size());
+                        for (const auto& item : visible_notifications) {
+                            append_web_feed("command-" + std::to_string(item.id), item.message_key,
+                                item.message_key, "建設・操作", item.severity, {}, {}, item.message_key);
+                            cached_feed_notifs.push_back({item.id, static_cast<std::uint8_t>(item.severity), item.message_key});
                         }
-                        web_city_feed_json << '}';
-                    };
-                    for (const auto& item : notification_feed.visible()) {
-                        append_web_feed("command-" + std::to_string(item.id), item.message_key,
-                            item.message_key, "建設・操作", item.severity, {}, {}, item.message_key);
+                        cached_feed_advisors.clear();
+                        cached_feed_advisors.reserve(advisor_snap.messages.size());
+                        for (const auto& item : advisor_snap.messages) {
+                            append_web_feed("advisor-" + std::to_string(item.id), item.headline,
+                                item.body, "アドバイザー", item.severity, item.cause,
+                                item.recommended_action, item.issue_key, nullptr, &item.facts);
+                            cached_feed_advisors.push_back({item.id, static_cast<std::uint8_t>(item.severity),
+                                item.headline, item.body, item.cause, item.recommended_action, item.issue_key, item.facts});
+                        }
+                        cached_feed_news.clear();
+                        cached_feed_news.resize(news_history.size());
+                        for (std::size_t i = 0; i < news_history.size(); ++i) {
+                            const auto& item = news_history[i];
+                            cached_feed_news[i] = {item.id, item.created_tick, item.expires_tick <= utility_tick};
+                        }
+                        for (auto it=news_history.rbegin();it!=news_history.rend();++it) {
+                            const auto& item=*it;
+                            append_web_feed("news-" + std::to_string(item.id), item.headline,
+                                item.summary, web_news_category(item.category), item.importance,
+                                {}, {}, item.related_issue_key, &item);
+                        }
+                        web_city_feed_json << ']';
+                        cached_web_feed_json = std::move(web_city_feed_json).str();
+                        cached_feed_session = news_session_revision;
+                        cached_feed_hour = static_cast<unsigned>(clock.display_hour);
+                        cached_feed_minute = static_cast<unsigned>(clock.minute);
+                        web_feed_cache_valid = true;
                     }
-                    for (const auto& item : advisor_system.snapshot().messages) {
-                        append_web_feed("advisor-" + std::to_string(item.id), item.headline,
-                            item.body, "アドバイザー", item.severity, item.cause,
-                            item.recommended_action, item.issue_key, nullptr, &item.facts);
-                    }
-                    const auto news_history = city_news.history();
-                    for (auto it=news_history.rbegin();it!=news_history.rend();++it) {
-                        const auto& item=*it;
-                        append_web_feed("news-" + std::to_string(item.id), item.headline,
-                            item.summary, web_news_category(item.category), item.importance,
-                            {}, {}, item.related_issue_key, &item);
-                    }
-                    web_city_feed_json << ']';
                     ui_timing_mark(1); // feed
                     static std::uint64_t web_history_revision=0;
                     static std::uint64_t web_history_session=0;
@@ -1244,7 +1340,7 @@
                         << ",\"debtService\":" << web_expenditure.debt_service
                         << ",\"collectionEfficiency\":" << visual_finance.config().collection_efficiency
                         << ",\"railFareEstimate\":" << economy::monthly_from_hourly(rail_network.demand().fare_per_hour) * rail::ledger_units_per_fare_unit
-                        << ",\"railCostEstimate\":" << economy::monthly_from_hourly(rail_network.demand().operating_per_hour)
+                        << ",\"railCostEstimate\":" << rail::scaled_operating_cost(economy::monthly_from_hourly(rail_network.demand().operating_per_hour), game_session.difficulty_config().maintenance_cost_multiplier)
                         << ",\"healthcareOperatingCost\":" << web_expenditure.operating[static_cast<std::size_t>(finance::OperatingCategory::Healthcare)]
                         << ",\"healthcareFeeElasticity\":[" << visual_finance.config().healthcare_fee_elasticity[0] << ','
                         << visual_finance.config().healthcare_fee_elasticity[1] << ',' << visual_finance.config().healthcare_fee_elasticity[2] << "]"
@@ -1638,21 +1734,21 @@
                                 "+ / month";
                         };
                         append_catalog_item("build.power", "build", "utilities", true,
-                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::OilPowerPlant).construction_cost)), direct_utility_upkeep(2.0), "2,500", "40 x 34 m", "Road within 3 m");
+                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::OilPowerPlant).construction_cost)), direct_utility_upkeep(2.0), "2,500", "300 x 240 m", "Road within 3 m");
                         append_catalog_item("build.radioMast", "build", "telecom", true,
-                            catalog_money(scaled_construction_cost(1800.0)),direct_utility_upkeep(18.0),"2,000 bandwidth", "18 x 18 m", "1,200 m range; road and 5 power required");
+                            catalog_money(scaled_construction_cost(1800.0)),direct_utility_upkeep(18.0),"2,000 bandwidth", "25 x 25 m", "1,200 m range; road and 5 power required");
                         append_catalog_item("build.telecomTower", "build", "telecom", true,
-                            catalog_money(scaled_construction_cost(9000.0)),direct_utility_upkeep(75.0),"12,000 bandwidth", "32 x 28 m", "2,800 m range; road and 25 power required");
+                            catalog_money(scaled_construction_cost(9000.0)),direct_utility_upkeep(75.0),"12,000 bandwidth", "60 x 60 m", "2,800 m range; road and 25 power required");
                         append_catalog_item("build.serverFarm", "build", "telecom", true,
-                            catalog_money(scaled_construction_cost(18000.0)),direct_utility_upkeep(180.0),"10,000 backbone", "48 x 40 m", "Increases existing radio bandwidth; road and 120 power required");
+                            catalog_money(scaled_construction_cost(18000.0)),direct_utility_upkeep(180.0),"10,000 backbone", "160 x 110 m", "Increases existing radio bandwidth; road and 120 power required");
                         append_catalog_item("build.nuclear", "build", "utilities", true,
-                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::NuclearPowerPlant).construction_cost)), direct_utility_upkeep(14.0), "20,000 power", "72 x 60 m", "Road within 3 m; reactor meltdown causes 6 months of fallout");
+                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::NuclearPowerPlant).construction_cost)), direct_utility_upkeep(14.0), "20,000 power", "300 x 240 m", "Road within 3 m; reactor meltdown causes 6 months of fallout");
                         append_catalog_item("build.solar", "build", "utilities", true,
-                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::MegaSolar).construction_cost)), direct_utility_upkeep(2.0), "3,000 power", "64 x 52 m", "Flat clear ground; road within 3 m");
+                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::MegaSolar).construction_cost)), direct_utility_upkeep(2.0), "3,000 power", "240 x 200 m", "Flat clear ground; road within 3 m");
                         append_catalog_item("build.wind", "build", "utilities", true,
-                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::WindTurbine).construction_cost)), direct_utility_upkeep(4.0), "1,600 power", "24 x 70 m", "Flat clear ground; road within 3 m");
+                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::WindTurbine).construction_cost)), direct_utility_upkeep(4.0), "1,600 power", "40 x 40 m", "Flat clear ground; road within 3 m");
                         append_catalog_item("build.windLarge", "build", "utilities", true,
-                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::LargeWindTurbine).construction_cost)), direct_utility_upkeep(9.0), "6,000 power", "72 x 70 m", "Flat clear ground; road within 3 m");
+                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::LargeWindTurbine).construction_cost)), direct_utility_upkeep(9.0), "6,000 power", "100 x 100 m", "Flat clear ground; road within 3 m");
                         append_catalog_item("build.intake", "build", "utilities", true,
                             catalog_money(scaled_construction_cost(2500)), direct_utility_upkeep(2), "100-2500", "30 x 25 m", "Dry shore; connect pipes");
                         append_catalog_item("build.well", "build", "utilities", true,
@@ -1662,19 +1758,41 @@
                         append_catalog_item("build.lift", "build", "utilities", true,
                             catalog_money(scaled_construction_cost(1250)), direct_utility_upkeep(0.5), "-25% pipe cost / 100m", "14 x 12 m", "30m inland; connect pipes");
                         append_catalog_item("build.water", "build", "utilities", true,
-                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::WaterPlant).construction_cost)), direct_utility_upkeep(4.0), "2,500", "26 x 24 m", "Road within 3 m");
+                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::WaterPlant).construction_cost)), direct_utility_upkeep(4.0), "2,500", "200 x 150 m", "Road within 3 m");
                         append_catalog_item("build.sewage", "build", "utilities", true,
-                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::SewagePlant).construction_cost)), direct_utility_upkeep(2.0), "2,500", "48 x 44 m", "Road within 3 m");
+                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::SewagePlant).construction_cost)), direct_utility_upkeep(2.0), "2,500", "220 x 160 m", "Road within 3 m");
+                        for (const auto& [id, kind, capacity] : std::array{
+                            std::tuple{"build.waterTowerSmall", ui::UtilityFacilityKind::WaterTowerSmall, "Distribution"},
+                            std::tuple{"build.waterTowerMedium", ui::UtilityFacilityKind::WaterTowerMedium, "Distribution"},
+                            std::tuple{"build.waterTowerLarge", ui::UtilityFacilityKind::WaterTowerLarge, "Distribution"},
+                            std::tuple{"build.sewageCompact", ui::UtilityFacilityKind::SewagePlantCompact, "1,000"}}) {
+                            const auto spec = utility_facility_gameplay_spec(kind);
+                            const auto [width, depth] = utility_facility_dimensions(kind);
+                            append_catalog_item(id, "build", "utilities", true,
+                                catalog_money(scaled_construction_cost(spec.construction_cost)), direct_utility_upkeep(spec.upkeep),
+                                capacity, std::format("{:.0f} x {:.0f} m", width, depth), "Road within 3 m");
+                        }
                         append_catalog_item("build.landfill", "build", "waste", true,
                             catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::Landfill).construction_cost)), direct_utility_upkeep(55.0), "3,000 people", "200 x 160 m", "Cheap; lowers nearby civic quality");
                         append_catalog_item("build.incinerator", "build", "waste", true,
                             catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::WasteIncinerator).construction_cost)), direct_utility_upkeep(180.0), "10,000 people + 100 power", "120 x 90 m", "High upkeep; smaller local penalty");
                         append_catalog_item("build.recycling", "build", "waste", true,
                             catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::RecyclingCenter).construction_cost)), direct_utility_upkeep(90.0), "5,000 people", "100 x 80 m", "Low residual waste");
-                        append_catalog_item("build.park", "build", "places", true,
-                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::PocketPark).construction_cost)), direct_utility_upkeep(20.0), "+18% nearby civic quality", "18 x 18 m", "Road within 3 m; 150 m effect");
+                        for (const auto& [id, kind] : std::array{
+                            std::pair{"build.park", ui::UtilityFacilityKind::PocketPark},
+                            std::pair{"build.districtPark", ui::UtilityFacilityKind::DistrictPark},
+                            std::pair{"build.disasterPark", ui::UtilityFacilityKind::DisasterPark}}) {
+                            const auto spec = utility_facility_gameplay_spec(kind);
+                            const auto [width, depth] = utility_facility_dimensions(kind);
+                            const auto amenity = ui::park_amenity(kind);
+                            append_catalog_item(id, "build", "places", true,
+                                catalog_money(scaled_construction_cost(spec.construction_cost)), direct_utility_upkeep(spec.upkeep),
+                                std::format("+{:.0f}% nearby civic quality", amenity.civic_quality*100),
+                                std::format("{:.0f} x {:.0f} m", width, depth),
+                                std::format("Road within 3 m; {:.0f} m effect", amenity.radius));
+                        }
                         append_catalog_item("build.plaza", "build", "places", true,
-                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::StationPlaza).construction_cost)), direct_utility_upkeep(12.0), "+12% passenger access", "24 x 16 m", "Road within 3 m; 120 m effect");
+                            catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::StationPlaza).construction_cost)), direct_utility_upkeep(12.0), "+12% passenger access", "70 x 45 m", "Road within 3 m; 120 m effect");
                         const auto utility_line_upkeep = std::format("{}+ / month", ui::format_money(
                             0.35 * game_session.difficulty_config().maintenance_cost_multiplier));
                         append_catalog_item("utility.line.power", "build", "networks", true,
@@ -1718,8 +1836,9 @@
                             rail_available,
                             catalog_money(scaled_construction_cost(rail_station_cost_for_layout(
                                 rail::RailStationLayout::IslandTwoTrack, 65.0))) + "〜",
-                            "Included in rail operations", "3 cars / 1 platform / 2 tracks",
-                            "Approximately 138 x 22 m including ramps", "Clear station site required");
+                            "Included in rail operations", "8 cars by default / 1 platform / 2 tracks",
+                            "Approximately 238 x 25 m including ramps and forecourts",
+                            "Clear station site required");
                         append_catalog_item("rail.depot", "transport", "station", rail_available,
                             catalog_money(scaled_construction_cost(rail_depot_construction_cost)),
                             "Included in rail operations", "8 trainsets", "104 x 29 m",
@@ -2012,10 +2131,10 @@
                         << ",\"terrainPages\":" << terrain_cache.pages().size()
                         << ",\"nearGrassTufts\":" << near_grass_metrics.tufts
                         << ",\"nearGrassVertices\":" << near_grass_vertex_count
-                        << ",\"overviewReady\":" << (metro_overview_hash != 0U &&
-                            graphics::metro_overview_covers_footprint(metro_overview.bounds,
-                                graphics::metro_camera_ground_footprint(camera, window.width(),
-                                    window.height(), camera.target_height)) ? "true" : "false")
+                        << ",\"overviewReady\":" << (graphics::metro_overview_ready_for_view(
+                            metro_overview_hash, metro_overview.bounds,
+                            metro_ground_fallback_hash, metro_ground_fallback.bounds,
+                            camera, window.width(), window.height()) ? "true" : "false")
                         << ",\"cameraYawDegrees\":" << normalized_degrees(camera.yaw)
                         << ",\"cameraPitchDegrees\":" << normalized_degrees(camera.pitch)
                         << ",\"placementActive\":" << (web_rotatable_placement ? "true" : "false")
@@ -2082,10 +2201,22 @@
                         << ",\"status\":\"" << json_escape(disaster_status) << "\"}"
                         << ",\"musicPlayer\":{\"automatic\":" << (music_player.is_automatic() ? "true" : "false")
                         << ",\"paused\":" << (audio_system.music_paused() ? "true" : "false")
-                        << ",\"track\":" << static_cast<unsigned>(audio_system.diagnostics().music_state) << "}"
-                        << ",\"industryEconomy\":" << app::industry_snapshot_json(visual_economy,
-                            {visual_finance.revenue().categories[1], visual_finance.revenue().categories[2],
-                                visual_finance.revenue().categories[6]})
+                        << ",\"track\":" << static_cast<unsigned>(audio_system.diagnostics().music_state) << "}";
+                    static std::uint64_t cached_industry_tick = ~0ULL;
+                    static std::array<double, economy::FirmSectorCount> cached_industry_taxes{};
+                    static std::string cached_industry_json;
+                    const std::array<double, economy::FirmSectorCount> current_industry_taxes{
+                        visual_finance.revenue().categories[1],
+                        visual_finance.revenue().categories[2],
+                        visual_finance.revenue().categories[6]};
+                    if (cached_industry_json.empty() || cached_industry_tick != utility_tick ||
+                        cached_industry_taxes != current_industry_taxes) {
+                        cached_industry_tick = utility_tick;
+                        cached_industry_taxes = current_industry_taxes;
+                        cached_industry_json = app::industry_snapshot_json(visual_economy, current_industry_taxes);
+                    }
+                    snapshot
+                        << ",\"industryEconomy\":" << cached_industry_json
                         << ",\"photoAutofocus\":" << (photo_autofocus ? "true" : "false")
                         << ",\"photoDepth\":" << photo_manual_depth
                         << ",\"photoRange\":" << photo_sharp_range
@@ -2349,7 +2480,7 @@
                     snapshot << ",\"finance\":" << web_finance_json.str()
                         << ",\"development\":" << web_development_json.str()
                         ;
-                    const auto web_feed_value = web_city_feed_json.str();
+                    const std::string_view web_feed_value = cached_web_feed_json;
                     const auto feed_field_begin = static_cast<std::size_t>(snapshot.tellp());
                     snapshot << ",\"cityFeed\":" << web_feed_value;
                     const auto feed_field_end = static_cast<std::size_t>(snapshot.tellp());
@@ -2525,22 +2656,53 @@
                         }
                         return "ServiceMissing";
                     };
+                    struct CachedSnapRailStation {
+                        std::string name;
+                        unsigned tracks = 0U;
+                    };
+                    static std::uint64_t cached_snap_rail_hash = ~0ULL;
+                    static std::size_t cached_snap_edge_count = ~0ULL;
+                    static std::size_t cached_snap_station_count = ~0ULL;
+                    static std::unordered_map<rail::RailEdgeId, double> snap_rail_edge_lengths;
+                    static std::unordered_map<rail::RailStationId, CachedSnapRailStation> snap_rail_stations;
+                    const auto cur_rail_hash = rail_network.state_hash();
+                    if (cached_snap_rail_hash != cur_rail_hash ||
+                        cached_snap_edge_count != rail_network.edges().size() ||
+                        cached_snap_station_count != rail_network.stations().size()) {
+                        cached_snap_rail_hash = cur_rail_hash;
+                        cached_snap_edge_count = rail_network.edges().size();
+                        cached_snap_station_count = rail_network.stations().size();
+                        snap_rail_edge_lengths.clear();
+                        snap_rail_edge_lengths.reserve(cached_snap_edge_count);
+                        for (const auto& edge_entry : rail_network.edges())
+                            snap_rail_edge_lengths.emplace(edge_entry.id, edge_entry.length);
+                        snap_rail_stations.clear();
+                        snap_rail_stations.reserve(cached_snap_station_count);
+                        for (const auto& station_entry : rail_network.stations())
+                            snap_rail_stations.emplace(station_entry.id, CachedSnapRailStation{
+                                json_escape(station_entry.name), rail::rail_station_spec(station_entry).tracks});
+                    }
+                    const std::string unknown_station_escaped = json_escape("Unknown station");
                     for (std::size_t service_index = 0U; service_index < rail_network.services().size(); ++service_index) {
                         const auto& service = rail_network.services()[service_index];
                         const auto opening = rail_network.service_opening_status(service.id);
                         const auto fare_revenue = service.ridership_per_hour * service.fare *
                             rail::ledger_units_per_fare_unit;
+                        const auto operating_cost = rail::scaled_operating_cost(service.operating_cost_per_hour,
+                            game_session.difficulty_config().maintenance_cost_multiplier);
                         if (service_index != 0U) snapshot << ',';
                         double length = 0.0;
                         for (const auto edge_id : service.route_edges) {
-                            const auto edge = std::find_if(rail_network.edges().begin(), rail_network.edges().end(),
-                                [edge_id](const auto& value) { return value.id == edge_id; });
-                            if (edge != rail_network.edges().end()) length += edge->length;
+                            if (const auto edge_it = snap_rail_edge_lengths.find(edge_id); edge_it != snap_rail_edge_lengths.end())
+                                length += edge_it->second;
                         }
-                        const auto color = std::format("#{:02x}{:02x}{:02x}",
-                            static_cast<int>(std::lround(std::clamp(service.color_r, 0.0, 1.0) * 255.0)),
-                            static_cast<int>(std::lround(std::clamp(service.color_g, 0.0, 1.0) * 255.0)),
-                            static_cast<int>(std::lround(std::clamp(service.color_b, 0.0, 1.0) * 255.0)));
+                        constexpr char HexDigits[] = "0123456789abcdef";
+                        const auto chan_byte = [](double v) {
+                            return static_cast<unsigned>(std::lround(std::clamp(v, 0.0, 1.0) * 255.0)) & 0xFFU;
+                        };
+                        const unsigned cr = chan_byte(service.color_r), cg = chan_byte(service.color_g), cb = chan_byte(service.color_b);
+                        const char color[8] = {'#', HexDigits[cr >> 4U], HexDigits[cr & 0xFU],
+                            HexDigits[cg >> 4U], HexDigits[cg & 0xFU], HexDigits[cb >> 4U], HexDigits[cb & 0xFU], '\0'};
                         snapshot << "{\"id\":" << service.id
                             << ",\"lineId\":" << service.line_id
                             << ",\"name\":\"" << json_escape(service.name) << "\""
@@ -2564,8 +2726,8 @@
                             << ",\"trainsets\":" << service.assigned_trainsets
                             << ",\"fare\":" << service.fare
                             << ",\"fareRevenue\":" << fare_revenue
-                            << ",\"operatingCost\":" << service.operating_cost_per_hour
-                            << ",\"operatingBalance\":" << fare_revenue - service.operating_cost_per_hour
+                            << ",\"operatingCost\":" << operating_cost
+                            << ",\"operatingBalance\":" << fare_revenue - operating_cost
                             << ",\"readiness\":\"" << rail_readiness_name(opening.status) << "\""
                             << ",\"readinessMessage\":\"" << json_escape(
                                 rail::rail_service_opening_status_message(opening.status)) << "\""
@@ -2574,10 +2736,9 @@
                         for (std::size_t stop_index = 0U; stop_index < service.stops.size(); ++stop_index) {
                             if (stop_index != 0U) snapshot << ',';
                             const auto station_id = service.stops[stop_index];
-                            const auto station = std::find_if(rail_network.stations().begin(), rail_network.stations().end(),
-                                [station_id](const auto& value) { return value.id == station_id; });
-                            snapshot << "\"" << json_escape(station != rail_network.stations().end() ?
-                                std::string_view{station->name} : std::string_view{"Unknown station"}) << "\"";
+                            const auto st_it = snap_rail_stations.find(station_id);
+                            snapshot << "\"" << (st_it != snap_rail_stations.end() ?
+                                st_it->second.name : unknown_station_escaped) << "\"";
                         }
                         snapshot << "],\"stoppingPattern\":[";
                         for (std::size_t stop_index = 0U;
@@ -2593,17 +2754,16 @@
                         for (std::size_t stop_index = 0U; stop_index < service.stops.size(); ++stop_index) {
                             if (stop_index != 0U) snapshot << ',';
                             const auto station_id = service.stops[stop_index];
-                            const auto station = std::find_if(rail_network.stations().begin(), rail_network.stations().end(),
-                                [station_id](const auto& value) { return value.id == station_id; });
+                            const auto st_it = snap_rail_stations.find(station_id);
                             const auto track_index = stop_index < service.stop_points.size() ?
                                 service.stop_points[stop_index].track_index : 0U;
-                            const auto track_count = station != rail_network.stations().end() ?
-                                rail::rail_station_spec(*station).tracks : 0U;
+                            const auto track_count = st_it != snap_rail_stations.end() ?
+                                st_it->second.tracks : 0U;
                             const bool stopping = stop_index < service.stopping_pattern.size() &&
                                 (service.stopping_pattern[stop_index] || (service.circular && stop_index == 0U));
                             snapshot << "{\"stationId\":" << station_id
-                                << ",\"stationName\":\"" << json_escape(station != rail_network.stations().end() ?
-                                    std::string_view{station->name} : std::string_view{"Unknown station"}) << "\""
+                                << ",\"stationName\":\"" << (st_it != snap_rail_stations.end() ?
+                                    st_it->second.name : unknown_station_escaped) << "\""
                                 << ",\"trackIndex\":" << track_index
                                 << ",\"trackCount\":" << track_count
                                 << ",\"stop\":" << (stopping ? "true" : "false") << '}';
@@ -2659,18 +2819,19 @@
                     append_asset_builder_snapshot(snapshot);
                     ui_timing_mark(10); // builder snapshots
                     snapshot << '}';
-                    const auto full_snapshot = snapshot.str();
+                    auto full_snapshot = std::move(snapshot).str();
+                    const auto full_snapshot_bytes = full_snapshot.size();
                     ui_timing_mark(11); // materialize JSON
 #if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
                     if(rml_construction)rml_construction->set_snapshot(full_snapshot);
 #endif
                     ui_timing_mark(12); // Rml snapshot setter
-                    auto transport_packet = web_snapshot_transport.prepare(full_snapshot,
+                    auto transport_packet = web_snapshot_transport.prepare(std::move(full_snapshot),
                         {history_field_begin, history_field_end}, {feed_field_begin, feed_field_end},
                         cached_web_history_json, web_feed_value, web_snapshot_bridge_generation, news_session_revision);
                     ui_timing_mark(13); // transport prepare
                     if (web_ui.post_json(transport_packet.json)) {
-                        web_snapshot_full_bytes += full_snapshot.size();
+                        web_snapshot_full_bytes += full_snapshot_bytes;
                         web_snapshot_posted_bytes += transport_packet.json.size();
                         if (transport_packet.is_delta) ++web_snapshot_delta_posts;
                         else ++web_snapshot_full_posts;

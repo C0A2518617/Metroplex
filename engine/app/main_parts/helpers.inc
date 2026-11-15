@@ -47,11 +47,13 @@ bool is_utility_visual_capture_mode(std::wstring_view mode) noexcept {
     return mode == L"utility" || mode == L"utility-power" ||
         mode == L"utility-solar" || mode == L"utility-nuclear" ||
         mode == L"utility-wind" || mode == L"utility-wind-large" ||
-        mode == L"utility-water" || mode == L"utility-sewage" ||
+        mode == L"utility-water" || mode == L"utility-sewage" || mode == L"utility-sewage-compact" ||
+        mode == L"utility-tower-small" || mode == L"utility-tower-medium" || mode == L"utility-tower-large" ||
         mode == L"utility-intake" || mode == L"utility-well" ||
         mode == L"utility-outfall" || mode == L"utility-lift" ||
         mode == L"utility-landfill" || mode == L"utility-incinerator" || mode == L"utility-recycling" ||
-        mode == L"utility-park" || mode == L"utility-plaza" || mode == L"utility-radio" ||
+        mode == L"utility-park" || mode == L"utility-plaza" || mode == L"utility-district-park" ||
+        mode == L"utility-disaster-park" || mode == L"utility-radio" ||
         mode == L"utility-telecom" || mode == L"utility-serverfarm";
 }
 
@@ -60,6 +62,10 @@ metroplex::ui::UtilityFacilityKind utility_visual_capture_kind(
     if (mode == L"utility-intake") return metroplex::ui::UtilityFacilityKind::WaterIntakePump;
     if (mode == L"utility-well") return metroplex::ui::UtilityFacilityKind::WellPump;
     if (mode == L"utility-outfall") return metroplex::ui::UtilityFacilityKind::SewageOutfall;
+    if (mode == L"utility-tower-small") return metroplex::ui::UtilityFacilityKind::WaterTowerSmall;
+    if (mode == L"utility-tower-medium") return metroplex::ui::UtilityFacilityKind::WaterTowerMedium;
+    if (mode == L"utility-tower-large") return metroplex::ui::UtilityFacilityKind::WaterTowerLarge;
+    if (mode == L"utility-sewage-compact") return metroplex::ui::UtilityFacilityKind::SewagePlantCompact;
     if (mode == L"utility-lift") return metroplex::ui::UtilityFacilityKind::SewageLiftStation;
     if (mode == L"utility-water")
         return metroplex::ui::UtilityFacilityKind::WaterPlant;
@@ -81,6 +87,8 @@ metroplex::ui::UtilityFacilityKind utility_visual_capture_kind(
         return metroplex::ui::UtilityFacilityKind::LargeWindTurbine;
     if (mode == L"utility-park") return metroplex::ui::UtilityFacilityKind::PocketPark;
     if (mode == L"utility-plaza") return metroplex::ui::UtilityFacilityKind::StationPlaza;
+    if (mode == L"utility-district-park") return metroplex::ui::UtilityFacilityKind::DistrictPark;
+    if (mode == L"utility-disaster-park") return metroplex::ui::UtilityFacilityKind::DisasterPark;
     if (mode == L"utility-radio") return metroplex::ui::UtilityFacilityKind::RadioMast;
     if (mode == L"utility-telecom") return metroplex::ui::UtilityFacilityKind::TelecomTower;
     if (mode == L"utility-serverfarm") return metroplex::ui::UtilityFacilityKind::ServerFarm;
@@ -138,6 +146,10 @@ constexpr UtilityFacilityGameplaySpec utility_facility_gameplay_spec(
     case SewageLiftStation: return {1'250.0, .5, 2'500.0, true};
     case WaterPlant: return {5'000.0, 4.0, 2'500.0, true};
     case SewagePlant: return {5'000.0, 2.0, 2'500.0, true};
+    case SewagePlantCompact: return {2'600.0, 1.0, 1'000.0, true};
+    case WaterTowerSmall: return {800.0, .4, 1.0, true};
+    case WaterTowerMedium: return {1'650.0, .8, 1.0, true};
+    case WaterTowerLarge: return {2'750.0, 1.2, 1.0, true};
     case OilPowerPlant: return {5'000.0, 2.0, 2'500.0, true};
     case NuclearPowerPlant: return {60'000.0, 14.0, 20'000.0, true};
     case MegaSolar: return {12'000.0, 2.0, 3'000.0, true};
@@ -146,8 +158,10 @@ constexpr UtilityFacilityGameplaySpec utility_facility_gameplay_spec(
     case Landfill: return {3'500.0, 55.0, 3'000.0, false};
     case WasteIncinerator: return {9'500.0, 180.0, 10'000.0, false};
     case RecyclingCenter: return {4'750.0, 90.0, 5'000.0, false};
-    case PocketPark: return {600.0, 20.0, 0.18, false};
+    case PocketPark: return {600.0, 20.0, metroplex::ui::park_amenity(kind).civic_quality, false};
     case StationPlaza: return {900.0, 12.0, 0.12, false};
+    case DistrictPark: return {950.0, 27.0, metroplex::ui::park_amenity(kind).civic_quality, false};
+    case DisasterPark: return {2'400.0, 55.0, metroplex::ui::park_amenity(kind).civic_quality, false};
     case RadioMast: return {1'800.0, 18.0, 2'000.0, false};
     case TelecomTower: return {9'000.0, 75.0, 12'000.0, false};
     case ServerFarm: return {18'000.0, 180.0, 10'000.0, false};

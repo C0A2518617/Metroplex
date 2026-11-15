@@ -12,6 +12,7 @@
 #include <optional>
 #include <memory>
 #include <span>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -41,8 +42,9 @@ inline float growable_authored_vertical_scale(std::uint16_t floors,
     // both lot fitting and the generic height variation.
     if (procedural_storeys && std::isfinite(fitted_scale) && fitted_scale > 0.F &&
         std::isfinite(height_variation) && height_variation > 0.F) {
-        const auto combined = fitted_scale * height_variation;
-        return growable_skyline_vertical_scale(floors) / combined;
+        // The model already contains its complete tower. A simulation floor
+        // count must not stretch the facade, entrances or roof vertically.
+        return 1.F / (fitted_scale * height_variation);
     }
     const auto legacy=growable_skyline_vertical_scale(floors);
     // Metre-authored towers already contain their occupied storeys, doors and
@@ -153,6 +155,7 @@ public:
         building::BuildingId id, const building::ParcelFootprint& footprint);
     [[nodiscard]] std::size_t size() const noexcept;
 private:
+    friend struct GrowableRevisionCacheAccess;
     struct State;
     std::unique_ptr<State> state_;
 };
@@ -223,13 +226,20 @@ struct GrowablePhysicalBoundsMetrics {
 // Oriented bounds of the actual compact authored body/construction proxy.
 // Uses renderer placement/height transforms; excludes optional lot dressing.
 // Template reductions are retained in a bounded, caller-thread cache.
+// False reports failure or an observed stop. When supplied, cancelled is true
+// only for an observed stop, which leaves output, metrics and error unchanged.
+// A completed preview or non-finite bounds failure takes priority over a
+// concurrent stop. The optional cancelled output is reset to false on entry.
+// Individual asset generation and I/O remain non-interruptible; no deadline is
+// implied. The default token preserves the ordinary complete-capture path.
 [[nodiscard]] bool capture_growable_building_physical_bounds(
     const building::ParcelBuildingSystem& system,
     const assets::GrowableBuildingCatalog& catalog,
     const std::filesystem::path& asset_root,
     const terrain::TerrainHeightfield* terrain, std::uint64_t tick,
     std::vector<GrowableBuildingPhysicalBounds>& output,
-    GrowablePhysicalBoundsMetrics* metrics = nullptr, std::string* error = nullptr);
+    GrowablePhysicalBoundsMetrics* metrics = nullptr, std::string* error = nullptr,
+    std::stop_token stop_token = {}, bool* cancelled = nullptr);
 
 [[nodiscard]] bool build_growable_building_mesh(
     const building::ParcelBuildingSystem& system,

@@ -1,8 +1,7 @@
 {
   "id": "com-medium-brick-tenants-05",
-  "extends": "pencil-building",
-  "revision": 4,
-  "name": "赤煉瓦と袖看板の商店テナント",
+  "revision": 5,
+  "name": "煉瓦の水平帯と二間口のテナント",
   "use": "commercial",
   "density": "medium",
   "level": 2,
@@ -10,106 +9,118 @@
   "lot_depth": 15,
   "frontage": 12,
   "seed": 730205,
+  "variants": 6,
+  "variants_count": 5,
+  "ground": "shop",
   "masses": [
     {
       "width": {
-        "min": 7.83,
-        "max": 9
+        "min": 8.35,
+        "max": 8.6
       },
-      "depth": {
-        "min": 9.222,
-        "max": 10.6
-      },
-      "x": 0,
-      "z": -0.5,
+      "depth": 10.6,
+      "x": -0.45,
+      "z": 0.63,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 3.52,
-            "max": 3.68
-          },
+          "height": 3.5,
           "finish": "ceramic-tile",
+          "color": "#726258",
+          "window": "small",
+          "window_width": 0.65,
+          "window_height": 0.6,
+          "sill": 1.95
+        },
+        {
+          "count": 3,
+          "height": 3,
+          "finish": "brick",
           "color": {
             "any": [
-              "#514d49",
-              "#4f6366",
-              "#665b53"
+              "#a47560",
+              "#a27767",
+              "#997361"
             ]
           },
           "window": "fixed",
           "window_width": {
-            "min": 1.44,
-            "max": 1.648
+            "min": 1.7,
+            "max": 2.08
           },
-          "window_height": {
-            "min": 1.35,
-            "max": 1.545
-          },
+          "window_height": 1.64,
           "sill": 0.8,
-          "balcony": "none"
-        },
-        {
-          "count": {
-            "min": 3,
-            "max": 4
+          "window_frame": {
+            "width": 0.1,
+            "depth": 0.16,
+            "color": "#514e47"
           },
-          "height": {
-            "min": 3.02,
-            "max": 3.18
+          "window_surround": {
+            "width": 0.16,
+            "color": "#927b6b"
           },
-          "finish": "brick",
-          "color": {
-            "any": [
-              "#9d918d",
-              "#857b78",
-              "#ada19c"
-            ]
-          },
-          "window": "ribbon",
-          "window_width": {
-            "min": 1.8,
-            "max": 2.06
-          },
-          "window_height": {
-            "min": 1.26,
-            "max": 1.442
-          },
-          "sill": 0.95,
-          "balcony": "none",
-          "emphasized_mullions": true,
-          "spandrel_color": {
-            "any": [
-              "#745344",
-              "#855b4f"
-            ]
-          },
+          "cornice": true,
+          "pilasters": true,
           "tenant_window_text": "喫茶",
           "tenant_style": "navy-white"
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.05,
+      "span": {
+        "min": 3.3,
+        "max": 3.65
+      },
+      "terrace_rail": true,
+      "windowless_sides": [
+        "left"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 2.35,
+          "count": 1,
+          "width": 1,
+          "height": 2.1,
+          "personnel": true
+        }
+      ]
+    },
+    {
+      "width": 7.55,
+      "depth": 9.8,
+      "x": -0.45,
+      "z": 0.23,
+      "base": 12.65,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.6,
+          "finish": "brick",
+          "color": "#a98a76",
+          "window": "ribbon",
+          "window_width": 2.05,
+          "window_height": 1.35,
+          "sill": 0.65,
+          "side_tall_windows": true,
+          "spandrel_color": "#766259"
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": {
-        "min": 0.112,
-        "max": 0.15
-      },
-      "span": {
-        "min": 3.572,
-        "max": 4.256
-      },
-      "crown": {
-        "any": [
-          "parapet",
-          "louvres"
-        ]
-      }
+      "eave": 0.08,
+      "span": 4.4,
+      "windowless_sides": [
+        "left"
+      ]
     }
   ],
-  "ground": "shop",
   "storefront": {
+    "type": "glass-sash",
     "bays": 2,
     "signs": [
       {
@@ -119,39 +130,21 @@
       },
       {
         "kind": "projecting",
-        "text": "テナント募集",
-        "style": "red-white"
-      },
-      {
-        "kind": "lit-box",
         "text": "若葉径学習塾",
         "style": "green-white"
       }
     ]
   },
   "attachments": {
-    "ac_units": {
-      "min": 1,
-      "max": 2
-    },
-    "meters": {
-      "min": 2,
-      "max": 3
-    },
-    "downpipes": {
-      "min": 1,
-      "max": 2
-    },
-    "ducts": false,
-    "planters": false,
-    "bicycle": false,
-    "vending_machine": false,
-    "rooftop_tank": false
+    "ac_units": 2,
+    "water_heaters": 0,
+    "meters": 3,
+    "downpipes": 1
   },
-  "variants": 6,
   "site": {
+    "kind": "landscaped",
+    "boundary": "none",
     "carport": false,
-    "street_wall": true
-  },
-  "variants_count": 5
+    "street_wall": false
+  }
 }

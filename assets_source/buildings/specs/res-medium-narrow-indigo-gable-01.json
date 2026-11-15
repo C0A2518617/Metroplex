@@ -1,47 +1,38 @@
 {
   "id": "res-medium-narrow-indigo-gable-01",
-  "revision": 3,
-  "name": "藍色サイディングの三階アパート",
+  "revision": 4,
+  "name": "妻面の細い三階アパート",
   "extends": "timber-apartment",
   "use": "residential",
   "density": "medium",
   "level": 2,
-  "lot_width": 5,
-  "lot_depth": 7.5,
-  "frontage": 5,
+  "lot_width": 7.5,
+  "lot_depth": 9.0,
+  "frontage": 7.5,
   "seed": 1108202602,
   "variants_count": 4,
   "masses": [
     {
-      "width": {
-        "min": 3.608,
-        "max": 4.1
-      },
-      "depth": {
-        "min": 5.073,
-        "max": 5.7
-      },
-      "x": 0,
-      "z": 0.2,
+      "width": 4.47,
+      "depth": 6.84,
+      "x": 0.735,
+      "z": -0.108,
       "base": 0,
       "roof": "gable",
-      "roof_material": "slate",
-      "roof_pitch_deg": {
-        "min": 22,
-        "max": 28
-      },
-      "eave": 0.18,
-      "span": {
-        "min": 2.75,
-        "max": 3.3
-      },
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 19.23864,
+      "eave": 0.16,
+      "span": 3.7,
+      "apartment_entries": [
+        {
+          "x": 0.42,
+          "width": 1.08
+        }
+      ],
+      "roof_ridge": "long",
+      "gallery_stairs": "left",
       "storeys": [
         {
-          "count": 1,
-          "height": {
-            "min": 2.75,
-            "max": 2.88
-          },
           "finish": "fibre-siding",
           "color": {
             "any": [
@@ -52,19 +43,20 @@
           },
           "window": "sliding",
           "window_width": {
-            "min": 1.092,
+            "min": 1.068,
             "max": 1.2
           },
           "window_height": 1.2,
           "sill": 0.8,
-          "balcony": "none"
+          "count": 1,
+          "height": 2.5,
+          "window_frame": {
+            "width": 0.05,
+            "color": "#414d5b",
+            "depth": 0.14
+          }
         },
         {
-          "count": 2,
-          "height": {
-            "min": 2.75,
-            "max": 2.88
-          },
           "finish": "fibre-siding",
           "color": {
             "any": [
@@ -75,20 +67,28 @@
           },
           "window": "sliding",
           "window_width": {
-            "min": 1.092,
+            "min": 1.068,
             "max": 1.2
           },
           "window_height": 1.2,
           "sill": 0.8,
-          "balcony": "continuous",
-          "balcony_depth": 0.5,
-          "guard_material": {
-            "any": [
-              "lattice",
-              "perforated"
-            ]
+          "count": 2,
+          "height": 2.5,
+          "window_frame": {
+            "width": 0.05,
+            "color": "#414d5b",
+            "depth": 0.14
           },
-          "side_tall_windows": true
+          "balcony": "continuous",
+          "balcony_depth": 0.96,
+          "guard_material": "solid",
+          "rail_frame_color": "#414d5b",
+          "gallery_front": false,
+          "opposite_balcony": true,
+          "balcony_side": {
+            "kind": "rail",
+            "height": 1.1
+          }
         }
       ],
       "gallery_units": 1
@@ -105,18 +105,21 @@
     },
     "bicycle": false,
     "bicycle_shelter": false,
-    "external_stair": false
+    "external_stair": false,
+    "roof_sign_box": false,
+    "rooftop_tank": false,
+    "rooftop_cooling": false,
+    "antenna": false,
+    "satellite_dish": false,
+    "garden_trees": 0,
+    "entrance_canopy": false
   },
   "site": {
     "kind": "default",
-    "boundary": {
-      "any": [
-        "none",
-        "welded-mesh"
-      ]
-    },
-    "gate": "right",
+    "boundary": "none",
+    "life": "light",
     "carport": false,
     "street_wall": false
-  }
+  },
+  "ground": "residential"
 }

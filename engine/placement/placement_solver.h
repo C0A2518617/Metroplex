@@ -45,6 +45,9 @@ struct PlacementRequest {
     bool snap_to_road = false;
     double road_setback = 0.5;
     double road_snap_radius = 32.0;
+    // Align the facility's local +Z frontage toward the road before applying
+    // the player's relative rotation. Symmetric and older callers opt in.
+    bool face_road = false;
 };
 
 struct PlacementResult {

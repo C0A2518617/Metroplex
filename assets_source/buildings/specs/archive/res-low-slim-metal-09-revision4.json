@@ -1,0 +1,106 @@
+{
+  "id": "res-low-slim-metal-09",
+  "revision": 4,
+  "name": "紺鼠金属外壁と縦長FIX窓の三階家",
+  "extends": "narrow-three",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 5.4,
+  "lot_depth": 9.4,
+  "frontage": 5.4,
+  "seed": 8011809,
+  "variants_count": 4,
+  "variants": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 3.344,
+        "max": 3.8
+      },
+      "depth": {
+        "min": 6.052,
+        "max": 6.8
+      },
+      "x": 0,
+      "z": -0.3,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 3,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
+          "finish": "metal-siding",
+          "color": {
+            "any": [
+              "#5b5d60",
+              "#585a5c",
+              "#58595d"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 0.728,
+            "max": 0.8
+          },
+          "window_height": 1.65,
+          "sill": 0.55,
+          "balcony": "none",
+          "emphasized_mullions": true
+        }
+      ],
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": {
+        "min": 14,
+        "max": 20
+      },
+      "eave": 0.18,
+      "span": {
+        "min": 2.45,
+        "max": 3.0
+      },
+      "podium_storeys": 1,
+      "podium_finish": "exposed-concrete",
+      "podium_color": {
+        "any": [
+          "#858982",
+          "#767a73",
+          "#92968f"
+        ]
+      }
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": 2,
+    "satellite_dish": true,
+    "entrance_canopy": true,
+    "garden_shed": false,
+    "garden_trees": 0,
+    "planters": true
+  },
+  "site": {
+    "kind": "default",
+    "boundary": {
+      "any": [
+        [
+          "cb-decorative",
+          3
+        ],
+        [
+          "none",
+          1
+        ]
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
+}

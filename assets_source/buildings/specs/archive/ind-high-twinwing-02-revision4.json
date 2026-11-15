@@ -1,0 +1,154 @@
+{
+  "extends": "logistics",
+  "id": "ind-high-twinwing-02",
+  "revision": 4,
+  "name": "緑の製造棟と赤茶の管理棟",
+  "use": "industrial",
+  "density": "high",
+  "level": 3,
+  "lot_width": 30,
+  "lot_depth": 28,
+  "frontage": 30,
+  "seed": 4103002,
+  "variants_count": 6,
+  "site": {
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  },
+  "masses": [
+    {
+      "width": {
+        "min": 14.19,
+        "max": 16.5
+      },
+      "depth": {
+        "min": 16.65,
+        "max": 18.5
+      },
+      "x": -5,
+      "z": -2.5,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": {
+            "min": 5.28,
+            "max": 5.56
+          },
+          "finish": "metal-siding",
+          "color": {
+            "any": [
+              "#587365",
+              "#485e53",
+              "#717e77"
+            ]
+          },
+          "window": "louvre",
+          "window_width": {
+            "min": 1.584,
+            "max": 1.872
+          },
+          "window_height": 1,
+          "sill": 3.8,
+          "balcony": "none",
+          "highside_ribbon": true
+        }
+      ],
+      "roof": "shed",
+      "roof_material": {
+        "any": [
+          "corrugated",
+          "folded-metal"
+        ]
+      },
+      "roof_pitch_deg": {
+        "min": 7,
+        "max": 13
+      },
+      "eave": 0.3,
+      "span": {
+        "min": 6.3,
+        "max": 7.84
+      }
+    },
+    {
+      "width": {
+        "min": 5.16,
+        "max": 6
+      },
+      "depth": {
+        "min": 9.0,
+        "max": 10
+      },
+      "x": 7,
+      "z": -1,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 3,
+          "height": {
+            "min": 3.48,
+            "max": 3.76
+          },
+          "finish": "precast",
+          "color": {
+            "any": [
+              "#9a8f8b",
+              "#7e7571",
+              "#a19691"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 1.32,
+            "max": 1.56
+          },
+          "window_height": 1.2,
+          "sill": 1.2,
+          "balcony": "none",
+          "side_tall_windows": true
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": {
+        "min": 4.5,
+        "max": 5.6
+      },
+      "crown": {
+        "any": [
+          "parapet",
+          "louvres"
+        ]
+      }
+    }
+  ],
+  "storefront": {
+    "bays": {
+      "min": 2,
+      "max": 3
+    }
+  },
+  "attachments": {
+    "loading_shutters": {
+      "min": 2,
+      "max": 3
+    },
+    "ac_units": 0,
+    "meters": {
+      "min": 3,
+      "max": 4
+    },
+    "downpipes": {
+      "min": 3,
+      "max": 4
+    },
+    "rooftop_cooling": false,
+    "ducts": true,
+    "cooling_tower": true,
+    "pipe_rack": true
+  }
+}

@@ -117,14 +117,12 @@ body[data-material-theme="glass-low"] :is(button,.material-icon,.material-icon *
 body[data-material-theme="glass-low"] #frame :is(.icon,.ui-icon-sprite) { filter:none !important; }
 body[data-material-theme="glass-low"] #frame * { backdrop-filter:none !important; }
 @media (prefers-reduced-motion:reduce) {
-  body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame *,
-  body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #metroplexCursor {
+  body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame * {
     transition:none !important; animation:none !important;
   }
   body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame button { translate:none !important; }
 }
-body[data-material-motion="reduce"] #frame *,
-body[data-material-motion="reduce"] #metroplexCursor {
+body[data-material-motion="reduce"] #frame * {
   transition:none !important; animation:none !important;
 }
 body[data-material-motion="reduce"] button { translate:none !important; }
@@ -899,13 +897,6 @@ body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) .title-
 body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) :is(.title-wordmark,.title-subtitle) { color:var(--text); }
 body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) .city-issue-marker { background:var(--material-content); }
 body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) .city-issue-marker::after { background:#222222; border-color:rgba(255,255,255,.3); }
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #metroplexCursor::before {
-  background:#f5f5f5; border-color:#181818; box-shadow:0 0 0 1px rgba(255,255,255,.72);
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #metroplexCursor::after { border-top-color:#eeeeee; border-bottom-color:#eeeeee; }
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #metroplexCursor.road-mode::before {
-  background:#f5f5f5; box-shadow:0 0 0 1px #202020,0 0 8px rgba(255,255,255,.6);
-}
 
 /* A repeated class beats runtime's later html.native-runtime .native-help
    paint without introducing an important background on native surfaces. */

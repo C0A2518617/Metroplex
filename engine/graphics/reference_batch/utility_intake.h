@@ -1,64 +1,65 @@
 #pragma once
 namespace batch_intake_site {
-inline void build(const batch_water_sites::Site& s) {
+inline void build(const batch_water_sites::Site& s, double frontage, double tower_z,
+    double water_y, double bed_y) {
     using namespace batch_pump_sites;
-    const auto concrete=material(s,1371), steel=material(s,1390);
-    const auto dark=material(s,0,{.12F,.16F,.17F,1});
-    shoreline(s,-5.,3.);
-    building(s,-1,-4,9,7,6.3);
-    building(s,9,-7,5,4,2.8,true); // standby generator room
-    cabinet(s,6,-2);
-    // Eight-metre intake head projects into +Z water; the screen is below the deck.
-    for(double x:{-4.7,2.7}) s.box(x,8.3,.6,6.1,-1.15,1.75,concrete);
-    s.box(-1,8.3,8,6.1,-1.2,.20,material(s,1412));
-    s.box(-1,11.15,6.8,.16,-1.0,1.1,dark);
-    for(int i=0;i<31;++i) s.box(-4.25+i*.216,11.27,.045,.10,-1.04,1.16,steel);
-    for(double y:{-.8,-.3,.15}) s.box(-1,11.29,6.8,.12,y,.08,steel);
-    // Gate rails, lifting crosshead and handwheel housings.
-    for(double x:{-4.35,2.35}) s.box(x,9.35,.20,.28,-1.05,3.3,steel);
-    s.box(-1,9.35,7,.32,2.25,.25,steel);
-    for(double x:{-2.8,.8}) {
-        s.box(x,9.35,.65,.6,2.5,.48,steel);
-        pipe(s,{x,.4,9.35},{x,2.5,9.35},.055,steel,12);
-        s.box(x,9.65,1.55,.7,.8,.48,material(s,1415)); // rake drive
-        s.box(x,10.3,1.35,1.4,.48,.16,material(s,1417)); // rake conveyor
-        for(int i=0;i<6;++i) s.box(x-.55+i*.22,10.95,.05,.16,-.25,.85,steel);
+    constexpr double tau = 6.283185307179586;
+    const auto concrete = material(s,1371,{.81F,.80F,.74F,1});
+    const auto wet = material(s,1412,{.73F,.79F,.75F,1});
+    const auto metal = material(s,1390,{.58F,.63F,.63F,1});
+    const auto pipe_blue = material(s,1390,{.25F,.47F,.57F,1});
+    const auto dark = material(s,0,{.12F,.19F,.19F,1});
+    const double landing = std::max(.72,water_y+1.25);
+    const double submerged_base = std::min(bed_y-.6,water_y-1.7);
+
+    s.box(0,frontage-3.1,8.8,6.1,-.35,.51,concrete);
+    s.box(0,frontage-.85,3.15,1.7,.12,landing-.12,concrete);
+    s.box(0,-.55,2.25,2*frontage-1.10,.07,.10,s.pavement());
+    cabinet(s,3.,frontage-2.25);
+    light(s,-2.85,frontage-1.5,4.1);
+    for (const double side : {-1.,1.}) {
+        fence_run(s,side*4.25,frontage-5.9,side*4.25,frontage-.25);
+        fence_run(s,side*4.25,frontage-5.9,side*1.28,frontage-5.9);
     }
-    s.box(-1,7.5,8,1.35,.47,.22,material(s,1417));
-    rail(s,-4.9,6.85,2.9,6.85,.69);
-    rail(s,-4.9,8.15,2.9,8.15,.69);
-    s.box(2.35,5.9,1.3,2,.16,.34,concrete); // shore access to bridge
-    // Two smooth blue mains leave the pump house, bend down to the intake chamber.
-    const auto blue=material(s,1390,{.21F,.39F,.50F,1});
-    for(double x:{-2.5,.5}) {
-        pipe(s,{x,1.15,-.4},{x,1.15,4.9},.30,blue);
-        elbow(s,x,1.15,4.9,.6,.30,blue,false);
-        pipe(s,{x,.55,5.5},{x,.1,5.5},.30,blue);
-        for(double z:{1.,3.6}) {
-            s.box(x,z,.8,.55,.15,.69,concrete);
-            pipe(s,{x,1.15,z-.08},{x,1.15,z+.08},.37,steel);
-        }
-        // UVs stay inside one blue swatch, rather than wrapping the colour atlas.
-        const auto first=s.mesh.vertices.size();
-        pipe(s,{x,1.15,2.1},{x,1.15,2.4},.306,material(s,1416));
-        for(auto i=first;i<s.mesh.vertices.size();++i) {
-            auto& uv=s.mesh.vertices[i].road_coordinates;
-            uv[0]=.10F+uv[0]*4.F;
-            uv[1]=.05F+uv[1]*3.F;
+    // Split the shaft at the waterline so wet staining stops below the deck.
+    const auto point = [&](unsigned i,double y) -> Point {
+        const double angle=tau*i/32;
+        return {2.7*std::cos(angle),y,tower_z+1.75*std::sin(angle)};
+    };
+    for (unsigned i=0;i<32;++i) {
+        for (const auto& [bottom,top,mat] : std::array{
+            std::tuple{submerged_base,water_y+.24,wet},std::tuple{water_y+.24,landing,concrete}}) {
+            quad(s,{point(i,bottom),point(i,top),point(i+1,top),point(i+1,bottom)},mat,.48,top-bottom);
         }
     }
-    // Small animated aeration patch and pale broken eddies directly before the screen.
-    water(s,-1,11.85,5.5,.9,-.808,2);
-    const auto foam=material(s,0,{.60F,.68F,.62F,1});
-    for(int i=0;i<18;++i) {
-        const double a=i*.42,r=.22+i*.022;
-        s.cylinder(-1+std::cos(a)*r,11.9+std::sin(a)*r*.45,.035,-.79,.012,foam,8);
+    // Recessed grille on the water-facing end, with a robust concrete surround.
+    s.box(0,tower_z+1.76,2.15,.20,water_y-.78,.90,dark);
+    for (int bar=-6;bar<=6;++bar)
+        s.box(bar*.15,tower_z+1.89,.038,.07,water_y-.76,.90,metal);
+    for (const double y : {water_y-.75,water_y-.30,water_y+.13})
+        s.box(0,tower_z+1.90,2.12,.07,y,.08,metal);
+
+    const double bridge_end=tower_z-1.98;
+    s.box(0,(frontage-.8+bridge_end)*.5,2.1,bridge_end-frontage+.8,landing-.28,.28,s.deck());
+    for (const double side : {-1.,1.}) {
+        rail(s,side*.99,frontage-.75,side*.99,bridge_end,landing);
+        s.box(side*.85,(frontage-.7+bridge_end)*.5,.16,bridge_end-frontage+.7,landing-.53,.29,metal);
     }
-    for(double x:{-11.,-7.9}) {
-        s.box(x-1.35,-7,.08,5.2,.16,.015,material(s,0,{.85F,.85F,.78F,1}));
-        s.box(x,-9.6,2.7,.08,.16,.015,material(s,0,{.85F,.85F,.78F,1}));
+    const double grade_rise=landing-.17;
+    const unsigned steps=static_cast<unsigned>(std::ceil(grade_rise/.17));
+    for (unsigned step=0;step<steps;++step)
+        s.box(0,frontage-1.55-.29*(steps-step-.5),1.75,.29,.17,grade_rise*(step+1)/steps,concrete);
+    pipe(s,{-1.25,landing-.13,frontage-1.3},{-1.25,landing-.13,tower_z-.8},.18,pipe_blue,16);
+    pipe(s,{-1.25,.24,frontage-1.3},{-1.25,landing-.13,frontage-1.3},.18,pipe_blue,16);
+
+    s.box(0,tower_z,6.65,4.1,landing-.23,.23,concrete);
+    const batch_water_sites::Site upper{s.mesh,s.x,s.z,s.r,s.g+landing-.37,s.m,s.preview,s.valid,true};
+    building(upper,0,tower_z-.25,5.0,2.65,2.6,false,{.66F,.69F,.67F,1});
+    s.box(0,tower_z-1.63,1.05,.09,landing,2.02,metal);
+    for (const double side : {-1.,1.}) {
+        rail(s,side*3.22,tower_z-1.96,side*3.22,tower_z+1.96,landing);
+        rail(s,side*1.08,tower_z-1.96,side*3.22,tower_z-1.96,landing);
     }
-    batch_facility_props::parking(s,-11,-7,2);
-    light(s,12,3.8); light(s,-11,3.8);
+    rail(s,-3.22,tower_z+1.96,3.22,tower_z+1.96,landing);
 }
 }

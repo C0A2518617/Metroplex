@@ -48,34 +48,36 @@ float buildingFacadeAO(uint materialClass, float3 normal, float2 uv) {
     return 1.0f-occlusion*daylight;
 }
 float3 buildingGlassEnvironment(float3 reflected, float3 worldPosition, bool panelVariation) {
-    // Strong mode retains the directional skyline at every quality. The
-    // distant fallback avoids panel hashing and sky gradient work.
     if (buildingGlassStrong()) {
-        float elevation = saturate((reflected.y + .12f) * 1.5f);
-        if (shadowQuality <= .5f || materialTuning.w > 1.0f) elevation = .40f;
-        else if (panelVariation) {
+        float panelTilt = 0.0f;
+        if (panelVariation && shadowQuality > .5f && materialTuning.w <= 1.0f) {
             float3 cell = floor(worldPosition / 3.2f);
-            elevation = saturate(elevation + (frac(dot(cell,float3(.1031f,.11369f,.13787f)))*2.0f-1.0f)*.09f);
+            panelTilt = (frac(dot(cell,float3(.1031f,.11369f,.13787f))) - .5f)*.07f;
         }
-        float3 sky = lerp(float3(.78f,.83f,.84f), float3(.24f,.53f,.78f), elevation);
-        sky = lerp(sky,float3(.48f,.53f,.55f),weatherWetness()*.55f);
-        // Blocky, deterministic panorama at the horizon. Direction, rather
-        // than camera position, anchors it as an infinitely distant skyline.
-        // The panel tilt above gives neighbouring panes distinct reflections.
-        {
+        const float rayHeight = reflected.y + panelTilt;
+        const float sunSide = saturate(dot(reflected.xz,sunDirection.xz)*.7f+.5f);
+        const float overcast = saturate(max(weatherWetness(),vegetationTuning.w*.78f));
+        const float elevation = smoothstep(-.04f,.65f,rayHeight);
+        const float3 horizon = lerp(float3(.49f,.61f,.73f),float3(.83f,.77f,.66f),sunSide);
+        float3 sky = lerp(horizon,float3(.14f,.32f,.57f),elevation);
+        sky = lerp(sky,lerp(float3(.49f,.54f,.58f),float3(.39f,.46f,.53f),elevation),overcast);
+        float skylineHeight = .07f;
+        if (daylight > .01f && abs(rayHeight-.08f) < .23f) {
             float azimuth = atan2(reflected.z, reflected.x) * 5.093f;
-            float block = floor(azimuth);
+            // Wrap the panorama at the azimuth seam so an orbit stays continuous.
+            float block = floor(frac((azimuth+.5f)/32.0f)*32.0f);
             float hash = frac(block * .1031f);
             hash *= hash + 33.33f;
-            float height = .035f + .24f * frac(hash * (hash + hash));
-            float panelOffset = panelVariation && shadowQuality > .5f && materialTuning.w <= 1.0f ?
-                (elevation - saturate((reflected.y + .12f) * 1.5f)) * .45f : 0.0f;
-            float skyline = 1.0f - smoothstep(height - .025f, height + .025f, reflected.y + panelOffset);
-            float3 city = float3(.12f,.18f,.23f) * lerp(float3(1,1,1),sunColor,.65f);
-            sky = lerp(sky,city,skyline * .78f);
+            skylineHeight += .10f * (frac(hash * (hash + hash))-.5f) *
+                (1.0f-smoothstep(.16f,.23f,abs(rayHeight-.08f)));
         }
-        // The scene's sun colour tracks sunset; night retains only a dim sky.
-        return sky * lerp(float3(1,1,1),sunColor,.48f) * daylight +
+        // Looking down from a tall building keeps some daylight reflected from
+        // roofs and streets, even when the sky itself is below the pane's view.
+        const float skyline = 1.0f-smoothstep(skylineHeight-.065f,skylineHeight+.065f,rayHeight);
+        const float3 city = lerp(float3(.095f,.13f,.17f),float3(.25f,.26f,.24f),sunSide);
+        sky = lerp(sky,city,skyline*lerp(.81f,.67f,overcast));
+        return sky * lerp(1.0f.xxx,min(sunColor,1.0f.xxx),.48f) * daylight *
+            lerp(1.0f,.64f,eveningLightWeight()) +
             (float3(.012f,.018f,.032f)+float3(.045f,.024f,.010f)*(1.0f-smoothstep(.02f,.22f,abs(reflected.y)))) * (1.0f-daylight);
     }
     // Constant-colour fallback on low quality or distant detail bands.
@@ -123,5 +125,22 @@ float buildingGlassMaterialScale(float3 tint, float roughness, float reflectivit
     float clearGlass = smoothstep(.16f,.28f,luma);
     return lerp(.55f,1.05f,clearGlass) *
         lerp(1.12f,.82f,saturate(roughness)) * lerp(.85f,1.15f,saturate(reflectivity));
+}
+
+// Coated residential panes use the same sky lobe at every distance.
+// The close path adds one broad cloud evaluation inside that lobe.
+float3 coatedTowerGlass(float3 radiance, float3 reflected, float faceView,
+    float3 tint, float reflectivity, bool closeView) {
+    const float coating=smoothstep(.28f,.56f,reflectivity);
+    const float grazing=smoothstep(.08f,.84f,1.0f-saturate(abs(faceView)));
+    const float boost=coating*grazing*daylight;
+    [branch] if (closeView && boost>.02f && reflected.y>-.05f) {
+        const float cloud=cinemaNoise(reflected.xz*3.7f+reflected.y*float2(2.1f,-1.6f));
+        const float clearCloud=smoothstep(.42f,.72f,cloud)*smoothstep(-.05f,.34f,reflected.y);
+        radiance+=lerp(float3(.16f,.19f,.23f),sunColor*.25f,.45f)*clearCloud*boost*
+            (1.0f-.65f*weatherWetness());
+    }
+    const float neutral=dot(tint,float3(.2126f,.7152f,.0722f));
+    return radiance*(1.0f+.34f*boost)*(1.0f+(tint-neutral)*coating*1.1f);
 }
 #endif

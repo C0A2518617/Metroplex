@@ -1,6 +1,6 @@
 {
   "id": "com-low-ka-corner-shop-01",
-  "revision": 1,
+  "revision": 3,
   "name": "Key Art Corner Shop",
   "use": "commercial",
   "density": "low",
@@ -12,35 +12,59 @@
   "variants": 0,
   "masses": [
     {
-      "width": 8.4,
-      "depth": 7,
-      "roof": "hip",
-      "roof_material": "kawara",
-      "roof_pitch_deg": 18,
-      "eave": 0.5,
-      "span": 3,
+      "width": 8.1,
+      "depth": 6.8,
+      "x": -0.33,
+      "z": 0.12,
+      "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": 3.1,
+          "height": 2.83,
           "finish": "mortar",
           "color": "#c6b9a5",
-          "window": "sliding",
-          "window_width": 1.6,
-          "window_height": 1.8,
-          "sill": 0.25,
-          "balcony": "none"
+          "window": "fixed",
+          "window_width": 1.15,
+          "window_height": 1.6,
+          "sill": 0.56,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.075,
+            "color": "#534d42",
+            "depth": 0.12
+          },
+          "window_sill_wall": {
+            "width_extra": 0.12,
+            "depth": 0.08,
+            "color": "#6f5541"
+          }
         }
       ],
-      "z": -0.5,
-      "corner_cut": 0.6,
-      "corner_windows": true
+      "roof": "hip",
+      "roof_material": "kawara",
+      "roof_pitch_deg": 17,
+      "eave": 0.35,
+      "span": 1.5,
+      "corner_cut": 1.5,
+      "windowless_sides": [
+        "left"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 0.9,
+          "count": 1,
+          "width": 1.0,
+          "height": 2.05,
+          "personnel": true
+        }
+      ]
     }
   ],
   "ground": "shop",
   "storefront": {
     "type": "glass-sash",
-    "bays": 2,
+    "bays": 1,
     "signs": [
       {
         "kind": "awning",
@@ -50,7 +74,8 @@
     ]
   },
   "attachments": {
-    "ac_units": 1
+    "ac_units": 1,
+    "downpipes": 1
   },
   "site": {
     "kind": "default",

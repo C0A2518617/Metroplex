@@ -1,20 +1,23 @@
 #include "engine/graphics/city_detail_tuning.h"
 #include "engine/graphics/async_building_details.h"
-#include "engine/graphics/mesh_visibility.h"
+#include "engine/graphics/authored_surface_tags.h"
+#include "engine/graphics/contiguous_mesh_visibility.h"
+#include "engine/graphics/industrial_smoke.h"
 #include "engine/jobs/job_system.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include <chrono>
 #include <cmath>
 #include <future>
 #include <limits>
-#include <limits>
+#include <mutex>
 #include <stdexcept>
+#include <unordered_map>
 
 namespace metroplex::graphics {
-std::vector<BuildingDetailTile> building_detail_tiles(double x, double z) {
+std::vector<BuildingDetailTile> building_detail_tiles(double x, double z, double radius) {
     std::vector<BuildingDetailTile> result;
     if (!std::isfinite(x) || !std::isfinite(z) || std::abs(x) > 1e9 || std::abs(z) > 1e9) return result;
-    constexpr double radius = 388.0;
+    if (!std::isfinite(radius) || radius <= 0.0 || radius > 2048.0) return result;
     for (auto tz = static_cast<std::int32_t>(std::floor((z-radius)/128)); tz <= std::floor((z+radius)/128); ++tz)
         for (auto tx = static_cast<std::int32_t>(std::floor((x-radius)/128)); tx <= std::floor((x+radius)/128); ++tx) {
             const BuildingDetailTile tile{tx,tz};
@@ -121,6 +124,87 @@ std::vector<BuildingDetailTile> building_detail_tiles(const RoadCamera& camera,
     for(std::size_t index=0U;index<count;++index) result.push_back(candidates[index].tile);
     return result;
 }
+BuildingDetailRenderData prepare_building_detail_render_data(const RoadRenderMesh& mesh) {
+    BuildingDetailRenderData data;
+    bool has_smoke = false;
+    data.surface_tags = authored_surface_tags(mesh, industrial_smoke_marker, &has_smoke);
+    if (has_smoke) data.smoke_ranges = industrial_smoke_ranges(mesh.vertices, mesh.indices);
+    data.bounds = mesh_vertex_bounds(mesh.vertices);
+    data.colour_ranges = contiguous_mesh_visibility_ranges(mesh, 64U);
+    data.overlay_bins = build_overlay_pass_bins(mesh, data.surface_tags, data.colour_ranges);
+    data.texture_ids = requested_texture_ids(mesh);
+    const auto upload_indices=data.overlay_bins.upload_indices.empty() ?
+        std::span<const std::uint32_t>(mesh.indices) : std::span<const std::uint32_t>(data.overlay_bins.upload_indices);
+    if (!mesh.vertices.empty()) {
+        data.compact=compact_tile_mesh(mesh.vertices,upload_indices,data.surface_tags,false);
+        const auto compact_bytes=data.compact.dictionary.vertices.size()*sizeof(TileDictionaryVertex)+
+            data.compact.attribute_words.size()*sizeof(std::uint32_t)+
+            data.compact.indices16.size()*sizeof(std::uint16_t)+data.compact.indices32.size()*sizeof(std::uint32_t);
+        const auto ordinary_bytes=mesh.vertices.size()*(sizeof(RoadRenderVertex)+sizeof(std::uint8_t))+
+            upload_indices.size()*sizeof(std::uint32_t);
+        data.dictionary=data.compact.dictionary.surface_tags_packed && compact_bytes<ordinary_bytes;
+        if (!data.dictionary) data.compact={};
+    }
+    return data;
+}
+
+bool BuildingDetailResidency::update(const RoadCamera& source, std::uint32_t width,
+    std::uint32_t height, const VisualTuningValues& tuning) {
+    const double x=std::floor(source.center_x/128.0)*128.0+64.0;
+    const double z=std::floor(source.center_y/128.0)*128.0+64.0;
+    const std::array<double,14> residency_key{x,z,source.yaw,source.pitch,source.vertical_fov,
+        static_cast<double>(source.projection),static_cast<double>(width),static_cast<double>(height),
+        tuning.get(VisualTuningId::DetailRadius),tuning.get(VisualTuningId::DetailPixelThreshold),
+        tuning.get(VisualTuningId::DetailHysteresis),double(source.allow_horizon),double(source.allow_capture_upward_pitch),
+        double(source.high_resolution)};
+    if (valid_ && key_==residency_key) return false;
+    key_=residency_key;valid_=true;tiles_.clear();keys_.clear();
+    for(auto& tiles:layer_tiles_)tiles.clear();
+    for(auto& keys:layer_keys_)keys.clear();
+    if (!width || !height || !std::all_of(residency_key.begin(),residency_key.end(),[](double value){return std::isfinite(value);}) ||
+        std::abs(x)>1e9 || std::abs(z)>1e9) return true;
+    const double threshold=tuning.get(VisualTuningId::DetailPixelThreshold);
+    const double maximum_height=.35*height/(threshold*.4*(1.0-tuning.get(VisualTuningId::DetailHysteresis)));
+    std::array<std::unordered_map<std::uint64_t,BuildingDetailTile>,2> selected;
+    // Sample the actual bounded view demand along the eye sweep. A 32 m
+    // height step moves the eye less than a tile at normal gameplay FOV;
+    // neighboring tiles cover between-step and snapped-focus boundaries.
+    auto camera=source;camera.center_x=x;camera.center_y=z;
+    const double step=std::min(32.0,64.0*2.0*std::tan(std::clamp(source.vertical_fov,.05,3.0)*.5));
+    for(double h=2.0;h<=maximum_height+step;h+=step) {
+        camera.world_height=std::min(h,maximum_height);
+        camera.distance=camera.world_height/(2.0*std::tan(std::clamp(camera.vertical_fov,.05,3.0)*.5));
+        const auto near_band=visual_detail_band_for_camera(height,camera.distance,camera.vertical_fov,
+            camera.world_height,camera.projection==CameraProjection::Perspective,VisualDetailBand::Near,tuning);
+        const auto mid_band=visual_detail_band_for_camera(height,camera.distance,camera.vertical_fov,
+            camera.world_height,camera.projection==CameraProjection::Perspective,VisualDetailBand::Mid,tuning);
+        const auto demand=building_detail_tiles(camera,width,height,tuning);
+        for(std::size_t layer=0;layer<2;++layer) {
+            if(layer==0 ? near_band>VisualDetailBand::Near : mid_band!=VisualDetailBand::Mid) continue;
+            for(auto tile:demand) for(int dz=-1;dz<=1;++dz) for(int dx=-1;dx<=1;++dx) {
+                const BuildingDetailTile guard{tile.x+dx,tile.z+dz};
+                selected[layer].try_emplace(guard.key(),guard);
+            }
+        }
+    }
+    std::unordered_map<std::uint64_t,BuildingDetailTile> all;
+    const auto nearer=[=](auto a,auto b) {
+        const auto distance=[=](auto tile){return std::hypot((tile.x+.5)*128.0-x,(tile.z+.5)*128.0-z);};
+        const auto da=distance(a),db=distance(b);
+        return da==db?a.key()<b.key():da<db;
+    };
+    for(std::size_t layer=0;layer<2;++layer) {
+        auto& tiles=layer_tiles_[layer];auto& keys=layer_keys_[layer];tiles.clear();keys.clear();
+        for(auto [key,tile]:selected[layer]) {tiles.push_back(tile);all.try_emplace(key,tile);}
+        std::sort(tiles.begin(),tiles.end(),nearer);
+        for(auto tile:tiles)keys.push_back(tile.key());
+    }
+    for(auto [key,tile]:all)tiles_.push_back(tile);
+    std::sort(tiles_.begin(),tiles_.end(),nearer);
+    for(auto tile:tiles_)keys_.push_back(tile.key());
+    return true;
+}
+
 struct AsyncBuildingDetails::State {
     struct Scene {
         std::shared_ptr<const building::ParcelBuildingSystem> buildings;
@@ -128,19 +212,30 @@ struct AsyncBuildingDetails::State {
         std::filesystem::path root;
         std::shared_ptr<const terrain::TerrainHeightfield> terrain;
         std::uint64_t tick, city_epoch;
+        // Built once on a detail worker. The immutable building
+        // snapshot keeps membership pointers valid for the scene's lifetime.
+        std::once_flag membership_ready;
+        std::unordered_map<std::uint64_t,std::vector<const building::BuildingEntity*>> members_by_tile;
         Scene(std::shared_ptr<const building::ParcelBuildingSystem> b, const assets::GrowableBuildingCatalog& c,
             const std::filesystem::path& r, std::shared_ptr<const terrain::TerrainHeightfield> t, std::uint64_t time, std::uint64_t epoch)
             : buildings(std::move(b)), catalog(c), root(r), terrain(std::move(t)), tick(time), city_epoch(epoch) {}
     };
     struct Output { BuildingDetailResult result; std::uint64_t epoch; };
     std::uint64_t epoch = 0;
-    std::shared_ptr<const Scene> scene;
-    std::future<Output> running;
-    jobs::JobSystem worker{1}; // joins before snapshots/future are destroyed
+    std::uint64_t requests = 0;
+    std::shared_ptr<Scene> scene;
+    struct Running {
+        std::uint64_t tile, epoch;
+        GrowableMeshLayer layer;
+        std::future<Output> result;
+    };
+    std::vector<Running> running;
+    jobs::JobSystem worker{4}; // joins before snapshots/futures are destroyed
 };
 AsyncBuildingDetails::AsyncBuildingDetails() : state_(std::make_unique<State>()) {}
 AsyncBuildingDetails::~AsyncBuildingDetails() = default;
-bool AsyncBuildingDetails::busy() const noexcept { return state_->running.valid(); }
+bool AsyncBuildingDetails::busy() const noexcept { return !state_->running.empty(); }
+std::uint64_t AsyncBuildingDetails::requests() const noexcept { return state_->requests; }
 void AsyncBuildingDetails::invalidate() { ++state_->epoch; state_->scene.reset(); }
 void AsyncBuildingDetails::prepare(const building::ParcelBuildingSystem& b,
     const assets::GrowableBuildingCatalog& c, const std::filesystem::path& root,
@@ -168,9 +263,13 @@ void AsyncBuildingDetails::prepare_shared(std::shared_ptr<const building::Parcel
     ++state_->epoch;
     state_->scene = std::move(scene);
 }
-bool AsyncBuildingDetails::request(BuildingDetailTile tile, bool compact_base, float detail_density, GrowableMeshLayer layer) {
+bool AsyncBuildingDetails::request(BuildingDetailTile tile, bool compact_base, float detail_density,
+    GrowableMeshLayer layer, bool parallel) {
     auto& state = *state_;
-    if (busy() || !state.scene) return false;
+    if (!state.scene || state.running.size() >= (parallel ? 4U : 1U)) return false;
+    if (std::any_of(state.running.begin(), state.running.end(), [&](const auto& running) {
+        return running.epoch == state.epoch && running.tile == tile.key() && running.layer == layer;
+    })) return false;
     auto task = std::make_shared<std::packaged_task<State::Output()>>(
         [scene=state.scene, epoch=state.epoch, tile, compact_base, detail_density, layer] {
             const CityDetailTuningScope quality_scope(compact_base?1.F:detail_density);
@@ -178,24 +277,64 @@ bool AsyncBuildingDetails::request(BuildingDetailTile tile, bool compact_base, f
             BuildingDetailResult result;
             result.tile = tile;
             result.city_epoch = scene->city_epoch;
+            result.layer = layer;
             const auto bounds = tile.bounds();
+            std::span<const building::BuildingEntity* const> members;
+            if (!compact_base) {
+                std::call_once(scene->membership_ready, [&] {
+                    decltype(scene->members_by_tile) index;
+                    for (const auto& building : scene->buildings->buildings()) {
+                        if (building.lifecycle == building::BuildingLifecycleState::Demolished) continue;
+                        const auto* parcel = scene->buildings->find(building.parcel);
+                        if (!parcel) continue;
+                        const auto x = std::floor(parcel->footprint.center_x / 128.0);
+                        const auto z = std::floor(parcel->footprint.center_z / 128.0);
+                        if (!std::isfinite(x) || !std::isfinite(z) ||
+                            x < std::numeric_limits<std::int32_t>::min() ||
+                            x > std::numeric_limits<std::int32_t>::max() ||
+                            z < std::numeric_limits<std::int32_t>::min() ||
+                            z > std::numeric_limits<std::int32_t>::max()) continue;
+                        const BuildingDetailTile owner{static_cast<std::int32_t>(x), static_cast<std::int32_t>(z)};
+                        index[owner.key()].push_back(&building);
+                    }
+                    scene->members_by_tile = std::move(index);
+                });
+                const auto found = scene->members_by_tile.find(tile.key());
+                if (found == scene->members_by_tile.end()) {
+                    result.build_ms = std::chrono::duration<double,std::milli>(
+                        std::chrono::steady_clock::now()-start).count();
+                    return State::Output{std::move(result),epoch};
+                }
+                members = found->second;
+            }
             (void)build_growable_building_mesh(*scene->buildings,scene->catalog,scene->root,
                 scene->terrain.get(),scene->tick,result.mesh,&result.metrics,&result.error,
                 {true,0,0,260},compact_base?(layer==GrowableMeshLayer::FarBase?layer:GrowableMeshLayer::CompactBase):layer,
-                compact_base?nullptr:&bounds);
+                compact_base?nullptr:&bounds, 0, false, members);
+            if (result.error.empty()) {
+                result.render_data = prepare_building_detail_render_data(result.mesh);
+            }
             result.build_ms = std::chrono::duration<double,std::milli>(
                 std::chrono::steady_clock::now()-start).count();
             return State::Output{std::move(result),epoch};
         });
-    state.running = task->get_future();
+    state.running.push_back({tile.key(), state.epoch, layer, task->get_future()});
+    ++state.requests;
     state.worker.submit_named("building detail tile",[task] { (*task)(); });
     return true;
 }
 std::optional<BuildingDetailResult> AsyncBuildingDetails::poll() {
     auto& s = *state_;
-    if (!s.running.valid() || s.running.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return {};
-    auto out = s.running.get();
-    if (!s.scene || out.epoch != s.epoch) return {};
-    return std::move(out.result);
+    for (auto it = s.running.begin(); it != s.running.end();) {
+        if (it->result.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+            ++it;
+            continue;
+        }
+        auto task = std::move(it->result);
+        it = s.running.erase(it);
+        auto out = task.get();
+        if (s.scene && out.epoch == s.epoch) return std::move(out.result);
+    }
+    return {};
 }
 }

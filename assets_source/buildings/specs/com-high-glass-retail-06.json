@@ -1,8 +1,8 @@
 {
   "id": "com-high-glass-retail-06",
   "extends": "station-retail",
-  "revision": 4,
-  "name": "青緑カーテンウォールと袖看板の商業館",
+  "revision": 5,
+  "name": "斜めグリッドのガラス商業館",
   "use": "commercial",
   "density": "high",
   "level": 3,
@@ -12,178 +12,574 @@
   "seed": 730306,
   "masses": [
     {
-      "width": {
-        "min": 27.9,
-        "max": 30
-      },
-      "depth": {
-        "min": 21.39,
-        "max": 23
-      },
+      "width": 30,
+      "depth": 21,
       "x": 0,
-      "z": -1,
+      "z": 1.5,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": 4,
+          "height": 4.8,
           "finish": "ceramic-tile",
-          "color": {
-            "any": [
-              "#484f50",
-              "#4f6366",
-              "#665b53"
-            ]
-          },
-          "window": "fixed",
-          "window_width": {
-            "min": 1.8,
-            "max": 2.06
-          },
-          "window_height": {
-            "min": 1.35,
-            "max": 1.545
-          },
-          "sill": 0.8,
-          "balcony": "none"
-        },
-        {
-          "count": 1,
-          "height": 3.5,
-          "finish": "curtain",
-          "color": {
-            "any": [
-              "#899898",
-              "#768083",
-              "#717e7b"
-            ]
-          },
-          "window": "ribbon",
-          "window_width": {
-            "min": 1.8,
-            "max": 2.06
-          },
-          "window_height": {
-            "min": 2.34,
-            "max": 2.678
-          },
-          "sill": 0.25,
-          "balcony": "none",
-          "emphasized_mullions": true
+          "color": "#3d4548",
+          "window": "louvre",
+          "window_width": 3.25,
+          "window_height": 2.25,
+          "sill": 0.18
         }
       ],
-      "roof": "flat-parapet",
+      "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": {
-        "min": 0.112,
-        "max": 0.15
-      },
-      "span": {
-        "min": 5.64,
-        "max": 6.72
-      },
-      "terrace_rail": true
+      "eave": 0,
+      "span": 16,
+      "windowless_sides": [
+        "right"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 6.5,
+          "width": 3.2,
+          "height": 3.2
+        },
+        {
+          "side": "back",
+          "position": 2.3,
+          "width": 1.2,
+          "height": 2.25,
+          "personnel": true
+        }
+      ]
     },
     {
-      "width": {
-        "min": 20.46,
-        "max": 22
-      },
-      "depth": {
-        "min": 15.81,
-        "max": 17
-      },
-      "x": 2,
-      "z": -2,
-      "base": 7.5,
+      "width": 30,
+      "depth": 21,
+      "x": 0,
+      "z": 1.5,
+      "base": 4.8,
       "storeys": [
         {
-          "count": {
-            "min": 7,
-            "max": 8
-          },
-          "height": {
-            "min": 3.22,
-            "max": 3.38
-          },
+          "count": 8,
+          "height": 3.65,
           "finish": "curtain",
-          "color": {
-            "any": [
-              "#7a8788",
-              "#768083",
-              "#717e7b"
-            ]
-          },
+          "color": "#526f73",
           "window": "ribbon",
-          "window_width": {
-            "min": 1.8,
-            "max": 2.06
-          },
-          "window_height": {
-            "min": 2.385,
-            "max": 2.729
-          },
-          "sill": 0.25,
-          "balcony": "none",
-          "emphasized_mullions": true,
-          "spandrel_color": {
-            "any": [
-              "#35636c",
-              "#467783"
-            ]
+          "window_width": 3.8,
+          "window_height": 2.9,
+          "sill": 0.35,
+          "tower_facade": true,
+          "slab_color": "#354246",
+          "spandrel_color": "#26393d",
+          "spandrel_every": 2,
+          "window_frame": {
+            "width": 0.08,
+            "depth": 0.18,
+            "color": "#384d50"
           }
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": {
-        "min": 0.112,
-        "max": 0.15
-      },
-      "span": {
-        "min": 4.23,
-        "max": 5.04
-      },
-      "corner_cut": {
-        "min": 0.9,
-        "max": 1
-      },
-      "corner_windows": true,
-      "crown": {
-        "any": [
-          "louvres",
-          "parapet"
-        ]
-      }
+      "eave": 0,
+      "span": 8,
+      "service_side": "right"
     }
   ],
-  "ground": "lobby",
+  "ground": "shop",
   "storefront": {
-    "bays": {
-      "min": 2,
-      "max": 3
-    }
+    "type": "glass-sash",
+    "bays": 2,
+    "signs": []
   },
   "attachments": {
     "ac_units": 0,
-    "meters": {
-      "min": 3,
-      "max": 5
-    },
-    "downpipes": {
-      "min": 1,
-      "max": 3
-    },
+    "meters": 2,
+    "downpipes": 1,
     "planters": false,
-    "entrance_canopy": true
+    "rooftop_cooling": true
   },
   "variants": 4,
   "site": {
-    "kind": "landscaped",
+    "kind": "danchi-court",
+    "paving": "paving-grey",
+    "boundary": "none",
     "carport": false,
-    "street_wall": false
+    "street_wall": false,
+    "life": "none"
   },
-  "variants_count": 6
+  "variants_count": 6,
+  "shapes": [
+    {},
+    {
+      "masses": [
+        {
+          "width": 30,
+          "depth": 21,
+          "x": 0,
+          "z": 1.5,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 4.8,
+              "finish": "ceramic-tile",
+              "color": "#3d4548",
+              "window": "louvre",
+              "window_width": 3.25,
+              "window_height": 2.25,
+              "sill": 0.18
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 16,
+          "windowless_sides": [
+            "right"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 6.5,
+              "width": 3.2,
+              "height": 3.2
+            },
+            {
+              "side": "back",
+              "position": 2.3,
+              "width": 1.2,
+              "height": 2.25,
+              "personnel": true
+            }
+          ]
+        },
+        {
+          "width": 27.5,
+          "depth": 20.8,
+          "x": 1.25,
+          "z": 1.4,
+          "base": 4.8,
+          "storeys": [
+            {
+              "count": 8,
+              "height": 3.65,
+              "finish": "curtain",
+              "color": "#526f73",
+              "window": "ribbon",
+              "window_width": 3.8,
+              "window_height": 2.9,
+              "sill": 0.35,
+              "tower_facade": true,
+              "slab_color": "#354246",
+              "spandrel_color": "#26393d",
+              "spandrel_every": 2,
+              "window_frame": {
+                "width": 0.08,
+                "depth": 0.18,
+                "color": "#384d50"
+              }
+            }
+          ],
+          "roof": "flat-parapet",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 8,
+          "service_side": "right"
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 30,
+          "depth": 21,
+          "x": 0,
+          "z": 1.5,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 4.8,
+              "finish": "ceramic-tile",
+              "color": "#3d4548",
+              "window": "louvre",
+              "window_width": 3.25,
+              "window_height": 2.25,
+              "sill": 0.18
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 16,
+          "windowless_sides": [
+            "right"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 6.5,
+              "width": 3.2,
+              "height": 3.2
+            },
+            {
+              "side": "back",
+              "position": 2.3,
+              "width": 1.2,
+              "height": 2.25,
+              "personnel": true
+            }
+          ]
+        },
+        {
+          "width": 27.5,
+          "depth": 20.8,
+          "x": -1.25,
+          "z": 1.4,
+          "base": 4.8,
+          "storeys": [
+            {
+              "count": 8,
+              "height": 3.65,
+              "finish": "curtain",
+              "color": "#526f73",
+              "window": "ribbon",
+              "window_width": 3.8,
+              "window_height": 2.9,
+              "sill": 0.35,
+              "tower_facade": true,
+              "slab_color": "#354246",
+              "spandrel_color": "#26393d",
+              "spandrel_every": 2,
+              "window_frame": {
+                "width": 0.08,
+                "depth": 0.18,
+                "color": "#384d50"
+              }
+            }
+          ],
+          "roof": "flat-parapet",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 8,
+          "service_side": "right"
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 30,
+          "depth": 21,
+          "x": 0,
+          "z": 1.5,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 4.8,
+              "finish": "ceramic-tile",
+              "color": "#3d4548",
+              "window": "louvre",
+              "window_width": 3.25,
+              "window_height": 2.25,
+              "sill": 0.18
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 16,
+          "windowless_sides": [
+            "right"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 6.5,
+              "width": 3.2,
+              "height": 3.2
+            },
+            {
+              "side": "back",
+              "position": 2.3,
+              "width": 1.2,
+              "height": 2.25,
+              "personnel": true
+            }
+          ]
+        },
+        {
+          "width": 30,
+          "depth": 21,
+          "x": 0,
+          "z": 1.5,
+          "base": 4.8,
+          "storeys": [
+            {
+              "count": 9,
+              "height": 3.65,
+              "finish": "curtain",
+              "color": "#526f73",
+              "window": "ribbon",
+              "window_width": 3.8,
+              "window_height": 2.9,
+              "sill": 0.35,
+              "tower_facade": true,
+              "slab_color": "#354246",
+              "spandrel_color": "#26393d",
+              "spandrel_every": 2,
+              "window_frame": {
+                "width": 0.08,
+                "depth": 0.18,
+                "color": "#384d50"
+              }
+            }
+          ],
+          "roof": "flat-parapet",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 8,
+          "service_side": "right"
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 30,
+          "depth": 21,
+          "x": 0,
+          "z": 1.5,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 4.8,
+              "finish": "ceramic-tile",
+              "color": "#3d4548",
+              "window": "louvre",
+              "window_width": 3.25,
+              "window_height": 2.25,
+              "sill": 0.18
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 16,
+          "windowless_sides": [
+            "right"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 6.5,
+              "width": 3.2,
+              "height": 3.2
+            },
+            {
+              "side": "back",
+              "position": 2.3,
+              "width": 1.2,
+              "height": 2.25,
+              "personnel": true
+            }
+          ]
+        },
+        {
+          "width": 30,
+          "depth": 21,
+          "x": 0,
+          "z": 1.5,
+          "base": 4.8,
+          "storeys": [
+            {
+              "count": 7,
+              "height": 3.65,
+              "finish": "curtain",
+              "color": "#526f73",
+              "window": "ribbon",
+              "window_width": 3.8,
+              "window_height": 2.9,
+              "sill": 0.35,
+              "tower_facade": true,
+              "slab_color": "#354246",
+              "spandrel_color": "#26393d",
+              "spandrel_every": 2,
+              "window_frame": {
+                "width": 0.08,
+                "depth": 0.18,
+                "color": "#384d50"
+              }
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 8,
+          "service_side": "right"
+        },
+        {
+          "width": 25,
+          "depth": 20.6,
+          "x": 2.5,
+          "z": 1.45,
+          "base": 30.35,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.65,
+              "finish": "curtain",
+              "color": "#526f73",
+              "window": "ribbon",
+              "window_width": 3.8,
+              "window_height": 2.9,
+              "sill": 0.35,
+              "tower_facade": true,
+              "slab_color": "#354246",
+              "spandrel_color": "#26393d",
+              "spandrel_every": 2,
+              "window_frame": {
+                "width": 0.08,
+                "depth": 0.18,
+                "color": "#384d50"
+              }
+            }
+          ],
+          "roof": "flat-parapet",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 8,
+          "service_side": "right"
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 30,
+          "depth": 21,
+          "x": 0,
+          "z": 1.5,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 4.8,
+              "finish": "ceramic-tile",
+              "color": "#3d4548",
+              "window": "louvre",
+              "window_width": 3.25,
+              "window_height": 2.25,
+              "sill": 0.18
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 16,
+          "windowless_sides": [
+            "right"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": 6.5,
+              "width": 3.2,
+              "height": 3.2
+            },
+            {
+              "side": "back",
+              "position": 2.3,
+              "width": 1.2,
+              "height": 2.25,
+              "personnel": true
+            }
+          ]
+        },
+        {
+          "width": 30,
+          "depth": 21,
+          "x": 0,
+          "z": 1.5,
+          "base": 4.8,
+          "storeys": [
+            {
+              "count": 7,
+              "height": 3.65,
+              "finish": "curtain",
+              "color": "#526f73",
+              "window": "ribbon",
+              "window_width": 3.8,
+              "window_height": 2.9,
+              "sill": 0.35,
+              "tower_facade": true,
+              "slab_color": "#354246",
+              "spandrel_color": "#26393d",
+              "spandrel_every": 2,
+              "window_frame": {
+                "width": 0.08,
+                "depth": 0.18,
+                "color": "#384d50"
+              }
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 8,
+          "service_side": "right"
+        },
+        {
+          "width": 25,
+          "depth": 20.6,
+          "x": -2.5,
+          "z": 1.45,
+          "base": 30.35,
+          "storeys": [
+            {
+              "count": 2,
+              "height": 3.65,
+              "finish": "curtain",
+              "color": "#526f73",
+              "window": "ribbon",
+              "window_width": 3.8,
+              "window_height": 2.9,
+              "sill": 0.35,
+              "tower_facade": true,
+              "slab_color": "#354246",
+              "spandrel_color": "#26393d",
+              "spandrel_every": 2,
+              "window_frame": {
+                "width": 0.08,
+                "depth": 0.18,
+                "color": "#384d50"
+              }
+            }
+          ],
+          "roof": "flat-parapet",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 8,
+          "service_side": "right"
+        }
+      ]
+    }
+  ]
 }

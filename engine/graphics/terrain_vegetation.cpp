@@ -699,8 +699,10 @@ std::vector<TerrainVegetationTile> TerrainVegetationCanonicalCache::select_lod(
         view.id=id; view.bounds=found->second.bounds;
         view.instances.reserve(std::min(remaining,found->second.instances.size()));
         for (auto instance : found->second.instances) {
-            const double distance=std::hypot(instance.position[0]-cx,instance.position[2]-cz);
-            if (distance < request.minimum_distance || distance >= request.maximum_distance) continue;
+            if (!request.include_complete_tiles) {
+                const double distance=std::hypot(instance.position[0]-cx,instance.position[2]-cz);
+                if (distance < request.minimum_distance || distance >= request.maximum_distance) continue;
+            }
             instance.land_cover=(instance.land_cover & ~(3U << 8U))|
                 (static_cast<std::uint32_t>(request.lod)<<8U);
             view.instances.push_back(instance);

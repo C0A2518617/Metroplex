@@ -562,7 +562,7 @@ def main() -> int:
                   'growable_building_revisions(' in native_app and
                   'auto revision = building_revisions.scene;' in native_app and
                   'graphics::GrowableMeshLayer::CompactBase' in native_app and
-                  'renderer.stage_building_detail(ready.tile.key(),ready.mesh,ready.city_epoch)' in native_app and
+                  re.search(r'renderer\.stage_building_detail\(ready(?:,\s*prewarm_initial_details)?\)', native_app) is not None and
                   'focus_revision' not in native_app,
                   "authored city buildings have regressed into transient preview uploads")
     check.require(all(token in native_app for token in (

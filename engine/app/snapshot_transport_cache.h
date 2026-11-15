@@ -29,7 +29,7 @@ struct SnapshotTransportPacket {
 // Prepare never changes committed state. Call commit only after post succeeds.
 class SnapshotTransportCache {
 public:
-    [[nodiscard]] SnapshotTransportPacket prepare(std::string_view full,
+    [[nodiscard]] SnapshotTransportPacket prepare(std::string full,
         SnapshotFieldRange history_range, SnapshotFieldRange feed_range,
         std::string_view history, std::string_view feed,
         std::uint64_t bridge_generation, std::uint64_t city_generation) const;

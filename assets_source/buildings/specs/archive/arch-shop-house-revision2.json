@@ -1,0 +1,76 @@
+{
+  "id": "arch-shop-house",
+  "name": "??????????",
+  "use": "commercial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 10,
+  "lot_depth": 10,
+  "frontage": 10,
+  "seed": 10011,
+  "extends": "shop-house",
+  "masses": [
+    {
+      "width": {
+        "min": 7.372,
+        "max": 7.6
+      },
+      "depth": {
+        "min": 6.596,
+        "max": 6.8
+      },
+      "x": 0,
+      "z": -0.5,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.05,
+            "max": 3.15
+          },
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#777f62",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "small",
+          "window_width": 0.7,
+          "window_height": 0.65,
+          "sill": 1.5,
+          "balcony": "none"
+        },
+        {
+          "count": 1,
+          "height": {
+            "min": 2.85,
+            "max": 2.95
+          },
+          "finish": "mortar",
+          "color": {
+            "any": [
+              "#c3bdb0",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "sliding-grille",
+          "window_width": 1.8,
+          "window_height": 1.2,
+          "sill": 0.85,
+          "balcony": "none",
+          "side_tall_windows": true
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "kawara",
+      "roof_pitch_deg": 28,
+      "eave": 0.48,
+      "span": 3.1
+    }
+  ],
+  "revision": 2
+}

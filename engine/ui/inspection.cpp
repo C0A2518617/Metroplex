@@ -1,5 +1,6 @@
 #include "engine/ui/inspection.h"
 #include "engine/assets/business_identity.h"
+#include "engine/rail/station_island_concourse.h"
 
 #include "engine/ui/production_ui.h"
 
@@ -354,9 +355,11 @@ InspectionModel inspect_station(const rail::RailStation& station, std::span<cons
     const bool shared_gate=station.layout==rail::RailStationLayout::LocalThreeCar &&
         station.elevation_mode==rail::RailElevationMode::Surface && !station.document_revision.bound() &&
         !rail::rail_station_has_civic_concourse(station);
-    row(result, "Gate access", shared_gate ? "Shared IC entrance + footbridge" :
+    const bool island_bridge=rail::island_concourse::enabled(station);
+    row(result, "Gate access", island_bridge ? "Bridge-level gates with two street entrances" :
+        shared_gate ? "Shared IC entrance + footbridge" :
         station.document_revision.bound() ? "Authored station access" : "Layout-specific access");
-    row(result, "Step-free access", shared_gate ? "Not provided (stairs only)" : "Not verified");
+    row(result, "Step-free access", (shared_gate || island_bridge) ? "Not provided (stairs only)" : "Not verified");
     row(result, "Access", percent(station.access));
     if (demand) {
         row(result, "Boardings / hour", format_compact_number(demand->boardings));

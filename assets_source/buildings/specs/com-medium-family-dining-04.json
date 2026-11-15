@@ -1,8 +1,7 @@
 {
   "id": "com-medium-family-dining-04",
-  "extends": "family-restaurant",
-  "revision": 4,
-  "name": "麦色塗壁と木腰壁の食堂ビル",
+  "revision": 5,
+  "name": "吹抜け窓と片流れの三階食堂",
   "use": "commercial",
   "density": "medium",
   "level": 2,
@@ -10,127 +9,145 @@
   "lot_depth": 22,
   "frontage": 18,
   "seed": 730204,
+  "variants": 5,
+  "variants_count": 5,
+  "ground": "shop",
   "masses": [
     {
-      "width": {
-        "min": 11.31,
-        "max": 13
-      },
-      "depth": {
-        "min": 12.18,
-        "max": 14
-      },
-      "x": 0,
-      "z": -0.5,
+      "width": 11.4,
+      "depth": 10.5,
+      "x": -0.3,
+      "z": 0.25,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 3.52,
-            "max": 3.68
-          },
+          "height": 3.3,
           "finish": "board",
-          "color": {
-            "any": [
-              "#726c67",
-              "#595550",
-              "#67615d"
-            ]
-          },
+          "color": "#896c4e",
           "window": "fixed",
-          "window_width": {
-            "min": 1.35,
-            "max": 1.545
-          },
-          "window_height": {
-            "min": 1.35,
-            "max": 1.545
-          },
-          "sill": 0.8,
-          "balcony": "none"
+          "window_width": 2.3,
+          "window_height": 2.1,
+          "sill": 0.55
         },
         {
-          "count": 2,
-          "height": {
-            "min": 3.02,
-            "max": 3.18
+          "count": 1,
+          "height": 3.05,
+          "finish": "sprayed-plaster",
+          "color": "#c9bca3",
+          "window": "tall",
+          "window_width": {
+            "min": 2.6,
+            "max": 2.95
           },
-          "finish": {
-            "any": [
-              "mortar",
-              "sprayed-plaster"
-            ]
-          },
+          "window_height": 2.7,
+          "sill": 0.15,
+          "pilasters": true,
+          "side_tall_windows": true,
+          "window_frame": {
+            "width": 0.1,
+            "depth": 0.16,
+            "color": "#514e47"
+          }
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "span": 3.25,
+      "terrace_rail": true,
+      "windowless_sides": [
+        "right"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 2.95,
+          "count": 1,
+          "width": 1.12,
+          "height": 2.14,
+          "personnel": true
+        }
+      ]
+    },
+    {
+      "width": {
+        "min": 8.2,
+        "max": 8.65
+      },
+      "depth": 8.45,
+      "x": 0.5,
+      "z": -0.775,
+      "base": 6.5,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.9,
+          "finish": "mortar",
           "color": {
             "any": [
-              "#c7c0b3",
-              "#aaa399",
-              "#baaea7"
+              "#c0aa8c",
+              "#c4b59a",
+              "#b3a084"
             ]
           },
           "window": "tall",
-          "window_width": {
-            "min": 1.26,
-            "max": 1.442
-          },
-          "window_height": {
-            "min": 1.8,
-            "max": 2.06
-          },
-          "sill": 0.45,
-          "balcony": "none",
-          "spandrel_color": {
-            "any": [
-              "#876b49",
-              "#aa8c62"
-            ]
-          },
-          "pilasters": true
+          "window_width": 1.65,
+          "window_height": 1.9,
+          "sill": 0.55,
+          "window_frame": {
+            "width": 0.1,
+            "depth": 0.16,
+            "color": "#514e47"
+          }
         }
       ],
-      "roof": {
-        "any": [
-          "hip",
-          "gable"
-        ]
-      },
-      "roof_material": "slate",
-      "roof_pitch_deg": {
-        "min": 22,
-        "max": 28
-      },
-      "eave": {
-        "min": 0.413,
-        "max": 0.55
-      },
-      "span": {
-        "min": 3.29,
-        "max": 3.92
-      }
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 5.7,
+      "eave": 0.06,
+      "span": 4.1,
+      "windowless_sides": [
+        "right"
+      ]
     }
   ],
   "storefront": {
-    "bays": 2
+    "type": "cafe",
+    "bays": 2,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "夕凪坂食堂",
+        "style": "ink-white"
+      },
+      {
+        "kind": "noren",
+        "text": "夕凪坂食堂",
+        "style": "ink-white"
+      }
+    ]
   },
   "attachments": {
-    "ac_units": {
-      "min": 2,
-      "max": 3
-    },
-    "meters": {
-      "min": 2,
-      "max": 3
-    },
-    "downpipes": {
-      "min": 1,
-      "max": 2
-    }
+    "ac_units": 2,
+    "water_heaters": 0,
+    "meters": 2,
+    "downpipes": 2,
+    "bicycle": true
   },
   "site": {
     "kind": "landscaped",
+    "boundary": "none",
     "carport": false,
-    "street_wall": false
-  },
-  "variants_count": 5
+    "street_wall": false,
+    "planting_beds": [
+      {
+        "x": -5.3,
+        "z": 7.55,
+        "width": 2.2,
+        "depth": 0.85
+      }
+    ]
+  }
 }

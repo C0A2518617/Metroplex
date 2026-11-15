@@ -114,6 +114,23 @@ void save_wire() {
         for(unsigned metric=0;metric<144U;++metric) sample.values[metric]=metric+.125+i*.25;
         state->history.samples.push_back(sample);
     }
+    const auto saved_hash = persistence::authoritative_state_hash(*state);
+    const auto continuation_hash = persistence::simulation_continuation_hash(*state);
+    state->solar_hour = 19.0;
+    state->rail.metrics.operations_ms = 1.25;
+    require(persistence::authoritative_state_hash(*state) != saved_hash, "save hash retains wall time");
+    require(persistence::simulation_continuation_hash(*state) == continuation_hash,
+        "wall time does not change the simulation continuation hash");
+    state->history.samples[0].values[0] += 1.0;
+    require(persistence::simulation_continuation_hash(*state) != continuation_hash,
+        "dated history changes the continuation hash");
+    state->history.samples[0].values[0] -= 1.0;
+    ++state->rail.metrics.passenger_trips;
+    require(persistence::simulation_continuation_hash(*state) != continuation_hash,
+        "passenger totals change the continuation hash");
+    --state->rail.metrics.passenger_trips;
+    state->solar_hour = 12.5;
+    state->rail.metrics.operations_ms = 0.0;
     Fixture fixture;
     persistence::SaveError error;
     require(persistence::save_world(fixture.path,*state,nullptr,&error),error.message.c_str());

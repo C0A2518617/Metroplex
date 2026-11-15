@@ -1,0 +1,89 @@
+{
+  "id": "arch-shop-house",
+  "name": "店舗付きの町家",
+  "use": "commercial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 10,
+  "lot_depth": 10,
+  "frontage": 10,
+  "seed": 10011,
+  "extends": "shop-house",
+  "masses": [
+    {
+      "width": 7.6,
+      "depth": 6.8,
+      "x": -0.3,
+      "z": 0.13,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.9,
+          "finish": "board",
+          "color": "#695445",
+          "window": "small",
+          "window_width": 0.73,
+          "window_height": 0.62,
+          "sill": 1.2,
+          "balcony": "none"
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "kawara",
+      "roof_pitch_deg": 8,
+      "eave": 0.6,
+      "span": 3.1,
+      "eave_gable": 0.26,
+      "roof_ridge": "long"
+    },
+    {
+      "width": 7.55,
+      "depth": 6.48,
+      "x": -0.3,
+      "z": 0.06,
+      "base": 3.05,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.49,
+          "finish": "mortar",
+          "color": "#d1c8b8",
+          "window": "sliding-grille",
+          "window_width": 1.68,
+          "window_height": 0.83,
+          "sill": 1.16,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.085,
+            "color": "#493a2f",
+            "depth": 0.12
+          },
+          "window_grille": {
+            "kind": "lattice",
+            "spacing": 0.15,
+            "width": 0.031,
+            "color": "#544034"
+          }
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "kawara",
+      "roof_pitch_deg": 23,
+      "eave": 0.34,
+      "span": 2.2,
+      "eave_gable": 0.24,
+      "roof_ridge": "long"
+    }
+  ],
+  "revision": 3,
+  "storefront": {
+    "type": "wood-lattice",
+    "bays": 2,
+    "signs": []
+  },
+  "attachments": {
+    "planters": false,
+    "antenna": false
+  }
+}

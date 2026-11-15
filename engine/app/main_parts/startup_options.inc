@@ -7,6 +7,19 @@
     logging_policy.flush_every_message = command_line &&
         std::wstring_view(command_line).find(L"--perf-flush-every-log") != std::wstring_view::npos;
     core::initialize_logging(runtime_paths.log_root / "metroplex.log", logging_policy);
+    const bool shutdown_probe_enabled = [] {
+        wchar_t value[3]{};
+        return GetEnvironmentVariableW(L"METROPLEX_DIAGNOSTIC_SHUTDOWN", value, 3) == 1 && value[0] == L'1';
+    }();
+    struct ShutdownScopeProbe {
+        bool enabled;
+        ~ShutdownScopeProbe() noexcept {
+            if (enabled) {
+                std::fprintf(stderr, "Shutdown probe: automatic scope complete\n");
+                std::fflush(stderr);
+            }
+        }
+    } shutdown_scope_probe{shutdown_probe_enabled};
     if (!mtpx_meshes_loaded)
         core::log(core::LogLevel::Warning, "MTPX 1326 mesh kit unavailable; using the built-in commuter mesh");
     graphics::configure_actor_geometry_reporting(runtime_paths.log_root / "actor_geometry",
@@ -681,6 +694,24 @@
         std::filesystem::path ui_icon_capture_path;
         std::wstring perf_scenario = L"static";
         const bool perf_ui_soak = mv_path.has_value() || arguments.find(L"--perf-ui-soak") != std::wstring::npos;
+        // The standalone benchmark uses exactly the same five presets as the
+        // player settings screen, in an isolated perf profile.
+        if (const auto preset = launch_arguments.value(L"--metroplex-benchmark-quality="); !preset.empty()) {
+            if (!perf_ui_soak) throw std::runtime_error("benchmark quality requires perf-ui-soak");
+            unsigned purpose = 0;
+            if (preset == L"low") purpose = 1;
+            else if (preset == L"mid") purpose = 0;
+            else if (preset == L"high") purpose = 2;
+            else if (preset == L"xhigh") purpose = 4;
+            else if (preset == L"max") purpose = 5;
+            else throw std::runtime_error("unknown benchmark quality");
+            (void)app::apply_visual_render_preset(purpose, shipping_settings, visual_tuning);
+            shipping_settings.vsync = false;
+            (void)visual_tuning.set("renderScale", 1.F);
+            (void)visual_tuning.set("dynamicResolutionMinimum", 1.F);
+            (void)visual_tuning.set("dynamicResolutionTargetMs", 0.F);
+            (void)apply_city_detail_tuning();
+        }
         if (arguments.find(L"--hitch-threshold-ms=") != std::wstring::npos) {
             const auto value = launch_arguments.value(L"--hitch-threshold-ms=");
             std::size_t parsed = 0;
@@ -1031,7 +1062,7 @@
         const bool startup_fullscreen = borderless_fullscreen_requested ||
             (interactive_window_mode && shipping_settings.fullscreen);
         const bool curve_benchmark = arguments.find(L"--curve-heavy") != std::wstring::npos;
-        const bool flat_terrain = road_visual_fixture || catalog_visual_capture || japan_night_showcase || pv_city_showcase ||
+        const bool flat_terrain = asset_builder_mode || road_visual_fixture || catalog_visual_capture || japan_night_showcase || pv_city_showcase ||
             (!render_benchmark && arguments.find(L"--flat-terrain") != std::wstring::npos);
         // Diagnostic terrain is opt-in and limited to ordinary population cities.
         const bool terrain_tilt_enabled = arguments.find(L"--play-city-terrain-tilt") != std::wstring::npos;
@@ -1527,7 +1558,7 @@
             make_render_fixture(road_benchmark_count, curve_benchmark) :
             playable_city_blueprint ? playable_city_blueprint->roads :
             benchmark_city_population > 0U ? make_population_benchmark_road_fixture() :
-            (catalog_visual_capture || japan_night_showcase || pv_city_showcase) ? transport::RoadNetworkSource{} :
+            (asset_builder_mode || catalog_visual_capture || japan_night_showcase || pv_city_showcase) ? transport::RoadNetworkSource{} :
             render_benchmark ? make_camera_world_surface_fixture(fixed_road_density) :
             transport::RoadNetworkSource::make_irregular_fixture();
         // Main-thread render consumers share the unchanged deterministic hash.
@@ -1544,7 +1575,9 @@
         transport::RoadNetwork routing;
         corridor::CorridorRuntimeState corridor_runtime;
         std::string corridor_restore_error;
-        if (!corridor_runtime.restore({}, road_source, {}, &corridor_restore_error)) {
+        const auto initial_corridors = hachiyo_city_fixture && playable_city_blueprint ?
+            app::hachiyo_initial_corridors(*playable_city_blueprint, road_source) : corridor::CorridorSaveState{};
+        if (!corridor_runtime.restore(initial_corridors, road_source, {}, &corridor_restore_error)) {
             throw std::runtime_error("could not initialize corridor runtime: " + corridor_restore_error);
         }
         if (physical_city_fixture) {
@@ -1609,11 +1642,8 @@
                     id, x, z, std::atan2(dx, dz) * 180.0 / 3.14159265358979323846);
             }
         }
-        const auto road_visual_registry = graphics::RoadVisualRegistry::make_default();
         const double road_render_page_size = road_benchmark_count > 0U ? 512.0 :
             render_benchmark ? 4.0 : 32.0;
-        auto road_visual_snapshot = graphics::build_road_visual_snapshot(
-            road_source, road_visual_registry, road_render_page_size);
         graphics::RoadRenderPageCache road_cache(road_render_page_size);
         terrain::TerrainConfig terrain_config{};
 #ifdef METROPLEX_RENDER_BENCHMARK
@@ -1995,6 +2025,9 @@
             std::shared_ptr<const terrain::TerrainHeightfield> terrain;
             std::shared_ptr<const assets::GrowableBuildingCatalog> catalog;
             std::filesystem::path asset_root;
+            std::filesystem::path baked_bounds_path;
+            std::filesystem::path cached_bounds_path;
+            bool bake_bounds = false;
             std::vector<graphics::MetroOverviewStructure> facilities;
             std::uint64_t tick = 0;
         };
@@ -2053,9 +2086,16 @@
         std::array<std::uint32_t, 6U> metro_overview_capacity_rejections{};
         std::array<std::uint64_t, 6U> metro_overview_suppressed_hashes{};
         // Destroy (and join) the worker before any state captured by its jobs.
+        std::stop_source landscape_prewarm_stop;
         jobs::JobSystem road_lod_prewarm_jobs(1U);
         // Terrain readiness must not queue behind a city's road mesh rebuild.
         jobs::JobSystem landscape_prewarm_jobs(1U);
+        // Construct immediately after the pool: on normal and exceptional
+        // scope exit request stop before the pool joins and before its state dies.
+        struct LandscapePrewarmStopGuard {
+            std::stop_source& stop;
+            ~LandscapePrewarmStopGuard() noexcept { stop.request_stop(); }
+        } landscape_prewarm_stop_guard{landscape_prewarm_stop};
         jobs::JobSystem resident_landscape_jobs(1U);
         const auto road_lod_index = [](graphics::CorridorRenderLod lod) noexcept {
             switch (lod) {
@@ -2086,6 +2126,12 @@
         graphics::RoadRenderMesh cached_rail_activity_mesh;
         graphics::RoadActivityCache road_activity_cache;
         graphics::AsyncRoadActivity road_activity_worker;
+        graphics::AsyncRailTrainVisuals train_visual_worker;
+        graphics::RoadRenderMesh cached_generic_train_mesh;
+        std::vector<graphics::IndividualVisualRange> cached_generic_ambient_people;
+        bool cached_generic_train_ready = false;
+        bool cached_generic_train_uploaded = false;
+        bool cached_authored_trains_uploaded = false;
         graphics::RoadActorInstanceScene inspectable_road_actors;
         bool perf_scene_capture_requested = false;
         unsigned perf_lod_sequence_frame = 0U;
@@ -2119,6 +2165,24 @@
         // Every call goes through refresh_terrain_visual, so this tracks a
         // staging advance across input, edit, and streaming paths alike.
         bool terrain_visual_refreshed_this_frame = false;
+        std::vector<transport::RoadSegmentTrafficStats> cached_traffic_statistics;
+        bool cached_traffic_statistics_valid = false;
+        std::uint64_t cached_traffic_statistics_tick = 0U;
+        std::uint64_t cached_traffic_statistics_routing_rev = 0U;
+        std::uint64_t cached_traffic_statistics_routing_cost_rev = 0U;
+        std::uint64_t cached_traffic_statistics_road_stamp = 0U;
+        struct TerrainStreamIdleState {
+            bool settled = false;
+            double center_x = 0.0;
+            double center_y = 0.0;
+            std::uint32_t residency_radius = 0U;
+            std::uint32_t keep_radius = 0U;
+            std::uint64_t generation_epoch = 0U;
+            std::uint64_t content_hash = 0U;
+            std::size_t resident_count = 0U;
+            bool detailed_terrain = false;
+        };
+        TerrainStreamIdleState terrain_stream_idle_state;
         std::uint64_t new_game_serial = 0U;
         const auto new_game_seed = [&] {
             auto value = static_cast<std::uint64_t>(std::chrono::high_resolution_clock::now().time_since_epoch().count());
@@ -2492,7 +2556,7 @@
             }
             core::log_format(core::LogLevel::Info, "Regional civic network: {} placed facilities across {} districts",
                 city_civic_sites.size(), utility_world.chunks().size());
-        } else if (!road_visual_fixture) {
+        } else if (!road_visual_fixture && !asset_builder_mode) {
         visual_civic.create_facility(civic::CivicServiceType::Fire, utility_world.chunks()[0].coord(), fixture_civic_capacity);
         visual_civic.create_facility(civic::CivicServiceType::Police, utility_world.chunks()[1].coord(), fixture_civic_capacity);
         visual_civic.create_facility(civic::CivicServiceType::Healthcare, utility_world.chunks()[2].coord(), fixture_civic_capacity);
@@ -2628,7 +2692,7 @@
                 parcel_development_inputs[i].demand[static_cast<std::size_t>(preferred)] = 0.9; parcel_development_inputs[i].land_value = 0.65; parcel_development_inputs[i].accessibility = visual_land_value_inputs[i].passenger_accessibility; parcel_development_inputs[i].freight_accessibility = visual_land_value_inputs[i].freight_accessibility;
             }
         }
-        if (road_visual_fixture) {
+        if (road_visual_fixture || asset_builder_mode) {
             for (auto& formation : parcel_formation) {
                 formation = {};
                 formation.use_explicit_candidates = true;

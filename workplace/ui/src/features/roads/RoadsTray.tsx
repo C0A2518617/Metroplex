@@ -58,12 +58,19 @@ export function RoadsTray({ close }: FeatureProps) {
       upkeep:nativeUpkeep ?? (english ? `${formatYen(0.2 * maintenanceMultiplier)}+ / month` : `${formatYen(0.2 * maintenanceMultiplier)}+ / 月`), capacity:english ? entry.capacity.replace("生活道路", "Local access").replace("集散・中容量", "Collector · medium").replace("幹線・大容量", "Arterial · high").replace("高速・大容量", "High-speed · high") : entry.capacity,
       footprint:native?.footprint ?? (english ? "Depends on road width" : "道路幅による"), condition:english ? "Checks grade, buildings and network" : "勾配・建物・既存網を自動判定",
     };
+    if (category === "local") item.summary = english ? "Weathered asphalt and concrete slabs" : "使い込まれたアスファルトとコンクリート平板";
+    if (category === "arterial") item.summary = english ? "Cool concrete carriageway and galvanized pedestrian rails" : "コンクリート車道と亜鉛めっき色の柵";
     return category === "local" ? [item, {
       id:"road.narrow", label:english ? "One-way lane" : "一方通行・生活路",
       price:nativeCatalog?.find((entry) => entry.id === "road.narrow")?.price ?? item.price, upkeep:item.upkeep,
       summary:english ? "One vehicle lane with flat roadside strips" : "車1台分の車道と平坦な路側帯",
       capacity:english ? "1 lane · 20 km/h" : "1車線・20 km/h", footprint:"4.2 m",
       condition:english ? "Building access on both sides" : "両側に建物を建設可能",
+    }, {
+      ...item,
+      id:"road.station", label:english ? "Station street" : "駅前道路",
+      summary:english ? "Warm block paving, dark asphalt and bronze pedestrian rails" : "暖色のブロック舗装・濃色の車道・ブロンズ色の柵",
+      footprint:"6.5 m",
     }] : [item];
   }, [category, english, nativeCatalog, constructionMultiplier, maintenanceMultiplier,
     unlocks.collector, unlocks.arterial, unlocks.highway]);
@@ -75,10 +82,11 @@ export function RoadsTray({ close }: FeatureProps) {
     if (entry?.control) sendControl(entry.control);
   };
   const select = (item: CompactItem) => {
-    if (item.id === "road.narrow") {
-      setSelectedId(item.id); sendCommand("roadBuilder", { action:"selectNarrowLane" }); return;
-    }
     setSelectedId(item.id);
+    if (item.id === "road.narrow" || item.id === "road.station") {
+      sendCommand("roadBuilder", { action:item.id === "road.station" ? "selectStationStreet" : "selectNarrowLane" });
+      return;
+    }
     data[category as keyof typeof data]?.control && sendControl(data[category as keyof typeof data].control);
   };
   const setElevation = (height: number) => sendCommand("roadElevation", { height:Math.max(-12, Math.min(30, height)) });

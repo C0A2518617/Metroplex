@@ -607,8 +607,7 @@
     surfacesPointerDown=name==='pointerdown'; surfacesRefreshSynchronously();
   },{passive:true});
   // Native dataset annotations are deliberately excluded: no observer loop.
-  function surfacesPaintOnlyMutation(record,cursor) {
-    if(record.type==='attributes') return record.target===cursor && ['style','class'].includes(record.attributeName);
+  function surfacesPaintOnlyMutation(record) {
     // Replacing an ordinary leaf label with the IDENTICAL Text node value
     // changes neither layout nor occlusion. Native snapshots repeat these
     // assignments even while paused. Real text changes still revalidate.
@@ -624,10 +623,7 @@
   }
   const surfacesMutation=new MutationObserver(records=>{
     surfacesInvalidateMembership(records);
-    // The fixed, pointer-events:none cursor is not an occluder or layout
-    // ancestor. Its own paint position cannot change any native surface.
-    const cursor=document.getElementById('metroplexCursor');
-    if(records.every(r=>surfacesPaintOnlyMutation(r,cursor))) return;
+    if(records.every(surfacesPaintOnlyMutation)) return;
     surfacesRefreshSynchronously();
   });
   surfacesMutation.observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeOldValue:true,

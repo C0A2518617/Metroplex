@@ -1,0 +1,197 @@
+{
+  "id": "com-high-books-plaza-09",
+  "extends": "station-retail",
+  "revision": 4,
+  "name": "麦色壁と濃茶付け柱の街角書房館",
+  "use": "commercial",
+  "density": "high",
+  "level": 3,
+  "lot_width": 32,
+  "lot_depth": 32,
+  "frontage": 32,
+  "seed": 730309,
+  "masses": [
+    {
+      "width": {
+        "min": 23.25,
+        "max": 25
+      },
+      "depth": {
+        "min": 20.46,
+        "max": 22
+      },
+      "x": 0,
+      "z": -1,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 4,
+          "finish": "brick",
+          "color": {
+            "any": [
+              "#746d68",
+              "#786f6c",
+              "#867d79"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 1.53,
+            "max": 1.751
+          },
+          "window_height": {
+            "min": 1.35,
+            "max": 1.545
+          },
+          "sill": 0.8,
+          "balcony": "none"
+        },
+        {
+          "count": 2,
+          "height": 3.5,
+          "finish": "precast",
+          "color": {
+            "any": [
+              "#b4ada2",
+              "#9e9c8e",
+              "#9e8371"
+            ]
+          },
+          "window": "ribbon",
+          "window_width": {
+            "min": 1.8,
+            "max": 2.06
+          },
+          "window_height": {
+            "min": 1.35,
+            "max": 1.545
+          },
+          "sill": 1,
+          "balcony": "none",
+          "spandrel_color": {
+            "any": [
+              "#7f6c4c",
+              "#9e9876"
+            ]
+          }
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 6.58,
+        "max": 7.84
+      },
+      "terrace_rail": true
+    },
+    {
+      "width": {
+        "min": 14.88,
+        "max": 16
+      },
+      "depth": {
+        "min": 13.02,
+        "max": 14
+      },
+      "x": -3,
+      "z": -3,
+      "base": 11,
+      "storeys": [
+        {
+          "count": {
+            "min": 5,
+            "max": 6
+          },
+          "height": {
+            "min": 3.22,
+            "max": 3.38
+          },
+          "finish": "precast",
+          "color": {
+            "any": [
+              "#c4bdb0",
+              "#9e9876",
+              "#9e958e"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.45,
+            "max": 1.7
+          },
+          "window_height": {
+            "min": 1.89,
+            "max": 2.163
+          },
+          "sill": 0.5,
+          "balcony": "none",
+          "pilasters": true,
+          "side_tall_windows": true
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 3.2,
+        "max": 3.8
+      },
+      "crown": {
+        "any": [
+          "penthouse",
+          "parapet"
+        ]
+      }
+    }
+  ],
+  "storefront": {
+    "bays": {
+      "min": 2,
+      "max": 3
+    },
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "書房 なぎの木",
+        "style": "ink-white"
+      },
+      {
+        "kind": "wall-lettering",
+        "text": "書房 なぎの木",
+        "style": "ink-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "meters": {
+      "min": 3,
+      "max": 5
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 3
+    },
+    "rooftop_cooling": false
+  },
+  "variants": 4,
+  "site": {
+    "kind": "landscaped",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 6
+}

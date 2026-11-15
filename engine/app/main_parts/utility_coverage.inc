@@ -542,6 +542,7 @@
                 } else {
                     routing = std::move(ready->network);
                     install_routing_consumers();
+                    cached_traffic_statistics_valid = false;
                     routing_compile_pending = false;
                     assignment_delay_frames = 2U;
                     core::log_format(core::LogLevel::Info, "Road CSR published: worker_ms={:.3f} nodes={} edges={}",
@@ -551,26 +552,41 @@
         };
         const auto refresh_rail_demand = [&] {
             const auto count = utility_world.chunks().size();
+            struct BuildingDemandSample {
+                double x = 0.0;
+                double z = 0.0;
+                double res_occ = 0.0;
+                double emp_occ = 0.0;
+                double com_occ = 0.0;
+                std::size_t chunk_index = 0U;
+            };
             std::vector<double> homes(count), jobs(count);
+            std::vector<BuildingDemandSample> samples;
+            samples.reserve(parcel_buildings.buildings().size());
             for (const auto& b : parcel_buildings.buildings()) {
+                if (b.lifecycle == building::BuildingLifecycleState::Demolished) continue;
                 const auto* parcel = std::as_const(parcel_buildings).find(b.parcel);
-                if (!parcel || parcel->chunk_index >= count || b.lifecycle == building::BuildingLifecycleState::Demolished) continue;
-                homes[parcel->chunk_index] += std::max(0.0, b.residential_occupancy);
-                jobs[parcel->chunk_index] += std::max(0.0, b.employment_occupancy);
+                if (!parcel || parcel->chunk_index >= count) continue;
+                const double res_occ = std::max(0.0, b.residential_occupancy);
+                const double emp_occ = std::max(0.0, b.employment_occupancy);
+                const double com_occ = std::max(0.0, b.commercial_occupancy);
+                homes[parcel->chunk_index] += res_occ;
+                jobs[parcel->chunk_index] += emp_occ;
+                samples.push_back({parcel->footprint.center_x, parcel->footprint.center_z,
+                    res_occ, emp_occ, com_occ, parcel->chunk_index});
             }
             std::vector<rail::RailDemandLocation> demand;
-            for (const auto& b : parcel_buildings.buildings()) {
-                const auto* parcel = std::as_const(parcel_buildings).find(b.parcel);
-                if (!parcel || parcel->chunk_index >= count || b.lifecycle == building::BuildingLifecycleState::Demolished) continue;
-                const auto i = parcel->chunk_index;
+            demand.reserve(samples.size());
+            for (const auto& sample : samples) {
+                const auto i = sample.chunk_index;
                 const auto& population = utility_world.chunks()[i].aggregate();
                 const auto& economy = visual_economy.chunk_at(i);
-                const double residential_share = homes[i] > 0.0 ? std::max(0.0, b.residential_occupancy) / homes[i] : 0.0;
-                const double job_share = jobs[i] > 0.0 ? std::max(0.0, b.employment_occupancy) / jobs[i] : 0.0;
-                demand.push_back({parcel->footprint.center_x, parcel->footprint.center_z,
+                const double residential_share = homes[i] > 0.0 ? sample.res_occ / homes[i] : 0.0;
+                const double job_share = jobs[i] > 0.0 ? sample.emp_occ / jobs[i] : 0.0;
+                demand.push_back({sample.x, sample.z,
                     population.population * residential_share, population.employed * residential_share,
                     std::max(0.0, economy.jobs_filled) * job_share,
-                    std::max(0.0, b.commercial_occupancy), i});
+                    sample.com_occ, i});
             }
             rail_network.update_passenger_demand(demand, count);
             auto shares=rail_network.demand().chunk_share;
@@ -661,9 +677,21 @@
                 reachable += utility_world.chunks()[chunk].aggregate().population * transport_fraction;
             }
             const auto population = static_cast<double>(utility_world.total_population());
+            std::vector<std::pair<std::size_t, unsigned>> landfill_stages;
+            for (std::size_t i=0; i<utility_facility_placements.size(); ++i) {
+                const auto& facility = utility_facility_placements[i];
+                if (facility.kind == ui::UtilityFacilityKind::Landfill)
+                    landfill_stages.emplace_back(i,landfill_visual_stage(facility));
+            }
             simulation::advance_solid_waste(solid_waste, utility_tick,
                 population * simulation::waste_tonnes_per_resident_day,
                 population > 0.0 ? reachable / population : 1.0, facilities, game_session.rules().ticks_per_month);
+            if (std::any_of(landfill_stages.begin(),landfill_stages.end(),[&](const auto& entry) {
+                return landfill_visual_stage(utility_facility_placements[entry.first]) != entry.second;
+            })) {
+                construction_recheck = true;
+                preview_upload_required = true;
+            }
         };
         const auto run_assignment = [&] {
             refresh_rail_demand();
@@ -893,21 +921,42 @@
             preview_upload_required = true;
         };
         const auto refresh_tenant_appearance = [&] {
-            bool changed = false;
+            std::size_t changed = 0;
+            std::unordered_set<std::uint64_t> changed_detail_tiles;
             for (const auto& entity : std::as_const(parcel_buildings).buildings()) {
                 parcel_buildings.set_building_market_viability(entity.id,
                     visual_economy.building_gpu_market_viability(entity.id));
-                changed = parcel_buildings.set_tenant_appearance(entity.id,
-                    app::tenant_appearance(visual_economy.find_building_tenants(entity.id))) || changed;
+                if (parcel_buildings.set_tenant_appearance(entity.id,
+                    app::tenant_appearance(visual_economy.find_building_tenants(entity.id)))) {
+                    ++changed;
+                    if (const auto* parcel=std::as_const(parcel_buildings).find(entity.parcel)) {
+                        const graphics::BuildingDetailTile tile{
+                            static_cast<std::int32_t>(std::floor(parcel->footprint.center_x/128.0)),
+                            static_cast<std::int32_t>(std::floor(parcel->footprint.center_z/128.0))};
+                        changed_detail_tiles.insert(tile.key());
+                    }
+                }
             }
             if (changed) {
                 construction_recheck = true;
                 building_upload_required = true;
                 authored_building_revision_valid = false;
-                pending_building_detail.reset();
-                failed_building_detail_tiles.clear();
-                renderer.refresh_building_details();
-                prepare_published_building_details();
+                // The tiled body transaction includes each building's tenant
+                // appearance in its owning tile revision. Keep both detail LODs
+                // until that body tile is replaced; publication invalidates only
+                // replaced_detail_tiles and then installs the new worker scene.
+                // A monthly tenant change must not invalidate unrelated tiles
+                // or restart all zoom prewarming before any body has changed.
+                if (!tiled_building_updates) {
+                    pending_building_detail.reset();
+                    failed_building_detail_tiles.clear();
+                    renderer.refresh_building_details();
+                    prepare_published_building_details();
+                }
+                core::log_format(core::LogLevel::Info,
+                    "Tenant appearance changed: buildings={} tiles={} detail_invalidation={}",
+                    changed,changed_detail_tiles.size(),
+                    tiled_building_updates ? "body-tile-publication" : "merged-body-refresh");
             }
         };
 #include "engine/app/city_systems_wiring.inc"

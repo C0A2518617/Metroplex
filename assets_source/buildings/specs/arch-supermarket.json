@@ -1,6 +1,7 @@
 {
   "id": "arch-supermarket",
-  "name": "???????",
+  "revision": 3,
+  "name": "切妻を連ねた小型スーパーマーケット",
   "use": "commercial",
   "density": "medium",
   "level": 2,
@@ -8,52 +9,165 @@
   "lot_depth": 24,
   "frontage": 28,
   "seed": 10015,
-  "extends": "supermarket",
+  "variants": 6,
+  "variants_count": 1,
+  "ground": "lobby",
   "masses": [
     {
-      "width": {
-        "min": 21.34,
-        "max": 22
-      },
-      "depth": {
-        "min": 14.55,
-        "max": 15
-      },
+      "width": 8,
+      "depth": 8.5,
       "x": 0,
-      "z": -1.8,
+      "z": -1,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 3.75,
-            "max": 3.85
-          },
-          "finish": "brick",
-          "color": {
-            "any": [
-              "#89817b",
-              "warm-gray",
-              "ivory"
-            ]
-          },
-          "window": "small",
-          "window_width": 1,
-          "window_height": 0.8,
-          "sill": 1.8,
-          "balcony": "none"
+          "height": 3.65,
+          "finish": "metal-siding",
+          "color": "#a6aaa2",
+          "window": "fixed",
+          "window_width": 2.4,
+          "window_height": 1.65,
+          "sill": 0.65
         }
       ],
-      "roof": "flat-parapet",
-      "roof_material": "membrane",
-      "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 5.5,
-      "podium_storeys": 1,
-      "podium_finish": "brick",
-      "podium_color": "#89817b",
-      "crown": "louvres"
+      "roof": "gable",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 19,
+      "eave": 0.08,
+      "span": 2.2,
+      "roof_ridge": "long",
+      "eave_gable": 0.24,
+      "windowless_sides": [
+        "left",
+        "right",
+        "back"
+      ]
+    },
+    {
+      "width": 6,
+      "depth": 8.3,
+      "x": -7,
+      "z": -1.3,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.3,
+          "finish": "metal-siding",
+          "color": "#aaa79b",
+          "window": "fixed",
+          "window_width": 2,
+          "window_height": 1.6,
+          "sill": 0.72
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 18,
+      "eave": 0.08,
+      "span": 2.1,
+      "roof_ridge": "long",
+      "eave_gable": 0.19,
+      "windowless_sides": [
+        "left",
+        "right",
+        "back"
+      ]
+    },
+    {
+      "width": 6,
+      "depth": 8.3,
+      "x": 7,
+      "z": -1.3,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.3,
+          "finish": "metal-siding",
+          "color": "#aaa79b",
+          "window": "fixed",
+          "window_width": 1.7,
+          "window_height": 1.6,
+          "sill": 0.72
+        }
+      ],
+      "roof": "gable",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 18,
+      "eave": 0.08,
+      "span": 2.1,
+      "roof_ridge": "long",
+      "eave_gable": 0.19,
+      "windowless_sides": [
+        "left",
+        "right",
+        "back"
+      ]
+    },
+    {
+      "width": 7,
+      "depth": 2.2,
+      "x": 4.9,
+      "z": -6.52,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.05,
+          "finish": "metal-siding",
+          "color": "#777d76",
+          "window": "louvre",
+          "window_width": 0.6,
+          "window_height": 0.55,
+          "sill": 1.96
+        }
+      ],
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 4,
+      "eave": 0.05,
+      "span": 2.7,
+      "windowless_sides": [
+        "front",
+        "left",
+        "right"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 0.6,
+          "count": 1,
+          "width": 2.25,
+          "height": 2.55
+        }
+      ]
     }
   ],
-  "revision": 2
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 3,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "まちの店",
+        "style": "ink-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 2,
+    "water_heaters": 0,
+    "meters": 2,
+    "downpipes": 2,
+    "bicycle_shelter": true,
+    "entrance_canopy": true
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": "none",
+    "carport": false,
+    "street_wall": false
+  }
 }

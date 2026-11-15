@@ -1,5 +1,6 @@
 #include "engine/rail/station_pedestrian_routes.h"
 #include "engine/rail/station_local_access.h"
+#include "engine/rail/station_island_concourse.h"
 #include "engine/rail/station_static_equipment.h"
 #include "engine/rail/station_physical_contracts.h"
 #include "engine/transport/road_pedestrian_access.h"
@@ -461,15 +462,84 @@ StationPedestrianRouteDefinition make_surface_local_station_pedestrian_routes(co
     return d;
 }
 
-// The hall-side track is crossed at its straight inner port, immediately
-// beyond the platform end. The short platform-end stair uses existing risers.
+static StationPedestrianRouteDefinition make_island_concourse_routes(const RailStation& station) {
+    using namespace island_concourse;
+    using NodeKind = StationPedestrianNodeKind;
+    StationPedestrianRouteDefinition routes;
+    routes.key = "station.surface-island.concourse.pedestrian";
+    const auto node = [&](double along, double lateral, double height, Access access,
+                          NodeKind kind = NodeKind::Landing, int track = -1) {
+        routes.nodes.push_back({{along, height, lateral}, kind, access, track});
+        return static_cast<unsigned>(routes.nodes.size() - 1U);
+    };
+    const auto edge = [&](unsigned from, unsigned to, Kind kind = Kind::Walk) {
+        routes.edges.push_back({from, to, kind, 1.2, 2.2, true, true, {}});
+    };
+    const auto stairs = [&](unsigned bottom, unsigned top, unsigned steps,
+                            double landing_length = 0.0, unsigned landing_after = 0U) {
+        edge(bottom, top, Kind::Stairs);
+        auto& treads = routes.edges.back().via;
+        const auto a = routes.nodes[bottom].position, b = routes.nodes[top].position;
+        for (unsigned step = 0; step < steps; ++step) {
+            const double last = static_cast<double>(step + 1U) / steps;
+            const double height = std::lerp(a.y, b.y, last);
+            treads.push_back({stair_along(a.x,b.x,steps,step,landing_length,landing_after,true),height,a.z});
+            treads.push_back({stair_along(a.x,b.x,steps,step+1U,landing_length,landing_after),height,a.z});
+            if (landing_length > 0.0 && step+1U == landing_after)
+                treads.push_back({stair_along(a.x,b.x,steps,step+1U,landing_length,landing_after,true),height,a.z});
+        }
+    };
+    const auto unpaid = node(public_aisle, 0.0, bridge_floor, Access::Unpaid, NodeKind::Bridge);
+    for (const double side : {1.0, -1.0}) {
+        const auto port = node(public_stair_bottom - 1.15, side * entrance_lateral,
+            ground_floor, Access::Unpaid, NodeKind::Entrance);
+        routes.nodes[port].outward_z = side;
+        routes.nodes[port].maximum_ground_approach_metres = 2.0;
+        routes.sidewalk_ports.push_back(port);
+        const auto turn = node(public_stair_bottom - 1.15, side * public_stair_lateral, ground_floor, Access::Unpaid);
+        const auto bottom = node(public_stair_bottom, side * public_stair_lateral, ground_floor, Access::Unpaid);
+        const auto top = node(public_stair_top, side * public_stair_lateral, bridge_floor, Access::Unpaid);
+        const auto landing = node(public_aisle, side * public_stair_lateral, bridge_floor, Access::Unpaid);
+        edge(port, turn);
+        edge(turn, bottom);
+        stairs(bottom, top, public_stair_steps, public_stair_landing_length, public_stair_landing_after);
+        edge(top, landing);
+        edge(landing, unpaid, Kind::Bridge);
+    }
+    const auto gate_in = node(gate_unpaid, 0., bridge_floor, Access::Unpaid, NodeKind::Gate);
+    const auto gate_out = node(gate_paid, 0., bridge_floor, Access::Paid, NodeKind::Gate);
+    const auto lift_bypass_start = node(2.8, 1.65, bridge_floor, Access::Paid);
+    const auto lift_bypass_end = node(7.2, 1.65, bridge_floor, Access::Paid);
+    const auto stair_top = node(platform_stair_top, 0., bridge_floor, Access::Paid);
+    const auto stair_bottom = node(platform_stair_bottom, 0., rail_station_boarding_height, Access::Paid);
+    edge(unpaid, gate_in);
+    edge(gate_in, gate_out, Kind::Gate);
+    edge(gate_out, lift_bypass_start);
+    edge(lift_bypass_start, lift_bypass_end);
+    edge(lift_bypass_end, stair_top);
+    stairs(stair_bottom, stair_top, platform_stair_steps);
+    const double queue_limit = rail_station_spec(station).platform_length * .5 - .8;
+    for (unsigned track = 0; track < 2; ++track) {
+        const double lateral = track == 0 ? -platform_aisle_lateral : platform_aisle_lateral;
+        const auto platform = node(platform_stair_bottom, lateral, rail_station_boarding_height,
+            Access::Paid, NodeKind::Platform, static_cast<int>(track));
+        edge(stair_bottom, platform);
+        routes.queue_regions.push_back({track, platform, -queue_limit, queue_limit,
+            lateral, lateral, rail_station_boarding_height, lateral, {}});
+    }
+    return routes;
+}
+
+// The three-car station retains its original compact level approach.
 StationPedestrianRouteDefinition make_surface_island_station_pedestrian_routes(const RailStation& station) {
     StationPedestrianRouteDefinition d;
     if(station.layout!=RailStationLayout::IslandTwoTrack || station.platforms!=1U ||
         station.document_revision.bound() || station.elevation_mode!=RailElevationMode::Surface)return d;
+    if (island_concourse::enabled(station)) return make_island_concourse_routes(station);
     d.key="station.surface-island.pedestrian";
     const double side=(station.id&1U)?1.:-1.;
     const double floor=rail_station_boarding_surface_height(station.layout);
+    const double platform_end = rail_station_spec(station).platform_length * .5;
     using NodeKind=StationPedestrianNodeKind;
     const auto node=[&](double u,double v,double y,Access access,NodeKind kind=NodeKind::Landing,int track=-1) {
         d.nodes.push_back({{u,y,v},kind,access,track});return static_cast<unsigned>(d.nodes.size()-1U);
@@ -483,23 +553,23 @@ StationPedestrianRouteDefinition make_surface_island_station_pedestrian_routes(c
     const auto gate_in=node(5.3,side*9.8,.16,Access::Unpaid,NodeKind::Gate);
     const auto gate_out=node(5.3,side*8.,.16,Access::Paid,NodeKind::Gate);
     const auto outside=node(5.3,side*6.4,.16,Access::Paid);
-    const auto crossing_start=node(33.25,side*6.4,.16,Access::Paid);
-    const auto crossing_end=node(33.25,0.,.16,Access::Paid);
-    const auto top=node(32.4,0.,floor,Access::Paid);
+    const auto crossing_start=node(platform_end+.75,side*6.4,.16,Access::Paid);
+    const auto crossing_end=node(platform_end+.75,0.,.16,Access::Paid);
+    const auto top=node(platform_end-.1,0.,floor,Access::Paid);
     edge(port,gate_in);edge(gate_in,gate_out,Kind::Gate);edge(gate_out,outside);
     edge(outside,crossing_start);edge(crossing_start,crossing_end);
     auto& stair=d.edges[edge(crossing_end,top,Kind::Stairs)];
     constexpr unsigned steps=7;
     for(unsigned i=0;i<steps;++i) {
         const double y=std::lerp(.16,floor,double(i+1)/steps);
-        stair.via.push_back({std::lerp(33.25,32.4,double(i)/steps),y,0.});
-        stair.via.push_back({std::lerp(33.25,32.4,double(i+1)/steps),y,0.});
+        stair.via.push_back({std::lerp(platform_end+.75,platform_end-.1,double(i)/steps),y,0.});
+        stair.via.push_back({std::lerp(platform_end+.75,platform_end-.1,double(i+1)/steps),y,0.});
     }
     for(unsigned track=0;track<2;++track) {
         const double v=track==0?-1.65:1.65;
-        const auto platform=node(32.4,v,floor,Access::Paid,NodeKind::Platform,static_cast<int>(track));
+        const auto platform=node(platform_end-.1,v,floor,Access::Paid,NodeKind::Platform,static_cast<int>(track));
         edge(top,platform);
-        d.queue_regions.push_back({track,platform,-31.7,31.7,v,v,floor,v,{}});
+        d.queue_regions.push_back({track,platform,-platform_end+.8,platform_end-.8,v,v,floor,v,{}});
     }
     return d;
 }

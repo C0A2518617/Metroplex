@@ -1,0 +1,192 @@
+{
+  "extends": "ribbon-office",
+  "id": "off-medium-cream-crown-09",
+  "revision": 4,
+  "name": "オリーブ基壇とクリーム色の冠・上階バルコニーの",
+  "use": "office",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 22,
+  "lot_depth": 20,
+  "frontage": 22,
+  "seed": 83041013,
+  "masses": [
+    {
+      "width": {
+        "min": 17.64,
+        "max": 18
+      },
+      "depth": {
+        "min": 15.092,
+        "max": 15.4
+      },
+      "x": 0,
+      "z": 0.5,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "span": {
+        "min": 5.952,
+        "max": 6.72
+      },
+      "storeys": [
+        {
+          "count": 2,
+          "height": 3.6,
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#69705a",
+              "#727458",
+              "#687368"
+            ]
+          },
+          "window": "ribbon",
+          "window_width": {
+            "min": 2.16,
+            "max": 2.4
+          },
+          "window_height": {
+            "min": 1.786,
+            "max": 1.9
+          },
+          "sill": 0.65,
+          "balcony": "none",
+          "emphasized_mullions": true
+        }
+      ],
+      "terrace_rail": true
+    },
+    {
+      "width": {
+        "min": 12.848,
+        "max": 14.6
+      },
+      "depth": {
+        "min": 10.98,
+        "max": 12.2
+      },
+      "x": 0.7,
+      "z": -0.7,
+      "base": 7.2,
+      "roof": {
+        "any": [
+          "flat",
+          "flat-parapet"
+        ]
+      },
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "span": {
+        "min": 4.836,
+        "max": 5.46
+      },
+      "storeys": [
+        {
+          "count": 4,
+          "height": {
+            "min": 3.09,
+            "max": 3.21
+          },
+          "finish": "precast",
+          "color": {
+            "any": [
+              "#b7b1a5",
+              "#9ea58e",
+              "#a6b4ad"
+            ]
+          },
+          "window": "ribbon",
+          "window_width": {
+            "min": 1.98,
+            "max": 2.2
+          },
+          "window_height": {
+            "min": 1.692,
+            "max": 1.8
+          },
+          "sill": 0.75,
+          "balcony": "none",
+          "spandrel_color": {
+            "any": [
+              "#9b8967",
+              "#a48d65",
+              "#948c6e"
+            ]
+          }
+        },
+        {
+          "count": 1,
+          "height": {
+            "min": 3.09,
+            "max": 3.21
+          },
+          "finish": "precast",
+          "color": {
+            "any": [
+              "#a7a196",
+              "#88988d",
+              "#9ca59c"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.62,
+            "max": 1.8
+          },
+          "window_height": {
+            "min": 1.974,
+            "max": 2.1
+          },
+          "sill": 0.3,
+          "balcony": {
+            "chance": 0.65,
+            "value": "railing"
+          },
+          "guard_material": {
+            "any": [
+              "glass",
+              "perforated"
+            ]
+          },
+          "balcony_depth": 0.7
+        }
+      ],
+      "crown": {
+        "any": [
+          "parapet",
+          "louvres"
+        ]
+      }
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 0,
+      "max": 1
+    },
+    "meters": {
+      "min": 2,
+      "max": 3
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
+    "garden_trees": {
+      "min": 0,
+      "max": 2
+    },
+    "bicycle": false
+  },
+  "site": {
+    "kind": "landscaped",
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 5
+}

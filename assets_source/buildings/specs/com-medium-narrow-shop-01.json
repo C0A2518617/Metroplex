@@ -1,8 +1,8 @@
 {
   "id": "com-medium-narrow-shop-01",
   "extends": "pencil-building",
-  "name": "細い敷地の店舗付き雑居ビル",
-  "revision": 3,
+  "name": "横長の喫茶窓と独立階段のミニ雑居ビル",
+  "revision": 4,
   "use": "commercial",
   "density": "medium",
   "level": 2,
@@ -15,100 +15,80 @@
   "masses": [
     {
       "width": {
-        "min": 3.654,
-        "max": 4.2
+        "min": 4.55,
+        "max": 4.68
       },
-      "depth": {
-        "min": 5.394,
-        "max": 6.2
-      },
-      "z": -0.15,
-      "eave": {
-        "min": 0.075,
-        "max": 0.1
-      },
-      "roof": "flat-parapet",
-      "roof_material": "membrane",
-      "span": {
-        "min": 2.35,
-        "max": 2.8
-      },
+      "depth": 5.65,
+      "x": 0,
+      "z": -0.035,
+      "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 3.22,
-            "max": 3.38
-          },
+          "height": 3.3,
           "finish": "ceramic-tile",
-          "color": {
-            "any": [
-              "warm-gray",
-              "#5c6566",
-              "#665b53"
-            ]
-          },
-          "window": "fixed",
-          "window_width": {
-            "min": 1.08,
-            "max": 1.236
-          },
-          "window_height": {
-            "min": 1.17,
-            "max": 1.339
-          },
-          "sill": 0.8
+          "color": "#82887d",
+          "window": "small",
+          "window_width": 0.73,
+          "window_height": 0.65,
+          "sill": 1.9,
+          "balcony": "none"
         },
         {
-          "count": {
-            "min": 2,
-            "max": 3
-          },
-          "height": {
-            "min": 2.82,
-            "max": 2.98
-          },
-          "finish": {
-            "any": [
-              "mortar",
-              "sprayed-plaster"
-            ]
-          },
+          "count": 1,
+          "height": 2.95,
+          "finish": "mortar",
           "color": {
             "any": [
-              "#829391",
-              "#9a8a7a",
-              "#7f878d"
+              "#a5a292",
+              "#b0a89b",
+              "#90988c"
             ]
           },
-          "window": {
-            "any": [
-              "sliding",
-              "sliding-grille"
-            ]
-          },
-          "window_width": {
-            "min": 1.08,
-            "max": 1.236
-          },
-          "window_height": {
-            "min": 1.08,
-            "max": 1.236
-          },
-          "sill": 0.8,
+          "window": "ribbon",
+          "window_width": 3.42,
+          "window_height": 1.67,
+          "sill": 0.69,
+          "balcony": "none",
+          "emphasized_mullions": true,
           "tenant_window_text": "喫茶",
           "tenant_style": "navy-white"
+        },
+        {
+          "count": 2,
+          "height": 2.95,
+          "finish": "sprayed-plaster",
+          "color": "#90968e",
+          "window": "fixed",
+          "window_width": 1.1,
+          "window_height": 0.91,
+          "sill": 1.2,
+          "balcony": "none"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.07,
+      "span": 4.05,
+      "windowless_sides": [
+        "left",
+        "right"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": -0.9,
+          "count": 1,
+          "width": 0.9,
+          "height": 2.1,
+          "personnel": true
         }
       ]
     }
   ],
   "storefront": {
-    "type": {
-      "any": [
-        "glass-sash",
-        "shutter"
-      ]
-    },
+    "type": "cafe",
     "bays": 1,
     "signs": [
       {
@@ -119,19 +99,16 @@
     ]
   },
   "attachments": {
-    "ac_units": {
-      "min": 1,
-      "max": 2
-    },
-    "meters": {
-      "min": 1,
-      "max": 2
-    },
+    "ac_units": 1,
+    "meters": 1,
     "downpipes": 1
   },
   "variants_count": 5,
   "site": {
+    "kind": "default",
+    "boundary": "none",
     "carport": false,
-    "street_wall": true
+    "street_wall": false,
+    "life": "light"
   }
 }

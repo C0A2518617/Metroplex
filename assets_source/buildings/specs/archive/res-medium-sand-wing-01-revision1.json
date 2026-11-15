@@ -1,0 +1,78 @@
+{
+  "id": "res-medium-sand-wing-01",
+  "revision": 1,
+  "name": "Sand Wing",
+  "extends": "rc-apartment",
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 15,
+  "lot_depth": 20,
+  "frontage": 15,
+  "seed": 21007,
+  "variants_count": 2,
+  "variants": 3,
+  "ground": "pilotis",
+  "masses": [
+    {
+      "width": 12,
+      "depth": 7,
+      "x": 0,
+      "z": -2,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "crown": "penthouse",
+      "storeys": [
+        {
+          "count": 5,
+          "height": 3.1,
+          "finish": "ceramic-tile",
+          "color": "#d1cbc0",
+          "window": "sliding",
+          "window_width": 1.5,
+          "window_height": 1.8,
+          "sill": 0.3,
+          "balcony": "continuous",
+          "balcony_depth": 0.8,
+          "guard_material": "perforated"
+        }
+      ]
+    },
+    {
+      "width": 3,
+      "depth": 5,
+      "x": -4.5,
+      "z": 4.5,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "crown": "penthouse",
+      "storeys": [
+        {
+          "count": 5,
+          "height": 3.1,
+          "finish": "ceramic-tile",
+          "color": "#d1cbc0",
+          "window": "sliding",
+          "window_width": 1.5,
+          "window_height": 1.8,
+          "sill": 0.3,
+          "balcony": "continuous",
+          "balcony_depth": 0.8,
+          "guard_material": "perforated"
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "rooftop_tank": true,
+    "rooftop_cooling": true,
+    "ac_units": 3,
+    "entrance_canopy": true,
+    "bicycle": true,
+    "external_stair": false
+  }
+}

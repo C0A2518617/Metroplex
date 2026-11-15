@@ -1,8 +1,7 @@
 {
   "id": "res-low-mortar-01",
-  "revision": 4,
+  "revision": 5,
   "name": "赤土モルタルと板張り下屋の家",
-  "extends": "wood-kawara",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -12,119 +11,326 @@
   "seed": 101,
   "variants_count": 4,
   "variants": 3,
+  "ground": "residential",
   "masses": [
     {
-      "width": 5.6,
-      "depth": {
-        "min": 8.55,
-        "max": 9
-      },
-      "storeys": [
-        {
-          "count": 2,
-          "height": {
-            "min": 2.85,
-            "max": 2.98
-          },
-          "finish": "mortar",
-          "color": {
-            "any": [
-              "#b8aba6",
-              "#a59894",
-              "#8e9280"
-            ]
-          },
-          "window": "sliding-grille",
-          "window_width": {
-            "min": 1.274,
-            "max": 1.4
-          },
-          "window_height": 1.1,
-          "sill": 0.9,
-          "balcony": "none"
-        }
-      ],
+      "width": 5.4,
+      "depth": 9.0,
+      "x": -1.27,
+      "z": -0.88,
       "roof": "gable",
       "roof_material": "kawara",
-      "x": -0.9,
-      "z": -1,
-      "eave": 0.35,
-      "roof_pitch_deg": {
-        "min": 26,
-        "max": 32
-      },
-      "span": {
-        "min": 2.55,
-        "max": 3.1
-      }
-    },
-    {
-      "width": 2.6,
-      "depth": {
-        "min": 4.56,
-        "max": 4.8
-      },
-      "x": 3.2,
-      "z": -3.1,
-      "base": 0,
-      "roof": "shed",
-      "roof_material": "folded-metal",
-      "roof_pitch_deg": {
-        "min": 5,
-        "max": 11
-      },
+      "roof_pitch_deg": 29,
       "eave": 0.25,
-      "span": {
-        "min": 2.35,
-        "max": 2.9
-      },
+      "span": 2.36,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 2.85,
-            "max": 2.98
+          "height": 2.69,
+          "finish": "mortar",
+          "color": "#aa725c",
+          "window": "sliding-grille",
+          "window_width": 1.28,
+          "window_height": 1.2,
+          "sill": 0.72
+        },
+        {
+          "count": 1,
+          "height": 2.71,
+          "finish": "mortar",
+          "color": "#b77b62",
+          "window": "tall",
+          "window_width": 0.85,
+          "window_height": 1.58,
+          "sill": 0.66,
+          "window_frame": {
+            "width": 0.06,
+            "depth": 0.11,
+            "color": "#503b33"
           },
-          "finish": "board",
-          "color": {
-            "any": [
-              "#615449",
-              "#52453a",
-              "#6e6863"
-            ]
-          },
-          "window": "small",
-          "window_width": {
-            "min": 0.773,
-            "max": 0.85
-          },
-          "window_height": 0.8,
-          "sill": 1.2,
-          "balcony": "none"
+          "side_tall_windows": true
         }
+      ],
+      "roof_ridge": "long",
+      "eave_gable": 0.3
+    },
+    {
+      "width": 2.53,
+      "depth": 5.63,
+      "x": 2.695,
+      "z": -2.495,
+      "roof": "shed",
+      "roof_material": "metal-dark",
+      "roof_pitch_deg": 6,
+      "eave": 0.15,
+      "span": 3.1,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.56,
+          "finish": "board",
+          "color": "#79573e",
+          "window": "sliding",
+          "window_width": 1.75,
+          "window_height": 0.68,
+          "sill": 1.25,
+          "window_frame": {
+            "width": 0.06,
+            "depth": 0.11,
+            "color": "#534033"
+          }
+        }
+      ],
+      "windowless_sides": [
+        "left"
       ]
     }
   ],
   "attachments": {
-    "garden_trees": {
-      "min": 1,
-      "max": 2
-    },
+    "ac_units": 1,
+    "water_heaters": 1,
+    "meters": 1,
+    "downpipes": 2,
     "entrance_canopy": true,
-    "meters": 0,
-    "downpipes": 0,
-    "garden_shed": false
+    "porch_column": true
   },
   "site": {
     "kind": "landscaped",
-    "boundary": {
-      "any": [
-        "cb-decorative",
-        "hedge"
-      ]
-    },
+    "boundary": "none",
     "gate": "right",
+    "life": "none",
     "carport": false,
     "street_wall": false
-  }
+  },
+  "shapes": [
+    {},
+    {
+      "masses": [
+        {
+          "width": 5.4,
+          "depth": 9.0,
+          "x": -1.27,
+          "z": -0.88,
+          "roof": "gable",
+          "roof_material": "kawara",
+          "roof_pitch_deg": 29,
+          "eave": 0.25,
+          "span": 2.57,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.69,
+              "finish": "mortar",
+              "color": "#aa725c",
+              "window": "sliding-grille",
+              "window_width": 1.28,
+              "window_height": 1.2,
+              "sill": 0.72
+            },
+            {
+              "count": 1,
+              "height": 2.71,
+              "finish": "mortar",
+              "color": "#b77b62",
+              "window": "tall",
+              "window_width": 0.85,
+              "window_height": 1.58,
+              "sill": 0.66,
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#503b33"
+              },
+              "side_tall_windows": true
+            }
+          ],
+          "roof_ridge": "long",
+          "eave_gable": 0.3
+        },
+        {
+          "width": 2.58,
+          "depth": 5.63,
+          "x": 2.72,
+          "z": -2.515,
+          "roof": "shed",
+          "roof_material": "metal-dark",
+          "roof_pitch_deg": 6,
+          "eave": 0.15,
+          "span": 3.1,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.56,
+              "finish": "board",
+              "color": "#79573e",
+              "window": "sliding",
+              "window_width": 1.65,
+              "window_height": 0.68,
+              "sill": 1.25,
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#534033"
+              }
+            }
+          ],
+          "windowless_sides": [
+            "left"
+          ]
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 5.4,
+          "depth": 9.0,
+          "x": -1.27,
+          "z": -0.88,
+          "roof": "gable",
+          "roof_material": "kawara",
+          "roof_pitch_deg": 29,
+          "eave": 0.25,
+          "span": 2.42,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.69,
+              "finish": "mortar",
+              "color": "#aa725c",
+              "window": "sliding-grille",
+              "window_width": 1.28,
+              "window_height": 1.2,
+              "sill": 0.72
+            },
+            {
+              "count": 1,
+              "height": 2.71,
+              "finish": "mortar",
+              "color": "#b77b62",
+              "window": "tall",
+              "window_width": 0.85,
+              "window_height": 1.58,
+              "sill": 0.66,
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#503b33"
+              },
+              "side_tall_windows": true
+            }
+          ],
+          "roof_ridge": "long",
+          "eave_gable": 0.3
+        },
+        {
+          "width": 2.62,
+          "depth": 5.63,
+          "x": 2.74,
+          "z": -2.465,
+          "roof": "shed",
+          "roof_material": "metal-dark",
+          "roof_pitch_deg": 6,
+          "eave": 0.15,
+          "span": 3.1,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.56,
+              "finish": "board",
+              "color": "#79573e",
+              "window": "sliding",
+              "window_width": 1.85,
+              "window_height": 0.68,
+              "sill": 1.25,
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#534033"
+              }
+            }
+          ],
+          "windowless_sides": [
+            "left"
+          ]
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 5.4,
+          "depth": 9.0,
+          "x": -1.27,
+          "z": -0.88,
+          "roof": "gable",
+          "roof_material": "kawara",
+          "roof_pitch_deg": 29,
+          "eave": 0.25,
+          "span": 2.48,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.69,
+              "finish": "mortar",
+              "color": "#aa725c",
+              "window": "sliding-grille",
+              "window_width": 1.28,
+              "window_height": 1.2,
+              "sill": 0.72
+            },
+            {
+              "count": 1,
+              "height": 2.71,
+              "finish": "mortar",
+              "color": "#b77b62",
+              "window": "tall",
+              "window_width": 0.85,
+              "window_height": 1.58,
+              "sill": 0.66,
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#503b33"
+              },
+              "side_tall_windows": true
+            }
+          ],
+          "roof_ridge": "long",
+          "eave_gable": 0.3
+        },
+        {
+          "width": 2.56,
+          "depth": 5.63,
+          "x": 2.71,
+          "z": -2.535,
+          "roof": "shed",
+          "roof_material": "metal-dark",
+          "roof_pitch_deg": 6,
+          "eave": 0.15,
+          "span": 3.1,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.56,
+              "finish": "board",
+              "color": "#79573e",
+              "window": "sliding",
+              "window_width": 1.76,
+              "window_height": 0.68,
+              "sill": 1.25,
+              "window_frame": {
+                "width": 0.06,
+                "depth": 0.11,
+                "color": "#534033"
+              }
+            }
+          ],
+          "windowless_sides": [
+            "left"
+          ]
+        }
+      ]
+    }
+  ]
 }

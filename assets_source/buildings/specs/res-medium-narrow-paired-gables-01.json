@@ -1,44 +1,37 @@
 {
   "id": "res-medium-narrow-paired-gables-01",
-  "revision": 3,
-  "name": "紺と杉色の三階二戸長屋",
+  "revision": 4,
+  "name": "二つの切妻を持つ三階長屋",
   "extends": "timber-apartment",
   "use": "residential",
   "density": "medium",
   "level": 2,
-  "lot_width": 8.8,
+  "lot_width": 9.0,
   "lot_depth": 12.8,
-  "frontage": 8.5,
+  "frontage": 8.7,
   "seed": 1108202611,
   "variants_count": 4,
   "masses": [
     {
-      "width": 3.7,
-      "depth": {
-        "min": 8.55,
-        "max": 9
-      },
-      "x": -1.85,
-      "z": -0.2,
+      "width": 4.09,
+      "depth": 9.459,
+      "x": -2.045,
+      "z": 0.411,
       "base": 0,
       "roof": "gable",
-      "roof_material": "slate",
-      "roof_pitch_deg": {
-        "min": 26,
-        "max": 32
-      },
+      "roof_material": "kawara",
+      "roof_pitch_deg": 21.36534,
       "eave": 0,
-      "span": {
-        "min": 3.45,
-        "max": 4.0
-      },
+      "span": 3.6,
+      "apartment_entries": [
+        {
+          "x": 0,
+          "width": 1.05
+        }
+      ],
+      "roof_ridge": "long",
       "storeys": [
         {
-          "count": 3,
-          "height": {
-            "min": 2.75,
-            "max": 2.88
-          },
           "finish": "fibre-siding",
           "color": {
             "any": [
@@ -49,58 +42,111 @@
           },
           "window": "sliding",
           "window_width": {
-            "min": 1.274,
+            "min": 1.246,
             "max": 1.4
           },
           "window_height": 1.4,
           "sill": 0.6,
-          "balcony": "none"
-        }
-      ]
-    },
-    {
-      "width": 3.7,
-      "depth": {
-        "min": 7.79,
-        "max": 8.2
-      },
-      "x": 1.85,
-      "z": 0.2,
-      "base": 0,
-      "roof": "gable",
-      "roof_material": "folded-metal",
-      "roof_pitch_deg": {
-        "min": 16,
-        "max": 22
-      },
-      "eave": 0,
-      "span": {
-        "min": 3.45,
-        "max": 4.0
-      },
-      "storeys": [
+          "count": 1,
+          "height": 2.82333,
+          "window_frame": {
+            "width": 0.05,
+            "color": "#463f3a",
+            "depth": 0.14
+          }
+        },
         {
-          "count": 3,
-          "height": {
-            "min": 2.75,
-            "max": 2.88
-          },
-          "finish": "board",
+          "finish": "fibre-siding",
           "color": {
             "any": [
-              "#968e87",
-              "#87807a",
-              "#a39a93"
+              "#5f656a",
+              "#52575b",
+              "#6b7177"
             ]
           },
           "window": "sliding",
           "window_width": {
-            "min": 1.274,
+            "min": 1.246,
             "max": 1.4
           },
           "window_height": 1.4,
           "sill": 0.6,
-          "balcony": "none"
+          "count": 2,
+          "height": 2.82333,
+          "window_frame": {
+            "width": 0.05,
+            "color": "#463f3a",
+            "depth": 0.14
+          }
+        }
+      ]
+    },
+    {
+      "width": 4.09,
+      "depth": 9.1437,
+      "x": 2.045,
+      "z": -0.79765,
+      "base": 0,
+      "roof": "gable",
+      "roof_material": "kawara",
+      "roof_pitch_deg": 21.36534,
+      "eave": 0,
+      "span": 3.6,
+      "apartment_entries": [
+        {
+          "x": 0,
+          "width": 1.05
+        }
+      ],
+      "roof_ridge": "long",
+      "storeys": [
+        {
+          "finish": "fibre-siding",
+          "color": {
+            "any": [
+              "#5f656a",
+              "#52575b",
+              "#6b7177"
+            ]
+          },
+          "window": "sliding",
+          "window_width": {
+            "min": 1.246,
+            "max": 1.4
+          },
+          "window_height": 1.4,
+          "sill": 0.6,
+          "count": 1,
+          "height": 2.66333,
+          "window_frame": {
+            "width": 0.05,
+            "color": "#463f3a",
+            "depth": 0.14
+          }
+        },
+        {
+          "finish": "fibre-siding",
+          "color": {
+            "any": [
+              "#5f656a",
+              "#52575b",
+              "#6b7177"
+            ]
+          },
+          "window": "sliding",
+          "window_width": {
+            "min": 1.246,
+            "max": 1.4
+          },
+          "window_height": 1.4,
+          "sill": 0.6,
+          "count": 2,
+          "height": 2.66333,
+          "window_frame": {
+            "width": 0.05,
+            "color": "#463f3a",
+            "depth": 0.14
+          }
         }
       ]
     }
@@ -118,28 +164,21 @@
     "planters": true,
     "laundry_poles": false,
     "bicycle_shelter": false,
-    "external_stair": false
+    "external_stair": false,
+    "roof_sign_box": false,
+    "rooftop_tank": false,
+    "rooftop_cooling": false,
+    "antenna": false,
+    "satellite_dish": false,
+    "garden_trees": 0,
+    "entrance_canopy": false
   },
   "site": {
-    "kind": "landscaped",
-    "boundary": {
-      "any": [
-        [
-          "hedge",
-          3
-        ],
-        [
-          "cb-decorative",
-          1
-        ],
-        [
-          "none",
-          1
-        ]
-      ]
-    },
-    "gate": "right",
+    "kind": "default",
+    "boundary": "none",
+    "life": "light",
     "carport": false,
     "street_wall": false
-  }
+  },
+  "ground": "residential"
 }

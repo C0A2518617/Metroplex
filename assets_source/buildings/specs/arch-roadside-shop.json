@@ -1,6 +1,7 @@
 {
   "id": "arch-roadside-shop",
-  "name": "????????",
+  "revision": 3,
+  "name": "低い帯庇のロードサイド物販店",
   "use": "commercial",
   "density": "medium",
   "level": 2,
@@ -8,51 +9,91 @@
   "lot_depth": 26,
   "frontage": 24,
   "seed": 10014,
-  "extends": "roadside-shop",
+  "variants": 5,
+  "variants_count": 1,
+  "ground": "shop",
   "masses": [
     {
-      "width": {
-        "min": 18.43,
-        "max": 19
-      },
-      "depth": {
-        "min": 15.52,
-        "max": 16
-      },
-      "x": 0,
-      "z": -1.5,
+      "width": 19,
+      "depth": 12.2,
+      "x": -0.8,
+      "z": -1,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 3.75,
-            "max": 3.85
-          },
+          "height": 3.94,
           "finish": "ceramic-tile",
-          "color": {
-            "any": [
-              "#6e7a78",
-              "warm-gray",
-              "ivory"
-            ]
-          },
-          "window": "fixed",
-          "window_width": 1.6,
-          "window_height": 1.5,
-          "sill": 0.8,
-          "balcony": "none"
+          "color": "#a19b8e",
+          "window": "small",
+          "window_width": 0.8,
+          "window_height": 0.52,
+          "sill": 2.35
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.15,
+      "eave": 0,
       "span": 4.5,
-      "corner_cut": 0.8,
+      "corner_cut": 1,
       "corner_windows": true,
-      "crown": "parapet"
+      "roof_follow_footprint": true,
+      "windowless_sides": [
+        "left",
+        "right",
+        "back"
+      ],
+      "loading_entrances": [
+        {
+          "side": "right",
+          "position": -2.9,
+          "count": 1,
+          "width": 1.12,
+          "height": 2.12,
+          "personnel": true
+        },
+        {
+          "side": "back",
+          "position": 4.6,
+          "count": 1,
+          "width": 1.35,
+          "height": 2.14,
+          "personnel": true
+        }
+      ]
     }
   ],
-  "revision": 2
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 5,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "まちの店",
+        "style": "ink-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 2,
+    "water_heaters": 0,
+    "meters": 2,
+    "downpipes": 2,
+    "garden_shed": true
+  },
+  "site": {
+    "kind": "default",
+    "boundary": "none",
+    "carport": false,
+    "street_wall": false,
+    "planting_beds": [
+      {
+        "x": -3,
+        "z": -10.8,
+        "width": 9,
+        "depth": 1
+      }
+    ]
+  }
 }

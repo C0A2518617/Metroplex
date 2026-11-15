@@ -1,0 +1,135 @@
+{
+  "id": "res-medium-tile-04",
+  "revision": 4,
+  "name": "焦茶タイルと付け柱の四階マンション",
+  "extends": "rc-apartment",
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 20,
+  "lot_depth": 15,
+  "frontage": 20,
+  "seed": 8012516,
+  "variants_count": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 14.08,
+        "max": 16
+      },
+      "depth": {
+        "min": 8.9,
+        "max": 10
+      },
+      "x": 0,
+      "z": -0.7,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.05,
+            "max": 3.18
+          },
+          "finish": "exposed-concrete",
+          "color": {
+            "any": [
+              "#98948a",
+              "#89857b",
+              "#a5a197"
+            ]
+          },
+          "window": "sliding",
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "none"
+        },
+        {
+          "count": 3,
+          "height": {
+            "min": 2.85,
+            "max": 2.98
+          },
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#68615e",
+              "#595350",
+              "#756d69"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
+          "window_height": 2,
+          "sill": 0.2,
+          "balcony": "solid-parapet",
+          "balcony_depth": {
+            "min": 0.95,
+            "max": 1.1
+          },
+          "guard_material": "solid",
+          "pilasters": true,
+          "side_tall_windows": true
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": {
+        "min": 3.75,
+        "max": 4.3
+      },
+      "crown": "parapet",
+      "podium_storeys": 1,
+      "podium_finish": "ceramic-tile",
+      "podium_color": {
+        "any": [
+          "#a39c93",
+          "#948d85",
+          "#b0a89e"
+        ]
+      }
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 3,
+      "max": 4
+    },
+    "water_heaters": {
+      "min": 2,
+      "max": 3
+    },
+    "external_stair": false
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        [
+          "hedge",
+          3
+        ],
+        [
+          "cb-decorative",
+          1
+        ],
+        [
+          "none",
+          1
+        ]
+      ]
+    },
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  }
+}

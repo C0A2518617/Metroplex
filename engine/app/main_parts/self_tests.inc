@@ -143,6 +143,8 @@
                 auto saved_undo = std::move(infrastructure_undo);
                 auto saved_redo = std::move(infrastructure_redo);
                 infrastructure_undo.clear(); infrastructure_redo.clear();
+                check(road_source.add_segment({103,102,104}) && road_source.add_segment({104,103,101}),
+                    "regional history bus loop setup failed");
                 regional_transport_tool = 0;
                 const auto place_stop = [&](double x) {
                     const auto count = regional_transport.state().facilities.size();
@@ -159,26 +161,14 @@
                     !regional_transport.facility(first) &&
                     std::abs(visual_finance.cash_balance()-original_cash)<1e-6,
                     "stop undo did not remove its footprint and refund the edit");
-                // An unrelated building may grow while the stop is undone.
-                // Redo must reject instead of placing the shelter through it.
-                const auto lot = std::find_if(parcel_buildings.parcels().begin(),
-                    parcel_buildings.parcels().end(), [&](const auto& parcel) {
-                        return parcel.building.id == 0U &&
-                            parcel.development_state != building::ParcelDevelopmentState::Demolished &&
-                            !parcel_buildings.can_sell_municipal_land({parcel.id,parcel.generation}) &&
-                            building::parcel_footprints_overlap(parcel.footprint,
-                                transport::regional_transport_footprint(saved_first));
-                    });
-                check(lot != parcel_buildings.parcels().end(), "stop undo did not restore zoned lot");
-                building::BuildingEntity blocker{};
-                blocker.asset_id=1U; blocker.floor_count=1U; blocker.floor_area=80.0;
-                blocker.lifecycle=building::BuildingLifecycleState::Active;
-                const auto blocker_id = parcel_buildings.create_building({lot->id,lot->generation},blocker);
-                check(blocker_id.id != 0U && !redo_infrastructure() &&
-                    !regional_transport.facility(first) &&
-                    std::as_const(parcel_buildings).find(blocker_id) != nullptr,
-                    "stop redo overwrote a newer building");
-                check(parcel_buildings.demolish(blocker_id) && redo_infrastructure() &&
+                // The curb is not part of a development lot. A later player prop
+                // still reserves the exact space and must block the stop redo.
+                check(world::place_prop(placed_props,world::PropKind::VendingMachine,
+                    saved_first.position.x,saved_first.position.z,0),"could not place stop blocker");
+                check(!redo_infrastructure() && !regional_transport.facility(first),
+                    "stop redo overwrote a newer prop");
+                placed_props.pop_back();
+                check(redo_infrastructure() &&
                     regional_transport.facility(first) &&
                     std::abs(visual_finance.cash_balance()-spent_cash)<1e-6,
                     "stop redo did not restore the same facility and cost");
@@ -258,6 +248,8 @@
                 check(regional_transport.restore(original_region) &&
                     visual_finance.restore_persistent_state(original_finance),
                     "regional history cleanup failed");
+                check(road_source.remove_segment(103) && road_source.remove_segment(104),
+                    "regional history bus loop cleanup failed");
                 regional_transport_tool=-1; regional_transport_selected=0; pending_bus_stops.clear();
                 regional_facility_footprints.invalidate(); regional_transport_refresh_tick=UINT64_MAX;
                 (void)refresh_zoned_parcels(ParcelRefresh::ZoningEdit);
@@ -274,6 +266,62 @@
             shipping::CitySaveState loaded{}; shipping::SaveLoadReport report{};
             check(save_manager.load(shipping::SaveSlot::ManualSave,loaded,&report), "utility city load failed");
             check(persistence::authoritative_state_hash(loaded.world)==hash, "utility city save roundtrip changed state");
+            // Rejection must not clear the existing city's notices or replace
+            // any authoritative state before invalid territory is discovered.
+            check(notification_feed.push("restore rejection sentinel", ui::NotificationSeverity::Warning, utility_tick),
+                "restore rejection notice setup failed");
+            const auto before_rejected_load = persistence::authoritative_state_hash(capture_city_state().world);
+            const auto before_rejected_notices = notification_feed.visible().size();
+            auto invalid_territory = loaded;
+            invalid_territory.world.has_municipal_territory = true;
+            invalid_territory.world.municipal_territory.cell_size = 0.0;
+            check(!restore_city_state(invalid_territory,&error), "invalid territory was accepted");
+            check(persistence::authoritative_state_hash(capture_city_state().world) == before_rejected_load &&
+                notification_feed.visible().size() == before_rejected_notices,
+                "rejected territory changed the live city");
+            invalid_territory.world.municipal_territory.cell_size = 32.0;
+            invalid_territory.world.municipal_territory.cells = {{0,0,std::numeric_limits<regional::MunicipalityId>::max()}};
+            check(!restore_city_state(invalid_territory,&error), "unknown territory owner was accepted");
+            check(persistence::authoritative_state_hash(capture_city_state().world) == before_rejected_load &&
+                notification_feed.visible().size() == before_rejected_notices,
+                "rejected territory owner changed the live city");
+            auto invalid_city_systems = loaded;
+            invalid_city_systems.world.has_city_systems = true;
+            invalid_city_systems.world.city_systems.utilities.chunks.clear();
+            check(!restore_city_state(invalid_city_systems,&error), "invalid city systems were accepted");
+            check(persistence::authoritative_state_hash(capture_city_state().world) == before_rejected_load &&
+                notification_feed.visible().size() == before_rejected_notices,
+                "rejected city systems changed the live city");
+            auto invalid_regional_transport = loaded;
+            invalid_regional_transport.world.regional_transport.next_id = 0U;
+            check(!restore_city_state(invalid_regional_transport,&error), "invalid regional transport was accepted");
+            check(persistence::authoritative_state_hash(capture_city_state().world) == before_rejected_load &&
+                notification_feed.visible().size() == before_rejected_notices,
+                "rejected regional transport changed the live city");
+            const auto verify_rejected_city = [&](auto mutate, const char* description) {
+                auto invalid = loaded;
+                invalid.world.solar_hour = 1.25;
+                invalid.world.simulation_tick += 100'000U;
+                mutate(invalid);
+                error.clear();
+                check(!restore_city_state(invalid, &error) && !error.empty(), description);
+                check(persistence::authoritative_state_hash(capture_city_state().world) == before_rejected_load &&
+                    notification_feed.visible().size() == before_rejected_notices,
+                    "rejected city changed live state or notifications");
+            };
+            verify_rejected_city([](auto& invalid) {
+                invalid.session.rules.mode = static_cast<game::GameMode>(99U);
+            }, "invalid game mode was accepted");
+            verify_rejected_city([](auto& invalid) {
+                invalid.world.power_loop.services.clear();
+            }, "missing power services were accepted");
+            verify_rejected_city([](auto& invalid) {
+                invalid.world.parcel_buildings.dirty_chunks.clear();
+            }, "corrupt parcel state was accepted");
+            verify_rejected_city([](auto& invalid) {
+                invalid.world.has_generic_rail_vehicles = true;
+                invalid.world.generic_rail_vehicles.vehicles.emplace_back();
+            }, "corrupt generic train state was accepted");
             // A previous city's later clock must not keep its notices on screen
             // or suppress the same notice in the restored city.
             check(notification_feed.push("previous city notice", ui::NotificationSeverity::Warning,
@@ -282,7 +330,20 @@
             check(notification_feed.visible().empty(), "load kept the previous city's notifications");
             check(notification_feed.push("previous city notice", ui::NotificationSeverity::Warning, utility_tick),
                 "load suppressed a notice already shown in the previous city");
-            check(persistence::authoritative_state_hash(capture_city_state().world)==hash,"utility live restore changed authoritative state");
+            const auto restored_city = capture_city_state();
+            if (persistence::authoritative_state_hash(restored_city.world) != hash) {
+                const auto before_sections = persistence::authoritative_section_fingerprints(loaded.world);
+                const auto after_sections = persistence::authoritative_section_fingerprints(restored_city.world);
+                for (std::size_t index = 0; index < std::min(before_sections.size(), after_sections.size()); ++index) {
+                    const auto& saved_section = before_sections[index];
+                    const auto& restored_section = after_sections[index];
+                    if (saved_section.hash != restored_section.hash)
+                        core::log_format(core::LogLevel::Error,
+                            "Utility live restore changed save section {}: {} -> {}",
+                            static_cast<unsigned>(saved_section.id), saved_section.hash, restored_section.hash);
+                }
+                check(false, "utility live restore changed authoritative state");
+            }
             check(parcel_buildings.road_utility_access(102)==6 && parcel_buildings.road_utility_access(101)==7, "utility live restore changed district access");
             check(road_source.add_segment({103,102,103}),"district road bridge failed");
             (void)refresh_utility_coverage();

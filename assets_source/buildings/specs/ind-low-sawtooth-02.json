@@ -1,107 +1,495 @@
 {
-  "extends": "sawtooth-workshop",
   "id": "ind-low-sawtooth-02",
-  "revision": 4,
+  "revision": 5,
   "name": "セージ色の高窓町工場",
   "use": "industrial",
   "density": "low",
   "level": 1,
   "lot_width": 16,
-  "lot_depth": 20,
+  "lot_depth": 23,
   "frontage": 16,
   "seed": 4101002,
   "variants_count": 5,
   "variants": 5,
+  "ground": "loading",
+  "storefront": {
+    "type": "shutter",
+    "bays": 1,
+    "signs": []
+  },
   "site": {
-    "gate": {
-      "any": [
-        "centre",
-        "right"
-      ]
-    },
+    "kind": "default",
+    "boundary": "none",
+    "gate": "right",
+    "life": "none",
     "carport": false,
-    "street_wall": false
+    "street_wall": false,
+    "planting_beds": [
+      {
+        "x": -1.35,
+        "z": 7.75,
+        "width": 0.8,
+        "depth": 6.7
+      }
+    ]
   },
   "masses": [
     {
-      "width": {
-        "min": 9.288,
-        "max": 10.8
-      },
-      "depth": {
-        "min": 11.7,
-        "max": 13
-      },
-      "x": {
-        "min": -1.05,
-        "max": -0.55
-      },
-      "z": {
-        "min": -1.95,
-        "max": -1.55
-      },
+      "width": 3.9,
+      "depth": 12.15,
+      "x": -3.45,
+      "z": -3.625,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 5.28,
-            "max": 5.56
-          },
-          "finish": "metal-siding",
-          "color": {
-            "any": [
-              "#75886b",
-              "#697065",
-              "#7f9076"
-            ]
-          },
-          "window": "louvre",
-          "window_width": {
-            "min": 1.1,
-            "max": 1.3
-          },
-          "window_height": 0.8,
-          "sill": 3.9,
-          "balcony": "none",
-          "highside_ribbon": true
+          "height": 4.04,
+          "finish": "exposed-concrete",
+          "color": "#a5aaa0",
+          "window": "fixed",
+          "window_width": 0.77,
+          "window_height": 0.68,
+          "sill": 2.62,
+          "balcony": "none"
         }
       ],
-      "roof": "sawtooth",
-      "roof_material": {
-        "any": [
-          "corrugated",
-          "folded-metal"
-        ]
-      },
-      "roof_pitch_deg": {
-        "min": 13,
-        "max": 19
-      },
-      "eave": 0.25,
-      "span": {
-        "min": 4.86,
-        "max": 6.048
-      }
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 13.4,
+      "eave": 0.05,
+      "span": 3.2,
+      "loading_entrances": [
+        {
+          "side": "front",
+          "position": -0.45,
+          "count": 1,
+          "width": 1.12,
+          "height": 2.4,
+          "personnel": true
+        },
+        {
+          "side": "back",
+          "position": -0.5,
+          "count": 1,
+          "width": 1.0,
+          "height": 2.4,
+          "personnel": true
+        }
+      ],
+      "windowless_sides": [
+        "right"
+      ]
+    },
+    {
+      "width": 6.9,
+      "depth": 13.0,
+      "x": 1.95,
+      "z": -3.2,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 4.66,
+          "finish": "metal-siding",
+          "color": "#899d86",
+          "window": "fixed",
+          "window_width": 0.92,
+          "window_height": 0.88,
+          "sill": 3.33,
+          "balcony": "none",
+          "highside_ribbon": true,
+          "emphasized_mullions": true
+        }
+      ],
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 15.5,
+      "eave": 0.05,
+      "span": 1.98,
+      "loading_entrances": [
+        {
+          "side": "front",
+          "position": 0.72,
+          "count": 1,
+          "width": 3.0,
+          "height": 2.75
+        }
+      ],
+      "windowless_sides": [
+        "left",
+        "back"
+      ]
     }
   ],
-  "storefront": {
-    "bays": 1,
-    "signs": []
-  },
   "attachments": {
+    "truck_yard": true,
     "loading_shutters": 1,
-    "meters": {
-      "min": 1,
-      "max": 2
-    },
-    "downpipes": {
-      "min": 2,
-      "max": 3
-    },
-    "bicycle": false,
-    "garden_trees": 0,
+    "meters": 1,
+    "downpipes": 3,
     "ducts": true,
-    "tank": true
-  }
+    "entrance_canopy": true
+  },
+  "shapes": [
+    {},
+    {
+      "masses": [
+        {
+          "width": 3.9,
+          "depth": 12.038,
+          "x": -3.31,
+          "z": -3.569,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 4.04,
+              "finish": "exposed-concrete",
+              "color": "#a5aaa0",
+              "window": "fixed",
+              "window_width": 0.77,
+              "window_height": 0.68,
+              "sill": 2.62,
+              "balcony": "none"
+            }
+          ],
+          "roof": "shed",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 13.4,
+          "eave": 0.05,
+          "span": 3.2,
+          "loading_entrances": [
+            {
+              "side": "front",
+              "position": -0.45,
+              "count": 1,
+              "width": 1.12,
+              "height": 2.4,
+              "personnel": true
+            },
+            {
+              "side": "back",
+              "position": -0.5,
+              "count": 1,
+              "width": 1.0,
+              "height": 2.4,
+              "personnel": true
+            }
+          ],
+          "windowless_sides": [
+            "right"
+          ]
+        },
+        {
+          "width": 6.62,
+          "depth": 12.888,
+          "x": 1.95,
+          "z": -3.144,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 4.66,
+              "finish": "metal-siding",
+              "color": "#899d86",
+              "window": "fixed",
+              "window_width": 0.92,
+              "window_height": 0.88,
+              "sill": 3.33,
+              "balcony": "none",
+              "highside_ribbon": true,
+              "emphasized_mullions": true
+            }
+          ],
+          "roof": "shed",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 15.5,
+          "eave": 0.05,
+          "span": 1.98,
+          "loading_entrances": [
+            {
+              "side": "front",
+              "position": 0.72,
+              "count": 1,
+              "width": 3.0,
+              "height": 2.75
+            }
+          ],
+          "windowless_sides": [
+            "left",
+            "back"
+          ]
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 3.9,
+          "depth": 11.974,
+          "x": -3.23,
+          "z": -3.537,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 4.04,
+              "finish": "exposed-concrete",
+              "color": "#a5aaa0",
+              "window": "fixed",
+              "window_width": 0.77,
+              "window_height": 0.68,
+              "sill": 2.62,
+              "balcony": "none"
+            }
+          ],
+          "roof": "shed",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 13.4,
+          "eave": 0.05,
+          "span": 3.2,
+          "loading_entrances": [
+            {
+              "side": "front",
+              "position": -0.45,
+              "count": 1,
+              "width": 1.12,
+              "height": 2.4,
+              "personnel": true
+            },
+            {
+              "side": "back",
+              "position": -0.5,
+              "count": 1,
+              "width": 1.0,
+              "height": 2.4,
+              "personnel": true
+            }
+          ],
+          "windowless_sides": [
+            "right"
+          ]
+        },
+        {
+          "width": 6.46,
+          "depth": 12.824,
+          "x": 1.95,
+          "z": -3.112,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 4.66,
+              "finish": "metal-siding",
+              "color": "#899d86",
+              "window": "fixed",
+              "window_width": 0.92,
+              "window_height": 0.88,
+              "sill": 3.33,
+              "balcony": "none",
+              "highside_ribbon": true,
+              "emphasized_mullions": true
+            }
+          ],
+          "roof": "shed",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 15.5,
+          "eave": 0.05,
+          "span": 1.98,
+          "loading_entrances": [
+            {
+              "side": "front",
+              "position": 0.72,
+              "count": 1,
+              "width": 3.0,
+              "height": 2.75
+            }
+          ],
+          "windowless_sides": [
+            "left",
+            "back"
+          ]
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 3.9,
+          "depth": 11.89,
+          "x": -3.125,
+          "z": -3.495,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 4.04,
+              "finish": "exposed-concrete",
+              "color": "#a5aaa0",
+              "window": "fixed",
+              "window_width": 0.77,
+              "window_height": 0.68,
+              "sill": 2.62,
+              "balcony": "none"
+            }
+          ],
+          "roof": "shed",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 13.4,
+          "eave": 0.05,
+          "span": 3.2,
+          "loading_entrances": [
+            {
+              "side": "front",
+              "position": -0.45,
+              "count": 1,
+              "width": 1.12,
+              "height": 2.4,
+              "personnel": true
+            },
+            {
+              "side": "back",
+              "position": -0.5,
+              "count": 1,
+              "width": 1.0,
+              "height": 2.4,
+              "personnel": true
+            }
+          ],
+          "windowless_sides": [
+            "right"
+          ]
+        },
+        {
+          "width": 6.25,
+          "depth": 12.74,
+          "x": 1.95,
+          "z": -3.07,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 4.66,
+              "finish": "metal-siding",
+              "color": "#899d86",
+              "window": "fixed",
+              "window_width": 0.92,
+              "window_height": 0.88,
+              "sill": 3.33,
+              "balcony": "none",
+              "highside_ribbon": true,
+              "emphasized_mullions": true
+            }
+          ],
+          "roof": "shed",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 15.5,
+          "eave": 0.05,
+          "span": 1.98,
+          "loading_entrances": [
+            {
+              "side": "front",
+              "position": 0.72,
+              "count": 1,
+              "width": 3.0,
+              "height": 2.75
+            }
+          ],
+          "windowless_sides": [
+            "left",
+            "back"
+          ]
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 3.9,
+          "depth": 11.83,
+          "x": -3.05,
+          "z": -3.465,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 4.04,
+              "finish": "exposed-concrete",
+              "color": "#a5aaa0",
+              "window": "fixed",
+              "window_width": 0.77,
+              "window_height": 0.68,
+              "sill": 2.62,
+              "balcony": "none"
+            }
+          ],
+          "roof": "shed",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 13.4,
+          "eave": 0.05,
+          "span": 3.2,
+          "loading_entrances": [
+            {
+              "side": "front",
+              "position": -0.45,
+              "count": 1,
+              "width": 1.12,
+              "height": 2.4,
+              "personnel": true
+            },
+            {
+              "side": "back",
+              "position": -0.5,
+              "count": 1,
+              "width": 1.0,
+              "height": 2.4,
+              "personnel": true
+            }
+          ],
+          "windowless_sides": [
+            "right"
+          ]
+        },
+        {
+          "width": 6.1,
+          "depth": 12.68,
+          "x": 1.95,
+          "z": -3.04,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 4.66,
+              "finish": "metal-siding",
+              "color": "#899d86",
+              "window": "fixed",
+              "window_width": 0.92,
+              "window_height": 0.88,
+              "sill": 3.33,
+              "balcony": "none",
+              "highside_ribbon": true,
+              "emphasized_mullions": true
+            }
+          ],
+          "roof": "shed",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 15.5,
+          "eave": 0.05,
+          "span": 1.98,
+          "loading_entrances": [
+            {
+              "side": "front",
+              "position": 0.72,
+              "count": 1,
+              "width": 3.0,
+              "height": 2.75
+            }
+          ],
+          "windowless_sides": [
+            "left",
+            "back"
+          ]
+        }
+      ]
+    }
+  ]
 }

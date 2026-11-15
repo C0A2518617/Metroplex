@@ -1,0 +1,142 @@
+{
+  "id": "com-low-florist-09",
+  "extends": "shop-house",
+  "revision": 4,
+  "name": "若草色と折板屋根の花店住宅",
+  "use": "commercial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 6.4,
+  "lot_depth": 8.4,
+  "frontage": 6.4,
+  "seed": 730109,
+  "masses": [
+    {
+      "width": {
+        "min": 3.828,
+        "max": 4.4
+      },
+      "depth": {
+        "min": 4.524,
+        "max": 5.2
+      },
+      "x": 0,
+      "z": -0.5,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.02,
+            "max": 3.18
+          },
+          "finish": "board",
+          "color": {
+            "any": [
+              "#6b7569",
+              "#595550",
+              "#67615d"
+            ]
+          },
+          "window": "small",
+          "window_width": {
+            "min": 0.63,
+            "max": 0.721
+          },
+          "window_height": {
+            "min": 0.585,
+            "max": 0.67
+          },
+          "sill": 1.5,
+          "balcony": "none"
+        },
+        {
+          "count": 1,
+          "height": {
+            "min": 2.82,
+            "max": 2.98
+          },
+          "finish": "fibre-siding",
+          "color": {
+            "any": [
+              "#9cab85",
+              "#74896a",
+              "#6a7671"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.26,
+            "max": 1.442
+          },
+          "window_height": {
+            "min": 1.8,
+            "max": 2.06
+          },
+          "sill": 0.15,
+          "balcony": {
+            "chance": 0.7,
+            "value": "railing"
+          },
+          "balcony_depth": {
+            "min": 0.52,
+            "max": 0.65
+          },
+          "guard_material": "glass"
+        }
+      ],
+      "roof": {
+        "any": [
+          "butterfly",
+          "shed"
+        ]
+      },
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": {
+        "min": 9,
+        "max": 15
+      },
+      "eave": {
+        "min": 0.15,
+        "max": 0.2
+      },
+      "span": {
+        "min": 2.82,
+        "max": 3.36
+      }
+    }
+  ],
+  "storefront": {
+    "type": "glass-sash",
+    "signs": [
+      {
+        "kind": "awning",
+        "text": "花店 さきの庭",
+        "style": "green-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 1,
+    "meters": {
+      "min": 1,
+      "max": 2
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
+    "laundry_poles": false,
+    "garden_trees": {
+      "min": 1,
+      "max": 2
+    }
+  },
+  "variants": 3,
+  "site": {
+    "kind": "landscaped",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 4
+}

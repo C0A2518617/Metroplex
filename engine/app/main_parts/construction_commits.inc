@@ -36,6 +36,8 @@ const auto refresh_rail_facility_placement = [&](bool rail_station_active, bool 
         candidate.id = rail_network.next_station_id();
         candidate.layout = station_layout;
         candidate.platform_length_metres = platform_length;
+        candidate.civic_concourse = station_layout == rail::RailStationLayout::IslandTwoTrack &&
+            rail_station_platform_cars >= rail::island_concourse::default_cars;
         candidate.elevation_mode = player_ui.active_option == ui::UiControlId::RailStationElevated ? rail::RailElevationMode::Elevated :
             player_ui.active_option == ui::UiControlId::RailStationUnderground ? rail::RailElevationMode::Underground :
             (player_ui.active_option == ui::UiControlId::RailStationLocal || player_ui.active_option == ui::UiControlId::RailStationCentral || player_ui.active_option == ui::UiControlId::RailStationIsland) ?
@@ -517,7 +519,9 @@ const auto commit_rail_station = [&](ui::UiControlId option) {
                 rail_network.stations().size() + 1U),
             terrain_heightfield, station_spec.platforms, station_mode,
             {}, station_layout,
-            rail_station_placement_preview.footprint.rotation, platform_length);
+            rail_station_placement_preview.footprint.rotation, platform_length,
+            station_layout == rail::RailStationLayout::IslandTwoTrack &&
+                rail_station_platform_cars >= rail::island_concourse::default_cars);
     if (id != 0U) {
         refresh_zoned_parcels();
         std::string preload_warning;
@@ -702,7 +706,7 @@ const auto commit_world_demolition = [&](std::string_view target = {}) {
             }
             const bool owns_node = !is_aggregate_utility_node(node);
             if(telecom_kind(facility.kind)) power_network.clear_demands();
-            if (facility.kind == ui::UtilityFacilityKind::WaterPlant) {
+            if (water::water_facility(facility.kind)) {
                 std::vector<std::uint64_t> pipes;
                 std::vector<std::uint64_t> sources;
                 std::vector<std::uint64_t> treatments;
@@ -715,7 +719,7 @@ const auto commit_world_demolition = [&](std::string_view target = {}) {
                 for (const auto id : pipes) (void)water_network.remove_pipe(id);
                 for (const auto id : sources) (void)water_network.remove_source(id);
                 for (const auto id : treatments) (void)water_network.remove_treatment(id);
-            } else if (facility.kind == ui::UtilityFacilityKind::SewagePlant) {
+            } else if (water::sewage_facility(facility.kind)) {
                 std::vector<std::uint64_t> pipes;
                 std::vector<std::uint64_t> treatments;
                 if (owns_node) for (const auto& pipe : sewage_network.pipes())

@@ -1,4 +1,5 @@
 #include "engine/game/game_session.h"
+#include "engine/game/game_session_save.h"
 #include "engine/shipping/save_manager.h"
 #include "engine/shipping/settings.h"
 
@@ -7,8 +8,11 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
+#include <sstream>
+#include <cstring>
 
 namespace {
 
@@ -124,6 +128,50 @@ void standalone_session_recovery_tests(const std::filesystem::path& root) {
     game::GameSession first{rules};
     first.start_new_game();
     std::string error;
+    {
+        std::ostringstream encoded(std::ios::binary);
+        require(game::save_game_session(encoded, first.capture_persistent_state(), &error, {}), "encode session");
+        auto bytes = encoded.str();
+        std::uint32_t build_length = 0;
+        std::memcpy(&build_length, bytes.data() + 14, sizeof(build_length));
+        const auto mode_offset = 18U + build_length + sizeof(std::uint32_t);
+        require(mode_offset < bytes.size(), "session mode offset");
+        bytes[mode_offset] = static_cast<char>(99);
+        std::istringstream damaged(bytes, std::ios::binary);
+        auto current = first.capture_persistent_state();
+        current.rules.city_name = "unchanged on failure";
+        require(!game::load_game_session(damaged, current, &error, nullptr), "invalid game mode rejected");
+        require(current.rules.city_name == "unchanged on failure", "failed stream load leaves destination unchanged");
+        auto invalid_bool = encoded.str();
+        std::size_t cursor = mode_offset + 2U; // mode and difficulty
+        for (unsigned i=0;i<3U;++i) {
+            require(cursor + sizeof(std::uint32_t) <= invalid_bool.size(), "session string length offset");
+            std::uint32_t length{};
+            std::memcpy(&length,invalid_bool.data()+cursor,sizeof(length));
+            cursor += sizeof(length) + length;
+            require(cursor <= invalid_bool.size(), "session string offset");
+        }
+        cursor += 3U*sizeof(std::uint64_t) + 3U*sizeof(std::uint32_t);
+        require(cursor < invalid_bool.size(), "session boolean offset");
+        invalid_bool[cursor] = 2;
+        std::istringstream bad_boolean(invalid_bool, std::ios::binary);
+        require(!game::load_game_session(bad_boolean, current, &error, nullptr), "invalid boolean rejected");
+        require(current.rules.city_name == "unchanged on failure", "invalid boolean leaves session unchanged");
+        // Four one-byte rule fields and the five doubles plus boolean in
+        // StartConfiguration precede the ten serialized difficulty doubles.
+        const auto difficulty_offset=cursor + 4U + 5U*sizeof(double) + 1U;
+        require(difficulty_offset + 10U*sizeof(double) <= invalid_bool.size(), "difficulty field offsets");
+        for (std::size_t field=0;field<10U;++field) {
+            for (const double invalid : {std::numeric_limits<double>::quiet_NaN(),
+                                         std::numeric_limits<double>::infinity()}) {
+                auto malformed=encoded.str();
+                std::memcpy(malformed.data()+difficulty_offset+field*sizeof(double),&invalid,sizeof(invalid));
+                std::istringstream bad_difficulty(malformed, std::ios::binary);
+                require(!game::load_game_session(bad_difficulty, current, &error, nullptr), "nonfinite difficulty rejected");
+                require(current.rules.city_name == "unchanged on failure", "invalid difficulty leaves session unchanged");
+            }
+        }
+    }
     require(manager.save(shipping::SaveSlot::ManualSave,
         first.capture_persistent_state(), {}, &error), "save session generation one");
 
@@ -146,6 +194,14 @@ void standalone_session_recovery_tests(const std::filesystem::path& root) {
         loaded.rules.city_name == "Recovery generation one",
         "standalone recovery report and generation");
 
+    require(manager.save(shipping::SaveSlot::ManualSave,
+        second.capture_persistent_state(), {}, &error), "replace corrupt standalone primary");
+    overwrite_u32(primary, 8, 999U);
+    loaded = {};
+    require(manager.load(shipping::SaveSlot::ManualSave, loaded, &report) &&
+        report.recovered_backup && loaded.rules.city_name == "Recovery generation one",
+        "saving over a corrupt primary preserves the valid backup");
+
     overwrite_u32(backup, 8, 999U);
     game::GameSessionPersistentState unchanged{};
     unchanged.rules.city_name = "Current in-memory city";
@@ -163,6 +219,7 @@ void full_city_recovery_tests(const std::filesystem::path& root) {
     shipping::SaveManager manager(paths);
     game::GameRules rules{};
     rules.city_name = "City generation one";
+    rules.city_id = "unicode-path-test";
     game::GameSession session{rules};
     session.start_new_game();
     shipping::CitySaveState city{};
@@ -174,6 +231,15 @@ void full_city_recovery_tests(const std::filesystem::path& root) {
     city.world.simulation_tick = 11U;
     require(manager.save(shipping::SaveSlot::QuickSave, city, {}, &error),
         "save city generation two");
+    require(manager.save_manual(city, {}, &error), "save city library entry");
+    std::filesystem::create_directories(paths.save_root / "cities" /
+        std::filesystem::path(u8"都市🚆"));
+    const auto& catalog = manager.catalog();
+    require(!catalog.empty(), "inspect city library through native Unicode path");
+    const auto library_id = catalog.front().id;
+    shipping::CitySaveState library_city{};
+    require(manager.load_save(library_id, library_city, nullptr), "load catalog entry through Unicode path");
+    require(library_city.world.simulation_tick == 11U, "catalog loads expected city generation");
 
     const auto primary = manager.slot_path(shipping::SaveSlot::QuickSave);
     const auto backup = manager.backup_path(shipping::SaveSlot::QuickSave);
@@ -216,9 +282,12 @@ void full_city_recovery_tests(const std::filesystem::path& root) {
 int main() {
     try {
         TemporaryDirectory temporary;
-        settings_restart_and_schema_tests(temporary.path);
-        standalone_session_recovery_tests(temporary.path);
-        full_city_recovery_tests(temporary.path);
+        // A name outside common legacy Windows code pages catches accidental
+        // path::string() conversions in save, recovery and catalog operations.
+        const auto unicode_root=temporary.path / std::filesystem::path(u8"都市🚆");
+        settings_restart_and_schema_tests(unicode_root);
+        standalone_session_recovery_tests(unicode_root);
+        full_city_recovery_tests(unicode_root);
         std::cout << "session recovery tests passed\n";
         return 0;
     } catch (const std::exception& error) {

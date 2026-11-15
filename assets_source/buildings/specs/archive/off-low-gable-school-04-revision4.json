@@ -1,0 +1,153 @@
+{
+  "extends": "small-office",
+  "id": "off-low-gable-school-04",
+  "revision": 4,
+  "name": "赤茶レンガと切妻屋根・外廊下の学習事務所",
+  "use": "office",
+  "density": "low",
+  "level": 1,
+  "lot_width": 14,
+  "lot_depth": 16,
+  "frontage": 14,
+  "seed": 83041004,
+  "masses": [
+    {
+      "width": {
+        "min": 9.152,
+        "max": 10.4
+      },
+      "depth": {
+        "min": 10.44,
+        "max": 11.6
+      },
+      "x": 0,
+      "z": 0.2,
+      "base": 0,
+      "roof": {
+        "any": [
+          "gable",
+          "hip"
+        ]
+      },
+      "roof_material": "slate",
+      "roof_pitch_deg": {
+        "min": 21,
+        "max": 28
+      },
+      "eave": 0.35,
+      "span": {
+        "min": 3.813,
+        "max": 4.305
+      },
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.24,
+            "max": 3.36
+          },
+          "finish": "brick",
+          "color": {
+            "any": [
+              "#a19691",
+              "#8e8480",
+              "#9a928b"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 1.71,
+            "max": 1.9
+          },
+          "window_height": {
+            "min": 1.504,
+            "max": 1.6
+          },
+          "sill": 0.8,
+          "balcony": "none"
+        },
+        {
+          "count": 2,
+          "height": {
+            "min": 2.84,
+            "max": 2.96
+          },
+          "finish": "brick",
+          "color": {
+            "any": [
+              "#a19691",
+              "#8e8480",
+              "#9a928b"
+            ]
+          },
+          "window": "sliding",
+          "window_width": {
+            "min": 1.35,
+            "max": 1.5
+          },
+          "window_height": {
+            "min": 1.645,
+            "max": 1.75
+          },
+          "sill": 0.5,
+          "balcony": "continuous",
+          "side_tall_windows": true,
+          "gallery_solid": true,
+          "guard_material": "solid",
+          "balcony_depth": 0.7
+        }
+      ],
+      "podium_storeys": 1,
+      "podium_finish": "mortar",
+      "podium_color": {
+        "any": [
+          "#b5aea3",
+          "#beb6ab",
+          "#aea99d"
+        ]
+      }
+    }
+  ],
+  "storefront": {
+    "bays": {
+      "min": 1,
+      "max": 2
+    },
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "若葉径学習塾",
+        "style": "green-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "meters": {
+      "min": 2,
+      "max": 3
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    },
+    "bicycle_shelter": true,
+    "garden_trees": {
+      "min": 0,
+      "max": 2
+    },
+    "planters": true,
+    "rooftop_cooling": false,
+    "entrance_canopy": true
+  },
+  "site": {
+    "kind": "landscaped",
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 5
+}

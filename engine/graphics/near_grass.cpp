@@ -146,12 +146,29 @@ std::vector<NearGrassSeam> near_grass_road_seams(const corridor::RuntimeCorridor
     return result;
 }
 
-void append_near_grass_pole_roots(NearGrassRequest& request, const RoadRenderMesh& mesh) {
+void append_near_grass_roadside_roots(NearGrassRequest& request, const RoadRenderMesh& mesh) {
     const auto shaft=[](const RoadRenderVertex& v) {
         return (v.road_flags & RoadRenderRoadsideProp)!=0U &&
-            ((v.road_flags>>8U)&255U)==static_cast<std::uint32_t>(corridor::CorridorElementType::Separator);
+            ((v.road_flags>>road_render_element_shift)&255U)==
+                static_cast<std::uint32_t>(corridor::CorridorElementType::Separator);
     };
+    const auto guardrail_post=[](const RoadRenderVertex& v) {
+        return (v.road_flags & RoadRenderGuardrail)!=0U &&
+            ((v.road_flags>>road_render_element_shift)&255U)==road_render_guardrail_root_element;
+    };
+    constexpr std::size_t post_vertices=8U;
     for (std::size_t i=0;i<mesh.vertices.size();) {
+        if (guardrail_post(mesh.vertices[i]) && mesh.vertices.size()-i>=post_vertices &&
+            std::all_of(mesh.vertices.data()+i,mesh.vertices.data()+i+post_vertices,guardrail_post)) {
+            const auto& a=mesh.vertices[i];
+            const auto& b=mesh.vertices[i+2U];
+            const double x=(double(a.position[0])+double(b.position[0]))*.5;
+            const double z=(double(a.position[2])+double(b.position[2]))*.5;
+            if (std::hypot(x-request.focus.x,z-request.focus.y)<=request.crevice_radius+.5)
+                request.guardrail_roots.push_back({x,z,a.road_coordinates[0],a.road_coordinates[1]});
+            i+=post_vertices;
+            continue;
+        }
         if (!shaft(mesh.vertices[i])) { ++i; continue; }
         auto minimum=std::array{double(mesh.vertices[i].position[0]),double(mesh.vertices[i].position[1]),double(mesh.vertices[i].position[2])};
         auto maximum=minimum;
@@ -446,6 +463,19 @@ NearGrassResult build_near_grass(const terrain::TerrainHeightfield& terrain,
             const double angle=(i+unit(id))*(6.28318530717958647692/7.);
             propose(pole.x+std::cos(angle)*(pole.radius+.08),pole.z+std::sin(angle)*(pole.radius+.08),
                 pole.elevation,id,.37,0U,nullptr,false,true);
+        }
+        for (const auto& post : request.guardrail_roots) {
+            if (!crevice_available()) break;
+            const auto stable=mix(std::bit_cast<std::uint64_t>(post.x) ^
+                mix(std::bit_cast<std::uint64_t>(post.z)) ^ 0x4755415244524149ULL);
+            for (unsigned i=0;i<3U && crevice_available();++i) {
+                const auto id=mix(stable ^ i);
+                const double outward=.32+unit(id)*.13;
+                const double along=(i+unit(id+1U)-1.5)*.19;
+                const double x=post.x+outward*post.outward_x-along*post.outward_z;
+                const double z=post.z+outward*post.outward_z+along*post.outward_x;
+                propose(x,z,sampler.sample(x,z),id,.40,0U,nullptr,false,false);
+            }
         }
     }
     const auto field_work=candidate_budget-local.candidates;

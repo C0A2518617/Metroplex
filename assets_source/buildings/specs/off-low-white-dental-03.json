@@ -1,155 +1,103 @@
 {
   "extends": "small-office",
   "id": "off-low-white-dental-03",
-  "revision": 4,
-  "name": "白い後退診療棟とセージ色基壇の歯科",
+  "revision": 5,
+  "name": "低い寄棟大屋根とセージ色腰壁の歯科",
   "use": "office",
   "density": "low",
   "level": 1,
-  "lot_width": 12,
-  "lot_depth": 14,
+  "lot_width": 13,
+  "lot_depth": 16,
   "frontage": 12,
   "seed": 83041003,
   "ground": "lobby",
   "variants": 3,
   "masses": [
     {
-      "width": {
-        "min": 8.624,
-        "max": 8.8
-      },
-      "depth": {
-        "min": 10.192,
-        "max": 10.4
-      },
-      "x": 0.4,
-      "z": 0.1,
+      "width": 9.8,
+      "depth": 10.4,
+      "x": -0.05,
+      "z": 0,
       "base": 0,
-      "roof": "flat",
-      "roof_material": "membrane",
-      "roof_pitch_deg": 0,
-      "eave": 0.1,
-      "span": {
-        "min": 3.441,
-        "max": 3.885
-      },
-      "storeys": [
-        {
-          "count": 1,
-          "height": 3.4,
-          "finish": "ceramic-tile",
-          "color": {
-            "any": [
-              "#84938d",
-              "#849787",
-              "#749690"
-            ]
-          },
-          "window": "fixed",
-          "window_width": {
-            "min": 1.89,
-            "max": 2.1
-          },
-          "window_height": {
-            "min": 1.598,
-            "max": 1.7
-          },
-          "sill": 0.8,
-          "balcony": "none"
-        }
-      ],
-      "terrace_rail": true
-    },
-    {
-      "width": {
-        "min": 5.984,
-        "max": 6.8
-      },
-      "depth": {
-        "min": 6.84,
-        "max": 7.6
-      },
-      "x": -0.2,
-      "z": -0.8,
-      "base": 3.4,
-      "roof": "butterfly",
+      "roof": "hip",
       "roof_material": "folded-metal",
       "roof_pitch_deg": {
-        "min": 6,
-        "max": 11
+        "min": 13.6,
+        "max": 14.3
       },
-      "eave": 0.25,
+      "eave": {
+        "min": 0.6,
+        "max": 0.69
+      },
       "span": {
-        "min": 2.976,
-        "max": 3.36
+        "min": 2.62,
+        "max": 2.91
       },
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 2.94,
-            "max": 3.06
-          },
+          "height": 3.2,
           "finish": "sprayed-plaster",
           "color": {
             "any": [
-              "#d4dbd3",
-              "#a8bcb4",
-              "#afbdc9"
+              "#e9e7df",
+              "#e3e6e1"
             ]
           },
           "window": "fixed",
           "window_width": {
-            "min": 1.305,
-            "max": 1.45
+            "min": 1.67,
+            "max": 1.87
           },
           "window_height": {
-            "min": 1.739,
-            "max": 1.85
+            "min": 0.7,
+            "max": 0.78
           },
-          "sill": 0.45,
+          "sill": 1.25,
           "balcony": "none",
-          "side_tall_windows": true
+          "window_frame": {
+            "color": "#5e6864",
+            "depth": 0.19,
+            "width": 0.08
+          },
+          "spandrel_color": "#89988b"
+        }
+      ],
+      "windowless_sides": [
+        "right"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 2.85,
+          "width": 1.1,
+          "height": 2.15,
+          "personnel": true
         }
       ]
     }
   ],
   "storefront": {
-    "signs": [
-      {
-        "kind": "lit-box",
-        "text": "しら穂歯科",
-        "style": "backlit"
-      }
-    ]
+    "signs": []
   },
   "attachments": {
-    "ac_units": {
-      "min": 0,
-      "max": 1
-    },
-    "water_heaters": 1,
-    "meters": {
-      "min": 1,
-      "max": 2
-    },
-    "downpipes": {
-      "min": 0,
-      "max": 1
-    },
-    "planters": true,
+    "ac_units": 1,
+    "meters": 1,
+    "downpipes": 2,
     "entrance_canopy": true,
-    "garden_trees": {
-      "min": 0,
-      "max": 2
-    },
-    "rooftop_cooling": false
+    "garden_trees": 0,
+    "planters": false,
+    "rooftop_cooling": false,
+    "bicycle": false,
+    "water_heaters": 1
   },
   "site": {
     "kind": "landscaped",
+    "boundary": "none",
     "gate": "centre",
     "carport": false,
-    "street_wall": false
+    "street_wall": false,
+    "life": "none"
   },
   "variants_count": 5
 }

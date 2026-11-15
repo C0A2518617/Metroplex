@@ -1,6 +1,7 @@
 include_guard(GLOBAL)
 metroplex_add_test(water_quality LABELS "cpu;water;utility;determinism;regression")
 metroplex_add_test(water_facility_save LABELS "cpu;water;utility;persistence;save;regression")
+metroplex_add_test(public_space_render LABELS "cpu;graphics;utility;placement;regression")
 
 # Plain CPU regression tests: tests/<name>_tests.cpp linked to the engine.
 # Defaults are TIMEOUT 30 and LABELS cpu;regression; see metroplex_add_test.
@@ -62,6 +63,7 @@ metroplex_add_test(mesh_visibility LABELS "cpu")
 metroplex_add_test(metro_overview_surface_water TIMEOUT 120 LABELS "async;cpu;graphics;terrain;regression")
 metroplex_add_test(music_player LABELS "cpu")
 metroplex_add_test(natural_terrain TIMEOUT 120 LABELS "cpu;determinism;natural;save;terrain")
+metroplex_add_test(near_grass LABELS "cpu;graphics;vegetation;regression")
 metroplex_add_test(new200k_city LABELS "cpu")
 metroplex_add_test(new200k_parking_access LABELS "cpu")
 metroplex_add_test(newworld_shoreline TIMEOUT 90 LABELS "cpu;graphics;shoreline;terrain")

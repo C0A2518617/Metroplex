@@ -96,6 +96,7 @@
                             static_cast<unsigned>(nearest_selection.kind), nearest_selection.id);
                     }
                     page_upload_required = true;
+                    preview_upload_required = true;
                 } else if (world_click && player_ui.tool == ui::PlayerTool::Demolition) {
                     (void)commit_world_demolition();
                 } else if (world_click) {
@@ -334,38 +335,6 @@
                                         configure_road_request(road_tool.parallel_request()), active_custom_road});
                             }
                         }
-                    }
-                    preview_upload_required = true;
-                }
-
-                const bool demolition_hover_active = game_active && world_input_allowed &&
-                    !simulation_priority_mode && player_ui.screen == ui::UiScreen::City &&
-                    player_ui.tool == ui::PlayerTool::Demolition;
-                if (demolition_hover_active != demolition_rail_hover_active ||
-                    (demolition_hover_active && (world_click ||
-                        cached_rail_render_hash == std::numeric_limits<std::uint64_t>::max() ||
-                        demolition_rail_hover_invalidation != rail_visual_invalidation ||
-                        cursor.x != demolition_rail_hover_cursor.x || cursor.y != demolition_rail_hover_cursor.y ||
-                        !std::equal(std::begin(cursor_ray_origin), std::end(cursor_ray_origin),
-                            demolition_rail_hover_ray_origin.begin()) ||
-                        !std::equal(std::begin(cursor_ray_direction), std::end(cursor_ray_direction),
-                            demolition_rail_hover_ray_direction.begin()) ||
-                        camera.world_height != demolition_rail_hover_height ||
-                        underground_view != demolition_rail_hover_underground))) {
-                    demolition_rail_hover_active = demolition_hover_active;
-                    demolition_rail_hover_invalidation = rail_visual_invalidation;
-                    demolition_rail_hover_cursor = cursor;
-                    std::copy(std::begin(cursor_ray_origin), std::end(cursor_ray_origin),
-                        demolition_rail_hover_ray_origin.begin());
-                    std::copy(std::begin(cursor_ray_direction), std::end(cursor_ray_direction),
-                        demolition_rail_hover_ray_direction.begin());
-                    demolition_rail_hover_height = camera.world_height;
-                    demolition_rail_hover_underground = underground_view;
-                    demolition_rail_hover_edges.clear();
-                    if (demolition_hover_active) {
-                        const auto [edge, fraction] = pick_demolition_rail();
-                        (void)fraction;
-                        if (edge != 0U) demolition_rail_hover_edges = rail_network.edges_in_build_operation(edge);
                     }
                     preview_upload_required = true;
                 }

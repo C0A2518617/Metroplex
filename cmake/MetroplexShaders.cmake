@@ -14,6 +14,18 @@ function(metroplex_add_shader_targets)
     set(SHADER_OUTPUT_DIR "${CMAKE_BINARY_DIR}/generated/shaders")
     file(MAKE_DIRECTORY "${SHADER_OUTPUT_DIR}")
     if(METROPLEX_DXC_EXECUTABLE)
+        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/road_visibility_cs.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T cs_6_0 -E main
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/road_visibility.hlsl" -Fo "${SHADER_OUTPUT_DIR}/road_visibility_cs.cso"
+            DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/road_visibility.hlsl" VERBATIM)
+        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/road_compact_cs.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T cs_6_0 -E compact
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/road_visibility.hlsl" -Fo "${SHADER_OUTPUT_DIR}/road_compact_cs.cso"
+            DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/road_visibility.hlsl" VERBATIM)
+        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/cloud_noise_cs.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T cs_6_0 -E main
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/cloud_noise.hlsl" -Fo "${SHADER_OUTPUT_DIR}/cloud_noise_cs.cso"
+            DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/cloud_noise.hlsl" VERBATIM)
         # Separate VERSION1 pair. Legacy basic shader targets stay unchanged.
         file(GLOB WIND_HDR_SHADER_DEPENDENCIES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.h" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.hlsli")
         add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/wind_hdr_v1_vs.cso"
@@ -227,15 +239,37 @@ function(metroplex_add_shader_targets)
         add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/aerial_authored_prepass_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E aerialAuthoredPrepassPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/authored_prepass_ps.hlsl" -Fo "${SHADER_OUTPUT_DIR}/aerial_authored_prepass_ps.cso"
             DEPENDS ${authored_prepass_inputs} VERBATIM)
+        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/authored_after_prepass_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_authored_after_prepass_ps.cso"
+            "${SHADER_OUTPUT_DIR}/authored_light_after_prepass_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_authored_light_after_prepass_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E authoredAfterPrepassPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/authored_after_prepass_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E aerialAuthoredAfterPrepassPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/aerial_authored_after_prepass_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -D METROPLEX_AUTHORED_LIGHT=1 -E authoredAfterPrepassPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/authored_light_after_prepass_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -D METROPLEX_AUTHORED_LIGHT=1 -E aerialAuthoredAfterPrepassPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/aerial_authored_light_after_prepass_ps.cso"
+            DEPENDS ${shader_inputs} VERBATIM)
         add_custom_target(metroplex_authored_prepass_shaders DEPENDS
-            "${SHADER_OUTPUT_DIR}/authored_prepass_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_authored_prepass_ps.cso")
+            "${SHADER_OUTPUT_DIR}/authored_prepass_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_authored_prepass_ps.cso"
+            "${SHADER_OUTPUT_DIR}/authored_after_prepass_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_authored_after_prepass_ps.cso"
+            "${SHADER_OUTPUT_DIR}/authored_light_after_prepass_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_authored_light_after_prepass_ps.cso")
         metroplex_shader_inputs(shader_inputs "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl")
         add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/opaque_overlay_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E opaqueOverlayPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/opaque_overlay_ps.cso"
             DEPENDS ${shader_inputs} VERBATIM)
         metroplex_shader_inputs(shader_inputs "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl")
-        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/opaque_overlay_depth_ps.cso"
+        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/opaque_overlay_depth_ps.cso" "${SHADER_OUTPUT_DIR}/stock_actor_depth_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E opaqueOverlayDepthPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/opaque_overlay_depth_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E stockActorDepthPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/stock_actor_depth_ps.cso"
+            DEPENDS ${shader_inputs} VERBATIM)
+        add_custom_command(OUTPUT
+            "${SHADER_OUTPUT_DIR}/building_detail_prepass_ps.cso"
+            "${SHADER_OUTPUT_DIR}/building_detail_after_prepass_ps.cso"
+            "${SHADER_OUTPUT_DIR}/building_detail_light_after_prepass_ps.cso"
+            "${SHADER_OUTPUT_DIR}/aerial_building_detail_prepass_ps.cso"
+            "${SHADER_OUTPUT_DIR}/aerial_building_detail_after_prepass_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E buildingDetailPrepassPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/building_detail_prepass_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E buildingDetailAfterPrepassPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/building_detail_after_prepass_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -D METROPLEX_AUTHORED_LIGHT=1 -E buildingDetailAfterPrepassPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/building_detail_light_after_prepass_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -D METROPLEX_AUTHORED_LIGHT=1 -E aerialBuildingDetailPrepassPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/aerial_building_detail_prepass_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -D METROPLEX_AUTHORED_LIGHT=1 -E aerialBuildingDetailAfterPrepassPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/aerial_building_detail_after_prepass_ps.cso"
             DEPENDS ${shader_inputs} VERBATIM)
         metroplex_shader_inputs(shader_inputs "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl")
         add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/transparent_overlay_ps.cso"
@@ -285,6 +319,9 @@ function(metroplex_add_shader_targets)
         add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/temporal_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E temporalResolvePS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl" -Fo "${SHADER_OUTPUT_DIR}/temporal_ps.cso"
             DEPENDS ${shader_inputs} VERBATIM)
+        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/dlaa_inputs_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E dlaaInputsPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl" -Fo "${SHADER_OUTPUT_DIR}/dlaa_inputs_ps.cso"
+            DEPENDS ${shader_inputs} VERBATIM)
         metroplex_shader_inputs(shader_inputs "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl")
         add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/bloom_extract_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E bloomExtractPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl" -Fo "${SHADER_OUTPUT_DIR}/bloom_extract_ps.cso"
@@ -297,7 +334,7 @@ function(metroplex_add_shader_targets)
         add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/tone_map_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E toneMapPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl" -Fo "${SHADER_OUTPUT_DIR}/tone_map_ps.cso"
             DEPENDS ${shader_inputs} VERBATIM)
-        add_custom_target(metroplex_shaders ALL DEPENDS "${SHADER_OUTPUT_DIR}/basic_vs.cso" "${SHADER_OUTPUT_DIR}/road_actor_vs.cso" "${SHADER_OUTPUT_DIR}/foliage_instanced_vs.cso" "${SHADER_OUTPUT_DIR}/foliage_billboard_vs.cso" "${SHADER_OUTPUT_DIR}/foliage_transition_ps.cso" "${SHADER_OUTPUT_DIR}/foliage_prepass_ps.cso" "${SHADER_OUTPUT_DIR}/basic_ps.cso" "${SHADER_OUTPUT_DIR}/authored_opaque_ps.cso" "${SHADER_OUTPUT_DIR}/opaque_overlay_ps.cso" "${SHADER_OUTPUT_DIR}/opaque_overlay_depth_ps.cso" "${SHADER_OUTPUT_DIR}/transparent_overlay_ps.cso" "${SHADER_OUTPUT_DIR}/authored_glazing_ps.cso" "${SHADER_OUTPUT_DIR}/authored_glazing_photo_ps.cso" "${SHADER_OUTPUT_DIR}/terrain_vs.cso" "${SHADER_OUTPUT_DIR}/terrain_ps.cso" "${SHADER_OUTPUT_DIR}/post_process_vs.cso" "${SHADER_OUTPUT_DIR}/ssao_ps.cso" "${SHADER_OUTPUT_DIR}/temporal_ps.cso" "${SHADER_OUTPUT_DIR}/bloom_extract_ps.cso" "${SHADER_OUTPUT_DIR}/bloom_downsample_ps.cso" "${SHADER_OUTPUT_DIR}/tone_map_ps.cso")
+        add_custom_target(metroplex_shaders ALL DEPENDS "${SHADER_OUTPUT_DIR}/basic_vs.cso" "${SHADER_OUTPUT_DIR}/road_actor_vs.cso" "${SHADER_OUTPUT_DIR}/foliage_instanced_vs.cso" "${SHADER_OUTPUT_DIR}/foliage_billboard_vs.cso" "${SHADER_OUTPUT_DIR}/foliage_transition_ps.cso" "${SHADER_OUTPUT_DIR}/foliage_prepass_ps.cso" "${SHADER_OUTPUT_DIR}/basic_ps.cso" "${SHADER_OUTPUT_DIR}/authored_opaque_ps.cso" "${SHADER_OUTPUT_DIR}/opaque_overlay_ps.cso" "${SHADER_OUTPUT_DIR}/opaque_overlay_depth_ps.cso" "${SHADER_OUTPUT_DIR}/transparent_overlay_ps.cso" "${SHADER_OUTPUT_DIR}/authored_glazing_ps.cso" "${SHADER_OUTPUT_DIR}/authored_glazing_photo_ps.cso" "${SHADER_OUTPUT_DIR}/terrain_vs.cso" "${SHADER_OUTPUT_DIR}/terrain_ps.cso" "${SHADER_OUTPUT_DIR}/post_process_vs.cso" "${SHADER_OUTPUT_DIR}/ssao_ps.cso" "${SHADER_OUTPUT_DIR}/temporal_ps.cso" "${SHADER_OUTPUT_DIR}/dlaa_inputs_ps.cso" "${SHADER_OUTPUT_DIR}/bloom_extract_ps.cso" "${SHADER_OUTPUT_DIR}/bloom_downsample_ps.cso" "${SHADER_OUTPUT_DIR}/tone_map_ps.cso")
         add_dependencies(metroplex_shaders metroplex_authored_prepass_shaders)
         add_dependencies(metroplex_shaders metroplex_authored_light_shaders)
         add_dependencies(metroplex_shaders metroplex_overview_road_shader)
@@ -306,15 +343,16 @@ function(metroplex_add_shader_targets)
         # changes.  A POST_BUILD hook does not run when the executable itself
         # is up to date, which left stale shaders in bin/ after a shader-only
         # rebuild and made the portable package differ from generated output.
-        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/aerial_authored_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_glass_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_transparent_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_vs.cso"
+        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/aerial_authored_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_glass_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_transparent_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_vs.cso" "${SHADER_OUTPUT_DIR}/aerial_vehicle_coverage_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E aerialAuthoredOpaquePS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/aerial_authored_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E aerialAuthoredGlazingPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/aerial_glass_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E aerialActorOpaquePS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/aerial_actor_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E aerialVehicleCoveragePS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/aerial_vehicle_coverage_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E aerialActorTransparentPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/aerial_actor_transparent_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T vs_6_0 -E aerialActorInstancedVS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/aerial_actor_vs.cso"
             DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/aerial_authored.hlsli" ${WIND_HDR_SHADER_DEPENDENCIES}
             VERBATIM)
-        add_custom_target(metroplex_aerial_shaders ALL DEPENDS "${SHADER_OUTPUT_DIR}/aerial_authored_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_glass_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_transparent_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_vs.cso")
+        add_custom_target(metroplex_aerial_shaders ALL DEPENDS "${SHADER_OUTPUT_DIR}/aerial_authored_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_glass_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_transparent_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_vs.cso" "${SHADER_OUTPUT_DIR}/aerial_vehicle_coverage_ps.cso")
         # Perspective temporal resolve is compiled separately from the generic path.
         metroplex_shader_inputs(temporal_perspective_inputs "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl")
         add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/temporal_perspective_ps.cso"
@@ -515,6 +553,9 @@ function(metroplex_add_shader_targets)
         # Missing or stale runtime copies are repaired without unconditional copies.
         set(runtime_shader_outputs)
         foreach(shader IN ITEMS
+            road_visibility_cs.cso
+            road_compact_cs.cso
+            cloud_noise_cs.cso
             lake_reflection_vs.cso
             lake_reflection_ps.cso
             cloud_volume_lut_ps.cso
@@ -565,8 +606,18 @@ function(metroplex_add_shader_targets)
             aerial_building_detail_ps.cso
             authored_prepass_ps.cso
             aerial_authored_prepass_ps.cso
+            authored_after_prepass_ps.cso
+            aerial_authored_after_prepass_ps.cso
+            authored_light_after_prepass_ps.cso
+            aerial_authored_light_after_prepass_ps.cso
             opaque_overlay_ps.cso
             opaque_overlay_depth_ps.cso
+            stock_actor_depth_ps.cso
+            building_detail_prepass_ps.cso
+            building_detail_after_prepass_ps.cso
+            building_detail_light_after_prepass_ps.cso
+            aerial_building_detail_prepass_ps.cso
+            aerial_building_detail_after_prepass_ps.cso
             transparent_overlay_ps.cso
             authored_glazing_ps.cso
             authored_glazing_photo_ps.cso
@@ -579,6 +630,7 @@ function(metroplex_add_shader_targets)
             post_process_vs.cso
             ssao_ps.cso
             temporal_ps.cso
+            dlaa_inputs_ps.cso
             bloom_extract_ps.cso
             bloom_downsample_ps.cso
             tone_map_ps.cso
@@ -591,6 +643,7 @@ function(metroplex_add_shader_targets)
             aerial_authored_ps.cso
             aerial_glass_ps.cso
             aerial_actor_ps.cso
+            aerial_vehicle_coverage_ps.cso
             aerial_actor_vs.cso
             aerial_actor_transparent_ps.cso
         )

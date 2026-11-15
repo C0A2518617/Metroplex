@@ -414,17 +414,40 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
         return left < right;
     });
     top_suppliers.resize(supplier_count);
+    std::vector<std::size_t> active_top_suppliers;
+    active_top_suppliers.reserve(top_suppliers.size());
+    for (const auto supplier : top_suppliers)
+        if (available[supplier] > config_.shipment_minimum) active_top_suppliers.push_back(supplier);
     last_freight_od_.clear();
     {
     // One bounded scratch pair of arrays per tick, rather than allocations
     // for every destination. No retained city-sized workspace or worker copy.
     std::vector<std::size_t> candidates;
     std::vector<std::pair<double, std::size_t>> ranked_candidates;
+    std::vector<std::uint32_t> candidate_stamp(chunks_.size(), 0U);
+    std::uint32_t stamp = 0U;
+    std::vector<const std::vector<double>*> supplier_trees(chunks_.size(), nullptr);
+    const auto cached_tree = [&](std::size_t origin) -> const std::vector<double>* {
+        if (origin >= mapping.access_nodes.size()) return nullptr;
+        auto*& slot = supplier_trees[origin];
+        if (slot != nullptr) return slot;
+        const auto origin_node = mapping.access_nodes[origin];
+        auto [tree, inserted] = freight_distance_cache_.try_emplace(origin_node);
+        if (inserted) {
+            tree->second = shortest_freight_tree(network, origin_node, false).distance;
+            ++freight_route_searches;
+        }
+        slot = &tree->second;
+        return slot;
+    };
+    const auto radius = static_cast<std::int64_t>(config_.candidate_radius);
     for (const auto destination : destinations) {
         if (residual_demand[destination] <= config_.shipment_minimum) continue;
+        if (destination >= mapping.access_nodes.size()) continue;
+        const auto destination_node = mapping.access_nodes[destination];
         candidates.clear();
+        ++stamp;
         const auto center = world.chunks()[destination].coord();
-        const auto radius = static_cast<std::int64_t>(config_.candidate_radius);
         for (std::int64_t dx = -radius; dx <= radius; ++dx) for (std::int64_t dy = -radius; dy <= radius; ++dy) {
             const auto x = static_cast<std::int64_t>(center.x) + dx;
             const auto y = static_cast<std::int64_t>(center.y) + dy;
@@ -433,19 +456,27 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
             const auto* found = world.find({static_cast<std::int32_t>(x), static_cast<std::int32_t>(y)});
             if (found != nullptr) {
                 const auto index = static_cast<std::size_t>(found - world.chunks().data());
-                if (index != destination && available[index] > config_.shipment_minimum)
+                if (index != destination && available[index] > config_.shipment_minimum &&
+                    candidate_stamp[index] != stamp) {
+                    candidate_stamp[index] = stamp;
                     candidates.push_back(index);
+                }
             }
         }
-        for (const auto supplier : top_suppliers) {
-            if (available[supplier] <= config_.shipment_minimum || supplier == destination) continue;
-            if (std::find(candidates.begin(), candidates.end(), supplier) == candidates.end()) candidates.push_back(supplier);
+        for (const auto supplier : active_top_suppliers) {
+            if (available[supplier] <= config_.shipment_minimum || supplier == destination ||
+                candidate_stamp[supplier] == stamp) continue;
+            candidate_stamp[supplier] = stamp;
+            candidates.push_back(supplier);
         }
         ranked_candidates.clear();
         ranked_candidates.reserve(candidates.size());
         for (const auto supplier : candidates) {
             ++metrics_.freight_candidate_pairs_evaluated;
-            const auto cost = route_cost(supplier, destination);
+            const auto* tree = cached_tree(supplier);
+            const auto cost = (tree != nullptr && destination_node < tree->size() &&
+                std::isfinite((*tree)[destination_node])) ?
+                (*tree)[destination_node] * congestion_multiplier : std::numeric_limits<double>::infinity();
             if (std::isfinite(cost)) ranked_candidates.emplace_back(cost, supplier);
         }
         std::sort(ranked_candidates.begin(), ranked_candidates.end(), [](const auto& left, const auto& right) {

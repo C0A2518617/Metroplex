@@ -207,6 +207,8 @@
             // resets and overwrites them. This makes tail-latency captures
             // actionable instead of reporting only an unexplained percentile.
             const auto previous_render_metrics = renderer.frame_metrics();
+            const auto previous_authored_buildings = authored_building_metrics.authored_buildings;
+            const auto previous_fixture_buildings = parcel_buildings.buildings().size();
             const double previous_simulation_ms = last_simulation_ms;
             auto previous_frame_phases = frame_phases;
             previous_frame_phases.loop_prefix_ms = std::chrono::duration<double, std::milli>(
@@ -248,6 +250,131 @@
             previous_frame_phases.input_to_submit_ms = previous_render_metrics.input_to_submit_ms;
             previous_frame_phases.frame_fence_wait_ms = previous_render_metrics.wait_for_frame_ms;
             previous_frame_phases.present_ms = previous_render_metrics.present_ms;
+            // Opt-in, buffered full-frame BAT diagnostics. Sub-phases overlap;
+            // renderer CPU fields belong to the last submitted frame, GPU values
+            // are delayed timestamp readbacks and must not be treated as synchronous.
+            static auto frame_diagnostic_trace = [] {
+                wchar_t path[32768]{};
+                const auto size = GetEnvironmentVariableW(L"METROPLEX_FRAME_TRACE",path,static_cast<DWORD>(std::size(path)));
+                if (!size || size >= std::size(path)) return std::ofstream{};
+                std::ofstream trace{std::filesystem::path(path)};
+                trace << "qpc,frame,frame_ms,x,z,height,simulation_ms,web_snapshot_ms,native_ui_ms,render_call_ms,frame_cap_ms,loop_prefix_ms,frame_tail_ms,loop_input_wait_ms,pump_ms,pre_sim_ms,post_sim_ms,prepare_draw_ms,overview_prepare_ms,render_prewarm_ms,overview_snapshot_ms,overview_drain_ms,overview_install_ms,terrain_upload_ms,water_upload_ms,terrain_stream_cpu_ms,water_stream_cpu_ms,vegetation_population_ms,vegetation_request_ms,vegetation_poll_ms,vegetation_install_ms,vegetation_visibility_ms,near_grass_cpu_ms,riparian_build_ms,riparian_upload_ms,traffic_stats_ms,advisor_cpu_ms,hud_model_ms,road_lod_request_ms,train_generic_ms,train_authored_ms,train_publish_ms,rail_build_ms,rail_append_ms,rail_set_ms,rail_train_ms,building_detail_stage_ms,building_detail_worker_ms,building_detail_ready,building_detail_wanted,road_activity_ms,commands_ms,road_pick_ms,road_snap_ms,camera_constraint_ms,renderer_0_ms,renderer_1_ms,renderer_2_ms,renderer_3_ms,renderer_4_ms,renderer_5_ms,m_resource_creation_ms,m_resource_pool_reclaim_ms,m_rail_upload_ms,m_rail_train_upload_ms,m_actor_template_upload_ms,m_compact_actor_update_ms,m_input_frame_wait_ms,m_input_to_submit_ms,m_wait_for_frame_ms,m_command_list_close_ms,m_execute_command_lists_ms,m_present_ms,m_queue_signal_ms,m_cpu_submission_ms,m_gpu_frame_ms,m_gpu_between_frames_ms,m_glass_enumeration_ms,m_glass_cull_ms,m_glass_sort_ms,m_glass_submit_ms,m_material_requests_cpu_ms,m_material_stage_cpu_ms,m_material_descriptors_cpu_ms,m_render_scale,m_triangles,m_api_draw_calls,m_retained_road_fallback_pages,m_road_prewarm_metadata_pages,m_vegetation_color_instances,road_upload_bytes,road_reused_pages,road_evicted_chunks,detail_near_ready,detail_near_target,detail_mid_ready,detail_mid_target,detail_worker_busy,detail_requests,detail_upload_bytes,detail_publications,actor_known,actor_ready,actor_pending,actor_upload_bytes,actor_publications,camera_pitch,camera_yaw,camera_fov,viewport_width,viewport_height,construction_pending,gpu_shadow_static_ms,gpu_shadow_copy_ms,gpu_shadow_dynamic_ms,gpu_train_shadow_ms,gpu_road_actor_shadow_ms,shadow_copy_commands,shadow_raster_copy_slices,shadow_live_refresh_cascades,solid_actor_shadow_draws,stock_actor_shadow_draws,solid_actor_shadow_triangles,rail_shadow_triangles,regional_actor_shadow_triangles,baked_actor_shadow_triangles,vehicle_shadow_triangles,pedestrian_shadow_triangles,vehicle_shadow_lod_triangles_saved,prepare_draw_thread_cpu_ms,prepare_roads_ms,prepare_road_publish_ms,prepare_construction_pump_ms,prepare_construction_request_ms,prepare_detail_ms,prepare_building_publish_ms,prepare_preview_ms,prepare_prewarm_ms,prepare_audio_ms,prepare_capture_ms,shadow_static_redraw_cascades,shadow_reason_near,shadow_reason_mid,shadow_reason_far,gpu_ground_geometry_ms,gpu_transport_opaque_ms,gpu_road_pages_ms,gpu_early_building_prepass_ms,authored_tile_indirect_calls,authored_tile_indirect_draws,authored_shadow_indirect_calls,authored_shadow_indirect_draws\n";
+                return trace;
+            }();
+            if (frame_diagnostic_trace.is_open()) {
+                LARGE_INTEGER timestamp{}; QueryPerformanceCounter(&timestamp);
+                const auto& p=previous_frame_phases;
+                const auto& m=previous_render_metrics;
+                const auto detail_residency=renderer.building_detail_residency();
+                const auto detail_transfers=renderer.building_detail_transfers();
+                const auto actor_residency=renderer.actor_template_residency();
+                frame_diagnostic_trace << timestamp.QuadPart << ',' << renderer.frame_serial()
+                    << ',' << raw_frame_delta*1000.0 << ',' << camera.center_x << ',' << camera.center_y << ',' << camera.world_height
+                    << ',' << p.simulation_ms
+                    << ',' << p.web_snapshot_ms
+                    << ',' << p.native_ui_ms
+                    << ',' << p.render_call_ms
+                    << ',' << p.frame_cap_ms
+                    << ',' << p.loop_prefix_ms
+                    << ',' << p.frame_tail_ms
+                    << ',' << p.loop_input_wait_ms
+                    << ',' << p.pump_ms
+                    << ',' << p.pre_sim_ms
+                    << ',' << p.post_sim_ms
+                    << ',' << p.prepare_draw_ms
+                    << ',' << p.overview_prepare_ms
+                    << ',' << p.render_prewarm_ms
+                    << ',' << p.overview_snapshot_ms
+                    << ',' << p.overview_drain_ms
+                    << ',' << p.overview_install_ms
+                    << ',' << p.terrain_upload_ms
+                    << ',' << p.water_upload_ms
+                    << ',' << p.terrain_stream_cpu_ms
+                    << ',' << p.water_stream_cpu_ms
+                    << ',' << p.vegetation_population_ms
+                    << ',' << p.vegetation_request_ms
+                    << ',' << p.vegetation_poll_ms
+                    << ',' << p.vegetation_install_ms
+                    << ',' << p.vegetation_visibility_ms
+                    << ',' << p.near_grass_cpu_ms
+                    << ',' << p.riparian_build_ms
+                    << ',' << p.riparian_upload_ms
+                    << ',' << p.traffic_stats_ms
+                    << ',' << p.advisor_cpu_ms
+                    << ',' << p.hud_model_ms
+                    << ',' << p.road_lod_request_ms
+                    << ',' << p.train_generic_ms
+                    << ',' << p.train_authored_ms
+                    << ',' << p.train_publish_ms
+                    << ',' << p.rail_build_ms
+                    << ',' << p.rail_append_ms
+                    << ',' << p.rail_set_ms
+                    << ',' << p.rail_train_ms
+                    << ',' << p.building_detail_stage_ms
+                    << ',' << p.building_detail_worker_ms
+                    << ',' << p.building_detail_ready
+                    << ',' << p.building_detail_wanted
+                    << ',' << p.road_activity_ms
+                    << ',' << p.commands_ms
+                    << ',' << p.road_pick_ms
+                    << ',' << p.road_snap_ms
+                    << ',' << p.camera_constraint_ms
+                    << ',' << p.renderer_cpu_ms[0]
+                    << ',' << p.renderer_cpu_ms[1]
+                    << ',' << p.renderer_cpu_ms[2]
+                    << ',' << p.renderer_cpu_ms[3]
+                    << ',' << p.renderer_cpu_ms[4]
+                    << ',' << p.renderer_cpu_ms[5]
+                    << ',' << m.resource_creation_ms
+                    << ',' << m.resource_pool_reclaim_ms
+                    << ',' << m.rail_upload_ms
+                    << ',' << m.rail_train_upload_ms
+                    << ',' << m.actor_template_upload_ms
+                    << ',' << m.compact_actor_update_ms
+                    << ',' << m.input_frame_wait_ms
+                    << ',' << m.input_to_submit_ms
+                    << ',' << m.wait_for_frame_ms
+                    << ',' << m.command_list_close_ms
+                    << ',' << m.execute_command_lists_ms
+                    << ',' << m.present_ms
+                    << ',' << m.queue_signal_ms
+                    << ',' << m.cpu_submission_ms
+                    << ',' << m.gpu_frame_ms
+                    << ',' << m.gpu_between_frames_ms
+                    << ',' << m.glass_enumeration_ms
+                    << ',' << m.glass_cull_ms
+                    << ',' << m.glass_sort_ms
+                    << ',' << m.glass_submit_ms
+                    << ',' << m.material_requests_cpu_ms
+                    << ',' << m.material_stage_cpu_ms
+                    << ',' << m.material_descriptors_cpu_ms
+                    << ',' << m.render_scale
+                    << ',' << m.triangles
+                    << ',' << m.api_draw_calls
+                    << ',' << m.retained_road_fallback_pages
+                    << ',' << m.road_prewarm_metadata_pages
+                    << ',' << m.vegetation_color_instances
+                    << ',' << m.retained_road_upload_bytes << ',' << m.retained_road_reused_pages << ',' << m.retained_road_evicted_chunks
+                    << ',' << detail_residency[0] << ',' << detail_residency[1] << ',' << detail_residency[2] << ',' << detail_residency[3] << ',' << building_detail_worker.busy()
+                    << ',' << building_detail_worker.requests() << ',' << detail_transfers[0] << ',' << detail_transfers[1]
+                    << ',' << actor_residency[0] << ',' << actor_residency[1] << ',' << actor_residency[2] << ',' << actor_residency[3] << ',' << actor_residency[4]
+                    << ',' << camera.pitch << ',' << camera.yaw << ',' << camera.vertical_fov << ',' << window.width() << ',' << window.height() << ',' << static_cast<bool>(construction_update)
+                    << ',' << m.gpu_shadow_detail_ms[0] << ',' << m.gpu_shadow_detail_ms[1] << ',' << m.gpu_shadow_detail_ms[2]
+                    << ',' << m.gpu_train_shadow_ms << ',' << m.gpu_road_actor_shadow_ms
+                    << ',' << m.shadow_depth_copy_commands << ',' << m.shadow_raster_copy_slices << ',' << m.shadow_live_refresh_cascades << ',' << m.solid_actor_shadow_draws << ',' << m.stock_actor_shadow_draws << ',' << m.solid_actor_shadow_triangles
+                    << ',' << m.rail_shadow_triangles << ',' << m.regional_actor_shadow_triangles << ',' << m.baked_actor_shadow_triangles
+                    << ',' << m.vehicle_shadow_triangles << ',' << m.pedestrian_shadow_triangles << ',' << m.vehicle_shadow_lod_triangles_saved
+                    << ',' << p.prepare_draw_thread_cpu_ms;
+                for (const auto ms : p.draw_preparation) frame_diagnostic_trace << ',' << ms;
+                frame_diagnostic_trace << ',' << m.shadow_static_redraw_cascades;
+                for (const auto reasons : m.shadow_invalidation_reasons) frame_diagnostic_trace << ',' << reasons;
+                frame_diagnostic_trace << ',' << m.gpu_ground_detail_ms[0]
+                    << ',' << m.gpu_transport_split_ms[0] << ',' << m.gpu_transport_split_ms[1]
+                    << ',' << m.gpu_early_building_prepass_ms
+                    << ',' << m.authored_tile_indirect_calls << ',' << m.authored_tile_indirect_draws
+                    << ',' << m.authored_shadow_indirect_calls << ',' << m.authored_shadow_indirect_draws;
+                frame_diagnostic_trace << '\n';
+            }
             if (!startup_loading_active) renderer.observe_presentation_pressure(static_cast<float>(
                 previous_frame_phases.pre_sim_ms+previous_frame_phases.post_sim_ms+
                 previous_frame_phases.simulation_ms+previous_frame_phases.prepare_draw_ms+

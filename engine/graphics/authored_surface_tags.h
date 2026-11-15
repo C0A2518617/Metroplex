@@ -1,6 +1,8 @@
 #pragma once
 #include "engine/graphics/road_render.h"
+#include <algorithm>
 #include <cstdint>
+#include <unordered_set>
 #include <vector>
 
 namespace metroplex::graphics {
@@ -21,5 +23,16 @@ inline std::vector<std::uint8_t> authored_surface_tags(const RoadRenderMesh& mes
         }
     }
     return tags;
+}
+
+inline std::vector<std::uint32_t> requested_texture_ids(const RoadRenderMesh& mesh) {
+    std::unordered_set<std::uint32_t> ids;
+    for (const auto& vertex : mesh.vertices) {
+        const auto id = vertex.authored_texture_id & authored_texture_id_mask;
+        if (id != 0U) ids.insert(id);
+    }
+    std::vector<std::uint32_t> result(ids.begin(), ids.end());
+    std::sort(result.begin(), result.end());
+    return result;
 }
 }

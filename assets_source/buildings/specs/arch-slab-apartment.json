@@ -1,6 +1,7 @@
 {
   "id": "arch-slab-apartment",
-  "name": "?????????",
+  "revision": 3,
+  "name": "外付け格子架構の八階板状住宅",
   "use": "residential",
   "density": "high",
   "level": 3,
@@ -8,76 +9,91 @@
   "lot_depth": 18,
   "frontage": 20,
   "seed": 10008,
-  "extends": "slab-apartment",
+  "variants_count": 1,
+  "variants": 5,
+  "ground": "lobby",
+  "site": {
+    "kind": "danchi-court",
+    "paving": "paving-grey",
+    "grass_ratio": 0.08,
+    "bicycles": 3,
+    "shelter": true,
+    "slide": false,
+    "boundary": "none",
+    "gate": "centre",
+    "life": "light",
+    "carport": false,
+    "planting_beds": [
+      {
+        "x": -5.65,
+        "z": 6.65,
+        "width": 3.6,
+        "depth": 1.0
+      },
+      {
+        "x": 5.65,
+        "z": 6.65,
+        "width": 3.6,
+        "depth": 1.0
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 2,
+    "water_heaters": 2,
+    "meters": 2,
+    "downpipes": 2,
+    "entrance_canopy": true
+  },
   "masses": [
     {
-      "width": {
-        "min": 15.908,
-        "max": 16.4
-      },
-      "depth": {
-        "min": 10.864,
-        "max": 11.2
-      },
+      "width": 16.4,
+      "depth": 11.2,
       "x": 0,
-      "z": -1,
+      "z": -0.72,
       "base": 0,
-      "storeys": [
-        {
-          "count": 1,
-          "height": {
-            "min": 3.25,
-            "max": 3.35
-          },
-          "finish": "ceramic-tile",
-          "color": {
-            "any": [
-              "#69635e",
-              "warm-gray",
-              "ivory"
-            ]
-          },
-          "window": "sliding",
-          "window_width": 1.6,
-          "window_height": 1.1,
-          "sill": 0.9,
-          "balcony": "none"
-        },
-        {
-          "count": 7,
-          "height": {
-            "min": 2.9,
-            "max": 3.0
-          },
-          "finish": "ceramic-tile",
-          "color": {
-            "any": [
-              "#b6afa4",
-              "warm-gray",
-              "ivory"
-            ]
-          },
-          "window": "tall",
-          "window_width": 1.6,
-          "window_height": 2,
-          "sill": 0.2,
-          "balcony": "solid-parapet",
-          "balcony_depth": 1.25,
-          "guard_material": "solid",
-          "side_tall_windows": true,
-          "spandrel_color": "#887249"
-        }
-      ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.2,
-      "span": 4.2,
-      "crown": "parapet",
-      "podium_storeys": 1,
-      "podium_finish": "ceramic-tile",
-      "podium_color": "#69635e"
+      "eave": 0,
+      "span": 5.17,
+      "roof_edge_band": {
+        "color": "#c5c2b7",
+        "depth": 0.13
+      },
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.3,
+          "finish": "exposed-concrete",
+          "color": "#7f786b",
+          "window": "sliding",
+          "window_width": 1.18,
+          "window_height": 1.05,
+          "sill": 0.88
+        },
+        {
+          "count": 7,
+          "height": 2.87,
+          "finish": "ceramic-tile",
+          "color": "#b0986e",
+          "window": "tall",
+          "window_width": 2.48,
+          "window_height": 2.12,
+          "sill": 0.16,
+          "balcony": "continuous",
+          "gallery_front": true,
+          "balcony_depth": 1.23,
+          "gallery_pillar_spacing": 5.35,
+          "gallery_pillar_width": 0.44,
+          "gallery_pillar_color": "#c5c2b7",
+          "guard_material": "lattice",
+          "rail_frame_color": "#434641",
+          "divider_pitch": 4,
+          "divider_color": "#b3b1a4",
+          "emphasized_mullions": true
+        }
+      ]
     }
-  ],
-  "revision": 2
+  ]
 }

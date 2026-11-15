@@ -1,20 +1,27 @@
                 if (*type == "regionalTransport") {
                     const auto action=message.string("action").value_or("");
                     const auto id=static_cast<std::uint64_t>(message.number("id").value_or(0));
-                    if(action=="busStop"||action=="harbor"||action=="airfield"||action=="line") {
+                    if(action=="busStop"||action=="harbor"||action=="airfield"||action=="line"||
+                            action=="cargoPort"||action=="regionalAirport") {
                         clear_player_views();player_ui.screen=ui::UiScreen::City;player_ui.category=ui::BuildCategory::Rail;
                         player_ui.tool=ui::PlayerTool::Select;player_ui.active_option=ui::UiControlId::CaptureOnly;
                         terrain_tool_mode=TerrainToolMode::None;player_ui.context_panel_open=false;
-                        regional_transport_tool=action=="busStop"?0:action=="harbor"?1:action=="airfield"?2:3;
+                        if(action=="cargoPort")regional_transport_tool=static_cast<int>(transport::RegionalTransportKind::CargoPort);
+                        else if(action=="regionalAirport")regional_transport_tool=static_cast<int>(transport::RegionalTransportKind::RegionalAirport);
+                        else regional_transport_tool=action=="busStop"?0:action=="harbor"?1:action=="airfield"?2:3;
                         regional_transport_status=regional_transport_tool==3?"停車するバス停を順に選んでください":"道路の近くに配置してください";
                     }else if(action=="finish") {
                         auto history_before=capture_infrastructure_history(false,true);
-                        std::string reason;const auto line=regional_transport.add_line("バス路線 "+std::to_string(regional_transport.state().lines.size()+1),pending_bus_stops,road_source,&reason);
+                        std::string reason;const auto line=regional_transport.add_line("バス路線 "+std::to_string(regional_transport.state().lines.size()+1),pending_bus_stops,road_source,&reason,corridor_runtime.bindings());
                         regional_transport_status=line?"バスの運行を開始しました":reason;
                         if(line){push_regional_transport_history(std::move(history_before));pending_bus_stops.clear();regional_transport_tool=-1;regional_transport_selected=line;}
                     }else if(action=="back") {if(!pending_bus_stops.empty())pending_bus_stops.pop_back();}
                     else if(action=="cancel") {clear_player_views();player_ui.tool=ui::PlayerTool::Inspect;}
-                    else if(action=="rotate")regional_transport_rotation+=std::numbers::pi/2;
+                    else if(action=="rotate") {
+                        const double increment=regional_transport_tool==static_cast<int>(transport::RegionalTransportKind::CargoPort)?
+                            std::numbers::pi/12:std::numbers::pi/2;
+                        regional_transport_rotation=std::remainder(regional_transport_rotation+increment,2*std::numbers::pi);
+                    }
                     else if(action=="select") {
                         regional_transport_selected=id;
                         if(const auto* f=regional_transport.facility(id)){camera.center_x=f->position.x;camera.center_y=f->position.z;}

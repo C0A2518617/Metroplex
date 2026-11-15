@@ -14,6 +14,7 @@
 #include "engine/graphics/contiguous_mesh_visibility.h"
 #include "engine/graphics/continuous_water_visibility.h"
 #include "engine/graphics/mesh_visibility.h"
+#include "engine/graphics/spatial_visibility_index.h"
 #include "engine/graphics/transparent_ranges.h"
 #include "engine/graphics/metro_view.h"
 #include "engine/graphics/photo_effects.h"
@@ -26,6 +27,23 @@
 #include <algorithm>
 #include <iostream>
 #include <random>
+
+static_assert(metroplex::graphics::glass_far_unsorted_mode(L"") == metroplex::graphics::GlassFarUnsortedMode::automatic);
+static_assert(metroplex::graphics::glass_far_unsorted_mode(L"0") == metroplex::graphics::GlassFarUnsortedMode::disabled);
+static_assert(metroplex::graphics::glass_far_unsorted_mode(L"1") == metroplex::graphics::GlassFarUnsortedMode::forced);
+static_assert(metroplex::graphics::glass_far_unsorted_mode(L"yes") == metroplex::graphics::GlassFarUnsortedMode::disabled);
+static_assert(metroplex::graphics::glass_far_unsorted_enabled(metroplex::graphics::GlassFarUnsortedMode::automatic,false,false,false));
+static_assert(!metroplex::graphics::glass_far_unsorted_enabled(metroplex::graphics::GlassFarUnsortedMode::automatic,true,false,false));
+static_assert(!metroplex::graphics::glass_far_unsorted_enabled(metroplex::graphics::GlassFarUnsortedMode::automatic,false,true,false));
+static_assert(!metroplex::graphics::glass_far_unsorted_enabled(metroplex::graphics::GlassFarUnsortedMode::automatic,false,false,true));
+static_assert(metroplex::graphics::glass_far_unsorted_enabled(metroplex::graphics::GlassFarUnsortedMode::forced,true,true,true));
+static_assert(!metroplex::graphics::glass_far_unsorted_enabled(metroplex::graphics::GlassFarUnsortedMode::disabled,false,false,false));
+static_assert(metroplex::graphics::max_distant_glass_allowed(true,metroplex::graphics::GlassFarUnsortedMode::automatic,false,false,true));
+static_assert(!metroplex::graphics::max_distant_glass_allowed(true,metroplex::graphics::GlassFarUnsortedMode::automatic,true,false,true));
+static_assert(!metroplex::graphics::max_distant_glass_allowed(true,metroplex::graphics::GlassFarUnsortedMode::automatic,false,true,true));
+static_assert(!metroplex::graphics::max_distant_glass_allowed(true,metroplex::graphics::GlassFarUnsortedMode::automatic,false,false,false));
+static_assert(!metroplex::graphics::max_distant_glass_allowed(false,metroplex::graphics::GlassFarUnsortedMode::automatic,false,false,true));
+static_assert(!metroplex::graphics::max_distant_glass_allowed(true,metroplex::graphics::GlassFarUnsortedMode::disabled,false,false,true));
 
 namespace metroplex::graphics::virtual_material_cache {
 inline int reference_choose_level(const TerrainRange& r,std::span<const float,20> c,unsigned width,unsigned height,unsigned* rejection=nullptr) {
@@ -87,6 +105,49 @@ inline int reference_choose_level(const TerrainRange& r,std::span<const float,20
 }
 
 int main() {
+    {
+        // A spatial query must never hide a visible building, including tall
+        // bounds crossing cell boundaries and shadow frusta without depth clip.
+        using namespace metroplex::graphics;
+        std::mt19937 random{78123};
+        std::uniform_real_distribution<float> position(-10000.F,10000.F), size(1.F,600.F);
+        std::vector<MeshVisibilityRange> tiles(4096);
+        for (auto& tile : tiles) {
+            tile.minimum = {position(random),0.F,position(random)};
+            tile.maximum = {tile.minimum[0]+size(random),size(random),tile.minimum[2]+size(random)};
+        }
+        SpatialVisibilityIndex index;
+        std::vector<std::size_t> actual, expected;
+        for (unsigned publication=0;publication<3;++publication) {
+            if (publication) {
+                // Model a moved/removed tile followed by a different city load.
+                tiles.resize(tiles.size()/2);
+                for (auto& tile : tiles) { tile.minimum[0]+=3000.F;tile.maximum[0]+=3000.F; }
+            }
+            index.reset(tiles);
+            for (unsigned view=0;view<80;++view) for (bool depth : {false,true}) {
+                std::array<float,20> camera{};
+                const auto angle = position(random)*.001F;
+                const float scale = 1.F/(size(random)+25.F);
+                camera[0]=std::cos(angle)*scale;camera[2]=std::sin(angle)*scale;
+                camera[4]=std::sin(angle)*scale*.5F;camera[5]=scale;
+                camera[6]=-std::cos(angle)*scale*.5F;
+                camera[9]=.00001F;camera[10]=.0001F;camera[11]=.5F;
+                camera[15]=1.F;
+                if(view%2) {camera[12]=camera[2]*.5F;camera[14]=-camera[0]*.5F;}
+                camera[16]=position(random);camera[17]=position(random);
+                const MeshVisibilityFrustum frustum(camera,depth);
+                expected.clear();
+                for (std::size_t i=0;i<tiles.size();++i) if(frustum.visible(tiles[i])) expected.push_back(i);
+                index.query(frustum,actual);
+                if(actual!=expected) {std::cerr<<"Spatial tile query lost visibility or draw order\n";return 1;}
+            }
+        }
+        index.reset({});
+        std::array<float,20> camera{};camera[15]=1.F;
+        index.query(MeshVisibilityFrustum(camera),actual);
+        if(!actual.empty()) {std::cerr<<"Spatial tile query retained a cleared city\n";return 1;}
+    }
     {
         // CPU reference of the compact shader's Y-up full-sphere oct encoding.
         // This bounds individual UNORM8 texel error, not filtered GPU/image error.
@@ -1006,6 +1067,13 @@ int main() {
     if(sun_shadow_dependency_changes({}, {},dependency_new,{1,2,4,5,6},true)!=1U ||
         sun_shadow_dependency_changes(dependency_old,dependency_ends,
             dependency_old,dependency_ends,false)!=1U)return 70;
+    std::array<float,20> projection{};
+    projection[0]=projection[5]=projection[10]=projection[15]=1.F;
+    std::array<std::int32_t,4> projected{};
+    if (!sun_shadow_project_bounds(projection,{-0.5F,-0.5F,0.F},{0.5F,0.5F,1.F},100U,projected) ||
+        projected[0]>25 || projected[1]>25 || projected[2]<75 || projected[3]<75) return 179;
+    projection[15]=0.F;
+    if (sun_shadow_project_bounds(projection,{-0.5F,-0.5F,0.F},{0.5F,0.5F,1.F},100U,projected)) return 180;
     auto redraw=update_shadow_cascade_cache_keys(shadow_cached,shadow_keys,3,true);
     if(!redraw[0]||!redraw[1]||!redraw[2])return 34;
     shadow_keys={std::vector<std::uint64_t>{1,11,1,8},shadow_cached[1],shadow_cached[2]};
@@ -1121,8 +1189,8 @@ int main() {
     // Real camera: every vertex known inside clip space must survive its range
     // test, including elevated geometry and perspective near-plane crossings.
     RoadCamera camera;
-    for (const auto projection : {CameraProjection::Perspective, CameraProjection::Orthographic}) {
-        camera.projection = projection;
+    for (const auto camera_projection : {CameraProjection::Perspective, CameraProjection::Orthographic}) {
+        camera.projection = camera_projection;
         for (int turn = 0; turn < 12; ++turn) {
             camera.yaw = turn * .5;
             const auto constants = camera_root_constants(camera, 1.777);
@@ -1421,12 +1489,39 @@ int main() {
         if(!dynamic_shadow_cascade_allowed(true,std::numeric_limits<double>::quiet_NaN(),1024U) ||
             !dynamic_shadow_cascade_allowed(true,600.0,0U))return 287;
     }
+    {
+        // Max keeps the exact near projection. Outside it the stable zoom
+        // bands are conservative supersets and switch fewer times.
+        std::array<double, 3> previous_legacy{}, previous_stable{};
+        std::array<unsigned, 3> legacy_changes{}, stable_changes{};
+        RoadCamera view{};
+        const std::array<float, 3> sun{.6F,.8F,0.F};
+        for (unsigned height = 40; height <= 3000; ++height) {
+            view.world_height = height;
+            const auto legacy = sun_shadow_cameras(view, sun, 512U, 3.0, true);
+            const auto stable_cameras = sun_shadow_cameras(view, sun, 512U, 3.0, true, 1U, 3U, 1., 1., true);
+            for (std::size_t i = 0; i < stable_cameras.size(); ++i) {
+                const auto old_span = legacy[i].world_height;
+                const auto new_span = stable_cameras[i].world_height;
+                if (new_span < old_span || new_span > old_span * 1.267 ||
+                    (i == 0 && camera_root_constants(stable_cameras[i],1.0) != camera_root_constants(legacy[i],1.0)))
+                    return 7002;
+                legacy_changes[i] += (old_span != previous_legacy[i]);
+                stable_changes[i] += (new_span != previous_stable[i]);
+                previous_legacy[i] = old_span;
+                previous_stable[i] = new_span;
+            }
+        }
+        if (stable_changes[1] >= legacy_changes[1] || stable_changes[2] >= legacy_changes[2]) return 7003;
+    }
     // Verify phase on actual near/far viewport grids across XY and height
     // cell boundaries; arbitrary far ratios must expose fractional shifts.
     for(unsigned step:{16U,32U}) {
         constexpr unsigned map=2048U, far=1024U;
         const unsigned snap=map/step;
-        if(!coarse_shadow_snap_allowed(map,far,false,step) ||
+        if(!shadow_snap_preserves_texel_phase(4096U,4096U,8U) ||
+            shadow_snap_preserves_texel_phase(4096U,3073U,8U) ||
+            !coarse_shadow_snap_allowed(map,far,false,step) ||
             coarse_shadow_snap_allowed(map,1495U,false,step) ||
             coarse_shadow_snap_allowed(map,far,true,step) || coarse_shadow_snap_allowed(0U,0U,false,step) ||
             coarse_shadow_snap_allowed(map,far,false,0U) || coarse_shadow_snap_allowed(map,far,false,64U))return 177;
@@ -1506,4 +1601,150 @@ int main() {
         pane.vertices[1].position[0]=std::numeric_limits<float>::infinity();
         for(const auto& range:pane_ranges()) if(range.glass_cull_safe)return 184;
     }
+    {
+        // Compare the exact per-slot selection for varied cameras and boxes,
+        // including partial blocks, unsafe children and invalid bounds.
+        std::mt19937 rng(7291);
+        std::uniform_real_distribution<float> coord(-4.F,4.F), extent(0.F,1.F);
+        std::vector<MeshVisibilityRange> glass_test_ranges(401);
+        for (auto& r:glass_test_ranges) {
+            r.glass_cull_safe=true;
+            for (unsigned a=0;a<3;++a) { r.minimum[a]=coord(rng); r.maximum[a]=r.minimum[a]+extent(rng); }
+        }
+        for (unsigned scenario=0;scenario<7;++scenario) {
+            auto input=glass_test_ranges;
+            // Exercise whole inside/outside blocks, boundary crossings and tail.
+            if (scenario<3) for (std::size_t i=0;i<128;++i) {
+                const float x=scenario==0 ? 0.F : (scenario==1 ? 10.F : .99F);
+                input[i].minimum={x,0.F,.2F}; input[i].maximum={x+.02F,.02F,.22F};
+            }
+            if (scenario==3) input[3].glass_cull_safe=false;
+            if (scenario==4) input[4].minimum[0]=std::numeric_limits<float>::quiet_NaN();
+            if (scenario==5) input[129].maximum[1]=std::numeric_limits<float>::infinity();
+            if (scenario==6) input.back().minimum[2]=input.back().maximum[2]+1.F;
+            const auto blocks=glass_range_blocks(input);
+            if (blocks.size()!=4 || blocks.back().count!=17) return 185;
+            for (unsigned block_camera=0;block_camera<8;++block_camera) {
+                std::array<float,20> c{};
+                c[0]=1.F; c[5]=1.F; c[10]=1.F; c[15]=1.F;
+                c[16]=float(int(block_camera%4)-2)*.35F; c[17]=float(int(block_camera/4))*.2F;
+                const MeshVisibilityFrustum frustum(c,true);
+                for (const auto& block:blocks) {
+                    const auto classification=glass_block_visibility(block,frustum);
+                    if (block_camera==0 && block.first==0 && scenario==0 && classification!=GlassBlockVisibility::inside) return 188;
+                    if (block_camera==0 && block.first==0 && scenario==1 && classification!=GlassBlockVisibility::outside) return 189;
+                    for (std::size_t i=block.first;i<block.first+block.count;++i) {
+                        const auto& r=input[i];
+                        const bool flat=!r.glass_cull_safe || frustum.visible(r);
+                        const bool hierarchical=!r.glass_cull_safe ||
+                            classification==GlassBlockVisibility::inside ||
+                            (classification==GlassBlockVisibility::partial && frustum.visible(r));
+                        if (flat!=hierarchical) return 186;
+                    }
+                }
+            }
+            if (scenario>=3 && glass_block_visibility(blocks[scenario==5 ? 1 : scenario==6 ? 3 : 0],
+                MeshVisibilityFrustum(std::array<float,20>{}))!=GlassBlockVisibility::partial) return 187;
+        }
+    }
+    {
+        std::vector<MeshVisibilityRange> far_glass_ranges(3);
+        for (std::size_t far_glass_i=0;far_glass_i<far_glass_ranges.size();++far_glass_i) {
+            far_glass_ranges[far_glass_i].first=static_cast<std::uint32_t>(far_glass_i*6);
+            far_glass_ranges[far_glass_i].count=6;
+            far_glass_ranges[far_glass_i].glass_cull_safe=true;
+            far_glass_ranges[far_glass_i].minimum={-2.F,1.F,4.F};
+            far_glass_ranges[far_glass_i].maximum={3.F,5.F,9.F};
+        }
+        auto far_glass_block=glass_range_blocks(far_glass_ranges).front();
+        const auto far_glass_span=glass_block_contiguous_range(far_glass_block,far_glass_ranges,18);
+        if (!far_glass_span || far_glass_span->first!=0 || far_glass_span->count!=18) return 190;
+        auto far_glass_gap=far_glass_ranges; far_glass_gap[1].first=7;
+        if (glass_block_contiguous_range(glass_range_blocks(far_glass_gap).front(),far_glass_gap,18)) return 191;
+        auto far_glass_descending=far_glass_ranges; far_glass_descending[0].first=9; far_glass_descending[1].first=3;
+        if (glass_block_contiguous_range(glass_range_blocks(far_glass_descending).front(),far_glass_descending,18)) return 192;
+        auto far_glass_unsafe=far_glass_ranges; far_glass_unsafe[1].glass_cull_safe=false;
+        if (glass_block_contiguous_range(glass_range_blocks(far_glass_unsafe).front(),far_glass_unsafe,18)) return 193;
+        if (glass_block_contiguous_range(far_glass_block,far_glass_ranges,17)) return 194;
+        GlassRangeBlock far_glass_empty;
+        if (glass_block_contiguous_range(far_glass_empty,far_glass_ranges,18) || glass_block_min_depth(far_glass_empty,0,0,std::array<float,4>{})) return 195;
+        const std::array<float,4> far_glass_row{2.F,-3.F,4.F,7.F};
+        const auto far_glass_depth=glass_block_min_depth(far_glass_block,10.0,20.0,far_glass_row);
+        double far_glass_expected=std::numeric_limits<double>::infinity();
+        for (unsigned far_glass_corner=0;far_glass_corner<8;++far_glass_corner) {
+            const double far_glass_x=(far_glass_corner&1 ? 3.0 : -2.0)-10.0;
+            const double far_glass_y=far_glass_corner&2 ? 5.0 : 1.0;
+            const double far_glass_z=(far_glass_corner&4 ? 9.0 : 4.0)-20.0;
+            far_glass_expected=std::min(far_glass_expected,2*far_glass_x-3*far_glass_y+4*far_glass_z+7);
+        }
+        if (!far_glass_depth || *far_glass_depth!=far_glass_expected) return 196;
+        far_glass_block.valid_bounds=false;
+        if (glass_block_min_depth(far_glass_block,0,0,far_glass_row) || glass_block_contiguous_range(far_glass_block,far_glass_ranges,18)) return 197;
+    }
+    {
+        std::mt19937 bulk_proof_rng(9182);
+        std::uniform_real_distribution<float> bulk_proof_coord(-1.e12F,1.e12F);
+        std::uniform_real_distribution<float> bulk_proof_coeff(-1.e6F,1.e6F);
+        std::uniform_real_distribution<double> bulk_proof_camera(-1.e12,1.e12);
+        std::vector<MeshVisibilityRange> bulk_proof_ranges(glass_range_block_size);
+        for (std::size_t bulk_proof_i=0;bulk_proof_i<bulk_proof_ranges.size();++bulk_proof_i) {
+            auto& bulk_proof_range=bulk_proof_ranges[bulk_proof_i];
+            bulk_proof_range.first=static_cast<std::uint32_t>(bulk_proof_i*3);
+            bulk_proof_range.glass_cull_safe=true;
+            for (unsigned bulk_proof_axis=0;bulk_proof_axis<3;++bulk_proof_axis) {
+                const float bulk_proof_a=bulk_proof_coord(bulk_proof_rng), bulk_proof_b=bulk_proof_coord(bulk_proof_rng);
+                bulk_proof_range.minimum[bulk_proof_axis]=std::min(bulk_proof_a,bulk_proof_b);
+                bulk_proof_range.maximum[bulk_proof_axis]=std::max(bulk_proof_a,bulk_proof_b);
+            }
+        }
+        const auto bulk_proof_block=glass_range_blocks(bulk_proof_ranges)[0];
+        const std::array<float,4> bulk_proof_zero{};
+        if (!bulk_proof_block.strictly_increasing_first || !glass_block_depth_proven(bulk_proof_block,0,0,bulk_proof_zero)) return 190;
+        for (unsigned bulk_proof_sample=0;bulk_proof_sample<1000;++bulk_proof_sample) {
+            const std::array<float,4> bulk_proof_row{bulk_proof_coeff(bulk_proof_rng),bulk_proof_coeff(bulk_proof_rng),
+                bulk_proof_coeff(bulk_proof_rng),bulk_proof_coeff(bulk_proof_rng)};
+            const double bulk_proof_cx=bulk_proof_camera(bulk_proof_rng), bulk_proof_cy=bulk_proof_camera(bulk_proof_rng);
+            if (!glass_block_depth_proven(bulk_proof_block,bulk_proof_cx,bulk_proof_cy,bulk_proof_row)) return 191;
+            for (const auto& bulk_proof_range:bulk_proof_ranges) {
+                const double bulk_proof_x=(double(bulk_proof_range.minimum[0])+bulk_proof_range.maximum[0])*.5-bulk_proof_cx;
+                const double bulk_proof_y=(double(bulk_proof_range.minimum[1])+bulk_proof_range.maximum[1])*.5;
+                const double bulk_proof_z=(double(bulk_proof_range.minimum[2])+bulk_proof_range.maximum[2])*.5-bulk_proof_cy;
+                if (!std::isfinite(bulk_proof_row[0]*bulk_proof_x+bulk_proof_row[1]*bulk_proof_y+
+                    bulk_proof_row[2]*bulk_proof_z+bulk_proof_row[3])) return 192;
+            }
+        }
+        for (double bulk_proof_bad:{std::numeric_limits<double>::quiet_NaN(),std::numeric_limits<double>::infinity(),
+            -std::numeric_limits<double>::infinity(),1.01e12,std::numeric_limits<double>::max()})
+            if (glass_block_depth_proven(bulk_proof_block,bulk_proof_bad,0,bulk_proof_zero) ||
+                glass_block_depth_proven(bulk_proof_block,0,bulk_proof_bad,bulk_proof_zero)) return 193;
+        for (float bulk_proof_bad:{std::numeric_limits<float>::quiet_NaN(),std::numeric_limits<float>::infinity(),
+            -std::numeric_limits<float>::infinity(),1.01e6F,std::numeric_limits<float>::max()}) {
+            for (unsigned bulk_proof_i=0;bulk_proof_i<4;++bulk_proof_i) {
+                auto bulk_proof_row=bulk_proof_zero; bulk_proof_row[bulk_proof_i]=bulk_proof_bad;
+                if (glass_block_depth_proven(bulk_proof_block,0,0,bulk_proof_row)) return 194;
+            }
+        }
+        for (float bulk_proof_bad:{std::numeric_limits<float>::quiet_NaN(),std::numeric_limits<float>::infinity(),
+            -std::numeric_limits<float>::infinity(),1.01e12F,std::numeric_limits<float>::max()}) {
+            auto bulk_proof_input=bulk_proof_ranges; bulk_proof_input[0].minimum[0]=bulk_proof_bad;
+            if (glass_block_depth_proven(glass_range_blocks(bulk_proof_input)[0],0,0,bulk_proof_zero)) return 195;
+        }
+        auto bulk_proof_input=bulk_proof_ranges;
+        bulk_proof_input[0].minimum[0]=bulk_proof_input[0].maximum[0]=1.01e12F;
+        if (glass_block_depth_proven(glass_range_blocks(bulk_proof_input)[0],0,0,bulk_proof_zero)) return 199;
+        const std::array<float,4> bulk_proof_boundary{1.e6F,-1.e6F,1.e6F,-1.e6F};
+        if (!glass_block_depth_proven(bulk_proof_block,1.e12,-1.e12,bulk_proof_boundary)) return 200;
+        bulk_proof_input=bulk_proof_ranges; bulk_proof_input[1].first=bulk_proof_input[0].first;
+        const auto bulk_proof_duplicate=glass_range_blocks(bulk_proof_input)[0];
+        if (bulk_proof_duplicate.strictly_increasing_first || !glass_block_depth_proven(bulk_proof_duplicate,0,0,bulk_proof_zero)) return 196;
+        bulk_proof_input=bulk_proof_ranges; bulk_proof_input[2].first=bulk_proof_input[1].first-1U;
+        if (glass_range_blocks(bulk_proof_input)[0].strictly_increasing_first) return 201;
+        bulk_proof_input=bulk_proof_ranges; bulk_proof_input[3].glass_cull_safe=false;
+        if (glass_block_depth_proven(glass_range_blocks(bulk_proof_input)[0],0,0,bulk_proof_zero)) return 197;
+        bulk_proof_input=bulk_proof_ranges; bulk_proof_input[3].minimum[1]=bulk_proof_input[3].maximum[1]+1.e12F;
+        if (glass_block_depth_proven(glass_range_blocks(bulk_proof_input)[0],0,0,bulk_proof_zero)) return 198;
+        auto bulk_proof_empty=bulk_proof_block; bulk_proof_empty.count=0;
+        if (glass_block_depth_proven(bulk_proof_empty,0,0,bulk_proof_zero)) return 202;
+    }
+
 }

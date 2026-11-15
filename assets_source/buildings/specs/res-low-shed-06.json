@@ -1,6 +1,6 @@
 {
   "id": "res-low-shed-06",
-  "revision": 4,
+  "revision": 5,
   "name": "くすみ緑の金属外壁と片流れ屋根の家",
   "extends": "siding-house",
   "use": "residential",
@@ -14,89 +14,402 @@
   "variants": 4,
   "masses": [
     {
-      "width": {
-        "min": 5.984,
-        "max": 6.8
-      },
-      "depth": {
-        "min": 8.01,
-        "max": 9
-      },
-      "x": 0,
-      "z": -0.8,
+      "width": 6.5,
+      "depth": 8.35,
+      "x": 0.2,
+      "z": -0.235,
       "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 2.25,
       "storeys": [
         {
-          "count": 2,
-          "height": {
-            "min": 2.85,
-            "max": 2.98
-          },
-          "finish": "metal-siding",
-          "color": {
-            "any": [
-              "#71877e",
-              "#586f6d",
-              "#7d848b"
-            ]
-          },
-          "window": "tall",
-          "window_width": {
-            "min": 1.456,
-            "max": 1.6
-          },
-          "window_height": 2,
-          "sill": 0.2,
-          "balcony": {
-            "chance": 0.78,
-            "value": "perforated-panel"
-          },
-          "balcony_depth": {
-            "min": 0.65,
-            "max": 0.8
-          },
-          "guard_material": "perforated",
-          "emphasized_mullions": true,
-          "side_tall_windows": true
+          "count": 1,
+          "height": 2.69,
+          "finish": "standing-seam",
+          "color": "#70877a",
+          "window": "sliding",
+          "window_width": 1.55,
+          "window_height": 1.04,
+          "sill": 0.94,
+          "standing_seam_width": 0.036,
+          "window_frame": {
+            "color": "#2e353b",
+            "width": 0.055,
+            "depth": 0.14
+          }
         }
       ],
+      "windowless_sides": [
+        "right"
+      ]
+    },
+    {
+      "width": 6.14,
+      "depth": 7.72,
+      "x": 0.2,
+      "z": -0.69,
+      "base": 3.09,
       "roof": "shed",
       "roof_material": "folded-metal",
-      "roof_pitch_deg": {
-        "min": 12,
-        "max": 18
-      },
-      "eave": 0.25,
-      "span": {
-        "min": 3.15,
-        "max": 3.7
-      }
+      "roof_pitch_deg": 14,
+      "eave": 0.39,
+      "span": 2.75,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.69,
+          "finish": "standing-seam",
+          "color": "#70877a",
+          "window": "ribbon",
+          "window_width": 2.12,
+          "window_height": 1.76,
+          "sill": 0.17,
+          "side_tall_windows": true,
+          "standing_seam_width": 0.036,
+          "window_frame": {
+            "color": "#2e353b",
+            "width": 0.055,
+            "depth": 0.14
+          },
+          "emphasized_mullions": true,
+          "balcony": "perforated-panel",
+          "balcony_depth": 0.87,
+          "guard_material": "perforated",
+          "rail_frame_color": "#3d4943"
+        }
+      ],
+      "windowless_sides": [
+        "right"
+      ]
     }
   ],
   "attachments": {
-    "ac_units": {
-      "min": 1,
-      "max": 2
-    },
+    "ac_units": 0,
     "meters": 1,
-    "downpipes": 2,
-    "garden_trees": {
-      "min": 1,
-      "max": 2
-    },
+    "downpipes": 1,
+    "garden_trees": 1,
     "garden_shed": false,
-    "planters": true
+    "planters": false,
+    "entrance_canopy": true,
+    "porch_column": true,
+    "water_heaters": 1
   },
   "site": {
     "kind": "landscaped",
-    "boundary": {
-      "any": [
-        "cb-decorative",
-        "hedge"
-      ]
-    },
+    "boundary": "none",
     "gate": "right",
     "carport": false,
-    "street_wall": false
-  }
+    "street_wall": false,
+    "life": "light"
+  },
+  "shapes": [
+    {},
+    {
+      "masses": [
+        {
+          "width": 6.5,
+          "depth": 8.35,
+          "x": 0.2,
+          "z": -0.235,
+          "base": 0,
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 2.25,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.69,
+              "finish": "standing-seam",
+              "color": "#70877a",
+              "window": "sliding",
+              "window_width": 1.55,
+              "window_height": 1.04,
+              "sill": 0.94,
+              "standing_seam_width": 0.036,
+              "window_frame": {
+                "color": "#2e353b",
+                "width": 0.055,
+                "depth": 0.14
+              }
+            }
+          ],
+          "windowless_sides": [
+            "right"
+          ]
+        },
+        {
+          "width": 6.14,
+          "depth": 7.72,
+          "x": 0.2,
+          "z": -0.69,
+          "base": 3.09,
+          "roof": "shed",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 14,
+          "eave": 0.39,
+          "span": 2.75,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.69,
+              "finish": "standing-seam",
+              "color": "#70877a",
+              "window": "ribbon",
+              "window_width": 2.12,
+              "window_height": 1.76,
+              "sill": 0.17,
+              "side_tall_windows": true,
+              "standing_seam_width": 0.036,
+              "window_frame": {
+                "color": "#2e353b",
+                "width": 0.055,
+                "depth": 0.14
+              },
+              "emphasized_mullions": true,
+              "balcony": "perforated-panel",
+              "balcony_depth": 1.05,
+              "guard_material": "perforated",
+              "rail_frame_color": "#3d4943"
+            }
+          ],
+          "windowless_sides": [
+            "right"
+          ]
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 6.5,
+          "depth": 8.35,
+          "x": 0.2,
+          "z": -0.235,
+          "base": 0,
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 2.25,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.69,
+              "finish": "standing-seam",
+              "color": "#70877a",
+              "window": "sliding",
+              "window_width": 1.55,
+              "window_height": 1.04,
+              "sill": 0.94,
+              "standing_seam_width": 0.036,
+              "window_frame": {
+                "color": "#2e353b",
+                "width": 0.055,
+                "depth": 0.14
+              }
+            }
+          ],
+          "windowless_sides": [
+            "right"
+          ]
+        },
+        {
+          "width": 6.14,
+          "depth": 7.72,
+          "x": 0.2,
+          "z": -0.69,
+          "base": 3.09,
+          "roof": "shed",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 16,
+          "eave": 0.39,
+          "span": 2.75,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.39,
+              "finish": "standing-seam",
+              "color": "#70877a",
+              "window": "ribbon",
+              "window_width": 2.12,
+              "window_height": 1.76,
+              "sill": 0.17,
+              "side_tall_windows": true,
+              "standing_seam_width": 0.036,
+              "window_frame": {
+                "color": "#2e353b",
+                "width": 0.055,
+                "depth": 0.14
+              },
+              "emphasized_mullions": true,
+              "balcony": "perforated-panel",
+              "balcony_depth": 0.87,
+              "guard_material": "perforated",
+              "rail_frame_color": "#3d4943"
+            }
+          ],
+          "windowless_sides": [
+            "right"
+          ]
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 6.5,
+          "depth": 8.35,
+          "x": 0.2,
+          "z": -0.235,
+          "base": 0,
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 2.25,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.69,
+              "finish": "standing-seam",
+              "color": "#70877a",
+              "window": "sliding",
+              "window_width": 1.55,
+              "window_height": 1.04,
+              "sill": 0.94,
+              "standing_seam_width": 0.036,
+              "window_frame": {
+                "color": "#2e353b",
+                "width": 0.055,
+                "depth": 0.14
+              }
+            }
+          ],
+          "windowless_sides": [
+            "right"
+          ]
+        },
+        {
+          "width": 6.14,
+          "depth": 7.72,
+          "x": 0.2,
+          "z": -0.69,
+          "base": 3.09,
+          "roof": "shed",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 16,
+          "eave": 0.39,
+          "span": 2.75,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.39,
+              "finish": "standing-seam",
+              "color": "#70877a",
+              "window": "ribbon",
+              "window_width": 2.12,
+              "window_height": 1.76,
+              "sill": 0.17,
+              "side_tall_windows": true,
+              "standing_seam_width": 0.036,
+              "window_frame": {
+                "color": "#2e353b",
+                "width": 0.055,
+                "depth": 0.14
+              },
+              "emphasized_mullions": true,
+              "balcony": "perforated-panel",
+              "balcony_depth": 1.05,
+              "guard_material": "perforated",
+              "rail_frame_color": "#3d4943"
+            }
+          ],
+          "windowless_sides": [
+            "right"
+          ]
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 6.5,
+          "depth": 8.35,
+          "x": 0.2,
+          "z": -0.235,
+          "base": 0,
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 2.25,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.69,
+              "finish": "standing-seam",
+              "color": "#70877a",
+              "window": "sliding",
+              "window_width": 1.55,
+              "window_height": 1.04,
+              "sill": 0.94,
+              "standing_seam_width": 0.036,
+              "window_frame": {
+                "color": "#2e353b",
+                "width": 0.055,
+                "depth": 0.14
+              }
+            }
+          ],
+          "windowless_sides": [
+            "right"
+          ]
+        },
+        {
+          "width": 6.14,
+          "depth": 7.72,
+          "x": 0.2,
+          "z": -0.69,
+          "base": 3.09,
+          "roof": "shed",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 14,
+          "eave": 0.59,
+          "span": 2.75,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.69,
+              "finish": "standing-seam",
+              "color": "#70877a",
+              "window": "ribbon",
+              "window_width": 2.12,
+              "window_height": 1.76,
+              "sill": 0.17,
+              "side_tall_windows": true,
+              "standing_seam_width": 0.036,
+              "window_frame": {
+                "color": "#2e353b",
+                "width": 0.055,
+                "depth": 0.14
+              },
+              "emphasized_mullions": true,
+              "balcony": "perforated-panel",
+              "balcony_depth": 0.96,
+              "guard_material": "perforated",
+              "rail_frame_color": "#3d4943"
+            }
+          ],
+          "windowless_sides": [
+            "right"
+          ]
+        }
+      ]
+    }
+  ]
 }

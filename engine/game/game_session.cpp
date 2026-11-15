@@ -776,7 +776,17 @@ bool GameSession::valid_state(std::string* error) const {
     if (std::any_of(unlocked_.begin(), unlocked_.end(), [](UnlockId id) {
             return !unlock_has_player_facing_feature(id);
         })) return fail("unlock has no player-facing feature");
-    if (!finite(difficulty_config_.starting_cash) || difficulty_config_.starting_cash < 0.0 || difficulty_config_.construction_cost_multiplier <= 0.0 || difficulty_config_.maintenance_cost_multiplier <= 0.0 || difficulty_config_.event_severity < 0.0 || difficulty_config_.recovery_assistance < 0.0) return fail("invalid difficulty configuration");
+    const double difficulty_values[]{difficulty_config_.starting_cash,
+        difficulty_config_.construction_cost_multiplier, difficulty_config_.maintenance_cost_multiplier,
+        difficulty_config_.tax_tolerance, difficulty_config_.demand_sensitivity,
+        difficulty_config_.borrowing_multiplier, difficulty_config_.interest_multiplier,
+        difficulty_config_.event_severity, difficulty_config_.recovery_assistance,
+        difficulty_config_.milestone_multiplier};
+    if (std::any_of(std::begin(difficulty_values),std::end(difficulty_values),
+            [](double value) { return !finite(value); }) ||
+        difficulty_config_.starting_cash < 0.0 || difficulty_config_.construction_cost_multiplier <= 0.0 ||
+        difficulty_config_.maintenance_cost_multiplier <= 0.0 || difficulty_config_.event_severity < 0.0 ||
+        difficulty_config_.recovery_assistance < 0.0) return fail("invalid difficulty configuration");
     if (static_cast<std::uint8_t>(failure_state_) > static_cast<std::uint8_t>(FailureState::Failed) || static_cast<std::uint8_t>(failure_cause_) > static_cast<std::uint8_t>(CrisisCause::PopulationLoss) || static_cast<std::uint8_t>(tutorial_.current) > static_cast<std::uint8_t>(TutorialStepId::Complete) || static_cast<std::uint8_t>(demo_state_) > static_cast<std::uint8_t>(DemoState::Ended)) return fail("invalid failure, tutorial, or demo state");
     if (demo_play_microseconds_ > demo_play_limit_microseconds ||
         (rules_.mode != GameMode::Demo && demo_play_microseconds_ != 0) ||

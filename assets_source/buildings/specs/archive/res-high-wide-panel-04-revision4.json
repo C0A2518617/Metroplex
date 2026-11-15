@@ -1,0 +1,137 @@
+{
+  "id": "res-high-wide-panel-04",
+  "revision": 4,
+  "name": "紺鼠壁と太い方立の横長十二階住宅",
+  "extends": "slab-apartment",
+  "use": "residential",
+  "density": "high",
+  "level": 3,
+  "lot_width": 28,
+  "lot_depth": 18,
+  "frontage": 28,
+  "seed": 8013122,
+  "variants_count": 5,
+  "masses": [
+    {
+      "width": {
+        "min": 21.12,
+        "max": 24
+      },
+      "depth": {
+        "min": 9.256,
+        "max": 10.4
+      },
+      "x": 0,
+      "z": -0.6,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.25,
+            "max": 3.38
+          },
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#67645e",
+              "#58554f",
+              "#74716b"
+            ]
+          },
+          "window": "sliding",
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
+          "window_height": 1.1,
+          "sill": 0.9,
+          "balcony": "none"
+        },
+        {
+          "count": {
+            "min": 10,
+            "max": 12
+          },
+          "height": {
+            "min": 2.85,
+            "max": 2.98
+          },
+          "finish": "precast",
+          "color": {
+            "any": [
+              "#828b91",
+              "#757c82",
+              "#738b9e"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
+          "window_height": 2,
+          "sill": 0.2,
+          "balcony": "perforated-panel",
+          "balcony_depth": {
+            "min": 1.05,
+            "max": 1.2
+          },
+          "guard_material": "perforated",
+          "emphasized_mullions": true,
+          "spandrel_color": "#465d6d"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": {
+        "min": 4.75,
+        "max": 5.3
+      },
+      "crown": "parapet",
+      "podium_storeys": 1,
+      "podium_finish": "ceramic-tile",
+      "podium_color": {
+        "any": [
+          "#67645e",
+          "#58554f",
+          "#74716b"
+        ]
+      }
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 5,
+      "max": 6
+    },
+    "water_heaters": 1,
+    "meters": 6,
+    "external_stair": false,
+    "rooftop_cooling": false
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        [
+          "hedge",
+          3
+        ],
+        [
+          "cb-decorative",
+          1
+        ],
+        [
+          "none",
+          1
+        ]
+      ]
+    },
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  }
+}

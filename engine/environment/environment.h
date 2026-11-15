@@ -34,6 +34,9 @@ public:
     std::vector<std::pair<Cell,Exposure>> cells() const;
 private:
     std::unordered_map<Cell,Exposure,CellHash> field_;
+    std::vector<Exposure> dense_grid_;
+    std::int32_t dense_min_x_=0, dense_min_z_=0, dense_width_=0, dense_height_=0;
+    bool dense_valid_=false;
     std::size_t truncated_routes_=0;
     std::uint64_t revision_=0;
 };

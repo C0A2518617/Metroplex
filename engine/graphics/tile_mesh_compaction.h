@@ -155,15 +155,16 @@ inline TileDictionaryVertex decode_shared_tile_vertex(const CompactedTileMesh& m
     }
     return result;
 }
-inline CompactedTileMesh compact_tile_mesh(const RoadRenderMesh& mesh,
-    std::span<const std::uint8_t> tags) {
-    if (tags.size()!=mesh.vertices.size() || mesh.vertices.size()>=UINT32_MAX)
+inline CompactedTileMesh compact_tile_mesh(std::span<const RoadRenderVertex> source_vertices,
+    std::span<const std::uint32_t> source_indices, std::span<const std::uint8_t> tags,
+    bool encode_shared_shapes = true) {
+    if (tags.size()!=source_vertices.size() || source_vertices.size()>=UINT32_MAX)
         throw std::invalid_argument("invalid tile compaction streams");
     CompactedTileMesh result;
-    result.dictionary=build_tile_vertex_dictionary(mesh.vertices);
+    result.dictionary=build_tile_vertex_dictionary(source_vertices);
     auto& vertices=result.dictionary.vertices;
     if (vertices.empty()) {
-        if (!mesh.indices.empty()) throw std::invalid_argument("tile index without vertices");
+        if (!source_indices.empty()) throw std::invalid_argument("tile index without vertices");
         return result;
     }
     // A flat table bounds temporary storage to one tile and avoids a heap
@@ -196,15 +197,19 @@ inline CompactedTileMesh compact_tile_mesh(const RoadRenderMesh& mesh,
     vertices.resize(unique);
     result.attribute_words=pack_tile_attributes(result.dictionary.attributes);
     result.narrow_indices=unique<=65536U;
-    if (result.narrow_indices) result.indices16.reserve(mesh.indices.size());
-    else result.indices32.reserve(mesh.indices.size());
-    for (auto index:mesh.indices) {
+    if (result.narrow_indices) result.indices16.reserve(source_indices.size());
+    else result.indices32.reserve(source_indices.size());
+    for (auto index:source_indices) {
         if (index>=remap.size()) throw std::invalid_argument("tile index out of range");
         if (result.narrow_indices) result.indices16.push_back(static_cast<std::uint16_t>(remap[index]));
         else result.indices32.push_back(remap[index]);
     }
     pack_tile_surface_tags(result.dictionary,result.surface_tags);
-    share_tile_shapes(result);
+    if (encode_shared_shapes) share_tile_shapes(result);
     return result;
+}
+inline CompactedTileMesh compact_tile_mesh(const RoadRenderMesh& mesh,
+    std::span<const std::uint8_t> tags) {
+    return compact_tile_mesh(mesh.vertices,mesh.indices,tags);
 }
 }

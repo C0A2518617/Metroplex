@@ -129,7 +129,7 @@ struct StationExtensionPreview {
     scalar(metrics.road_relief); scalar(metrics.accessibility); scalar(metrics.overloaded_services);
     scalar(metrics.overloaded_stations); scalar(metrics.congested_edges);
     scalar(metrics.evaluated_station_candidates); scalar(metrics.transfer_candidates);
-    scalar(metrics.operations_ms); scalar(metrics.state_hash);
+    scalar(metrics.state_hash);
     scalar(state.next_node_id); scalar(state.next_edge_id); scalar(state.next_station_id);
     scalar(state.next_depot_id); scalar(state.next_service_id);
     return hash;

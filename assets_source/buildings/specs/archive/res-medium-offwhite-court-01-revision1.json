@@ -1,0 +1,107 @@
+{
+  "id": "res-medium-offwhite-court-01",
+  "revision": 1,
+  "name": "Offwhite Court",
+  "extends": "slab-apartment",
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 18,
+  "lot_depth": 22,
+  "frontage": 18,
+  "seed": 21008,
+  "variants_count": 2,
+  "variants": 3,
+  "ground": "lobby",
+  "masses": [
+    {
+      "width": 15,
+      "depth": 7,
+      "x": 0,
+      "z": -2,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "crown": "parapet",
+      "storeys": [
+        {
+          "count": 7,
+          "height": 3.0,
+          "finish": "sprayed-plaster",
+          "color": "#dcdad4",
+          "window": "sliding",
+          "window_width": 1.5,
+          "window_height": 1.8,
+          "sill": 0.3,
+          "balcony": "continuous",
+          "balcony_depth": 0.8,
+          "guard_material": "solid"
+        }
+      ],
+      "span": 5
+    },
+    {
+      "width": 3,
+      "depth": 5,
+      "x": -6.0,
+      "z": 4.5,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "crown": "parapet",
+      "storeys": [
+        {
+          "count": 7,
+          "height": 3.0,
+          "finish": "sprayed-plaster",
+          "color": "#dcdad4",
+          "window": "sliding",
+          "window_width": 1.5,
+          "window_height": 1.8,
+          "sill": 0.3,
+          "balcony": "none",
+          "balcony_depth": 0.8,
+          "guard_material": "solid"
+        }
+      ],
+      "span": 5
+    },
+    {
+      "width": 3,
+      "depth": 5,
+      "x": 6.0,
+      "z": 4.5,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "crown": "parapet",
+      "storeys": [
+        {
+          "count": 7,
+          "height": 3.0,
+          "finish": "sprayed-plaster",
+          "color": "#dcdad4",
+          "window": "sliding",
+          "window_width": 1.5,
+          "window_height": 1.8,
+          "sill": 0.3,
+          "balcony": "none",
+          "balcony_depth": 0.8,
+          "guard_material": "solid"
+        }
+      ],
+      "span": 5
+    }
+  ],
+  "attachments": {
+    "rooftop_tank": false,
+    "rooftop_cooling": true,
+    "ac_units": 3,
+    "entrance_canopy": false,
+    "bicycle": false,
+    "external_stair": false
+  }
+}

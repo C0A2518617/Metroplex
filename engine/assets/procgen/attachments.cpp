@@ -369,24 +369,33 @@ void requested_site_and_industry(Kit& k,const BuildingSpec& spec,const BuildingF
             const Surface surface{*fact};
             const auto stair_metal=k.b.material(Semantic::Trim,"dark brown stair steel","",{.227F,.165F,.133F,1});
             const float rise=f.ground_floor_height, run=rise*1.4F, start=fact->u0+.15F, end=start+run;
-            const unsigned steps=static_cast<unsigned>(std::ceil(rise/.19F));
+            // The new two-storey apartment flights keep their designed upper
+            // landing but start at the outdoor grade. Saved revisions retain
+            // the original position of the flight above the foundation.
+            const bool ground_start=spec.revision>=2U && (spec.id=="res-low-jp-wood-apt-01" ||
+                spec.id=="res-low-ka-steel-apt-01");
+            const float foundation=c_detail::floor(f);
+            const float stair_base=ground_start ? .12F : foundation;
+            const float stair_rise=ground_start ? foundation+rise-stair_base : rise;
+            const unsigned steps=static_cast<unsigned>(std::ceil(stair_rise/(ground_start ? .21F : .19F)));
             const float out=st.width*.5F+.08F;
             const P centre=surface.point((start+end)*.5F,c_detail::floor(f)+rise*.5F,out), size=world_size(surface,{run,rise,st.width});
             if (end+.5F<=fact->u1 && inside_lot(spec,centre,size) && k.room((steps+9U)*(st.floors-1U))) {
                 for (unsigned level=0;level<st.floors-1U;++level) {
-                    const float base=c_detail::floor(f)+level*rise;
+                    const float base=stair_base+level*rise;
                     for (unsigned i=0;i<steps;++i) {
                         const float t=(i+.5F)/steps;
-                        k.wall_box("outer steel stair tread",surface,start+run*t,base+rise*(i+1.F)/steps,out,{run/steps+.02F,.09F,st.width},stair_metal,kLodMid);
+                        const float top=base+stair_rise*(i+1.F)/steps;
+                        k.wall_box("outer steel stair tread",surface,start+run*t,top-(ground_start ? .045F : 0.F),out,{run/steps+.02F,.09F,st.width},stair_metal,kLodMid);
                     }
                     for(float offset:{-st.width*.46F,st.width*.46F}) {
-                        const P lo=surface.point(start,base+.05F,out+offset), hi=surface.point(end,base+rise,out+offset);
+                        const P lo=surface.point(start,base+.05F,out+offset), hi=surface.point(end,base+stair_rise,out+offset);
                         k.rod("outer stair stringer",lo,hi,.12F,stair_metal,kLodMid);
                         k.rod("outer stair handrail",plus(lo,{0,st.rail_height,0}),plus(hi,{0,st.rail_height,0}),.08F,stair_metal,kLodMid);
                         k.rod("outer stair rail post",lo,plus(lo,{0,st.rail_height,0}),.08F,stair_metal,kLodMid);
                         k.rod("outer stair rail post",hi,plus(hi,{0,st.rail_height,0}),.08F,stair_metal,kLodMid);
                     }
-                    k.wall_box("outer stair landing",surface,end+.25F,base+rise-.04F,out,{.5F,.08F,st.width},stair_metal,kLodMid);
+                    k.wall_box("outer stair landing",surface,end+.25F,base+stair_rise-.04F,out,{.5F,.08F,st.width},stair_metal,kLodMid);
                 }
             }
         }

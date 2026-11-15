@@ -1,0 +1,202 @@
+{
+  "id": "com-high-dining-tower-07",
+  "extends": "station-retail",
+  "revision": 4,
+  "name": "赤褐タイルとガラス縁の飲食館",
+  "use": "commercial",
+  "density": "high",
+  "level": 3,
+  "lot_width": 32,
+  "lot_depth": 30,
+  "frontage": 32,
+  "seed": 730307,
+  "masses": [
+    {
+      "width": {
+        "min": 23.25,
+        "max": 25
+      },
+      "depth": {
+        "min": 19.53,
+        "max": 21
+      },
+      "x": 0,
+      "z": -1,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 4,
+          "finish": "board",
+          "color": {
+            "any": [
+              "#544f4c",
+              "#595550",
+              "#67615d"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 1.62,
+            "max": 1.854
+          },
+          "window_height": {
+            "min": 1.35,
+            "max": 1.545
+          },
+          "sill": 0.8,
+          "balcony": "none"
+        },
+        {
+          "count": 1,
+          "height": 3.5,
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#aca39b",
+              "#69564d",
+              "#958b86"
+            ]
+          },
+          "window": "ribbon",
+          "window_width": {
+            "min": 1.8,
+            "max": 2.06
+          },
+          "window_height": {
+            "min": 1.62,
+            "max": 1.854
+          },
+          "sill": 0.7,
+          "balcony": "none"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 6.58,
+        "max": 7.84
+      },
+      "terrace_rail": true
+    },
+    {
+      "width": {
+        "min": 16.74,
+        "max": 18
+      },
+      "depth": {
+        "min": 13.95,
+        "max": 15
+      },
+      "x": -1.5,
+      "z": -2,
+      "base": 7.5,
+      "storeys": [
+        {
+          "count": {
+            "min": 5,
+            "max": 6
+          },
+          "height": {
+            "min": 3.22,
+            "max": 3.38
+          },
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#7d7470",
+              "#69625e",
+              "#958b86"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.485,
+            "max": 1.7
+          },
+          "window_height": {
+            "min": 1.98,
+            "max": 2.266
+          },
+          "sill": 0.25,
+          "balcony": {
+            "chance": 0.7,
+            "value": "railing"
+          },
+          "balcony_depth": {
+            "min": 0.68,
+            "max": 0.85
+          },
+          "guard_material": "glass"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 5.17,
+        "max": 6.16
+      },
+      "crown": {
+        "any": [
+          "louvres",
+          "parapet"
+        ]
+      }
+    }
+  ],
+  "storefront": {
+    "type": "izakaya",
+    "bays": 2,
+    "signs": [
+      {
+        "kind": "fascia",
+        "text": "居酒屋 つき穂",
+        "style": "navy-white"
+      },
+      {
+        "kind": "rooftop",
+        "text": "居酒屋 つき穂",
+        "style": "navy-white"
+      },
+      {
+        "kind": "projecting",
+        "text": "居酒屋 つき穂",
+        "style": "navy-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 3
+    },
+    "meters": {
+      "min": 3,
+      "max": 5
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 3
+    },
+    "rooftop_cooling": false,
+    "ducts": true,
+    "vending_machine": true
+  },
+  "variants": 5,
+  "site": {
+    "kind": "landscaped",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 6
+}

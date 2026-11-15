@@ -543,12 +543,18 @@ int main(){
         submit(2);restore(moved);submit(3);system=building::ParcelBuildingSystem(0);
         auto latest=drain(worker);require(latest&&latest->epoch==3,"stale model published");
         restore(initial);submit(3);worker.invalidate();require(!drain(worker),"invalidated lots published");
-        submit(3);require(bool(drain(worker)),"restart failed");
+        submit(3);auto restarted=drain(worker);require(bool(restarted),"restart failed");
+        const std::weak_ptr<const graphics::ParcelDressingScene> released_scene=restarted;
+        const std::weak_ptr<const graphics::BuildingBaseTile> cached_tile=restarted->tiles.front();
+        restarted.reset();
+        require(released_scene.expired(),"lot worker retained an unnecessary full published scene");
+        require(!cached_tile.expired(),"dropping lot metadata removed needed worker cache geometry");
         auto demolished=initial;
         for(auto& entity:demolished.buildings)entity.lifecycle=building::BuildingLifecycleState::Demolished;
         for(auto& parcel:demolished.parcels)parcel.development_state=building::ParcelDevelopmentState::Demolished;
         restore(demolished);submit(3);auto empty=drain(worker);
         require(empty&&empty->tiles.empty()&&empty->removed_tiles.size()==3,"demolition left old lots");
+        require(cached_tile.expired(),"demolished lot geometry remained pinned by publication metadata");
         require(geometry(*first)==expected,"later changes mutated retained immutable lots");
         // A detached house has an off-centre authored step. Check the actual
         // access surface, independently of the reference context above: a

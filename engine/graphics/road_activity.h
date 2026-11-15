@@ -85,6 +85,9 @@ struct RoadActivityConfig {
     // Bounded geometry/route reuse; false retains the reference path for A/B tests.
     bool cache_centerlines = true;
     bool compact_instances = false;
+    // Live worker prepares every supported LOD/pose of encountered families.
+    // Reference callers may leave this off to request only visible templates.
+    bool prewarm_instance_lods = false;
     // Disable history only for deterministic reference/capture comparisons.
     // Live actors normally ease their front axle toward the route curvature.
     bool smooth_vehicle_steering = true;
@@ -140,8 +143,16 @@ struct RoadActivityConfig {
     double boundary_fade_distance = 96.0;
     double individual_visibility = 1.0;
     double flow_visibility = 0.0;
-    // The main thread replaces this immutable snapshot only when entrances
-    // change. Async jobs retain their own ownership while the city is edited.
+    // Snapshots and all objects reachable through them must remain deeply
+    // immutable throughout use, including all nested corridor data. Replace the
+    // snapshot on every relevant change; const shared_ptr does not prevent mutation
+    // through another alias. Async jobs retain ownership; caches use weak identities.
+    // Driveway projection retains at most 65,536 map entries and opening slots
+    // (sum of vector capacities), and 131,072 hash buckets. Input size and
+    // capacity must each be <= 65,536; otherwise projection is local. On a
+    // typical 64-bit implementation the slot payload is <= 1.5 MiB, buckets
+    // <= 1 MiB, and 65,536 nodes roughly 3-4 MiB (about 6-7 MiB total).
+    // Node/allocator overhead is implementation-dependent, not a byte guarantee.
     std::shared_ptr<const std::vector<RoadDrivewayAccess>> driveway_accesses;
     std::shared_ptr<const std::vector<RoadActivityCrossingControl>> crossing_controls;
     std::shared_ptr<const std::vector<RoadActivityRoadLayout>> road_layouts;
@@ -179,6 +190,8 @@ struct RoadActivityMetrics {
     std::uint64_t actor_identity_signature = 0U;
     std::array<std::size_t, 3U> instance_lod_counts{};
     std::array<std::size_t, 3U> authored_pedestrian_lod_counts{};
+    std::size_t actor_template_builds = 0U, actor_template_prewarm_builds = 0U;
+    std::size_t resident_actor_templates = 0U;
     std::size_t baked_budget_rejected_actor_count = 0U;
     std::size_t baked_distance_culled_actor_count = 0U;
 };
@@ -200,10 +213,40 @@ struct RoadActorInstance {
     std::uint32_t gait_phases = 0U;
 };
 
+struct PackedRoadActorInstance {
+    float position[3];
+    std::uint32_t yaw_basis;
+    float previous_position[3];
+    std::uint32_t previous_yaw_basis;
+    float tint[4];
+    std::uint32_t stable_id[2];
+    std::uint32_t template_key;
+    std::uint32_t gait_sines;
+};
+static_assert(sizeof(PackedRoadActorInstance) == 64U);
+
+[[nodiscard]] inline std::uint32_t quantize_road_actor_unit(double value) noexcept {
+    return static_cast<std::uint32_t>(std::lround(
+        (std::clamp(value, -1.0, 1.0) + 1.0) * 32767.5));
+}
+
+[[nodiscard]] inline std::uint32_t pack_road_actor_yaw(float yaw) noexcept {
+    return quantize_road_actor_unit(std::cos(static_cast<double>(yaw))) |
+        (quantize_road_actor_unit(std::sin(static_cast<double>(yaw))) << 16U);
+}
+
+[[nodiscard]] inline std::uint32_t pack_road_actor_gait_sine(std::uint16_t phase) noexcept {
+    if (phase == 0U) return 0U;
+    constexpr double turns_to_radians = 6.2831853071795864769 / 65535.0;
+    return quantize_road_actor_unit(
+        std::sin(static_cast<double>(phase) * turns_to_radians));
+}
+
 struct RoadActorInstanceGroup {
     std::uint32_t template_key = 0U;
     std::shared_ptr<const RoadRenderMesh> geometry; // localized, immutable and shared across snapshots
     std::vector<RoadActorInstance> instances;
+    std::vector<PackedRoadActorInstance> packed_instances;
 };
 
 struct RoadActorInstanceScene {

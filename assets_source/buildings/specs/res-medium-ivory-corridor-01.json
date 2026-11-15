@@ -1,7 +1,7 @@
 {
   "id": "res-medium-ivory-corridor-01",
-  "revision": 1,
-  "name": "Ivory Corridor",
+  "revision": 2,
+  "name": "片側EVの六階棟",
   "extends": "steel-apartment",
   "use": "residential",
   "density": "medium",
@@ -15,38 +15,143 @@
   "ground": "residential",
   "masses": [
     {
-      "width": 13.5,
-      "depth": 8,
-      "x": 0,
-      "z": 0,
+      "width": 11.44,
+      "depth": 12.99,
+      "x": 0.0,
+      "z": -1.6513,
+      "base": 0,
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.1,
-      "crown": "parapet",
+      "eave": 0,
+      "span": 4.0,
+      "apartment_entries": [],
       "storeys": [
         {
-          "count": 6,
-          "height": 3.0,
           "finish": "ceramic-tile",
           "color": "#dedbd3",
           "window": "sliding",
-          "window_width": 1.5,
+          "window_width": {
+            "min": 1.335,
+            "max": 1.5
+          },
           "window_height": 1.8,
           "sill": 0.3,
+          "count": 1,
+          "height": 3.11417,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#655e52",
+            "depth": 0.14
+          }
+        },
+        {
+          "finish": "ceramic-tile",
+          "color": "#dedbd3",
+          "window": "sliding",
+          "window_width": {
+            "min": 1.335,
+            "max": 1.5
+          },
+          "window_height": 1.8,
+          "sill": 0.3,
+          "count": 5,
+          "height": 3.11417,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#655e52",
+            "depth": 0.14
+          },
           "balcony": "continuous",
-          "balcony_depth": 0.8,
-          "guard_material": "solid"
+          "balcony_depth": 0.96,
+          "guard_material": "solid",
+          "rail_frame_color": "#655e52",
+          "gallery_front": false,
+          "opposite_balcony": true,
+          "gallery_pillar_spacing": 4.0,
+          "gallery_pillar_width": 0.1,
+          "balcony_side": {
+            "kind": "rail",
+            "height": 1.1
+          }
+        }
+      ],
+      "gallery_units": 2
+    },
+    {
+      "width": 2.25,
+      "depth": 2.0,
+      "x": 3.0888,
+      "z": 5.8437,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 4.0,
+      "apartment_entries": [
+        {
+          "x": 0,
+          "width": 1.12
+        }
+      ],
+      "windowless_sides": [
+        "back",
+        "left",
+        "right"
+      ],
+      "storeys": [
+        {
+          "finish": "precast",
+          "color": "#a9a28d",
+          "window": "fixed",
+          "window_width": 0.58,
+          "window_height": 1.48,
+          "sill": 0.67,
+          "count": 1,
+          "height": 3.11417,
+          "window_frame": {
+            "width": 0.05,
+            "color": "#655e52",
+            "depth": 0.14
+          }
+        },
+        {
+          "finish": "precast",
+          "color": "#a9a28d",
+          "window": "fixed",
+          "window_width": 0.58,
+          "window_height": 1.48,
+          "sill": 0.67,
+          "count": 5,
+          "height": 3.11417,
+          "window_frame": {
+            "width": 0.05,
+            "color": "#655e52",
+            "depth": 0.14
+          }
         }
       ]
     }
   ],
   "attachments": {
-    "rooftop_tank": false,
-    "rooftop_cooling": true,
+    "rooftop_tank": true,
+    "rooftop_cooling": false,
     "ac_units": 3,
     "entrance_canopy": false,
     "bicycle": false,
-    "external_stair": false
+    "external_stair": false,
+    "roof_sign_box": false,
+    "antenna": false,
+    "satellite_dish": false,
+    "bicycle_shelter": true,
+    "garden_trees": 1
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": "none",
+    "life": "light",
+    "carport": false,
+    "street_wall": false
   }
 }

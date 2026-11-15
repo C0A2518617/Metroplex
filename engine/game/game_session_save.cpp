@@ -1,10 +1,12 @@
 #include "engine/game/game_session_save.h"
+#include "engine/core/path_suffix.h"
 
 #include <algorithm>
 #include <array>
 #include <fstream>
 #include <limits>
 #include <filesystem>
+#include <utility>
 #ifdef _WIN32
 #include <Windows.h>
 #endif
@@ -16,7 +18,14 @@ constexpr std::array<char, 8> kMagic{'M', 'P', 'G', 'A', 'M', 'E', 'S', '1'};
 
 template <typename T> bool write(std::ostream& out, const T& value) { out.write(reinterpret_cast<const char*>(&value), sizeof(value)); return static_cast<bool>(out); }
 template <typename T> bool read(std::istream& in, T& value) { in.read(reinterpret_cast<char*>(&value), sizeof(value)); return static_cast<bool>(in); }
-bool write_string(std::ostream& out, const std::string& value) { const auto size = static_cast<std::uint32_t>(value.size()); return size <= 4096U && write(out, size) && (out.write(value.data(), size), static_cast<bool>(out)); }
+bool read(std::istream& in, bool& value) {
+    static_assert(sizeof(bool) == sizeof(std::uint8_t), "session save bool layout changed");
+    std::uint8_t raw{};
+    if (!read(in, raw) || raw > 1U) return false;
+    value = raw != 0U;
+    return true;
+}
+bool write_string(std::ostream& out, const std::string& value) { if (value.size() > 4096U) return false; const auto size = static_cast<std::uint32_t>(value.size()); return write(out, size) && (out.write(value.data(), size), static_cast<bool>(out)); }
 bool read_string(std::istream& in, std::string& value) { std::uint32_t size{}; if (!read(in, size) || size > 4096U) return false; value.resize(size); in.read(value.data(), size); return static_cast<bool>(in); }
 template <typename E> bool write_enum(std::ostream& out, E value) { return write(out, static_cast<std::uint8_t>(value)); }
 template <typename E> bool read_enum(std::istream& in, E& value) { std::uint8_t raw{}; if (!read(in, raw)) return false; value = static_cast<E>(raw); return true; }
@@ -30,7 +39,7 @@ bool read_event(std::istream& in, EventState& e, std::uint32_t version) {
     return version < 9U || (read(in, e.trigger_value) && read(in, e.trigger_threshold) &&
         read(in, e.recovery_ticks));
 }
-template <typename T, typename F> bool write_vector(std::ostream& out, const std::vector<T>& values, F fn) { const auto size = static_cast<std::uint32_t>(values.size()); if (size > 256U || !write(out, size)) return false; for (const auto& value : values) if (!fn(out, value)) return false; return true; }
+template <typename T, typename F> bool write_vector(std::ostream& out, const std::vector<T>& values, F fn) { if (values.size() > 256U) return false; const auto size = static_cast<std::uint32_t>(values.size()); if (!write(out, size)) return false; for (const auto& value : values) if (!fn(out, value)) return false; return true; }
 template <typename T, typename F> bool read_vector(std::istream& in, std::vector<T>& values, F fn) { std::uint32_t size{}; if (!read(in, size) || size > 256U) return false; values.clear(); values.resize(size); for (auto& value : values) if (!fn(in, value)) return false; return true; }
 bool fail(std::string* error, const char* message) { if (error != nullptr) *error = message; return false; }
 
@@ -51,10 +60,17 @@ bool atomic_replace(const std::filesystem::path& temporary, const std::filesyste
     fs_error.clear();
     if (!destination.parent_path().empty()) std::filesystem::create_directories(destination.parent_path(), fs_error);
     fs_error.clear();
-    if (had_destination) {
+    const auto valid_session = [](const std::filesystem::path& path) {
+        GameSessionPersistentState state{};
+        return load_game_session(path, state, nullptr, nullptr);
+    };
+    const bool destination_valid = had_destination && valid_session(destination);
+    const bool backup_valid = !destination_valid && valid_session(backup);
+    if (destination_valid || !backup_valid) {
         fs_error.clear();
-        std::filesystem::copy_file(destination, backup, std::filesystem::copy_options::overwrite_existing, fs_error);
-        if (fs_error) return fail(error, "cannot create save backup");
+        std::filesystem::copy_file(destination_valid ? destination : temporary, backup,
+            std::filesystem::copy_options::overwrite_existing, fs_error);
+        if (fs_error || !valid_session(backup)) return fail(error, "cannot create save backup");
     }
 #ifdef _WIN32
     if (!MoveFileExW(temporary.c_str(), destination.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
@@ -63,16 +79,9 @@ bool atomic_replace(const std::filesystem::path& temporary, const std::filesyste
     }
 #else
     fs_error.clear();
-    std::filesystem::remove(destination, fs_error);
-    fs_error.clear();
     std::filesystem::rename(temporary, destination, fs_error);
     if (fs_error) { std::filesystem::remove(temporary); return fail(error, "cannot atomically replace save"); }
 #endif
-    if (!had_destination) {
-        fs_error.clear();
-        std::filesystem::copy_file(destination, backup, std::filesystem::copy_options::overwrite_existing, fs_error);
-        if (fs_error) return fail(error, "cannot create initial save backup");
-    }
     return true;
 }
 }
@@ -112,8 +121,8 @@ bool save_game_session(const std::filesystem::path& path, const GameSessionPersi
     std::error_code directory_error;
     if (!path.parent_path().empty()) std::filesystem::create_directories(path.parent_path(), directory_error);
     if (directory_error) return fail(error, "cannot create save directory");
-    const auto temporary = path.string() + ".tmp";
-    const auto backup = path.string() + ".bak";
+    const auto temporary = core::path_with_suffix(path, ".tmp");
+    const auto backup = core::path_with_suffix(path, ".bak");
     std::error_code fs_error; std::filesystem::remove(temporary, fs_error);
     bool written = false;
     {
@@ -134,7 +143,10 @@ bool load_game_session(const std::filesystem::path& path, GameSessionPersistentS
     return load_game_session(in, s, error, metadata_out);
 }
 
-bool load_game_session(std::istream& in, GameSessionPersistentState& s, std::string* error, SaveMetadata* metadata_out) {
+bool load_game_session(std::istream& in, GameSessionPersistentState& destination, std::string* error, SaveMetadata* metadata_out) {
+    // Decode and validate in isolation; neither a truncated stream nor an
+    // invalid enum may partially overwrite the caller's current session.
+    GameSessionPersistentState s{};
     std::array<char, 8> magic{}; std::uint32_t version{};
     if (!in.read(magic.data(), magic.size()) || magic != kMagic)
         return fail(error, "invalid session save header");
@@ -244,7 +256,10 @@ bool load_game_session(std::istream& in, GameSessionPersistentState& s, std::str
     s.rules.infinite_funds = false; s.rules.unlock_all = false;
     if (version >= 12U && (!read(in, s.rules.infinite_funds) || !read(in, s.rules.unlock_all)))
         return fail(error, "invalid world options");
+    GameSession validator;
+    if (!validator.restore_persistent_state(s, error)) return false;
     if (metadata_out != nullptr) { metadata.game_mode = s.rules.mode; metadata.product_edition = s.rules.mode == GameMode::Demo ? ProductEdition::Demo : ProductEdition::Full; *metadata_out = metadata; }
+    destination = std::move(s);
     return true;
 }
 

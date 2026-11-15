@@ -14,8 +14,8 @@ void require(bool value, const char* message) { if (!value) throw std::runtime_e
 }
 int main() {
     try {
-        static_assert(static_cast<unsigned>(ui::UtilityFacilityKind::RadioMast) == 11U);
-        static_assert(static_cast<unsigned>(ui::UtilityFacilityKind::ServerFarm) == 13U);
+        static_assert(static_cast<unsigned>(ui::UtilityFacilityKind::RadioMast) == 16U);
+        static_assert(static_cast<unsigned>(ui::UtilityFacilityKind::ServerFarm) == 18U);
         constexpr std::array kinds{ui::UtilityFacilityKind::RadioMast,
             ui::UtilityFacilityKind::TelecomTower, ui::UtilityFacilityKind::ServerFarm};
         for (std::size_t k = 0; k < kinds.size(); ++k) {

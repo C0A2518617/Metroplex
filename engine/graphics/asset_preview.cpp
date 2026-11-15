@@ -1,10 +1,12 @@
 #include "engine/graphics/asset_preview.h"
 #include "engine/graphics/reference_batch/shrine.h"
+#include "engine/graphics/building_surface_texture.h"
 #include "engine/graphics/asset_sky_visibility.h"
 #include "engine/graphics/broadleaf_tree.h"
 #include "engine/graphics/parcel_life_dressing.h"
 
 #include "engine/assets/material_runtime.h"
+#include "engine/assets/procgen/night_signage.h"
 #include "engine/assets/procgen/procgen_contract.h"
 #include "engine/assets/industrial_interiors.h"
 #include "engine/assets/grocery_hybrid_materials.h"
@@ -164,6 +166,7 @@ std::uint32_t asset_material_flags(const assets::AssetMaterialSlot* material, bo
         flags|=storefront_glazing_material_marker|(*column<<storefront_glazing_family_shift);
     if(commercial_photograph(*material)||commercial_repeating_texture(*material))flags|=storefront_glazing_material_marker;
     if ((material->name=="Architectural clear glazing" || material->name=="Reference clear glazing" ||
+        material->name=="[pg:shop-glass] recessed lobby clear glazing" ||
         (grocery_bag && material->name=="Protected merchandising clear plastic bag")) && material->texture.empty() &&
         material->alpha_mode==assets::AssetAlphaMode::Opaque)
         flags|=clear_glazing_material_marker;
@@ -172,6 +175,8 @@ std::uint32_t asset_material_flags(const assets::AssetMaterialSlot* material, bo
             flags |= architectural_lighting_material_marker | public_glazing_material_marker;
         else if (material->name.starts_with("Metropolitan continuous emission"))
             flags |= architectural_lighting_material_marker;
+        else if (material->name.starts_with(assets::procgen::building_sign_light_material))
+            flags |= authored_sign_light_marker;
     }
     // Explicit authoring semantic: paint remains a dielectric material.
     if(material->name.starts_with("Architectural bare metal: ") && material->texture.empty() &&
@@ -193,10 +198,48 @@ AuthoredBuildingMaterial procgen_material(const assets::AssetMaterialSlot* mater
     return M::Unknown;
 }
 
+unsigned default_material_image(const assets::AssetMaterialSlot& material) {
+    std::string name = material.name;
+    for (auto& c : name) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+    const auto has = [&](std::initializer_list<std::string_view> words) {
+        return std::any_of(words.begin(), words.end(), [&](auto word) { return name.find(word) != std::string::npos; });
+    };
+    if (has({"glass", "glazing", "polycarbonate", "pane"})) return surface_glass;
+    if (has({"brick"})) return surface_brick;
+    if (has({"asphalt", "tarmac"})) return surface_asphalt;
+    if (has({"lawn", "grass", "leaf", "shrub", "hedge", "foliage"})) return surface_lawn;
+    if (has({"gravel", "pebble", "ballast"})) return surface_gravel;
+    if (has({"soil", "earth", "sand", "mulch"})) return surface_earth;
+    if (has({"slate", "shingle"})) return surface_slate;
+    if (has({"corrugated", "standing seam", "roof-metal", "metal roof"})) return surface_metal_roof;
+    if (has({"cardboard", "carton"})) return surface_cardboard;
+    if (has({"timber", "wood", "cedar", "plywood", "boarded"})) return surface_wood;
+    if (has({"plaster", "mortar", "stucco", "rendered wall"})) return surface_plaster;
+    if (has({"tile", "ceramic", "siding"})) return surface_tile;
+    if (has({"stainless", "bare metal", "aluminum", "aluminium", "galvanized"})) return surface_steel;
+    if (has({"metal", "steel", "sash", "trim", "louver"})) return surface_painted_metal;
+    if (has({"plastic", "rubber", "vinyl", "sealant", "upholstery"})) return surface_plastic;
+    if (has({"sign", "emission", "label", "letter", "white", "stripe"})) return surface_paint;
+    switch (procgen_material(&material)) {
+    case AuthoredBuildingMaterial::WindowGlass: case AuthoredBuildingMaterial::ShopGlass: return surface_glass;
+    case AuthoredBuildingMaterial::Plaster: return surface_plaster;
+    case AuthoredBuildingMaterial::Siding: case AuthoredBuildingMaterial::Tile:
+    case AuthoredBuildingMaterial::RoofTile: return surface_tile;
+    case AuthoredBuildingMaterial::Wood: case AuthoredBuildingMaterial::Boards: return surface_wood;
+    case AuthoredBuildingMaterial::Vegetation: return surface_lawn;
+    case AuthoredBuildingMaterial::Metal: return surface_steel;
+    case AuthoredBuildingMaterial::Trim: case AuthoredBuildingMaterial::Sign: return surface_paint;
+    default: return surface_concrete;
+    }
+}
+
 bool resolve_texture_slots(const std::filesystem::path& root,
     const assets::AssetDocument& document, std::vector<std::uint32_t>& slots,
     std::string* error) {
     slots.assign(document.materials.size(),0U);
+    for (std::size_t i=0; i<document.materials.size(); ++i)
+        if (document.materials[i].texture.empty() || document.objects.empty())
+            slots[i]=default_material_image(document.materials[i]);
     if (std::none_of(document.materials.begin(),document.materials.end(),
         [](const auto& material){return !material.texture.empty();})) return true;
     assets::TextureRegistry local_registry;
@@ -453,7 +496,7 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const assets::AssetObject& object, Point offset, const std::vector<std::uint32_t>& texture_slots,
     AssetPreviewLimits limits, std::string* error) {
     const float x=object.dimensions[0]*0.5F,y=object.dimensions[1]*0.5F,z=object.dimensions[2]*0.5F;
-    const std::array<std::array<Point,4>,6> faces{{
+    std::array<std::array<Point,4>,6> faces{{
         {{{-x,-y,z},{x,-y,z},{x,y,z},{-x,y,z}}},
         {{{x,-y,-z},{-x,-y,-z},{-x,y,-z},{x,y,-z}}},
         {{{-x,-y,-z},{-x,-y,z},{-x,y,z},{-x,y,-z}}},
@@ -461,11 +504,41 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
         {{{-x,y,z},{x,y,z},{x,y,-z},{-x,y,-z}}},
         {{{-x,-y,-z},{x,-y,-z},{x,-y,z},{-x,-y,z}}}
     }};
-    const std::array<std::array<float,2>,6> dimensions{{
+    std::array<std::array<float,2>,6> dimensions{{
         {{object.dimensions[0],object.dimensions[1]}},{{object.dimensions[0],object.dimensions[1]}},
         {{object.dimensions[2],object.dimensions[1]}},{{object.dimensions[2],object.dimensions[1]}},
         {{object.dimensions[0],object.dimensions[2]}},{{object.dimensions[0],object.dimensions[2]}}
     }};
+    // Folded sheet-metal coping has a small planar break along its upper
+    // edge. The mid-detail version stays square; the near version replaces
+    // its top with an inset cap, retaining the original broad side planes.
+    const bool folded_coping = !limits.mid_detail_only &&
+        document.provenance.starts_with("Metroplex procedural building: ") &&
+        object.name == "[lod:mid] C roof overhanging metal coping";
+    std::array<std::array<Point,4>,4> bevel_faces{};
+    float bevel = 0.F;
+    if (folded_coping) {
+        bevel = std::min(.018F, std::min({x,y,z}) * .65F);
+        for (auto& corner : faces[4]) {
+            corner.x += corner.x < 0.F ? bevel : -bevel;
+            corner.z += corner.z < 0.F ? bevel : -bevel;
+        }
+        dimensions[4][0] -= 2.F * bevel;
+        dimensions[4][1] -= 2.F * bevel;
+        for (std::size_t side=0; side<bevel_faces.size(); ++side) {
+            auto& wall=faces[side];
+            wall[2].y -= bevel;
+            wall[3].y -= bevel;
+            auto inset=[](Point p, float radius) {
+                p.x += p.x < 0.F ? radius : -radius;
+                p.y += radius;
+                p.z += p.z < 0.F ? radius : -radius;
+                return p;
+            };
+            bevel_faces[side]={wall[3],wall[2],inset(wall[2],bevel),inset(wall[3],bevel)};
+            dimensions[side][1] -= bevel;
+        }
+    }
     // Authored narrow-lot homes have real wall apertures. Their partition
     // boxes are construction volumes, not six visible surfaces: internal
     // backs and seams would otherwise multiply the city mesh for no detail.
@@ -625,6 +698,12 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
         if (!append_quad(mesh,document,texture_slots,material_index,transformed,
             sign||storefront ? 1.0F : dimensions[face][0]/scale,
             sign||storefront ? 1.0F : dimensions[face][1]/scale,limits,error)) return false;
+        if (folded_coping && face<bevel_faces.size()) {
+            auto strip=bevel_faces[face];
+            for (auto& p:strip) p=object_point(p,object,offset);
+            if (!append_quad(mesh,document,texture_slots,material_index,strip,
+                dimensions[face][0]/scale,bevel*1.41421356F/scale,limits,error)) return false;
+        }
         // Opposing sides of a masked box must describe the same openings.
         // Their vertex winding runs in opposite directions, so align the back
         // face with the front in object space rather than mirroring the mask.
@@ -782,7 +861,11 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const bool medium=assets::medium_commercial::owns_lot(document);
     const bool daily=assets::daily_shops::owns_lot(document);
     const bool retail=grocery_operational_document(document)||cafe||daily||medium||high;
+    const bool automatic_signs=assets::procgen::automatic_building_signage_enabled();
     for (const auto& object:document.objects) {
+        // Keep the parts in revisioned documents and omit them from presentation.
+        if (!automatic_signs &&
+            assets::procgen::is_automatic_rooftop_sign(object.name)) continue;
         const auto first_vertex=mesh.vertices.size();
         const auto first_index=mesh.indices.size();
         if (limits.condition_band >= 0) {
@@ -797,6 +880,48 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
         const bool lod_mid=object.name.find(assets::procgen::kLodMid)!=std::string::npos;
         const bool lod_near=object.name.find(assets::procgen::kLodNear)!=std::string::npos;
         const bool tagged_lod=lod_body || lod_mid || lod_near;
+        if (assets::is_building_component(object.kind)) {
+            const auto parts = assets::building_component_parts(object);
+            for (std::size_t i=0; i<parts.count; ++i) {
+                const auto& part = parts.parts[i];
+                if ((limits.compact_facade_panels && part.near_only) ||
+                    (limits.facade_detail_only && (!part.near_only || limits.mid_detail_only))) continue;
+                assets::AssetObject primitive = object;
+                primitive.kind = part.kind;
+                primitive.name = part.near_only ? "[lod:near] component detail" : "[lod:body] component body";
+                primitive.segments = 8;
+                primitive.dimensions = part.size;
+                primitive.face_materials.fill(object.face_materials[part.material]);
+                const auto center=object_point({part.center[0],part.center[1],part.center[2]},object,{});
+                primitive.position={center.x,center.y,center.z};
+                for (std::uint32_t ix=0; ix<object.array_count[0]; ++ix)
+                    for (std::uint32_t iy=0; iy<object.array_count[1]; ++iy)
+                        for (std::uint32_t iz=0; iz<object.array_count[2]; ++iz) {
+                            const Point offset{ix*object.array_spacing[0],iy*object.array_spacing[1],iz*object.array_spacing[2]};
+                            if (part.foliage) {
+                                RoadRenderMesh foliage;
+                                const auto& tint=document.materials[primitive.face_materials[0]].base_color;
+                                append_compact_foliage_crown(foliage,0,0,0,.7,1,tint,object.id+ix+iy+iz,6);
+                                if (mesh.vertices.size()+foliage.vertices.size()>limits.max_vertices ||
+                                    mesh.indices.size()+foliage.indices.size()>limits.max_indices) {
+                                    fail(error,"component foliage preview limit exceeded"); return false;
+                                }
+                                const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
+                                for (auto vertex : foliage.vertices) {
+                                    const Point local{vertex.position[0]*part.size[0],
+                                        (vertex.position[1]-.5F)*part.size[1],vertex.position[2]*part.size[2]};
+                                    const auto p=document_transform(object_point(local,primitive,offset),document);
+                                    vertex.position[0]=p.x; vertex.position[1]=p.y; vertex.position[2]=p.z;
+                                    mesh.vertices.push_back(vertex);
+                                }
+                                for (const auto index : foliage.indices) mesh.indices.push_back(base+index);
+                            } else if (part.kind==assets::AssetObjectKind::Cylinder) {
+                                if (!append_cylinder(mesh,document,primitive,offset,texture_slots,limits,error)) return false;
+                            } else if (!append_box(mesh,document,primitive,offset,texture_slots,limits,error)) return false;
+                        }
+            }
+            continue;
+        }
         if (tagged_lod && ((limits.compact_facade_panels && !lod_body) ||
             (limits.facade_detail_only && (lod_body || (limits.mid_detail_only && lod_near))))) continue;
         const bool shared_foliage=object.name.find("[shared:foliage]")!=std::string::npos;
@@ -1065,7 +1190,11 @@ bool build_asset_preview_mesh(const std::filesystem::path& asset_root,
         fail(error,"invalid preview limits"); return false;
     }
     if (!assets::validate(document,error)) return false;
-    if (shrine::owns(document)) return shrine::build(document,output,error,limits);
+    if (shrine::owns(document)) {
+        if (!shrine::build(document,output,error,limits)) return false;
+        fill_building_surface_images(output);
+        return true;
+    }
     std::vector<std::uint32_t> texture_slots;
     if (!resolve_texture_slots(asset_root,document,texture_slots,error)) return false;
     RoadRenderMesh generated;
@@ -1133,6 +1262,7 @@ bool build_asset_preview_mesh(const std::filesystem::path& asset_root,
                 (q(v.position[1],0,64,127)<<8U)|(q(v.position[2],32,64,255)<<15U);
             v.asset_material|=architectural_lighting_material_marker|0x02000004U|(14U<<3U);
         }
+    fill_building_surface_images(generated);
     output=std::move(generated);
     if (error != nullptr) error->clear();
     return true;

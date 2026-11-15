@@ -1,6 +1,7 @@
 {
   "id": "arch-station-retail",
-  "name": "??????",
+  "revision": 3,
+  "name": "広場を貫くゲートの駅前商業館",
   "use": "commercial",
   "density": "high",
   "level": 3,
@@ -8,115 +9,146 @@
   "lot_depth": 36,
   "frontage": 44,
   "seed": 10016,
-  "extends": "station-retail",
+  "ground": "lobby",
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 1,
+    "signs": []
+  },
+  "site": {
+    "kind": "danchi-court",
+    "paving": "paving-grey",
+    "grass_ratio": 0,
+    "bicycles": 0,
+    "shelter": false,
+    "slide": false,
+    "boundary": "none",
+    "carport": false,
+    "street_wall": false,
+    "life": "none"
+  },
+  "variants": 6,
+  "variants_count": 1,
   "masses": [
     {
-      "width": {
-        "min": 34.92,
-        "max": 36
-      },
-      "depth": {
-        "min": 25.22,
-        "max": 26
-      },
-      "x": 0,
-      "z": -1,
+      "width": 14,
+      "depth": 25,
+      "x": -10,
+      "z": 1,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 3.95,
-            "max": 4.05
-          },
+          "height": 4.5,
           "finish": "ceramic-tile",
-          "color": {
-            "any": [
-              "#5d6467",
-              "warm-gray",
-              "ivory"
-            ]
-          },
+          "color": "#5a676b",
           "window": "fixed",
-          "window_width": 2,
-          "window_height": 1.5,
-          "sill": 0.8,
-          "balcony": "none"
+          "window_width": 4.0,
+          "window_height": 2.5,
+          "sill": 0.55,
+          "cornice": true
         },
         {
           "count": 2,
-          "height": {
-            "min": 3.45,
-            "max": 3.55
-          },
+          "height": 3.35,
           "finish": "precast",
-          "color": {
-            "any": [
-              "#9caaa6",
-              "warm-gray",
-              "ivory"
-            ]
-          },
+          "color": "#a5afae",
           "window": "ribbon",
-          "window_width": 2,
-          "window_height": 1.6,
-          "sill": 0.9,
-          "balcony": "none",
-          "emphasized_mullions": true
+          "window_width": 2.4,
+          "window_height": 1.75,
+          "sill": 0.8
         }
       ],
-      "roof": "flat-parapet",
+      "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.15,
-      "span": 6,
-      "terrace_rail": true
+      "eave": 0,
+      "span": 5.6,
+      "windowless_sides": [
+        "left"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": -2,
+          "width": 3.2,
+          "height": 3.2
+        },
+        {
+          "side": "back",
+          "position": 3,
+          "width": 1.2,
+          "height": 2.25,
+          "personnel": true
+        }
+      ]
     },
     {
-      "width": {
-        "min": 28.13,
-        "max": 29
-      },
-      "depth": {
-        "min": 17.46,
-        "max": 18
-      },
+      "width": 14,
+      "depth": 25,
+      "x": 12,
+      "z": 1,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 4.5,
+          "finish": "ceramic-tile",
+          "color": "#616e70",
+          "window": "fixed",
+          "window_width": 4.6,
+          "window_height": 2.5,
+          "sill": 0.55,
+          "cornice": true
+        },
+        {
+          "count": 2,
+          "height": 3.35,
+          "finish": "precast",
+          "color": "#a5afae",
+          "window": "ribbon",
+          "window_width": 2.4,
+          "window_height": 1.75,
+          "sill": 0.8
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 5.6
+    },
+    {
+      "width": 30,
+      "depth": 21.5,
       "x": 1,
-      "z": -3,
-      "base": 11,
+      "z": 0.35,
+      "base": 11.35,
       "storeys": [
         {
           "count": 6,
-          "height": {
-            "min": 3.25,
-            "max": 3.35
-          },
+          "height": 3.35,
           "finish": "metal-siding",
-          "color": {
-            "any": [
-              "#718e99",
-              "warm-gray",
-              "ivory"
-            ]
-          },
+          "color": "#82939b",
           "window": "ribbon",
-          "window_width": 2,
-          "window_height": 1.9,
-          "sill": 0.65,
-          "balcony": "none",
-          "spandrel_color": "#455e70",
-          "emphasized_mullions": true
+          "window_width": 2.4,
+          "window_height": 2.1,
+          "sill": 0.68,
+          "emphasized_mullions": true,
+          "spandrel_color": "#526774"
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.15,
+      "eave": 0,
       "span": 5,
-      "corner_cut": 1.1,
-      "corner_windows": true,
-      "crown": "louvres"
+      "crown": "louvres",
+      "soffit": true
     }
   ],
-  "revision": 2
+  "attachments": {
+    "meters": 0,
+    "downpipes": 0
+  }
 }

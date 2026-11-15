@@ -21,6 +21,9 @@ bool owner_equal(const PrivateDevelopmentOwner& a,const PrivateDevelopmentOwner&
 O* order(S& s,std::uint64_t id){for(auto& o:s.orders)if(o.id==id)return &o;return nullptr;}
 const O* order(const S& s,std::uint64_t id){for(const auto& o:s.orders)if(o.id==id)return &o;return nullptr;}
 const R* receipt(const S& s,K kind,std::uint64_t id){for(const auto& r:s.receipts)if(r.kind==kind&&r.id==id)return &r;return nullptr;}
+bool active_order(const O& order) noexcept {
+    return !order.cancelled && order.consumed_units < order.requested_units;
+}
 bool same_request(const R& a,const R& b){return a.kind==b.kind&&a.id==b.id&&a.order_id==b.order_id&&
  a.epoch==b.epoch&&a.observed_tick==b.observed_tick&&a.units==b.units&&a.requested_amount==b.requested_amount;}
 Result duplicate(const R& old,const R& request){return same_request(old,request)?Result{false,true,E::None,old.amount}:fail(E::DuplicateConflict);}
@@ -65,7 +68,7 @@ Result PrivateDevelopmentLedger::reserve(std::uint64_t id,PrivateDevelopmentOwne
  if(!id||!owner_ref.parcel_id||!owner_ref.building_id||!std::isfinite(units)||units<=0||!std::isfinite(price)||price<=0||(!std::isfinite(units*price)||units*price<=0))return fail(E::InvalidInput);
  auto s=state_;if(auto e=advance(s,epoch);e!=E::None)return fail(e);
  if(s.unpaid_interest>0)return fail(E::InterestPastDue);
- if(s.orders.size()>=max_private_development_orders)return fail(E::StorageLimit);
+ if(static_cast<std::size_t>(std::count_if(s.orders.begin(),s.orders.end(),active_order))>=max_active_private_development_orders)return fail(E::StorageLimit);
  const auto cost=units*price;if(cost>s.terms.principal_limit-s.principal-s.reserved)return fail(E::CreditLimit);
  O o;o.id=id;o.owner=owner_ref;o.reserved_epoch=epoch;o.requested_units=units;o.unit_price=price;s.orders.push_back(o);R r;r.kind=K::Reservation;r.id=id;r.order_id=id;r.epoch=epoch;r.units=units;r.requested_amount=price;r.amount=cost;s.receipts.push_back(r);refresh(s);return commit(std::move(s),cost);
 }
@@ -131,11 +134,13 @@ bool PrivateDevelopmentLedger::validate_state(const S& s,std::string* error){
  if(!s.initialized&&(!s.orders.empty()||!s.receipts.empty()||s.terms.principal_limit!=0||s.interest_epoch!=0||s.principal||s.unpaid_interest||s.reserved||s.inventory_units||s.cash||s.supplier_paid||s.principal_repaid||s.interest_paid||s.interest_accrued||s.business_surplus_received||s.cash_withdrawn))return bad("unconfigured developer has activity");
  if(s.principal+s.reserved>s.terms.principal_limit)return bad("developer credit cap exceeded");
  std::unordered_map<std::uint64_t,std::size_t> indices;double reserved=0,inventory=0;
+ std::size_t active_orders=0U;
  for(std::size_t i=0;i<s.orders.size();++i){const auto& o=s.orders[i];
   if(!o.id||!indices.emplace(o.id,i).second||!o.owner.parcel_id||!o.owner.building_id||o.reserved_epoch>s.interest_epoch)return bad("invalid developer order identity");
   if(!std::isfinite(o.requested_units)||o.requested_units<=0||!std::isfinite(o.unit_price)||o.unit_price<=0||(!std::isfinite(o.requested_units*o.unit_price)||o.requested_units*o.unit_price<=0)||!nonnegative(o.delivered_units)||!nonnegative(o.consumed_units)||!nonnegative(o.cancelled_units))return bad("invalid developer quantities");
   if(o.delivered_units+o.cancelled_units>o.requested_units||o.consumed_units>o.delivered_units)return bad("developer quantity overdraw");
   if(o.cancelled?o.cancel_epoch<o.reserved_epoch||o.cancel_epoch>s.interest_epoch||!close(o.cancelled_units,o.requested_units-o.delivered_units):o.cancelled_units!=0||o.cancel_epoch!=0)return bad("invalid developer cancellation");
+  if(active_order(o)&&++active_orders>max_active_private_development_orders)return bad("active developer order budget exceeded");
   reserved+=(o.requested_units-o.delivered_units-o.cancelled_units)*o.unit_price;inventory+=o.delivered_units-o.consumed_units;
  }
  double paid=0,repaid=0,interest_paid=0,surplus=0,withdrawn=0,cash=0,principal=0,interest=0,accrued=0,all_units=0,open_credit=0;std::uint64_t epoch=0;

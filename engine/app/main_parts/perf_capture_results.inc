@@ -75,6 +75,7 @@
                 perf_accumulator.shadow_dynamic_caster_cascades += metrics.shadow_dynamic_caster_cascades;
                 perf_accumulator.shadow_static_bind_cascades += metrics.shadow_static_bind_cascades;
                 perf_accumulator.water_visible_page_candidates += metrics.water_visible_page_candidates;
+                perf_accumulator.glass_scene_copy_frames += metrics.glass_scene_copy_active;
                 perf_accumulator.water_scene_copy_passes += metrics.water_scene_copy_passes;
                 perf_accumulator.water_empty_passes_skipped += metrics.water_empty_passes_skipped;
                 for (std::size_t cascade = 0; cascade < 3; ++cascade)
@@ -134,6 +135,32 @@
                 perf_accumulator.api_draw_calls += static_cast<double>(metrics.api_draw_calls);
                 perf_accumulator.glass_range_cull_active_frames += metrics.glass_range_cull_active;
                 perf_accumulator.glass_range_candidates += static_cast<double>(metrics.glass_range_candidates);
+                perf_accumulator.glass_enumeration_ms += metrics.glass_enumeration_ms;
+                perf_accumulator.glass_cull_ms += metrics.glass_cull_ms;
+                perf_accumulator.glass_sort_ms += metrics.glass_sort_ms;
+                perf_accumulator.glass_submit_ms += metrics.glass_submit_ms;
+                perf_accumulator.glass_indirect_calls += static_cast<double>(metrics.glass_indirect_calls);
+                perf_accumulator.glass_indirect_commands += static_cast<double>(metrics.glass_indirect_commands);
+                perf_accumulator.glass_indirect_bytes += static_cast<double>(metrics.glass_indirect_bytes);
+                perf_accumulator.glass_indirect_fallback_frames += metrics.glass_indirect_fallback;
+                perf_accumulator.glass_blocks_tested += static_cast<double>(metrics.glass_blocks_tested);
+                perf_accumulator.glass_bulk_culled_ranges += static_cast<double>(metrics.glass_bulk_culled_ranges);
+                perf_accumulator.glass_bulk_accepted_ranges += static_cast<double>(metrics.glass_bulk_accepted_ranges);
+                perf_accumulator.glass_bulk_depth_proven_ranges += static_cast<double>(metrics.glass_bulk_depth_proven_ranges);
+                perf_accumulator.glass_sort_cache_used_frames += metrics.glass_sort_cache_used;
+                perf_accumulator.glass_sort_cache_fallback_frames += metrics.glass_sort_cache_fallback;
+                perf_accumulator.material_requests_cpu_ms += metrics.material_requests_cpu_ms;
+                perf_accumulator.material_stage_cpu_ms += metrics.material_stage_cpu_ms;
+                perf_accumulator.material_descriptors_cpu_ms += metrics.material_descriptors_cpu_ms;
+                perf_accumulator.glass_binding_runs += static_cast<double>(metrics.glass_binding_runs);
+                perf_accumulator.glass_binding_run_ranges += static_cast<double>(metrics.glass_binding_run_ranges);
+                perf_accumulator.glass_binding_single_draw_runs += static_cast<double>(metrics.glass_binding_single_draw_runs);
+                perf_accumulator.glass_logical_draws += static_cast<double>(metrics.glass_logical_draws);
+                perf_accumulator.glass_far_blocks += static_cast<double>(metrics.glass_far_blocks);
+                perf_accumulator.glass_far_ranges += static_cast<double>(metrics.glass_far_ranges);
+                perf_accumulator.glass_far_draws += static_cast<double>(metrics.glass_far_draws);
+                perf_accumulator.glass_binding_run_max = std::max(perf_accumulator.glass_binding_run_max, metrics.glass_binding_run_max);
+                perf_accumulator.glass_binding_run_draw_max = std::max(perf_accumulator.glass_binding_run_draw_max, metrics.glass_binding_run_draw_max);
                 perf_accumulator.glass_range_culled += static_cast<double>(metrics.glass_range_culled);
                 perf_accumulator.glass_range_conservative += static_cast<double>(metrics.glass_range_conservative);
                 perf_accumulator.shadow_depth_copy_commands += static_cast<double>(metrics.shadow_depth_copy_commands);
@@ -149,6 +176,10 @@
                 perf_accumulator.rebuild_count += static_cast<double>(metrics.rebuild_count);
                 perf_accumulator.visible_instances += static_cast<double>(metrics.visible_buildings);
                 perf_accumulator.resident_instances += static_cast<double>(metrics.resident_instances);
+                perf_accumulator.authored_instances += static_cast<double>(previous_authored_buildings);
+                if (playable_city_blueprint &&
+                    metrics.resident_instances + previous_authored_buildings != previous_fixture_buildings)
+                    ++perf_accumulator.fixture_representation_mismatch_frames;
                 perf_accumulator.culled_instances += static_cast<double>(metrics.culled_buildings);
                 perf_accumulator.instance_batches += static_cast<double>(metrics.instance_batches);
                 perf_accumulator.terrain_pages += static_cast<double>(metrics.visible_terrain_pages);
@@ -642,6 +673,7 @@
 #endif
                         << "width=" << window.width() << "\nheight=" << window.height()
                         << "\ngraphics=" << static_cast<int>(shipping_settings.graphics)
+                        << "\nvisual_render_purpose=" << visual_tuning.get(graphics::VisualTuningId::RenderPurpose)
                         << "\nvsync=0\nframes=" << perf_accumulator.samples
                         << "\nperf_warmup_paused=" << perf_warmup_paused
                         << "\nperf_simulation_budget_override_ms=" << perf_simulation_budget_override_ms
@@ -778,6 +810,7 @@
                         << "\nshadow_static_bind_cascades=" << perf_accumulator.shadow_static_bind_cascades
                         << "\nwater_visible_page_candidates=" << perf_accumulator.water_visible_page_candidates
                         << "\nwater_scene_copy_passes=" << perf_accumulator.water_scene_copy_passes
+                        << "\nglass_scene_copy_frames=" << perf_accumulator.glass_scene_copy_frames
                         << "\nwater_empty_passes_skipped=" << perf_accumulator.water_empty_passes_skipped
                         << "\ngpu_terrain_roads_ms=" << perf_accumulator.gpu_phase_ms[1] / n
                         << "\ngpu_buildings_ms=" << perf_accumulator.gpu_phase_ms[2] / n
@@ -857,6 +890,32 @@
                         << "\nglass_range_candidates=" << perf_accumulator.glass_range_candidates / n
                         << "\nglass_range_culled=" << perf_accumulator.glass_range_culled / n
                         << "\nglass_range_conservative=" << perf_accumulator.glass_range_conservative / n
+                        << "\nglass_enumeration_ms=" << perf_accumulator.glass_enumeration_ms / n
+                        << "\nglass_cull_ms=" << perf_accumulator.glass_cull_ms / n
+                        << "\nglass_sort_ms=" << perf_accumulator.glass_sort_ms / n
+                        << "\nglass_submit_ms=" << perf_accumulator.glass_submit_ms / n
+                        << "\nglass_indirect_calls=" << perf_accumulator.glass_indirect_calls / n
+                        << "\nglass_indirect_commands=" << perf_accumulator.glass_indirect_commands / n
+                        << "\nglass_indirect_bytes=" << perf_accumulator.glass_indirect_bytes / n
+                        << "\nglass_indirect_fallback_frames=" << perf_accumulator.glass_indirect_fallback_frames
+                        << "\nglass_blocks_tested=" << perf_accumulator.glass_blocks_tested / n
+                        << "\nglass_bulk_culled_ranges=" << perf_accumulator.glass_bulk_culled_ranges / n
+                        << "\nglass_bulk_accepted_ranges=" << perf_accumulator.glass_bulk_accepted_ranges / n
+                        << "\nglass_bulk_depth_proven_ranges=" << perf_accumulator.glass_bulk_depth_proven_ranges / n
+                        << "\nglass_sort_cache_used_frames=" << perf_accumulator.glass_sort_cache_used_frames
+                        << "\nglass_sort_cache_fallback_frames=" << perf_accumulator.glass_sort_cache_fallback_frames
+                        << "\nmaterial_requests_cpu_ms=" << perf_accumulator.material_requests_cpu_ms / n
+                        << "\nmaterial_stage_cpu_ms=" << perf_accumulator.material_stage_cpu_ms / n
+                        << "\nmaterial_descriptors_cpu_ms=" << perf_accumulator.material_descriptors_cpu_ms / n
+                        << "\nglass_binding_runs=" << perf_accumulator.glass_binding_runs / n
+                        << "\nglass_binding_run_ranges=" << perf_accumulator.glass_binding_run_ranges / n
+                        << "\nglass_binding_single_draw_runs=" << perf_accumulator.glass_binding_single_draw_runs / n
+                        << "\nglass_logical_draws=" << perf_accumulator.glass_logical_draws / n
+                        << "\nglass_far_blocks=" << perf_accumulator.glass_far_blocks / n
+                        << "\nglass_far_ranges=" << perf_accumulator.glass_far_ranges / n
+                        << "\nglass_far_draws=" << perf_accumulator.glass_far_draws / n
+                        << "\nglass_binding_run_max=" << perf_accumulator.glass_binding_run_max
+                        << "\nglass_binding_run_draw_max=" << perf_accumulator.glass_binding_run_draw_max
                         << "\napi_draw_mismatch_frames=" << perf_accumulator.api_draw_mismatch_frames
                         << "\nshadow_depth_copy_commands=" << perf_accumulator.shadow_depth_copy_commands / n
                         << "\nshadow_raster_copy_slices=" << perf_accumulator.shadow_raster_copy_slices / n
@@ -886,6 +945,8 @@
                         << "\nrebuild_count=" << perf_accumulator.rebuild_count / n
                         << "\nvisible_instances=" << perf_accumulator.visible_instances / n
                         << "\nresident_instances=" << perf_accumulator.resident_instances / n
+                        << "\nauthored_building_instances_sample_mean=" << perf_accumulator.authored_instances / n
+                        << "\nfixture_representation_mismatch_frames=" << perf_accumulator.fixture_representation_mismatch_frames
                         << "\nculled_instances=" << perf_accumulator.culled_instances / n
                         << "\ninstance_batches=" << perf_accumulator.instance_batches / n
                         << "\nvisible_terrain_pages=" << perf_accumulator.terrain_pages / n

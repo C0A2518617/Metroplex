@@ -667,7 +667,11 @@
                         core::log_format(core::LogLevel::Info, "Facility test native receipt: kind={}", kind);
                     clear_player_views();
                     utility_facility_mode = kind == "Water" ? ui::UtilityFacilityKind::WaterPlant :
+                        kind == "WaterTowerSmall" ? ui::UtilityFacilityKind::WaterTowerSmall :
+                        kind == "WaterTowerMedium" ? ui::UtilityFacilityKind::WaterTowerMedium :
+                        kind == "WaterTowerLarge" ? ui::UtilityFacilityKind::WaterTowerLarge :
                         kind == "Sewage" ? ui::UtilityFacilityKind::SewagePlant :
+                        kind == "SewagePlantCompact" ? ui::UtilityFacilityKind::SewagePlantCompact :
                         kind == "WaterIntakePump" ? ui::UtilityFacilityKind::WaterIntakePump :
                         kind == "WellPump" ? ui::UtilityFacilityKind::WellPump :
                         kind == "SewageOutfall" ? ui::UtilityFacilityKind::SewageOutfall :
@@ -677,6 +681,8 @@
                         kind == "RecyclingCenter" ? ui::UtilityFacilityKind::RecyclingCenter :
                         kind == "PocketPark" ? ui::UtilityFacilityKind::PocketPark :
                         kind == "StationPlaza" ? ui::UtilityFacilityKind::StationPlaza :
+                        kind == "DistrictPark" ? ui::UtilityFacilityKind::DistrictPark :
+                        kind == "DisasterPark" ? ui::UtilityFacilityKind::DisasterPark :
                         kind == "MegaSolar" ? ui::UtilityFacilityKind::MegaSolar :
                         kind == "WindTurbine" ? ui::UtilityFacilityKind::WindTurbine :
                         kind == "LargeWindTurbine" ? ui::UtilityFacilityKind::LargeWindTurbine :
@@ -696,8 +702,8 @@
                         kind == "WellPump" ? ui::UiControlId::UtilityWellPump :
                         kind == "SewageOutfall" ? ui::UiControlId::UtilitySewageOutfall :
                         kind == "SewageLiftStation" ? ui::UiControlId::UtilitySewageLiftStation :
-                        kind == "Water" ? ui::UiControlId::UtilityWater :
-                        kind == "Sewage" ? ui::UiControlId::UtilitySewage : ui::UiControlId::UtilityPower;
+                        utility_mode == UtilityMode::Water ? ui::UiControlId::UtilityWater :
+                        utility_mode == UtilityMode::Sewage ? ui::UiControlId::UtilitySewage : ui::UiControlId::UtilityPower;
                     player_ui.overlay = utility_overlay_for_mode(utility_mode);
                     player_ui.context_panel_open = true;
                     player_ui.data_panel_open = supply_facility;
@@ -865,7 +871,8 @@
                     continue;
                 }
                 if (*type == "railStationPlatformCars") {
-                    rail_station_platform_cars = static_cast<unsigned>(message.number("cars").value_or(3.0));
+                    rail_station_platform_cars = static_cast<unsigned>(message.number("cars")
+                        .value_or(rail::island_concourse::default_cars));
                     preview_upload_required = true;
                     continue;
                 }
@@ -1242,8 +1249,11 @@
                             preset_name == "Highway" ? corridor::BuiltInCorridorPreset::Highway :
                             corridor::BuiltInCorridorPreset::LocalStreet;
                         (void)road_builder_editor.begin_from_preset(preset, &builder_error);
-                    } else if (action == "editAsset" || action == "selectAsset" || action == "selectNarrowLane") {
-                        const auto parsed = action == "selectNarrowLane" ?
+                    } else if (action == "editAsset" || action == "selectAsset" ||
+                        action == "selectNarrowLane" || action == "selectStationStreet") {
+                        const auto parsed = action == "selectStationStreet" ?
+                            std::optional<corridor::CorridorAssetReference>{{corridor::built_in_corridor_asset_id(
+                                corridor::BuiltInCorridorPreset::StationStreet),1U}} : action == "selectNarrowLane" ?
                             std::optional<corridor::CorridorAssetReference>{{corridor::built_in_corridor_asset_id(
                                 corridor::BuiltInCorridorPreset::JapaneseOneLane),1U}} :
                             corridor_asset_reference(message.string("assetKey").value_or(""));
@@ -1328,6 +1338,41 @@
                     const auto action = message.string("action").value_or("");
                     const auto previous = asset_builder;
                     std::string builder_error;
+                    const auto load_appearance_preview = [&](const assets::AssetDocument& document,
+                        std::size_t appearance, double x, double z, graphics::RoadRenderMesh& output) {
+                        if (appearance >= document.appearances.size())
+                            return load_asset_mesh(document,x,z,output,builder_error);
+                        auto shown = document;
+                        for (const auto& entry : document.appearances[appearance].overrides)
+                            shown.materials[entry.slot] = entry.material;
+                        shown.appearances.clear();
+                        return load_asset_mesh(shown,x,z,output,builder_error);
+                    };
+                    const auto frame_asset = [&](bool entrance) {
+                        const auto& mesh = asset_builder.preview_mesh;
+                        if (mesh.vertices.empty()) return;
+                        std::array<double,3> lo{1e9,1e9,1e9}, hi{-1e9,-1e9,-1e9};
+                        for (const auto& vertex : mesh.vertices)
+                            for (std::size_t axis=0; axis<3U; ++axis) {
+                                lo[axis] = std::min(lo[axis],double(vertex.position[axis]));
+                                hi[axis] = std::max(hi[axis],double(vertex.position[axis]));
+                            }
+                        const double width=hi[0]-lo[0], depth=hi[2]-lo[2], height=hi[1]-lo[1];
+                        const double aspect=window.height() ? double(window.width())/window.height() : 16.0/9.0;
+                        camera.projection=graphics::CameraProjection::Perspective;
+                        camera.allow_horizon=true;
+                        camera.yaw=entrance ? std::numbers::pi : std::numbers::pi+.29;
+                        camera.pitch=entrance ? 1.44 : 1.24;
+                        camera.world_height=entrance ? std::max(14.0,width*.83) :
+                            std::max(height*1.52,std::max(width,depth)*2.8);
+                        const double shift=graphics::visible_world_width(camera.world_height,aspect)*.23;
+                        camera.center_x=(lo[0]+hi[0])*.5+std::cos(camera.yaw)*shift;
+                        camera.center_y=(entrance ? hi[2]-std::min(5.0,depth*.20) : (lo[2]+hi[2])*.5) -
+                            std::sin(camera.yaw)*shift;
+                        camera.target_height=lo[1]+(entrance ? std::min(5.5,height*.43) : height*.48);
+                        camera_velocity_x=camera_velocity_z=0.0;
+                        camera_zoom_velocity=0.0;
+                    };
                     const auto selected_published_revision = [&]() -> std::optional<assets::AssetRevision> {
                         if (const auto key = message.string("assetKey"); key && !key->empty()) {
                             const auto reference = parse_asset_key(*key);
@@ -1378,7 +1423,8 @@
                         std::size_t selected_object = asset_builder.selected_object;
                         if (const auto value = message.number("selectedObject"); value && *value >= 0.0 && std::floor(*value) == *value)
                             selected_object = static_cast<std::size_t>(*value);
-                        if (selected_object < draft.objects.size()) {
+                        if (selected_object < draft.objects.size() &&
+                            !assets::is_building_component(draft.objects[selected_object].kind)) {
                             auto& object = draft.objects[selected_object];
                             if (const auto value = message.string("objectName")) object.name = *value;
                             if (const auto value = message.number("objectKind"); value && *value >= 0.0 &&
@@ -1401,7 +1447,10 @@
                                     *value < static_cast<double>(draft.materials.size()) && std::floor(*value) == *value)
                                     target = static_cast<std::uint16_t>(*value);
                             };
-                            for (std::size_t face = 0; face < 4U; ++face) set_material("sideMaterial", object.face_materials[face]);
+                            auto side_material = object.face_materials[0];
+                            set_material("sideMaterial",side_material);
+                            if (side_material != object.face_materials[0])
+                                std::fill_n(object.face_materials.begin(),4U,side_material);
                             set_material("topMaterial", object.face_materials[4]); set_material("bottomMaterial", object.face_materials[5]);
                             set_count("segments", object.segments);
                         }
@@ -1517,22 +1566,35 @@
                         asset_builder.open = true; asset_builder.error.clear(); asset_builder.status = "Ready";
                     } else if (action == "close") {
                         asset_builder.open = false; asset_builder.preview_mesh = {};
-                    } else if (action == "new") {
+                    } else if (action == "frameAsset" || action == "frameEntrance") {
+                        if (asset_builder_mode) frame_asset(action == "frameEntrance");
+                    } else if (action == "new" || action == "loadTowerMk2") {
                         assets::AssetDocument draft{};
+                        if (action == "loadTowerMk2") {
+                            const auto buildings = growable_building_catalog.assets();
+                            const auto tower = std::find_if(buildings.begin(),buildings.end(),[](const auto& asset) {
+                                return asset.document.provenance ==
+                                    "Metroplex procedural building: res-high-jp-tower-mk2-01";
+                            });
+                            if (tower == buildings.end()) builder_error = "MK2 building template is unavailable";
+                            else draft = tower->document;
+                        } else {
+                            draft.name = "Low-poly Building";
+                            draft.materials.push_back({"Facade", "window01_dark", 0.08F, 0.62F, 0.0F});
+                            draft.materials.push_back({"Roof", "totan", 0.12F, 0.72F, 0.0F});
+                            draft.materials.push_back({"Foundation", "concrete001", 0.04F, 0.86F, 0.0F});
+                            assets::AssetObject building;
+                            building.id = 1U; building.name = "Building mass";
+                            building.position = {0.0F, 6.0F, 0.0F};
+                            building.dimensions = {10.0F, 12.0F, 8.0F};
+                            building.face_materials = {0U, 0U, 0U, 0U, 1U, 2U};
+                            draft.objects.push_back(std::move(building));
+                        }
                         draft.id = assets::make_asset_uuid();
-                        draft.name = "Low-poly Building";
-                        draft.materials.push_back({"Facade", "window01_dark", 0.08F, 0.62F, 0.0F});
-                        draft.materials.push_back({"Roof", "totan", 0.12F, 0.72F, 0.0F});
-                        draft.materials.push_back({"Foundation", "concrete001", 0.04F, 0.86F, 0.0F});
-                        assets::AssetObject building;
-                        building.id = 1U; building.name = "Building mass";
-                        building.position = {0.0F, 6.0F, 0.0F};
-                        building.dimensions = {10.0F, 12.0F, 8.0F};
-                        building.face_materials = {0U, 0U, 0U, 0U, 1U, 2U};
-                        draft.objects.push_back(std::move(building));
+                        draft.revision = 0U;
                         graphics::RoadRenderMesh preview;
-                        if (!assets::validate(draft, &builder_error) ||
-                            !load_asset_mesh(draft, 0.0, 0.0, preview, builder_error)) {
+                        if (!builder_error.empty() || !assets::validate(draft, &builder_error) ||
+                            !load_appearance_preview(draft, 0U, 0.0, 0.0, preview)) {
                             asset_builder = previous;
                         } else {
                             asset_builder.open = true; asset_builder.draft = std::move(draft);
@@ -1541,7 +1603,8 @@
                             asset_builder.selected_appearance_slot = 0U;
                             asset_builder.position_x = 0.0; asset_builder.position_z = 0.0;
                             asset_builder.preview_mesh = std::move(preview); asset_builder.error.clear();
-                            asset_builder.status = "Building draft ready";
+                            asset_builder.status = action == "loadTowerMk2" ? "MK2 template loaded" : "Building draft ready";
+                            if (asset_builder_mode) frame_asset(false);
                         }
                     } else if (action == "loadProject" || action == "load") {
                         assets::AssetUuid project_id{};
@@ -1553,14 +1616,15 @@
                         if (selected_project == asset_builder.projects.end()) builder_error = "No saved Asset Project";
                         else {
                             graphics::RoadRenderMesh preview;
-                            if (!load_asset_mesh(*selected_project, asset_builder.position_x,
-                                asset_builder.position_z, preview, builder_error)) asset_builder = previous;
+                            if (!load_appearance_preview(*selected_project, 0U, asset_builder.position_x,
+                                asset_builder.position_z, preview)) asset_builder = previous;
                             else {
                                 asset_builder.open = true; asset_builder.draft = *selected_project;
                                 asset_builder.selected.reset(); asset_builder.selected_object = 0U;
                                 asset_builder.selected_appearance = 0U;
                                 asset_builder.selected_appearance_slot = 0U;
                                 asset_builder.preview_mesh = std::move(preview);
+                                if (asset_builder_mode) frame_asset(false);
                                 asset_builder.status = "Project loaded"; asset_builder.error.clear();
                             }
                         }
@@ -1570,8 +1634,8 @@
                         if (!reference || document == nullptr) builder_error = "Asset revision is missing";
                         else {
                             graphics::RoadRenderMesh preview;
-                            if (!load_asset_mesh(*document, asset_builder.position_x, asset_builder.position_z,
-                                preview, builder_error)) asset_builder = previous;
+                            if (!load_appearance_preview(*document, 0U, asset_builder.position_x, asset_builder.position_z,
+                                preview)) asset_builder = previous;
                             else { asset_builder.open = true; asset_builder.draft = *document; asset_builder.selected = *reference;
                                 asset_builder.selected_object = 0U; asset_builder.preview_mesh = std::move(preview);
                                 asset_builder.selected_appearance = 0U;
@@ -1685,14 +1749,8 @@
                         }
                         graphics::RoadRenderMesh preview;
                         if (builder_error.empty() && assets::validate(draft, &builder_error)) {
-                            auto shown = draft;
-                            if (selected_appearance < draft.appearances.size()) {
-                                for (const auto& entry : draft.appearances[selected_appearance].overrides)
-                                    shown.materials[entry.slot] = entry.material;
-                            }
-                            shown.appearances.clear();
-                            if (load_asset_mesh(shown, asset_builder.position_x,
-                                asset_builder.position_z, preview, builder_error)) {
+                            if (load_appearance_preview(draft, selected_appearance, asset_builder.position_x,
+                                asset_builder.position_z, preview)) {
                                 asset_builder.draft = std::move(draft);
                                 asset_builder.selected_appearance = selected_appearance;
                                 asset_builder.selected_appearance_slot = selected_slot;
@@ -1701,7 +1759,8 @@
                                 asset_builder.status = "Appearance updated";
                             }
                         }
-                    } else if (action == "selectObject" || action == "addBox" || action == "addPlane" ||
+                    } else if (action == "selectObject" || action == "placeComponent" || action == "moveComponent" ||
+                        action == "addBox" || action == "addPlane" ||
                         action == "addCylinder" || action == "duplicateObject" || action == "deleteObject") {
                         auto draft = document_from_message(asset_builder.draft);
                         std::size_t selected_object_index = asset_builder.selected_object;
@@ -1710,6 +1769,29 @@
                                 std::floor(*value) == *value && *value < static_cast<double>(draft.objects.size()))
                                 selected_object_index = static_cast<std::size_t>(*value);
                             else builder_error = "Object selection is out of range";
+                        } else if (action == "placeComponent" || action == "moveComponent") {
+                            const auto coordinates = [&](std::string_view prefix) {
+                                std::array<float,3> point{};
+                                for (std::size_t i=0; i<point.size(); ++i)
+                                    point[i] = static_cast<float>(message.number(std::string(prefix)+"XYZ"[i])
+                                        .value_or(std::numeric_limits<double>::quiet_NaN()));
+                                return point;
+                            };
+                            const auto start = coordinates("start"), end = coordinates("end");
+                            const float yaw = static_cast<float>(message.number("yaw").value_or(0.0));
+                            if (action == "placeComponent") {
+                                const auto kind = message.number("componentKind").value_or(-1.0);
+                                if (draft.id == assets::AssetUuid{} || kind != std::floor(kind) ||
+                                    kind < static_cast<double>(assets::AssetObjectKind::ParkBench) ||
+                                    kind > static_cast<double>(assets::AssetObjectKind::StoneParapet))
+                                    builder_error = "Select a component in an open building project";
+                                else if (assets::append_building_component(draft,static_cast<assets::AssetObjectKind>(static_cast<unsigned>(kind)),
+                                    start,end,yaw,&builder_error))
+                                    selected_object_index = draft.objects.size()-1U;
+                            } else if (selected_object_index >= draft.objects.size() ||
+                                !assets::position_building_component(draft.objects[selected_object_index],start,end,yaw)) {
+                                builder_error = "Component requires valid coordinates and a level span of 0.25 to 80 m";
+                            }
                         } else if (action == "deleteObject") {
                             if (draft.objects.size() <= 1U || selected_object_index >= draft.objects.size())
                                 builder_error = "A project must keep at least one object";
@@ -1736,8 +1818,8 @@
                         }
                         graphics::RoadRenderMesh preview;
                         if (builder_error.empty() && (!assets::validate(draft, &builder_error) ||
-                            !load_asset_mesh(draft, asset_builder.position_x, asset_builder.position_z,
-                                preview, builder_error))) asset_builder = previous;
+                            !load_appearance_preview(draft, asset_builder.selected_appearance, asset_builder.position_x,
+                                asset_builder.position_z, preview))) asset_builder = previous;
                         else if (builder_error.empty()) {
                             asset_builder.draft = std::move(draft); asset_builder.selected_object = selected_object_index;
                             asset_builder.preview_mesh = std::move(preview); asset_builder.selected.reset();
@@ -1752,7 +1834,9 @@
                         if (!std::isfinite(preview_x) || !std::isfinite(preview_z) ||
                             std::abs(preview_x) > 1.0e6 || std::abs(preview_z) > 1.0e6)
                             builder_error = "Asset position is out of range";
-                        if (!builder_error.empty() || !assets::validate(draft, &builder_error) || !load_asset_mesh(draft, preview_x, preview_z, asset_builder.preview_mesh, builder_error)) {
+                        if (!builder_error.empty() || !assets::validate(draft, &builder_error) ||
+                            !load_appearance_preview(draft, asset_builder.selected_appearance, preview_x,
+                                preview_z, asset_builder.preview_mesh)) {
                             asset_builder = previous;
                         } else { asset_builder.draft = std::move(draft); asset_builder.position_x = preview_x; asset_builder.position_z = preview_z; asset_builder.error.clear(); asset_builder.status = "Preview"; }
                     } else if (action == "save" || action == "saveAs") {
@@ -2119,6 +2203,7 @@
                     }
                     if (edit.success && (action == "trainsetsDown" || action == "setTrainsets"))
                         withdraw_unallocated_rail_vehicles(service_id);
+                    if (edit.success && action == "setColor") ++rail_visual_invalidation;
                     rail_network.tick(utility_tick);
                     refresh_rail_demand();
                     if (station_extension_active) {

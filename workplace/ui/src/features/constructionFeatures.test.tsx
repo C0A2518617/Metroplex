@@ -91,7 +91,7 @@ describe("modular construction features", () => {
     ]);
   });
 
-  it("offers the authored Mega Solar model as a power facility", () => {
+  it("offers the power and water facilities with their construction commands", () => {
     expect(buildItems("utilities", false, 1, 1).map(item =>
       [item.id, item.kind])).toEqual([
       ["build.power", "Power"],
@@ -100,10 +100,14 @@ describe("modular construction features", () => {
       ["build.wind", "WindTurbine"],
       ["build.windLarge", "LargeWindTurbine"],
       ["build.water", "Water"],
+      ["build.waterTowerSmall", "WaterTowerSmall"],
+      ["build.waterTowerMedium", "WaterTowerMedium"],
+      ["build.waterTowerLarge", "WaterTowerLarge"],
       ["build.intake", "WaterIntakePump"],
       ["build.well", "WellPump"],
       ["build.outfall", "SewageOutfall"],
       ["build.lift", "SewageLiftStation"],
+      ["build.sewageCompact", "SewagePlantCompact"],
       ["build.sewage", "Sewage"],
     ]);
   });
@@ -119,6 +123,8 @@ describe("modular construction features", () => {
       [item.id, item.kind, item.price, item.capacity])).toEqual([
       ["build.park", "PocketPark", "1.8億円", "生活環境 +18%"],
       ["build.plaza", "StationPlaza", "2.7億円", "旅客到達性 +12%"],
+      ["build.districtPark", "DistrictPark", "2.85億円", "生活環境 +22%"],
+      ["build.disasterPark", "DisasterPark", "7.2億円", "生活環境 +26%"],
     ]);
   });
 });

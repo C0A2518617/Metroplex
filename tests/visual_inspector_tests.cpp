@@ -72,7 +72,14 @@ void presets() {
                     require(custom.get(d.id)==original.get(d.id), "preset overwrote a non-rendering preference");
                 require(custom.get(graphics::VisualTuningId::GpuShadowCascadeLimit)==3.F,
                     "preset retained a stale one-cascade manual cap");
+                if (purpose != 3U)
+                    require(custom.get(graphics::VisualTuningId::PlayDof) == (purpose == 5U ? 1.F : 0.F),
+                        "gameplay depth of field must default on only in Max");
             }
+            require(custom.get(graphics::VisualTuningId::PlayFocusDepth) == 250.F &&
+                custom.get(graphics::VisualTuningId::PlayFocusRange) == 400.F &&
+                custom.get(graphics::VisualTuningId::TiltShift) == 0.F,
+                "Max did not configure the manual focus band");
             require(!app::apply_visual_render_preset(6,settings,custom), "invalid preset accepted");
             require(settings.graphics==shipping::GraphicsPreset::Cinematic && custom.get(graphics::VisualTuningId::RenderPurpose)==5, "invalid preset mutated state");
             require(custom.get(graphics::VisualTuningId::ShadowResolution)==2.F && custom.get(graphics::VisualTuningId::VegetationDetail)==2.F,

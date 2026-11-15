@@ -1188,10 +1188,8 @@
                         break;
                     case AcceptanceStage::SelectLocalRoad:
                         construction_acceptance.parameter_step = 0U;
-                        (void)click_web_control(1U, AcceptanceStage::ExpandRoadAdvanced, 0.45);
-                        break;
-                    case AcceptanceStage::ExpandRoadAdvanced:
-                        (void)click_web_control(93U, AcceptanceStage::ExerciseRoadFields, 0.45);
+                        // Road settings are already exposed in the current tray.
+                        (void)click_web_control(1U, AcceptanceStage::ExerciseRoadFields, 0.45);
                         break;
                     case AcceptanceStage::ExerciseRoadFields: {
                         const auto step = construction_acceptance.parameter_step;
@@ -1245,7 +1243,12 @@
                         }
                         break;
                     case AcceptanceStage::OpenZones:
-                        (void)click_web_control(2U, AcceptanceStage::SelectResidentialZone);
+                        (void)click_web_control(2U, AcceptanceStage::SelectResidentialCategory);
+                        break;
+                    case AcceptanceStage::SelectResidentialCategory:
+                        // The shipped tray opens in Smart zoning; choose the
+                        // residential category before its density item exists.
+                        (void)click_web_control(97U, AcceptanceStage::SelectResidentialZone, 0.45);
                         break;
                     case AcceptanceStage::SelectResidentialZone:
                         construction_acceptance.parameter_step = 0U;
@@ -1325,7 +1328,10 @@
                         }
                         break;
                     case AcceptanceStage::OpenTransit:
-                        (void)click_web_control(7U, AcceptanceStage::SelectStationCategory, 0.45);
+                        (void)click_web_control(0U, AcceptanceStage::SelectTransitFeature, 0.45);
+                        break;
+                    case AcceptanceStage::SelectTransitFeature:
+                        (void)click_web_control(94U, AcceptanceStage::SelectStationCategory, 0.45);
                         break;
                     case AcceptanceStage::SelectStationCategory:
                         (void)click_web_control(8U, AcceptanceStage::SelectLocalStation, 0.45);
@@ -1336,9 +1342,7 @@
                     case AcceptanceStage::MoveStation:
                         if (player_ui.tool != ui::PlayerTool::Rail ||
                             player_ui.active_option != ui::UiControlId::RailStationLocal) {
-                            (void)web_ui.exercise_test_construction_control(7U);
-                            ++construction_acceptance.ui_clicks;
-                            advance_acceptance(AcceptanceStage::SelectStationCategory, 0.50);
+                            advance_acceptance(AcceptanceStage::OpenTransit, 0.50);
                             break;
                         }
                         move_world_cursor(construction_acceptance.station_cursor,
@@ -1361,8 +1365,13 @@
                             construction_acceptance.station_position = {station.x, station.z};
                             construction_acceptance.station_rail_edges = rail_network.edges().size();
                             construction_acceptance.station_built = true;
-                            advance_acceptance(AcceptanceStage::SelectTrackCategory);
+                            advance_acceptance(AcceptanceStage::UnfoldTrackTray);
                         }
+                        break;
+                    case AcceptanceStage::UnfoldTrackTray:
+                        // Optional: a pinned tray is already open.
+                        (void)web_ui.exercise_test_construction_control(95U);
+                        advance_acceptance(AcceptanceStage::SelectTrackCategory, 0.45);
                         break;
                     case AcceptanceStage::SelectTrackCategory:
                         (void)click_web_control(10U, AcceptanceStage::SelectSingleTrack, 0.45);
@@ -1373,9 +1382,7 @@
                     case AcceptanceStage::MoveTrackStart:
                         if (player_ui.tool != ui::PlayerTool::Rail ||
                             player_ui.active_option != ui::UiControlId::RailTrack || rail_track_count != 1U) {
-                            (void)web_ui.exercise_test_construction_control(7U);
-                            ++construction_acceptance.ui_clicks;
-                            advance_acceptance(AcceptanceStage::SelectTrackCategory, 0.50);
+                            advance_acceptance(AcceptanceStage::UnfoldTrackTray, 0.50);
                             break;
                         }
                         move_world_cursor(construction_acceptance.track_start,
@@ -1519,8 +1526,13 @@
                         if (road_source.segments().size() == construction_acceptance.initial_roads) {
                             if (visual_finance.cash_balance() != construction_acceptance.demolition_cash)
                                 throw std::runtime_error("demolition contradicted its no-refund policy");
-                            advance_acceptance(AcceptanceStage::UndoRoadRemoval);
+                            advance_acceptance(AcceptanceStage::OpenDemolitionStatus);
                         }
+                        break;
+                    case AcceptanceStage::OpenDemolitionStatus:
+                        // Optional if the status details are already open.
+                        (void)web_ui.exercise_test_construction_control(96U);
+                        advance_acceptance(AcceptanceStage::UndoRoadRemoval, 0.45);
                         break;
                     case AcceptanceStage::UndoRoadRemoval:
                         (void)click_web_control(87U, AcceptanceStage::AwaitRoadUndo, 0.60);

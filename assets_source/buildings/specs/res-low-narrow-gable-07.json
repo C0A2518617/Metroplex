@@ -1,6 +1,6 @@
 {
   "id": "res-low-narrow-gable-07",
-  "revision": 4,
+  "revision": 5,
   "name": "赤茶レンガと急勾配切妻の狭小住宅",
   "extends": "wood-kawara",
   "use": "residential",
@@ -11,85 +11,299 @@
   "frontage": 5.8,
   "seed": 8011607,
   "variants_count": 4,
+  "ground": "residential",
   "masses": [
     {
-      "width": {
-        "min": 3.696,
-        "max": 4.2
-      },
-      "depth": {
-        "min": 6.052,
-        "max": 6.8
-      },
-      "x": 0,
-      "z": -0.35,
+      "width": 4.02,
+      "depth": 6.44,
+      "x": -0.3,
+      "z": -0.175,
       "base": 0,
-      "storeys": [
-        {
-          "count": 2,
-          "height": {
-            "min": 2.85,
-            "max": 2.98
-          },
-          "finish": "brick",
-          "color": {
-            "any": [
-              "#958a86",
-              "#807773",
-              "#a29892"
-            ]
-          },
-          "window": "sliding-grille",
-          "window_width": {
-            "min": 1.046,
-            "max": 1.15
-          },
-          "window_height": 1.35,
-          "sill": 0.7,
-          "balcony": "none",
-          "cornice": true,
-          "spandrel_color": {
-            "any": [
-              "#5b6460",
-              "#6a5e54"
-            ]
-          }
-        }
-      ],
       "roof": "gable",
       "roof_material": "slate",
-      "roof_pitch_deg": {
-        "min": 32,
-        "max": 38
-      },
-      "eave": 0.25,
-      "span": {
-        "min": 2.55,
-        "max": 3.1
-      }
+      "roof_pitch_deg": 38,
+      "eave": 0.22,
+      "span": 1.85,
+      "roof_ridge": "long",
+      "windowless_sides": [
+        "back"
+      ],
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.56,
+          "finish": "brick",
+          "color": "#895b50",
+          "window": "tall",
+          "window_width": 0.64,
+          "window_height": 1.49,
+          "sill": 0.58,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.07,
+            "color": "#3c322e",
+            "depth": 0.12
+          },
+          "window_sill_wall": {
+            "width_extra": 0.16,
+            "depth": 0.1,
+            "color": "#9d8f80"
+          }
+        },
+        {
+          "count": 1,
+          "height": 2.6,
+          "finish": "brick",
+          "color": "#895b50",
+          "window": "tall",
+          "window_width": 0.68,
+          "window_height": 1.62,
+          "sill": 0.63,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.07,
+            "color": "#3c322e",
+            "depth": 0.12
+          },
+          "window_surround": {
+            "width": 0.075,
+            "color": "#9d8f80"
+          },
+          "window_sill_wall": {
+            "width_extra": 0.16,
+            "depth": 0.1,
+            "color": "#9d8f80"
+          }
+        }
+      ]
     }
   ],
   "attachments": {
-    "entrance_canopy": true,
+    "ac_units": 1,
+    "water_heaters": 1,
+    "meters": 1,
+    "laundry_poles": false,
+    "antenna": false,
+    "planters": false,
+    "bicycle": false,
     "garden_trees": 0,
-    "garden_shed": false
+    "garden_shed": false,
+    "entrance_arch": true,
+    "downpipes": 2
   },
   "site": {
     "kind": "default",
-    "boundary": {
-      "any": [
-        [
-          "cb-decorative",
-          3
-        ],
-        [
-          "none",
-          1
-        ]
+    "boundary": "cb-decorative",
+    "gate": "auto",
+    "carport": false,
+    "street_wall": false,
+    "life": "none"
+  },
+  "shapes": [
+    {},
+    {
+      "masses": [
+        {
+          "width": 4.02,
+          "depth": 6.44,
+          "x": -0.3,
+          "z": -0.175,
+          "base": 0,
+          "roof": "gable",
+          "roof_material": "slate",
+          "roof_pitch_deg": 38,
+          "eave": 0.22,
+          "span": 1.85,
+          "roof_ridge": "long",
+          "windowless_sides": [
+            "back"
+          ],
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.56,
+              "finish": "brick",
+              "color": "#895b50",
+              "window": "tall",
+              "window_width": 0.64,
+              "window_height": 1.49,
+              "sill": 0.58,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.07,
+                "color": "#3c322e",
+                "depth": 0.12
+              },
+              "window_sill_wall": {
+                "width_extra": 0.16,
+                "depth": 0.1,
+                "color": "#9d8f80"
+              }
+            },
+            {
+              "count": 1,
+              "height": 2.6,
+              "finish": "brick",
+              "color": "#895b50",
+              "window": "sliding-grille",
+              "window_width": 0.68,
+              "window_height": 1.62,
+              "sill": 0.63,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.07,
+                "color": "#3c322e",
+                "depth": 0.12
+              },
+              "window_surround": {
+                "width": 0.075,
+                "color": "#9d8f80"
+              },
+              "window_sill_wall": {
+                "width_extra": 0.16,
+                "depth": 0.1,
+                "color": "#9d8f80"
+              }
+            }
+          ]
+        }
       ]
     },
-    "gate": "right",
-    "carport": false,
-    "street_wall": false
-  }
+    {
+      "masses": [
+        {
+          "width": 4.02,
+          "depth": 6.44,
+          "x": -0.3,
+          "z": -0.175,
+          "base": 0,
+          "roof": "gable",
+          "roof_material": "slate",
+          "roof_pitch_deg": 38,
+          "eave": 0.22,
+          "span": 1.26,
+          "roof_ridge": "long",
+          "windowless_sides": [
+            "back"
+          ],
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.56,
+              "finish": "brick",
+              "color": "#895b50",
+              "window": "tall",
+              "window_width": 0.64,
+              "window_height": 1.49,
+              "sill": 0.58,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.07,
+                "color": "#3c322e",
+                "depth": 0.12
+              },
+              "window_sill_wall": {
+                "width_extra": 0.16,
+                "depth": 0.1,
+                "color": "#9d8f80"
+              }
+            },
+            {
+              "count": 1,
+              "height": 2.6,
+              "finish": "brick",
+              "color": "#895b50",
+              "window": "tall",
+              "window_width": 0.68,
+              "window_height": 1.62,
+              "sill": 0.63,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.07,
+                "color": "#3c322e",
+                "depth": 0.12
+              },
+              "window_surround": {
+                "width": 0.075,
+                "color": "#9d8f80"
+              },
+              "window_sill_wall": {
+                "width_extra": 0.16,
+                "depth": 0.1,
+                "color": "#9d8f80"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 4.02,
+          "depth": 6.44,
+          "x": -0.3,
+          "z": -0.175,
+          "base": 0,
+          "roof": "gable",
+          "roof_material": "slate",
+          "roof_pitch_deg": 38,
+          "eave": 0.22,
+          "span": 1.26,
+          "roof_ridge": "long",
+          "windowless_sides": [
+            "back"
+          ],
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.56,
+              "finish": "brick",
+              "color": "#895b50",
+              "window": "tall",
+              "window_width": 0.64,
+              "window_height": 1.49,
+              "sill": 0.58,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.07,
+                "color": "#3c322e",
+                "depth": 0.12
+              },
+              "window_sill_wall": {
+                "width_extra": 0.16,
+                "depth": 0.1,
+                "color": "#9d8f80"
+              }
+            },
+            {
+              "count": 1,
+              "height": 2.6,
+              "finish": "brick",
+              "color": "#895b50",
+              "window": "sliding-grille",
+              "window_width": 0.68,
+              "window_height": 1.62,
+              "sill": 0.63,
+              "balcony": "none",
+              "window_frame": {
+                "width": 0.07,
+                "color": "#3c322e",
+                "depth": 0.12
+              },
+              "window_surround": {
+                "width": 0.075,
+                "color": "#9d8f80"
+              },
+              "window_sill_wall": {
+                "width_extra": 0.16,
+                "depth": 0.1,
+                "color": "#9d8f80"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
 }

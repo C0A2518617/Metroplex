@@ -956,6 +956,11 @@ bool is_station_aligned_road_segment(
 
 } // namespace
 
+bool is_population_city_station_street(const PopulationCityBlueprint& blueprint,
+    const transport::RoadSourceSegment& segment) noexcept {
+    return is_station_aligned_road_segment(blueprint.config, blueprint.roads, segment);
+}
+
 PopulationCityConfig population_city_config_for_target(std::uint64_t target_population) {
     if (target_population == 0U)
         throw std::invalid_argument("population city target must be positive");
@@ -3636,8 +3641,6 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
             const auto [index, distance] = megaregion_center_at(f.center_x / city_width, f.center_z / city_depth);
             parcel.formation.municipality = static_cast<regional::MunicipalityId>(index + 1);
             if (!parcel.buildable) continue;
-            const bool tower_lot = f.width >= 13.0 && f.depth >= 10.0 &&
-                parcel.formation.land_use != building::BuildingUse::Industrial;
             const auto noise = mix(config.seed ^ static_cast<std::uint64_t>(f.center_x * 10) ^
                 (static_cast<std::uint64_t>(f.center_z * 10) << 24));
             const auto* road = result.roads.find_segment(parcel.formation.road_id);
@@ -3647,21 +3650,22 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
             const auto roll = (noise >> 16U) % 100U;
             const bool urban = distance < .65 || major_frontage ||
                 near_hachiyo_center(f.center_x, f.center_z);
-            // Only lots that can fit the high-density catalog may become
-            // towers. Medium-density bindings also bring larger building
-            // families to suitable urban frontages without changing the lot.
+            const bool eligible_use = parcel.formation.land_use == building::BuildingUse::Residential ||
+                parcel.formation.land_use == building::BuildingUse::Commercial ||
+                parcel.formation.land_use == building::BuildingUse::Office;
+            // Reserve the skyline for plots that can hold the main body and
+            // its podium. Narrow frontages mostly keep a mid-rise street wall.
+            const bool tower_lot = eligible_use && f.width >= 21.0 && f.depth >= 18.0;
+            const bool narrow_high_site = eligible_use && urban && !tower_lot &&
+                f.width >= 13.0 && f.depth >= 10.0 && roll < 8U;
             const auto baseline_floors = static_cast<std::uint16_t>(tower_lot && distance < .24 ?
-                (index == 0 ? 28U + noise % 43U : 12U + noise % 19U) :
+                (index == 0 ? 24U + noise % 14U : 12U + noise % 12U) :
                 parcel.formation.land_use == building::BuildingUse::Industrial ? 1U + noise % 3U :
-                tower_lot && urban && roll < (major_frontage ? 45U : 25U) ? 10U + noise % 7U :
+                tower_lot && urban && roll < (major_frontage ? 32U : 20U) ? 10U + noise % 7U :
+                narrow_high_site ? 10U + noise % 3U :
                 urban && roll < 80U ? 4U + noise % 6U : 1U + noise % 3U);
-            // Preserve existing towers while giving suitable urban lots to
-            // medium / level 2 buildings (derived from 4--9 sim floors).
             const bool medium_lot = urban && f.width >= 9.0 && f.depth >= 10.0 &&
-                baseline_floors < 10U &&
-                (parcel.formation.land_use == building::BuildingUse::Residential ||
-                 parcel.formation.land_use == building::BuildingUse::Commercial ||
-                 parcel.formation.land_use == building::BuildingUse::Office);
+                baseline_floors < 10U && eligible_use;
             const auto medium_roll = mix(noise ^ 0x4D494452495345ULL) % 100U;
             // A minority of broad commercial/office sites retain a taller
             // street wall, rather than concentrating all towers in the core.
@@ -3689,16 +3693,13 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
             for (const auto& center : terrain::hachiyo_settlements)
                 center_metres = std::min(center_metres, std::hypot(
                     f.center_x - center[0] * city_width, f.center_z - center[1] * city_depth));
-            const bool eligible_use = parcel.formation.land_use == building::BuildingUse::Residential ||
-                parcel.formation.land_use == building::BuildingUse::Commercial ||
-                parcel.formation.land_use == building::BuildingUse::Office;
             const bool suitable_lot = f.width >= 10.0 && f.depth >= 10.0;
             const auto height_roll = mix(noise ^ 0x4841434849594F34ULL) % 100U;
             if (eligible_use && suitable_lot && !parcel.station_market && !parcel.street_infill &&
                 !large_tower_site && (center_metres < 1200.0 || major_frontage)) {
-                const unsigned high_chance = center_metres < 400.0 ? 65U :
-                    center_metres < 700.0 ? 50U : center_metres < 1000.0 ? 35U :
-                    center_metres < 1200.0 ? 25U : 15U;
+                const unsigned high_chance = center_metres < 400.0 ? 36U :
+                    center_metres < 700.0 ? 26U : center_metres < 1000.0 ? 18U :
+                    center_metres < 1200.0 ? 12U : 8U;
                 if (tower_lot && height_roll < high_chance)
                     floors = std::max<std::uint16_t>(floors, 10U + (noise >> 32U) % 11U);
                 else if (height_roll < high_chance + 35U)
@@ -4009,7 +4010,27 @@ rail::RailPersistentState make_population_city_rail_fixture(
             passenger_capacity, 0.75,
             rail::RailElevationMode::Surface});
     };
+    const auto use_three_car_station = [&](std::size_t node_index, rail::RailStation& station) {
+        // Tamagawa's current local fleet is three cars. Other authored city
+        // presets still allow the through service to use longer formations.
+        if (blueprint.config.target_population != 100'000U) return;
+        const auto& before = state.nodes[node_index - 1U];
+        const auto& after = state.nodes[node_index + 1U];
+        const double heading = std::atan2(after.z - before.z, after.x - before.x);
+        constexpr auto layout = rail::RailStationLayout::CorridorThreeCar;
+        const auto spec = rail::rail_station_layout_spec(layout);
+        // Include the low street-side hall with the running corridor.
+        const building::ParcelFootprint occupied{station.x, station.z,
+            spec.half_track_length * 2., 21.6, heading};
+        if (footprint_intersects_any_road_surface(blueprint.roads, occupied) ||
+            std::any_of(blueprint.parcels.begin(), blueprint.parcels.end(), [&](const auto& parcel) {
+                return parcel.buildable && footprints_overlap(occupied, parcel.formation.footprint);
+            })) return;
+        station.layout = layout;
+        station.heading_radians = heading;
+    };
     add_station(2U, blueprint.config.enable_megaregion ? "Nishihara" : "West Gate", 2U);
+    use_three_car_station(2U, state.stations.back());
     // The current playable station topology is physically two-track.  A
     // four-platform label made the renderer emit platforms without matching
     // tracks, producing an impossible knot at the hero-view focal point.
@@ -4039,6 +4060,7 @@ rail::RailPersistentState make_population_city_rail_fixture(
         central.civic_concourse = recipe.civic_concourse;
     }
     add_station(6U, blueprint.config.enable_megaregion ? "Higashihama" : "East Works", 2U);
+    use_three_car_station(6U, state.stations.back());
     if(blueprint.config.enable_new200k) {
         for(auto& stop:state.stations)stop.layout=rail::RailStationLayout::CorridorThreeCar;
     }
@@ -4310,6 +4332,10 @@ struct LandscapeWriter {
     std::vector<std::vector<std::array<double,2>>>* public_polygons = nullptr;
     std::vector<graphics::IndividualVisualRange>* trees = nullptr;
     std::vector<graphics::IndividualVisualRange>* vehicles = nullptr;
+    bool single_winding_foliage = false;
+    graphics::LandscapeFoliage* foliage = nullptr;
+    graphics::RoadRenderMesh* foliage_pick_mesh = nullptr;
+    std::vector<graphics::IndividualVisualRange>* foliage_pick_ranges = nullptr;
     struct TrunkRange { double x=0,y=0,z=0; std::size_t first_vertex=0,first_index=0,end_vertex=0,end_index=0; bool valid=false; } last_trunk;
     std::unordered_set<std::uint64_t> tree_ids;
     std::unordered_set<std::uint64_t> vehicle_ids;
@@ -4518,13 +4544,44 @@ struct LandscapeWriter {
         const auto first_vertex=has_trunk ? last_trunk.first_vertex : mesh.vertices.size();
         const auto first_index=has_trunk ? last_trunk.first_index : mesh.indices.size();
         if(segments<6U || radius<=0.0 || height<=0.0 ||
-            !can_add(segments*8U,segments*24U)) {
+            !can_add(segments*8U,segments*(single_winding_foliage ? 12U : 24U))) {
             if(selectable && has_trunk)
                 remember_tree(cx,last_trunk.y,cz,shape_seed,first_vertex,first_index);
             last_trunk.valid=false;
             return false;
         }
-        graphics::append_compact_foliage_crown(mesh,cx,y,cz,radius,height,color,shape_seed,segments);
+        const auto variant = std::find(graphics::landscape_foliage_segments.begin(),
+            graphics::landscape_foliage_segments.end(), segments);
+        if (foliage && variant != graphics::landscape_foliage_segments.end()) {
+            const auto encode = [](float value) {
+                return static_cast<std::uint32_t>(std::lround(std::clamp(value, 0.F, 1.F) * 65535.F));
+            };
+            foliage->by_segments[variant - graphics::landscape_foliage_segments.begin()].push_back({
+                {static_cast<float>(cx),static_cast<float>(y),static_cast<float>(cz)},
+                static_cast<float>(radius),static_cast<float>(height),static_cast<std::uint32_t>(shape_seed & 255U),
+                encode(color[0]) | (encode(color[1]) << 16U), encode(color[2]) | (encode(color[3]) << 16U)});
+            if (selectable) {
+                auto& pick = *foliage_pick_mesh;
+                const auto pick_vertex = pick.vertices.size(), pick_index = pick.indices.size();
+                if (has_trunk) {
+                    pick.vertices.insert(pick.vertices.end(), mesh.vertices.begin()+first_vertex, mesh.vertices.end());
+                    pick.structural_values.resize(pick.vertices.size(), 0U);
+                    for (auto index = first_index; index < mesh.indices.size(); ++index)
+                        pick.indices.push_back(static_cast<std::uint32_t>(pick_vertex + mesh.indices[index] - first_vertex));
+                }
+                graphics::append_compact_foliage_crown(pick,cx,y,cz,radius,height,color,shape_seed,segments,false);
+                auto id=mix(shape_seed ^ static_cast<std::uint64_t>(std::llround(cx*100.0)) ^
+                    (static_cast<std::uint64_t>(std::llround(cz*100.0))<<1U) ^ 0x545245454C414E44ULL);
+                while (!id || !tree_ids.insert(id).second) id=mix(id+0x9e3779b97f4a7c15ULL);
+                foliage_pick_ranges->push_back(graphics::make_individual_visual_range(pick,id,1U,
+                    {static_cast<float>(cx),static_cast<float>(has_trunk ? last_trunk.y : y),static_cast<float>(cz)},
+                    pick_vertex,pick_index));
+            }
+            last_trunk.valid=false;
+            return true;
+        }
+        graphics::append_compact_foliage_crown(mesh,cx,y,cz,radius,height,color,shape_seed,segments,
+            !single_winding_foliage);
         if(selectable)remember_tree(cx,has_trunk ? last_trunk.y : y,cz,shape_seed,first_vertex,first_index);
         last_trunk.valid=false;
         return true;
@@ -4567,6 +4624,46 @@ double landscape_height(const terrain::TerrainHeightfield* terrain, double x, do
 }
 
 using LandscapeGroundPoint = std::array<double, 2U>;
+
+class LandscapeParcelIndex {
+public:
+    explicit LandscapeParcelIndex(std::span<const CityParcelBlueprint> parcels) : parcels_(parcels) {
+        for (std::size_t index = 0; index < parcels.size(); ++index) {
+            const auto& footprint = parcels[index].formation.footprint;
+            if (!can_index(footprint)) {
+                unindexed_.push_back(index);
+                continue;
+            }
+            const auto bounds = expanded_footprint_bounds(footprint, 0.0);
+            bins_.add({bounds.minimum_x, bounds.minimum_z},
+                {bounds.maximum_x, bounds.maximum_z}, index);
+        }
+    }
+
+    template<class Predicate>
+    bool overlaps(const building::ParcelFootprint& footprint, Predicate relevant) const {
+        const auto overlaps_parcel = [&](const auto& parcel) {
+            return relevant(parcel) && footprints_overlap(footprint, parcel.formation.footprint);
+        };
+        if (!can_index(footprint)) return std::any_of(parcels_.begin(), parcels_.end(), overlaps_parcel);
+        const auto overlaps_index = [&](std::size_t index) { return overlaps_parcel(parcels_[index]); };
+        const auto nearby = bins_.query({footprint.center_x, footprint.center_z},
+            (footprint.width + footprint.depth) * 0.5);
+        return std::any_of(nearby.begin(), nearby.end(), overlaps_index) ||
+            std::any_of(unindexed_.begin(), unindexed_.end(), overlaps_index);
+    }
+
+private:
+    static bool can_index(const building::ParcelFootprint& footprint) noexcept {
+        return std::abs(footprint.center_x) <= 1e9 && std::abs(footprint.center_z) <= 1e9 &&
+            std::isfinite(footprint.rotation) && footprint.width >= 0.0 && footprint.width <= 2048.0 &&
+            footprint.depth >= 0.0 && footprint.depth <= 2048.0;
+    }
+
+    std::span<const CityParcelBlueprint> parcels_;
+    graphics::parcel_ground::Plan::Bins bins_;
+    std::vector<std::size_t> unindexed_;
+};
 
 bool append_terrain_polygon(LandscapeWriter& writer,
                             const std::vector<LandscapeGroundPoint>& points,
@@ -4632,7 +4729,7 @@ bool footprint_intersects_extended_population_rail(
 void append_population_city_periurban_band(
     LandscapeWriter& writer, const PopulationCityBlueprint& blueprint,
     const terrain::TerrainHeightfield* terrain, double city_width,
-    double city_depth, bool include_external_rail_bed,
+    double city_depth, bool include_external_rail_bed, const LandscapeParcelIndex& parcel_index,
     PopulationCityLandscapeMetrics* metrics) {
     if (metrics == nullptr || city_width <= 0.0 || city_depth <= 0.0 ||
         blueprint.config.block_spacing <= 0.0)
@@ -4674,18 +4771,16 @@ void append_population_city_periurban_band(
         return natural_hillside(center);
     };
 
+    const auto intersects_building = [&](const building::ParcelFootprint& footprint) {
+        return parcel_index.overlaps(footprint, [](const auto& parcel) { return parcel.buildable; });
+    };
     const auto object_conflicts = [&](const building::ParcelFootprint& footprint,
                                       double rail_clearance) {
         const bool road_conflict = footprint_intersects_any_road_surface(
             blueprint.roads, footprint, 0.75);
         const bool rail_conflict = footprint_intersects_extended_population_rail(
             blueprint.config, footprint, rail_clearance, rail_extension);
-        const bool building_conflict = std::any_of(
-            blueprint.parcels.begin(), blueprint.parcels.end(),
-            [&](const auto& parcel) {
-                return parcel.buildable && footprints_overlap(
-                    footprint, parcel.formation.footprint);
-            });
+        const bool building_conflict = intersects_building(footprint);
         if (road_conflict || rail_conflict || building_conflict)
             ++metrics->periurban_clearance_rejections;
         return std::array<bool, 3U>{{
@@ -4705,11 +4800,7 @@ void append_population_city_periurban_band(
         if (footprint_intersects_extended_population_rail(
                 blueprint.config, footprint, rail_clearance, rail_extension))
             ++metrics->periurban_rail_clearance_violations;
-        if (std::any_of(blueprint.parcels.begin(), blueprint.parcels.end(),
-                [&](const auto& parcel) {
-                    return parcel.buildable && footprints_overlap(
-                        footprint, parcel.formation.footprint);
-                }))
+        if (intersects_building(footprint))
             ++metrics->periurban_building_clearance_violations;
         return true;
     };
@@ -7201,6 +7292,14 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
     PopulationCityLandscapeResult result{};
     if (blueprint.config.enable_frontage_city) return result; // durable ordinary parcel ground owns the scene
     LandscapeWriter writer{result.mesh, maximum_vertices, maximum_indices};
+    // The standalone gameplay landscape uses CullNone in colour and depth.
+    writer.single_winding_foliage = blueprint.config.enable_megaregion &&
+        parcel_surface_owner == PopulationCityParcelSurfaceOwner::ParcelLife && !include_rail_visuals;
+    if (writer.single_winding_foliage) {
+        writer.foliage = &result.foliage;
+        writer.foliage_pick_mesh = &result.foliage_pick_mesh;
+        writer.foliage_pick_ranges = &result.foliage_pick_ranges;
+    }
     writer.trees=&result.trees;
     writer.vehicles=&result.vehicles;
     const bool owns_private_ground=parcel_surface_owner==PopulationCityParcelSurfaceOwner::LandscapePreview;
@@ -7799,6 +7898,12 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                         const double depth = z_edges[last_z] - z_edges[first_z];
                         if (depth < minimum_span || width * depth < minimum_area)
                             continue;
+                        // This search keeps the first equal-scoring court.
+                        // Skip collision queries for candidates that cannot win.
+                        const double aspect = std::min(width, depth) /
+                            std::max(width, depth);
+                        const double score = width * depth * (0.72 + aspect * 0.28);
+                        if (!(score > best_score)) continue;
                         const EmptyCourt candidate{x_edges[first_x], x_edges[last_x],
                             z_edges[first_z], z_edges[last_z]};
                         const bool blocked = std::any_of(blockers.begin(), blockers.end(),
@@ -7818,13 +7923,8 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                             footprint_intersects_rail(
                                 blueprint.config, footprint))
                             continue;
-                        const double aspect = std::min(width, depth) /
-                            std::max(width, depth);
-                        const double score = width * depth * (0.72 + aspect * 0.28);
-                        if (score > best_score) {
-                            best = candidate;
-                            best_score = score;
-                        }
+                        best = candidate;
+                        best_score = score;
                     }
                 }
             }
@@ -9778,16 +9878,12 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
     const auto route_count = horizontal_route_count +
         static_cast<std::size_t>(blueprint.config.blocks_x + 1U);
     std::vector<std::vector<CentralFrontageBandPlan>> frontage_routes(route_count);
+    const LandscapeParcelIndex landscape_parcels(blueprint.parcels);
     const auto overlaps_authored_parcel = [&](const building::ParcelFootprint& candidate) {
-        return std::any_of(blueprint.parcels.begin(), blueprint.parcels.end(),
-            [&](const auto& parcel) {
-                if (!parcel.buildable &&
-                    (parcel.open_space == OpenSpaceType::None ||
-                     parcel.open_space == OpenSpaceType::RailCorridor))
-                    return false;
-                return footprints_overlap(candidate,
-                    parcel.formation.footprint);
-            });
+        return landscape_parcels.overlaps(candidate, [](const auto& parcel) {
+            return parcel.buildable || (parcel.open_space != OpenSpaceType::None &&
+                parcel.open_space != OpenSpaceType::RailCorridor);
+        });
     };
     for (const auto& parcel : blueprint.parcels) {
         if (!parcel.buildable ||
@@ -11762,7 +11858,7 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
     if (!writer.truncated)
         append_population_city_periurban_band(
             writer, blueprint, terrain, city_width, city_depth,
-            !include_rail_visuals && !blueprint.config.enable_megaregion, &result.metrics);
+            !include_rail_visuals && !blueprint.config.enable_megaregion, landscape_parcels, &result.metrics);
     if (!writer.truncated)
         append_population_city_rail_corridor(
             writer, blueprint, terrain, city_width, include_rail_visuals,

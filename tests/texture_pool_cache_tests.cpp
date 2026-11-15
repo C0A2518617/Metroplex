@@ -34,9 +34,12 @@ int main() {
     constexpr auto slice = texture_mip_bytes(512, true);
     check(slice == 349552, "BC7 includes the two minimum-sized tail blocks");
     TexturePoolCache cache(slice * 2);
+    const auto initial_generation = cache.reference_generation();
     std::array<std::uint32_t, 2> first{2001, 4000000000U};
     cache.begin_frame(first);
+    check(cache.reference_generation() == initial_generation, "usage tracking does not change reference generation");
     check(cache.acquire(first[0], 0).has_value(), "first stable ID uploaded");
+    check(cache.reference_generation() != initial_generation, "new mapping invalidates reference tables");
     check(cache.acquire(first[1], 0).has_value(), "large sparse stable ID uploaded");
     check(cache.allocated_bytes() <= cache.budget(), "budget respected");
     check(!cache.acquire(2002, 0), "all requested slots protected");
@@ -46,13 +49,18 @@ int main() {
     check(replacement && replacement->upload && replacement->evicted_id, "LRU replaced an unused slot");
     check(!cache.reference(replacement->evicted_id).resident, "evicted IDs never alias reused slots");
     check(cache.reference(2002).resident, "new ID resolves");
+    const auto resident_generation = cache.reference_generation();
     check(!cache.acquire(2002, 0)->upload, "resident request causes no transfer");
+    cache.begin_frame(next);
+    check(cache.reference_generation() == resident_generation, "resident reuse preserves reference tables");
     const auto before = cache.allocated_bytes();
     auto candidate = cache;
     candidate.begin_frame(first);
     check(candidate.acquire(first[0], 0).has_value(), "staging copy admits reload");
     check(cache.allocated_bytes() == before && cache.reference(2002).resident,
         "failed/unpublished staging cannot change live mapping");
+    check(cache.reference_generation() == resident_generation && candidate.reference_generation() != resident_generation,
+        "unpublished staging invalidates only its own reference generation");
 
     TexturePoolCache aligned(slice * 2);
     aligned.begin_frame(next);
@@ -72,6 +80,16 @@ int main() {
     check(mixed.capacity(0) == 0 && !mixed.reference(2002).resident,
         "reclaimed group invalidates all its IDs");
     check(mixed.reference(3000).pool == 2, "GPU pool numbering is one based");
+
+    TexturePoolCache failed_growth(slice);
+    failed_growth.begin_frame(next);
+    check(failed_growth.acquire(2002, 0).has_value(), "small pool resident before failed growth");
+    const auto before_failed_growth = failed_growth.reference_generation();
+    const std::array<std::uint32_t, 1> too_large{3001};
+    failed_growth.begin_frame(too_large);
+    check(!failed_growth.acquire(3001, 2) && !failed_growth.reference(2002).resident &&
+        failed_growth.reference_generation() != before_failed_growth,
+        "failed allocation still invalidates references if it reclaimed another pool");
 
     TexturePoolCache shrink(texture_mip_bytes(512, false) + texture_mip_bytes(1024, true));
     const std::array<std::uint32_t, 2> rgba_pair{3, 2001};

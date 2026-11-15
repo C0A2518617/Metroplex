@@ -1,8 +1,8 @@
 {
   "id": "com-low-fishmonger-02",
   "extends": "shop-house",
-  "revision": 4,
-  "name": "紺鼠金属壁と片流れ屋根の鮮魚店住宅",
+  "revision": 6,
+  "name": "荷受けの脇路地を持つ鮮魚店",
   "use": "commercial",
   "density": "low",
   "level": 1,
@@ -12,92 +12,61 @@
   "seed": 730102,
   "masses": [
     {
-      "width": {
-        "min": 4.698,
-        "max": 5.4
-      },
-      "depth": {
-        "min": 5.046,
-        "max": 5.8
-      },
-      "x": 0,
-      "z": -0.5,
+      "width": 5,
+      "depth": 5.9,
+      "x": 0.66,
+      "z": 0.35,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 3.02,
-            "max": 3.18
-          },
+          "height": 3.05,
           "finish": "ceramic-tile",
-          "color": {
-            "any": [
-              "#83948d",
-              "#5c6566",
-              "#665b53"
-            ]
-          },
+          "color": "#87968d",
           "window": "small",
-          "window_width": {
-            "min": 0.63,
-            "max": 0.721
-          },
-          "window_height": {
-            "min": 0.585,
-            "max": 0.67
-          },
-          "sill": 1.5,
+          "window_width": 0.66,
+          "window_height": 0.53,
+          "sill": 1.85,
           "balcony": "none"
         },
         {
           "count": 1,
-          "height": {
-            "min": 2.82,
-            "max": 2.98
-          },
-          "finish": "metal-siding",
-          "color": {
-            "any": [
-              "#656b70",
-              "#6b7577",
-              "#697f83"
-            ]
-          },
+          "height": 2.71,
+          "finish": "standing-seam",
+          "color": "#566b72",
           "window": "ribbon",
-          "window_width": {
-            "min": 1.44,
-            "max": 1.648
-          },
-          "window_height": {
-            "min": 0.855,
-            "max": 0.978
-          },
-          "sill": 1.15,
+          "window_width": 2.0,
+          "window_height": 0.66,
+          "sill": 1.25,
           "balcony": "none",
           "emphasized_mullions": true,
-          "spandrel_color": {
-            "any": [
-              "#344653",
-              "#496e77"
-            ]
+          "standing_seam_width": 0.032,
+          "window_frame": {
+            "width": 0.065,
+            "color": "#465054",
+            "depth": 0.12
           }
         }
       ],
-      "roof": "shed",
+      "roof": "rear-shed",
       "roof_material": "corrugated",
-      "roof_pitch_deg": {
-        "min": 11,
-        "max": 17
-      },
-      "eave": {
-        "min": 0.21,
-        "max": 0.28
-      },
-      "span": {
-        "min": 3.572,
-        "max": 4.256
-      }
+      "roof_pitch_deg": 8,
+      "eave": 0,
+      "span": 4.5,
+      "windowless_sides": [
+        "right",
+        "back"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": -1.25,
+          "count": 1,
+          "width": 1.1,
+          "height": 2.1,
+          "personnel": true
+        }
+      ]
     }
   ],
   "storefront": {
@@ -107,24 +76,256 @@
         "text": "魚処 みな瀬",
         "style": "navy-white"
       }
-    ]
+    ],
+    "type": "glass-sash",
+    "bays": 1
   },
   "attachments": {
-    "ac_units": 1,
-    "meters": {
-      "min": 1,
-      "max": 2
-    },
-    "downpipes": {
-      "min": 1,
-      "max": 2
-    },
-    "ducts": true
+    "ac_units": 0,
+    "water_heaters": 0,
+    "meters": 0,
+    "downpipes": 1,
+    "antenna": false,
+    "planters": false
   },
   "variants": 5,
   "site": {
+    "kind": "landscaped",
+    "boundary": "none",
     "carport": false,
-    "street_wall": true
+    "street_wall": false
   },
-  "variants_count": 4
+  "variants_count": 4,
+  "ground": "shop-house",
+  "shapes": [
+    {},
+    {
+      "masses": [
+        {
+          "width": 5,
+          "depth": 5.9,
+          "x": 0.66,
+          "z": 0.35,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.05,
+              "finish": "ceramic-tile",
+              "color": "#87968d",
+              "window": "small",
+              "window_width": 0.66,
+              "window_height": 0.53,
+              "sill": 1.85,
+              "balcony": "none"
+            },
+            {
+              "count": 1,
+              "height": 2.71,
+              "finish": "standing-seam",
+              "color": "#566b72",
+              "window": "fixed",
+              "window_width": 1.3,
+              "window_height": 0.76,
+              "sill": 1.25,
+              "balcony": "none",
+              "emphasized_mullions": true,
+              "standing_seam_width": 0.032,
+              "window_frame": {
+                "width": 0.065,
+                "color": "#465054",
+                "depth": 0.12
+              }
+            }
+          ],
+          "roof": "shed",
+          "roof_material": "corrugated",
+          "roof_pitch_deg": 8,
+          "eave": 0.12,
+          "span": 1.95,
+          "windowless_sides": [
+            "right"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": -1.25,
+              "count": 1,
+              "width": 1.1,
+              "height": 2.1,
+              "personnel": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 5,
+          "depth": 4.45,
+          "x": 0.66,
+          "z": 1.075,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.05,
+              "finish": "ceramic-tile",
+              "color": "#87968d",
+              "window": "small",
+              "window_width": 0.66,
+              "window_height": 0.53,
+              "sill": 1.85,
+              "balcony": "none"
+            },
+            {
+              "count": 1,
+              "height": 2.71,
+              "finish": "standing-seam",
+              "color": "#566b72",
+              "window": "small",
+              "window_width": 0.72,
+              "window_height": 0.59,
+              "sill": 1.25,
+              "balcony": "none",
+              "emphasized_mullions": true,
+              "standing_seam_width": 0.032,
+              "window_frame": {
+                "width": 0.065,
+                "color": "#465054",
+                "depth": 0.12
+              }
+            }
+          ],
+          "roof": "rear-shed",
+          "roof_material": "corrugated",
+          "roof_pitch_deg": 10.3,
+          "eave": 0,
+          "span": 1.4,
+          "windowless_sides": [
+            "right",
+            "back"
+          ]
+        },
+        {
+          "width": 3.15,
+          "depth": 2.1,
+          "x": 1.21,
+          "z": -1.55,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.49,
+              "finish": "metal-siding",
+              "color": "#8c9797",
+              "window": "louvre",
+              "window_width": 0.62,
+              "window_height": 0.54,
+              "sill": 1.65,
+              "balcony": "none"
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.1,
+          "span": 3,
+          "windowless_sides": [
+            "right"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": -0.55,
+              "count": 1,
+              "width": 1.1,
+              "height": 2.1,
+              "personnel": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 4.58,
+          "depth": 5.9,
+          "x": 0.87,
+          "z": 0.35,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.05,
+              "finish": "ceramic-tile",
+              "color": "#87968d",
+              "window": "small",
+              "window_width": 0.66,
+              "window_height": 0.53,
+              "sill": 1.85,
+              "balcony": "none"
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.06,
+          "span": 4.0,
+          "windowless_sides": [
+            "right"
+          ],
+          "loading_entrances": [
+            {
+              "side": "back",
+              "position": -1.25,
+              "count": 1,
+              "width": 1.1,
+              "height": 2.1,
+              "personnel": true
+            }
+          ]
+        },
+        {
+          "width": 5,
+          "depth": 5.42,
+          "x": 0.66,
+          "z": 0.1,
+          "base": 3.2,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.71,
+              "finish": "standing-seam",
+              "color": "#566b72",
+              "window": "fixed",
+              "window_width": 2.15,
+              "window_height": 0.91,
+              "sill": 0.88,
+              "balcony": "none",
+              "emphasized_mullions": true,
+              "standing_seam_width": 0.032,
+              "window_frame": {
+                "width": 0.065,
+                "color": "#465054",
+                "depth": 0.12
+              }
+            }
+          ],
+          "roof": "rear-shed",
+          "roof_material": "corrugated",
+          "roof_pitch_deg": 8.7,
+          "eave": 0,
+          "span": 4.8,
+          "soffit": true,
+          "windowless_sides": [
+            "right",
+            "back"
+          ]
+        }
+      ]
+    }
+  ]
 }

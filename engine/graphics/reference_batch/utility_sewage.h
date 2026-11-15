@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "engine/graphics/reference_batch/facility_props.h"
 namespace batch_sewage_site {
 inline void surface(const batch_water_sites::Site& s,double x,double z,double w,double d,double y,double h,const Material& m,unsigned id) {
@@ -9,116 +9,174 @@ inline void surface(const batch_water_sites::Site& s,double x,double z,double w,
 }
 // Lathed profile gives the digester its tapered lower end and rounded crown.
 inline void egg(const batch_water_sites::Site& s,double x,double z) {
-    constexpr double pi=3.141592653589793;
-    const double rad[]={1.6,3.4,5.3,6.7,7.4,7.5,7.2,6.5,5.5,4.1,2.5,1.0,0.1};
-    for(int j=0;j<12;++j) for(int i=0;i<32;++i) {
-        auto point=[&](int k,int n)->Point { double a=2*pi*k/32.; return {x+rad[n]*std::cos(a),s.g+.4+2.*n,z+rad[n]*std::sin(a)}; };
-        append_quad(s.mesh,s.x,s.z,s.r,{point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1)},s.m.white,1,1);
-    }
-    s.cylinder(x,z,1.5,24.4,1,s.m.steel,16);
-    for(int i=0;i<16;++i) { double a=2*pi*i/16.;
-        for(int j=1;j<11;++j) { double rr=(rad[j]+rad[j+1])*.5+.05;
-            append_box(s.mesh,s.x,s.z,s.r,x+rr*std::cos(a),z+rr*std::sin(a),.09,.09,s.g+.4+j*2.,2.,s.m.steel); }
-    }
-    s.box(x,z,18,1,4,.35,s.m.pipe); s.box(x+8,z,1,1,.2,4,s.m.pipe);
-    s.box(x,z+8,16,2,5,.25,s.deck());
-    for(double dx:{-7.,7.}) s.box(x+dx,z+8,.12,2,5.2,1,s.m.steel);
-    // Spiral service stair follows the tank profile, with a continuous outer rail.
-    for(int i=0;i<36;++i) {
-        const double a=6.283185307179586*i/18., radius=8.5, yy=.3+i*.64;
-        append_box(s.mesh,s.x,s.z,s.r,x+radius*std::cos(a),z+radius*std::sin(a),
-            1.8,2.3,s.g+yy,.13,s.m.steel,a);
-        if(i%2==0) s.box(x+9.4*std::cos(a),z+9.4*std::sin(a),.1,.1,yy,1.1,s.m.steel);
-        append_box(s.mesh,s.x,s.z,s.r,x+9.4*std::cos(a),z+9.4*std::sin(a),
-            .1,3.3,s.g+yy+1.1,.1,s.m.steel,a);
+    constexpr std::array radii{2.7,3.9,5.3,6.7,7.4,7.5,7.2,6.5,5.5,4.1,2.5,1.0,.45};
+    s.cylinder(x,z,3.3,.24,1.8,s.concrete(),24);
+    for (std::size_t ring=0; ring+1<radii.size(); ++ring)
+        append_cylinder_frustum(s.mesh,s.x,s.z,s.r,x,z,radii[ring],radii[ring+1],
+            s.g+1.95+1.85*ring,1.85,32,s.m.white,false,false);
+    s.cylinder(x,z,.58,24.15,.56,s.m.steel,12);
+    s.box(x,z,14,1.55,10.2,.19,s.deck());
+    for (const double edge : {-1.,1.}) {
+        s.box(x,z+edge*.70,14,.08,11.28,.075,s.m.steel);
+        for (int post=0; post<=7; ++post) s.box(x-7+post*2,z+edge*.70,.09,.09,10.39,.93,s.m.steel);
     }
 }
 inline void build(const batch_water_sites::Site& s) {
-    s.box(0,0,219,159,.05,.1,batch_facility_props::tint(s,.35F,.40F,.31F));
-    surface(s,0,0,205,145,.16,.1,s.pavement(),1375);
-    surface(s,-70,-36,70,70,.27,.08,s.concrete(),1372);
-    surface(s,36,-38,68,68,.27,.08,s.concrete(),1372);
-    surface(s,-70,30,63,45,.27,.08,s.concrete(),1372);
-    for(int i=0;i<6;++i) { double z=-65+i*10.; s.basin(-80,z,40,8,2); s.travelling_bridge(-80,z,40,8);
-        for(double x:{-94.,-86.,-78.,-70.,-62.}) { s.box(x,z,.3,7,1.4,.3,s.m.pipe); s.box(x,z-3,.3,.3,.8,.7,s.m.pipe); }
-    }
-    s.basin(-38,-5,60,12,4); s.travelling_bridge(-38,-5,60,12);
-    for(double a:{20.,53.}) for(double b:{-54.,-21.}) {
-        { auto wall=s.concrete(); wall.texture_id=1412; wall.uv_scale=1.F/3.F; s.cylinder(a,b,14,.25,1.2,wall,32); } s.round_water(a,b,13.5,1.46,3);
-        for(int i=0;i<32;++i) { double t=6.283185307179586*i/32.;
-            append_box(s.mesh,s.x,s.z,s.r,a+13.75*std::cos(t),b+13.75*std::sin(t),.5,2.75,s.g+1.35,.35,s.dark_concrete(),t);
-            { auto moss=s.m.white; moss.uv_scale=.5F; const auto first=s.mesh.vertices.size();
-              append_box(s.mesh,s.x,s.z,s.r,a+11.7*std::cos(t),b+11.7*std::sin(t),.32,2.35,s.g+1.5,.06,moss,t);
-              for(auto k=first;k<s.mesh.vertices.size();++k) s.mesh.vertices[k].authored_texture_id=1413U; }
+    using namespace batch_pump_sites;
+    const auto blue = material(s,1390,{.27F,.44F,.49F,1});
+    const auto roof = material(s,1415,{.36F,.46F,.42F,1});
+    const auto weathered = material(s,1412,{.62F,.70F,.60F,1});
+    const auto stripe = material(s,0,{.83F,.73F,.22F,1});
+    const auto concrete = s.concrete();
+    const auto steel = material(s,1390,{.48F,.56F,.53F,1});
+    s.box(0,0,219,159,.05,.10,s.weeds());
+    surface(s,0,-18,207,113,.15,.10,s.concrete(),1372);
+    surface(s,0,45,200,51,.15,.10,s.pavement(),1375);
+    surface(s,-34,68.9,12,21.5,.25,.06,s.pavement(),1374);
+    surface(s,19,73,9.5,13.5,.25,.06,s.concrete(),1372);
+    surface(s,92,70,9,20,.25,.06,s.pavement(),1374);
+    s.box(-34,18,10,51,.26,.06,s.pavement());
+    s.box(95,-10,7,65,.26,.06,s.pavement());
+
+    // Screened influent and the covered first stage sit beside the main reactor bank.
+    building(s,-92,-55,11,25,4.1,false,{.68F,.73F,.67F,1});
+    s.box(-92,-55,10.6,24.6,4.70,.12,roof);
+    s.basin(-67,-62,36,11,4,Color{.22F,.24F,.17F,1});
+    s.box(-67,-66.6,35.2,1.4,1.32,.18,s.deck());
+    for (int i=0; i<4; ++i) s.box(-80+i*9,-62,1.7,10.5,1.33,.16,s.deck());
+    for (int i=0; i<4; ++i) {
+        const double z=-47.5+13.5*i;
+        s.basin(-68,z,48,10.5,2,Color{.18F,.21F,.15F,1});
+        for (const double x : {-89.,-85.,-81.,-77.}) {
+            s.box(x,z,3.6,9.7,1.35,.24,weathered);
+            s.box(x,z+.8,1.0,1.7,1.59,.09,steel);
         }
-        s.box(a,b,27,1.5,1.65,.25,s.deck()); s.box(a+6,b+4,12,.3,1.53,.18,s.m.steel);
-        s.cylinder(a,b,1,1.65,1,s.m.steel);
-        for(double dx:{-10.,-5.,0.,5.,10.}) s.box(a+dx,b+.65,.12,.12,1.9,1,s.m.steel);
-        s.box(a,b+.65,26,.12,2.85,.12,s.m.steel);
+        s.travelling_bridge(-59,z,28,10.5);
+        s.box(-45,z,.6,10.5,1.34,.26,blue);
     }
-    egg(s,-78,30); egg(s,-57,30);
-    // Four storey administration block with two-tone facade, bands, mullions and canopy.
-    surface(s,-13,37,40,15,.3,13,s.m.white,1380);
-    surface(s,-13,37,40.2,15.2,.3,3,s.concrete(),1383);
-    surface(s,-13,37,40.5,15.5,13.3,.35,s.concrete(),1377);
-    for(int f=0;f<4;++f) { double y=1.4+f*3.;
-        for(double side:{-1.,1.}) { s.box(-13,37+side*7.56,36,.12,y,1.5,s.m.window);
-            for(int i=0;i<10;++i) s.box(-30+i*3.8,37+side*7.65,.12,.12,y,1.5,s.m.white); }
+    s.basin(-32,-42,4,50,4,Color{.17F,.25F,.21F,1});
+    for (const double z : {-53.,-30.}) {
+        pipe(s,{-40,1.0,z},{-6,1.0,z},.32,blue,12);
+        for (const double x : {-38.,-27.,-16.,-9.}) s.box(x,z,.75,.65,.24,.44,concrete);
     }
-    for(double side:{-1.,1.}) for(int f=0;f<4;++f) for(double dz:{-4.,0.,4.})
-        s.box(-13+side*20.1,37+dz,.12,1.5,1.4+f*3.,1.8,s.m.window);
-    s.box(-13,28.5,9,2.5,3.5,.3,s.m.steel); s.box(-24,37,5,4,13.7,1.8,s.m.steel);
-    s.box(-4,37,6,3,13.7,1.5,s.m.steel);
-    surface(s,30,38,27,14,.3,7,s.concrete(),1383);
-    for(int i=0;i<5;++i) { s.box(20+i*5.,30.9,3,.14,2,3,s.m.steel); for(int k=0;k<5;++k) s.box(20+i*5.,30.8,3,.12,2.2+k*.5,.12,s.m.white); }
-    for(int i=0;i<4;++i) { surface(s,18+i*9.,54,7,5,.3,3.5,s.m.white,1383); s.box(18+i*9.,51.45,5,.1,1,2,s.m.steel); }
-    // Cylindrical tank with domed roof, ladder and top rail.
-    s.cylinder(70,32,7,.3,10,s.m.white,32);
-    for(int j=0;j<5;++j) { double r=7*std::sqrt(1.-(j+1.)*(j+1.)/36.); append_cylinder_frustum(s.mesh,s.x,s.z,s.r,70,32,j?7*std::sqrt(1.-j*j/36.):7,r,s.g+10.3+j*.7,.7,32,s.m.white,true,true); }
-    for(double dx:{-.5,.5}) s.box(77,32+dx,.1,.1,1,12,s.m.steel);
-    for(int i=0;i<12;++i) s.box(77,32,.12,1,1+i,.1,s.m.steel);
-    for(int i=0;i<5;++i) { double y=3+i*2.;
-        s.box(77.55,32,.1,1.5,y,.1,s.m.steel);
-        for(double dz:{-.75,.75}) s.box(77.25,32+dz,.7,.1,y,.1,s.m.steel);
+
+    // Four final settling pools read as one process block. The fixed bridges
+    // reach the centre drives from the deck on both sides of each pool.
+    for (const double x : {17.,57.}) for (const double z : {-50.,-12.}) {
+        constexpr double radius=15.;
+        s.cylinder(x,z,radius,.26,1.12,weathered,32);
+        s.round_water(x,z,radius-.46,1.39,3);
+        for (int i=0; i<32; ++i) {
+            const double theta=6.283185307179586*i/32;
+            append_box(s.mesh,s.x,s.z,s.r,x+(radius-.25)*std::cos(theta),
+                z+(radius-.25)*std::sin(theta),.50,2.92,s.g+1.24,.44,s.basin_edge(),theta);
+        }
+        s.bridge(x,z,radius*2+2);
+        s.cylinder(x,z,1.06,1.63,.73,blue,16);
+        s.cylinder(x,z,.82,2.36,.10,steel,16);
+        for (const double sign : {-1.,1.}) for (int step=0; step<6; ++step)
+            s.box(x,z+sign*(radius+2.45-step*.25),2.1,.26,.255,.18+step*.20,concrete);
     }
-    for(int i=0;i<3;++i) s.cylinder(85,15+i*8.,2,.3,5,s.m.white,16);
-    // Spherical gas holder on a short support frame.
-    for(int j=0;j<12;++j) { double lo=-1.+j/6., hi=-1.+(j+1)/6.;
-        append_cylinder_frustum(s.mesh,s.x,s.z,s.r,87,-8,std::max(.03,5*std::sqrt(1-lo*lo)),5*std::sqrt(1-hi*hi),s.g+4+j*10./12.,10./12.,24,s.m.white,true,true);
+    s.basin(84,-31,7,58,4,Color{.10F,.26F,.27F,1});
+    for (const double z : {-54.,-28.,-7.}) s.box(84,z,9,1.7,1.33,.18,s.deck());
+
+    // The left return contains the sludge process and a short tanker apron.
+    s.box(-75,27,61,42,.25,.09,concrete);
+    egg(s,-91,12);
+    egg(s,-66,12);
+    s.box(-78.5,12,11,1.55,10.2,.19,s.deck());
+    for (const double edge : {-1.,1.}) {
+        s.box(-78.5,12+edge*.70,11,.08,11.28,.075,steel);
+        for (int post=0; post<6; ++post) s.box(-83.5+post*2,12+edge*.70,.09,.09,10.39,.93,steel);
     }
-    for(double dx:{-3.,3.}) for(double dz:{-3.,3.}) s.box(87+dx,-8+dz,.4,.4,.3,5,s.m.steel);
-    for(double z:{8.,10.}) { surface(s,48,z,60,1.7,4,1.6,s.m.pipe,1416); for(double x:{20.,40.,60.,75.}) { s.box(x,z,.4,.4,.3,4,s.m.steel); s.box(x,z,1.4,.3,4.8,.25,s.m.warning); } }
-    for(int i=0;i<12;++i) { double a=6.283185307179586*i/12.;
-        s.box(70+6.3*std::cos(a),32+6.3*std::sin(a),.14,.14,11.3,1.1,s.m.steel);
-        append_box(s.mesh,s.x,s.z,s.r,70+6.3*std::cos(a),32+6.3*std::sin(a),.12,3.3,s.g+12.3,.12,s.m.steel,a);
+    pipe(s,{-91,4.8,7},{-66,4.8,7},.36,blue,16);
+    for (const double x : {-91.,-66.}) pipe(s,{x,4.8,7},{x,4.8,12},.36,blue,16);
+    for (const double x : {-84.,-74.}) {
+        s.box(x,7,.28,.28,.24,4.62,steel);
+        s.box(x,7,1.0,1.0,.24,.35,concrete);
     }
-    // Roadside drainage, access covers and painted parking area.
-    surface(s,0,59,180,1,.27,.08,s.m.white,1413);
-    for(double z:{58.3,60.}) s.box(0,z,180,.25,.3,.25,s.concrete());
-    for(int i=0;i<30;++i) s.box(-87+i*6.,59,1.2,.8,.36,.06,s.m.steel);
-    surface(s,0,66,80,6,.27,.08,s.m.white,1414);
-    for(int i=0;i<9;++i) { double x=-80+i*20.;
-        s.cylinder(x,61,.55,.3,.08,s.m.steel,12);
-        surface(s,x+5,61,1.1,1.1,.3,.08,s.m.white,1417);
+    building(s,-78,33,35,16,7.2,false,{.77F,.76F,.69F,1});
+    s.box(-78,33,34.6,15.6,7.81,.13,roof);
+    for (const double x : {-88.,-77.,-66.}) {
+        s.box(x,41.08,5.3,.12,.26,4.3,steel);
+        s.box(x,42.4,6.05,2.55,4.69,.29,roof);
     }
-    batch_facility_props::parking(s,-15,66,10);
-    // Vacuum tanker parked beside the service road.
-    s.box(83,55,6,2.5,.7,2.3,s.m.white);
-    s.box(83,55,5.5,2.1,3.,.4,s.m.steel);
-    s.box(88,55,2.5,2.5,.6,2.3,s.m.white);
-    for(double x:{81.,84.,88.}) for(double z:{53.6,56.4}) s.box(x,z,1,.45,.3,1,s.m.steel);
-    // Gantry crane and yard lights.
-    for(double x:{-49.,-27.}) { s.box(x,12,.5,.5,.3,8,s.m.steel); s.box(x,21,.5,.5,.3,8,s.m.steel); s.box(x,16.5,.5,9,8, .5,s.m.steel); }
-    s.box(-38,16.5,22,.6,8,.6,s.m.warning);
-    for(double x:{-99.,0.,96.}) for(double z:{-70.,65.}) { batch_facility_props::lights(s,x,z); }
-    for(int i=0;i<7;++i) s.tree(-98+i*32.,75,201U+i);
-    const batch_facility_props::Rect occupied[]={
-        {-80,-40,44,62},{-38,-5,64,16},{20,-54,30,30},{53,-54,30,30},
-        {20,-21,30,30},{53,-21,30,30},{-78,30,20,20},{-57,30,20,20},
-        {-13,37,43,18},{30,38,30,17},{31,54,36,8},{70,32,17,17},
-        {85,23,7,24},{87,-8,13,13},{48,9,62,5},{-38,16,25,13},
-        {0,65,220,12},{0,0,9,145}};
-    batch_facility_props::fill(s,occupied,18,-102,102,-70,70,270,1);
-    s.fence(220,160,0);
+    for (const double x : {-96.,-57.}) s.box(x,46,.10,8,.251,.03,stripe);
+
+    building(s,19,40,39,18,10.0,false,{.78F,.81F,.75F,1});
+    s.box(19,40,38.6,17.6,10.62,.12,roof);
+    s.box(19,49.10,10.5,.12,.35,2.65,s.m.window);
+    s.box(19,50.5,13.1,3.4,3.20,.3,blue);
+    for (const double x : {13.2,24.8}) s.box(x,51.7,.30,.30,.25,2.95,steel);
+    s.box(19,60,8.5,17,.31,.06,concrete);
+    for (int slot=0; slot<=6; ++slot)
+        s.box(39+4.*slot,57,.095,5.4,.251,.035,stripe);
+    building(s,79,31,19,11,4.0,false,{.65F,.70F,.65F,1});
+    s.box(79,31,18.6,10.6,4.62,.12,roof);
+    for (const double x : {-100.,-30.,54.,101.}) light(s,x,65,6.5);
+    for (const double x : {-88.,-66.,-53.,-12.,8.,32.,57.,76.})
+        s.tree(x,73,static_cast<unsigned>(230+x));
+    constexpr std::array openings{std::pair{-40.,-28.},std::pair{14.,24.},std::pair{87.5,96.5}};
+    batch_facility_props::perimeter_with_gates(s,219.5,159.5,openings);
+}
+
+inline void build_compact(const batch_water_sites::Site& s) {
+    using namespace batch_pump_sites;
+    const auto concrete = material(s,1372,{.86F,.83F,.75F,1});
+    const auto teal = material(s,1390,{.33F,.54F,.50F,1});
+    const auto blue_pipe = material(s,1390,{.53F,.67F,.69F,1});
+    const auto wall = Color{.88F,.85F,.69F,1};
+    s.box(0,0,89.5,64.5,.05,.10,s.weeds());
+    s.box(0,-3,86,55,.14,.13,concrete);
+    s.box(-20,0,42,60,.27,.07,s.pavement());
+    s.box(0,28,84,5,.15,.10,s.pavement());
+
+    // Office and staff parking occupy the left half of the entrance elevation.
+    building(s,-26,4,22,13,6.5,false,wall);
+    s.box(-26,4,21.65,12.65,7.00,.12,teal);
+    s.box(-26,-3.2,4.5,1.55,2.85,.25,teal);
+    s.box(-26,-2.58,2.6,.08,.38,2.38,s.m.window);
+    s.box(-26,-3.3,4.75,1.7,.25,.22,concrete);
+    building(s,-28,17,13,8,6.3,false,wall);
+    s.box(-28,17,12.7,7.7,6.82,.12,teal);
+    batch_facility_props::parking(s,-35,-17,5);
+
+    building(s,-7,-21,13,6,3.0,false,{.77F,.76F,.68F,1});
+    for (double x : {9.,32.}) {
+        const double z=-11.;
+        s.cylinder(x,z,10.,.28,.75,concrete,32);
+        s.round_water(x,z,9.57,1.05,3);
+        for (unsigned i=0;i<32;++i) {
+            const double a=6.283185307179586*i/32;
+            append_box(s.mesh,s.x,s.z,s.r,x+9.77*std::cos(a),z+9.77*std::sin(a),
+                .47,1.97,s.g+.98,.55,s.basin_edge(),a);
+        }
+        s.bridge(x,z,21.6);
+        s.cylinder(x,z,.7,1.64,.55,s.m.steel,16);
+        for (int step=0;step<6;++step)
+            s.box(x,z-12.62+step*.31,1.8,.32,.27,step*.223+.18,concrete);
+        s.cylinder(x-2.7,-25.7,1.55,.27,1.35,concrete,20);
+        s.cylinder(x-2.7,-25.7,1.4,1.62,.13,s.m.steel,20);
+        for (const double dx : {0.,1.15}) {
+            pipe(s,{x+dx,.9,-25.5},{x+dx,.9,-22.9},.28,blue_pipe,14);
+            elbow(s,x+dx,.9,-22.9,.45,.28,blue_pipe);
+            s.box(x+dx,-24.25,.70,.6,.27,.42,concrete);
+        }
+    }
+    for (int bay=0;bay<5;++bay) s.basin(-1+9.*bay,12.,8.9,13.,2);
+    s.box(17,4.4,47.,1.65,1.34,.22,s.deck());
+    rail(s,-6.25,3.67,40.25,3.67,1.56);
+    rail(s,-6.25,5.10,40.25,5.10,1.56);
+    s.basin(27.,22.5,13.,4.0,4);
+    building(s,-1,21.0,9,5,3.2,false,wall);
+    s.box(-1,21,8.65,4.65,3.89,.12,teal);
+    for (const double x : {-35.,-20.,-5.,9.,23.,37.}) s.tree(x,30.5,static_cast<unsigned>(x+81));
+    for (const double x : {-39.,2.,39.}) light(s,x,-29.);
+    // The shared perimeter helper puts its opening on +Z. This lot's
+    // approach and staff parking are on -Z, so author the gate there.
+    fence_run(s,-44.5,-32.,-25.,-32.);
+    fence_run(s,-17.,-32.,44.5,-32.);
+    fence_run(s,-44.5,32.,44.5,32.);
+    for (const double x : {-44.5,44.5}) fence_run(s,x,-32.,x,32.);
 }
 }

@@ -271,6 +271,16 @@ void integration_contracts() {
         auto corrupt=saved;corrupt.config=invalid;CHECK(!restored.restore_persistent_state(corrupt,&error));
         CHECK(restored.config()==config());CHECK(restored.sample_render_height(64,64)==edited);
     }
+    const auto restored_hash=restored.render_content_hash();
+    auto invalid_page=saved;
+    invalid_page.edited_pages.back().heights.clear();
+    CHECK(!restored.restore_persistent_state(invalid_page,&error));
+    CHECK(restored.render_content_hash()==restored_hash);
+    CHECK(restored.render_content_hash()==restored.render_content_hash_uncached());
+    auto duplicate_page=saved;
+    duplicate_page.edited_pages.push_back(duplicate_page.edited_pages.front());
+    CHECK(!restored.restore_persistent_state(duplicate_page,&error));
+    CHECK(restored.render_content_hash()==restored_hash);
     CHECK(TerrainConfig{}.fixture==TerrainFixture::Rolling);
     CHECK(TerrainConfig{}.generator_version==terrain_generator_current_version);
 }
@@ -312,6 +322,24 @@ void render_hash_cache_contracts() {
     CHECK(restored.render_content_hash()==terrain.render_content_hash());
     const auto snapshot=terrain.render_world_snapshot();
     CHECK(snapshot->render_content_hash()==terrain.render_content_hash());
+    // Mutable access, retained references, eviction and replacement must all
+    // invalidate the aggregate cache as well as the individual page hash.
+    TerrainHeightfield direct(config());
+    (void)direct.render_content_hash();
+    auto& page = direct.ensure_resident({0,0});
+    page.heights[0] += 1.F; page.edited = true;
+    CHECK(direct.render_content_hash()==direct.render_content_hash_uncached());
+    page.heights[0] += 2.F; direct.notify_render_content_changed();
+    const auto expected=direct.render_content_hash_uncached();
+    CHECK(direct.render_content_hash()==expected);
+    CHECK(direct.release({0,0}));
+    CHECK(direct.render_content_hash()==expected);
+    (void)direct.ensure_resident({0,0});
+    CHECK(direct.render_content_hash()==expected);
+    TerrainHeightfield copied(config()); copied=direct;
+    CHECK(copied.render_content_hash()==expected);
+    TerrainHeightfield moved(std::move(copied));
+    CHECK(moved.render_content_hash()==expected);
 }
 
 namespace {

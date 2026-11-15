@@ -368,7 +368,10 @@ bool WebView2Host::post_json(std::string_view json) noexcept {
     const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, json.data(),
         static_cast<int>(json.size()), nullptr, 0);
     if (count <= 0) return false;
-    std::wstring wide(static_cast<std::size_t>(count), L'\0');
+    static thread_local std::wstring wide;
+    if (static_cast<int>(wide.capacity()) < count)
+        wide.reserve(std::max<std::size_t>(static_cast<std::size_t>(count) + (static_cast<std::size_t>(count) >> 1U), 4096U));
+    wide.resize(static_cast<std::size_t>(count));
     MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, json.data(),
         static_cast<int>(json.size()), wide.data(), count);
     return SUCCEEDED(impl_->webview->PostWebMessageAsJson(wide.c_str()));
@@ -900,10 +903,10 @@ bool WebView2Host::exercise_test_construction_control(std::uint32_t index) noexc
     // zone density restored before the acceptance scenario places its object.
     static const wchar_t* numeric_control_expressions[] = {
         L"[...document.querySelectorAll('.mp-assist-bar button')].find(b=>['高架6m','+6m'].some(t=>b.textContent.trim().endsWith(t)))",
-        L"[...document.querySelectorAll('.mp-assist-bar button')].find(b=>['地表','Ground'].some(t=>b.textContent.trim().endsWith(t)))",
-        L"[...document.querySelectorAll('.mp-assist-bar button')].find(b=>['グリッド','Grid'].some(t=>b.textContent.trim().endsWith(t)))",
+        L"[...document.querySelectorAll('.mp-assist-bar button')].find(b=>b.textContent.trim()==='0m'||['地表','Ground'].some(t=>b.textContent.trim().endsWith(t)))",
+        L"document.querySelector('.mp-build-optbar .mp-assist-bar button[aria-label=\"グリッド\"], .mp-build-optbar .mp-assist-bar button[aria-label=\"Grid\"]')",
         L"[...document.querySelectorAll('.mp-assist-bar button')].find(b=>b.textContent.trim()==='64m')",
-        L"[...document.querySelectorAll('.mp-assist-bar button')].find(b=>['直線','Straight'].some(t=>b.textContent.trim().endsWith(t)))",
+        L"document.querySelector('.mp-build-optbar .mp-assist-bar button[aria-label=\"直線\"], .mp-build-optbar .mp-assist-bar button[aria-label=\"Straight\"]')",
         L"document.querySelector('[data-mp-item-id=\"zone.residential.3\"]')",
         L"[...document.querySelectorAll('.mp-assist-bar button')].find(b=>['最大','Max'].some(t=>b.textContent.trim()===t))",
         L"document.querySelector('[data-mp-item-id=\"zone.residential.2\"]')",
@@ -962,6 +965,10 @@ bool WebView2Host::exercise_test_construction_control(std::uint32_t index) noexc
         L"document.querySelector('[data-tool=\"build\"][data-build-category=\"parks\"]')", // 91 Parks
         L"document.querySelector('[data-mp-category-id=\"other\"]')",       // 92 Other tab in Build tray
         L"document.querySelector('.mp-construction-tray .mp-assist-bar button[aria-expanded=\"false\"]')", // 93 Road advanced settings
+        L"document.querySelector('.mp-build-feature-tabs button[aria-label=\"交通\"], .mp-build-feature-tabs button[aria-label=\"Transport\"]')", // 94 Transport feature
+        L"document.querySelector('.mp-build-flyout .mp-build-folded[aria-expanded=\"false\"]')", // 95 Reopen folded tray
+        L"document.querySelector('.mp-build-optbar .mp-build-context:not([open]) > summary')", // 96 Open status
+        L"document.querySelector('.mp-build-category-icons [data-mp-category-id=\"residential\"]')", // 97 Explicit residential zoning
     };
     constexpr auto selector_count = std::size(selectors);
     constexpr auto numeric_count = std::size(numeric_control_expressions);

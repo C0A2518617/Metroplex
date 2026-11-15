@@ -10,6 +10,60 @@
 namespace metroplex::graphics {
 
 inline constexpr std::size_t sun_shadow_cascade_count = 3;
+inline constexpr double sun_shadow_span_step = 1.125;
+
+// Use larger zoom bands on the outer maps while keeping their full depth
+// resolution and enclosing the original light footprint. The middle and
+// far boundaries no longer both move on every near-map step.
+inline std::array<double, sun_shadow_cascade_count> sun_shadow_zoom_spans(
+    double view_height, bool stable_outer_spans) noexcept {
+    const double requested = std::clamp(view_height * .95, 96.0, 2048.0);
+    const auto step_for = [](double span) {
+        return static_cast<unsigned>(std::ceil(std::log(span / 96.0) /
+            std::log(sun_shadow_span_step)));
+    };
+    const auto step = step_for(requested);
+    const double near_span = 96.0 * std::pow(sun_shadow_span_step, step);
+    std::array<double, sun_shadow_cascade_count> spans{near_span, near_span, near_span};
+    if (stable_outer_spans && step > 0U) {
+        const auto middle_step = step + (step - 1U) % 2U;
+        const auto far_step = step + (3U - step % 3U) % 3U;
+        const auto max_span = 96.0 * std::pow(sun_shadow_span_step, step_for(2048.0));
+        spans[1] = std::min(max_span, 96.0 * std::pow(sun_shadow_span_step, middle_step));
+        spans[2] = std::min(max_span, 96.0 * std::pow(sun_shadow_span_step, far_step));
+    }
+    return spans;
+}
+
+// Conservative pixel bounds for a world-space caster in the current light
+// projection. Return false for invalid or perspective-crossing bounds so the
+// caller can redraw the whole slice. Extra world space covers authored foliage
+// sway; pixel padding covers rasterization and floating-point rounding.
+inline bool sun_shadow_project_bounds(const std::array<float,20>& matrix,
+    const std::array<float,3>& minimum, const std::array<float,3>& maximum,
+    unsigned resolution, std::array<std::int32_t,4>& rect) noexcept {
+    if (!resolution) return false;
+    double lo_x = 1.0, lo_y = 1.0, hi_x = -1.0, hi_y = -1.0;
+    for (unsigned i=0; i<8; ++i) {
+        std::array<double,4> p{};
+        for (unsigned axis=0; axis<3; ++axis) {
+            if (!std::isfinite(minimum[axis]) || !std::isfinite(maximum[axis]) || minimum[axis]>maximum[axis]) return false;
+            p[axis] = (i & (1U<<axis)) ? maximum[axis]+.125 : minimum[axis]-.125;
+        }
+        p[0]-=matrix[16]; p[2]-=matrix[17]; p[3]=1.0;
+        double x=0, y=0, w=0;
+        for (unsigned j=0; j<4; ++j) { x+=matrix[j]*p[j]; y+=matrix[4+j]*p[j]; w+=matrix[12+j]*p[j]; }
+        if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(w) || w<=1e-6) return false;
+        x/=w; y/=w;
+        lo_x=std::min(lo_x,x); hi_x=std::max(hi_x,x);
+        lo_y=std::min(lo_y,y); hi_y=std::max(hi_y,y);
+    }
+    const auto pixel = [resolution](double ndc) { return (ndc*.5+.5)*resolution; };
+    const auto edge = [resolution](double n) { return static_cast<std::int32_t>(std::clamp(n,0.0,static_cast<double>(resolution))); };
+    rect={edge(std::floor(pixel(lo_x))-4), edge(std::floor(pixel(-hi_y))-4),
+          edge(std::ceil(pixel(hi_x))+4), edge(std::ceil(pixel(-lo_y))+4)};
+    return true;
+}
 
 // Exact, segmented dependency comparison for diagnostics. Segment lengths may
 // change during publication: compare corresponding segments, never shifted
@@ -35,14 +89,19 @@ inline std::uint32_t sun_shadow_dependency_changes(
 }
 
 
-// A coarse cell moves actual texels by N/R. Preserve integer phase for
-// both near and far viewports; cinematic requires separate quality validation.
-inline bool coarse_shadow_snap_allowed(unsigned map_resolution,
-    unsigned far_resolution, bool cinematic, unsigned texel_step = 16U) noexcept {
-    if ((texel_step != 16U && texel_step != 32U) || cinematic || map_resolution == 0U || far_resolution == 0U ||
-        far_resolution > map_resolution) return false;
+// Moving by whole texels keeps the sample lattice aligned across cells.
+inline bool shadow_snap_preserves_texel_phase(unsigned map_resolution,
+    unsigned far_resolution, unsigned texel_step) noexcept {
+    if (map_resolution == 0U || far_resolution == 0U || far_resolution > map_resolution ||
+        texel_step == 0U) return false;
     const unsigned snap_resolution = std::max(32U, map_resolution / texel_step);
     return map_resolution % snap_resolution == 0U && far_resolution % snap_resolution == 0U;
+}
+
+inline bool coarse_shadow_snap_allowed(unsigned map_resolution,
+    unsigned far_resolution, bool cinematic, unsigned texel_step = 16U) noexcept {
+    return !cinematic && (texel_step == 16U || texel_step == 32U) &&
+        shadow_snap_preserves_texel_phase(map_resolution, far_resolution, texel_step);
 }
 
 // Moving casters (vehicles, trains, pedestrians) are copied over the cached
@@ -66,13 +125,12 @@ inline std::array<RoadCamera, sun_shadow_cascade_count> sun_shadow_cameras(
     const RoadCamera& view, const std::array<float, 3>& sun,
     unsigned resolution = 2048, double spread = 3.0,
     bool quantize_target_height = false, unsigned far_snap_multiplier = 1U,
-    unsigned active_cascades = 3U, double distance_scale = 1.0, double length_scale = 1.0) noexcept {
+    unsigned active_cascades = 3U, double distance_scale = 1.0, double length_scale = 1.0,
+    bool stable_outer_spans = false) noexcept {
     std::array<RoadCamera, sun_shadow_cascade_count> result{};
     const double height = std::isfinite(view.world_height) ?
         std::max(1.0, view.world_height) : 80.0;
-    const double requested = std::clamp(height * .95, 96.0, 2048.0);
-    const double span = 96.0 * std::pow(1.125,
-        std::ceil(std::log(requested / 96.0) / std::log(1.125)));
+    const auto spans = sun_shadow_zoom_spans(height, stable_outer_spans);
     spread = std::clamp(spread, 2.0, 4.0);
     active_cascades = std::clamp(active_cascades, 1U, 3U);
     // A reduced map count must retain far coverage. Keeping only the near
@@ -90,7 +148,7 @@ inline std::array<RoadCamera, sun_shadow_cascade_count> sun_shadow_cameras(
         camera.center_x = std::isfinite(view.center_x) ? view.center_x : 0;
         camera.center_y = std::isfinite(view.center_y) ? view.center_y : 0;
         camera.target_height = std::isfinite(view.target_height) ? view.target_height : 0;
-        camera.world_height = span * factors[index] * distance_scale;
+        camera.world_height = spans[index] * factors[index] * distance_scale;
         // Diagnostic grid; effective resolution is not the actual map size.
         // Quantization changes coverage and requires visual validation.
         if (quantize_target_height && resolution > 0U) {

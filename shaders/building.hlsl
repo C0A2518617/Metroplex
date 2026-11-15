@@ -208,12 +208,15 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
     const float3 viewToEye=normalize(cameraEyeRelative-relativeWorld);
     const float diffuse = saturate(dot(normalize(pseudoNormal), lightDirection));
     const float ageLift = 1.0f + 0.04f * ((flags >> 4) & 3);
-    const float shadow = shadowFactor(worldPosition, normalize(pseudoNormal));
+    const float wet=weatherWetness();
+    const float cloudSun=cinemaCloudShadow(worldPosition,lightDirection,
+        waterTuning.w,vegetationTuning.w,wet);
+    const float shadow = shadowFactor(worldPosition, pseudoNormal)*cloudSun;
     const float3 lighting = sceneAmbientColor() * (0.92f * ageLift) +
         sunColor * ((diffuse * 0.72f + .30f * saturate(pseudoNormal.y) * eveningLightWeight()) * shadow * daylight);
     const float3 moonDirection = normalize(float3(-lightDirection.x, max(0.32f, lightDirection.y), -lightDirection.z));
     const float moonDiffuse = saturate(dot(normalize(pseudoNormal), moonDirection));
-    const float3 moonColor = float3(0.15f, 0.20f, 0.34f) * nightFactor;
+    const float3 moonColor = sceneMoonIrradiance();
     const float rim = pow(1.0f-saturate(dot(pseudoNormal,viewToEye)), 3.0f) *
         pow(saturate(dot(-viewToEye,lightDirection)), 2.0f) * eveningLightWeight();
     const float3 rimLight = color * sunColor * rim * shadow * daylight * .35f;
@@ -222,7 +225,6 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
     const float moonSpec = cinemaSpecularLobe(pseudoNormal, viewToEye, moonDirection,
         roughness, .04f);
     if (cinemaEnabled()) {
-        float wet=weatherWetness();
         // Perspective glazing needs the ray from this fragment to the real
         // eye. A camera-forward constant is only correct at screen centre and
         // sent tower-edge panes toward unrelated dark environment directions.
@@ -232,7 +234,7 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
         if((surface==SurfaceTileRoof||surface==SurfaceMetalRoof) &&
             materialTuning.w <= 1.0f && materialTuning.y > 0.0f)
             n=cinemaBump(n,worldPosition,materialLuma,.018f*materialTuning.y);
-        float sunShadow=shadowFactor(worldPosition,n);
+        const float sunShadow=shadowFactor(worldPosition,n)*cloudSun;
         float3 result=color*cinemaAmbient(n,daylight, nightFactor * nightAmbientScale(),wet)*sceneIndirectScale()+
             cinemaDirect(color,n,v,lightDirection,roughness,.04f)*sunColor*3.5f*
                 (1-wet*.68f)*daylight*sunShadow;
@@ -406,9 +408,15 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             const float3 py = ddy(input.cameraRelativePosition);
             const float3 tangent = normalize((px * uy.y - py * ux.y) / determinant);
             const float3 bitangent = normalize((-px * uy.x + py * ux.x) / determinant);
-            float3 mapped = buildingNormalMap.SampleBias(buildingSampler,
-                input.uv, lodBias).xyz * 2.0f - 1.0f;
-            mapped.xy *= materialTuning.y;
+            const float4 detail = buildingNormalMap.SampleBias(buildingSampler,input.uv,lodBias);
+            float3 mapped = detail.xyz * 2.0f - 1.0f;
+            float detailStrength=materialTuning.y;
+            if (cinemaEnabled() && materialResponse.y > .001f) {
+                detailStrength*=1.0f-smoothstep(.06f,.24f,textureFootprint);
+                roughness=cinemaFilteredRoughness(roughness,detail.a,
+                    detailStrength*saturate(materialResponse.y));
+            }
+            mapped.xy *= detailStrength;
             normal = normalize(tangent * mapped.x + bitangent * mapped.y +
                 normal * max(.05f, mapped.z));
         }
@@ -454,7 +462,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const float horizontal=abs(normal.x)>abs(normal.z)?input.worldPosition.z:input.worldPosition.x;
         const float2 roomUv=float2(horizontal/3.1f,-input.worldPosition.y/3.0f);
         float selected;float3 tint;
-        nightRoomAppearance(roomUv,input.worldPosition,use,roomHash,selected,tint);
+        nightRoomAppearance(roomUv,use,roomHash,selected,tint);
         color.rgb+=tint*selected*nightRoomRadiance(roomUv,input.worldPosition,roomHash,use)*
             2.8f*nightFactor*disasterTuning.w*nightWindowEmissionScale();
     }

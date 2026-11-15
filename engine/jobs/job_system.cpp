@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <exception>
+#include <cstdio>
+#include <cstdlib>
 #include <stdexcept>
 
 namespace metroplex::jobs {
@@ -9,9 +11,24 @@ namespace {
 
 thread_local const JobSystem* executing_pool = nullptr;
 
+bool shutdown_diagnostic_enabled() noexcept {
+#ifdef _WIN32
+    char* value = nullptr;
+    std::size_t length = 0;
+    const auto result = _dupenv_s(&value, &length, "METROPLEX_DIAGNOSTIC_SHUTDOWN");
+    const bool enabled = result == 0 && value && length == 2 && value[0] == '1';
+    std::free(value);
+    return enabled;
+#else
+    const char* value = std::getenv("METROPLEX_DIAGNOSTIC_SHUTDOWN");
+    return value && value[0] == '1' && value[1] == '\0';
+#endif
+}
+
 } // namespace
 
-JobSystem::JobSystem(std::size_t worker_count) {
+JobSystem::JobSystem(std::size_t worker_count)
+    : diagnostic_shutdown_(shutdown_diagnostic_enabled()) {
     if (worker_count == 0) {
         const auto hardware = std::thread::hardware_concurrency();
         worker_count = hardware > 1 ? static_cast<std::size_t>(hardware - 1) : 1;
@@ -23,15 +40,32 @@ JobSystem::JobSystem(std::size_t worker_count) {
 }
 
 JobSystem::~JobSystem() {
+    std::size_t active = 0;
+    std::size_t queued = 0;
+    std::string last_job;
     {
         std::scoped_lock lock(mutex_);
         stopping_ = true;
+        if (diagnostic_shutdown_) {
+            active = active_jobs_;
+            queued = queue_.size();
+            try { last_job = last_submitted_job_; } catch (...) {}
+        }
+    }
+    if (diagnostic_shutdown_) {
+        std::fprintf(stderr, "Shutdown probe: JobSystem pool=%p last_job=%s workers=%zu active=%zu queued=%zu\n",
+            static_cast<void*>(this), last_job.c_str(), workers_.size(), active, queued);
+        std::fflush(stderr);
     }
     work_available_.notify_all();
     for (auto& worker : workers_) {
         if (worker.joinable()) {
             worker.join();
         }
+    }
+    if (diagnostic_shutdown_) {
+        std::fprintf(stderr, "Shutdown probe: JobSystem pool=%p joins complete\n", static_cast<void*>(this));
+        std::fflush(stderr);
     }
 }
 
@@ -48,6 +82,9 @@ void JobSystem::submit_named(std::string name, std::function<void()> job) {
             throw std::runtime_error("cannot submit work after JobSystem shutdown");
         }
         queue_.push(QueuedJob{next_sequence_++, std::move(name), std::move(job)});
+        if (diagnostic_shutdown_) {
+            try { last_submitted_job_ = queue_.back().name; } catch (...) {}
+        }
     }
     work_available_.notify_one();
 }
@@ -63,6 +100,9 @@ void JobSystem::submit_many(std::vector<std::function<void()>> jobs) {
         }
         for (auto& job : jobs) {
             queue_.push(QueuedJob{next_sequence_++, "batch job", std::move(job)});
+            if (diagnostic_shutdown_) {
+                try { last_submitted_job_ = queue_.back().name; } catch (...) {}
+            }
         }
     }
     work_available_.notify_all();

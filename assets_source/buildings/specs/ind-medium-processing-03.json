@@ -1,95 +1,151 @@
 {
-  "extends": "medium-factory",
   "id": "ind-medium-processing-03",
-  "revision": 4,
-  "name": "オリーブ色のサイロ付き加工工場",
   "use": "industrial",
   "density": "medium",
   "level": 2,
-  "lot_width": 24,
-  "lot_depth": 24,
-  "frontage": 24,
   "seed": 4102003,
+  "revision": 5,
+  "name": "二連サイロと搬送管の精米加工棟",
+  "lot_width": 33,
+  "lot_depth": 39,
+  "frontage": 33,
   "variants_count": 5,
-  "site": {
-    "gate": {
-      "any": [
-        "centre",
-        "right"
-      ]
-    },
-    "carport": false,
-    "street_wall": false
-  },
+  "variants": 5,
+  "ground": "loading",
   "masses": [
     {
-      "width": {
-        "min": 12.47,
-        "max": 14.5
-      },
-      "depth": {
-        "min": 13.95,
-        "max": 15.5
-      },
-      "x": {
-        "min": -3.25,
-        "max": -2.75
-      },
-      "z": {
-        "min": -2.05,
-        "max": -1.65
-      },
-      "base": 0,
+      "width": 22,
+      "depth": 18,
+      "x": 0,
+      "z": -8.5,
       "storeys": [
         {
-          "count": 2,
-          "height": {
-            "min": 4.48,
-            "max": 4.76
-          },
-          "finish": "metal-siding",
-          "color": {
-            "any": [
-              "#7f8073",
-              "#68695e",
-              "#868962"
-            ]
-          },
+          "count": 1,
+          "height": 5.1,
+          "finish": "exposed-concrete",
+          "color": "#919484",
           "window": "louvre",
-          "window_width": {
-            "min": 1.584,
-            "max": 1.872
-          },
-          "window_height": 0.85,
-          "sill": 3.2,
-          "balcony": "none",
-          "highside_ribbon": true
+          "window_width": 1.45,
+          "window_height": 0.82,
+          "sill": 4.0,
+          "pilasters": true
+        },
+        {
+          "count": 1,
+          "height": 3.15,
+          "finish": "metal-siding",
+          "color": "#727954",
+          "window": "louvre",
+          "window_width": 2.05,
+          "window_height": 0.7,
+          "sill": 2.28,
+          "pilasters": true
         }
       ],
-      "roof": "flat-parapet",
+      "roof": "flat",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.2,
+      "eave": 0.12,
       "span": {
-        "min": 6.12,
-        "max": 7.616
+        "min": 6.0,
+        "max": 6.5
       },
-      "crown": {
-        "any": [
-          "louvres",
-          "parapet"
-        ]
-      }
+      "loading_entrances": [
+        {
+          "side": "front",
+          "position": -7.75,
+          "count": 1,
+          "width": 1.1,
+          "height": 2.4,
+          "personnel": true
+        },
+        {
+          "side": "front",
+          "position": 4.25,
+          "count": 1,
+          "width": 3.8,
+          "height": 2.75
+        },
+        {
+          "side": "front",
+          "position": 8.1,
+          "count": 1,
+          "width": 2.55,
+          "height": 2.75
+        },
+        {
+          "side": "back",
+          "position": -7,
+          "count": 1,
+          "width": 0.95,
+          "height": 2.4,
+          "personnel": true
+        }
+      ],
+      "windowless_sides": [
+        "left"
+      ]
+    },
+    {
+      "width": 7.0,
+      "depth": 5.2,
+      "x": 5.95,
+      "z": -11.7,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.0,
+          "finish": "metal-siding",
+          "color": "#69705e",
+          "window": "small",
+          "window_width": 0.75,
+          "window_height": 0.55,
+          "sill": 1.2
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.05,
+      "span": 4,
+      "base": 8.4,
+      "windowless_sides": [
+        "front",
+        "back",
+        "left",
+        "right"
+      ]
     }
   ],
+  "storefront": {
+    "type": "shutter",
+    "bays": 2,
+    "signs": []
+  },
+  "site": {
+    "kind": "default",
+    "boundary": "none",
+    "gate": "right",
+    "life": "none",
+    "carport": false,
+    "street_wall": false,
+    "planting_beds": [
+      {
+        "x": -5.0,
+        "z": 10.45,
+        "width": 1.05,
+        "depth": 16.0
+      }
+    ]
+  },
   "attachments": {
-    "meters": {
-      "min": 2,
-      "max": 3
-    },
-    "downpipes": {
-      "min": 2,
-      "max": 3
-    }
+    "loading_shutters": 2,
+    "truck_yard": true,
+    "entrance_canopy": true,
+    "ac_units": 0,
+    "meters": 0,
+    "downpipes": 3,
+    "water_tanks": 2,
+    "ducts": true
   }
 }

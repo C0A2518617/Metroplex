@@ -1,0 +1,38 @@
+{
+  "id": "com-high-large-jp-06",
+  "name": "Japanese com large 06",
+  "extends": "supermarket",
+  "use": "commercial",
+  "density": "high",
+  "level": 3,
+  "lot_width": 44,
+  "lot_depth": 31,
+  "frontage": 44,
+  "seed": 91105,
+  "masses": [
+    {
+      "width": 40,
+      "depth": 25,
+      "storeys": [
+        {
+          "count": 5,
+          "height": 3.2,
+          "finish": "precast",
+          "color": "#c8b9a8",
+          "window": "ribbon",
+          "window_width": 1.6,
+          "window_height": 1.8,
+          "sill": 0.8,
+          "balcony": "none",
+          "cornice": true,
+          "spandrel_color": "#a7a39a"
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": 3.0
+    }
+  ]
+}

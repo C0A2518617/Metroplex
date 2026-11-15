@@ -110,6 +110,29 @@
                     }
 #endif
                     renderer.render_frame();
+                    // Optional BAT-play sampling. Buffer the rows so tracing
+                    // does not add a synchronous log flush to each frame.
+                    static auto zoom_lod_trace = [] {
+                        wchar_t path[32768];
+                        const auto length = GetEnvironmentVariableW(L"METROPLEX_ZOOM_LOD_TRACE",
+                            path, static_cast<DWORD>(std::size(path)));
+                        if (length == 0U || length >= std::size(path)) return std::ofstream{};
+                        std::ofstream trace{std::filesystem::path(path)};
+                        trace << "qpc,height,road_lod,road_near,road_medium,road_far,road_fallback,trees_drawn,trees_resident,trees_pending\n";
+                        return trace;
+                    }();
+                    if (zoom_lod_trace.is_open()) {
+                        LARGE_INTEGER timestamp{};
+                        QueryPerformanceCounter(&timestamp);
+                        const auto& frame = renderer.frame_metrics();
+                        const auto& vegetation = renderer.vegetation_visibility_metrics();
+                        const auto& pages = frame.retained_road_draw_pages;
+                        zoom_lod_trace << timestamp.QuadPart << ',' << camera.world_height << ','
+                            << static_cast<unsigned>(renderer.retained_road_lod()) << ',' << pages[0] << ','
+                            << pages[1] << ',' << pages[2] << ',' << frame.retained_road_fallback_pages << ','
+                            << frame.vegetation_color_instances << ',' << vegetation.resident_instances << ','
+                            << vegetation.pending_tiles << '\n';
+                    }
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
                     if ((native_glass_surfaces_enabled || native_glass_toolbar_opt_in || native_glass_benchmark) && web_ui.ready() && web_ui.visible()) {
                         const auto now = std::chrono::steady_clock::now();

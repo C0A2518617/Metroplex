@@ -495,6 +495,7 @@
                                         std::vector<building::ParcelReference> reachable;
                                         const auto parcels = parcel_buildings.parcels();
                                         if (frontages.size() == parcels.size()) {
+                                            reachable.reserve(frontages.size());
                                             for (std::size_t i = 0; i < frontages.size(); ++i)
                                                 if (frontages[i]) reachable.push_back({parcels[i].id, parcels[i].generation});
                                         }
@@ -667,9 +668,9 @@
                             for (const auto& facility : utility_facility_placements) {
                                 const double distance = std::hypot(
                                     facility.x - chunk_x, facility.z - chunk_z);
-                                if (facility.kind == ui::UtilityFacilityKind::PocketPark &&
-                                    distance <= 150.0) {
-                                    input.civic_quality = std::clamp(input.civic_quality + 0.18, 0.0, 1.0);
+                                if (const auto park = ui::park_amenity(facility.kind);
+                                    park.radius > 0.0 && distance <= park.radius) {
+                                    input.civic_quality = std::clamp(input.civic_quality + park.civic_quality, 0.0, 1.0);
                                 } else if (facility.kind == ui::UtilityFacilityKind::StationPlaza &&
                                     distance <= 120.0) {
                                     input.passenger_accessibility = std::clamp(
@@ -967,8 +968,10 @@
                         visual_finance.set_rail_cash_flow(
                             economy::monthly_from_hourly(rail_network.demand().fare_per_hour) * rail::ledger_units_per_fare_unit+
                                 std::accumulate(regional_transport.services().begin(),regional_transport.services().end(),0.0,[](double sum,const auto& s){return sum+s.monthly_revenue;}),
-                            economy::monthly_from_hourly(rail_network.demand().operating_per_hour)+
-                                std::accumulate(regional_transport.services().begin(),regional_transport.services().end(),0.0,[](double sum,const auto& s){return sum+s.monthly_cost;})*game_session.difficulty_config().maintenance_cost_multiplier);
+                            rail::scaled_operating_cost(
+                                economy::monthly_from_hourly(rail_network.demand().operating_per_hour) +
+                                    std::accumulate(regional_transport.services().begin(),regional_transport.services().end(),0.0,[](double sum,const auto& s){return sum+s.monthly_cost;}),
+                                game_session.difficulty_config().maintenance_cost_multiplier));
                         refresh_regional_tax_inputs();
                         (void)visual_finance.tick(utility_tick, utility_world, visual_economy,
                             visual_housing, visual_land_use, visual_civic, road_source);

@@ -1,0 +1,152 @@
+{
+  "extends": "logistics",
+  "id": "ind-high-setback-04",
+  "revision": 4,
+  "name": "砂岩色倉庫と紺鼠の屋上管理棟",
+  "use": "industrial",
+  "density": "high",
+  "level": 3,
+  "lot_width": 28,
+  "lot_depth": 28,
+  "frontage": 28,
+  "seed": 4103004,
+  "variants_count": 6,
+  "variants": 4,
+  "site": {
+    "kind": "landscaped",
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  },
+  "masses": [
+    {
+      "width": {
+        "min": 19.78,
+        "max": 23
+      },
+      "depth": {
+        "min": 16.2,
+        "max": 18
+      },
+      "x": 0,
+      "z": -2.5,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 3,
+          "height": 4.2,
+          "finish": "precast",
+          "color": {
+            "any": [
+              "#b4ada2",
+              "#948670",
+              "#b8a990"
+            ]
+          },
+          "window": "small",
+          "window_width": {
+            "min": 0.792,
+            "max": 0.936
+          },
+          "window_height": 0.7,
+          "sill": 2.95,
+          "balcony": "none",
+          "highside_ribbon": true
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": {
+        "min": 7.2,
+        "max": 8.96
+      },
+      "podium_storeys": 1,
+      "podium_finish": "exposed-concrete",
+      "podium_color": {
+        "any": [
+          "#6a6962",
+          "#575650",
+          "#75746e"
+        ]
+      },
+      "terrace_rail": true
+    },
+    {
+      "width": {
+        "min": 10.32,
+        "max": 12
+      },
+      "depth": {
+        "min": 8.1,
+        "max": 9
+      },
+      "x": 2.5,
+      "z": -3.5,
+      "base": 12.6,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.28,
+            "max": 3.56
+          },
+          "finish": "metal-siding",
+          "color": {
+            "any": [
+              "#575f61",
+              "#484e50",
+              "#626b6d"
+            ]
+          },
+          "window": "ribbon",
+          "window_width": {
+            "min": 1.76,
+            "max": 2.08
+          },
+          "window_height": 1.5,
+          "sill": 1.05,
+          "balcony": "none",
+          "emphasized_mullions": true
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": {
+        "min": 5.4,
+        "max": 6.72
+      },
+      "crown": {
+        "any": [
+          "louvres",
+          "parapet"
+        ]
+      },
+      "corner_cut": 0.7,
+      "corner_windows": true
+    }
+  ],
+  "storefront": {
+    "bays": {
+      "min": 3,
+      "max": 4
+    }
+  },
+  "attachments": {
+    "loading_shutters": {
+      "min": 3,
+      "max": 4
+    },
+    "meters": {
+      "min": 3,
+      "max": 4
+    },
+    "downpipes": {
+      "min": 3,
+      "max": 4
+    }
+  }
+}

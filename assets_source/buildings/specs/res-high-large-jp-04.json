@@ -1,38 +1,134 @@
 {
   "id": "res-high-large-jp-04",
-  "name": "Japanese res large 04",
+  "revision": 2,
+  "name": "片端に展望テラスを持つ八階住宅",
   "extends": "slab-apartment",
   "use": "residential",
   "density": "high",
   "level": 3,
-  "lot_width": 38,
-  "lot_depth": 17,
+  "lot_width": 40,
+  "lot_depth": 22,
   "frontage": 38,
   "seed": 91003,
+  "ground": "lobby",
+  "site": {
+    "kind": "landscaped",
+    "boundary": "none",
+    "life": "light",
+    "carport": false,
+    "planting_beds": [
+      {
+        "x": -8.8,
+        "z": 8.6,
+        "width": 9,
+        "depth": 1.2
+      },
+      {
+        "x": 9.5,
+        "z": 8.6,
+        "width": 9,
+        "depth": 1.2
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 2,
+    "water_heaters": 0,
+    "meters": 0,
+    "downpipes": 2,
+    "garden_trees": 0,
+    "bicycle_shelter": true,
+    "bicycle": true,
+    "entrance_canopy": true,
+    "garden_shed": true,
+    "perforated_screen": true
+  },
   "masses": [
     {
       "width": 34,
-      "depth": 11,
+      "depth": 12,
+      "x": 0,
+      "z": -0.85,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 6.55,
       "storeys": [
         {
-          "count": 8,
+          "count": 1,
           "height": 3.2,
-          "finish": "sprayed-plaster",
-          "color": "#c8b9a8",
-          "window": "ribbon",
-          "window_width": 1.6,
-          "window_height": 2.0,
-          "sill": 0.4,
+          "finish": "ceramic-tile",
+          "color": "#767d77",
+          "window": "fixed",
+          "window_width": 1.18,
+          "window_height": 1.1,
+          "sill": 0.83
+        },
+        {
+          "count": 6,
+          "height": 3.15,
+          "finish": "ceramic-tile",
+          "color": "#d5d9d8",
+          "window": "fixed",
+          "window_width": 3.2,
+          "window_height": 2.16,
+          "sill": 0.16,
           "balcony": "continuous",
-          "balcony_depth": 0.8,
-          "cornice": true
+          "gallery_front": true,
+          "gallery_pillar_spacing": 6.5,
+          "gallery_pillar_width": 0.38,
+          "gallery_pillar_color": "#c0c5c0",
+          "balcony_depth": 1.38,
+          "guard_material": "glass",
+          "side_tall_windows": true,
+          "emphasized_mullions": true
         }
       ],
+      "terrace_rail": true,
+      "terrace_planters": true,
+      "windowless_sides": ["left"]
+    },
+    {
+      "width": 21,
+      "depth": 10.3,
+      "x": -6.5,
+      "z": -0.85,
+      "base": 22.1,
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.2,
-      "span": 3.0
+      "eave": 0,
+      "span": 6.55,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.1,
+          "finish": "precast",
+          "color": "#47616a",
+          "window": "tall",
+          "window_width": 1.7,
+          "window_height": 1.95,
+          "sill": 0.25,
+          "tower_facade": true,
+          "slab_color": "#b7b9b2",
+          "fin_spacing": 5.2,
+          "window_frame": {
+            "width": 0.09,
+            "color": "#4d5f66",
+            "depth": 0.16
+          }
+        }
+      ],
+      "crown": "parapet",
+      "tower_textures": {
+        "wall": {
+          "id": "jp_tower_tile_greige_v01",
+          "tint": "#d0d4ce",
+          "scale_m": 2.4
+        }
+      }
     }
   ]
 }

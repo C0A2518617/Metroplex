@@ -1,38 +1,202 @@
 {
   "id": "com-high-large-jp-05",
-  "name": "Japanese com large 05",
   "extends": "supermarket",
+  "revision": 2,
+  "name": "二層吹き抜けの生活用品館",
   "use": "commercial",
   "density": "high",
   "level": 3,
   "lot_width": 42,
-  "lot_depth": 30,
+  "lot_depth": 38,
   "frontage": 42,
   "seed": 91104,
   "masses": [
     {
       "width": 38,
       "depth": 24,
+      "x": 0,
+      "z": 3,
+      "base": 0,
       "storeys": [
         {
-          "count": 4,
-          "height": 3.2,
+          "count": 1,
+          "height": 4.6,
+          "finish": "ceramic-tile",
+          "color": "#686560",
+          "window": "louvre",
+          "window_width": 3.15,
+          "window_height": 2.25,
+          "sill": 0.16
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 20,
+      "windowless_sides": [
+        "left"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": -6,
+          "width": 3.2,
+          "height": 3.2
+        },
+        {
+          "side": "back",
+          "position": 5.8,
+          "width": 3.2,
+          "height": 3.2
+        },
+        {
+          "side": "back",
+          "position": 12,
+          "width": 1.3,
+          "height": 2.25,
+          "personnel": true
+        }
+      ]
+    },
+    {
+      "width": 15,
+      "depth": 24,
+      "x": -11.5,
+      "z": 3,
+      "base": 4.6,
+      "storeys": [
+        {
+          "count": 3,
+          "height": 3.866667,
           "finish": "precast",
-          "color": "#c8b9a8",
-          "window": "ribbon",
-          "window_width": 1.6,
-          "window_height": 1.8,
-          "sill": 0.8,
-          "balcony": "none",
-          "cornice": true,
-          "spandrel_color": "#a7a39a"
+          "color": "#a9a7a0",
+          "window": "fixed",
+          "window_width": 2.5,
+          "window_height": 1.42,
+          "sill": 0.96
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.2,
-      "span": 3.0
+      "eave": 0,
+      "span": 5.7,
+      "windowless_sides": [
+        "back",
+        "right"
+      ]
+    },
+    {
+      "width": 8,
+      "depth": 13,
+      "x": 0,
+      "z": 8.15,
+      "base": 4.6,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 4,
+          "finish": "curtain",
+          "color": "#819395",
+          "window": "ribbon",
+          "window_width": 3.6,
+          "window_height": 3.55,
+          "sill": 0.22,
+          "emphasized_mullions": true
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 4.1,
+      "windowless_sides": [
+        "back",
+        "left",
+        "right"
+      ],
+      "crown": "penthouse"
+    },
+    {
+      "width": 15,
+      "depth": 24,
+      "x": 11.5,
+      "z": 3,
+      "base": 4.6,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 4,
+          "finish": "precast",
+          "color": "#b3afa4",
+          "window": "fixed",
+          "window_width": 2.25,
+          "window_height": 2.1,
+          "sill": 0.67,
+          "side_tall_windows": true
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 14,
+      "windowless_sides": [
+        "back",
+        "left"
+      ]
+    },
+    {
+      "width": 15,
+      "depth": 21,
+      "x": 11.5,
+      "z": 1.5,
+      "base": 8.6,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 3.8,
+          "finish": "precast",
+          "color": "#b3afa4",
+          "window": "fixed",
+          "window_width": 1.3,
+          "window_height": 1.9,
+          "sill": 0.61
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 14,
+      "windowless_sides": [
+        "back",
+        "left"
+      ]
     }
-  ]
+  ],
+  "ground": "shop",
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 3,
+    "signs": []
+  },
+  "attachments": {
+    "ac_units": 2,
+    "meters": 2,
+    "downpipes": 2,
+    "planters": false,
+    "rooftop_cooling": false
+  },
+  "variants": 6,
+  "site": {
+    "kind": "danchi-court",
+    "paving": "paving-grey",
+    "boundary": "none",
+    "carport": false,
+    "street_wall": false,
+    "life": "none"
+  },
+  "variants_count": 1
 }

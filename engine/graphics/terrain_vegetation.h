@@ -159,51 +159,23 @@ struct TerrainVegetationTileRequest {
     // second visual cutoff.
     double minimum_distance = 0.0;
     double maximum_distance = 1.0e9;
+    // The ring selects tile coordinates only. GPU coverage chooses which
+    // instances to show from each immutable tile/LOD as the camera moves.
+    bool include_complete_tiles = false;
     // Legacy diagnostic thinning only; production canonical LODs leave this
     // false because distance must not alter the represented world population.
     bool mid_lod = false;
 };
 
-// Keeps zoom/rotation footprint changes inside a finite resident envelope.
-// Moving into another focus tile starts a new envelope; zooming out only grows
-// it with guard tiles, while zooming in never forces a world-record rebuild.
-inline RoadRenderBounds stabilize_vegetation_residency_bounds(
-    RoadRenderBounds resident, RoadRenderBounds requested, bool focus_tile_changed,
-    double focus_x, double focus_z, double tile_size,
-    double maximum_half_extent = 12'800.0) noexcept {
-    const auto valid=[](const RoadRenderBounds& value) {
-        return std::isfinite(value.minimum_x) && std::isfinite(value.minimum_y) &&
-            std::isfinite(value.maximum_x) && std::isfinite(value.maximum_y) &&
-            value.minimum_x<value.maximum_x && value.minimum_y<value.maximum_y;
-    };
-    if(!valid(requested) || !(tile_size>0.0) || !std::isfinite(tile_size) ||
-        !std::isfinite(focus_x) || !std::isfinite(focus_z) ||
-        !(maximum_half_extent>0.0) || !std::isfinite(maximum_half_extent)) return resident;
-    const auto contains=[](const RoadRenderBounds& outer,const RoadRenderBounds& inner) {
-        return outer.minimum_x<=inner.minimum_x && outer.minimum_y<=inner.minimum_y &&
-            outer.maximum_x>=inner.maximum_x && outer.maximum_y>=inner.maximum_y;
-    };
-    if(valid(resident) && !focus_tile_changed && contains(resident,requested)) return resident;
-    RoadRenderBounds grown=requested;
-    const double guard=tile_size*2.0;
-    grown.minimum_x-=guard;grown.minimum_y-=guard;
-    grown.maximum_x+=guard;grown.maximum_y+=guard;
-    if(valid(resident) && !focus_tile_changed) {
-        grown.minimum_x=std::min(grown.minimum_x,resident.minimum_x);
-        grown.minimum_y=std::min(grown.minimum_y,resident.minimum_y);
-        grown.maximum_x=std::max(grown.maximum_x,resident.maximum_x);
-        grown.maximum_y=std::max(grown.maximum_y,resident.maximum_y);
-    }
-    const double limit_min_x=std::floor((focus_x-maximum_half_extent)/tile_size)*tile_size;
-    const double limit_min_z=std::floor((focus_z-maximum_half_extent)/tile_size)*tile_size;
-    const double limit_tiles=std::ceil((maximum_half_extent*2.0)/tile_size);
-    const double limit_max_x=limit_min_x+limit_tiles*tile_size;
-    const double limit_max_z=limit_min_z+limit_tiles*tile_size;
-    grown.minimum_x=std::max(grown.minimum_x,limit_min_x);
-    grown.minimum_y=std::max(grown.minimum_y,limit_min_z);
-    grown.maximum_x=std::min(grown.maximum_x,limit_max_x);
-    grown.maximum_y=std::min(grown.maximum_y,limit_max_z);
-    return grown;
+// Cover the local 3D canopy radius plus a tile of movement in every
+// direction. Camera altitude, lens and view direction never change storage.
+inline constexpr double terrain_vegetation_tile_size = 512.0;
+inline RoadRenderBounds terrain_vegetation_residency_bounds(TerrainVegetationTileId focus) noexcept {
+    constexpr double guard_tiles = 8.0;
+    return {(focus.x-guard_tiles)*terrain_vegetation_tile_size,
+        (focus.z-guard_tiles)*terrain_vegetation_tile_size,
+        (focus.x+guard_tiles+1.0)*terrain_vegetation_tile_size,
+        (focus.z+guard_tiles+1.0)*terrain_vegetation_tile_size};
 }
 
 [[nodiscard]] std::vector<TerrainVegetationTile> build_terrain_vegetation_tiles(

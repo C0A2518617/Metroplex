@@ -1,0 +1,96 @@
+{
+  "id": "arch-podium-office",
+  "name": "??????????",
+  "use": "office",
+  "density": "high",
+  "level": 3,
+  "lot_width": 30,
+  "lot_depth": 30,
+  "frontage": 30,
+  "seed": 10020,
+  "extends": "podium-office",
+  "masses": [
+    {
+      "width": {
+        "min": 24.444,
+        "max": 25.2
+      },
+      "depth": {
+        "min": 23.28,
+        "max": 24
+      },
+      "x": 0,
+      "z": 1.0,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "span": 6.4,
+      "storeys": [
+        {
+          "count": 2,
+          "height": {
+            "min": 3.95,
+            "max": 4.05
+          },
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#57554c",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "ribbon",
+          "window_width": 2.6,
+          "window_height": 2.4,
+          "sill": 0.7,
+          "balcony": "none"
+        }
+      ],
+      "terrace_rail": true
+    },
+    {
+      "width": {
+        "min": 19.4,
+        "max": 20
+      },
+      "depth": {
+        "min": 18.042,
+        "max": 18.6
+      },
+      "x": -0.7,
+      "z": -0.7,
+      "base": 8,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.1,
+      "span": 4.2,
+      "storeys": [
+        {
+          "count": 12,
+          "height": {
+            "min": 3.3,
+            "max": 3.4
+          },
+          "finish": "curtain",
+          "color": "#405158",
+          "window": "ribbon",
+          "window_width": 2.4,
+          "window_height": 2.55,
+          "sill": 0.35,
+          "balcony": "none",
+          "spandrel_color": "#a9aeac",
+          "tower_facade": true,
+          "slab_color": "#d8d8d2"
+        }
+      ],
+      "crown": "louvres",
+      "corner_cut": 1.2,
+      "corner_windows": true
+    }
+  ],
+  "revision": 2
+}

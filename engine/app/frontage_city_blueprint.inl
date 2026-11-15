@@ -155,6 +155,19 @@ rail::RailPersistentState make_frontage_city_rail(const PopulationCityBlueprint&
     rail::RailPersistentState state;const double extent=b.config.blocks_x*b.config.block_spacing,x=(b.config.blocks_x/2+.5)*b.config.block_spacing;
     for(unsigned i=0;i<=4;++i)state.nodes.push_back({state.next_node_id++,x,extent*i*.25,12.});
     for(unsigned i=1;i<state.nodes.size();++i)state.edges.push_back({state.next_edge_id++,state.nodes[i-1].id,state.nodes[i].id,extent*.25,0.,80.,24.,rail::RailElevationMode::Elevated,false,true,0.,0.});
-    for(unsigned i=1;i<=3;++i){rail::RailStation s;s.id=state.next_station_id++;s.name=std::string("Azuma ")+std::to_string(i);s.x=x;s.z=extent*i*.25;s.elevation=12.;s.platforms=2;s.elevation_mode=rail::RailElevationMode::Elevated;s.connected_edges={i,i+1};s.heading_radians=std::numbers::pi/2.;state.stations.push_back(s);}
+    for (unsigned i=1; i<=3; ++i) {
+        rail::RailStation station;
+        station.id=state.next_station_id++;
+        station.name="Azuma "+std::to_string(i);
+        station.x=x;
+        station.z=extent*i*.25;
+        station.elevation=12.;
+        station.platforms=2;
+        station.layout=rail::RailStationLayout::CorridorThreeCar;
+        station.elevation_mode=rail::RailElevationMode::Elevated;
+        station.connected_edges={i,i+1};
+        station.heading_radians=std::numbers::pi/2.;
+        state.stations.push_back(std::move(station));
+    }
     return state;
 }

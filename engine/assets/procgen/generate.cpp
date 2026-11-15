@@ -1,7 +1,9 @@
 #include "engine/assets/procgen/procgen_contract.h"
 #include "engine/assets/procgen/signs_kit.h"
+#include "engine/assets/procgen/night_signage.h"
 #include "engine/assets/procgen/c_detail.h"
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -14,9 +16,13 @@
 
 namespace metroplex::assets::procgen {
 namespace {
+#include "procgen_large_specs.inc"
 constexpr const char* embedded_specs[] = {
 #include "procgen_specs.inc"
     nullptr
+};
+constexpr std::string_view embedded_archived_specs[] = {
+#include "procgen_specs_archive.inc"
 };
 std::filesystem::path spec_override() {
 #ifdef _MSC_VER
@@ -94,6 +100,51 @@ void appearance_variants(AssetDocument& doc,unsigned count) {
         if(!variant.overrides.empty()) doc.appearances.push_back(std::move(variant));
     }
 }
+
+void tower_appearances(AssetDocument& doc, const std::vector<TowerPalette>& palettes) {
+    const auto rgb=[](const std::string& hex) {
+        unsigned value=0;
+        std::from_chars(hex.data()+1,hex.data()+hex.size(),value,16);
+        return std::array{float((value>>16U)&255U)/255.F,float((value>>8U)&255U)/255.F,
+            float(value&255U)/255.F};
+    };
+    for (const auto& palette : palettes) {
+        AssetAppearanceVariant appearance{palette.id,palette.name,palette.weight,{}};
+        const auto main=rgb(palette.main), accent=rgb(palette.accent), podium=rgb(palette.podium);
+        const auto glass=rgb(palette.glass), roof=rgb(palette.roof);
+        for (std::size_t slot=0; slot<doc.materials.size(); ++slot) {
+            auto material=doc.materials[slot];
+            std::string_view name=material.name;
+            name.remove_prefix(name.find(' ')+1U);
+            if (const auto suffix=name.find(" #"); suffix!=std::string_view::npos) name=name.substr(0,suffix);
+            std::array<float,3> tint;
+            if (name=="tower facade wall" || name=="tower exterior" || name=="tower frame") {
+                tint=main;
+            } else if (name=="champagne tower verticals" || name=="bronze balcony cap" ||
+                name=="champagne crown blade" || name=="satin bronze entrance fittings" ||
+                name=="Champagne bronze" || name=="sash and trim") {
+                tint=accent;
+            } else if (name=="tower recessed bronze reveals") {
+                for (unsigned c=0; c<3; ++c) tint[c]=.60F*accent[c];
+            } else if (name=="tower guard glass") {
+                for (unsigned c=0; c<3; ++c) tint[c]=.75F*std::lerp(glass[c],accent[c],.24F);
+            } else if (name=="tower glazing") {
+                tint=glass;
+                material.reflectivity=palette.glass_reflectivity;
+            } else if (material.texture=="jp_tower_podium_granite_v01" &&
+                (name=="precast" || name=="tower podium cap")) {
+                tint=podium;
+            } else if (name=="waterproof membrane" || name=="tower crown louver" || name=="crown concrete") {
+                tint=roof;
+            } else continue;
+            std::copy(tint.begin(),tint.end(),material.base_color.begin());
+            appearance.overrides.push_back({static_cast<std::uint16_t>(slot),std::move(material)});
+        }
+        doc.appearances.push_back(std::move(appearance));
+    }
+    for (const auto& entry : doc.appearances.front().overrides)
+        doc.materials[entry.slot]=entry.material;
+}
 } // namespace
 std::uint8_t presentation_storey_bucket(std::uint16_t floors) noexcept {
     if (floors <= 2U || floors >= 40U) return 0U;
@@ -143,11 +194,10 @@ BuildingSpec presentation_storeys(const BuildingSpec& source, std::uint16_t floo
         fixed_height += it->height * it->count;
     }
     repeat->height = std::max(3.0F, repeat->height);
-    const float roof_rise = (mass.roof == RoofKind::Flat || mass.roof == RoofKind::FlatParapet)
-        ? (mass.roof == RoofKind::FlatParapet ? .6F : .15F)
+    const float roof_rise = c_detail::flat(mass) ? (mass.roof == RoofKind::FlatParapet ? .6F : .15F)
+        : mass.roof == RoofKind::RearShed ? c_detail::rear_shed_rise(*tallest)
         : std::tan(mass.roof_pitch_deg * .01745329252F) * tallest->width * .5F;
-    const float foundation = mass.base == 0.F ?
-        (source.use == Use::Residential && source.density == Density::Low ? .4F : .15F) : 0.F;
+    const float foundation = mass.base == 0.F ? ground_foundation_height(source) : 0.F;
     const float height_limit = 8.F * std::min(tallest->width, tallest->depth) - roof_rise - foundation;
     const auto allowed = static_cast<unsigned>(std::max(1.F,
         std::floor((height_limit - fixed_height) / repeat->height)));
@@ -219,6 +269,9 @@ AssetDocument generate_building(const BuildingSpec& source, SiteDiagnostics* dia
     if(!validate_building_spec(source,issues)) throw std::invalid_argument(issues.front().path+": "+issues.front().message);
     const BuildingSpec spec=prepare_building_site(source);
     AssetDocument doc; doc.id=identity(spec.variant_index==0 ? spec.id : spec.id+"/variant/"+std::to_string(spec.variant_index)); doc.name=spec.name; doc.provenance="Metroplex procedural building: "+spec.id;
+    // The shrine bypasses procedural meshes. Carry its renderer version in the
+    // provenance while retaining revision zero for the editable document.
+    if (spec.id=="arch-ka-shrine" && spec.revision>=2U) doc.provenance+="@courtyard";
     doc.growable={true,use(spec.use),density(spec.density),spec.level,spec.lot_width,spec.lot_depth,spec.frontage,.85F,1.15F,"japan"};
     const auto generation_seed=spec.variant_index==0 ? spec.seed : hash_id(std::to_string(spec.variant_index),spec.seed);
     DocumentBuilder builder(doc,generation_seed,spec.tower_budget ? kTowerObjectLimit : kStandardObjectLimit); BuildingFrame frame; append_massing_and_facade(builder,spec,frame,diagnostics);
@@ -228,16 +281,25 @@ AssetDocument generate_building(const BuildingSpec& source, SiteDiagnostics* dia
     }
     for(const auto& mass:spec.masses) {
         BuildingFrame roof_frame=frame; roof_frame.mass=&mass;
-        roof_frame.eave_height=mass.base+(mass.base==0.F?(spec.use==Use::Residential && spec.density==Density::Low?.4F:.15F):0.F);
+        roof_frame.eave_height=mass.base+(mass.base==0.F?ground_foundation_height(spec):0.F);
         for(const auto& storey:mass.storeys) roof_frame.eave_height+=storey.height*static_cast<float>(storey.count);
-        roof_frame.roof_top=roof_frame.eave_height+((mass.roof==RoofKind::Flat || mass.roof==RoofKind::FlatParapet)?(mass.roof==RoofKind::FlatParapet?.6F:.15F):std::tan(mass.roof_pitch_deg*.01745329252F)*(mass.roof==RoofKind::Gable && !mass.roof_ridge.empty() && ((mass.roof_ridge=="long") == (mass.width>mass.depth))?mass.depth:mass.width)*.5F);
+        const bool rotated_gable=mass.roof==RoofKind::Gable && !mass.roof_ridge.empty() &&
+            ((mass.roof_ridge=="long") == (mass.width>mass.depth));
+        const float rise=c_detail::flat(mass)?(mass.roof==RoofKind::FlatParapet?.6F:.15F)
+            : mass.roof==RoofKind::RearShed?c_detail::rear_shed_rise(mass)
+            : std::tan(mass.roof_pitch_deg*.01745329252F)*(rotated_gable?mass.depth:mass.width)*.5F;
+        roof_frame.roof_top=roof_frame.eave_height+rise;
         roof_frame.sides={{{0,mass.x-mass.width*.5F,mass.x+mass.width*.5F,mass.z+mass.depth*.5F},{1,mass.x-mass.width*.5F,mass.x+mass.width*.5F,mass.z-mass.depth*.5F},{2,mass.z-mass.depth*.5F,mass.z+mass.depth*.5F,mass.x-mass.width*.5F},{3,mass.z-mass.depth*.5F,mass.z+mass.depth*.5F,mass.x+mass.width*.5F}}};
         append_roof(builder,spec,mass,roof_frame);
     }
+    author_dining_tower_signage(builder,spec,frame);
     const auto first_tenant_sign=doc.objects.size(); signs::append_tenant_signs(builder,spec);
     if(spec.street_wall) fit_street_objects(doc,first_tenant_sign,spec);
+    append_gallery_stairs(builder,spec);
     append_attachments(builder,spec,frame,diagnostics); append_decay_overlays(builder,spec,frame);
-    append_site_life(builder,spec,frame,diagnostics); append_hedge_cards(builder); appearance_variants(doc,spec.variants);
+    append_site_life(builder,spec,frame,diagnostics); append_hedge_cards(builder);
+    if (spec.tower_palettes.empty()) appearance_variants(doc,spec.variants);
+    else tower_appearances(doc,spec.tower_palettes);
     std::string error; if(!validate(doc,&error)) throw std::runtime_error("generated building "+spec.id+": "+error);
     return doc;
 }
@@ -267,6 +329,19 @@ std::vector<BuildingSpec> load_builtin_specs(std::vector<ValidationIssue>* outpu
             parse(content,utf8_path(path.filename()));
         }
     } else for(std::size_t i=0;embedded_specs[i];++i) parse(embedded_specs[i],"embedded["+std::to_string(i)+"]");
+    return result;
+}
+std::vector<BuildingSpec> load_archived_specs() {
+    std::vector<BuildingSpec> result;
+    result.reserve(std::size(embedded_archived_specs));
+    for (const auto json : embedded_archived_specs) {
+        BuildingSpec spec;
+        std::vector<ValidationIssue> issues;
+        if (!parse_building_spec(json, spec, issues))
+            throw std::runtime_error("Invalid archived building spec: " + issues.front().path +
+                ": " + issues.front().message);
+        result.push_back(std::move(spec));
+    }
     return result;
 }
 } // namespace metroplex::assets::procgen

@@ -101,6 +101,243 @@ int main() {
     CHECK(!actor_index.pick_pedestrian_near(near_moving_person,down,20.0,1.0,.04));
     CHECK(!actor_index.pick_pedestrian_near(near_moving_person,down,9.9,1.0,.10));
 
+    // Reused immutable geometry follows a new publication across cell boundaries.
+    {
+        graphics::EntityPickIndex index;
+        graphics::RoadActorInstanceScene scene;
+        graphics::RoadActorInstanceGroup group;
+        group.geometry=std::make_shared<const graphics::RoadRenderMesh>(actor_shape);
+        group.template_key=graphics::road_actor_vehicle_templates_per_lod;
+        graphics::RoadActorInstance moving{};moving.stable_id=201U;
+        moving.position[0]=moving.previous_position[0]=30.F;
+        group.instances.push_back(moving);scene.groups.push_back(group);
+        index.actors(scene);
+        scene.groups[0].instances[0].position[0]=36.F;
+        scene.groups[0].instances[0].previous_yaw=3.F;
+        scene.groups[0].instances[0].yaw=-3.F;
+        index.actors(scene);
+        CHECK(index.actor(201U) && index.actor(201U)->actor==&scene.groups[0].instances[0]);
+        const double start[]{30.0,10.0,0.0}, middle[]{33.5,10.0,.6}, end[]{36.0,10.0,0.0};
+        CHECK(index.pick_actor(start,down,20.0,0.0));
+        CHECK(index.pick_actor(middle,down,20.0,.5)); // shortest yaw path passes through pi
+        CHECK(index.pick_actor(end,down,20.0,1.0));
+        CHECK(!index.pick_actor(middle,down,9.9,.5));
+        const double near_end[]{37.08,10.0,-1.0};
+        scene.groups[0].instances[0].yaw=scene.groups[0].instances[0].previous_yaw=0.F;
+        index.actors(scene);
+        CHECK(index.pick_pedestrian_near(near_end,down,20.0,1.0,.10));
+        CHECK(!index.pick_pedestrian_near(near_end,down,9.9,1.0,.10));
+    }
+    // A template key may acquire another mesh; aliases with one owner can
+    // point at distinct meshes, and groups may share the same mesh.
+    {
+        struct MeshPair { graphics::RoadRenderMesh small,wide; };
+        auto pair=std::make_shared<MeshPair>();pair->small=actor_shape;pair->wide=actor_shape;
+        pair->wide.vertices[0].position[0]=-40.F;pair->wide.vertices[1].position[0]=40.F;
+        std::shared_ptr<const graphics::RoadRenderMesh> small(pair,&pair->small),wide(pair,&pair->wide);
+        std::weak_ptr<const graphics::RoadRenderMesh> released=small;
+        graphics::EntityPickIndex index;
+        graphics::RoadActorInstanceScene scene;
+        graphics::RoadActorInstanceGroup first_group,second_group;
+        graphics::RoadActorInstance a{},b{},zero_id{};
+        a.stable_id=301U;b.stable_id=302U;b.position[2]=b.previous_position[2]=40.F;
+        first_group.geometry=small;first_group.instances={a,zero_id};
+        second_group.geometry=small;second_group.instances={b};
+        scene.groups={first_group,second_group};index.actors(scene);
+        const double wide_ray[]{20.0,10.0,-.8}, second_ray[]{0.0,10.0,40.0};
+        CHECK(!index.actor(0U) && index.actor(301U) && index.actor(302U));
+        CHECK(!index.pick_actor(wide_ray,down,20.0,1.0));
+        CHECK(index.pick_actor(second_ray,down,20.0,1.0));
+        // Same mesh address with a different control block must be accepted as
+        // a different ownership identity. The pair keeps the mesh alive.
+        std::shared_ptr<const graphics::RoadRenderMesh> other_owner(&pair->small,[](const auto*){});
+        std::weak_ptr<const graphics::RoadRenderMesh> other_weak=other_owner;
+        scene.groups[0].geometry=other_owner;scene.groups[1].geometry=other_owner;
+        index.actors(scene);
+        CHECK(index.pick_actor(second_ray,down,20.0,1.0));
+        scene.groups[0].geometry=wide;scene.groups[1].geometry=wide;
+        other_owner.reset();
+        CHECK(other_weak.expired());
+        index.actors(scene);
+        CHECK(index.pick_actor(wide_ray,down,20.0,1.0));
+        scene.groups[0].geometry=small;scene.groups[1].geometry=small;
+        scene.groups[1].instances[0].stable_id=301U;
+        index.actors(scene);
+        CHECK(!index.pick_actor(wide_ray,down,20.0,1.0));
+        CHECK(index.actor(301U)->group==&scene.groups[1]);
+        CHECK(index.pick_actor(second_ray,down,20.0,1.0));
+        scene.groups.clear();index.actors(scene);
+        CHECK(!index.actor(301U) && !index.pick_actor(second_ray,down,20.0,1.0));
+        first_group.geometry.reset();second_group.geometry.reset();small.reset();wide.reset();pair.reset();
+        CHECK(released.expired());
+        first_group.geometry=std::make_shared<const graphics::RoadRenderMesh>(actor_shape);
+        first_group.instances={a};scene.groups={first_group};index.actors(scene);
+        CHECK(index.actor(301U) && index.pick_actor(actor_origin,down,20.0,1.0));
+    }
+    // Publications replace all refs, including when cells and IDs are reused,
+    // retired, and later revisited with different geometry and scene storage.
+    {
+        graphics::EntityPickIndex index;
+        graphics::RoadActorInstanceScene scene;
+        auto small=std::make_shared<const graphics::RoadRenderMesh>(actor_shape);
+        auto wide_shape=actor_shape;
+        wide_shape.vertices[0].position[0]=-4.F;wide_shape.vertices[1].position[0]=4.F;
+        auto wide=std::make_shared<const graphics::RoadRenderMesh>(wide_shape);
+        std::weak_ptr<const graphics::RoadRenderMesh> released=wide;
+        for(unsigned cycle=0;cycle<12U;++cycle) {
+            // Release the old packet before rebuilding; its stored refs are stale.
+            scene.groups.clear();
+            graphics::RoadActorInstanceGroup group;
+            group.geometry=(cycle%2U)?wide:small;
+            group.template_key=graphics::road_actor_vehicle_templates_per_lod;
+            graphics::RoadActorInstance moving{},created{},duplicate{},zero_id{};
+            moving.stable_id=501U;
+            const float x=float((cycle%3U)*64U);
+            moving.previous_position[0]=x;moving.position[0]=x+8.F;
+            created.stable_id=600U+cycle;
+            created.position[0]=created.previous_position[0]=x+16.F;
+            duplicate=moving;duplicate.position[2]=duplicate.previous_position[2]=40.F;
+            zero_id.position[0]=zero_id.previous_position[0]=x+24.F;
+            group.instances={moving,created,duplicate,zero_id};scene.groups.push_back(group);
+            index.actors(scene);
+            CHECK(index.actor(501U) && index.actor(501U)->actor==&scene.groups[0].instances[2]);
+            CHECK(index.actor(600U+cycle) && !index.actor(0U));
+            if(cycle) CHECK(!index.actor(599U+cycle));
+            const double mid[]{double(x)+4.0,10.0,0.0};
+            const double near[]{double(x)+9.08,10.0,-1.0};
+            const double zero_ray[]{double(x)+24.0,10.0,0.0};
+            CHECK(index.pick_actor(mid,down,20.0,.5));
+            CHECK(!index.pick_actor(zero_ray,down,20.0,1.0));
+            // The narrow mesh has the known edge at x+9; the wide mesh
+            // changes that edge, so check near picking on narrow publications.
+            if(!(cycle%2U)) {
+                const auto reuse_near_hit=index.pick_pedestrian_near(near,down,20.0,1.0,.10);
+                CHECK(reuse_near_hit && reuse_near_hit->hit.actor->stable_id==501U);
+            }
+            const double width_ray[]{double(x)+10.0,10.0,-.8};
+            CHECK(bool(index.pick_actor(width_ray,down,20.0,1.0))==bool(cycle%2U));
+        }
+        scene.groups.clear();index.actors(scene);
+        CHECK(!index.actor(501U) && !index.actor(611U));
+        const double old_ray[]{136.0,10.0,0.0};
+        CHECK(!index.pick_actor(old_ray,down,20.0,1.0));
+        CHECK(!index.pick_pedestrian_near(old_ray,down,20.0,1.0,.1));
+        wide.reset();CHECK(released.expired());
+        graphics::RoadActorInstanceGroup returned;returned.geometry=small;
+        graphics::RoadActorInstance a{};a.stable_id=501U;returned.instances={a};
+        scene.groups={returned};index.actors(scene);
+        CHECK(index.actor(501U) && index.pick_actor(actor_origin,down,20.0,1.0));
+    }
+    // A formerly crowded cell must release peak storage while a live actor
+    // remains in that same cell. Exercise both independent diagnostic switches.
+    for (unsigned actor_retention_mode=0U;actor_retention_mode<4U;++actor_retention_mode) {
+        graphics::EntityPickIndex actor_retention_index;
+        actor_retention_index.set_actor_bounds_cache((actor_retention_mode & 1U)!=0U);
+        actor_retention_index.set_actor_index_reuse((actor_retention_mode & 2U)!=0U);
+        graphics::RoadActorInstanceScene actor_retention_scene;
+        graphics::RoadActorInstanceGroup actor_retention_group;
+        actor_retention_group.geometry=std::make_shared<const graphics::RoadRenderMesh>(actor_shape);
+        for (unsigned actor_retention_id=1U;actor_retention_id<=5000U;++actor_retention_id) {
+            graphics::RoadActorInstance actor_retention_actor{};
+            actor_retention_actor.stable_id=actor_retention_id;
+            actor_retention_actor.position[0]=actor_retention_actor.previous_position[0]=16.F;
+            actor_retention_actor.position[2]=actor_retention_actor.previous_position[2]=16.F;
+            actor_retention_group.instances.push_back(actor_retention_actor);
+        }
+        actor_retention_scene.groups.push_back(std::move(actor_retention_group));
+        actor_retention_index.actors(actor_retention_scene);
+        CHECK(actor_retention_index.actor_cell_retained_capacity()>=5000U);
+        actor_retention_scene.groups[0].instances.resize(1U);
+        const double actor_retention_ray[]{16.0,10.0,16.0};
+        for (unsigned actor_retention_cycle=0U;actor_retention_cycle<4U;++actor_retention_cycle) {
+            actor_retention_index.actors(actor_retention_scene);
+            CHECK(actor_retention_index.actor(1U));
+            for (unsigned actor_retention_id=2U;actor_retention_id<=5000U;++actor_retention_id)
+                CHECK(!actor_retention_index.actor(actor_retention_id));
+            const auto actor_retention_hit=actor_retention_index.pick_actor(actor_retention_ray,down,20.0,1.0);
+            CHECK(actor_retention_hit && actor_retention_hit->actor==&actor_retention_scene.groups[0].instances[0] &&
+                actor_retention_hit->actor->stable_id==1U);
+            CHECK(actor_retention_index.actor_cell_retained_capacity()<=64U);
+        }
+    }
+    // Switching either diagnostic mode preserves the current publication and
+    // matches the default index through subsequent geometry and ID changes.
+    {
+        graphics::EntityPickIndex toggle_index, default_index;
+        graphics::RoadActorInstanceScene toggle_scene;
+        auto toggle_small=std::make_shared<const graphics::RoadRenderMesh>(actor_shape);
+        auto toggle_wide_shape=actor_shape;
+        toggle_wide_shape.vertices[0].position[0]=-4.F;
+        toggle_wide_shape.vertices[1].position[0]=4.F;
+        auto toggle_wide=std::make_shared<const graphics::RoadRenderMesh>(toggle_wide_shape);
+        for (unsigned toggle_cycle=0;toggle_cycle<12U;++toggle_cycle) {
+            const auto toggle_previous=toggle_index.actor(701U);
+            toggle_index.set_actor_bounds_cache((toggle_cycle%4U & 1U)!=0U);
+            toggle_index.set_actor_index_reuse((toggle_cycle%4U & 2U)!=0U);
+            if (toggle_previous) {
+                const auto toggle_after_setters=toggle_index.actor(701U);
+                CHECK(toggle_after_setters && toggle_after_setters->actor==toggle_previous->actor &&
+                    toggle_after_setters->group==toggle_previous->group);
+            }
+            toggle_scene.groups.clear();
+            graphics::RoadActorInstanceGroup toggle_group;
+            toggle_group.geometry=((toggle_cycle/4U)%2U)?toggle_wide:toggle_small;
+            toggle_group.template_key=graphics::road_actor_vehicle_templates_per_lod;
+            graphics::RoadActorInstance toggle_actor{},toggle_new{};
+            const float toggle_x=float(((toggle_cycle/4U)%3U)*64U);
+            toggle_actor.stable_id=701U;
+            toggle_actor.position[0]=toggle_actor.previous_position[0]=toggle_x;
+            toggle_new.stable_id=800U+toggle_cycle;
+            toggle_new.position[0]=toggle_new.previous_position[0]=toggle_x+16.F;
+            toggle_group.instances={toggle_actor,toggle_new};
+            toggle_scene.groups.push_back(toggle_group);
+            toggle_index.actors(toggle_scene); default_index.actors(toggle_scene);
+            CHECK(toggle_index.actor(701U) && toggle_index.actor(701U)->actor==&toggle_scene.groups[0].instances[0]);
+            CHECK(toggle_index.actor(800U+toggle_cycle) && !toggle_index.actor(0U));
+            if (toggle_cycle) CHECK(!toggle_index.actor(799U+toggle_cycle));
+            const double toggle_exact_ray[]{double(toggle_x),10.0,0.0};
+            const double toggle_width_ray[]{double(toggle_x)+2.0,10.0,-.8};
+            const double toggle_near_ray[]{double(toggle_x)+1.08,10.0,-1.0};
+            for (const double* toggle_ray : {toggle_exact_ray,toggle_width_ray}) {
+                const auto toggle_hit=toggle_index.pick_actor(toggle_ray,down,20.0,1.0);
+                const auto default_hit=default_index.pick_actor(toggle_ray,down,20.0,1.0);
+                CHECK(bool(toggle_hit)==bool(default_hit));
+                if (toggle_hit && default_hit) CHECK(toggle_hit->actor->stable_id==default_hit->actor->stable_id &&
+                    std::abs(toggle_hit->distance-default_hit->distance)<1e-6);
+            }
+            const auto toggle_near=toggle_index.pick_pedestrian_near(toggle_near_ray,down,20.0,1.0,.10);
+            const auto default_near=default_index.pick_pedestrian_near(toggle_near_ray,down,20.0,1.0,.10);
+            CHECK(bool(toggle_near)==bool(default_near));
+            if (toggle_near && default_near) CHECK(toggle_near->hit.actor->stable_id==default_near->hit.actor->stable_id &&
+                std::abs(toggle_near->hit.distance-default_near->hit.distance)<1e-6 &&
+                std::abs(toggle_near->separation-default_near->separation)<1e-6);
+            CHECK(toggle_index.pick_actor(toggle_exact_ray,down,20.0,1.0));
+            if (!((toggle_cycle/4U)%2U)) CHECK(toggle_near && toggle_near->hit.actor->stable_id==701U);
+        }
+    }
+    // Bounds computation retains its existing empty and later-NaN behavior.
+    {
+        graphics::RoadRenderMesh empty, later_nan=actor_shape;
+        graphics::RoadRenderVertex nan_vertex{};
+        nan_vertex.position[0]=std::numeric_limits<float>::quiet_NaN();
+        later_nan.vertices.push_back(nan_vertex);
+        const auto empty_bounds=graphics::selection_local_bounds(empty);
+        const auto nan_bounds=graphics::selection_local_bounds(later_nan);
+        graphics::EntityPickIndex index;graphics::RoadActorInstanceScene scene;
+        graphics::RoadActorInstanceGroup group;graphics::RoadActorInstance a{};a.stable_id=401U;
+        group.instances={a};group.geometry=std::make_shared<const graphics::RoadRenderMesh>(empty);
+        scene.groups={group};index.actors(scene);index.actors(scene);
+        CHECK(empty_bounds.minx==0.0 && empty_bounds.maxx==0.0);
+        CHECK(!index.pick_actor(actor_origin,down,20.0,1.0));
+        scene.groups[0].geometry=std::make_shared<const graphics::RoadRenderMesh>(later_nan);
+        index.actors(scene);index.actors(scene);
+        const auto repeated=graphics::selection_local_bounds(*scene.groups[0].geometry);
+        CHECK(repeated.minx==nan_bounds.minx && repeated.maxx==nan_bounds.maxx &&
+            repeated.miny==nan_bounds.miny && repeated.maxy==nan_bounds.maxy &&
+            repeated.minz==nan_bounds.minz && repeated.maxz==nan_bounds.maxz);
+        CHECK(index.pick_actor(actor_origin,down,20.0,1.0));
+    }
+
     // Published rail ranges retain only the requested station/depot parts,
     // including authored pieces appended after the common rail mesh.
     graphics::RoadRenderMesh rail_parts;

@@ -653,6 +653,12 @@ int main() {
             require(first->render_scene->tiles[i]==reused->render_scene->tiles[i],
                 "worker did not preserve immutable tile identity");
         require(worker.metrics().scene_snapshots == 1, "scene copied repeatedly");
+        auto moved_inside_tile=view;
+        moved_inside_tile.center.x+=32.0;
+        require(!worker.request(terrain,roads,1,moved_inside_tile),"local camera move invalidated forest placement");
+        auto stable_tiles=drain(worker);
+        require(stable_tiles && stable_tiles->render_scene==first->render_scene,
+            "movement inside the same tile coverage rewrote immutable LOD payloads");
 
         {
             std::optional<graphics::TerrainVegetationInstance> target;

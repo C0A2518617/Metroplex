@@ -45,18 +45,24 @@ int main() try {
         1742639468403635295ULL,18081695370847793300ULL,17241447895002012705ULL,
         7984115243635910512ULL,5543134800036308493ULL};
     const auto& registry = built_in_corridor_registry();
-    require(registry.definitions().size()==old_hashes.size(),"all built-ins covered");
+    require(registry.definitions().size()==old_hashes.size()+1U,"existing built-ins and station street covered");
     for (std::size_t i=0;i<old_hashes.size();++i) {
         require(registry.definitions()[i].ownership==CorridorOwnership::Public,"built-in public");
-        require(registry.runtime_types()[i].content_hash==old_hashes[i],"pre-ownership built-in hash");
+        auto original = registry.definitions()[i];
+        original.visual_style.road_appearance = RoadAppearance::Standard;
+        require(compile_corridor_definition(original).runtime.content_hash==old_hashes[i],"pre-ownership built-in hash");
     }
     auto definition = registry.definitions().front();
+    definition.visual_style.road_appearance = RoadAppearance::Standard;
     const auto public_hash = compile_corridor_definition(definition).runtime.content_hash;
     definition.ownership = CorridorOwnership::Private;
     require(compile_corridor_definition(definition).runtime.content_hash != public_hash,"private changes hash");
     definition.ownership = static_cast<CorridorOwnership>(2);
     require(!compile_corridor_definition(definition).success(),"invalid ownership rejected");
     definition.ownership = CorridorOwnership::Private;
+    const auto private_hash = compile_corridor_definition(definition).runtime.content_hash;
+    definition.visual_style.road_appearance = RoadAppearance::Station;
+    require(compile_corridor_definition(definition).runtime.content_hash != private_hash,"appearance changes hash");
     auto state = std::make_unique<persistence::WorldSaveState>();
     state->corridors.embedded_definitions.push_back(definition);
     auto loaded = std::make_unique<persistence::WorldSaveState>();
@@ -64,6 +70,8 @@ int main() try {
     require(persistence::save_world(fixture.path,*state,nullptr,&error),error.message.c_str());
     require(persistence::load_world(fixture.path,*loaded,nullptr,&error),error.message.c_str());
     require(loaded->corridors.embedded_definitions.at(0).ownership==CorridorOwnership::Private,"private round trip");
+    require(loaded->corridors.embedded_definitions.at(0).visual_style.road_appearance==RoadAppearance::Station,
+        "station appearance round trip");
     std::ifstream file(fixture.path,std::ios::binary);
     Bytes bytes{std::istreambuf_iterator<char>(file),{}}; file.close();
     const auto count = get(bytes,20,4);
@@ -72,11 +80,11 @@ int main() try {
         const auto entry=40U+32U*i;
         if (get(bytes,entry,4)==static_cast<std::uint32_t>(persistence::SaveSectionId::Corridors)) directory=entry;
     }
-    require(directory!=0 && get(bytes,directory+4,4)==2,"corridor section v2");
+    require(directory!=0 && get(bytes,directory+4,4)==3,"corridor section v3");
     const auto start=static_cast<std::size_t>(get(bytes,directory+8,8));
     const auto length=static_cast<std::size_t>(get(bytes,directory+16,8));
     require(get(bytes,start,8)==1 && get(bytes,start+length-8,8)==0,"single definition fixture");
-    const auto ownership=start+length-9;
+    const auto ownership=start+length-10;
     require(bytes.at(ownership)==1,"private wire value");
     bytes.at(ownership)=2;
     put(bytes,directory+24,hash(bytes,start,start+length),8); write(fixture.path,bytes);
@@ -86,9 +94,21 @@ int main() try {
     put(bytes,directory+4,1,4); write(fixture.path,bytes);
     require(!persistence::load_world(fixture.path,*loaded,nullptr,&error) &&
         error.code==persistence::SaveErrorCode::UnsupportedVersion,"v32 cannot omit ownership");
+    bytes.erase(bytes.begin()+static_cast<std::ptrdiff_t>(ownership+1));
+    put(bytes,24,bytes.size(),8); put(bytes,directory+4,2,4);
+    put(bytes,directory+16,length-1,8); put(bytes,directory+24,hash(bytes,start,start+length-1),8);
+    for (std::size_t i=0;i<count;++i) {
+        const auto entry=40U+32U*i;
+        const auto offset=get(bytes,entry+8,8);
+        if (offset>start) put(bytes,entry+8,offset-1,8);
+    }
+    write(fixture.path,bytes);
+    require(persistence::load_world(fixture.path,*loaded,nullptr,&error),error.message.c_str());
+    require(loaded->corridors.embedded_definitions.at(0).visual_style.road_appearance==RoadAppearance::Standard,
+        "v2 defaults to the standard road appearance");
     bytes.erase(bytes.begin()+static_cast<std::ptrdiff_t>(ownership));
     put(bytes,8,31,4); put(bytes,24,bytes.size(),8); put(bytes,directory+4,1,4);
-    put(bytes,directory+16,length-1,8); put(bytes,directory+24,hash(bytes,start,start+length-1),8);
+    put(bytes,directory+16,length-2,8); put(bytes,directory+24,hash(bytes,start,start+length-2),8);
     for (std::size_t i=0;i<count;++i) {
         const auto entry=40U+32U*i;
         const auto offset=get(bytes,entry+8,8);

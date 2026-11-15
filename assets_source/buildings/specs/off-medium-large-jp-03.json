@@ -1,38 +1,205 @@
 {
   "id": "off-medium-large-jp-03",
-  "name": "Japanese off large 03",
-  "extends": "podium-office",
+  "revision": 2,
+  "name": "額縁と搬入棟を持つ十階事務所",
   "use": "office",
   "density": "medium",
   "level": 2,
-  "lot_width": 44,
-  "lot_depth": 28,
+  "lot_width": 48.0,
+  "lot_depth": 31.0,
   "frontage": 44,
   "seed": 91202,
+  "variants_count": 1,
+  "variants": 6,
+  "office_curtain_wall": true,
+  "ground": "lobby",
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 1,
+    "signs": []
+  },
   "masses": [
+    {
+      "width": 38.8,
+      "depth": 22,
+      "x": -1.6,
+      "z": 1.5,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 5.2,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 4.5,
+          "finish": "precast",
+          "color": "#aba79a",
+          "window": "fixed",
+          "window_width": 5.2,
+          "window_height": 3.02,
+          "sill": 0.28,
+          "window_frame": {
+            "width": 0.09,
+            "depth": 0.17,
+            "color": "#3d494b"
+          },
+          "pilasters": true
+        }
+      ],
+      "loading_entrances": [
+        {
+          "side": "right",
+          "position": -4.5,
+          "count": 1,
+          "width": 3.2,
+          "height": 3.2
+        },
+        {
+          "side": "back",
+          "position": -13.0,
+          "count": 1,
+          "width": 1.1,
+          "height": 2.2,
+          "personnel": true
+        }
+      ]
+    },
     {
       "width": 40,
       "depth": 22,
+      "x": -1.0,
+      "z": 1.5,
+      "base": 4.78,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 5.2,
       "storeys": [
         {
-          "count": 10,
-          "height": 3.2,
+          "count": 1,
+          "height": 3.57,
           "finish": "precast",
-          "color": "#c8b9a8",
+          "color": "#c0bdb3",
           "window": "ribbon",
-          "window_width": 1.6,
-          "window_height": 1.8,
-          "sill": 0.8,
-          "balcony": "none",
-          "cornice": true,
-          "spandrel_color": "#a7a39a"
+          "window_width": 3.1,
+          "window_height": 1.65,
+          "sill": 0.85,
+          "window_frame": {
+            "width": 0.09,
+            "depth": 0.17,
+            "color": "#3d494b"
+          },
+          "emphasized_mullions": true
         }
       ],
+      "soffit": true,
+      "roof_edge_band": {
+        "color": "#94928b",
+        "depth": 0.15
+      }
+    },
+    {
+      "width": 33,
+      "depth": 17,
+      "x": -2.0,
+      "z": 2.0,
+      "base": 8.35,
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.2,
-      "span": 3.0
+      "eave": 0,
+      "span": 5.25,
+      "storeys": [
+        {
+          "count": 8,
+          "height": 3.65,
+          "finish": "precast",
+          "color": "#a5a39b",
+          "window": "tall",
+          "window_width": 3.3,
+          "window_height": 2.55,
+          "sill": 0.52,
+          "window_frame": {
+            "width": 0.12,
+            "depth": 0.2,
+            "color": "#3d494b"
+          },
+          "window_surround": {
+            "color": "#bbb9b0",
+            "width": 0.22
+          },
+          "pilasters": true,
+          "highside_ribbon": false
+        }
+      ],
+      "windowless_sides": [
+        "right"
+      ]
+    },
+    {
+      "width": 3.2,
+      "depth": 2.8,
+      "x": 8.0,
+      "z": -2.4,
+      "base": 37.54,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 3,
+      "windowless_sides": [
+        "front",
+        "back",
+        "left",
+        "right"
+      ],
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2,
+          "finish": "metal-siding",
+          "color": "#838680",
+          "window": "small",
+          "window_width": 0.6,
+          "window_height": 0.45,
+          "sill": 1.2
+        }
+      ]
     }
-  ]
+  ],
+  "attachments": {
+    "ac_units": 0,
+    "meters": 1,
+    "downpipes": 2,
+    "water_heaters": 0,
+    "entrance_canopy": true,
+    "loading_shutters": 1,
+    "truck_yard": true,
+    "rooftop_cooling": false
+  },
+  "site": {
+    "kind": "danchi-court",
+    "boundary": "none",
+    "life": "none",
+    "street_wall": false,
+    "carport": false,
+    "paving": "asphalt",
+    "planting_beds": [
+      {
+        "x": -12.0,
+        "z": 14.15,
+        "width": 7.5,
+        "depth": 0.9
+      },
+      {
+        "x": 8.0,
+        "z": 14.15,
+        "width": 5.5,
+        "depth": 0.9
+      }
+    ]
+  }
 }

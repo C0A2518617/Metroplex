@@ -1,34 +1,36 @@
 {
   "id": "arch-timber-apartment",
-  "name": "??????",
+  "name": "妻入りの木造二階アパート",
   "use": "residential",
   "density": "medium",
   "level": 2,
-  "lot_width": 9,
+  "lot_width": 10.5,
   "lot_depth": 14,
-  "frontage": 9,
+  "frontage": 10.5,
   "seed": 10005,
   "extends": "timber-apartment",
   "masses": [
     {
-      "width": {
-        "min": 6.208,
-        "max": 6.4
-      },
-      "depth": {
-        "min": 8.245,
-        "max": 8.5
-      },
-      "x": 0,
-      "z": 0.3,
+      "width": 7.77,
+      "depth": 11.68,
+      "x": 0.885,
+      "z": -0.116,
       "base": 0,
+      "roof": "gable",
+      "roof_material": "kawara",
+      "roof_pitch_deg": 15.53552,
+      "eave": 0.16,
+      "span": 3.6,
+      "apartment_entries": [
+        {
+          "x": 0,
+          "width": 1.15
+        }
+      ],
+      "roof_ridge": "long",
+      "gallery_stairs": "left",
       "storeys": [
         {
-          "count": 2,
-          "height": {
-            "min": 2.75,
-            "max": 2.85
-          },
           "finish": "board",
           "color": {
             "any": [
@@ -41,18 +43,67 @@
           "window_width": 1.6,
           "window_height": 1.95,
           "sill": 0.2,
+          "count": 1,
+          "height": 2.65,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#514438",
+            "depth": 0.14
+          }
+        },
+        {
+          "finish": "board",
+          "color": {
+            "any": [
+              "#655f5b",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "tall",
+          "window_width": 1.6,
+          "window_height": 1.95,
+          "sill": 0.2,
+          "count": 1,
+          "height": 2.65,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#514438",
+            "depth": 0.14
+          },
           "balcony": "continuous",
-          "balcony_depth": 0.95,
+          "balcony_depth": 0.96,
           "guard_material": "lattice",
-          "side_tall_windows": true
+          "rail_frame_color": "#514438",
+          "gallery_front": false,
+          "opposite_balcony": true,
+          "balcony_side": {
+            "kind": "rail",
+            "height": 1.1
+          }
         }
       ],
-      "roof": "gable",
-      "roof_material": "slate",
-      "roof_pitch_deg": 28,
-      "eave": 0.3,
-      "span": 3
+      "gallery_units": 1
     }
   ],
-  "revision": 2
+  "revision": 3,
+  "ground": "residential",
+  "site": {
+    "kind": "default",
+    "boundary": "none",
+    "life": "light",
+    "carport": false,
+    "street_wall": false
+  },
+  "attachments": {
+    "external_stair": false,
+    "roof_sign_box": false,
+    "rooftop_tank": false,
+    "rooftop_cooling": false,
+    "antenna": false,
+    "satellite_dish": false,
+    "bicycle_shelter": false,
+    "garden_trees": 0,
+    "entrance_canopy": false
+  }
 }

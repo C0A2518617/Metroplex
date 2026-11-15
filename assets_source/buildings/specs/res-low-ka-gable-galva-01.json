@@ -1,7 +1,7 @@
 {
   "id": "res-low-ka-gable-galva-01",
-  "revision": 1,
-  "name": "Key Art Gable Galva House",
+  "revision": 2,
+  "name": "一枚の大窓と縦ハゼ屋根の妻入り住宅",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -15,65 +15,85 @@
   "masses": [
     {
       "width": 5.6,
-      "depth": 7.0,
+      "depth": 7,
       "x": 0,
       "z": -0.5,
       "base": 0,
-      "roof": "gable",
-      "roof_material": "metal-dark",
-      "roof_pitch_deg": 18,
-      "eave": 0.35,
-      "span": 2.6,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 2.02,
       "storeys": [
         {
           "count": 1,
-          "height": 2.75,
+          "height": 2.7,
           "finish": "sprayed-plaster",
-          "color": "#c5c6c3",
+          "color": "#c7c9c0",
           "window": "sliding",
-          "window_width": 1.65,
-          "window_height": 1.8,
-          "sill": 0.3,
+          "window_width": 1.75,
+          "window_height": 0.92,
+          "sill": 1.05,
           "balcony": "none",
+          "highside_ribbon": true,
           "window_frame": {
             "width": 0.08,
-            "color": "#282b2c",
-            "depth": 0.12
+            "depth": 0.14,
+            "color": "#414643"
           }
-        },
+        }
+      ]
+    },
+    {
+      "width": 5.6,
+      "depth": 7,
+      "x": 0,
+      "z": -0.5,
+      "base": 3.1,
+      "roof": "gable",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 18,
+      "eave": 0.35,
+      "span": 4.2,
+      "storeys": [
         {
           "count": 1,
-          "height": 2.75,
+          "height": 2.83,
           "finish": "sprayed-plaster",
-          "color": "#c5c6c3",
-          "window": "sliding",
-          "window_width": 1.65,
-          "window_height": 1.8,
-          "sill": 0.3,
-          "balcony": "railing",
+          "color": "#c7c9c0",
+          "window": "fixed",
+          "window_width": 2.47,
+          "window_height": 1.55,
+          "sill": 0.68,
+          "balcony": "none",
+          "window_sill_rail": true,
           "window_frame": {
-            "width": 0.08,
-            "color": "#282b2c",
-            "depth": 0.12
-          },
-          "balcony_depth": 0.45,
-          "guard_material": "lattice",
-          "rail_frame_color": "#303132"
+            "width": 0.12,
+            "depth": 0.2,
+            "color": "#292f30"
+          }
         }
+      ],
+      "roof_ridge": "long",
+      "eave_gable": 0.18,
+      "windowless_sides": [
+        "left",
+        "right"
       ]
     }
   ],
   "attachments": {
+    "entrance_canopy": true,
     "ac_units": 1,
-    "water_heaters": 0,
-    "meters": 0,
-    "downpipes": 1,
-    "garden_trees": 0,
-    "laundry_poles": true
+    "water_heaters": 1,
+    "meters": 1,
+    "downpipes": 2
   },
   "site": {
-    "kind": "default",
+    "kind": "landscaped",
     "boundary": "none",
+    "gate": "auto",
+    "life": "light",
     "carport": false,
     "street_wall": false
   }

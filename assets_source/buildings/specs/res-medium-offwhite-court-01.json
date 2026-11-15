@@ -1,7 +1,7 @@
 {
   "id": "res-medium-offwhite-court-01",
-  "revision": 1,
-  "name": "Offwhite Court",
+  "revision": 2,
+  "name": "奥に光庭のある五階棟",
   "extends": "slab-apartment",
   "use": "residential",
   "density": "medium",
@@ -12,88 +12,185 @@
   "seed": 21008,
   "variants_count": 2,
   "variants": 3,
-  "ground": "lobby",
+  "ground": "residential",
   "masses": [
     {
-      "width": 15,
-      "depth": 7,
-      "x": 0,
-      "z": -2,
+      "width": 16.69,
+      "depth": 8.0352,
+      "x": 0.0,
+      "z": 3.6686,
+      "base": 0,
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.1,
-      "crown": "parapet",
+      "eave": 0,
+      "span": 8.2,
+      "apartment_entries": [
+        {
+          "x": 0,
+          "width": 1.9
+        }
+      ],
       "storeys": [
         {
-          "count": 7,
-          "height": 3.0,
           "finish": "sprayed-plaster",
           "color": "#dcdad4",
           "window": "sliding",
-          "window_width": 1.5,
+          "window_width": {
+            "min": 1.335,
+            "max": 1.5
+          },
           "window_height": 1.8,
           "sill": 0.3,
-          "balcony": "continuous",
-          "balcony_depth": 0.8,
-          "guard_material": "solid"
+          "count": 1,
+          "height": 2.797,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#6c6b63",
+            "depth": 0.14
+          }
+        },
+        {
+          "finish": "sprayed-plaster",
+          "color": "#dcdad4",
+          "window": "sliding",
+          "window_width": {
+            "min": 1.335,
+            "max": 1.5
+          },
+          "window_height": 1.8,
+          "sill": 0.3,
+          "count": 4,
+          "height": 2.797,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#6c6b63",
+            "depth": 0.14
+          },
+          "balcony": "solid-parapet",
+          "balcony_depth": 1.12,
+          "guard_material": "perforated",
+          "rail_frame_color": "#6c6b63"
         }
-      ],
-      "span": 5
+      ]
     },
     {
-      "width": 3,
-      "depth": 5,
-      "x": -6.0,
-      "z": 4.5,
+      "width": 4.5063,
+      "depth": 8.7048,
+      "x": -6.09185,
+      "z": -4.7014,
+      "base": 0,
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.1,
-      "crown": "parapet",
+      "eave": 0,
+      "span": 8.2,
+      "apartment_entries": [],
       "storeys": [
         {
-          "count": 7,
-          "height": 3.0,
           "finish": "sprayed-plaster",
           "color": "#dcdad4",
           "window": "sliding",
-          "window_width": 1.5,
+          "window_width": {
+            "min": 1.335,
+            "max": 1.5
+          },
           "window_height": 1.8,
           "sill": 0.3,
-          "balcony": "none",
-          "balcony_depth": 0.8,
-          "guard_material": "solid"
+          "count": 1,
+          "height": 2.797,
+          "window_frame": {
+            "width": 0.05,
+            "color": "#6c6b63",
+            "depth": 0.14
+          }
+        },
+        {
+          "finish": "sprayed-plaster",
+          "color": "#dcdad4",
+          "window": "sliding",
+          "window_width": {
+            "min": 1.335,
+            "max": 1.5
+          },
+          "window_height": 1.8,
+          "sill": 0.3,
+          "count": 4,
+          "height": 2.797,
+          "window_frame": {
+            "width": 0.05,
+            "color": "#6c6b63",
+            "depth": 0.14
+          },
+          "balcony": "solid-parapet",
+          "balcony_depth": 1.12,
+          "guard_material": "perforated",
+          "rail_frame_color": "#6c6b63",
+          "balcony_rear": true
         }
       ],
-      "span": 5
+      "windowless_sides": [
+        "front"
+      ]
     },
     {
-      "width": 3,
-      "depth": 5,
-      "x": 6.0,
-      "z": 4.5,
+      "width": 4.5063,
+      "depth": 8.7048,
+      "x": 6.09185,
+      "z": -4.7014,
+      "base": 0,
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.1,
-      "crown": "parapet",
+      "eave": 0,
+      "span": 8.2,
+      "apartment_entries": [],
       "storeys": [
         {
-          "count": 7,
-          "height": 3.0,
           "finish": "sprayed-plaster",
           "color": "#dcdad4",
           "window": "sliding",
-          "window_width": 1.5,
+          "window_width": {
+            "min": 1.335,
+            "max": 1.5
+          },
           "window_height": 1.8,
           "sill": 0.3,
-          "balcony": "none",
-          "balcony_depth": 0.8,
-          "guard_material": "solid"
+          "count": 1,
+          "height": 2.797,
+          "window_frame": {
+            "width": 0.05,
+            "color": "#6c6b63",
+            "depth": 0.14
+          }
+        },
+        {
+          "finish": "sprayed-plaster",
+          "color": "#dcdad4",
+          "window": "sliding",
+          "window_width": {
+            "min": 1.335,
+            "max": 1.5
+          },
+          "window_height": 1.8,
+          "sill": 0.3,
+          "count": 4,
+          "height": 2.797,
+          "window_frame": {
+            "width": 0.05,
+            "color": "#6c6b63",
+            "depth": 0.14
+          },
+          "balcony": "solid-parapet",
+          "balcony_depth": 1.12,
+          "guard_material": "perforated",
+          "rail_frame_color": "#6c6b63",
+          "balcony_rear": true
         }
       ],
-      "span": 5
+      "windowless_sides": [
+        "front"
+      ]
     }
   ],
   "attachments": {
@@ -102,6 +199,32 @@
     "ac_units": 3,
     "entrance_canopy": false,
     "bicycle": false,
-    "external_stair": false
+    "external_stair": false,
+    "roof_sign_box": false,
+    "antenna": false,
+    "satellite_dish": false,
+    "bicycle_shelter": true,
+    "garden_trees": 1
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": "none",
+    "life": "light",
+    "carport": false,
+    "street_wall": false,
+    "planting_beds": [
+      {
+        "x": -5.007,
+        "z": 9.641,
+        "width": 3.2,
+        "depth": 1.15
+      },
+      {
+        "x": 5.007,
+        "z": 9.641,
+        "width": 3.2,
+        "depth": 1.15
+      }
+    ]
   }
 }

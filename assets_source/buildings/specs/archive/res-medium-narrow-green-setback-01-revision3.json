@@ -1,0 +1,148 @@
+{
+  "id": "res-medium-narrow-green-setback-01",
+  "revision": 3,
+  "name": "深緑タイルと段状上階の四階住宅",
+  "extends": "rc-apartment",
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 8,
+  "lot_depth": 12,
+  "frontage": 7.8,
+  "seed": 1108202610,
+  "variants_count": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 6.256,
+        "max": 6.8
+      },
+      "depth": {
+        "min": 8.93,
+        "max": 9.4
+      },
+      "x": 0,
+      "z": -0.4,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.18,
+      "span": {
+        "min": 3.15,
+        "max": 3.7
+      },
+      "storeys": [
+        {
+          "count": 3,
+          "height": 2.8,
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#526f64",
+              "#56605c",
+              "#5f7c71"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.319,
+            "max": 1.45
+          },
+          "window_height": 1.95,
+          "sill": 0.25,
+          "balcony": "solid-parapet",
+          "balcony_depth": {
+            "min": 0.6,
+            "max": 0.75
+          },
+          "guard_material": "solid"
+        }
+      ],
+      "terrace_rail": true
+    },
+    {
+      "width": {
+        "min": 4.692,
+        "max": 5.1
+      },
+      "depth": {
+        "min": 6.84,
+        "max": 7.2
+      },
+      "x": 0,
+      "z": -1.3,
+      "base": 8.4,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.12,
+      "span": {
+        "min": 2.3,
+        "max": 2.85
+      },
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
+          "finish": "exposed-concrete",
+          "color": {
+            "any": [
+              "#a6acaa",
+              "#979d9b",
+              "#b3b9b7"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 1.092,
+            "max": 1.2
+          },
+          "window_height": 1.5,
+          "sill": 0.6,
+          "balcony": "none"
+        }
+      ],
+      "crown": "parapet"
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 3,
+      "max": 4
+    },
+    "water_heaters": {
+      "min": 2,
+      "max": 3
+    },
+    "planters": true,
+    "laundry_poles": false,
+    "bicycle_shelter": false,
+    "external_stair": false
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        [
+          "hedge",
+          3
+        ],
+        [
+          "cb-decorative",
+          1
+        ],
+        [
+          "none",
+          1
+        ]
+      ]
+    },
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false
+  }
+}

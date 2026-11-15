@@ -1,7 +1,7 @@
 {
   "id": "res-medium-jp-kyoto-condo-01",
-  "revision": 3,
-  "name": "Kyoto Courtyard Condominium",
+  "revision": 4,
+  "name": "通り庭のあるコの字棟",
   "extends": "rc-apartment",
   "use": "residential",
   "density": "medium",
@@ -12,109 +12,251 @@
   "seed": 81201,
   "variants_count": 3,
   "variants": 3,
-  "ground": "lobby",
+  "ground": "residential",
   "site": {
     "kind": "landscaped",
-    "boundary": "cb-decorative",
-    "gate": "centre",
+    "boundary": "none",
+    "life": "light",
     "carport": false,
-    "life": "none"
+    "street_wall": false,
+    "planting_beds": [
+      {
+        "x": -4.419,
+        "z": 4.357,
+        "width": 3.136,
+        "depth": 4.649
+      },
+      {
+        "x": 4.419,
+        "z": 4.357,
+        "width": 3.136,
+        "depth": 4.649
+      }
+    ]
   },
   "masses": [
     {
-      "width": 21,
-      "depth": 9,
-      "x": -4.5,
-      "z": -2,
-      "roof": "hip",
-      "roof_material": "metal-dark",
-      "roof_pitch_deg": 5,
-      "eave": 2.0,
-      "span": 6,
-      "crown": "default",
+      "width": 30.99,
+      "depth": 8.2248,
+      "x": 0.0,
+      "z": -5.4772,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 13.0,
+      "apartment_entries": [
+        {
+          "x": 0,
+          "width": 1.9
+        }
+      ],
       "storeys": [
         {
-          "count": 1,
-          "height": 3.0,
           "finish": "sprayed-plaster",
           "color": "#d8d8d2",
           "window": "sliding",
-          "window_width": 1.7,
+          "window_width": {
+            "min": 1.513,
+            "max": 1.7
+          },
           "window_height": 1.9,
           "sill": 0.3,
-          "balcony": "none"
+          "count": 1,
+          "height": 2.92125,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#453d34",
+            "depth": 0.14
+          }
         },
         {
-          "count": 4,
-          "height": 3.0,
           "finish": "cedar",
           "color": "#4a504f",
           "window": "sliding",
-          "window_width": 1.7,
+          "window_width": {
+            "min": 1.513,
+            "max": 1.7
+          },
           "window_height": 1.9,
           "sill": 0.3,
-          "balcony": "continuous",
-          "divider_pitch": 3.0,
-          "divider_color": "#343d3d",
-          "divider_height": 1.8,
-          "balcony_side": {"kind": "wall", "height": 1.8, "color": "#343d3d"},
-          "balcony_depth": 1.4,
-          "guard_material": "glass",
-          "gallery_front": true,
-          "gallery_pillar_spacing": 3.0,
-          "gallery_pillar_width": 0.1,
+          "count": 2,
+          "height": 2.92125,
           "window_frame": {
-            "width": 0.1,
-            "color": "#1e2022",
-            "depth": 0.16
+            "width": 0.052,
+            "color": "#453d34",
+            "depth": 0.14
+          },
+          "balcony": "continuous",
+          "balcony_depth": 0.96,
+          "guard_material": "lattice",
+          "rail_frame_color": "#453d34",
+          "gallery_front": true,
+          "opposite_balcony": true,
+          "gallery_pillar_spacing": 5.0,
+          "gallery_pillar_width": 0.1,
+          "balcony_side": {
+            "kind": "rail",
+            "height": 1.1
           }
         }
+      ],
+      "gallery_units": 2,
+      "windowless_sides": [
+        "left",
+        "right"
       ]
     },
     {
-      "width": 9,
-      "depth": 17,
-      "x": 10.5,
-      "z": 2,
-      "roof": "hip",
-      "roof_material": "metal-dark",
-      "roof_pitch_deg": 5,
-      "eave": 2.0,
-      "span": 8,
-      "crown": "default",
+      "width": 8.3673,
+      "depth": 9.6552,
+      "x": -11.31135,
+      "z": 3.4628,
+      "base": 0,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 13.0,
+      "apartment_entries": [],
       "storeys": [
         {
-          "count": 1,
-          "height": 3.0,
           "finish": "sprayed-plaster",
           "color": "#d8d8d2",
           "window": "sliding",
-          "window_width": 1.7,
+          "window_width": {
+            "min": 1.513,
+            "max": 1.7
+          },
           "window_height": 1.9,
           "sill": 0.3,
-          "balcony": "none"
+          "count": 1,
+          "height": 2.92125,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#453d34",
+            "depth": 0.14
+          }
         },
         {
-          "count": 4,
-          "height": 3.0,
-          "finish": "standing-seam",
-          "standing_seam_width": 0.05,
+          "finish": "cedar",
           "color": "#4a504f",
           "window": "sliding",
-          "window_width": 1.7,
-          "window_height": 1.65,
-          "sill": 0.65,
-          "balcony": "none",
-          "spandrel_color": "#b88a5c",
-          "window_frame": {
-            "width": 0.1,
-            "color": "#1e2022",
-            "depth": 0.16
+          "window_width": {
+            "min": 1.513,
+            "max": 1.7
           },
-          "window_surround": {
-            "width": 0.3,
-            "color": "#b88a5c"
+          "window_height": 1.9,
+          "sill": 0.3,
+          "count": 2,
+          "height": 2.92125,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#453d34",
+            "depth": 0.14
+          },
+          "balcony": "railing",
+          "balcony_depth": 1.12,
+          "guard_material": "lattice",
+          "rail_frame_color": "#453d34"
+        }
+      ],
+      "windowless_sides": [
+        "back",
+        "left"
+      ]
+    },
+    {
+      "width": 8.3673,
+      "depth": 9.6552,
+      "x": 11.31135,
+      "z": 3.4628,
+      "base": 0,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 13.0,
+      "apartment_entries": [],
+      "storeys": [
+        {
+          "finish": "sprayed-plaster",
+          "color": "#d8d8d2",
+          "window": "sliding",
+          "window_width": {
+            "min": 1.513,
+            "max": 1.7
+          },
+          "window_height": 1.9,
+          "sill": 0.3,
+          "count": 1,
+          "height": 2.92125,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#453d34",
+            "depth": 0.14
           }
+        },
+        {
+          "finish": "cedar",
+          "color": "#4a504f",
+          "window": "sliding",
+          "window_width": {
+            "min": 1.513,
+            "max": 1.7
+          },
+          "window_height": 1.9,
+          "sill": 0.3,
+          "count": 2,
+          "height": 2.92125,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#453d34",
+            "depth": 0.14
+          },
+          "balcony": "railing",
+          "balcony_depth": 1.12,
+          "guard_material": "lattice",
+          "rail_frame_color": "#453d34"
+        }
+      ],
+      "windowless_sides": [
+        "back",
+        "right"
+      ]
+    },
+    {
+      "width": 30.99,
+      "depth": 7.2414,
+      "x": 0.0,
+      "z": -5.9689,
+      "base": 8.91375,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 15.0,
+      "apartment_entries": [],
+      "storeys": [
+        {
+          "finish": "cedar",
+          "color": "#4a504f",
+          "window": "sliding",
+          "window_width": {
+            "min": 1.513,
+            "max": 1.7
+          },
+          "window_height": 1.9,
+          "sill": 0.3,
+          "count": 1,
+          "height": 2.92125,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#453d34",
+            "depth": 0.14
+          },
+          "opposite_balcony": false
         }
       ]
     }
@@ -125,7 +267,14 @@
     "meters": 0,
     "downpipes": 2,
     "garden_trees": 2,
-    "entrance_canopy": true,
-    "bicycle": false
+    "entrance_canopy": false,
+    "bicycle": false,
+    "external_stair": false,
+    "roof_sign_box": false,
+    "rooftop_tank": false,
+    "rooftop_cooling": false,
+    "antenna": false,
+    "satellite_dish": false,
+    "bicycle_shelter": false
   }
 }

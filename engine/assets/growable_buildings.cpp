@@ -1761,17 +1761,27 @@ static std::vector<PublishedBuildingAsset> register_builtin_buildings(
               }
             }
             if(mode!="mix") {
-                auto is_replaced=[&](const PublishedBuildingAsset& old) {
-                    const auto& g=old.document.growable;
-                    return std::any_of(generated.begin(),generated.end(),[&](const auto& next) {
-                        const auto& n=next.document.growable;
-                        return g.enabled && n.use==g.use && n.density==g.density && n.level==g.level;
-                    });
+                const auto is_legacy_growable=[](const PublishedBuildingAsset& old) {
+                    return old.document.growable.enabled;
                 };
-                if(legacy_revisions) for(const auto& old:result) if(is_replaced(old)) legacy_revisions->push_back(old);
-                result.erase(std::remove_if(result.begin(),result.end(),is_replaced),result.end());
+                // Only the current authored range is selectable in normal play.
+                // Old identities remain resolvable for existing saved cities.
+                if(legacy_revisions) for(const auto& old:result)
+                    if(is_legacy_growable(old)) legacy_revisions->push_back(old);
+                std::erase_if(result,is_legacy_growable);
             }
             result.insert(result.end(),std::make_move_iterator(generated.begin()),std::make_move_iterator(generated.end()));
+        }
+        if (legacy_revisions) {
+            for (const auto& family : procgen::load_archived_specs()) {
+                const auto add_revision = [&](const procgen::BuildingSpec& spec) {
+                    auto document = procgen::generate_building(spec);
+                    const AssetRevision revision{document.id, spec.revision};
+                    legacy_revisions->push_back({revision, std::move(document)});
+                };
+                add_revision(family);
+                for (const auto& variant : family.resolved_variants) add_revision(variant);
+            }
         }
     }
     return result;

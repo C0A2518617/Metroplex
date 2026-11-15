@@ -1,108 +1,114 @@
 {
-  "extends": "sawtooth-workshop",
   "id": "ind-medium-narrow-teal-sawtooth-01",
-  "revision": 3,
-  "name": "青緑鋸屋根の二階町工場",
   "use": "industrial",
   "density": "medium",
   "level": 2,
-  "lot_width": 7,
-  "lot_depth": 10,
-  "frontage": 6.4,
   "seed": 9611083122,
+  "revision": 4,
+  "name": "横二連の採光屋根を持つ二階町工場",
+  "lot_width": 8.7,
+  "lot_depth": 16.4,
+  "frontage": 8.7,
   "variants_count": 4,
   "variants": 4,
-  "site": {
-    "boundary": "none",
-    "gate": "centre",
-    "carport": false,
-    "street_wall": false
-  },
+  "ground": "loading",
   "masses": [
     {
-      "width": {
-        "min": 5.49,
-        "max": 6.1
-      },
-      "depth": {
-        "min": 7.02,
-        "max": 7.8
-      },
-      "x": {
-        "min": -0.08,
-        "max": 0.08
-      },
-      "z": {
-        "min": -0.56,
-        "max": -0.44
-      },
-      "base": 0,
-      "roof": "sawtooth",
-      "roof_material": {
-        "any": [
-          "corrugated",
-          "folded-metal"
-        ]
-      },
-      "roof_pitch_deg": {
-        "min": 16,
-        "max": 22
-      },
-      "eave": 0.18,
-      "span": {
-        "min": 2.7,
-        "max": 3.36
-      },
+      "width": 6.2,
+      "depth": 9.4,
+      "x": 0,
+      "z": -2.03,
       "storeys": [
         {
-          "count": 2,
-          "height": {
-            "min": 3.28,
-            "max": 3.56
-          },
+          "count": 1,
+          "height": 3.53,
+          "finish": "exposed-concrete",
+          "color": "#778481",
+          "window": "louvre",
+          "window_width": 0.82,
+          "window_height": 0.54,
+          "sill": 2.72
+        },
+        {
+          "count": 1,
+          "height": 3.2,
           "finish": "metal-siding",
-          "color": {
-            "any": [
-              "#717e7e",
-              "#5d6767",
-              "#7a8787"
-            ]
-          },
-          "window": "ribbon",
-          "window_width": {
-            "min": 1.32,
-            "max": 1.56
-          },
-          "window_height": 1.1,
-          "sill": 1.65,
-          "balcony": "none",
-          "highside_ribbon": true
+          "color": "#4f7474",
+          "window": "fixed",
+          "window_width": 1.2,
+          "window_height": 0.74,
+          "sill": 1.44,
+          "emphasized_mullions": true,
+          "side_tall_windows": true
         }
       ],
+      "roof": "sawtooth",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": {
+        "min": 17.4,
+        "max": 18.2
+      },
+      "eave": 0.1,
+      "span": 2.55,
       "loading_entrances": [
         {
           "side": "front",
-          "position": 0,
-          "count": 2,
-          "width": 2.2
+          "position": -1.22,
+          "count": 1,
+          "width": 2.8,
+          "height": 2.75
+        },
+        {
+          "side": "front",
+          "position": 2.1,
+          "count": 1,
+          "width": 1.02,
+          "height": 2.4,
+          "personnel": true
+        },
+        {
+          "side": "back",
+          "position": 1.7,
+          "count": 1,
+          "width": 0.95,
+          "height": 2.4,
+          "personnel": true
         }
+      ],
+      "windowless_sides": [
+        "back",
+        "left"
       ]
     }
   ],
   "storefront": {
+    "type": "shutter",
+    "bays": 1,
     "signs": []
   },
+  "site": {
+    "kind": "default",
+    "boundary": "none",
+    "gate": "left",
+    "life": "none",
+    "carport": false,
+    "street_wall": false,
+    "planting_beds": [
+      {
+        "x": 0.91,
+        "z": 5.11,
+        "width": 0.8,
+        "depth": 3.15
+      }
+    ]
+  },
   "attachments": {
-    "meters": {
-      "min": 1,
-      "max": 2
-    },
-    "downpipes": {
-      "min": 1,
-      "max": 2
-    },
-    "bicycle": false,
-    "garden_trees": 0,
+    "loading_shutters": 1,
+    "truck_yard": true,
+    "entrance_canopy": true,
+    "ac_units": 0,
+    "meters": 0,
+    "downpipes": 2,
     "ducts": true
   }
 }

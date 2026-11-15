@@ -55,7 +55,12 @@ struct Builder {
         box(x,z,ir-il+.18F,.18F,top,.16F,t);
     }
 };
-inline bool owns(const assets::AssetDocument& doc) { return doc.provenance=="Metroplex procedural building: arch-ka-shrine"; }
+inline bool has_courtyard_details(const assets::AssetDocument& doc) {
+    return doc.provenance == "Metroplex procedural building: arch-ka-shrine@courtyard";
+}
+inline bool owns(const assets::AssetDocument& doc) {
+    return doc.provenance == "Metroplex procedural building: arch-ka-shrine" || has_courtyard_details(doc);
+}
 inline bool build(const assets::AssetDocument& doc,RoadRenderMesh& out,std::string* error,AssetPreviewLimits limits) {
     RoadRenderMesh mesh; Builder b{mesh,doc};
     if(!limits.facade_detail_only) {
@@ -108,6 +113,39 @@ inline bool build(const assets::AssetDocument& doc,RoadRenderMesh& out,std::stri
         b.roof(7.4F,2.3F,3.8F,3.5F,2.58F,.8F,copper); b.box(7.4F,2.3F,1.8F,1.05F,.15F,.75F,stone); b.box(7.4F,2.3F,1.45F,.7F,.91F,.06F,stone);
         // Office, tiled roof.
         b.box(-8.5F,-7.5F,5.3F,4.7F,.12F,.35F,stone); b.box(-8.5F,-7.5F,5.F,4.4F,.47F,2.35F,wood); b.roof(-8.5F,-7.5F,5.8F,5.2F,2.82F,1.2F,tile);
+        if (has_courtyard_details(doc)) {
+            // Dark recesses with wood framing and lattice above the waist boards.
+            for (float side : {-1.F, 1.F}) {
+                const float wall = side * 3.4F;
+                for (float z : {-6.75F, -4.05F}) {
+                    b.box(wall, z, .07F, 1.68F, 1.71F, .82F, 0U);
+                    for (int slat = -4; slat <= 4; ++slat)
+                        b.box(wall + side * .045F, z + .19F * slat, .05F, .055F, 1.70F, .85F, wood);
+                    for (float y : {1.65F, 2.52F})
+                        b.box(wall + side * .055F, z, .13F, 1.79F, y, .085F, wood);
+                }
+            }
+            // An open connection to the service counter branches off the stone approach.
+            b.box(-4.775F, 1.7F, 6.35F, 1.45F, .12F, .12F, paving);
+            b.box(-7.15F, -1.69F, 1.6F, 5.33F, .12F, .12F, paving);
+            b.box(-7.15F, -4.775F, 2.25F, .84F, .12F, .18F, stone);
+            b.box(-7.15F, -5.27F, 1.86F, .09F, 1.27F, 1.04F, 0U);
+            b.box(-7.15F, -5.12F, 2.12F, .39F, 1.21F, .1F, wood);
+            b.box(-7.15F, -5.13F, 2.25F, .47F, 2.43F, .11F, copper);
+            for (float x : {-8.10F, -6.20F})
+                b.box(x, -5.23F, .10F, .13F, 1.22F, 1.18F, wood);
+
+            // Staff reach the inner sanctuary along the rear of the worship hall.
+            b.box(-6.02F, -8.7F, .09F, .91F, .49F, 1.91F, 0U);
+            b.box(-6.02F, -8.7F, .10F, .73F, .49F, 1.83F, wood);
+            b.box(-5.80F, -8.7F, .43F, 1.08F, .12F, .24F, stone);
+            b.box(-5.12F, -10.37F, 1.35F, 4.2F, .12F, .10F, paving);
+            b.box(-2.90F, -11.15F, 3.09F, 1.35F, .12F, .10F, paving);
+            for (float x : {-2.1F, -.7F, .7F, 2.1F})
+                b.box(x, -9.62F, .14F, .17F, .13F, 1.03F, wood);
+            for (float y : {.44F, .83F})
+                b.box(0, -9.62F, 4.26F, .11F, y, .09F, wood);
+        }
     }
     if(mesh.vertices.size()>limits.max_vertices || mesh.indices.size()>limits.max_indices) { if(error)*error="shrine exceeds preview limits"; return false; }
     out=std::move(mesh); if(error)error->clear(); return true;

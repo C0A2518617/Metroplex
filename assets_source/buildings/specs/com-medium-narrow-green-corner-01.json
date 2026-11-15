@@ -1,8 +1,8 @@
 {
   "id": "com-medium-narrow-green-corner-01",
   "extends": "pencil-building",
-  "revision": 3,
-  "name": "深緑の隅切り三階商店",
+  "revision": 4,
+  "name": "隅切り玄関を持つ三階文具店",
   "use": "commercial",
   "density": "medium",
   "level": 2,
@@ -14,117 +14,103 @@
   "variants": 4,
   "masses": [
     {
-      "width": {
-        "min": 6.786,
-        "max": 7.8
-      },
-      "depth": {
-        "min": 9.135,
-        "max": 10.5
-      },
-      "x": 0,
-      "z": -0.6,
+      "width": 7.3,
+      "depth": 10,
+      "x": -0.45,
+      "z": 0.1,
       "base": 0,
-      "roof": "gable",
-      "roof_material": "slate",
-      "roof_pitch_deg": {
-        "min": 19,
-        "max": 25
-      },
-      "eave": {
-        "min": 0.225,
-        "max": 0.3
-      },
-      "span": {
-        "min": 3.196,
-        "max": 3.808
-      },
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 3.32,
-            "max": 3.48
-          },
+          "height": 3.4,
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#394e45",
-              "#5c6566",
-              "#665b53"
+              "#53665c",
+              "#51655c",
+              "#667068"
             ]
           },
           "window": "fixed",
-          "window_width": {
-            "min": 1.125,
-            "max": 1.288
-          },
-          "window_height": {
-            "min": 1.08,
-            "max": 1.236
-          },
-          "sill": 0.9,
+          "window_width": 1.35,
+          "window_height": 1.7,
+          "sill": 0.55,
           "balcony": "none"
         },
         {
-          "count": 2,
-          "height": {
-            "min": 2.92,
-            "max": 3.08
-          },
+          "count": 1,
+          "height": 3.0,
           "finish": "fibre-siding",
           "color": {
             "any": [
-              "#58766a",
-              "#606b69",
-              "#747c70"
+              "#748276",
+              "#7a8880",
+              "#8d9288"
             ]
           },
-          "window": {
-            "any": [
-              "fixed",
-              "tall"
-            ]
-          },
-          "window_width": {
-            "min": 1.35,
-            "max": 1.545
-          },
-          "window_height": {
-            "min": 1.35,
-            "max": 1.545
-          },
-          "sill": 0.7,
+          "window": "tall",
+          "window_width": 1.52,
+          "window_height": 2.03,
+          "sill": 0.44,
+          "balcony": "none",
+          "emphasized_mullions": true
+        },
+        {
+          "count": 1,
+          "height": 2.85,
+          "finish": "fibre-siding",
+          "color": "#7a8580",
+          "window": "fixed",
+          "window_width": 1.08,
+          "window_height": 1.12,
+          "sill": 0.85,
           "balcony": "none",
           "cornice": true
         }
       ],
-      "corner_cut": {
-        "min": 0.405,
-        "max": 0.45
+      "roof": "gable",
+      "roof_material": "slate",
+      "roof_pitch_deg": {
+        "min": 16.5,
+        "max": 19
       },
-      "corner_windows": true
+      "eave": 0.16,
+      "span": 1.9,
+      "eave_gable": 0.1,
+      "roof_ridge": "long",
+      "corner_cut": 1.45,
+      "corner_windows": true,
+      "windowless_sides": [
+        "left"
+      ],
+      "loading_entrances": [
+        {
+          "side": "right",
+          "position": -2.75,
+          "count": 1,
+          "width": 1.1,
+          "height": 2.15,
+          "personnel": true
+        }
+      ]
     }
   ],
   "attachments": {
-    "ac_units": {
-      "min": 1,
-      "max": 2
-    },
-    "meters": {
-      "min": 2,
-      "max": 3
-    },
-    "downpipes": {
-      "min": 1,
-      "max": 2
-    }
+    "ac_units": 1,
+    "meters": 1,
+    "downpipes": 1,
+    "bicycle": false
   },
   "site": {
+    "kind": "landscaped",
+    "boundary": "none",
     "carport": false,
-    "street_wall": true
+    "street_wall": false,
+    "life": "light"
   },
   "storefront": {
+    "type": "glass-sash",
+    "bays": 2,
     "signs": [
       {
         "kind": "fascia",

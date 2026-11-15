@@ -793,7 +793,52 @@
         compile_routing();
         visual_civic.set_road_network_snapshot(routing);
         road_cache.set_driveway_accesses(city_driveway_accesses);
-        road_cache.rebuild_geometry(road_source);
+        // Load the render-only bridge before the first expensive road build.
+        // A failed or ineligible package retains the original synchronous path.
+        if (hachiyo_city_fixture) core::log_format(core::LogLevel::Info,
+            "Hachiyo road startup eligibility: page_size={} corridors={} terrain_match={} edited_pages={} selected={} traffic_view={} snow={} tuning={}",
+            road_cache.page_size(), corridor_runtime.bindings().size(),
+            terrain_heightfield.config() == app::hachiyo_landscape_terrain_config(),
+            terrain_heightfield.edited_page_coords().size(), selected.has_value(),
+            transport_view && transport_view_mode >= 4U,
+            weather_state == graphics::WeatherState::Snow || snow_cover.amount() > .01,
+            graphics::city_detail_tuning_revision());
+        if (hachiyo_city_fixture && road_cache.page_size() == 32.0 &&
+            terrain_heightfield.config() == app::hachiyo_landscape_terrain_config() &&
+            terrain_heightfield.edited_page_coords().empty() && !selected &&
+            !(transport_view && transport_view_mode >= 4U) &&
+            weather_state != graphics::WeatherState::Snow && snow_cover.amount() <= .01) {
+            const auto key = app::hachiyo_road_package_key(road_source, terrain_heightfield,
+                city_driveway_accesses, corridor_runtime.bindings(), road_cache.page_size());
+            core::log_format(core::LogLevel::Info,
+                "Hachiyo road startup identity: road={} terrain={} driveways={} corridors={} key={}",
+                road_source.state_hash(), terrain_heightfield.render_content_hash(), city_driveway_accesses.size(),
+                corridor_runtime.bindings().size(), key);
+            initial_road_pages = app::load_hachiyo_road_package(
+                runtime_paths.asset_root / "worlds/hachiyo-roads.mpx", key);
+            if (initial_road_pages) {
+                initial_road_pages->rebuild_views(); initial_road_package_key = key;
+                core::log(core::LogLevel::Info, "Hachiyo baked road pages validated before startup build");
+                if (use_retained_road_lods() && initial_road_lod_in_range(camera.center_x, camera.center_y)) {
+                    initial_road_lod_signature = road_lod_content_signature();
+                    initial_road_lod_stamp = road_source.committed_change_stamp();
+                    initial_road_lod_terrain_hash = terrain_heightfield.render_content_hash();
+                    initial_road_lod_driveways = city_driveway_revision;
+                    initial_road_lod_tuning = graphics::city_detail_tuning_revision();
+                    initial_road_lod_edit_generation = metro_edit_generation;
+                    auto read = std::make_shared<std::packaged_task<InitialRoadLods()>>(
+                        [root = runtime_paths.asset_root / "worlds", key] {
+                            using graphics::CorridorRenderLod;
+                            return InitialRoadLods{
+                                app::load_hachiyo_road_package(root / app::hachiyo_initial_road_package_name(CorridorRenderLod::Near), key),
+                                app::load_hachiyo_road_package(root / app::hachiyo_initial_road_package_name(CorridorRenderLod::Medium), key)};
+                        });
+                    initial_road_lod_read = read->get_future();
+                    road_lod_prewarm_jobs.submit_named("load Hachiyo initial road LODs", [read] { (*read)(); });
+                }
+            }
+        }
+        if (!initial_road_pages) road_cache.rebuild_geometry(road_source);
         if (road_benchmark_count == 0U) run_assignment();
         core::log(core::LogLevel::Info, "Road: straight uses start/end clicks; simple curve uses start/tangent/end clicks; grid uses corner/width/depth clicks; O one-way; G grade; C cycles geometry; [ raises and ] lowers road elevation; B +6m overpass; T tunnel profile; N terrain profile; / select; Delete remove. Simulation: 1/2/4 speed, Space pause/resume. Display: F11 toggles fullscreen. Mouse wheel zoom; hold WASD or middle-drag to smoothly pan; hold Q/E to rotate; hold R/F to change view angle; right-drag rotates an active building placement; Z/X yaw. Zoning and road profiles are selected in the UI. Land value: F1/F2/F3/F4 residential/commercial/industrial/mixed heatmap. Civic: F5/F6/F7/F8 Fire/Police/Healthcare/Education heatmap and click-place facility, Delete removes nearest civic facility. Outcomes: F9 Human Capital, F10 Health. Housing: Shift+F11 price/rent, F12 vacancy, F13 development pressure, F14 density heatmap. Building development: Insert pressure view, Scroll Lock cycles viability/redevelopment/vacancy/density/construction/condition. Property: F15/F16/F17 commercial rent/vacancy/pressure, F18/F19/F20 industrial rent/vacancy/pressure. Migration: F21 attractiveness, F22 net migration, F23 blocked in-migration, F24 employment access/commute. Transport: PageUp job accessibility; PageDown cycles worker accessibility, commute burden, travel time, traffic flow, congestion, V-C. Goods: Home production, End cycle demand/unmet/freight/logistics/import-export. Terrain: +/- raise/lower; H flatten; J smooth; comma/period radius. Hydrology debug: --hydrology-debug. Utilities: U water line, Y sewage line, M power line, V water source, P population, Esc road mode. Diagnostic --diagnostic-city-keys (achievements disabled): I power generator, Shift+I selected-building fire, K treatment.");
 

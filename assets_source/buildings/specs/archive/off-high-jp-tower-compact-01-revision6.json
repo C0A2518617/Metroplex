@@ -1,0 +1,131 @@
+{
+  "id": "off-high-jp-tower-compact-01",
+  "revision": 6,
+  "name": "off-high-jp-tower-compact-01",
+  "use": "office",
+  "office_curtain_wall": true,
+  "density": "high",
+  "level": 3,
+  "budget": "tower",
+  "lot_width": 26,
+  "lot_depth": 26,
+  "frontage": 26,
+  "seed": 413,
+  "variants_count": 4,
+  "ground": "lobby",
+  "site": {
+    "kind": "default",
+    "boundary": "none",
+    "life": "none"
+  },
+  "attachments": {
+    "entrance_canopy": true,
+    "rooftop_cooling": true,
+    "antenna": true,
+    "downpipes": 0,
+    "meters": 0
+  },
+  "masses": [
+    {
+      "width": 17,
+      "depth": 23,
+      "z": -0.5,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "eave": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": 3.925,
+          "tower_facade": true,
+          "finish": "precast",
+          "color": "#b8b6ac",
+          "window": "ribbon",
+          "window_height": 2.7,
+          "sill": 0.25,
+          "window_width": 4.0
+        }
+      ],
+      "podium_storeys": 2,
+      "tower_textures": {
+        "podium": {
+          "id": "jp_tower_podium_granite_v01",
+          "tint": "#ffffff",
+          "scale_m": 1.2
+        }
+      },
+      "x": -0.5
+    },
+    {
+      "width": 14,
+      "depth": 22,
+      "base": 8,
+      "roof": "rear-shed",
+      "roof_material": "folded-metal",
+      "eave": 0,
+      "storeys": [
+        {
+          "count": 24,
+          "height": {
+            "min": 3.32,
+            "max": 3.3467
+          },
+          "finish": "curtain",
+          "color": "#304344",
+          "window": "ribbon",
+          "window_height": 2.4,
+          "sill": 0.3,
+          "tower_facade": true,
+          "slab_color": "#a8aaa5",
+          "guard_color": "#333e40",
+          "fin_spacing": 0,
+          "spandrel_color": "#b7a783",
+          "spandrel_every": 2
+        }
+      ],
+      "tower_textures": {
+        "wall": {
+          "id": "jp_tower_concrete_v01",
+          "tint": "#a8aaa5",
+          "scale_m": 1.2
+        },
+        "slab": {
+          "id": "jp_tower_concrete_v01",
+          "tint": "#ffffff",
+          "scale_m": 1.2
+        },
+        "spandrel": {
+          "id": "jp_tower_spandrel_v01",
+          "tint": "#ffffff",
+          "scale_m": 2.4
+        },
+        "balcony_floor": {
+          "id": "jp_tower_balcony_coating_v01",
+          "tint": "#ffffff",
+          "scale_m": 2
+        },
+        "balcony_ceiling": {
+          "id": "jp_tower_concrete_v01",
+          "tint": "#ffffff",
+          "scale_m": 2
+        },
+        "louver": {
+          "id": "jp_tower_louver_v01",
+          "tint": "#ffffff",
+          "scale_m": 2
+        },
+        "interior": {
+          "id": "jp_tower_interior_v01",
+          "tint": "#ffffff",
+          "scale_m": 4
+        }
+      },
+      "x": 0,
+      "z": 0,
+      "roof_pitch_deg": 19.983107,
+      "service_side": "right"
+    }
+  ],
+  "variants": 4
+}

@@ -450,9 +450,9 @@
             road_cache.set_terrain(&terrain_heightfield);
             road_cache.set_corridor_bindings(corridor_runtime.bindings());
             active_road_lod = visual_road_lod_for_camera(camera.world_height);
-            (void)road_cache.set_detail_level(active_road_lod);
+            (void)road_cache.set_detail_level(base_road_lod());
             cancel_road_lod_prewarm();
-            renderer.reset_road_lod(active_road_lod);
+            renderer.reset_road_lod(base_road_lod());
             road_cache.mark_all_dirty(road_source);
             terrain_road_dependencies.rebuild(terrain_heightfield, road_source);
             launch_routing_compile();
@@ -1207,7 +1207,8 @@
             for (const auto& object : asset_builder.draft.objects) {
                 std::uint64_t count = 1;
                 for (const auto axis_count : object.array_count) count *= axis_count;
-                instance_count += count;
+                instance_count += count * (assets::is_building_component(object.kind) ?
+                    assets::building_component_parts(object).count : 1U);
             }
             snapshot << ",\"assetBuilder\":{\"open\":" << (asset_builder.open ? "true" : "false")
                 << ",\"assetId\":\"" << (asset_builder.draft.id == assets::AssetUuid{} ? "" : assets::to_string(asset_builder.draft.id))

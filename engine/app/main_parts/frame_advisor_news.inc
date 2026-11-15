@@ -1,4 +1,14 @@
-                if (last_advisor_tick != utility_tick || news_policy_dirty) {
+                const auto current_advisor_month = visual_demography.current_month().month_index;
+                const bool defer_periodic_advisor = !news_policy_dirty &&
+                    last_advisor_tick != std::numeric_limits<std::uint64_t>::max() &&
+                    utility_tick >= last_advisor_tick &&
+                    current_advisor_month == last_advisor_month_index &&
+                    last_simulation_ms > 2.5;
+                if (news_policy_dirty ||
+                    last_advisor_tick == std::numeric_limits<std::uint64_t>::max() ||
+                    utility_tick < last_advisor_tick ||
+                    current_advisor_month != last_advisor_month_index ||
+                    (!defer_periodic_advisor && (utility_tick - last_advisor_tick) >= 20U)) {
                     news_policy_dirty = false;
                     cached_max_road_vc = 0.0;
                     for (const auto& value : traffic_statistics_for_frame()) cached_max_road_vc = std::max(cached_max_road_vc, value.combined_vc);
@@ -51,15 +61,15 @@
                     advisor_inputs.utility_reliability = {
                         advisor_inputs.utility_service[0], advisor_inputs.utility_service[1],
                         advisor_inputs.utility_service[2], 1.0, 1.0};
+                    const auto& islands = power_network.metrics().islands;
+                    std::unordered_set<std::uint64_t> powered_islands;
+                    powered_islands.reserve(islands.size());
+                    for (const auto& island : islands)
+                        if (island.available_generation > 1.0e-9) powered_islands.insert(island.id);
                     const auto power_disconnected_count = static_cast<std::size_t>(
                         std::count_if(power_network.metrics().demand_services.begin(), power_network.metrics().demand_services.end(),
                             [&](const auto& service) {
-                                if (service.demand <= 0.0) return false;
-                                const auto& islands = power_network.metrics().islands;
-                                const auto island = std::find_if(islands.begin(), islands.end(), [&](const auto& value) {
-                                    return value.id == service.island_id;
-                                });
-                                return island == islands.end() || island->available_generation <= 1.0e-9;
+                                return service.demand > 0.0 && !powered_islands.contains(service.island_id);
                             }));
                     advisor_inputs.utility_disconnected_by_kind = {power_disconnected_count,
                         static_cast<std::size_t>(water_network.metrics().disconnected_demands),
@@ -304,31 +314,72 @@
                     current_development_pressure_by_use = {};
                     current_city_demand = ui::city_demand_values(parcel_development_inputs);
                     std::array<std::uint64_t, 4> pressure_samples{};
+                    std::array<double, 5> zoning_totals{};
+                    std::array<double, 5> zoning_planned{};
+                    std::array<double, 5> zoning_properties{};
+                    const auto building_use_index = [](building::BuildingUse use) -> std::optional<std::size_t> {
+                        switch (use) {
+                        case building::BuildingUse::Residential: return 0U;
+                        case building::BuildingUse::Commercial: return 1U;
+                        case building::BuildingUse::Industrial: return 2U;
+                        case building::BuildingUse::Office: return 3U;
+                        default: return std::nullopt;
+                        }
+                    };
+                    std::array<double, land_use::LandValueUseCount> land_value_sums{}, land_value_areas{};
                     for (const auto& parcel : parcel_buildings.parcels()) {
-                        if (parcel.building.id != 0U ||
-                            parcel.development_state == building::ParcelDevelopmentState::Demolished ||
-                            parcel.chunk_index >= parcel_development_inputs.size()) continue;
-                        const auto evaluation = parcel_buildings.evaluate_development(
-                            {parcel.id, parcel.generation}, parcel_development_inputs[parcel.chunk_index]);
-                        const auto reason = static_cast<std::size_t>(evaluation.rejection);
-                        if (reason < current_development_rejections.size())
-                            ++current_development_rejections[reason];
-                        const auto record_for_use = [&](std::size_t index) {
-                            current_development_pressure_by_use[index] += evaluation.pressure;
-                            ++pressure_samples[index];
-                            if (reason < current_development_rejections_by_use[index].size())
-                                ++current_development_rejections_by_use[index][reason];
+                        if (parcel.development_state == building::ParcelDevelopmentState::Demolished) continue;
+                        if (parcel.building.id == 0U && parcel.chunk_index < parcel_development_inputs.size()) {
+                            const auto evaluation = parcel_buildings.evaluate_development_record(
+                                parcel, parcel_development_inputs[parcel.chunk_index]);
+                            const auto reason = static_cast<std::size_t>(evaluation.rejection);
+                            if (reason < current_development_rejections.size())
+                                ++current_development_rejections[reason];
+                            const auto record_for_use = [&](std::size_t index) {
+                                current_development_pressure_by_use[index] += evaluation.pressure;
+                                ++pressure_samples[index];
+                                if (reason < current_development_rejections_by_use[index].size())
+                                    ++current_development_rejections_by_use[index][reason];
+                            };
+                            switch (evaluation.use) {
+                            case building::BuildingUse::Residential: record_for_use(0U); break;
+                            case building::BuildingUse::Commercial: record_for_use(1U); break;
+                            case building::BuildingUse::Industrial: record_for_use(2U); break;
+                            case building::BuildingUse::Office: record_for_use(3U); break;
+                            case building::BuildingUse::Mixed:
+                                record_for_use(0U);
+                                record_for_use(1U);
+                                break;
+                            default: break;
+                            }
+                        }
+                        // Keep all three zoning series in parcel units. Counting
+                        // designation records made one large fill equal to one
+                        // cell and allowed brush fragmentation to change totals.
+                        const auto* parcel_building = parcel.building.id == 0U ? nullptr : std::as_const(parcel_buildings).find(parcel.building);
+                        const auto count_for_use = [&](std::size_t index) {
+                            zoning_totals[index] += 1.0;
+                            if (parcel_building == nullptr ||
+                                parcel_building->lifecycle == building::BuildingLifecycleState::Vacant ||
+                                parcel_building->lifecycle == building::BuildingLifecycleState::Planned ||
+                                parcel_building->lifecycle == building::BuildingLifecycleState::UnderConstruction) {
+                                zoning_planned[index] += 1.0;
+                            } else if (parcel_building->lifecycle != building::BuildingLifecycleState::Demolished) {
+                                zoning_properties[index] += 1.0;
+                            }
                         };
-                        switch (evaluation.use) {
-                        case building::BuildingUse::Residential: record_for_use(0U); break;
-                        case building::BuildingUse::Commercial: record_for_use(1U); break;
-                        case building::BuildingUse::Industrial: record_for_use(2U); break;
-                        case building::BuildingUse::Office: record_for_use(3U); break;
-                        case building::BuildingUse::Mixed:
-                            record_for_use(0U);
-                            record_for_use(1U);
-                            break;
-                        default: break;
+                        if (parcel.land_use == building::BuildingUse::Mixed) {
+                            count_for_use(4U);
+                        } else if (const auto index = building_use_index(parcel.land_use)) {
+                            count_for_use(*index);
+                        }
+                        if (parcel.chunk_index < visual_land_value.chunks().size()) {
+                            const auto use = static_cast<std::size_t>(parcel.land_use);
+                            if (use < land_value_sums.size()) {
+                                const auto area = std::max(0.0, parcel.footprint.width * parcel.footprint.depth);
+                                land_value_sums[use] += area * visual_land_value.chunks()[parcel.chunk_index].market_price_index[use];
+                                land_value_areas[use] += area;
+                            }
                         }
                     }
                     for (std::size_t index = 0; index < current_development_pressure_by_use.size(); ++index) {
@@ -392,41 +443,6 @@
                     history[static_cast<std::size_t>(ui::HistoryMetric::ResidentialCapacity)] = housing_capacity;
                     history[static_cast<std::size_t>(ui::HistoryMetric::ResidentialOccupancy)] = housing_occupancy;
                     history[static_cast<std::size_t>(ui::HistoryMetric::ResidentialVacancyRate)] = vacancy;
-                    std::array<double, 5> zoning_totals{};
-                    std::array<double, 5> zoning_planned{};
-                    std::array<double, 5> zoning_properties{};
-                    const auto building_use_index = [](building::BuildingUse use) -> std::optional<std::size_t> {
-                        switch (use) {
-                        case building::BuildingUse::Residential: return 0U;
-                        case building::BuildingUse::Commercial: return 1U;
-                        case building::BuildingUse::Industrial: return 2U;
-                        case building::BuildingUse::Office: return 3U;
-                        default: return std::nullopt;
-                        }
-                    };
-                    for (const auto& parcel : parcel_buildings.parcels()) {
-                        if (parcel.development_state == building::ParcelDevelopmentState::Demolished) continue;
-                        // Keep all three zoning series in parcel units. Counting
-                        // designation records made one large fill equal to one
-                        // cell and allowed brush fragmentation to change totals.
-                        const auto* parcel_building = parcel.building.id == 0U ? nullptr : std::as_const(parcel_buildings).find(parcel.building);
-                        const auto count_for_use = [&](std::size_t index) {
-                            zoning_totals[index] += 1.0;
-                            if (parcel_building == nullptr ||
-                                parcel_building->lifecycle == building::BuildingLifecycleState::Vacant ||
-                                parcel_building->lifecycle == building::BuildingLifecycleState::Planned ||
-                                parcel_building->lifecycle == building::BuildingLifecycleState::UnderConstruction) {
-                                zoning_planned[index] += 1.0;
-                            } else if (parcel_building->lifecycle != building::BuildingLifecycleState::Demolished) {
-                                zoning_properties[index] += 1.0;
-                            }
-                        };
-                        if (parcel.land_use == building::BuildingUse::Mixed) {
-                            count_for_use(4U);
-                        } else if (const auto index = building_use_index(parcel.land_use)) {
-                            count_for_use(*index);
-                        }
-                    }
                     constexpr std::array zoning_total_metrics{
                         ui::HistoryMetric::ResidentialZoningTotal, ui::HistoryMetric::CommercialZoningTotal,
                         ui::HistoryMetric::IndustrialZoningTotal, ui::HistoryMetric::OfficeZoningTotal,
@@ -507,16 +523,6 @@
                     history[static_cast<std::size_t>(ui::HistoryMetric::OfficeTaxRevenue)] = visual_finance.revenue().categories[static_cast<std::size_t>(finance::RevenueCategory::OfficeProperty)];
                     history[static_cast<std::size_t>(ui::HistoryMetric::EconomicOutput)] =
                         economy_totals.economic_output;
-                    std::array<double, land_use::LandValueUseCount> land_value_sums{}, land_value_areas{};
-                    for (const auto& parcel : parcel_buildings.parcels()) {
-                        if (parcel.development_state == building::ParcelDevelopmentState::Demolished ||
-                            parcel.chunk_index >= visual_land_value.chunks().size()) continue;
-                        const auto use = static_cast<std::size_t>(parcel.land_use);
-                        if (use >= land_value_sums.size()) continue;
-                        const auto area = std::max(0.0, parcel.footprint.width * parcel.footprint.depth);
-                        land_value_sums[use] += area * visual_land_value.chunks()[parcel.chunk_index].market_price_index[use];
-                        land_value_areas[use] += area;
-                    }
                     constexpr std::array land_value_history_metrics{
                         ui::HistoryMetric::ResidentialLandValue,
                         ui::HistoryMetric::CommercialLandValue,
@@ -626,4 +632,5 @@
                     frame_phases.advisor_work_ms[4]=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-advisor_phase_started).count();
                     advisor_phase_started=std::chrono::steady_clock::now();
                     last_advisor_tick = utility_tick;
+                    last_advisor_month_index = current_advisor_month;
                 }

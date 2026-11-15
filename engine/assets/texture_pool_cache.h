@@ -109,6 +109,7 @@ public:
         if (previous) { locations_.erase(previous); ++evictions_; }
         slots[target] = {id, serial_};
         locations_[id] = {pool, static_cast<std::uint32_t>(target)};
+        ++reference_generation_;
         return Reservation{pool, static_cast<std::uint32_t>(target), previous, true};
     }
     TexturePoolReference reference(std::uint32_t id) const noexcept {
@@ -130,6 +131,8 @@ public:
     std::size_t resident_count() const noexcept { return locations_.size(); }
     std::uint64_t budget() const noexcept { return budget_; }
     std::uint64_t evictions() const noexcept { return evictions_; }
+    // Changes only when an ID's published GPU reference can change.
+    std::uint64_t reference_generation() const noexcept { return reference_generation_; }
 
 private:
     void release_unused_pools(std::uint32_t keep, std::uint64_t extra) {
@@ -144,11 +147,11 @@ private:
             std::size_t capacity = retained ? 1 : 0;
             while (capacity < retained) capacity *= 2;
             for (std::size_t slot = capacity; slot < pools_[i].size(); ++slot)
-                if (pools_[i][slot].id) { locations_.erase(pools_[i][slot].id); ++evictions_; }
+                if (pools_[i][slot].id) { locations_.erase(pools_[i][slot].id); ++evictions_; ++reference_generation_; }
             pools_[i].resize(capacity);
         }
     }
-    std::uint64_t budget_ = 0, serial_ = 0, evictions_ = 0;
+    std::uint64_t budget_ = 0, serial_ = 0, evictions_ = 0, reference_generation_ = 0;
     std::array<std::vector<Slot>, texture_pool_count> pools_;
     std::unordered_map<std::uint32_t, std::pair<std::uint32_t, std::uint32_t>> locations_;
     std::unordered_set<std::uint32_t> required_;

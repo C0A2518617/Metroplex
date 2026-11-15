@@ -303,7 +303,6 @@ window.enrichCityArticle = (source, locale) => {
       border: 1px solid rgba(255,255,255,.09); font-size: var(--mp-type-caption); max-width: min(520px, calc(100% - 32px));
       pointer-events: none; transition: opacity .3s ease;
     }
-    html.native-runtime #frame.terrain-active { cursor:none; }
     #photoSettingsPanel input[type=number] { background:#10212b;color:#edf3f6;border:1px solid #6a8c9c;border-radius:3px;padding:4px; }
     #photoSettingsPanel input:disabled { opacity:.5; }
     #photoSettingsPanel input[type=range] { accent-color:#5bc5e9; }
@@ -445,6 +444,7 @@ window.enrichCityArticle = (source, locale) => {
     ['Side platforms', '相対式ホーム'], ['Island platforms', '島式ホーム'], ['Available', '利用可能'], ['Unavailable', '利用不可'],
     ['Island Station', '島式駅'], ['Corridor', '通路型'], ['Legacy compact', '旧式小型'], ['Legacy compatibility', '旧仕様との互換'],
     ['Shared IC entrance + footbridge', '共用IC改札・跨線橋'],
+    ['Bridge-level gates with two street entrances', '橋上改札・両側出入口'],
     ['Authored station access', 'カスタム駅のアクセス'], ['Layout-specific access', '配線別のアクセス'],
     ['Not provided (stairs only)', '未整備（階段のみ）'], ['Not verified', '未確認'],
     ['Local', '小型駅'], ['Central', '主要駅'], ['Water capacity', '上水能力'],
@@ -3087,14 +3087,20 @@ window.enrichCityArticle = (source, locale) => {
         history: state.history === undefined ? retainedSnapshotDomains.history : state.history,
         cityFeed: state.cityFeed === undefined ? retainedSnapshotDomains.cityFeed : state.cityFeed };
     }
+    const previousSnapshot = retainedSnapshotDomains;
     retainedSnapshotDomains = state;
+    // Delta packets restore unchanged fields by reference, so identity means
+    // "the host sent identical bytes". Skip modules whose inputs are all unchanged.
+    let localeChanged = false;
+    const unchanged = (...keys) => !localeChanged && !!previousSnapshot &&
+      keys.every(key => state[key] === previousSnapshot[key]);
     window.MetroplexHud?.updateSnapshot(state);
     document.body.classList.toggle('store-capture', state.capturePresentation === true);
     const nativeLanguage = state.settings?.language;
     const nativeLocale = nativeLanguage === 'en' ? 'en-US' :
       nativeLanguage === 'ja' ? 'ja-JP' : '';
     if (nativeLocale && window.MetroplexI18n?.locale !== nativeLocale)
-      window.MetroplexI18n?.setLocale(nativeLocale, { source:'native' });
+    { localeChanged = true; window.MetroplexI18n?.setLocale(nativeLocale, { source:'native' }); }
     updateBuildingProblems(state);
     updatePhotoPanel(state);
     const photoButton = document.getElementById('photoModeBtn');
@@ -3106,21 +3112,21 @@ window.enrichCityArticle = (source, locale) => {
     }
     window.applyTitleScreen?.(state);
     window.applySystemScreens?.(state);
-    window.applyUtilityManagement?.(state.utilityManagement);
+    if (!unchanged('utilityManagement')) window.applyUtilityManagement?.(state.utilityManagement);
     window.MetroplexVisualInspector?.update(state.visualInspector, state.inspection, state.gpuBudget);
-    window.MetroplexMusicPlayer?.update(state.musicPlayer);
-    window.MetroplexDisasters?.update(state.disasters);
-    window.MetroplexInfrastructurePlans?.update(state.infrastructurePlans);
-    window.MetroplexMunicipalLand?.update(state.municipalLand);
+    if (!unchanged('musicPlayer')) window.MetroplexMusicPlayer?.update(state.musicPlayer);
+    if (!unchanged('disasters')) window.MetroplexDisasters?.update(state.disasters);
+    if (!unchanged('infrastructurePlans')) window.MetroplexInfrastructurePlans?.update(state.infrastructurePlans);
+    if (!unchanged('municipalLand')) window.MetroplexMunicipalLand?.update(state.municipalLand);
     window.MetroplexVisualInspector?.updateTenants(state.buildingTenants);
     window.MetroplexVisualInspector?.updatePlacement(state.buildingPlacement, state.visualInspector?.requestId);
-    window.MetroplexIndustryReport?.update(state.industryEconomy);
+    if (!unchanged('industryEconomy')) window.MetroplexIndustryReport?.update(state.industryEconomy);
     updateInspection(state.inspection);
     updateStationExtension(state.stationExtension, state.inspection);
     updateStationModules(state.stationModules, state.inspection);
-    window.updateConstructionAvailability?.(state.unlocks);
+    if (!unchanged('unlocks')) window.updateConstructionAvailability?.(state.unlocks);
     window.updateGameTuning?.(state);
-    window.applyAssetBuilderSnapshot?.(state.assetBuilder);
+    if (!unchanged('assetBuilder')) window.applyAssetBuilderSnapshot?.(state.assetBuilder);
     const construction = document.getElementById('constructionReadout');
     const performance = state.performance || {};
     const performanceHud = document.getElementById('cityDiagnostics');

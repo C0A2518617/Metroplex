@@ -19,16 +19,18 @@ export function RegionalTransportPanel({category,categories,onCategory,close}:{
     (snapshot?.constructionCostMultiplier ?? 0) > 0 ? snapshot!.constructionCostMultiplier! : 1;
   // The host publishes the actual difficulty-adjusted cost in internal units.
   // Older snapshots fall back to the same base prices and multiplier.
-  const price=(kind:"busStop"|"harbor"|"airfield",base:number) =>
+  const price=(kind:"busStop"|"harbor"|"airfield"|"cargoPort"|"regionalAirport",base:number) =>
     formatYen(state?.costs?.[kind] ?? base * multiplier);
   const items:CompactItem[]=category==="bus"?[
-    {id:"busStop",label:english?"Bus stop":"バス停",price:price("busStop",20),summary:english?"Sheltered roadside stop":"道路沿いに待合所を建設",footprint:"2 × 6 m",condition:english?"Place within 18 m of a local street":"生活道路のそばに配置"},
+    {id:"busStop",label:english?"Bus stop":"バス停",price:price("busStop",20),summary:english?"Stop pole or shelter with bench":"標識柱、広い歩道には上屋とベンチ",footprint:"0.6 × 1.2 m / 1.65 × 5.8 m",condition:english?"Choose a boarding side away from junctions":"交差点から離れた道路の乗降側を選択"},
     {id:"line",label:english?"Create bus line":"バス路線を引く",price:formatYen(0),summary:english?"Choose stops in order":"停車するバス停を順に選択",condition:english?"At least two connected stops and a return path":"2停留所以上と、道路による往復経路が必要"},
   ]:[
     {id:"harbor",label:english?"Small harbor":"簡易港",price:price("harbor",6000),summary:english?"Passenger ferries and cargo access":"連絡船と外部物流を受け入れ",footprint:"28 × 48 m",condition:english?"Road access at a connected shoreline":"道路のある水際。外部航路まで水面が必要"},
     {id:"airfield",label:english?"Regional airfield":"簡易飛行場",price:price("airfield",18000),summary:english?"Automatic regional flights and air freight":"地域便と航空貨物を受け入れ",footprint:"85 × 320 m",condition:english?"Flat open site with road access":"道路のある平坦な空き地。回転で方向を変更"},
+    {id:"cargoPort",label:english?"Container terminal":"コンテナ港",price:price("cargoPort",26000),summary:english?"Two quay cranes and a container yard":"ガントリークレーン2基とコンテナヤード",footprint:"240 × 90 m",condition:english?"Align the quay with open water and the gate with a road":"岸壁を水面へ、陸側ゲートを道路へ向けて配置"},
+    {id:"regionalAirport",label:english?"Regional airport":"地方空港",price:price("regionalAirport",54000),summary:english?"Passenger terminal, taxiway and two boarding bridges":"旅客ターミナル、誘導路、搭乗橋2基",footprint:"175 × 640 m",condition:english?"Flat open site. Face the terminal entrance toward a road":"平坦な空き地でターミナル入口を道路に向けて配置"},
   ];
-  const labels=["busStop","harbor","airfield","line"];
+  const labels=["busStop","harbor","airfield","line","cargoPort","regionalAirport"];
   const facilities=(state?.facilities??[]).filter(f=>category==="bus"?f.kind===0:f.kind!==0);
   const lines=state?.lines??[];
   const connections=state?.connections??[];
@@ -54,7 +56,7 @@ export function RegionalTransportPanel({category,categories,onCategory,close}:{
     items={items} selectedId={labels[state?.tool??-1]} allowUnselected showItemLabels onSelect={item=>command(item.id)} close={()=>{command("cancel");close();}}
     status={state?.status} statusVisible={Boolean(state?.status)}
     assist={<>
-      {state?.tool===2&&<ConstructionOption icon="Rotate" label={english?"Rotate":"回転"} onClick={()=>command("rotate")} />}
+      {(state?.tool===2||state?.tool===4||state?.tool===5)&&<ConstructionOption icon="Rotate" label={english?"Rotate":"回転"} onClick={()=>command("rotate")} />}
       {(state?.tool??-1)>=0&&<ConstructionOption icon="Close" label={english?"Cancel":"取消"} onClick={()=>command("cancel")} />}
     </>}
     panel={<div className="mp-regional-transport" data-mp-regional-transport>

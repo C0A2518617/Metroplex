@@ -18,6 +18,13 @@ float3 cinemaBump(float3 n,float3 p,float height,float metres) {
     gradient*=min(1.0f,.22f/max(length(gradient),1.e-5f));
     return normalize(n-gradient);
 }
+// Normal mips preserve their mean vector length in alpha. Add a bounded
+// estimate of the lost slope variance in GGX alpha-squared space.
+float cinemaFilteredRoughness(float roughness,float meanNormalLength,float strength) {
+    const float unresolved=clamp((1.0f-meanNormalLength)/max(meanNormalLength,.35f),0.0f,.25f);
+    const float alpha=roughness*roughness;
+    return sqrt(sqrt(min(1.0f,alpha*alpha+unresolved*strength*strength)));
+}
 // Physical construction detail shared by catalogue and instanced buildings.
 // The joints are millimetres wide and converge to their area average rather
 // than becoming stripes when the camera pulls back. Families: mortar 0,
@@ -102,6 +109,13 @@ float cinemaSpecularLobe(float3 n,float3 v,float3 l,float roughness,float f0) {
     float visibility=(nv/(nv*(1-k)+k))*(nl/(nl*(1-k)+k));
     float fresnel=f0+(1-f0)*pow(1-vh,5);
     return min(distribution*visibility*fresnel/max(4*nv*nl,.001f)*nl*3.14159265f,1.0f);
+}
+// Opaque HDR alpha: ordinary surfaces are 1, glass guides stay below 1.75,
+// wet pavement uses 1.75–1.95, and water starts at 2.
+static const float wetRoadAlphaBase=1.75f;
+static const float wetRoadAlphaRange=.20f;
+float wetRoadReflectionGuide(float wetness) {
+    return wetRoadAlphaBase-1.0f+wetRoadAlphaRange*saturate(wetness);
 }
 // Bare steel/zinc only, not painted sheet metal or arbitrary reflectivity.
 // Conductors have coloured specular and no diffuse lobe. The environment is
@@ -440,7 +454,7 @@ float3 cinemaWaterSkyCacheProjection(float3 reflectedRay,float4 row0,float4 row1
 float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
     float day,float night,float seconds,float depth,float waveDetail,
     float wet,float cloudAmount,uint quality,uint waterKind,float3 eye,float3 sceneBed,float sceneWeight,
-    float humidity,float3 baseNormal,float cachedSkyWeight=0.0f) {
+    float humidity,float3 baseNormal,float cachedSkyWeight=0.0f,float shoreEdgeDepth=-1.0f) {
 #if METROPLEX_WATER_DIAGNOSTIC == 1
     return float4(.08f,.18f,.25f,0.0f);
 #elif METROPLEX_WATER_DIAGNOSTIC == 2
@@ -490,19 +504,23 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
     // turbid; dry winter water is clearer and bluer.
     const float season=saturate(humidity);
     float3 shallowTint=waterKind==1U ? float3(.014f,.070f,.080f) :
-        waterKind==3U ? float3(.036f,.056f,.040f) : float3(.022f,.071f,.062f);
+        waterKind==3U ? float3(.036f,.056f,.040f) : float3(.015f,.051f,.061f);
     float3 deepTint=waterKind==1U ? float3(.006f,.027f,.064f) :
-        waterKind==3U ? float3(.022f,.040f,.036f) : float3(.009f,.034f,.052f);
+        waterKind==3U ? float3(.022f,.040f,.036f) : float3(.007f,.025f,.047f);
     shallowTint*=lerp(float3(.88f,.98f,1.10f),float3(1.08f,1.08f,.90f),season);
     deepTint*=lerp(float3(.90f,.96f,1.08f),float3(1.05f,1.10f,.92f),season);
     float3 body=lerp(shallowTint,deepTint,
         deepBlend*lerp(.28f,1.0f,openWater))*(.20f+day*.92f+night*.10f);
     float grain=0.0f;
-    [branch] if (quality>0U && footprint<1.5f && depth<4.0f)
-        grain=waterGradientNoise(xz*1.73f)*.06f+waterGradientNoise(xz*.17f)*.04f;
-    // A submerged meadow/silt bed reads through the first metres of water.
-    // The previous uniform tan bed looked like an opaque brown overlay.
-    float3 bed=(waterKind==1U ? float3(.24f,.205f,.145f) : float3(.105f,.145f,.105f))*
+    [branch] if (quality>0U && footprint<1.5f && depth<4.0f) {
+        const float bedDetail = 1.0f-smoothstep(.18f,1.5f,footprint);
+        grain=(waterGradientNoise(xz*1.73f)*.17f+waterGradientNoise(xz*.17f)*.08f)*bedDetail;
+    }
+    // Preserve the shallow bed's mineral hue and let water depth establish
+    // the blue body. The resolved scene bed still takes priority.
+    const float3 bedTint=waterKind==1U ? float3(.24f,.205f,.145f) :
+        waterKind==3U ? float3(.105f,.128f,.099f) : float3(.143f,.135f,.110f);
+    float3 bed=bedTint*
         (1+grain)*(.16f+day*.80f+night*.06f);
     bed=lerp(bed,sceneBed,saturate(sceneWeight));
     const float opticalPath=depth/max(.20f,abs(view.y));
@@ -514,7 +532,7 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
     // becoming a black ribbon. It vanishes at the dry edge and in deep water,
     // so the true bed and the Fresnel reflection still define the shoreline.
     const float3 shallowScatter=waterKind==2U ?
-        float3(.013f,.026f,.019f) : float3(.004f,.009f,.008f);
+        float3(.008f,.019f,.021f) : float3(.004f,.009f,.008f);
     body+=shallowScatter*suspendedLight*day;
     // The bottom remains readable in the first few metres, then gives way
     // continuously to the deeper green body. Clear coastal water can resolve
@@ -574,7 +592,9 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
 #if METROPLEX_WATER_DIAGNOSTIC == 7
     shoreFoam=0.0f;
 #endif
-    const float edge=smoothstep(0.0f,.25f,depth);
+    const float edgeDepth=shoreEdgeDepth>=0.0f ? shoreEdgeDepth : depth;
+    const float edgeWidth=max(.25f,min(1.8f,footprint*.12f));
+    const float edge=smoothstep(0.0f,edgeWidth,edgeDepth);
     const float riverResolution=waterKind==3U ?
         lerp(1.0f,saturate(depth*4/max(footprint,.001f)),smoothstep(2,20,footprint)) : 1.0f;
 #if METROPLEX_WATER_DIAGNOSTIC == 3
@@ -593,9 +613,11 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
 float3 cinemaWater(float2 xz,float3 view,float3 sun,float3 sunTint,
     float day,float night,float seconds,float depth,float waveDetail,
     float wet,float cloudAmount,uint quality,uint waterKind,float3 eye,float3 sceneBed,
-    float sceneWeight,float humidity=0.0f,float3 baseNormal=0.0f.xxx,float cachedSkyWeight=0.0f) {
+    float sceneWeight,float humidity=0.0f,float3 baseNormal=0.0f.xxx,float cachedSkyWeight=0.0f,
+    float shoreEdgeDepth=-1.0f) {
     return cinemaWaterAndCache(xz,view,sun,sunTint,day,night,seconds,depth,waveDetail,
-        wet,cloudAmount,quality,waterKind,eye,sceneBed,sceneWeight,humidity,baseNormal,cachedSkyWeight).rgb;
+        wet,cloudAmount,quality,waterKind,eye,sceneBed,sceneWeight,humidity,baseNormal,
+        cachedSkyWeight,shoreEdgeDepth).rgb;
 }
 float cinemaShadowRadius(Texture2D<float> shadowMap,float2 uv,float receiver,float texel) {
     float sum=0.0f, count=0.0f;

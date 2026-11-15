@@ -1,38 +1,110 @@
 {
   "id": "com-high-large-jp-04",
-  "name": "Japanese com large 04",
   "extends": "supermarket",
+  "revision": 2,
+  "name": "片流れ大屋根の食品館",
   "use": "commercial",
   "density": "high",
   "level": 3,
   "lot_width": 40,
-  "lot_depth": 28,
+  "lot_depth": 34,
   "frontage": 40,
   "seed": 91103,
   "masses": [
     {
       "width": 36,
       "depth": 22,
+      "x": 0,
+      "z": 2,
+      "base": 0,
       "storeys": [
         {
-          "count": 3,
-          "height": 3.2,
+          "count": 1,
+          "height": 4.2,
+          "finish": "ceramic-tile",
+          "color": "#505153",
+          "window": "louvre",
+          "window_width": 3.4,
+          "window_height": 2.25,
+          "sill": 0.19
+        },
+        {
+          "count": 1,
+          "height": 3.7,
           "finish": "precast",
-          "color": "#c8b9a8",
+          "color": "#a7a59d",
           "window": "ribbon",
-          "window_width": 1.6,
-          "window_height": 1.8,
-          "sill": 0.8,
-          "balcony": "none",
-          "cornice": true,
-          "spandrel_color": "#a7a39a"
+          "window_width": 3.4,
+          "window_height": 2.42,
+          "sill": 0.62,
+          "emphasized_mullions": true
+        },
+        {
+          "count": 1,
+          "height": 3.6,
+          "finish": "standing-seam",
+          "color": "#77807d",
+          "window": "ribbon",
+          "window_width": 2.4,
+          "window_height": 0.6,
+          "sill": 2.7,
+          "standing_seam_width": 0.05
         }
       ],
-      "roof": "flat-parapet",
-      "roof_material": "membrane",
-      "roof_pitch_deg": 0,
-      "eave": 0.2,
-      "span": 3.0
+      "roof": "shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 3.45,
+      "eave": 0.32,
+      "span": 18,
+      "windowless_sides": [
+        "right"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 6,
+          "width": 3.2,
+          "height": 3.2
+        },
+        {
+          "side": "back",
+          "position": -4.5,
+          "width": 1.25,
+          "height": 2.25,
+          "personnel": true
+        }
+      ]
     }
-  ]
+  ],
+  "ground": "shop",
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 3,
+    "signs": []
+  },
+  "attachments": {
+    "ac_units": 2,
+    "meters": 2,
+    "downpipes": 2,
+    "planters": false,
+    "rooftop_cooling": false
+  },
+  "variants": 6,
+  "site": {
+    "kind": "danchi-court",
+    "paving": "paving-grey",
+    "boundary": "none",
+    "carport": false,
+    "street_wall": false,
+    "life": "none",
+    "planting_beds": [
+      {
+        "x": -18.8,
+        "z": 10,
+        "width": 1.1,
+        "depth": 3.8
+      }
+    ]
+  },
+  "variants_count": 1
 }

@@ -244,6 +244,7 @@
         std::shared_ptr<const graphics::PreparedVegetationScene> displayed_vegetation_scene;
         double landscape_build_ms = 0.0, parcel_dressing_build_ms = 0.0;
         graphics::RoadRenderMesh cached_landscape_mesh;
+        graphics::RoadRenderMesh landscape_foliage_pick_mesh;
         graphics::IndividualPickIndex landscape_tree_pick_index;
         graphics::IndividualPickIndex landscape_vehicle_pick_index;
         graphics::IndividualPickIndex parcel_vehicle_pick_index,parcel_person_pick_index,parcel_tree_pick_index;
@@ -258,15 +259,14 @@
         // synchronous. Publication still uses the single owner-thread path.
         std::optional<app::PopulationCityLandscapeResult> prepared_fixture_landscape;
         std::uint64_t prepared_fixture_landscape_terrain = 0;
-        graphics::RoadRenderBounds vegetation_tile_bounds{1.0, 1.0, -1.0, -1.0};
-        std::int32_t vegetation_priority_x = std::numeric_limits<std::int32_t>::min();
-        std::int32_t vegetation_priority_z = std::numeric_limits<std::int32_t>::min();
         std::int32_t vegetation_residency_x = std::numeric_limits<std::int32_t>::min();
         std::int32_t vegetation_residency_z = std::numeric_limits<std::int32_t>::min();
         bool vegetation_resident = false;
         std::uint64_t vegetation_terrain_revision = 0U, vegetation_road_revision = 0U,
             vegetation_facility_generation = 0U;
         std::uint64_t scenery_area_revision = 0U, scenery_site_generation = 1U;
+        std::vector<building::ParcelFootprint> scenery_facility_footprints;
+        std::uint64_t scenery_facility_revision = 0U;
         std::uint64_t published_area_mesh_revision = 0U;
         std::int32_t riparian_tile_x = std::numeric_limits<std::int32_t>::min();
         std::int32_t riparian_tile_z = std::numeric_limits<std::int32_t>::min();
@@ -322,6 +322,9 @@
                 graphics::RoadRenderMesh next_landscape;
                 std::vector<graphics::IndividualVisualRange> next_landscape_trees;
                 std::vector<graphics::IndividualVisualRange> next_landscape_vehicles;
+                graphics::LandscapeFoliage next_foliage;
+                graphics::RoadRenderMesh next_foliage_pick_mesh;
+                std::vector<graphics::IndividualVisualRange> next_foliage_pick_ranges;
                 population_city_landscape_metrics = {};
                 terrain_vegetation_metrics = {};
                 if (playable_city_blueprint) {
@@ -334,6 +337,15 @@
                             return ready;
                         }
                         prepared_fixture_landscape.reset();
+                        if (hachiyo_city_fixture && !playable_city_capture) {
+                            auto package = app::load_hachiyo_landscape_package(
+                                runtime_paths.asset_root / "worlds/hachiyo-landscape.mpx",
+                                playable_city_blueprint->config, terrain_heightfield);
+                            if (package) {
+                                core::log(core::LogLevel::Info, "Hachiyo prebuilt landscape loaded");
+                                return std::move(*package);
+                            }
+                        }
                         return app::build_population_city_landscape_mesh(
                             *playable_city_blueprint, &terrain_heightfield, false,
                             budget.vertices, budget.indices);
@@ -363,6 +375,9 @@
                     next_landscape = std::move(landscape.mesh);
                     next_landscape_trees = std::move(landscape.trees);
                     next_landscape_vehicles = std::move(landscape.vehicles);
+                    next_foliage = std::move(landscape.foliage);
+                    next_foliage_pick_mesh = std::move(landscape.foliage_pick_mesh);
+                    next_foliage_pick_ranges = std::move(landscape.foliage_pick_ranges);
                 } else {
                     // Countryside trees are streamed through the dedicated
                     // world-tile instance layer below, not duplicated here.
@@ -382,6 +397,9 @@
                 }
                 cached_landscape_mesh = std::move(next_landscape);
                 landscape_tree_pick_index.update(&cached_landscape_mesh,std::move(next_landscape_trees));
+                landscape_foliage_pick_mesh = std::move(next_foliage_pick_mesh);
+                landscape_tree_pick_index.add(&landscape_foliage_pick_mesh, next_foliage_pick_ranges);
+                renderer.set_landscape_foliage(next_foliage);
                 landscape_vehicle_pick_index.update(&cached_landscape_mesh,std::move(next_landscape_vehicles));
                 ++static_individual_revision;
                 landscape_terrain_revision = terrain_revision;

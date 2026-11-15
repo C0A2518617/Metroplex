@@ -271,7 +271,8 @@ std::string_view allowed_keys(std::string_view type) noexcept {
         "sideMaterial topMaterial bottomMaterial segments targetAppearance appearanceSlot "
         "appearanceName appearanceWeight appearanceTexture appearanceReflectivity appearanceRoughness "
         "appearanceEmission appearanceTextureScale appearanceAlphaMode appearanceAlphaCutoff "
-        "appearanceDoubleSided appearanceR appearanceG appearanceB";
+        "appearanceDoubleSided appearanceR appearanceG appearanceB "
+        "componentKind startX startY startZ endX endY endZ yaw";
     if (type == "trainSelection") return "type action selectionToken";
     if (type == "stationExtension") return "type action stationId cars previewRevision";
     if (type == "stationModule") return "type action stationId kind slotId moduleId previewRevision";
@@ -510,7 +511,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "cityNetworks") valid = string_is("action", {"policy"}) &&
         number_is("freightRoadAllocation",0,1) && number_is("freightRailAllocation",0,1);
     else if (type == "regionalTransport") {
-        valid = string_is("action",{"busStop","harbor","airfield","line","finish","back","cancel","rotate"}) ||
+        valid = string_is("action",{"busStop","harbor","airfield","cargoPort","regionalAirport","line","finish","back","cancel","rotate"}) ||
             (string_is("action",{"select","remove"})&&number_is("id",1,9007199254740991.0,true)) ||
             (string_is("action",{"rename"})&&number_is("id",1,9007199254740991.0,true)&&string_field("name")) ||
             (string_is("action",{"buses"})&&number_is("id",1,9007199254740991.0,true)&&number_is("buses",1,32,true)) ||
@@ -567,7 +568,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "municipalLand") valid = string_is("action", {"purchase", "sell"}) &&
         number_is("id", 1, 9007199254740991.0, true) && number_is("generation", 0, 4294967295.0, true);
     else if (type == "zoneStyle") valid = number_is("density", 0.0, 4.0, true);
-    else if (type == "utilityFacility") valid = string_is("kind", {"Power", "Water", "Sewage", "WaterIntakePump", "WellPump", "SewageOutfall", "SewageLiftStation",  "Landfill", "WasteIncinerator", "RecyclingCenter", "PocketPark", "StationPlaza", "MegaSolar", "WindTurbine", "LargeWindTurbine", "NuclearPowerPlant", "RadioMast", "TelecomTower", "ServerFarm"});
+    else if (type == "utilityFacility") valid = string_is("kind", {"Power", "Water", "Sewage", "WaterIntakePump", "WellPump", "SewageOutfall", "SewageLiftStation", "WaterTowerSmall", "WaterTowerMedium", "WaterTowerLarge", "SewagePlantCompact", "Landfill", "WasteIncinerator", "RecyclingCenter", "PocketPark", "StationPlaza", "DistrictPark", "DisasterPark", "MegaSolar", "WindTurbine", "LargeWindTurbine", "NuclearPowerPlant", "RadioMast", "TelecomTower", "ServerFarm"});
     else if (type == "directConstruction") valid = string_field("id") && number_is("price", .01, 1e15);
     else if (type == "propTool") valid = string_is("kind", {"VendingMachine", "Tree", "Bench", "RecyclingBins", "FlowerBed", "Driftwood", "SandFence", "BeachSign", "Tetrapod", "FishingBoat", "Boardwalk", "Remove"});
     else if (type == "propSettings") valid = string_is("mode", {"Single", "Row"}) &&
@@ -614,7 +615,19 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "tutorialSelect") valid = string_is("course", {"FirstSteps", "CityFoundation", "FirstCity"});
     else if (type == "tutorialFinance") valid = string_is("action", {"closed", "debt", "maintenance", "tax", "citizen"});
     else if (type == "roadBuilder") valid = string_is("action", {"addElement", "close", "duplicateElement", "editAsset", "moveElement", "openPreset", "removeElement", "save", "selectAsset", "selectElement", "selectNarrowLane", "setAccess", "setDirection", "setName", "setSpeed", "setWidth", "setZoning", "toggleMode"});
-    else if (type == "assetBuilder") valid = string_is("action", {"addAppearance", "addBox", "addCylinder", "addPlane", "clearStationPreset", "clearTrainPreset", "close", "deleteAppearance", "deleteObject", "duplicateAppearance", "duplicateObject", "generateStation", "generateTrain", "load", "loadProject", "loadStationPreset", "loadTrainPreset", "new", "open", "place", "preview", "publish", "save", "saveAs", "select", "selectAppearance", "selectAppearanceSlot", "selectObject", "setAppearance"});
+    else if (type == "assetBuilder") {
+        valid = string_is("action", {"addAppearance", "addBox", "addCylinder", "addPlane", "clearStationPreset",
+            "clearTrainPreset", "close", "deleteAppearance", "deleteObject", "duplicateAppearance",
+            "duplicateObject", "frameAsset", "frameEntrance", "generateStation", "generateTrain", "load", "loadProject", "loadStationPreset",
+            "loadTowerMk2", "loadTrainPreset", "moveComponent", "new", "open", "place", "placeComponent",
+            "preview", "publish", "save", "saveAs", "select", "selectAppearance", "selectAppearanceSlot",
+            "selectObject", "setAppearance"});
+        if (string_is("action", {"placeComponent", "moveComponent"})) {
+            valid = valid && number_is("componentKind",5.0,8.0,true) && number_is("yaw",-36000.0,36000.0);
+            for (const auto* axis : {"startX","startY","startZ","endX","endY","endZ"})
+                valid = valid && number_is(axis,-100000.0,100000.0);
+        }
+    }
     else if (type == "trainSelection") {
         const auto* token = find_field(fields, "selectionToken");
         valid = string_is("action", {"clear", "delete", "cabView"}) &&

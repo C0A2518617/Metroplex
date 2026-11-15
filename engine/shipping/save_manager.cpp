@@ -1,6 +1,7 @@
 #include "engine/shipping/save_manager.h"
 
 #include "engine/core/atomic_file.h"
+#include "engine/core/path_suffix.h"
 
 #include <algorithm>
 #include <array>
@@ -110,7 +111,7 @@ std::string backup_recovery_user_message(std::string_view primary) {
 
 std::filesystem::path SaveManager::metadata_path(
     const std::filesystem::path& save_path) {
-    return std::filesystem::path{save_path.string() + ".meta"};
+    return core::path_with_suffix(save_path, ".meta");
 }
 
 SaveSlotSummary SaveManager::summary_from_state(const CitySaveState& state,
@@ -222,7 +223,7 @@ bool SaveManager::write_summary_metadata(const std::filesystem::path& save_path,
     append_integer(bytes, metadata_checksum(bytes.data(), bytes.size()));
 
     const auto sidecar = metadata_path(save_path);
-    const auto staging = std::filesystem::path{sidecar.string() + ".tmp"};
+    const auto staging = core::path_with_suffix(sidecar, ".tmp");
     std::ofstream output(staging, std::ios::binary | std::ios::trunc);
     if (!output || !output.write(bytes.data(),
             static_cast<std::streamsize>(bytes.size()))) {
@@ -250,7 +251,7 @@ void SaveManager::remove_summary_metadata(
     std::error_code error;
     std::filesystem::remove(metadata_path(save_path), error);
     error.clear();
-    std::filesystem::remove(metadata_path(save_path).string() + ".tmp", error);
+    std::filesystem::remove(core::path_with_suffix(metadata_path(save_path), ".tmp"), error);
 }
 
 std::filesystem::path SaveManager::slot_path(SaveSlot slot) const {
@@ -258,7 +259,7 @@ std::filesystem::path SaveManager::slot_path(SaveSlot slot) const {
     return paths_.save_root / (std::string(name) + ".mplxsave");
 }
 
-std::filesystem::path SaveManager::backup_path(SaveSlot slot) const { return slot_path(slot).string() + ".bak"; }
+std::filesystem::path SaveManager::backup_path(SaveSlot slot) const { return core::path_with_suffix(slot_path(slot), ".bak"); }
 
 bool SaveManager::save(SaveSlot slot, const game::GameSessionPersistentState& state, const game::SaveMetadata& metadata, std::string* error) {
     const bool result = game::save_game_session(slot_path(slot), state, error, metadata);
@@ -430,9 +431,9 @@ std::string SaveManager::catalog_id(std::string_view city_id, CitySaveKind kind,
 
 SaveSlotSummary SaveManager::inspect_path(const std::filesystem::path& path) const {
     const auto primary = file_signature(path);
-    const auto fallback_path = std::filesystem::path{path.string() + ".bak"};
+    const auto fallback_path = core::path_with_suffix(path, ".bak");
     const auto backup = file_signature(fallback_path);
-    const auto key = path.lexically_normal().generic_string();
+    const auto key = path.lexically_normal();
     auto& cached = path_summary_cache_[key];
     if (cached.initialized && cached.primary == primary && cached.backup == backup)
         return cached.summary;
@@ -505,7 +506,7 @@ bool SaveManager::save_autosave(const CitySaveState& state,
     for (std::uint32_t generation = 2U; generation > 0U; --generation) {
         const auto source = city_save_path(state.session.rules.city_id,
             CitySaveKind::Autosave, generation - 1U);
-        const auto source_backup=std::filesystem::path{source.string()+".bak"};
+        const auto source_backup=core::path_with_suffix(source,".bak");
         const bool has_primary=std::filesystem::is_regular_file(source,fs_error);
         fs_error.clear();
         const bool has_backup=std::filesystem::is_regular_file(source_backup,fs_error);
@@ -526,7 +527,7 @@ bool SaveManager::save_autosave(const CitySaveState& state,
         // File timestamps and backup ancestry change during verified rotation;
         // stale signature-bound sidecars must never advertise another state.
         remove_summary_metadata(destination);
-        remove_summary_metadata(std::filesystem::path{destination.string()+".bak"});
+        remove_summary_metadata(core::path_with_suffix(destination,".bak"));
     }
     const auto newest = city_save_path(state.session.rules.city_id,
         CitySaveKind::Autosave, 0U);
@@ -564,7 +565,8 @@ const std::vector<CitySaveCatalogEntry>& SaveManager::catalog() const {
                 fs_error.clear();
                 continue;
             }
-            const auto city_id = iterator->path().filename().string();
+            const auto city_id_utf8 = iterator->path().filename().generic_u8string();
+            const std::string city_id(city_id_utf8.begin(),city_id_utf8.end());
             if (!valid_city_id(city_id)) continue;
             const auto append = [&](CitySaveKind kind, std::uint32_t generation) {
                 const auto summary = inspect_path(city_save_path(city_id, kind, generation));
@@ -629,7 +631,7 @@ bool SaveManager::load_path(const std::filesystem::path& path, CitySaveState& st
     if (load_city(path, state, &error, &target->metadata)) return true;
     target->diagnostic = error;
     std::string backup_error;
-    if (load_city(path.string() + ".bak", state, &backup_error, &target->metadata)) {
+    if (load_city(core::path_with_suffix(path, ".bak"), state, &backup_error, &target->metadata)) {
         target->recovered_backup = true;
         target->user_message = backup_recovery_user_message(error);
         return true;
@@ -692,19 +694,18 @@ bool SaveManager::delete_save(std::string_view id, std::string* error) {
 
     const std::array companions{
         path,
-        std::filesystem::path{path.string() + ".bak"},
-        std::filesystem::path{path.string() + ".tmp"},
+        core::path_with_suffix(path, ".bak"),
+        core::path_with_suffix(path, ".tmp"),
         metadata_path(path),
-        std::filesystem::path{metadata_path(path).string() + ".tmp"},
-        metadata_path(std::filesystem::path{path.string() + ".bak"}),
-        std::filesystem::path{metadata_path(
-            std::filesystem::path{path.string() + ".bak"}).string() + ".tmp"},
-        std::filesystem::path{path.string() + ".components.session"},
-        std::filesystem::path{path.string() + ".components.session.bak"},
-        std::filesystem::path{path.string() + ".components.session.tmp"},
-        std::filesystem::path{path.string() + ".components.world"},
-        std::filesystem::path{path.string() + ".components.world.bak"},
-        std::filesystem::path{path.string() + ".components.world.tmp"},
+        core::path_with_suffix(metadata_path(path), ".tmp"),
+        metadata_path(core::path_with_suffix(path, ".bak")),
+        core::path_with_suffix(metadata_path(core::path_with_suffix(path, ".bak")), ".tmp"),
+        core::path_with_suffix(path, ".components.session"),
+        core::path_with_suffix(path, ".components.session.bak"),
+        core::path_with_suffix(path, ".components.session.tmp"),
+        core::path_with_suffix(path, ".components.world"),
+        core::path_with_suffix(path, ".components.world.bak"),
+        core::path_with_suffix(path, ".components.world.tmp"),
     };
     bool removed = false;
     for (const auto& companion : companions) {
@@ -751,9 +752,8 @@ bool SaveManager::delete_all_saves(std::string* error) {
         return false;
     }
     const auto relative = save_root.lexically_relative(user_root);
-    const auto relative_text = relative.generic_string();
     if (save_root.filename() != "saves" || relative.empty() || relative.is_absolute() ||
-        relative_text != "saves") {
+        relative != std::filesystem::path("saves")) {
         if (error != nullptr) *error = "configured save directory is unsafe";
         return false;
     }
@@ -804,19 +804,18 @@ bool SaveManager::delete_all_saves(std::string* error) {
         const auto path = slot_path(slot);
         const std::array companions{
             path,
-            std::filesystem::path{path.string() + ".bak"},
-            std::filesystem::path{path.string() + ".tmp"},
+            core::path_with_suffix(path, ".bak"),
+            core::path_with_suffix(path, ".tmp"),
             metadata_path(path),
-            std::filesystem::path{metadata_path(path).string() + ".tmp"},
-            metadata_path(std::filesystem::path{path.string() + ".bak"}),
-            std::filesystem::path{metadata_path(
-                std::filesystem::path{path.string() + ".bak"}).string() + ".tmp"},
-            std::filesystem::path{path.string() + ".components.session"},
-            std::filesystem::path{path.string() + ".components.session.bak"},
-            std::filesystem::path{path.string() + ".components.session.tmp"},
-            std::filesystem::path{path.string() + ".components.world"},
-            std::filesystem::path{path.string() + ".components.world.bak"},
-            std::filesystem::path{path.string() + ".components.world.tmp"},
+            core::path_with_suffix(metadata_path(path), ".tmp"),
+            metadata_path(core::path_with_suffix(path, ".bak")),
+            core::path_with_suffix(metadata_path(core::path_with_suffix(path, ".bak")), ".tmp"),
+            core::path_with_suffix(path, ".components.session"),
+            core::path_with_suffix(path, ".components.session.bak"),
+            core::path_with_suffix(path, ".components.session.tmp"),
+            core::path_with_suffix(path, ".components.world"),
+            core::path_with_suffix(path, ".components.world.bak"),
+            core::path_with_suffix(path, ".components.world.tmp"),
         };
         for (const auto& companion : companions) {
             if (remove_entry(companion, false)) continue;

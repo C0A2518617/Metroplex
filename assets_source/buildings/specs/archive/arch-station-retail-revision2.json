@@ -1,0 +1,122 @@
+{
+  "id": "arch-station-retail",
+  "name": "??????",
+  "use": "commercial",
+  "density": "high",
+  "level": 3,
+  "lot_width": 44,
+  "lot_depth": 36,
+  "frontage": 44,
+  "seed": 10016,
+  "extends": "station-retail",
+  "masses": [
+    {
+      "width": {
+        "min": 34.92,
+        "max": 36
+      },
+      "depth": {
+        "min": 25.22,
+        "max": 26
+      },
+      "x": 0,
+      "z": -1,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.95,
+            "max": 4.05
+          },
+          "finish": "ceramic-tile",
+          "color": {
+            "any": [
+              "#5d6467",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "fixed",
+          "window_width": 2,
+          "window_height": 1.5,
+          "sill": 0.8,
+          "balcony": "none"
+        },
+        {
+          "count": 2,
+          "height": {
+            "min": 3.45,
+            "max": 3.55
+          },
+          "finish": "precast",
+          "color": {
+            "any": [
+              "#9caaa6",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "ribbon",
+          "window_width": 2,
+          "window_height": 1.6,
+          "sill": 0.9,
+          "balcony": "none",
+          "emphasized_mullions": true
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 6,
+      "terrace_rail": true
+    },
+    {
+      "width": {
+        "min": 28.13,
+        "max": 29
+      },
+      "depth": {
+        "min": 17.46,
+        "max": 18
+      },
+      "x": 1,
+      "z": -3,
+      "base": 11,
+      "storeys": [
+        {
+          "count": 6,
+          "height": {
+            "min": 3.25,
+            "max": 3.35
+          },
+          "finish": "metal-siding",
+          "color": {
+            "any": [
+              "#718e99",
+              "warm-gray",
+              "ivory"
+            ]
+          },
+          "window": "ribbon",
+          "window_width": 2,
+          "window_height": 1.9,
+          "sill": 0.65,
+          "balcony": "none",
+          "spandrel_color": "#455e70",
+          "emphasized_mullions": true
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.15,
+      "span": 5,
+      "corner_cut": 1.1,
+      "corner_windows": true,
+      "crown": "louvres"
+    }
+  ],
+  "revision": 2
+}

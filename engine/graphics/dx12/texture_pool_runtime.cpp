@@ -139,36 +139,95 @@ bool TexturePoolRuntime::load(Source& source, Image& image) {
 }
 
 void TexturePoolRuntime::update_table(std::uint32_t frame) {
-    for (auto& reference : references_) {
-        if (reference.id <= assets::legacy_texture_count &&
-            std::find(legacy_redirects_.begin(), legacy_redirects_.end(), reference.id) == legacy_redirects_.end())
-            reference = {reference.id, 0, reference.id - 1U, 1};
-        else reference = cache_.reference(reference.id);
+    const auto generation = cache_.reference_generation();
+    if (table_generations_[frame] == generation) return;
+    if (reference_snapshot_generation_ != generation) {
+        for (auto& reference : references_) {
+            if (reference.id <= assets::legacy_texture_count &&
+                std::find(legacy_redirects_.begin(), legacy_redirects_.end(), reference.id) == legacy_redirects_.end())
+                reference = {reference.id, 0, reference.id - 1U, 1};
+            else reference = cache_.reference(reference.id);
+        }
+        reference_snapshot_generation_ = generation;
     }
     void* mapped = nullptr;
     const D3D12_RANGE no_read{};
     checked(tables_[frame]->Map(0, &no_read, &mapped), "texture reference table map");
     std::memcpy(mapped, references_.data(), references_.size() * sizeof(assets::TexturePoolReference));
     tables_[frame]->Unmap(0, nullptr);
+    table_generations_[frame] = generation;
 }
 
 void TexturePoolRuntime::stage(ID3D12Device* device, ID3D12GraphicsCommandList* commands,
-    std::uint32_t frame, std::span<const std::uint32_t> requested) {
+    std::uint32_t frame, std::span<const std::uint32_t> requested, bool requests_changed) {
     if (frame >= frames) throw std::runtime_error("texture pool frame slot out of bounds");
     retained_[frame].clear(); // the caller has waited for this frame's fence
-    std::vector<std::uint32_t> required(legacy_redirects_);
-    required.insert(required.end(), requested.begin(), requested.end());
-    std::erase_if(required, [&](std::uint32_t id) {
-        return id <= assets::legacy_texture_count &&
-            std::find(legacy_redirects_.begin(), legacy_redirects_.end(), id) == legacy_redirects_.end();
-    });
-    std::sort(required.begin(), required.end());
-    required.erase(std::unique(required.begin(), required.end()), required.end());
-    if (required != last_required_ || allocation_blocked_evictions_ != cache_.evictions()) {
-        last_required_ = required;
+    bool working_set_changed = false;
+    if (requests_changed) {
+        std::vector<std::uint32_t> required(legacy_redirects_);
+        required.insert(required.end(), requested.begin(), requested.end());
+        std::erase_if(required, [&](std::uint32_t id) {
+            return id <= assets::legacy_texture_count &&
+                std::find(legacy_redirects_.begin(), legacy_redirects_.end(), id) == legacy_redirects_.end();
+        });
+        std::sort(required.begin(), required.end());
+        required.erase(std::unique(required.begin(), required.end()), required.end());
+        working_set_changed = required != last_required_;
+        if (working_set_changed) last_required_ = std::move(required);
+    }
+    const auto& required = last_required_;
+    if (working_set_changed || allocation_blocked_evictions_ != cache_.evictions()) {
         allocation_blocked_.clear();
         allocation_blocked_evictions_ = cache_.evictions();
     }
+    // A completely resident working set with no outstanding decode cannot
+    // change the mapping. Keep its LRU timestamps and frame-fence retirement,
+    // but avoid cloning the resident cache and running allocation planning.
+    // Pending or decoded work always takes the normal publication path.
+    if (requests_changed) all_resident_cached_ = false;
+    const std::uint64_t ref_gen = cache_.reference_generation();
+    const bool fast_resident = all_resident_cached_ && resident_check_generation_ == ref_gen &&
+        resident_check_evictions_ == cache_.evictions() &&
+        cached_requested_count_ == static_cast<std::uint32_t>(required.size());
+    if (pending_.empty() && decoded_.empty() && (fast_resident ||
+        std::all_of(required.begin(), required.end(), [&](std::uint32_t id) {
+            if (cache_.reference(id).resident != 0U) return true;
+            if (allocation_blocked_.contains(id)) return true;
+            const auto it = std::lower_bound(sources_.begin(), sources_.end(), id,
+                [](const Source& source, std::uint32_t key) { return source.texture.id < key; });
+            return it == sources_.end() || it->texture.id != id || it->failed;
+        }))) {
+        if (!fast_resident || (fast_path_ticks_ & 63U) == 0U)
+            cache_.begin_frame(required);
+        ++fast_path_ticks_;
+        update_table(frame);
+        metrics_.retired_bytes = 0; metrics_.staging_bytes = 0;
+        for (const auto& retained : retained_) for (const auto& item : retained)
+            (item.upload ? metrics_.staging_bytes : metrics_.retired_bytes) += item.bytes;
+        metrics_.resident = static_cast<std::uint32_t>(cache_.resident_count());
+        metrics_.requested = static_cast<std::uint32_t>(required.size());
+        metrics_.pending = 0;
+        if (!fast_resident) {
+            std::uint32_t failed = 0;
+            for (const auto& source : sources_) if (source.failed) ++failed;
+            std::uint32_t missing_failed = 0;
+            for (const auto id : required) {
+                if (cache_.reference(id).resident) continue;
+                const auto source = std::lower_bound(sources_.begin(), sources_.end(), id,
+                    [](const Source& value, std::uint32_t key) { return value.texture.id < key; });
+                if (source == sources_.end() || source->texture.id != id) ++missing_failed;
+            }
+            cached_failed_count_ = failed + missing_failed;
+            cached_requested_count_ = metrics_.requested;
+            resident_check_generation_ = cache_.reference_generation();
+            resident_check_evictions_ = cache_.evictions();
+            all_resident_cached_ = true;
+        }
+        metrics_.failed = cached_failed_count_;
+        metrics_.evictions = cache_.evictions(); metrics_.upload_bytes = 0;
+        return;
+    }
+    all_resident_cached_ = false;
     auto planned = cache_;
     planned.begin_frame(required);
     for (auto it = pending_.begin(); it != pending_.end();) {
@@ -370,6 +429,11 @@ void TexturePoolRuntime::stage(ID3D12Device* device, ID3D12GraphicsCommandList* 
         }
         for (std::uint32_t p = 0; p < assets::texture_pool_count; ++p) if (touched[p])
             transition(commands, next[p].resource.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        for (std::uint32_t p = 0; p < assets::texture_pool_count; ++p) {
+            if (pools_[p].resource.Get() == next[p].resource.Get()) continue;
+            ++pool_resource_generation_;
+            break;
+        }
         pools_ = std::move(next);
     }
     cache_ = std::move(planned);
@@ -392,7 +456,7 @@ void TexturePoolRuntime::stage(ID3D12Device* device, ID3D12GraphicsCommandList* 
 }
 
 void TexturePoolRuntime::write_descriptors(ID3D12Device* device, ID3D12DescriptorHeap* heap,
-    std::uint32_t first, std::uint32_t frame) {
+    std::uint32_t first, std::uint32_t frame, bool write_pool_views) {
     if (!heap || frame >= frames) return;
     const auto stride = device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     auto handle = heap->GetCPUDescriptorHandleForHeapStart(); handle.ptr += SIZE_T(first) * stride;
@@ -402,6 +466,7 @@ void TexturePoolRuntime::write_descriptors(ID3D12Device* device, ID3D12Descripto
     table.Buffer.NumElements = static_cast<UINT>(references_.size());
     table.Buffer.StructureByteStride = sizeof(assets::TexturePoolReference);
     device->CreateShaderResourceView(tables_[frame].Get(), &table, handle);
+    if (!write_pool_views) return;
     for (std::uint32_t p = 0; p < assets::texture_pool_count; ++p) {
         handle.ptr += stride;
         const auto desc = texture_description(p, std::max(1U, pools_[p].capacity));
@@ -413,12 +478,12 @@ void TexturePoolRuntime::write_descriptors(ID3D12Device* device, ID3D12Descripto
     }
 }
 
-void TexturePoolRuntime::write_legacy_alias(ID3D12Device* device, ID3D12DescriptorHeap* heap,
+bool TexturePoolRuntime::write_legacy_alias(ID3D12Device* device, ID3D12DescriptorHeap* heap,
     std::uint32_t descriptor, std::uint32_t id) {
     const auto reference = cache_.reference(id);
-    if (!heap || !reference.resident || !reference.pool || reference.pool > assets::texture_pool_count) return;
+    if (!heap || !reference.resident || !reference.pool || reference.pool > assets::texture_pool_count) return false;
     const auto& pool = pools_[reference.pool - 1];
-    if (!pool.resource) return;
+    if (!pool.resource) return false;
     auto handle = heap->GetCPUDescriptorHandleForHeapStart();
     handle.ptr += SIZE_T(descriptor) * device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     D3D12_SHADER_RESOURCE_VIEW_DESC view{};
@@ -429,5 +494,6 @@ void TexturePoolRuntime::write_legacy_alias(ID3D12Device* device, ID3D12Descript
     view.Texture2DArray.ArraySize = 1;
     view.Texture2DArray.FirstArraySlice = reference.slice;
     device->CreateShaderResourceView(pool.resource.Get(), &view, handle);
+    return true;
 }
 } // namespace metroplex::graphics::dx12

@@ -115,6 +115,46 @@ void graph_tests() {
                 require(rail::rail_station_site_contains_point(site,point.x,point.z),"island route outside reservation");
         }
     }
+    auto medium=stock(1U,8U);
+    medium.layout=rail::RailStationLayout::IslandTwoTrack;
+    medium.platforms=1U;
+    const auto legacy_site=rail::rail_station_site_layout(medium,0.);
+    const auto legacy_graph=rail::make_station_pedestrian_routes(graphics::road_pedestrian_access_query(),
+        medium,0.,0.,nullptr).definition;
+    require(near(legacy_site.footprint.depth,22.) && legacy_graph.sidewalk_ports.size()==1U,
+        "old long island station moved its public entrance");
+    require(legacy_graph.queue_regions.front().last_along>81.,"old long island queue clipped to three cars");
+
+    medium.civic_concourse=true;
+    const auto definition=rail::make_station_pedestrian_routes(graphics::road_pedestrian_access_query(),
+        medium,0.,0.,nullptr).definition;
+    std::string error;
+    require(rail::validate_station_pedestrian_routes(definition,&error),error.c_str());
+    require(definition.sidewalk_ports.size()==2U,"medium island station lacks its opposite entrance");
+    const auto site=rail::rail_station_site_layout(medium,.63);
+    require(near(site.footprint.width,238.) && near(site.footprint.depth,24.8),
+        "medium island forecourt reservation is incomplete");
+    const rail::StationPedestrianTransform transform{0.,0.,0.,.63};
+    const auto public_path=rail::resolve_station_pedestrian_path(definition,transform,
+        definition.sidewalk_ports.front(),definition.sidewalk_ports.back());
+    require(public_path.valid() && public_path.gate_distance_metres<0.,"island public passage crosses a fare gate");
+    const auto ground=make_terrain();
+    for(double side:{-1.,1.}) {
+        const auto roads=road_at(transform,side*15.65);
+        const auto routes=rail::make_station_pedestrian_routes(graphics::road_pedestrian_access_query(),
+            medium,transform.heading,0.,&roads,&ground);
+        require(routes.sidewalk.connected(),"medium island sidewalk approach disconnected");
+        for(unsigned track=0;track<2;++track) {
+            const auto path=rail::station_pedestrian_inbound_path(routes,track,-60.);
+            require(path.valid() && path.gate_distance_metres>0.,"medium island path lacks paid access");
+            require(rail::station_pedestrian_outbound_path(routes,track,60.).valid(),"medium island exit path missing");
+            const auto& region=definition.queue_regions[track];
+            const auto inside=rail::resolve_station_pedestrian_path(definition,transform,
+                routes.sidewalk.entrance_node,region.platform_node);
+            for(const auto point:inside.points)
+                require(rail::rail_station_site_contains_point(site,point.x,point.z),"island bridge route outside reserve");
+        }
+    }
 }
 void road_tests() {
     const auto terrain=make_terrain();

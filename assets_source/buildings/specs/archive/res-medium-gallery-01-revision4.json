@@ -1,0 +1,115 @@
+{
+  "id": "res-medium-gallery-01",
+  "revision": 4,
+  "name": "薄赤土壁と手すり壁片廊下の三階住宅",
+  "extends": "steel-apartment",
+  "use": "residential",
+  "density": "medium",
+  "level": 1,
+  "lot_width": 16,
+  "lot_depth": 16,
+  "frontage": 16,
+  "seed": 103,
+  "variants_count": 4,
+  "variants": 3,
+  "masses": [
+    {
+      "width": {
+        "min": 10.56,
+        "max": 12
+      },
+      "depth": {
+        "min": 8.9,
+        "max": 10
+      },
+      "storeys": [
+        {
+          "count": 3,
+          "height": {
+            "min": 2.85,
+            "max": 2.98
+          },
+          "finish": "sprayed-plaster",
+          "color": {
+            "any": [
+              "#beb2ab",
+              "#afa49e",
+              "#cbbeb7"
+            ]
+          },
+          "window": "tall",
+          "window_width": {
+            "min": 1.456,
+            "max": 1.6
+          },
+          "window_height": 2,
+          "sill": 0.2,
+          "balcony": "continuous",
+          "balcony_depth": 1.1,
+          "gallery_solid": true,
+          "side_tall_windows": true,
+          "guard_material": {
+            "any": [
+              "perforated",
+              "solid"
+            ]
+          }
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "eave": 0.2,
+      "z": -0.4,
+      "crown": "parapet",
+      "span": {
+        "min": 3.55,
+        "max": 4.1
+      },
+      "podium_storeys": 1,
+      "podium_finish": "brick",
+      "podium_color": {
+        "any": [
+          "#78706c",
+          "#69625e",
+          "#857c78"
+        ]
+      },
+      "roof_pitch_deg": 0,
+      "gallery_units": 4
+    }
+  ],
+  "attachments": {
+    "ac_units": {
+      "min": 2,
+      "max": 3
+    },
+    "meters": 3,
+    "entrance_canopy": true,
+    "water_heaters": 0,
+    "downpipes": 0,
+    "bicycle": false,
+    "external_stair": false
+  },
+  "site": {
+    "kind": "landscaped",
+    "boundary": {
+      "any": [
+        [
+          "hedge",
+          3
+        ],
+        [
+          "cb-decorative",
+          1
+        ],
+        [
+          "none",
+          1
+        ]
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
+}

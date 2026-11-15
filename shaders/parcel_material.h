@@ -17,6 +17,12 @@ using ParcelMaterialWord = std::uint32_t;
 // Authored untextured material only: bit24 without storefront bit23.
 // Bits16..22 belong to placed-building lighting; bits3..6 to retail rooms.
 PM_CONSTANT ParcelMaterialWord authored_bare_metal_marker = 0x01000000U;
+// Untextured Sign class only. These surfaces follow the solar clock and use
+// a steady output independent of office/room occupancy.
+PM_CONSTANT ParcelMaterialWord authored_sign_light_marker = 0x83000000U;
+PM_FUNCTION bool is_authored_sign_light(ParcelMaterialWord material) {
+    return (material & 0x83800000U) == authored_sign_light_marker;
+}
 PM_CONSTANT ParcelMaterialWord optional_city_prop_material_marker = 0x80000040U;
 PM_FUNCTION bool is_optional_city_prop(ParcelMaterialWord traffic,
     ParcelMaterialWord profile, ParcelMaterialWord material) {

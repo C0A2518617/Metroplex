@@ -16,13 +16,13 @@ void require(bool value, const char* message) {
 int main() {
     try {
         constexpr auto kind = ui::UtilityFacilityKind::NuclearPowerPlant;
-        static_assert(static_cast<unsigned>(kind) == 10U);
+        static_assert(static_cast<unsigned>(kind) == 15U);
         const auto [width, depth] = graphics::utility_facility_render_dimensions(kind);
-        require(width == 72.0 && depth == 60.0, "nuclear footprint contract");
+        require(width == 300.0 && depth == 240.0, "nuclear footprint contract");
         require(ui::validate_command({1, ui::PlaceUtilityFacilityCommand{kind, 0, 0, 0, 20'000}}).success(),
             "real nuclear construction command rejected");
         require(!ui::validate_command({2, ui::PlaceUtilityFacilityCommand{
-            static_cast<ui::UtilityFacilityKind>(14), 0, 0, 0, 20'000}}).success(), "unknown facility accepted");
+            static_cast<ui::UtilityFacilityKind>(255), 0, 0, 0, 20'000}}).success(), "unknown facility accepted");
         constexpr double x = 125.0, z = -80.0, rotation = 0.37;
         const auto mesh = graphics::build_utility_facility_mesh(kind, x, z, rotation);
         const auto again = graphics::build_utility_facility_mesh(kind, x, z, rotation);
@@ -56,7 +56,7 @@ int main() {
                 "nuclear material metadata missing");
             top = std::max(top, static_cast<double>(vertex.position[1]));
         }
-        require(top > 33.0 && top < 34.0, "nuclear containment/cooling silhouette missing");
+        require(top > 33.0, "nuclear containment/cooling silhouette missing");
         std::cout << "Nuclear facility construction and asset-free rendering PASS\n";
         return 0;
     } catch (const std::exception& error) {

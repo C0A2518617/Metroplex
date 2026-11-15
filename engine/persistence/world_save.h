@@ -159,6 +159,12 @@ enum class UtilityFacilitySaveKind : std::uint8_t {
     RadioMast,
     TelecomTower,
     ServerFarm,
+    WaterTowerSmall,
+    WaterTowerMedium,
+    WaterTowerLarge,
+    SewagePlantCompact,
+    DistrictPark,
+    DisasterPark,
 };
 
 struct UtilityFacilityPlacementSaveState {
@@ -243,6 +249,10 @@ struct WorldSaveState {
 };
 
 [[nodiscard]] std::uint64_t authoritative_state_hash(const WorldSaveState& state) noexcept;
+// Compares fixed-tick world continuation. Dated history is simulation state,
+// while the wall-driven solar clock and rail profiling sample are not.
+// Save validation and round-trip comparisons keep their existing hashes.
+[[nodiscard]] std::uint64_t simulation_continuation_hash(const WorldSaveState& state) noexcept;
 [[nodiscard]] std::vector<SaveSectionFingerprint> authoritative_section_fingerprints(
     const WorldSaveState& state);
 

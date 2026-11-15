@@ -1,0 +1,141 @@
+{
+  "id": "com-medium-market-02",
+  "extends": "supermarket",
+  "revision": 4,
+  "name": "くすみ緑の横長パネル食品スーパー",
+  "use": "commercial",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 28,
+  "lot_depth": 24,
+  "frontage": 28,
+  "seed": 730202,
+  "masses": [
+    {
+      "width": {
+        "min": 19.14,
+        "max": 22
+      },
+      "depth": {
+        "min": 13.05,
+        "max": 15
+      },
+      "x": 0,
+      "z": -1.8,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 3.72,
+            "max": 3.88
+          },
+          "finish": "brick",
+          "color": {
+            "any": [
+              "#89817b",
+              "#786f6c",
+              "#867d79"
+            ]
+          },
+          "window": "small",
+          "window_width": {
+            "min": 0.9,
+            "max": 1.03
+          },
+          "window_height": {
+            "min": 0.72,
+            "max": 0.824
+          },
+          "sill": 1.8,
+          "balcony": "none"
+        },
+        {
+          "count": 2,
+          "height": {
+            "min": 3.12,
+            "max": 3.28
+          },
+          "finish": "metal-siding",
+          "color": {
+            "any": [
+              "#8a9871",
+              "#70836b",
+              "#9c988c"
+            ]
+          },
+          "window": "ribbon",
+          "window_width": {
+            "min": 2.16,
+            "max": 2.472
+          },
+          "window_height": {
+            "min": 1.125,
+            "max": 1.288
+          },
+          "sill": 1.1,
+          "balcony": "none",
+          "spandrel_color": {
+            "any": [
+              "#56654d",
+              "#70836b"
+            ]
+          },
+          "emphasized_mullions": true
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": {
+        "min": 0.112,
+        "max": 0.15
+      },
+      "span": {
+        "min": 5.17,
+        "max": 6.16
+      },
+      "podium_storeys": 1,
+      "podium_finish": "brick",
+      "podium_color": {
+        "any": [
+          "#89817b",
+          "#786f6c",
+          "#867d79"
+        ]
+      },
+      "crown": {
+        "any": [
+          "louvres",
+          "parapet"
+        ]
+      }
+    }
+  ],
+  "storefront": {
+    "bays": {
+      "min": 2,
+      "max": 3
+    }
+  },
+  "attachments": {
+    "ac_units": {
+      "min": 1,
+      "max": 2
+    },
+    "meters": {
+      "min": 2,
+      "max": 3
+    },
+    "downpipes": {
+      "min": 1,
+      "max": 2
+    }
+  },
+  "site": {
+    "kind": "landscaped",
+    "carport": false,
+    "street_wall": false
+  },
+  "variants_count": 5
+}

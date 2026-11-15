@@ -19,7 +19,12 @@ static const VegetationLodWord vegetation_resident_shadow_marker = 0x56454753U;
 // It identifies the color camera's depth-only pass without changing its LOD
 // or cutout decisions (bits 1/2 and 8..15 still carry billboard transitions).
 static const VegetationLodWord vegetation_resident_prepass_bit = 1U << 3U;
-static const float vegetation_resident_maximum_distance_squared = 12128.0f * 12128.0f;
+static const float vegetation_canopy_distance_start = 3350.0f;
+static const float vegetation_canopy_distance_end = 4080.0f;
+static const float vegetation_resident_maximum_distance_squared =
+    vegetation_canopy_distance_end * vegetation_canopy_distance_end;
+static const float vegetation_canopy_fade_start_pixels = 0.90f;
+static const float vegetation_canopy_fade_end_pixels = 2.15f;
 
 static const VegetationLodWord vegetation_lake_scrub_marker=1U<<15U;
 

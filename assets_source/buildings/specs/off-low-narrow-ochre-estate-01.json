@@ -1,138 +1,165 @@
 {
   "extends": "small-office",
   "id": "off-low-narrow-ochre-estate-01",
-  "revision": 4,
-  "name": "黄土色の不動産事務所",
+  "revision": 5,
+  "name": "黄土色の袖棟がある不動産事務所",
   "use": "office",
   "density": "low",
   "level": 1,
-  "lot_width": 7,
-  "lot_depth": 10,
+  "lot_width": 7.5,
+  "lot_depth": 11,
   "frontage": 6.4,
   "seed": 9611083110,
   "ground": "lobby",
   "masses": [
     {
-      "width": {
-        "min": 5.368,
-        "max": 6.1
-      },
-      "depth": {
-        "min": 7.2,
-        "max": 8
-      },
-      "x": 0,
-      "z": -0.4,
+      "width": 3.9,
+      "depth": 7.25,
+      "x": -0.65,
+      "z": -0.375,
       "base": 0,
-      "roof": {
-        "any": [
-          "flat",
-          "flat-parapet"
-        ]
-      },
+      "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.12,
-      "span": {
-        "min": 2.79,
-        "max": 3.15
-      },
+      "eave": 0,
+      "span": 1.32,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 3.04,
-            "max": 3.16
-          },
-          "finish": "brick",
+          "height": 2.77,
+          "finish": "sprayed-plaster",
+          "color": "#b5a68e",
+          "window": "fixed",
+          "window_width": 1.36,
+          "window_height": 1.22,
+          "sill": 0.86,
+          "window_frame": {
+            "width": 0.08,
+            "color": "#424847",
+            "depth": 0.15
+          }
+        },
+        {
+          "count": 1,
+          "height": 2.47,
+          "finish": "sprayed-plaster",
           "color": {
             "any": [
-              "#79716d",
-              "#827a75",
-              "#726b67"
+              "#c5b59b",
+              "#b8a994",
+              "#c8bba9"
             ]
           },
           "window": "fixed",
-          "window_width": {
-            "min": 1.125,
-            "max": 1.25
-          },
+          "window_width": 1.28,
           "window_height": {
-            "min": 1.128,
-            "max": 1.2
+            "min": 1.19,
+            "max": 1.39
           },
-          "sill": 0.9,
-          "balcony": "none"
+          "sill": 0.69,
+          "window_frame": {
+            "width": 0.08,
+            "color": "#424847",
+            "depth": 0.2
+          },
+          "highside_ribbon": false
+        }
+      ],
+      "windowless_sides": [
+        "right"
+      ],
+      "roof_edge_band": {
+        "color": "#695f52",
+        "depth": 0.16
+      },
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": -1.12,
+          "width": 0.95,
+          "height": 2.15,
+          "personnel": true
+        }
+      ]
+    },
+    {
+      "width": 2.0,
+      "depth": {
+        "min": 4.56,
+        "max": 4.68
+      },
+      "x": 2.3,
+      "z": {
+        "min": 1.38,
+        "max": 1.46
+      },
+      "base": 0,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 3.0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.9,
+          "finish": "ceramic-tile",
+          "color": "#9e784c",
+          "window": "small",
+          "window_width": 0.48,
+          "window_height": 0.64,
+          "sill": 1.54
         },
         {
           "count": 1,
           "height": {
-            "min": 2.84,
-            "max": 2.96
+            "min": 2.66,
+            "max": 2.74
           },
-          "finish": "sprayed-plaster",
+          "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#b0aa9e",
-              "#a09990",
-              "#aaa499"
+              "#af8551",
+              "#a17a47",
+              "#ae9067"
             ]
           },
-          "window": "ribbon",
-          "window_width": {
-            "min": 1.44,
-            "max": 1.6
-          },
-          "window_height": {
-            "min": 1.128,
-            "max": 1.2
-          },
-          "sill": 1,
-          "balcony": "none",
-          "cornice": true,
+          "window": "tall",
+          "window_width": 0.48,
+          "window_height": 1.78,
+          "sill": 0.4,
           "window_frame": {
-            "width": 0.12,
-            "color": "#504c45",
-            "depth": 0.16
+            "width": 0.08,
+            "color": "#424847",
+            "depth": 0.19
           }
         }
       ],
-      "crown": {
-        "any": [
-          "parapet",
-          "louvres"
-        ]
-      },
-      "roof_edge_band": {
-        "color": "#6a5e50",
-        "depth": 0.35
-      },
-      "wall_sign": {
-        "side": "right",
-        "width": 0.7,
-        "height": 1.8,
-        "color": "#c4ae86"
-      }
+      "windowless_sides": [
+        "left",
+        "back"
+      ]
     }
   ],
   "attachments": {
     "ac_units": 1,
     "meters": 1,
-    "downpipes": {
-      "min": 1,
-      "max": 2
-    },
+    "downpipes": 1,
     "garden_trees": 0,
-    "planters": true,
+    "planters": false,
+    "bicycle": false,
     "rooftop_cooling": false,
     "entrance_canopy": true
   },
   "site": {
-    "gate": "centre",
+    "kind": "landscaped",
+    "boundary": "none",
+    "gate": "right",
     "carport": false,
-    "street_wall": {
-      "chance": 0.6
-    }
+    "street_wall": false
   },
-  "variants_count": 4
+  "variants_count": 4,
+  "storefront": {
+    "signs": []
+  }
 }

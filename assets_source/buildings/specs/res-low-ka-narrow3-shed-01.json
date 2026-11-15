@@ -1,7 +1,7 @@
 {
   "id": "res-low-ka-narrow3-shed-01",
-  "revision": 1,
-  "name": "Key Art Narrow3 Shed House",
+  "revision": 2,
+  "name": "正面に斜線が出る三階片流れ住宅",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -15,82 +15,84 @@
   "masses": [
     {
       "width": 5.2,
-      "depth": 7.0,
+      "depth": 5.6,
       "x": 0,
-      "z": -0.5,
+      "z": -0.35,
       "base": 0,
       "roof": "shed",
-      "roof_material": "metal-dark",
+      "roof_material": "folded-metal",
       "roof_pitch_deg": 12,
-      "eave": 0.3,
-      "span": 2.6,
+      "eave": 0.2,
+      "span": 4.35,
       "storeys": [
         {
           "count": 1,
-          "height": 2.75,
+          "height": 2.69,
           "finish": "sprayed-plaster",
-          "color": "#c9c4b9",
-          "window": "sliding",
-          "window_width": 1.65,
-          "window_height": 1.8,
-          "sill": 0.3,
+          "color": "#cac4b5",
+          "window": "tall",
+          "window_width": 0.38,
+          "window_height": 1.52,
+          "sill": 0.72,
           "balcony": "none",
           "window_frame": {
-            "width": 0.08,
-            "color": "#282b2c",
-            "depth": 0.12
+            "width": 0.06,
+            "color": "#343638",
+            "depth": 0.16
           }
         },
         {
           "count": 1,
-          "height": 2.75,
+          "height": 2.76,
           "finish": "sprayed-plaster",
-          "color": "#c9c4b9",
-          "window": "sliding",
-          "window_width": 1.65,
-          "window_height": 1.8,
-          "sill": 0.3,
+          "color": "#cac4b5",
+          "window": "fixed",
+          "window_width": 2.22,
+          "window_height": 1.08,
+          "sill": 0.9,
           "balcony": "none",
           "window_frame": {
-            "width": 0.08,
-            "color": "#282b2c",
-            "depth": 0.12
+            "width": 0.07,
+            "color": "#343638",
+            "depth": 0.19
           }
         },
         {
           "count": 1,
-          "height": 2.75,
+          "height": 2.68,
           "finish": "sprayed-plaster",
-          "color": "#c9c4b9",
-          "window": "sliding",
-          "window_width": 1.65,
-          "window_height": 1.8,
-          "sill": 0.3,
-          "balcony": "railing",
+          "color": "#cac4b5",
+          "window": "small",
+          "window_width": 0.64,
+          "window_height": 0.62,
+          "sill": 1.75,
+          "balcony": "none",
           "window_frame": {
-            "width": 0.08,
-            "color": "#282b2c",
-            "depth": 0.12
-          },
-          "balcony_depth": 0.45,
-          "guard_material": "lattice",
-          "rail_frame_color": "#303132"
+            "width": 0.06,
+            "color": "#343638",
+            "depth": 0.16
+          }
         }
+      ],
+      "windowless_sides": [
+        "right"
       ]
     }
   ],
   "attachments": {
     "ac_units": 1,
-    "water_heaters": 0,
-    "meters": 0,
+    "water_heaters": 1,
+    "meters": 1,
     "downpipes": 1,
     "garden_trees": 0,
-    "laundry_poles": true
+    "laundry_poles": false,
+    "entrance_canopy": false
   },
   "site": {
     "kind": "default",
     "boundary": "none",
     "carport": false,
-    "street_wall": false
+    "street_wall": false,
+    "gate": "auto"
   }
 }

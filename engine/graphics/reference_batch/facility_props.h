@@ -135,11 +135,6 @@ inline void water(const Site& s,double x,double z,double w,double d,double y,uns
     const auto first=s.mesh.vertices.size();
     quad(s,{{{x-w/2,y,z-d/2},{x+w/2,y,z-d/2},{x+w/2,y,z+d/2},{x-w/2,y,z+d/2}}},s.water(kind),w,d);
     s.mark_water(first,x,z,w,d,kind);
-    // The existing channel shader advects along local.x. Feed it the +Z
-    // channel axis so its moving ripples travel outwards even after placement rotates.
-    if(kind==4 && !s.preview && s.valid)
-        for(auto i=first;i<s.mesh.vertices.size();++i)
-            std::swap(s.mesh.vertices[i].road_coordinates[0],s.mesh.vertices[i].road_coordinates[1]);
 }
 inline void bank(const Site& s,double left,double right) {
     const auto concrete=material(s,1371);
@@ -370,6 +365,32 @@ inline void lights(const batch_water_sites::Site& s,double x,double z) {
     s.box(x,z,.25,.25,.25,12,s.m.steel);
     s.box(x,z,2,.5,12.25,.35,s.m.white);
     s.box(x+.7,z,.35,.65,10.8,.3,s.m.window); // camera
+}
+// Frontage runs use the same two rails and 4 m post spacing as the standard
+// perimeter. This lets a service gate and a pedestrian entrance stay open.
+inline void perimeter_with_gates(const batch_water_sites::Site& s,double w,double d,
+    std::span<const std::pair<double,double>> openings) {
+    const double left=-w*.5, right=w*.5, back=-d*.5, front=d*.5;
+    const auto run = [&](double ax,double az,double bx,double bz) {
+        const double span=std::hypot(bx-ax,bz-az);
+        if (span<=.1) return;
+        for (const double y : {.48,1.18}) append_box(s.mesh,s.x,s.z,s.r,
+            (ax+bx)*.5,(az+bz)*.5,span,.065,s.g+y,.065,s.m.steel,std::atan2(bz-az,bx-ax));
+        const int posts=std::max(1,static_cast<int>(std::ceil(span/4.0)));
+        for (int i=0; i<=posts; ++i) {
+            const double t=static_cast<double>(i)/posts;
+            s.box(std::lerp(ax,bx,t),std::lerp(az,bz,t),.10,.10,.1,1.34,s.m.steel);
+        }
+    };
+    run(left,back,right,back);
+    run(left,back,left,front);
+    run(right,back,right,front);
+    double previous=left;
+    for (const auto& [start,end] : openings) {
+        run(previous,front,start,front);
+        previous=end;
+    }
+    run(previous,front,right,front);
 }
 // Two security wires and short barbs on the rear perimeter.
 inline void security_wire(const batch_water_sites::Site& s,double width,double z) {

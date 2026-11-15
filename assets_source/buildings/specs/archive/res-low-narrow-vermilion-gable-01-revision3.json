@@ -1,0 +1,88 @@
+{
+  "id": "res-low-narrow-vermilion-gable-01",
+  "revision": 3,
+  "name": "弁柄色塗壁の二階狭小住宅",
+  "extends": "wood-kawara",
+  "use": "residential",
+  "density": "low",
+  "level": 1,
+  "lot_width": 4.8,
+  "lot_depth": 7.3,
+  "frontage": 4.6,
+  "seed": 1108202701,
+  "variants_count": 4,
+  "masses": [
+    {
+      "width": {
+        "min": 3.256,
+        "max": 3.7
+      },
+      "depth": {
+        "min": 5.251,
+        "max": 5.9
+      },
+      "x": 0,
+      "z": -0.2,
+      "base": 0,
+      "roof": "gable",
+      "roof_material": "kawara",
+      "roof_pitch_deg": {
+        "min": 28,
+        "max": 34
+      },
+      "eave": 0.22,
+      "span": {
+        "min": 2.75,
+        "max": 3.3
+      },
+      "storeys": [
+        {
+          "count": 2,
+          "height": {
+            "min": 2.75,
+            "max": 2.88
+          },
+          "finish": "sprayed-plaster",
+          "color": {
+            "any": [
+              "#8c8f96",
+              "#7b7d84",
+              "#979aa2"
+            ]
+          },
+          "window": "sliding-grille",
+          "window_width": {
+            "min": 1.137,
+            "max": 1.25
+          },
+          "window_height": 1.25,
+          "sill": 0.7,
+          "balcony": "none"
+        }
+      ]
+    }
+  ],
+  "attachments": {
+    "downpipes": 1,
+    "garden_trees": 0,
+    "garden_shed": false
+  },
+  "site": {
+    "kind": "default",
+    "boundary": {
+      "any": [
+        [
+          "cb-decorative",
+          3
+        ],
+        [
+          "none",
+          1
+        ]
+      ]
+    },
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  }
+}

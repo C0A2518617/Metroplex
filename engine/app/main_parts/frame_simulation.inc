@@ -103,14 +103,17 @@
                             rail_pending_start.reset(); rail_current_path.clear();
                             rail_selected_elevation=saved_mode; rail_track_count=saved_count;
                             rail_target_height=saved_height; rail_start_elevation=saved_start_height;
-                        } else if (step.kind == "bus_stop" || step.kind == "harbor" || step.kind == "airfield") {
+                        } else if (step.kind == "bus_stop" || step.kind == "harbor" || step.kind == "airfield" ||
+                                step.kind == "cargo_port" || step.kind == "regional_airport") {
                             // Invoke the same placement/finance transaction as a
                             // player click, while preserving the active tool UI.
                             const auto saved_tool = regional_transport_tool;
                             const auto saved_rotation = regional_transport_rotation;
                             const auto saved_selected = regional_transport_selected;
                             const auto saved_status = regional_transport_status;
-                            regional_transport_tool = step.kind == "bus_stop" ? 0 : step.kind == "harbor" ? 1 : 2;
+                            if (step.kind == "cargo_port") regional_transport_tool=static_cast<int>(transport::RegionalTransportKind::CargoPort);
+                            else if (step.kind == "regional_airport") regional_transport_tool=static_cast<int>(transport::RegionalTransportKind::RegionalAirport);
+                            else regional_transport_tool = step.kind == "bus_stop" ? 0 : step.kind == "harbor" ? 1 : 2;
                             regional_transport_rotation = step.rotation;
                             regional_transport_status.clear();
                             const auto count = regional_transport.state().facilities.size();
@@ -132,7 +135,7 @@
                             std::string reason;
                             const auto line=regional_transport.add_line(
                                 "バス路線 " + std::to_string(regional_transport.state().lines.size()+1U),
-                                step.stops,road_source,&reason);
+                                step.stops,road_source,&reason,corridor_runtime.bindings());
                             if (line) {
                                 push_regional_transport_history(std::move(history_before));
                                 step.result="success";
@@ -864,13 +867,17 @@
                         is_civic_visual_capture_mode(ui_icon_capture_mode);
                     const auto preview_x = civic_capture ? 0.0 : cursor.x;
                     const auto preview_z = civic_capture ? 15.0 : cursor.y;
-                    const placement::PlacementRequest request{
+                    placement::PlacementRequest request{
                         preview_x, preview_z, civic_placement_rotation, width, depth,
                         scaled_construction_cost(civic_preview_cost),
                         civic_facility_base_upkeep(civic_service) * civic::civic_archetype_multiplier(civic_archetype) *
                             game_session.difficulty_config().maintenance_cost_multiplier,
                         civic_facility_capacity * civic::civic_archetype_multiplier(civic_archetype),
                         0.85, 3.0, true, true, true};
+                    request.face_road = !civic_capture;
+                    // Civic meshes retain their historic local -Z frontage,
+                    // including the orientation of existing saved facilities.
+                    if (request.face_road) request.rotation += 3.14159265358979323846;
                     civic_placement_preview = placement::solve(request, road_source, civic_obstacles,
                         construction_anarchy ? placement::PlacementRules{false, false} :
                             placement::PlacementRules{});
@@ -1008,6 +1015,7 @@
                     request.align_to_road = utility_facility_angle_snap_enabled;
                     request.require_road_connection = true;
                     request.snap_to_road = utility_facility_position_snap_enabled;
+                    request.face_road = !utility_capture;
                     const auto water_site=water::facility_site(*utility_facility_mode,request.x,request.z,width,depth,
                         request.rotation,terrain_heightfield,hydrology.snapshot());
                     if(water::shore_facility(*utility_facility_mode) || water::ground_facility(*utility_facility_mode)) {
@@ -1936,6 +1944,7 @@
                 // Ground-following would move that target to the floor and
                 // raise the eye, changing the requested photographic view.
                 if (!native_glass_benchmark && !cities2_comparison_requested && !japan_night_showcase && !pv_city_showcase && !capture_eye_locked &&
+                    !(asset_builder_mode && asset_builder.open && !asset_builder.preview_mesh.vertices.empty()) &&
                     !(asset_utility_capture && (spec_shot || quality_kind==L"vehicle-style" || !quality_track_view.empty() || quality_building_reference || quality_house_eye || quality_estate_eye || !quality_estate_view.empty() || quality_shop_eye))) {
                     if (metro_overview_hash == 0U) overview_ground_surface.clear();
                     if (metro_ground_fallback.terrain.vertices.empty())
@@ -2020,7 +2029,11 @@
                 const auto desired_road_lod = visual_road_lod_for_camera(
                     camera.world_height, active_road_lod);
                 const auto road_lod_request_started = std::chrono::steady_clock::now();
-                refresh_road_lod_prewarm(desired_road_lod);
+                if (startup_loading_active || std::abs(camera_zoom_velocity) > .04)
+                    initial_road_idle_since = {};
+                else if (initial_road_idle_since == std::chrono::steady_clock::time_point{})
+                    initial_road_idle_since = std::chrono::steady_clock::now();
+                refresh_road_lod_prewarm(desired_road_lod, geometry_dirty, selected.has_value());
                 frame_phases.road_lod_request_ms = std::chrono::duration<double, std::milli>(
                     std::chrono::steady_clock::now()-road_lod_request_started).count();
                 const auto maximum_terrain_radius = shipping_settings.graphics ==
@@ -2030,9 +2043,9 @@
                         camera.world_height, terrain_heightfield.page_extent(), camera_aspect,
                         2U, maximum_terrain_radius, camera.pitch, camera.vertical_fov) : 2U;
                 const auto keep_radius = std::min(maximum_terrain_radius + 2U, residency_radius + 2U);
-                std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> previously_resident;
-                previously_resident.reserve(terrain_heightfield.resident_pages().size());
-                for (const auto* page : terrain_heightfield.resident_pages()) previously_resident.insert(page->coord);
+                const bool detailed_terrain = graphics::metro_draw_detailed_terrain(zoom_band);
+                const auto terrain_content_hash = terrain_heightfield.render_content_hash();
+                const auto terrain_resident_count = terrain_heightfield.resident_pages().size();
                 // Derive prediction from the actual pose as well as input inertia:
                 // scripted pans, gamepad movement and drag navigation share this path.
                 const double scenery_dt=std::clamp(raw_frame_delta,.001,.25);
@@ -2052,9 +2065,28 @@
                 const auto stream_center_x=camera.center_x+scenery_velocity_x*stream_scale;
                 const auto stream_center_z=camera.center_y+scenery_velocity_z*stream_scale;
                 std::deque<CompletedTerrainPage> completed_pages;
+                bool terrain_pages_in_flight_empty = false;
                 {
                     std::scoped_lock lock(terrain_generation_mutex);
                     completed_pages.swap(completed_terrain_pages);
+                    terrain_pages_in_flight_empty = terrain_pages_in_flight.empty();
+                }
+                const bool lod_changed = previous_tile_size != zoom_tile_size || previous_visual_step != zoom_visual_step;
+                const bool terrain_stream_idle_hit = completed_pages.empty() && terrain_pages_in_flight_empty &&
+                    !lod_changed && !hydrology_debug && terrain_stream_idle_state.settled &&
+                    terrain_stream_idle_state.center_x == camera.center_x &&
+                    terrain_stream_idle_state.center_y == camera.center_y &&
+                    terrain_stream_idle_state.residency_radius == residency_radius &&
+                    terrain_stream_idle_state.keep_radius == keep_radius &&
+                    terrain_stream_idle_state.generation_epoch == terrain_generation_epoch &&
+                    terrain_stream_idle_state.content_hash == terrain_content_hash &&
+                    terrain_stream_idle_state.resident_count == terrain_resident_count &&
+                    terrain_stream_idle_state.detailed_terrain == detailed_terrain;
+                if (!terrain_stream_idle_hit) {
+                std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> previously_resident;
+                if (graphics::metro_draw_detailed_water(zoom_band)) {
+                    previously_resident.reserve(terrain_resident_count);
+                    for (const auto* page : terrain_heightfield.resident_pages()) previously_resident.insert(page->coord);
                 }
                 std::vector<terrain::TerrainPage> ready_pages;
                 ready_pages.reserve(completed_pages.size());
@@ -2070,14 +2102,18 @@
                 }
                 const auto residency = terrain_heightfield.apply_streaming_pages(
                     camera.center_x, camera.center_y, keep_radius, ready_pages);
-                if (graphics::metro_draw_detailed_terrain(zoom_band)) {
+                std::size_t submitted_terrain_requests = 0U;
+                if (detailed_terrain) {
                     constexpr std::size_t request_window = 48U;
                     const auto in_flight_limit = camera_busy ? 16U : 24U;
-                    auto requests = terrain_heightfield.missing_residency_pages(
-                        camera.center_x, camera.center_y, residency_radius, request_window/2U);
-                    const auto ahead=terrain_heightfield.missing_residency_pages(
-                        stream_center_x,stream_center_z,residency_radius,request_window/2U);
-                    requests.insert(requests.end(),ahead.begin(),ahead.end());
+                    const bool prefetch = lookahead_pages != 0;
+                    auto requests = terrain_heightfield.missing_residency_pages(camera.center_x,
+                        camera.center_y, residency_radius, prefetch ? request_window/2U : request_window);
+                    if (prefetch) {
+                        const auto ahead=terrain_heightfield.missing_residency_pages(
+                            stream_center_x,stream_center_z,residency_radius,request_window/2U);
+                        requests.insert(requests.end(),ahead.begin(),ahead.end());
+                    }
                     for (const auto coord : requests) {
                         std::uint64_t request_epoch = 0U;
                         bool submit = false;
@@ -2091,6 +2127,7 @@
                             }
                         }
                         if (!submit) continue;
+                        ++submitted_terrain_requests;
                         const auto generation_config = terrain_heightfield.config();
                         terrain_generation_jobs.submit_named("terrain page generation", [
                             generation_config, coord, request_epoch,
@@ -2112,8 +2149,21 @@
                         });
                     }
                 }
-                const bool lod_changed = previous_tile_size != zoom_tile_size || previous_visual_step != zoom_visual_step;
-                if (graphics::metro_draw_detailed_terrain(zoom_band) &&
+                const bool settled_now = ready_pages.empty() && submitted_terrain_requests == 0U &&
+                    residency.pages_created == 0U && residency.pages_destroyed == 0U &&
+                    !lod_changed && !hydrology_debug && terrain_pages_in_flight_empty;
+                terrain_stream_idle_state = {
+                    settled_now,
+                    camera.center_x,
+                    camera.center_y,
+                    residency_radius,
+                    keep_radius,
+                    terrain_generation_epoch,
+                    terrain_heightfield.render_content_hash(),
+                    terrain_heightfield.resident_pages().size(),
+                    detailed_terrain
+                };
+                if (detailed_terrain &&
                     (residency.pages_created != 0U || residency.pages_destroyed != 0U || lod_changed)) {
                     // Camera streaming must stay incremental. Zoom-out grows residency
                     // with the view, but far pages use coarser tiled meshes so draw
@@ -2152,6 +2202,7 @@
                         water_upload_required = true;
                         terrain_upload_required = true;
                     }
+                }
                 }
                 // Derived terrain meshes are generated off the render thread.
                 // Pump every detailed frame, not only residency-change frames,
@@ -2279,7 +2330,7 @@
                 // Committing a build reads hydrology / water geography: wait for the worker first.
                 if (world_click) terrain_water_publish(true);
                 if (world_click) player_ui.ui_capture = false;
-                if(regional_transport_tool>=0 && regional_transport_tool<3) {
+                if(transport::regional_placement_tool(regional_transport_tool)) {
                     const std::array<double,4> regional_cursor{cursor.x,cursor.y,regional_transport_rotation,static_cast<double>(regional_transport_tool)};
                     if(regional_cursor!=regional_transport_preview_cursor){preview_upload_required=true;regional_transport_preview_cursor=regional_cursor;}
                 }
@@ -2389,17 +2440,18 @@
                     pick_time-selection_overlay_checked_at>=std::chrono::milliseconds(70)) {
                     selection_overlay_checked_at=pick_time;preview_upload_required=true;
                 }
+                const auto eye=camera.eye_position();
+                const std::array<double,4> current_view{eye[0],eye[1],eye[2],camera.world_height};
+                const bool view_changed=current_view!=entity_pick_view;
                 if (!entity_hover_enabled) {
-                    if (hovered_entity || hovered_train) preview_upload_required=true;
+                    if (visible_hover_selection(hovered_entity) || hovered_train) preview_upload_required=true;
                     hovered_entity={}; hovered_actor.reset(); hovered_tree.reset(); hovered_static_individual.reset(); hovered_station_person.reset(); hovered_train.reset();
                     entity_pick_checked_at={};
-                } else if (world_click || current_entity_ray != entity_pick_ray ||
-                    pick_time-entity_pick_checked_at >= std::chrono::milliseconds(70)) {
+                } else if (world_click || current_entity_ray != entity_pick_ray || view_changed ||
+                    (camera.world_height < 200.0 &&
+                     pick_time-entity_pick_checked_at >= std::chrono::milliseconds(70))) {
                     const auto previous_entity=hovered_entity;
                     const auto previous_train=hovered_train;
-                    const auto eye=camera.eye_position();
-                    const std::array<double,4> current_view{eye[0],eye[1],eye[2],camera.world_height};
-                    const bool view_changed=current_view!=entity_pick_view;
                     entity_pick_view=current_view;
                     entity_pick_checked_at=pick_time; entity_pick_ray=current_entity_ray;
                     hovered_entity={}; hovered_actor.reset(); hovered_tree.reset(); hovered_static_individual.reset(); hovered_station_person.reset(); hovered_train.reset();
@@ -2485,9 +2537,11 @@
                         static_hit(parcel_vehicle_pick_index,ui::SelectionKind::Vehicle);
                         static_hit(parcel_person_pick_index,ui::SelectionKind::Pedestrian);
                         static_hit(parcel_tree_pick_index,ui::SelectionKind::Tree);
-                        if (auto hit=entity_pick_index.pick_tree(cursor_ray_origin,cursor_ray_direction,nearest,
+                        if (auto hit=graphics::metro_draw_vegetation(stable_metro_band)?
+                            entity_pick_index.pick_tree(cursor_ray_origin,cursor_ray_direction,nearest,
                                 camera.center_x,camera.center_y,
-                                [&](const auto* tile){return renderer.vegetation_tile_pickable(tile);} )) {
+                                [&](const auto* tile){return renderer.vegetation_tile_pickable(tile);}) :
+                            std::nullopt) {
                             nearest=hit->distance;hovered_actor.reset();hovered_station_person.reset();hovered_tree=*hit;
                             hovered_entity={ui::SelectionKind::Tree,hit->tree.stable_id,0U};
                         }
@@ -2562,7 +2616,7 @@
                     // cached visible body before allowing that proxy to occlude.
                     if(building_target && building_proxy_distance<nearest) {
                         bool choose_building=!hovered_entity && !hovered_train;
-                        if(!choose_building) if(const auto* body=selection_building_body(building_target))
+                        if (!choose_building && world_click) if (const auto* body=selection_building_body(building_target))
                             choose_building=graphics::selection_mesh_ray(body->body,cursor_ray_origin,cursor_ray_direction,nearest).has_value();
                         if(choose_building) {
                             hovered_entity=building_target;hovered_actor.reset();hovered_station_person.reset();
@@ -2576,21 +2630,23 @@
                             return std::abs(dx*c+dz*s)<=f.width*.5+.5 &&
                                 std::abs(-dx*s+dz*c)<=f.depth*.5+.5;
                         };
-                        for(const auto& station:rail_network.stations()) {
-                            const auto site=rail::rail_station_site_layout(station,rail_network.station_heading_radians(station.id));
-                            if(std::any_of(site.protected_footprints().begin(),site.protected_footprints().end(),inside)) {
-                                hovered_entity={ui::SelectionKind::Station,station.id,0U};break;
+                        if (world_click) {
+                            for (const auto& station : rail_network.stations()) {
+                                const auto site=rail::rail_station_site_layout(station,rail_network.station_heading_radians(station.id));
+                                if (std::any_of(site.protected_footprints().begin(),site.protected_footprints().end(),inside)) {
+                                    hovered_entity={ui::SelectionKind::Station,station.id,0U};break;
+                                }
                             }
-                        }
-                        if(!hovered_entity) for(const auto& depot:rail_network.depots()) {
-                            if(inside(rail_depot_site(depot.x,depot.z,depot.heading_radians).footprint)) {
-                                hovered_entity={ui::SelectionKind::Depot,depot.id,0U};break;
+                            if (!hovered_entity) for (const auto& depot : rail_network.depots()) {
+                                if (inside(rail_depot_site(depot.x,depot.z,depot.heading_radians).footprint)) {
+                                    hovered_entity={ui::SelectionKind::Depot,depot.id,0U};break;
+                                }
                             }
-                        }
-                        if(!hovered_entity) for(const auto& facility:utility_facility_placements) {
-                            if(inside({facility.x,facility.z,facility.width,facility.depth,facility.rotation})) {
-                                hovered_entity={ui::SelectionKind::Utility,facility.id,
-                                    static_cast<std::uint32_t>(facility.kind)+1U};break;
+                            if (!hovered_entity) for (const auto& facility : utility_facility_placements) {
+                                if (inside({facility.x,facility.z,facility.width,facility.depth,facility.rotation})) {
+                                    hovered_entity={ui::SelectionKind::Utility,facility.id,
+                                        static_cast<std::uint32_t>(facility.kind)+1U};break;
+                                }
                             }
                         }
                         if(!hovered_entity) for(const auto& facility:visual_civic.facilities()) {
@@ -2599,14 +2655,10 @@
                                 hovered_entity={ui::SelectionKind::Civic,facility.id,0U};break;
                             }
                         }
-                        if(!hovered_entity && (player_ui.tool!=ui::PlayerTool::Demolition ||
-                            pick_demolition_rail().first==0U)) {
-                            const auto road=player_ui.tool==ui::PlayerTool::Demolition ?
-                                terrain::pick_demolition_road_ray(terrain_heightfield,road_source,cursor_ray_origin,
-                                    cursor_ray_direction,std::max(0.8,camera.world_height*.015),underground_view) :
-                                (underground_view ? graphics::pick_tunnel_road_segment(road_source,terrain_heightfield,
+                        if(world_click && !hovered_entity && player_ui.tool!=ui::PlayerTool::Demolition) {
+                            const auto road = underground_view ? graphics::pick_tunnel_road_segment(road_source,terrain_heightfield,
                                     cursor,std::max(0.8,camera.world_height*.015)) : graphics::pick_road_segment(road_source,
-                                    cursor,std::max(0.8,camera.world_height*.015)));
+                                    cursor,std::max(0.8,camera.world_height*.015));
                             if(road) hovered_entity={ui::SelectionKind::Road,*road,0U};
                         }
                     }
@@ -2614,7 +2666,9 @@
                     const auto selected_source=world_selection.current().generation;
                     const bool selected_moving=(selected_kind==ui::SelectionKind::Vehicle && selected_source==0U) ||
                         (selected_kind==ui::SelectionKind::Pedestrian && selected_source<4U) || train_selection.current().has_value();
-                    if(previous_entity!=hovered_entity || previous_train!=hovered_train || view_changed ||
+                    const auto visible_hover = visible_hover_selection(hovered_entity);
+                    if (visible_hover_selection(previous_entity)!=visible_hover || previous_train!=hovered_train ||
+                        (view_changed && (visible_hover || world_selection.current() || hovered_train || train_selection.current())) ||
                         (player_ui.speed!=ui::SimulationSpeed::Paused && (hovered_actor || hovered_station_person || hovered_train || selected_moving)))
                         preview_upload_required=true;
                 }
@@ -2651,6 +2705,7 @@
                                 pending_traffic_invalidation.push_back(road_upgrade_plan.segment);
                                 schedule_routing_rebuild();
                                 geometry_dirty = true;
+                                refresh_regional_transport(true);
                             }
                             refresh_zoned_parcels();
                             push_infrastructure_history(std::move(before));
@@ -2889,7 +2944,9 @@
                 }
                 // Route edits must be reflected while paused too. This is a
                 // revision-cached presentation sync, never a demand update.
-                synchronize_station_pedestrians();
+                if (simulation_steps == 0U) {
+                    synchronize_station_pedestrians();
+                }
                 frame_simulation_diagnostics = {};
                 const bool measure_simulation = render_benchmark || !perf_capture_path.empty() || shipping_settings.performance_overlay ||
                     (roads_zones_gate_requested && roads_zones_expand);
@@ -3065,14 +3122,18 @@
                     if (utility_tick % game::realtime_ticks_per_city_month == 0U) record_city_soak();
                     if (utility_tick >= city_soak_end) {
                         std::string save_error;
-                        const bool saved = save_manager.save_manual(capture_city_state(), {}, &save_error);
+                        const auto city = capture_city_state();
+                        const auto continuation_hash = persistence::simulation_continuation_hash(city.world);
+                        const bool saved = save_manager.save_manual(city, {}, &save_error);
                         core::log_format(saved ? core::LogLevel::Info : core::LogLevel::Error,
-                            "City soak finished tick={} saved={} {}", utility_tick, saved, save_error);
+                            "City soak finished tick={} saved={} continuationHash={} {}",
+                            utility_tick, saved, continuation_hash, save_error);
                         city_soak_csv.close(); renderer.shutdown(); core::shutdown_logging(); return saved ? 0 : 6;
                     }
                     continue;
                 }
                 frame_simulation_steps = simulation_steps;
+                if (simulation_steps != 0U) cached_traffic_statistics_valid = false;
                 simulation_speed_meter.update(std::chrono::duration<double>(
                     std::chrono::steady_clock::now().time_since_epoch()).count(),
                     utility_tick, speed, fixed_simulation_tick_seconds);

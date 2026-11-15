@@ -1,0 +1,38 @@
+{
+  "id": "res-medium-large-jp-01",
+  "name": "Japanese res large 01",
+  "extends": "slab-apartment",
+  "use": "residential",
+  "density": "medium",
+  "level": 2,
+  "lot_width": 29,
+  "lot_depth": 16,
+  "frontage": 29,
+  "seed": 91000,
+  "masses": [
+    {
+      "width": 25,
+      "depth": 10,
+      "storeys": [
+        {
+          "count": 5,
+          "height": 3.2,
+          "finish": "sprayed-plaster",
+          "color": "#d5d3cc",
+          "window": "ribbon",
+          "window_width": 1.6,
+          "window_height": 2.0,
+          "sill": 0.4,
+          "balcony": "continuous",
+          "balcony_depth": 0.8,
+          "cornice": true
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": 3.0
+    }
+  ]
+}

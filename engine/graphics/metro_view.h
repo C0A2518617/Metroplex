@@ -3,6 +3,7 @@
 #include "engine/graphics/road_render.h"
 #include "engine/graphics/terrain_render.h"
 #include "engine/graphics/virtual_material_range_types.h"
+#include "engine/graphics/lake_reflection.h"
 #include "engine/rail/rail_network.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/transport/road_network_source.h"
@@ -11,6 +12,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <stop_token>
+#include <exception>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -28,7 +31,7 @@ inline constexpr double metro_national_overview_extent_m = 6291456.0;
 // and authored city structures use a separate overlay. 97^2 keeps a 2.7 km sample
 // at the 256 km band and reduces synchronous band-transition generation to a
 // quarter of the former 257^2 workload.
-inline constexpr std::uint32_t metro_overview_resolution = 97;
+inline constexpr std::uint32_t metro_overview_resolution = 193;
 inline constexpr float metro_overview_depth_separation_m = 0.75F;
 inline constexpr float metro_ground_fallback_lowering_m = 32.0F;
 // Overview water is a continuous fallback beneath the +0.02 m resident water
@@ -162,6 +165,8 @@ struct MetroOverviewMesh {
     std::uint32_t prepared_virtual_proof_count = 0U;
     std::size_t prepared_virtual_vertex_count = 0U;
     std::size_t prepared_virtual_index_count = 0U;
+    std::optional<LakeReflectionPlane> prepared_lake_reflection;
+    MetroOverviewSurfaceWaterParameters prepared_lake_reflection_parameters;
     // Immutable worker result for this snapshot. Rebuild/clear attachments when
     // modifying the source arrays, just as for prepared_virtual_ranges.
     std::shared_ptr<const RoadRenderMesh> prepared_surface_water;
@@ -229,6 +234,11 @@ private:
     std::vector<std::vector<std::uint32_t>> cells_;
 };
 
+class MetroOverviewCancelled final : public std::exception {
+public:
+    const char* what() const noexcept override { return "metro overview cancelled"; }
+};
+
 [[nodiscard]] MetroOverviewMesh build_metro_overview(
     const terrain::TerrainHeightfield& heightfield,
     const transport::RoadNetworkSource* roads = nullptr,
@@ -241,7 +251,8 @@ private:
     // Omits camera-local refinement, but retains finite authored geography
     // required for continuous ground and correct depth beneath distant roads.
     bool coarse_only = false,
-    std::optional<transport::RoadWorldPosition> rock_focus = std::nullopt);
+    std::optional<transport::RoadWorldPosition> rock_focus = std::nullopt,
+    std::stop_token stop = {}, bool shutdown_diagnostic = false);
 // Permanent real-height ground beneath streamed detail and overview layers.
 // Uses a bounded, world-aligned adaptive mesh and deliberately contains no
 // transport overlay. Optional continuous water uses the reflection pipeline.
@@ -255,5 +266,38 @@ private:
 [[nodiscard]] MetroOverviewMesh build_metro_ground_fallback(
     const MetroGroundFootprint& footprint, double plane_y,
     double margin_m = 0.0);
+
+[[nodiscard]] inline bool metro_overview_ready_for_view(
+    std::uint64_t overview_hash, const RoadRenderBounds& overview_bounds,
+    std::uint64_t fallback_hash, const RoadRenderBounds& fallback_bounds,
+    const RoadCamera& camera, std::uint32_t width, std::uint32_t height) noexcept {
+    if (overview_hash == 0U || !metro_bounds_valid(overview_bounds)) return false;
+    const auto footprint = metro_camera_ground_footprint(
+        camera, width, height, camera.target_height);
+    if (metro_overview_covers_footprint(overview_bounds, footprint)) return true;
+    if (camera.projection != CameraProjection::Perspective || fallback_hash == 0U ||
+        !metro_bounds_valid(fallback_bounds)) {
+        return false;
+    }
+    const bool center_in_bounds =
+        camera.center_x >= overview_bounds.minimum_x &&
+        camera.center_x <= overview_bounds.maximum_x &&
+        camera.center_y >= overview_bounds.minimum_y &&
+        camera.center_y <= overview_bounds.maximum_y &&
+        camera.center_x >= fallback_bounds.minimum_x &&
+        camera.center_x <= fallback_bounds.maximum_x &&
+        camera.center_y >= fallback_bounds.minimum_y &&
+        camera.center_y <= fallback_bounds.maximum_y;
+    if (!center_in_bounds) return false;
+    const double overview_span_x = overview_bounds.maximum_x - overview_bounds.minimum_x;
+    const double overview_span_y = overview_bounds.maximum_y - overview_bounds.minimum_y;
+    const double footprint_span_x = footprint.valid ?
+        (footprint.bounds.maximum_x - footprint.bounds.minimum_x) : 0.0;
+    const double footprint_span_y = footprint.valid ?
+        (footprint.bounds.maximum_y - footprint.bounds.minimum_y) : 0.0;
+    return footprint_span_x > overview_span_x * 0.9 ||
+        footprint_span_y > overview_span_y * 0.9 ||
+        camera.world_height > 12000.0;
+}
 
 } // namespace metroplex::graphics

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/graphics/landscape_foliage.h"
+
 #include "engine/building/parcel_building.h"
 #include "engine/graphics/road_render.h"
 #include "engine/graphics/individual_visual.h"
@@ -85,6 +87,7 @@ struct PopulationCityConfig {
     bool enable_frontage_city = false;
     // Fresh 50K station capture only; never a saved-city migration.
     bool enable_corridor_station_capture = false;
+    friend bool operator==(const PopulationCityConfig&, const PopulationCityConfig&) = default;
 };
 
 // Selects a physical fixture scale for a requested simulation population.
@@ -180,6 +183,9 @@ struct PopulationCityBlueprint {
     std::vector<CityParcelBlueprint> parcels;
     PopulationCityMetrics metrics{};
 };
+
+[[nodiscard]] bool is_population_city_station_street(const PopulationCityBlueprint& blueprint,
+    const transport::RoadSourceSegment& segment) noexcept;
 
 // A named playable region, separate from the exact-population benchmark fixtures.
 [[nodiscard]] PopulationCityConfig shinkyo_city_config();
@@ -411,6 +417,9 @@ struct PopulationCityLandscapeMetrics {
 
 struct PopulationCityLandscapeResult {
     graphics::RoadRenderMesh mesh;
+    graphics::LandscapeFoliage foliage;
+    graphics::RoadRenderMesh foliage_pick_mesh;
+    std::vector<graphics::IndividualVisualRange> foliage_pick_ranges;
     std::vector<graphics::IndividualVisualRange> trees;
     std::vector<graphics::IndividualVisualRange> vehicles;
     PopulationCityLandscapeMetrics metrics{};

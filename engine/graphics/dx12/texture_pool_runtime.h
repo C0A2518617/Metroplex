@@ -7,6 +7,7 @@
 #include <array>
 #include <filesystem>
 #include <future>
+#include <limits>
 #include <span>
 #include <vector>
 
@@ -35,12 +36,14 @@ public:
     // Called after the selected frame slot's fence, with its command list open.
     // Queued uploads, table changes and descriptor copies belong to that frame.
     void stage(ID3D12Device* device, ID3D12GraphicsCommandList* commands,
-        std::uint32_t frame, std::span<const std::uint32_t> requested);
+        std::uint32_t frame, std::span<const std::uint32_t> requested, bool requests_changed = true);
     void write_descriptors(ID3D12Device* device, ID3D12DescriptorHeap* heap,
-        std::uint32_t first, std::uint32_t frame);
-    void write_legacy_alias(ID3D12Device* device, ID3D12DescriptorHeap* heap,
+        std::uint32_t first, std::uint32_t frame, bool write_pool_views = true);
+    bool write_legacy_alias(ID3D12Device* device, ID3D12DescriptorHeap* heap,
         std::uint32_t descriptor, std::uint32_t id);
     bool redirects_legacy() const noexcept { return !legacy_redirects_.empty(); }
+    std::uint64_t pool_resource_generation() const noexcept { return pool_resource_generation_; }
+    assets::TexturePoolReference reference(std::uint32_t id) const { return cache_.reference(id); }
     const Metrics& metrics() const noexcept { return metrics_; }
 
 private:
@@ -54,9 +57,16 @@ private:
     std::vector<std::uint32_t> legacy_redirects_;
     assets::TexturePoolCache cache_;
     std::array<Pool, assets::texture_pool_count> pools_;
+    std::uint64_t pool_resource_generation_ = 0;
     std::array<Ptr<ID3D12Resource>, frames> tables_;
     std::array<std::vector<Retained>, frames> retained_;
     std::vector<assets::TexturePoolReference> references_;
+    std::uint64_t reference_snapshot_generation_ = std::numeric_limits<std::uint64_t>::max();
+    std::array<std::uint64_t, frames> table_generations_ = [] {
+        std::array<std::uint64_t, frames> values{};
+        values.fill(std::numeric_limits<std::uint64_t>::max());
+        return values;
+    }();
     Metrics metrics_{};
     struct Loaded { Source source; Image image; bool success = false; };
     struct Pending { std::uint32_t id = 0; std::future<Loaded> result; };
@@ -67,6 +77,12 @@ private:
     std::vector<std::uint32_t> last_required_;
     std::unordered_set<std::uint32_t> allocation_blocked_;
     std::uint64_t allocation_blocked_evictions_ = 0;
+    bool all_resident_cached_ = false;
+    std::uint64_t resident_check_generation_ = std::numeric_limits<std::uint64_t>::max();
+    std::uint64_t resident_check_evictions_ = std::numeric_limits<std::uint64_t>::max();
+    std::uint32_t cached_requested_count_ = 0;
+    std::uint32_t cached_failed_count_ = 0;
+    std::uint32_t fast_path_ticks_ = 0;
 };
 
 } // namespace metroplex::graphics::dx12

@@ -1,6 +1,8 @@
 {
   "id": "arch-siding-house",
-  "name": "????????2?",
+  "revision": 3,
+  "name": "角を引き込んだ切妻サイディング住宅",
+  "extends": "siding-house",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -8,52 +10,91 @@
   "lot_depth": 15,
   "frontage": 10,
   "seed": 10001,
-  "extends": "siding-house",
+  "ground": "residential",
   "masses": [
     {
-      "width": {
-        "min": 7.372,
-        "max": 7.6
-      },
-      "depth": {
-        "min": 8.924,
-        "max": 9.2
-      },
+      "width": 7.6,
+      "depth": 9.2,
+      "x": -0.2,
+      "z": -0.55,
       "storeys": [
         {
-          "count": 2,
-          "height": {
-            "min": 2.85,
-            "max": 2.95
-          },
+          "count": 1,
+          "height": 2.9,
+          "finish": "board",
+          "color": "#6b5a4b",
+          "window": "sliding",
+          "window_width": 1.48,
+          "window_height": 0.92,
+          "sill": 1.0,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.065,
+            "color": "#323438",
+            "depth": 0.1
+          }
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 3.0,
+      "corner_cut": 0.42,
+      "terrace_rail": true
+    },
+    {
+      "width": 6.6,
+      "depth": 9.18,
+      "x": -0.69,
+      "z": -0.55,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.54,
           "finish": "fibre-siding",
-          "color": {
-            "any": [
-              "#9ba17c",
-              "warm-gray",
-              "ivory"
-            ]
-          },
+          "color": "#9ba17c",
           "window": "tall",
-          "window_width": 1.6,
-          "window_height": 2,
-          "sill": 0.2,
-          "balcony": "railing",
-          "balcony_depth": 0.75,
-          "guard_material": "lattice",
-          "side_tall_windows": true
+          "window_width": 0.82,
+          "window_height": 1.68,
+          "sill": 0.8,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.065,
+            "color": "#36383b",
+            "depth": 0.16
+          },
+          "side_tall_windows": true,
+          "siding_seams": true
         }
       ],
       "roof": "gable",
       "roof_material": "slate",
-      "z": -0.6,
-      "eave": 0.35,
       "roof_pitch_deg": 32,
-      "span": 3.5,
-      "podium_storeys": 1,
-      "podium_finish": "board",
-      "podium_color": "#66625c"
+      "eave": 0.35,
+      "span": 3.0,
+      "roof_ridge": "long",
+      "eave_gable": 0.41,
+      "base": 2.9
     }
   ],
-  "revision": 2
+  "attachments": {
+    "ac_units": 1,
+    "water_heaters": 1,
+    "meters": 1,
+    "downpipes": 2,
+    "laundry_poles": false,
+    "garden_trees": 0,
+    "bicycle": true,
+    "entrance_canopy": true,
+    "house_details": true
+  },
+  "site": {
+    "kind": "landscaped",
+    "yard": "detached",
+    "boundary": "none",
+    "gate": "auto",
+    "life": "light",
+    "carport": false
+  }
 }

@@ -1,7 +1,7 @@
 {
   "id": "res-medium-narrow-brick-mansion-01",
-  "revision": 3,
-  "name": "煉瓦色タイルと太い帯の四階住宅",
+  "revision": 4,
+  "name": "二列窓の細い四階棟",
   "extends": "rc-apartment",
   "use": "residential",
   "density": "medium",
@@ -13,32 +13,19 @@
   "variants_count": 4,
   "masses": [
     {
-      "width": {
-        "min": 6.6,
-        "max": 7.5
-      },
-      "depth": {
-        "min": 9.078,
-        "max": 10.2
-      },
-      "x": 0,
-      "z": -0.45,
+      "width": 7.09,
+      "depth": 8.85,
+      "x": 0.0,
+      "z": -1.1075,
       "base": 0,
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
-      "eave": 0.18,
-      "span": {
-        "min": 3.5,
-        "max": 4.05
-      },
+      "eave": 0,
+      "span": 3.5,
+      "apartment_entries": [],
       "storeys": [
         {
-          "count": 1,
-          "height": {
-            "min": 2.75,
-            "max": 2.88
-          },
           "finish": "exposed-concrete",
           "color": {
             "any": [
@@ -49,19 +36,20 @@
           },
           "window": "fixed",
           "window_width": {
-            "min": 1.001,
+            "min": 0.979,
             "max": 1.1
           },
           "window_height": 1.5,
           "sill": 0.7,
-          "balcony": "none"
+          "count": 1,
+          "height": 2.89625,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#4c443e",
+            "depth": 0.14
+          }
         },
         {
-          "count": 3,
-          "height": {
-            "min": 2.75,
-            "max": 2.88
-          },
           "finish": "ceramic-tile",
           "color": {
             "any": [
@@ -72,22 +60,86 @@
           },
           "window": "tall",
           "window_width": {
-            "min": 1.411,
+            "min": 1.38,
             "max": 1.55
           },
           "window_height": 1.95,
           "sill": 0.25,
-          "balcony": "solid-parapet",
-          "balcony_depth": {
-            "min": 0.7,
-            "max": 0.85
+          "count": 3,
+          "height": 2.89625,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#4c443e",
+            "depth": 0.14
           },
+          "balcony": "solid-parapet",
+          "balcony_depth": 1.053,
           "guard_material": "solid",
-          "cornice": true,
-          "spandrel_color": "#5b6266"
+          "rail_frame_color": "#4c443e",
+          "balcony_boxes": {
+            "pitch": 3.5,
+            "depth": 0.88,
+            "rail_kind": "solid",
+            "width": 2.85,
+            "laundry_pole": 0.38
+          }
+        }
+      ]
+    },
+    {
+      "width": 2.127,
+      "depth": 2.0,
+      "x": -1.7016,
+      "z": 4.3175,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 3.5,
+      "apartment_entries": [
+        {
+          "x": 0,
+          "width": 1.12
         }
       ],
-      "crown": "parapet"
+      "windowless_sides": [
+        "back",
+        "left",
+        "right"
+      ],
+      "storeys": [
+        {
+          "finish": "precast",
+          "color": "#635752",
+          "window": "fixed",
+          "window_width": 0.58,
+          "window_height": 1.48,
+          "sill": 0.67,
+          "count": 1,
+          "height": 2.89625,
+          "window_frame": {
+            "width": 0.05,
+            "color": "#4c443e",
+            "depth": 0.14
+          }
+        },
+        {
+          "finish": "precast",
+          "color": "#635752",
+          "window": "fixed",
+          "window_width": 0.58,
+          "window_height": 1.48,
+          "sill": 0.67,
+          "count": 3,
+          "height": 2.89625,
+          "window_frame": {
+            "width": 0.05,
+            "color": "#4c443e",
+            "depth": 0.14
+          }
+        }
+      ]
     }
   ],
   "attachments": {
@@ -100,28 +152,22 @@
       "max": 3
     },
     "laundry_poles": false,
-    "external_stair": false
+    "external_stair": false,
+    "roof_sign_box": false,
+    "rooftop_tank": false,
+    "rooftop_cooling": false,
+    "antenna": false,
+    "satellite_dish": false,
+    "bicycle_shelter": false,
+    "garden_trees": 0,
+    "entrance_canopy": false
   },
   "site": {
-    "kind": "landscaped",
-    "boundary": {
-      "any": [
-        [
-          "hedge",
-          3
-        ],
-        [
-          "cb-decorative",
-          1
-        ],
-        [
-          "none",
-          1
-        ]
-      ]
-    },
-    "gate": "centre",
+    "kind": "default",
+    "boundary": "none",
+    "life": "light",
     "carport": false,
     "street_wall": false
-  }
+  },
+  "ground": "residential"
 }

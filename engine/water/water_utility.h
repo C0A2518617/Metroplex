@@ -376,6 +376,8 @@ public:
     [[nodiscard]] const PopulationUtilityConfig& config() const noexcept { return config_; }
     [[nodiscard]] std::uint64_t state_hash() const noexcept { return metrics_.state_hash; }
     [[nodiscard]] PopulationUtilityPersistentState capture_persistent_state() const;
+    // Recompute derived routing on load without advancing reliability history.
+    void refresh_routes_preserving_reliability(std::uint64_t tick);
     bool restore_persistent_state(const PopulationUtilityPersistentState& state, std::string* error = nullptr);
     void set_demand_inputs(std::span<const PopulationUtilityDemandInput> inputs);
     [[nodiscard]] std::span<const PopulationUtilityDemandInput> demand_inputs() const noexcept { return demand_inputs_; }

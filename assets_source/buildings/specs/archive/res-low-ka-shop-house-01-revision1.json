@@ -1,0 +1,64 @@
+{
+  "id": "res-low-ka-shop-house-01",
+  "revision": 1,
+  "name": "Key Art Shop House",
+  "use": "commercial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 7,
+  "lot_depth": 11,
+  "frontage": 7,
+  "seed": 261136,
+  "variants": 0,
+  "masses": [
+    {
+      "width": 6,
+      "depth": 8,
+      "roof": "gable",
+      "roof_material": "kawara",
+      "roof_pitch_deg": 25,
+      "eave": 0.4,
+      "span": 3,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3,
+          "finish": "mortar",
+          "color": "#c5b8a1",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.8,
+          "sill": 0.25,
+          "balcony": "none"
+        },
+        {
+          "count": 1,
+          "height": 2.8,
+          "finish": "board",
+          "color": "#d1c5ad",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.8,
+          "sill": 0.25,
+          "balcony": "railing",
+          "balcony_depth": 0.8,
+          "guard_material": "lattice"
+        }
+      ],
+      "z": -0.7
+    }
+  ],
+  "ground": "shop-house",
+  "storefront": {
+    "type": "shutter",
+    "bays": 1
+  },
+  "attachments": {
+    "ac_units": 1
+  },
+  "site": {
+    "kind": "default",
+    "carport": false,
+    "street_wall": false
+  }
+}

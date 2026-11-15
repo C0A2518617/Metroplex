@@ -17,6 +17,142 @@ namespace {
 
 struct Arc { std::size_t pipe; std::uint64_t to; };
 
+// Reassign earlier flows when a greedy route strands a later demand. Signed
+// pipe flow gives a bidirectional pipe one shared capacity, while a directed
+// pipe's reverse residual arc can only cancel flow already sent on it.
+template <typename Supply, typename Sink, typename FlowCallback>
+double allocate_with_residuals(const std::vector<UtilityNode>& nodes, const std::vector<UtilityPipe>& pipes,
+    const std::vector<Supply>& supplies, const std::vector<Sink>& sinks, FlowCallback&& on_flow) {
+    constexpr double epsilon = 1.0e-9;
+    struct ResidualArc { std::size_t to; std::size_t pipe; int direction; };
+    std::unordered_map<std::uint64_t, std::size_t> index;
+    index.reserve(nodes.size());
+    for (std::size_t i = 0; i < nodes.size(); ++i) index.emplace(nodes[i].id, i);
+    std::vector<std::vector<ResidualArc>> graph(nodes.size());
+    for (std::size_t i = 0; i < pipes.size(); ++i) {
+        const auto from = index.find(pipes[i].from), to = index.find(pipes[i].to);
+        if (!pipes[i].enabled || from == index.end() || to == index.end() || from->second == to->second) continue;
+        graph[from->second].push_back({to->second, i, 1});
+        graph[to->second].push_back({from->second, i, -1});
+    }
+    for (auto& arcs : graph) std::sort(arcs.begin(), arcs.end(), [&](const auto& a, const auto& b) {
+        return pipes[a.pipe].id != pipes[b.pipe].id ? pipes[a.pipe].id < pipes[b.pipe].id : a.to < b.to;
+    });
+    // Disconnected components can never exchange residual flow. Restrict the
+    // augmenting search to sources in the sink's component, avoiding a scan
+    // of every unrelated source and pipe for each disconnected demand.
+    std::vector<std::size_t> component(nodes.size());
+    std::iota(component.begin(), component.end(), 0U);
+    const auto root = [&](std::size_t node) {
+        while (component[node] != node) {
+            component[node] = component[component[node]];
+            node = component[node];
+        }
+        return node;
+    };
+    for (std::size_t node = 0; node < graph.size(); ++node) for (const auto& arc : graph[node]) {
+        if (pipes[arc.pipe].capacity <= epsilon) continue;
+        const auto left = root(node), right = root(arc.to);
+        if (left != right) component[left] = right;
+    }
+    std::vector<std::size_t> source_order(supplies.size()), sink_order(sinks.size());
+    std::iota(source_order.begin(), source_order.end(), 0U);
+    std::iota(sink_order.begin(), sink_order.end(), 0U);
+    std::stable_sort(source_order.begin(), source_order.end(), [&](auto a, auto b) { return supplies[a].id < supplies[b].id; });
+    std::stable_sort(sink_order.begin(), sink_order.end(), [&](auto a, auto b) { return sinks[a].id < sinks[b].id; });
+    std::vector<std::vector<std::size_t>> sources_by_component(nodes.size());
+    for (const auto source : source_order) {
+        const auto node = index.find(supplies[source].node);
+        if (node != index.end()) sources_by_component[root(node->second)].push_back(source);
+    }
+    std::vector<std::vector<std::size_t>> sinks_at_node(nodes.size());
+    for (const auto sink : sink_order) {
+        const auto node = index.find(sinks[sink].node);
+        if (node != index.end()) sinks_at_node[node->second].push_back(sink);
+    }
+    std::vector<double> pipe_flow(pipes.size()), source_used(supplies.size()), sink_received(sinks.size());
+    std::vector<std::size_t> previous(nodes.size()), previous_pipe(nodes.size()), origin(nodes.size());
+    std::vector<int> previous_direction(nodes.size());
+    const auto absent = nodes.size();
+    const auto residual = [&](const ResidualArc& arc) {
+        const double flow = pipe_flow[arc.pipe];
+        if (arc.direction > 0) return std::max(0.0, pipes[arc.pipe].capacity - flow);
+        return std::max(0.0, pipes[arc.pipe].bidirectional ? pipes[arc.pipe].capacity + flow : flow);
+    };
+    for (const auto sink : sink_order) {
+        const auto target = index.find(sinks[sink].node);
+        if (target == index.end()) continue;
+        while (sink_received[sink] + epsilon < sinks[sink].amount) {
+            std::fill(previous.begin(), previous.end(), absent);
+            std::queue<std::size_t> pending;
+            for (const auto source : sources_by_component[root(target->second)]) {
+                const auto node = index.find(supplies[source].node);
+                if (node == index.end() || supplies[source].amount - source_used[source] <= epsilon || previous[node->second] != absent) continue;
+                previous[node->second] = node->second;
+                origin[node->second] = source;
+                pending.push(node->second);
+            }
+            while (!pending.empty() && previous[target->second] == absent) {
+                const auto node = pending.front(); pending.pop();
+                for (const auto& arc : graph[node]) {
+                    if (previous[arc.to] != absent || residual(arc) <= epsilon) continue;
+                    previous[arc.to] = node; previous_pipe[arc.to] = arc.pipe;
+                    previous_direction[arc.to] = arc.direction; origin[arc.to] = origin[node];
+                    pending.push(arc.to);
+                }
+            }
+            if (previous[target->second] == absent) break;
+            const auto source = origin[target->second];
+            double flow = std::min(sinks[sink].amount - sink_received[sink], supplies[source].amount - source_used[source]);
+            for (auto node = target->second; previous[node] != node; node = previous[node])
+                flow = std::min(flow, residual({node, previous_pipe[node], previous_direction[node]}));
+            if (flow <= epsilon) break;
+            for (auto node = target->second; previous[node] != node; node = previous[node])
+                pipe_flow[previous_pipe[node]] += previous_direction[node] * flow;
+            source_used[source] += flow;
+            sink_received[sink] += flow;
+        }
+    }
+    // Decompose the resulting net flow into physical source-to-sink paths.
+    // This keeps source accounting, water quality and pipe utilisation tied to
+    // the final routes, rather than to routes later cancelled by residual arcs.
+    const auto total = std::accumulate(sink_received.begin(), sink_received.end(), 0.0);
+    for (const auto source : source_order) {
+        const auto start = index.find(supplies[source].node);
+        if (start == index.end()) continue;
+        while (source_used[source] > epsilon) {
+            std::fill(previous.begin(), previous.end(), absent);
+            std::queue<std::size_t> pending;
+            previous[start->second] = start->second; pending.push(start->second);
+            std::size_t chosen_sink = sinks.size();
+            while (!pending.empty() && chosen_sink == sinks.size()) {
+                const auto node = pending.front(); pending.pop();
+                for (const auto sink : sinks_at_node[node])
+                    if (sink_received[sink] > epsilon) { chosen_sink = sink; break; }
+                if (chosen_sink != sinks.size()) break;
+                for (const auto& arc : graph[node]) {
+                    if (previous[arc.to] != absent || arc.direction * pipe_flow[arc.pipe] <= epsilon) continue;
+                    previous[arc.to] = node; previous_pipe[arc.to] = arc.pipe;
+                    previous_direction[arc.to] = arc.direction; pending.push(arc.to);
+                }
+            }
+            if (chosen_sink == sinks.size()) throw std::logic_error("water residual flow decomposition failed");
+            const auto target = index.find(sinks[chosen_sink].node)->second;
+            double flow = std::min(source_used[source], sink_received[chosen_sink]);
+            std::vector<std::size_t> path;
+            for (auto node = target; previous[node] != node; node = previous[node]) {
+                path.push_back(previous_pipe[node]);
+                flow = std::min(flow, previous_direction[node] * pipe_flow[previous_pipe[node]]);
+            }
+            for (auto node = target; previous[node] != node; node = previous[node])
+                pipe_flow[previous_pipe[node]] -= previous_direction[node] * flow;
+            source_used[source] -= flow; sink_received[chosen_sink] -= flow;
+            on_flow(source, chosen_sink, path, flow);
+        }
+    }
+    return total;
+}
+
 template <typename Supply, typename Sink, typename FlowCallback>
 double allocate(const std::vector<UtilityNode>& nodes, const std::vector<UtilityPipe>& pipes,
     const std::vector<Supply>& supplies, const std::vector<Sink>& sinks, FlowCallback&& on_flow) {
@@ -48,43 +184,57 @@ double allocate(const std::vector<UtilityNode>& nodes, const std::vector<Utility
     std::vector<RouteTree> route_trees(reverse_mode ? sinks.size() : supplies.size());
     const auto& route_adjacency = reverse_mode ? reverse_adjacency : adjacency;
     const auto route_count = reverse_mode ? sinks.size() : supplies.size();
+    // A route tree is reusable while its selected path has residual capacity.
+    // Rebuild it only after saturation, using the remaining shared pipe budget.
+    const auto rebuild_tree = [&](RouteTree& tree) {
+        tree.previous_node.assign(nodes.size(), -1); tree.previous_pipe.assign(nodes.size(), -1);
+        std::queue<std::size_t> queue;
+        queue.push(tree.source_node); tree.previous_node[tree.source_node] = static_cast<int>(tree.source_node);
+        while (!queue.empty()) {
+            const auto current = queue.front(); queue.pop();
+            for (const auto arc : route_adjacency[current]) {
+                if (remaining_pipe[arc.pipe] <= 1.0e-9) continue;
+                const auto next = node_index.find(arc.to);
+                if (next == node_index.end() || tree.previous_node[next->second] >= 0) continue;
+                tree.previous_node[next->second] = static_cast<int>(current);
+                tree.previous_pipe[next->second] = static_cast<int>(arc.pipe); queue.push(next->second);
+            }
+        }
+    };
     for (std::size_t route_index = 0; route_index < route_count; ++route_index) {
         const auto root_node = node_index.find(reverse_mode ? sinks[route_index].node : supplies[route_index].node);
         if (root_node == node_index.end()) continue;
         auto& tree = route_trees[route_index];
         tree.source_node = root_node->second; tree.valid = true;
-        tree.previous_node.assign(nodes.size(), -1); tree.previous_pipe.assign(nodes.size(), -1);
-        std::queue<std::size_t> queue; queue.push(root_node->second); tree.previous_node[root_node->second] = static_cast<int>(root_node->second);
-        while (!queue.empty()) {
-            const auto current = queue.front(); queue.pop();
-            for (const auto arc : route_adjacency[current]) {
-                const auto next = node_index.find(arc.to);
-                if (next == node_index.end() || tree.previous_node[next->second] >= 0) continue;
-                tree.previous_node[next->second] = static_cast<int>(current); tree.previous_pipe[next->second] = static_cast<int>(arc.pipe); queue.push(next->second);
-            }
-        }
+        rebuild_tree(tree);
     }
+    struct AllocatedPath { std::size_t source; std::size_t sink; std::vector<std::size_t> path; double amount; };
+    std::vector<AllocatedPath> allocated_paths;
     double total_flow = 0.0;
+    bool unmet_demand = false;
     std::vector<std::size_t> sink_order(sinks.size());
     for (std::size_t i = 0; i < sinks.size(); ++i) sink_order[i] = i;
     std::sort(sink_order.begin(), sink_order.end(), [&](auto a, auto b) { return sinks[a].id < sinks[b].id; });
     const auto path_distance = [&](std::size_t supply_index, std::size_t sink_index, std::size_t& distance) {
-        const auto& tree = route_trees[reverse_mode ? sink_index : supply_index];
+        auto& tree = route_trees[reverse_mode ? sink_index : supply_index];
         const auto source_node = node_index.find(supplies[supply_index].node);
         const auto sink_node = node_index.find(sinks[sink_index].node);
         if (source_node == node_index.end() || sink_node == node_index.end() || !tree.valid) return false;
-        auto cursor = reverse_mode ? source_node->second : sink_node->second;
-        if (cursor >= tree.previous_node.size() || tree.previous_node[cursor] < 0) return false;
-        distance = 0;
-        while (cursor != tree.source_node) {
-            if (cursor >= tree.previous_pipe.size() || tree.previous_pipe[cursor] < 0 ||
-                static_cast<std::size_t>(tree.previous_pipe[cursor]) >= remaining_pipe.size() ||
-                tree.previous_node[cursor] < 0 || static_cast<std::size_t>(tree.previous_node[cursor]) >= tree.previous_node.size() ||
-                remaining_pipe[static_cast<std::size_t>(tree.previous_pipe[cursor])] <= 1.0e-9) return false;
-            ++distance;
-            cursor = static_cast<std::size_t>(tree.previous_node[cursor]);
+        const auto target = reverse_mode ? source_node->second : sink_node->second;
+        for (unsigned attempt = 0; attempt < 2; ++attempt) {
+            auto cursor = target;
+            if (cursor >= tree.previous_node.size() || tree.previous_node[cursor] < 0) return false;
+            distance = 0;
+            while (cursor != tree.source_node) {
+                const auto pipe = tree.previous_pipe[cursor];
+                if (pipe < 0 || remaining_pipe[static_cast<std::size_t>(pipe)] <= 1.0e-9) break;
+                ++distance;
+                cursor = static_cast<std::size_t>(tree.previous_node[cursor]);
+            }
+            if (cursor == tree.source_node) return true;
+            rebuild_tree(tree);
         }
-        return true;
+        return false;
     };
     std::vector<std::pair<std::size_t, std::size_t>> single_sink_candidates;
     if (sinks.size() == 1U) {
@@ -136,10 +286,15 @@ double allocate(const std::vector<UtilityNode>& nodes, const std::vector<Utility
             if (flow <= 1.0e-9) break;
             remaining_demand -= flow; remaining_supply[best_supply] -= flow;
             for (const auto pipe : best_path) remaining_pipe[pipe] -= flow;
-            on_flow(best_supply, sink_index, best_path, flow);
+            allocated_paths.push_back({best_supply, sink_index, std::move(best_path), flow});
             total_flow += flow;
         }
+        unmet_demand = unmet_demand || remaining_demand > 1.0e-9;
     }
+    if (total_flow > 1.0e-9 && unmet_demand &&
+        std::any_of(remaining_supply.begin(), remaining_supply.end(), [](double value) { return value > 1.0e-9; }))
+        return allocate_with_residuals(nodes, pipes, supplies, sinks, std::forward<FlowCallback>(on_flow));
+    for (const auto& item : allocated_paths) on_flow(item.source, item.sink, item.path, item.amount);
     return total_flow;
 }
 
@@ -783,6 +938,35 @@ bool PopulationUtilityLoop::update(std::uint64_t tick, bool force) {
     }
     solve(tick, decision.demand_hash);
     return true;
+}
+
+void PopulationUtilityLoop::refresh_routes_preserving_reliability(std::uint64_t tick) {
+    const auto previous_services = services_;
+    if (!update(tick, false)) return;
+    std::unordered_map<std::uint64_t, const ChunkUtilityService*> by_chunk;
+    by_chunk.reserve(previous_services.size());
+    for (const auto& service : previous_services)
+        by_chunk.emplace(chunk_utility_node_id(service.chunk), &service);
+    average_reliability_ = 0.0;
+    for (auto& service : services_) {
+        if (const auto found = by_chunk.find(chunk_utility_node_id(service.chunk)); found != by_chunk.end()) {
+            const auto& previous = *found->second;
+            service.water_service_reliability = previous.water_service_reliability;
+            service.water_shortage_duration = previous.water_shortage_duration;
+            service.sewage_service_reliability = previous.sewage_service_reliability;
+            service.sewage_shortage_duration = previous.sewage_shortage_duration;
+            service.combined_reliability = std::sqrt(std::clamp(
+                service.water_service_reliability * service.sewage_service_reliability, 0.0, 1.0));
+            service.health_stress = std::clamp((1.0 - service.combined_reliability) *
+                config_.shortage_health_stress_rate *
+                (1.0 + std::min(100.0, static_cast<double>(service.water_shortage_duration) +
+                    static_cast<double>(service.sewage_shortage_duration)) / 100.0), 0.0, 1.0);
+            service.health_stress = std::clamp(service.health_stress +
+                .6 * (1.0 - service.drinking_water_quality), 0.0, 1.0);
+        }
+        average_reliability_ += service.combined_reliability;
+    }
+    if (!services_.empty()) average_reliability_ /= static_cast<double>(services_.size());
 }
 
 WaterNetworkPersistentState WaterNetwork::capture_persistent_state() const {

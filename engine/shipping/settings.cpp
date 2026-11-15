@@ -1,5 +1,6 @@
 #include "engine/shipping/settings.h"
 #include "engine/core/atomic_file.h"
+#include "engine/core/path_suffix.h"
 
 #include <algorithm>
 #include <cmath>
@@ -54,7 +55,7 @@ bool save_settings(const std::filesystem::path& path, const SettingsState& setti
     if (!settings.valid()) return fail(error, "invalid settings");
     std::error_code directory_error; if (!path.parent_path().empty()) std::filesystem::create_directories(path.parent_path(), directory_error);
     if (directory_error) return fail(error, "cannot create settings directory");
-    const auto temp = path.string() + ".tmp";
+    const auto temp = core::path_with_suffix(path, ".tmp");
     std::ofstream out(temp, std::ios::trunc);
     if (!out) return fail(error, "cannot open settings temp file");
     out << "version=" << current_settings_version << "\nwidth=" << settings.width << "\nheight=" << settings.height << "\nfullscreen=" << settings.fullscreen << "\nvsync=" << settings.vsync << "\nframe_rate_limit=" << settings.frame_rate_limit << "\ngraphics=" << static_cast<int>(settings.graphics) << "\npan_speed=" << settings.pan_speed << "\nzoom_speed=" << settings.zoom_speed << "\nedge_scroll=" << settings.edge_scroll << "\nperformance_overlay=" << settings.performance_overlay << "\nmaster_volume=" << settings.master_volume << "\nui_volume=" << settings.ui_volume << "\neffects_volume=" << settings.effects_volume << "\nambient_volume=" << settings.ambient_volume << "\nmusic_volume=" << settings.music_volume << "\nmuted=" << settings.muted << "\ntutorial_hints=" << settings.tutorial_hints << "\nautosave_interval_seconds=" << settings.autosave_interval_seconds << "\nlanguage=" << settings.language << "\n";

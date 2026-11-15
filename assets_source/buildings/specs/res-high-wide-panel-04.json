@@ -1,137 +1,669 @@
 {
   "id": "res-high-wide-panel-04",
-  "revision": 4,
-  "name": "紺鼠壁と太い方立の横長十二階住宅",
+  "revision": 5,
+  "name": "二層方立と中央の縦溝を持つ十二階住宅",
   "extends": "slab-apartment",
   "use": "residential",
   "density": "high",
   "level": 3,
+  "seed": 8013122,
+  "variants_count": 5,
   "lot_width": 28,
   "lot_depth": 18,
   "frontage": 28,
-  "seed": 8013122,
-  "variants_count": 5,
+  "ground": "lobby",
+  "site": {
+    "kind": "danchi-court",
+    "paving": "paving-grey",
+    "grass_ratio": 0,
+    "bicycles": 0,
+    "shelter": false,
+    "slide": false,
+    "boundary": "none",
+    "gate": "centre",
+    "carport": false,
+    "street_wall": false,
+    "life": "none",
+    "planting_beds": [
+      {
+        "x": -7.6,
+        "z": 7.0,
+        "width": 6.8,
+        "depth": 1.4
+      },
+      {
+        "x": 7.6,
+        "z": 7.0,
+        "width": 6.8,
+        "depth": 1.4
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 0,
+    "water_heaters": 0,
+    "meters": 2,
+    "downpipes": 2,
+    "bicycle": false,
+    "bicycle_shelter": false,
+    "laundry_poles": false,
+    "rooftop_cooling": false,
+    "entrance_canopy": true
+  },
   "masses": [
     {
-      "width": {
-        "min": 21.12,
-        "max": 24
-      },
-      "depth": {
-        "min": 9.256,
-        "max": 10.4
-      },
+      "width": 24,
+      "depth": 10.4,
       "x": 0,
-      "z": -0.6,
+      "z": -0.8,
       "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 3.25,
-            "max": 3.38
-          },
+          "height": 3.5,
           "finish": "ceramic-tile",
-          "color": {
-            "any": [
-              "#67645e",
-              "#58554f",
-              "#74716b"
-            ]
-          },
+          "color": "#555458",
           "window": "sliding",
-          "window_width": {
-            "min": 1.456,
-            "max": 1.6
-          },
-          "window_height": 1.1,
-          "sill": 0.9,
-          "balcony": "none"
-        },
+          "window_width": 2.04,
+          "window_height": 1.05,
+          "sill": 0.97
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "eave": 0,
+      "span": 6.2
+    },
+    {
+      "width": 11.4,
+      "depth": 10.4,
+      "x": -6.3,
+      "z": -0.8,
+      "base": 3.65,
+      "storeys": [
         {
-          "count": {
-            "min": 10,
-            "max": 12
-          },
-          "height": {
-            "min": 2.85,
-            "max": 2.98
-          },
+          "count": 11,
+          "height": 2.9079,
           "finish": "precast",
-          "color": {
-            "any": [
-              "#828b91",
-              "#757c82",
-              "#738b9e"
-            ]
-          },
+          "color": "#788994",
           "window": "tall",
-          "window_width": {
-            "min": 1.456,
-            "max": 1.6
-          },
+          "window_width": 2.25,
           "window_height": 2,
-          "sill": 0.2,
+          "sill": 0.18,
           "balcony": "perforated-panel",
-          "balcony_depth": {
-            "min": 1.05,
-            "max": 1.2
-          },
+          "balcony_depth": 1.1,
           "guard_material": "perforated",
+          "rail_frame_color": "#394852",
+          "spandrel_color": "#4a6170",
+          "pilasters": true,
           "emphasized_mullions": true,
-          "spandrel_color": "#465d6d"
+          "side_tall_windows": true
         }
       ],
       "roof": "flat-parapet",
       "roof_material": "membrane",
-      "roof_pitch_deg": 0,
-      "eave": 0.2,
-      "span": {
-        "min": 4.75,
-        "max": 5.3
-      },
-      "crown": "parapet",
-      "podium_storeys": 1,
-      "podium_finish": "ceramic-tile",
-      "podium_color": {
-        "any": [
-          "#67645e",
-          "#58554f",
-          "#74716b"
-        ]
-      }
+      "eave": 0,
+      "span": 4.65,
+      "windowless_sides": [
+        "right"
+      ],
+      "corner_cut": 0
+    },
+    {
+      "width": 11.4,
+      "depth": 10.4,
+      "x": 6.3,
+      "z": -0.8,
+      "base": 3.65,
+      "storeys": [
+        {
+          "count": 11,
+          "height": 2.9079,
+          "finish": "precast",
+          "color": "#788994",
+          "window": "tall",
+          "window_width": 2.25,
+          "window_height": 2,
+          "sill": 0.18,
+          "balcony": "perforated-panel",
+          "balcony_depth": 1.1,
+          "guard_material": "perforated",
+          "rail_frame_color": "#394852",
+          "spandrel_color": "#4a6170",
+          "pilasters": true,
+          "emphasized_mullions": true,
+          "side_tall_windows": true
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "eave": 0,
+      "span": 4.65,
+      "windowless_sides": [
+        "left"
+      ],
+      "corner_cut": 0
+    },
+    {
+      "width": 2.1,
+      "depth": 6.9,
+      "x": 0.0,
+      "z": -2.525,
+      "base": 3.65,
+      "storeys": [
+        {
+          "count": 11,
+          "height": 2.9079,
+          "finish": "precast",
+          "color": "#495a66",
+          "window": "fixed",
+          "window_width": 1.05,
+          "window_height": 1.4,
+          "sill": 0.77,
+          "tower_facade": true,
+          "slab_color": "#56666d"
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "eave": 0,
+      "span": 7
     }
   ],
-  "attachments": {
-    "ac_units": {
-      "min": 5,
-      "max": 6
-    },
-    "water_heaters": 1,
-    "meters": 6,
-    "external_stair": false,
-    "rooftop_cooling": false
-  },
-  "site": {
-    "kind": "landscaped",
-    "boundary": {
-      "any": [
-        [
-          "hedge",
-          3
-        ],
-        [
-          "cb-decorative",
-          1
-        ],
-        [
-          "none",
-          1
-        ]
+  "budget": "tower",
+  "shapes": [
+    {},
+    {
+      "masses": [
+        {
+          "width": 24,
+          "depth": 10.4,
+          "x": 0,
+          "z": -0.8,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.5,
+              "finish": "ceramic-tile",
+              "color": "#555458",
+              "window": "sliding",
+              "window_width": 2.04,
+              "window_height": 1.05,
+              "sill": 0.97
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "eave": 0,
+          "span": 6.2
+        },
+        {
+          "width": 10.3,
+          "depth": 9.55,
+          "x": -6.85,
+          "z": -1.225,
+          "base": 3.65,
+          "storeys": [
+            {
+              "count": 11,
+              "height": 2.9079,
+              "finish": "precast",
+              "color": "#788994",
+              "window": "tall",
+              "window_width": 2.25,
+              "window_height": 2,
+              "sill": 0.18,
+              "balcony": "perforated-panel",
+              "balcony_depth": 1.1,
+              "guard_material": "perforated",
+              "rail_frame_color": "#394852",
+              "spandrel_color": "#4a6170",
+              "pilasters": true,
+              "emphasized_mullions": true,
+              "side_tall_windows": true
+            }
+          ],
+          "roof": "flat-parapet",
+          "roof_material": "membrane",
+          "eave": 0,
+          "span": 4.5,
+          "windowless_sides": [
+            "right"
+          ],
+          "corner_cut": 0
+        },
+        {
+          "width": 12.5,
+          "depth": 10.4,
+          "x": 5.75,
+          "z": -0.8,
+          "base": 3.65,
+          "storeys": [
+            {
+              "count": 11,
+              "height": 2.9079,
+              "finish": "precast",
+              "color": "#788994",
+              "window": "tall",
+              "window_width": 1.64,
+              "window_height": 2,
+              "sill": 0.18,
+              "balcony": "perforated-panel",
+              "balcony_depth": 1.1,
+              "guard_material": "perforated",
+              "rail_frame_color": "#394852",
+              "spandrel_color": "#4a6170",
+              "pilasters": true,
+              "emphasized_mullions": true,
+              "side_tall_windows": true
+            }
+          ],
+          "roof": "flat-parapet",
+          "roof_material": "membrane",
+          "eave": 0,
+          "span": 3.85,
+          "windowless_sides": [
+            "left"
+          ],
+          "corner_cut": 0
+        },
+        {
+          "width": 2.1,
+          "depth": 6.9,
+          "x": -1.1,
+          "z": -2.525,
+          "base": 3.65,
+          "storeys": [
+            {
+              "count": 11,
+              "height": 2.9079,
+              "finish": "precast",
+              "color": "#495a66",
+              "window": "fixed",
+              "window_width": 1.05,
+              "window_height": 1.4,
+              "sill": 0.77,
+              "tower_facade": true,
+              "slab_color": "#56666d"
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "eave": 0,
+          "span": 7
+        }
       ]
     },
-    "gate": "centre",
-    "carport": false,
-    "street_wall": false
-  }
+    {
+      "masses": [
+        {
+          "width": 24,
+          "depth": 10.4,
+          "x": 0,
+          "z": -0.8,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.5,
+              "finish": "ceramic-tile",
+              "color": "#555458",
+              "window": "sliding",
+              "window_width": 2.04,
+              "window_height": 1.05,
+              "sill": 0.97
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "eave": 0,
+          "span": 6.2
+        },
+        {
+          "width": 11.1,
+          "depth": 10.05,
+          "x": -6.45,
+          "z": -0.975,
+          "base": 3.65,
+          "storeys": [
+            {
+              "count": 11,
+              "height": 2.9079,
+              "finish": "precast",
+              "color": "#788994",
+              "window": "tall",
+              "window_width": 2.25,
+              "window_height": 2,
+              "sill": 0.18,
+              "balcony": "perforated-panel",
+              "balcony_depth": 1.1,
+              "guard_material": "perforated",
+              "rail_frame_color": "#394852",
+              "spandrel_color": "#4a6170",
+              "pilasters": true,
+              "emphasized_mullions": true,
+              "side_tall_windows": true
+            }
+          ],
+          "roof": "flat-parapet",
+          "roof_material": "membrane",
+          "eave": 0,
+          "span": 5.15,
+          "windowless_sides": [
+            "right"
+          ],
+          "corner_cut": 0.65,
+          "corner_windows": true,
+          "roof_follow_footprint": true
+        },
+        {
+          "width": 11.1,
+          "depth": 10.05,
+          "x": 6.45,
+          "z": -0.975,
+          "base": 3.65,
+          "storeys": [
+            {
+              "count": 11,
+              "height": 2.9079,
+              "finish": "precast",
+              "color": "#788994",
+              "window": "tall",
+              "window_width": 2.25,
+              "window_height": 2,
+              "sill": 0.18,
+              "balcony": "perforated-panel",
+              "balcony_depth": 1.1,
+              "guard_material": "perforated",
+              "rail_frame_color": "#394852",
+              "spandrel_color": "#4a6170",
+              "pilasters": true,
+              "emphasized_mullions": true,
+              "side_tall_windows": true
+            }
+          ],
+          "roof": "flat-parapet",
+          "roof_material": "membrane",
+          "eave": 0,
+          "span": 5.15,
+          "windowless_sides": [
+            "left"
+          ],
+          "corner_cut": 0.65,
+          "corner_windows": true,
+          "roof_follow_footprint": true
+        },
+        {
+          "width": 2.7,
+          "depth": 6.9,
+          "x": 0.0,
+          "z": -2.525,
+          "base": 3.65,
+          "storeys": [
+            {
+              "count": 11,
+              "height": 2.9079,
+              "finish": "precast",
+              "color": "#495a66",
+              "window": "fixed",
+              "window_width": 1.05,
+              "window_height": 1.4,
+              "sill": 0.77,
+              "tower_facade": true,
+              "slab_color": "#56666d"
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "eave": 0,
+          "span": 7
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 24,
+          "depth": 10.4,
+          "x": 0,
+          "z": -0.8,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.5,
+              "finish": "ceramic-tile",
+              "color": "#555458",
+              "window": "sliding",
+              "window_width": 2.04,
+              "window_height": 1.05,
+              "sill": 0.97
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "eave": 0,
+          "span": 6.2
+        },
+        {
+          "width": 12.5,
+          "depth": 10.4,
+          "x": -5.75,
+          "z": -0.8,
+          "base": 3.65,
+          "storeys": [
+            {
+              "count": 11,
+              "height": 2.9079,
+              "finish": "precast",
+              "color": "#788994",
+              "window": "tall",
+              "window_width": 1.64,
+              "window_height": 2,
+              "sill": 0.18,
+              "balcony": "perforated-panel",
+              "balcony_depth": 1.1,
+              "guard_material": "perforated",
+              "rail_frame_color": "#394852",
+              "spandrel_color": "#4a6170",
+              "pilasters": true,
+              "emphasized_mullions": true,
+              "side_tall_windows": true
+            }
+          ],
+          "roof": "flat-parapet",
+          "roof_material": "membrane",
+          "eave": 0,
+          "span": 3.8,
+          "windowless_sides": [
+            "right"
+          ],
+          "corner_cut": 0
+        },
+        {
+          "width": 10.3,
+          "depth": 9.75,
+          "x": 6.85,
+          "z": -1.125,
+          "base": 3.65,
+          "storeys": [
+            {
+              "count": 11,
+              "height": 2.9079,
+              "finish": "precast",
+              "color": "#788994",
+              "window": "tall",
+              "window_width": 2.25,
+              "window_height": 2,
+              "sill": 0.18,
+              "balcony": "perforated-panel",
+              "balcony_depth": 1.1,
+              "guard_material": "perforated",
+              "rail_frame_color": "#394852",
+              "spandrel_color": "#4a6170",
+              "pilasters": false,
+              "emphasized_mullions": true,
+              "side_tall_windows": true
+            }
+          ],
+          "roof": "flat-parapet",
+          "roof_material": "membrane",
+          "eave": 0,
+          "span": 4.65,
+          "windowless_sides": [
+            "left"
+          ],
+          "corner_cut": 0
+        },
+        {
+          "width": 2.1,
+          "depth": 6.9,
+          "x": 1.1,
+          "z": -2.525,
+          "base": 3.65,
+          "storeys": [
+            {
+              "count": 11,
+              "height": 2.9079,
+              "finish": "precast",
+              "color": "#495a66",
+              "window": "fixed",
+              "window_width": 1.05,
+              "window_height": 1.4,
+              "sill": 0.77,
+              "tower_facade": true,
+              "slab_color": "#56666d"
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "eave": 0,
+          "span": 7
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 24,
+          "depth": 10.4,
+          "x": 0,
+          "z": -0.8,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.5,
+              "finish": "ceramic-tile",
+              "color": "#555458",
+              "window": "sliding",
+              "window_width": 2.04,
+              "window_height": 1.05,
+              "sill": 0.97
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "eave": 0,
+          "span": 6.2
+        },
+        {
+          "width": 11.2,
+          "depth": 10.4,
+          "x": -6.4,
+          "z": -0.8,
+          "base": 3.65,
+          "storeys": [
+            {
+              "count": 10,
+              "height": 2.9079,
+              "finish": "precast",
+              "color": "#788994",
+              "window": "tall",
+              "window_width": 1.64,
+              "window_height": 2,
+              "sill": 0.18,
+              "balcony": "perforated-panel",
+              "balcony_depth": 1.1,
+              "guard_material": "perforated",
+              "rail_frame_color": "#394852",
+              "spandrel_color": "#4a6170",
+              "pilasters": true,
+              "emphasized_mullions": true,
+              "side_tall_windows": true
+            }
+          ],
+          "roof": "flat-parapet",
+          "roof_material": "membrane",
+          "eave": 0,
+          "span": 3.4,
+          "windowless_sides": [
+            "right"
+          ],
+          "corner_cut": 0
+        },
+        {
+          "width": 11.5,
+          "depth": 9.85,
+          "x": 6.25,
+          "z": -1.075,
+          "base": 3.65,
+          "storeys": [
+            {
+              "count": 11,
+              "height": 2.9079,
+              "finish": "precast",
+              "color": "#788994",
+              "window": "tall",
+              "window_width": 2.25,
+              "window_height": 2,
+              "sill": 0.18,
+              "balcony": "perforated-panel",
+              "balcony_depth": 1.1,
+              "guard_material": "perforated",
+              "rail_frame_color": "#394852",
+              "spandrel_color": "#4a6170",
+              "pilasters": true,
+              "emphasized_mullions": true,
+              "side_tall_windows": true
+            }
+          ],
+          "roof": "flat-parapet",
+          "roof_material": "membrane",
+          "eave": 0,
+          "span": 4.9,
+          "windowless_sides": [
+            "left"
+          ],
+          "corner_cut": 0
+        },
+        {
+          "width": 2.2,
+          "depth": 6.9,
+          "x": -0.15,
+          "z": -2.525,
+          "base": 3.65,
+          "storeys": [
+            {
+              "count": 11,
+              "height": 2.9079,
+              "finish": "precast",
+              "color": "#495a66",
+              "window": "fixed",
+              "window_width": 1.05,
+              "window_height": 1.4,
+              "sill": 0.77,
+              "tower_facade": true,
+              "slab_color": "#56666d"
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "eave": 0,
+          "span": 7
+        }
+      ]
+    }
+  ]
 }

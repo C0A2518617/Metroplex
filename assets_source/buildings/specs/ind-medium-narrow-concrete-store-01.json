@@ -1,122 +1,144 @@
 {
-  "extends": "logistics",
   "id": "ind-medium-narrow-concrete-store-01",
-  "revision": 3,
+  "revision": 4,
   "name": "青灰色コンクリートの四階部材倉庫",
   "use": "industrial",
   "density": "medium",
   "level": 2,
-  "lot_width": 9,
-  "lot_depth": 13,
-  "frontage": 8.4,
+  "lot_width": 9.5,
+  "lot_depth": 18,
+  "frontage": 9.5,
   "seed": 9611083124,
+  "ground": "loading",
   "variants_count": 4,
   "variants": 4,
   "site": {
+    "kind": "default",
     "boundary": "none",
     "gate": "centre",
+    "life": "none",
     "carport": false,
     "street_wall": false
   },
+  "attachments": {
+    "loading_shutters": 1,
+    "meters": 1,
+    "downpipes": 2,
+    "truck_yard": true,
+    "entrance_canopy": true
+  },
   "masses": [
     {
-      "width": {
-        "min": 7.02,
-        "max": 7.8
-      },
-      "depth": {
-        "min": 9.18,
-        "max": 10.2
-      },
-      "x": {
-        "min": -0.08,
-        "max": 0.08
-      },
-      "z": {
-        "min": -0.71,
-        "max": -0.59
-      },
+      "width": 5.45,
+      "depth": 10.2,
+      "x": -1.55,
+      "z": -2.4,
       "base": 0,
-      "roof": "flat-parapet",
-      "roof_material": "membrane",
-      "roof_pitch_deg": 0,
-      "eave": 0.1,
-      "span": {
-        "min": 3.06,
-        "max": 3.808
-      },
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 3.48,
-            "max": 3.76
-          },
+          "height": 3.45,
           "finish": "exposed-concrete",
-          "color": {
-            "any": [
-              "#717b80",
-              "#5d6569",
-              "#7c8589"
-            ]
-          },
-          "window": "fixed",
-          "window_width": {
-            "min": 0.968,
-            "max": 1.144
-          },
-          "window_height": 0.95,
-          "sill": 1.8,
-          "balcony": "none"
+          "color": "#768187",
+          "window": "small",
+          "window_width": 0.7,
+          "window_height": 0.55,
+          "sill": 2.64
         },
         {
           "count": 3,
-          "height": {
-            "min": 2.88,
-            "max": 3.16
-          },
+          "height": 2.92,
           "finish": "precast",
-          "color": {
-            "any": [
-              "#7c848a",
-              "#526471",
-              "#708492"
-            ]
-          },
+          "color": "#7b8990",
           "window": "small",
-          "window_width": {
-            "min": 0.836,
-            "max": 0.988
-          },
-          "window_height": 0.8,
-          "sill": 1.7,
-          "balcony": "none",
-          "cornice": true
+          "window_width": 0.75,
+          "window_height": 0.55,
+          "sill": 1.94
         }
       ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.02,
+      "span": 5,
+      "loading_entrances": [
+        {
+          "side": "front",
+          "position": -0.35,
+          "count": 1,
+          "width": 3.1,
+          "height": 2.75
+        },
+        {
+          "side": "back",
+          "position": 0.9,
+          "count": 1,
+          "width": 0.95,
+          "height": 2.4,
+          "personnel": true
+        }
+      ],
+      "windowless_sides": [
+        "front",
+        "left",
+        "right",
+        "back"
+      ]
+    },
+    {
+      "width": 2.35,
+      "depth": 9.95,
+      "x": 2.35,
+      "z": -2.525,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.58,
+          "finish": "exposed-concrete",
+          "color": "#718187",
+          "window": "fixed",
+          "window_width": 0.75,
+          "window_height": 0.85,
+          "sill": 1.4
+        },
+        {
+          "count": 3,
+          "height": 3.1,
+          "finish": "precast",
+          "color": "#82959e",
+          "window": "fixed",
+          "window_width": {
+            "min": 0.71,
+            "max": 0.93
+          },
+          "window_height": 0.69,
+          "sill": 1.56,
+          "window_frame": {
+            "width": 0.09,
+            "depth": 0.18,
+            "color": "#313c3c"
+          }
+        }
+      ],
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.08,
+      "span": 3.4,
       "loading_entrances": [
         {
           "side": "front",
           "position": 0,
-          "count": 2,
-          "width": 2.7
+          "count": 1,
+          "width": 1.0,
+          "height": 2.4,
+          "personnel": true
         }
+      ],
+      "windowless_sides": [
+        "left"
       ]
     }
-  ],
-  "storefront": {
-    "bays": 2
-  },
-  "attachments": {
-    "loading_shutters": 2,
-    "meters": {
-      "min": 1,
-      "max": 2
-    },
-    "downpipes": {
-      "min": 1,
-      "max": 2
-    },
-    "rooftop_cooling": false
-  }
+  ]
 }

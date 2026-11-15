@@ -243,7 +243,9 @@ struct AsyncParcelDressing::State {
     std::uint64_t reset=0;
     std::shared_ptr<const terrain::TerrainHeightfield> terrain_snapshot;
     std::shared_ptr<const Snapshot> pending;
-    std::shared_ptr<const ParcelDressingScene> published;
+    // Retain only deletion metadata. Worker cache and actual scene consumers
+    // own geometry; poll must not release a redundant city-sized snapshot.
+    std::vector<BuildingDetailTile> published_tiles;
     std::future<Output> running;
     // Worker-only state, bounded by the latest requested city's tile set.
     std::unordered_map<std::uint64_t,CachedTile> cache;
@@ -422,7 +424,7 @@ AsyncParcelDressing::~AsyncParcelDressing(){++state_->sequence;}
 bool AsyncParcelDressing::busy() const noexcept{return state_->running.valid()||bool(state_->pending);}
 void AsyncParcelDressing::invalidate(){
     ++state_->sequence;++state_->reset;
-    state_->pending.reset();state_->published.reset();state_->terrain_snapshot.reset();
+    state_->pending.reset();state_->published_tiles.clear();state_->terrain_snapshot.reset();
     if (!state_->running.valid()){state_->cache.clear();state_->plan={};state_->plan_valid=false;}
 }
 void AsyncParcelDressing::request(const building::ParcelBuildingSystem& buildings,
@@ -458,9 +460,10 @@ std::optional<ParcelDressingResult> AsyncParcelDressing::poll(){
         auto scene=std::const_pointer_cast<ParcelDressingScene>(output.result.scene);
         std::unordered_set<std::uint64_t> active;
         for(const auto& tile:scene->tiles)active.insert(tile->tile.key());
-        if(state.published)for(const auto& tile:state.published->tiles)
-            if(!active.contains(tile->tile.key()))scene->removed_tiles.push_back(tile->tile);
-        state.published=output.result.scene;
+        for(const auto& tile:state.published_tiles)
+            if(!active.contains(tile.key()))scene->removed_tiles.push_back(tile);
+        state.published_tiles.clear();state.published_tiles.reserve(scene->tiles.size());
+        for(const auto& tile:scene->tiles)state.published_tiles.push_back(tile->tile);
     }
     state.start();if(!current)return {};return std::move(output.result);
 }

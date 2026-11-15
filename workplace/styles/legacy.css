@@ -64,59 +64,6 @@ body {
   display: grid;
   place-items: center;
 }
-html, body, #frame, #frame * { cursor:none !important; }
-#metroplexCursor {
-  position:fixed;
-  left:0;
-  top:0;
-  --cursor-x:0px;
-  --cursor-y:0px;
-  width:18px;
-  height:18px;
-  pointer-events:none;
-  z-index:100000;
-  opacity:0;
-  transform:translate3d(var(--cursor-x),var(--cursor-y),0) translate(-50%,-50%);
-  will-change:transform;
-  filter:drop-shadow(0 2px 3px rgba(0,0,0,.75));
-  transition:opacity .08s ease, width .12s ease, height .12s ease;
-}
-#metroplexCursor.visible { opacity:1; }
-#metroplexCursor::before,
-#metroplexCursor::after {
-  content:"";
-  position:absolute;
-  pointer-events:none;
-}
-#metroplexCursor::before {
-  inset:5px;
-  background:#f5fbff;
-  border:1px solid rgba(4,15,24,.95);
-  transform:rotate(45deg);
-  box-shadow:0 0 0 1px rgba(55,199,255,.72);
-}
-#metroplexCursor::after {
-  inset:1px;
-  border:1.5px solid rgba(55,199,255,.92);
-  border-left-color:transparent;
-  border-right-color:transparent;
-  transform:rotate(-18deg);
-}
-#metroplexCursor.road-mode { width:24px; height:24px; }
-#metroplexCursor.road-mode::before {
-  inset:9px;
-  border-radius:50%;
-  transform:none;
-  background:#dffaff;
-  box-shadow:0 0 0 1px rgba(20,37,47,.95), 0 0 8px rgba(55,199,255,.8);
-}
-#metroplexCursor.road-mode::after {
-  inset:2px;
-  border:2px solid rgba(55,199,255,.96);
-  border-radius:50%;
-  transform:none;
-}
-#metroplexCursor.pressed { transform:translate3d(var(--cursor-x),var(--cursor-y),0) translate(-50%,-50%) scale(.82); }
 .data-hover-tooltip {
   position:fixed;
   left:0;
@@ -4465,9 +4412,7 @@ body.retained-construction-open .pro-camera-panel {
 .bottom .tool-direct-construction { width:70px; flex:0 0 70px; flex-direction:column; gap:1px; }
 .direct-construction-label { font-size:var(--mp-type-caption); line-height:1.25; white-space:nowrap; }
 
-/* Native UI cursor is composited by Windows, independent of the render loop.
-   World/road placement retains its existing tool cursor. No visual UI sizes,
-   paints or material surfaces are changed. */
+/* The platform cursor responds independently of the game render loop. */
 html.native-runtime :is(#titleLayer,.system-layer,.modal-layer,.menu-layer,.title-layer,.data-layer,.article-layer,.side-panel,.context-dock,.top-status,.bottom,.corner-left,.corner-right,.panel,.hud,.tutorial-card,.mp-feature-tray,button,input,select,textarea,[role="button"],[role="dialog"],[role="menu"]),
 html.native-runtime :is(#titleLayer,.system-layer,.modal-layer,.menu-layer,.title-layer,.data-layer,.article-layer,.side-panel,.context-dock,.top-status,.bottom,.corner-left,.corner-right,.panel,.hud,.tutorial-card,.mp-feature-tray,button,input,select,textarea,[role="button"],[role="dialog"],[role="menu"]) * { cursor:auto !important; }
 html.native-runtime :is(#frame,#metroplexFeatureRoot,.system-layer,.modal-layer,.title-layer) :is(button,[role="button"],[data-chart]),
@@ -4476,7 +4421,6 @@ html.native-runtime :is(#frame,#metroplexFeatureRoot,.system-layer,.modal-layer,
 html.native-runtime :is(#frame,#metroplexFeatureRoot,.system-layer,.modal-layer,.title-layer) :is(input[type="text"],input[type="number"],textarea,[contenteditable="true"]) * { cursor:text !important; }
 html.native-runtime :is(#frame,#metroplexFeatureRoot,.system-layer,.modal-layer,.title-layer) :is(button:disabled,input:disabled,select:disabled,textarea:disabled,[aria-disabled="true"]),
 html.native-runtime :is(#frame,#metroplexFeatureRoot,.system-layer,.modal-layer,.title-layer) :is(button:disabled,input:disabled,select:disabled,textarea:disabled,[aria-disabled="true"]) * { cursor:not-allowed !important; }
-html.native-runtime #metroplexCursor.ui-system-pointer { opacity:0; transition:none; }
 
 /* Two-step new-city setup; existing material surfaces and controls are reused. */
 #newWorldLayer .new-world-window { width:min(1120px,96vw); }

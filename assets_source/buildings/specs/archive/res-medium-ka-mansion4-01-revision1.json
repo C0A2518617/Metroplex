@@ -1,0 +1,61 @@
+{
+  "id": "res-medium-ka-mansion4-01",
+  "revision": 1,
+  "name": "Key Art 4 Storey Mansion",
+  "use": "residential",
+  "density": "medium",
+  "level": 1,
+  "lot_width": 14,
+  "lot_depth": 16,
+  "frontage": 14,
+  "seed": 261137,
+  "variants": 0,
+  "masses": [
+    {
+      "width": 12,
+      "depth": 10,
+      "roof": "flat-parapet",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 3,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3,
+          "finish": "sprayed-plaster",
+          "color": "#cdb894",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.8,
+          "sill": 0.25,
+          "balcony": "none"
+        },
+        {
+          "count": 3,
+          "height": 3,
+          "finish": "sprayed-plaster",
+          "color": "#cdb894",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.8,
+          "sill": 0.25,
+          "balcony": "solid-parapet",
+          "balcony_depth": 0.8,
+          "guard_material": "lattice"
+        }
+      ],
+      "z": -1
+    }
+  ],
+  "ground": "residential",
+  "attachments": {
+    "ac_units": 3,
+    "laundry_poles": true
+  },
+  "site": {
+    "kind": "default",
+    "carport": false,
+    "street_wall": false
+  }
+}

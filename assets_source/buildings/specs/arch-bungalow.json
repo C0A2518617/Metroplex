@@ -1,6 +1,8 @@
 {
   "id": "arch-bungalow",
-  "name": "??",
+  "revision": 3,
+  "name": "柱列のある横長寄棟平屋",
+  "extends": "bungalow",
   "use": "residential",
   "density": "low",
   "level": 1,
@@ -8,48 +10,65 @@
   "lot_depth": 13,
   "frontage": 15,
   "seed": 10003,
-  "extends": "bungalow",
+  "ground": "residential",
   "masses": [
     {
-      "width": {
-        "min": 11.058,
-        "max": 11.4
-      },
-      "depth": {
-        "min": 8.342,
-        "max": 8.6
-      },
+      "width": 11.4,
+      "depth": 7.9,
       "x": 0,
       "z": -0.6,
-      "base": 0,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 2.95,
-            "max": 3.05
+          "height": 2.7,
+          "finish": "cedar",
+          "color": "#776453",
+          "window": "sliding",
+          "window_width": 1.75,
+          "window_height": 1.18,
+          "sill": 0.88,
+          "balcony": "none",
+          "window_frame": {
+            "width": 0.065,
+            "color": "#4e3e31",
+            "depth": 0.1
           },
-          "finish": "board",
-          "color": {
-            "any": [
-              "#595450",
-              "warm-gray",
-              "ivory"
-            ]
+          "window_grille": {
+            "kind": "lattice",
+            "spacing": 0.21,
+            "color": "#654f3f",
+            "width": 0.035
           },
-          "window": "sliding-grille",
-          "window_width": 2.2,
-          "window_height": 1.35,
-          "sill": 0.6,
-          "balcony": "none"
+          "pilasters": true
         }
       ],
       "roof": "hip",
       "roof_material": "kawara",
       "roof_pitch_deg": 18,
       "eave": 0.8,
-      "span": 3.6
+      "span": 4.05
     }
   ],
-  "revision": 2
+  "attachments": {
+    "ac_units": 1,
+    "water_heaters": 1,
+    "meters": 1,
+    "downpipes": 2,
+    "antenna": false,
+    "planters": false,
+    "garden_trees": 0,
+    "garden_shed": false,
+    "entrance_canopy": true,
+    "porch_column": true,
+    "house_details": true
+  },
+  "site": {
+    "kind": "landscaped",
+    "yard": "detached",
+    "boundary": "cb-decorative",
+    "gate": "auto",
+    "life": "light",
+    "carport": false,
+    "wall_height": 0.9
+  }
 }

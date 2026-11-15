@@ -1,0 +1,326 @@
+{
+  "id": "com-low-florist-09",
+  "extends": "shop-house",
+  "revision": 5,
+  "name": "段屋根とガラスの花店住宅",
+  "use": "commercial",
+  "density": "low",
+  "level": 1,
+  "lot_width": 6.4,
+  "lot_depth": 8.4,
+  "frontage": 6.4,
+  "seed": 730109,
+  "masses": [
+    {
+      "width": 4.4,
+      "depth": 5.2,
+      "x": 0.25,
+      "z": -0.25,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 3.22,
+          "finish": "exposed-concrete",
+          "color": "#bbb9a8",
+          "window": "fixed",
+          "window_width": 1.68,
+          "window_height": 2.24,
+          "sill": 0.3,
+          "window_frame": {
+            "width": 0.06,
+            "color": "#414b49",
+            "depth": 0.1
+          },
+          "emphasized_mullions": true
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.3,
+      "span": 2.28,
+      "windowless_sides": [
+        "left"
+      ]
+    },
+    {
+      "width": 3.35,
+      "depth": 3.18,
+      "x": 0.3,
+      "z": -1.2,
+      "base": 3.37,
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2.6,
+          "finish": "fibre-siding",
+          "color": "#a8ac93",
+          "window": "tall",
+          "window_width": 0.76,
+          "window_height": 1.53,
+          "sill": 0.54,
+          "window_frame": {
+            "width": 0.06,
+            "color": "#414b49",
+            "depth": 0.1
+          },
+          "siding_seams": true,
+          "side_tall_windows": false
+        }
+      ],
+      "roof": "rear-shed",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": 8.2,
+      "eave": 0,
+      "span": 1.32
+    }
+  ],
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 2,
+    "signs": [
+      {
+        "kind": "awning",
+        "text": "花店 さきの庭",
+        "style": "green-white"
+      }
+    ]
+  },
+  "attachments": {
+    "ac_units": 0,
+    "meters": 0,
+    "water_heaters": 0,
+    "downpipes": 0,
+    "planters": false,
+    "antenna": false,
+    "garden_trees": 0,
+    "truck_yard": true
+  },
+  "variants": 3,
+  "site": {
+    "carport": false,
+    "street_wall": false,
+    "boundary": "none",
+    "kind": "landscaped",
+    "planting_beds": [
+      {
+        "x": 2.74,
+        "z": 3.49,
+        "width": 0.8,
+        "depth": 0.94
+      }
+    ]
+  },
+  "variants_count": 4,
+  "shapes": [
+    {},
+    {
+      "masses": [
+        {
+          "width": 3.98,
+          "depth": 5.18,
+          "x": 0.43,
+          "z": -0.17,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.37,
+              "finish": "exposed-concrete",
+              "color": "#bbb9a8",
+              "window": "fixed",
+              "window_width": 1.68,
+              "window_height": 2.24,
+              "sill": 0.3,
+              "window_frame": {
+                "width": 0.06,
+                "color": "#414b49",
+                "depth": 0.1
+              },
+              "emphasized_mullions": true
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.29,
+          "span": 2.28,
+          "windowless_sides": [
+            "left"
+          ]
+        },
+        {
+          "width": 3.08,
+          "depth": 3.05,
+          "x": 0.63,
+          "z": -1.12,
+          "base": 3.52,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.43,
+              "finish": "fibre-siding",
+              "color": "#a8ac93",
+              "window": "fixed",
+              "window_width": 0.71,
+              "window_height": 1.55,
+              "sill": 0.72,
+              "window_frame": {
+                "width": 0.06,
+                "color": "#414b49",
+                "depth": 0.1
+              },
+              "siding_seams": true,
+              "side_tall_windows": false
+            }
+          ],
+          "roof": "shed",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 8.5,
+          "eave": 0.13,
+          "span": 3.0
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 4.3,
+          "depth": 5.1,
+          "x": 0.29,
+          "z": -0.4,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.18,
+              "finish": "exposed-concrete",
+              "color": "#bbb9a8",
+              "window": "fixed",
+              "window_width": 1.68,
+              "window_height": 2.24,
+              "sill": 0.3,
+              "window_frame": {
+                "width": 0.06,
+                "color": "#414b49",
+                "depth": 0.1
+              },
+              "emphasized_mullions": false
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0,
+          "span": 1.82,
+          "windowless_sides": [
+            "left"
+          ],
+          "corner_cut": 0.38,
+          "roof_follow_footprint": true
+        },
+        {
+          "width": 3.4,
+          "depth": 3.14,
+          "x": 0.34,
+          "z": -1.19,
+          "base": 3.33,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.71,
+              "finish": "fibre-siding",
+              "color": "#a8ac93",
+              "window": "sliding",
+              "window_width": 2.12,
+              "window_height": 0.74,
+              "sill": 0.95,
+              "window_frame": {
+                "width": 0.06,
+                "color": "#414b49",
+                "depth": 0.1
+              },
+              "siding_seams": true,
+              "side_tall_windows": false
+            }
+          ],
+          "roof": "rear-shed",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 6.5,
+          "eave": 0,
+          "span": 3.2
+        }
+      ]
+    },
+    {
+      "masses": [
+        {
+          "width": 4.32,
+          "depth": 5.14,
+          "x": 0.29,
+          "z": -0.2,
+          "base": 0,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 3.09,
+              "finish": "exposed-concrete",
+              "color": "#bbb9a8",
+              "window": "ribbon",
+              "window_width": 1.68,
+              "window_height": 1.25,
+              "sill": 0.3,
+              "window_frame": {
+                "width": 0.06,
+                "color": "#414b49",
+                "depth": 0.1
+              },
+              "emphasized_mullions": true,
+              "highside_ribbon": true
+            }
+          ],
+          "roof": "flat",
+          "roof_material": "membrane",
+          "roof_pitch_deg": 0,
+          "eave": 0.19,
+          "span": 2.28,
+          "windowless_sides": [
+            "left"
+          ]
+        },
+        {
+          "width": 3.3,
+          "depth": 3.16,
+          "x": -0.02,
+          "z": -1.18,
+          "base": 3.24,
+          "storeys": [
+            {
+              "count": 1,
+              "height": 2.71,
+              "finish": "fibre-siding",
+              "color": "#a8ac93",
+              "window": "tall",
+              "window_width": 1.24,
+              "window_height": 1.36,
+              "sill": 0.79,
+              "window_frame": {
+                "width": 0.06,
+                "color": "#414b49",
+                "depth": 0.1
+              },
+              "siding_seams": true,
+              "side_tall_windows": true
+            }
+          ],
+          "roof": "shed",
+          "roof_material": "folded-metal",
+          "roof_pitch_deg": 7.5,
+          "eave": 0.13,
+          "span": 2.3
+        }
+      ]
+    }
+  ]
+}

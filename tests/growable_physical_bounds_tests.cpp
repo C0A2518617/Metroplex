@@ -22,9 +22,11 @@ void compare_body(const building::ParcelBuildingSystem& system,
     std::vector<graphics::GrowableBuildingPhysicalBounds> bounds;
     graphics::GrowablePhysicalBoundsMetrics metrics;
     std::string error;
+    bool bounds_test_cancelled = true;
     if (!graphics::capture_growable_building_physical_bounds(system, catalog, root,
-            field, tick, bounds, &metrics, &error))
+            field, tick, bounds, &metrics, &error, {}, &bounds_test_cancelled))
         throw std::runtime_error("physical bounds capture failed: " + error);
+    require(!bounds_test_cancelled, "successful bounds capture reported cancellation");
     require(bounds.size() == 1U, "authored body bounds missing");
     const auto first = bounds.front();
     require(graphics::capture_growable_building_physical_bounds(system, catalog, root,
@@ -73,6 +75,29 @@ void compare_body(const building::ParcelBuildingSystem& system,
 int main() {
     using namespace metroplex;
     try {
+        {
+            building::ParcelBuildingSystem cancel_bounds_system(1);
+            assets::GrowableBuildingCatalog cancel_bounds_catalog;
+            std::vector<graphics::GrowableBuildingPhysicalBounds> cancel_bounds_output(1);
+            cancel_bounds_output.front().building_id = 123U;
+            cancel_bounds_output.front().height = 42.0;
+            graphics::GrowablePhysicalBoundsMetrics cancel_bounds_metrics{7U, 8U, 9U};
+            std::string cancel_bounds_error = "sentinel";
+            bool cancel_bounds_status = false;
+            std::stop_source cancel_bounds_stop;
+            (void)cancel_bounds_stop.request_stop();
+            require(!graphics::capture_growable_building_physical_bounds(cancel_bounds_system, cancel_bounds_catalog, {},
+                nullptr, 0U, cancel_bounds_output, &cancel_bounds_metrics, &cancel_bounds_error, cancel_bounds_stop.get_token(), &cancel_bounds_status), "preissued stop was ignored");
+            require(cancel_bounds_status, "preissued stop did not report cancellation");
+            require(cancel_bounds_output.size() == 1U && cancel_bounds_output.front().building_id == 123U && cancel_bounds_output.front().height == 42.0 &&
+                cancel_bounds_metrics.template_builds == 7U && cancel_bounds_metrics.template_scans == 8U && cancel_bounds_metrics.cache_hits == 9U &&
+                cancel_bounds_error == "sentinel", "cancelled capture modified caller state");
+            require(graphics::capture_growable_building_physical_bounds(cancel_bounds_system, cancel_bounds_catalog, {},
+                nullptr, 0U, cancel_bounds_output, &cancel_bounds_metrics, &cancel_bounds_error, {}, &cancel_bounds_status), "default capture failed");
+            require(!cancel_bounds_status, "completed capture did not reset cancellation status");
+            require(cancel_bounds_output.empty() && cancel_bounds_metrics.template_builds == 0U && cancel_bounds_metrics.template_scans == 0U &&
+                cancel_bounds_metrics.cache_hits == 0U && cancel_bounds_error == "sentinel", "default capture returned unexpected state");
+        }
         std::ostringstream stats;
         app::write_building_stats_line(stats, 42, "residential", "low", 2, 4, 10, 7);
         require(stats.str().find("\"width_m\":10,\"depth_m\":4,\"w\":10,\"d\":4,\"area_m2\":40") != std::string::npos,
@@ -269,6 +294,7 @@ int main() {
             state.parcels.front().footprint.width=generated.growable.footprint_width;
             state.parcels.front().footprint.depth=generated.growable.footprint_depth;
             state.buildings.front().lifecycle=building::BuildingLifecycleState::Active;
+            state.buildings.front().floor_count=12U;
             state.asset_bindings={{id.id,generated_revision,1.F}};
             state.metrics.state_hash=0U;
             building::ParcelBuildingSystem generated_system(0);
@@ -292,6 +318,17 @@ int main() {
                     <<bounds.front().base_elevation+bounds.front().height<<'\n';
             require(rendered_top<=bounds.front().base_elevation+bounds.front().height+.001,
                 "generated detail exceeded picking height");
+            if (density==assets::GrowableBuildingDensity::High) {
+                const auto authored_height=bounds.front().height;
+                state.buildings.front().floor_count=64U;
+                require(generated_system.restore_persistent_state(state,&error),
+                    "restore tall procedural binding");
+                compare_body(generated_system,fixture_catalog,root,nullptr,0U,true);
+                require(graphics::capture_growable_building_physical_bounds(generated_system,
+                    fixture_catalog,root,nullptr,0U,bounds), "capture tall procedural binding");
+                require(std::abs(bounds.front().height-authored_height)<.001,
+                    "simulation floors stretched the authored tower");
+            }
         }
         require(metropolitan_heights[1]>metropolitan_heights[0]*1.7,
             "proportion correction flattened distinct authored skyline families");

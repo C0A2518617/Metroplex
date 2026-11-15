@@ -1,3 +1,5 @@
+#include <stop_token>
+#include <cstdio>
 #include "engine/transport/road_geometry_length_cache.h"
 #include "engine/building/completed_job_totals_cache.h"
 #include <cstring>
@@ -65,6 +67,7 @@
 #include "shaders/vehicle_material.h"
 #include "engine/graphics/pedestrian_geometry.h"
 #include "engine/graphics/async_road_activity.h"
+#include "engine/graphics/async_rail_train_visuals.h"
 #include "engine/graphics/async_terrain_vegetation.h"
 #include "engine/graphics/async_zoning_overlay.h"
 #include "engine/graphics/async_rail_mesh.h"
@@ -82,6 +85,7 @@
 #include "engine/app/render_benchmark_rail_fixture.h"
 #include "engine/app/cities2_comparison_scene.h"
 #include "engine/app/population_city_fixture.h"
+#include "engine/app/hachiyo_landscape_package.h"
 #include "engine/app/regional_transport_placement.h"
 #include "engine/app/city_systems_runtime.h"
 #include "engine/graphics/regional_transport_render.h"
@@ -90,7 +94,6 @@
 #include "engine/app/keyart_world.h"
 #include "engine/ui/web_command_queue.h"
 #include "engine/app/level_crossing_detection.h"
-#include "engine/graphics/road_visuals.h"
 #include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/generalized_buildings.h"
 #include "engine/graphics/parcel_buildings.h"
@@ -472,14 +475,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 // Initial city upload may still carry its coarser startup LOD.
                 // Wait for the requested road markings before capturing or
                 // timing the settled near view, as for the LOD-return capture.
-                const bool local_road_detail_ready = !graphics::metro_draw_local_roads(local_activity_band) ||
-                    active_road_lod == graphics::corridor_lod_for_visual_detail(visual_road_band) ||
-                    road_lod_suppressed_signatures[road_lod_index(
-                        graphics::corridor_lod_for_visual_detail(visual_road_band))] == road_lod_signature;
+                const auto requested_road_lod = graphics::corridor_lod_for_visual_detail(visual_road_band);
+                const auto requested_road_index = road_lod_index(requested_road_lod);
+                const bool retained_road_detail_ready = ready_road_lod_gpu[requested_road_index] ||
+                    requested_road_lod == graphics::CorridorRenderLod::Far;
+                const bool local_road_detail_ready = !initial_road_build && (
+                    !graphics::metro_draw_local_roads(local_activity_band) ||
+                    (retained_road_mode ? retained_road_detail_ready : active_road_lod == requested_road_lod) ||
+                    road_lod_suppressed_signatures[requested_road_index] == road_lod_signature);
                 const bool overview_ready = graphics::metro_draw_detailed_terrain(stable_metro_band) ||
-                    (metro_overview_hash != 0U && graphics::metro_overview_covers_footprint(
-                        metro_overview.bounds, graphics::metro_camera_ground_footprint(
-                            camera, window.width(), window.height(), camera.target_height)));
+                    graphics::metro_overview_ready_for_view(
+                        metro_overview_hash, metro_overview.bounds,
+                        metro_ground_fallback_hash, metro_ground_fallback.bounds,
+                        camera, window.width(), window.height());
                 const bool optional_detail_requested = perf_require_ready_building_details && growable_detail_focus.enabled && !playable_city_capture &&
                     renderer.preview_building_detail_draw_intent(camera, window.width(), window.height()).may_request_optional();
                 const bool detail_worker_idle = !building_detail_worker.busy() && !pending_building_detail;
@@ -510,14 +518,30 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const auto& resident = renderer.vegetation_visibility_metrics();
                 const auto& actors = road_activity_worker.metrics();
                 core::log(core::LogLevel::Info, std::format(
-                    "Performance scene readiness: vegetation completed={} running={} queued={} installs={} pending={}; actors completed={} expired={} worker_ms={:.2f} publications={} running={} queued={} needs_request={} published_tick={} current_tick={} considered={} candidates={} instances={}",
+                    "Performance scene readiness: vegetation completed={} running={} queued={} installs={} pending={}; actors completed={} expired={} worker_ms={:.2f} publications={} running={} queued={} needs_request={} published_tick={} current_tick={} considered={} candidates={} instances={}; construction_ready={} construction_update={} prepared={} upload_cursor={}/{} base_worker_busy={}",
                     vegetation.completed, vegetation.running, vegetation.queued,
                     resident.scene_installs, resident.pending_tiles, actors.actor_completed,
                     actors.expired, actors.worker_ms, actors.completed, actors.running, actors.queued,
                     road_activity_worker.needs_request(), actors.published_tick, utility_tick,
                     reported_road_activity.considered_segments,
                     reported_road_activity.candidate_vehicle_count + reported_road_activity.candidate_pedestrian_count,
-                    inspectable_road_actors.actor_count));
+                    inspectable_road_actors.actor_count, construction_scene_ready, bool(construction_update),
+                    construction_update && construction_update->prepared,
+                    construction_update ? construction_update->upload_cursor : 0U,
+                    construction_update ? construction_update->uploads.size() : 0U,
+                    construction_base_worker.busy()));
+                if (perf_require_ready_building_details) {
+                    const bool requested = growable_detail_focus.enabled && !playable_city_capture &&
+                        renderer.preview_building_detail_draw_intent(camera, window.width(), window.height()).may_request_optional();
+                    core::log_format(core::LogLevel::Info,
+                        "Performance detail readiness: requested={} evaluated={} ready={}/{} epoch={} body_ready={} worker_busy={} pending={} failed={} proof_pending={} authored_upload={} building_upload={} recheck={}",
+                        requested, perf_detail_evaluated, frame_phases.building_detail_ready,
+                        frame_phases.building_detail_wanted, construction_epoch,
+                        renderer.building_detail_body_ready(construction_epoch), building_detail_worker.busy(),
+                        bool(pending_building_detail), failed_building_detail_tiles.size(),
+                        bool(pending_native_body_proof), authored_building_upload_required,
+                        building_upload_required, construction_recheck);
+                }
             }
             if (mv_path && !mv_just_advanced && !startup_loading_active && game_active &&
                 !mv_capture_request && !mv_capture_pending) {
@@ -650,11 +674,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (remaining > std::chrono::steady_clock::duration::zero()) {
                     bool waited = false;
                     if (frame_timer.handle) {
-                        LARGE_INTEGER due{};
-                        due.QuadPart = -std::max<LONGLONG>(1,
-                            std::chrono::duration_cast<std::chrono::nanoseconds>(remaining).count() / 100);
-                        waited = SetWaitableTimer(frame_timer.handle, &due, 0, nullptr, nullptr, FALSE) &&
-                            WaitForSingleObject(frame_timer.handle, 1000) == WAIT_OBJECT_0;
+                        constexpr auto spin_margin = std::chrono::microseconds(450);
+                        if (remaining > spin_margin + std::chrono::microseconds(50)) {
+                            LARGE_INTEGER due{};
+                            due.QuadPart = -std::max<LONGLONG>(1,
+                                std::chrono::duration_cast<std::chrono::nanoseconds>(remaining - spin_margin).count() / 100);
+                            waited = SetWaitableTimer(frame_timer.handle, &due, 0, nullptr, nullptr, FALSE) &&
+                                WaitForSingleObject(frame_timer.handle, 1000) == WAIT_OBJECT_0;
+                        } else {
+                            waited = true;
+                        }
+                        if (waited) {
+                            while (std::chrono::steady_clock::now() < deadline) {
+#ifdef _WIN32
+                                YieldProcessor();
+#endif
+                            }
+                        }
                     }
                     if (!waited) {
                         if (perf_cap_60)
@@ -685,6 +721,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 "Standard experience course did not complete (stage={}, saved={}, tutorial={})",
                 experience_course_stage_name(experience.course_stage),
                 experience.final_saved, game_session.tutorial().completed));
+        landscape_prewarm_stop.request_stop();
+        core::log(core::LogLevel::Info, "Shutdown: frame loop exited; preserving settings");
         if (ui_icon_capture_path.empty() && !catalog_visual_capture &&
             !japan_night_capture && !playable_city_capture) {
             if (interactive_window_mode) {
@@ -697,12 +735,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::string final_settings_error;
             (void)shipping::save_settings(runtime_paths.settings_path, shipping_settings, &final_settings_error);
         }
+        core::log(core::LogLevel::Info, "Shutdown: waiting for autosave");
         (void)poll_background_autosave(true);
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+        // Stop browser callbacks while their captured city/UI state is still alive.
+        core::log(core::LogLevel::Info, "Shutdown: closing Web UI");
+        web_ui.close();
+        core::log(core::LogLevel::Info, "Shutdown: Web UI closed");
+#endif
         // Active simulation can leave the latest road-actor presentation job
         // in flight when a bounded capture ends. Join it before tearing down
         // the renderer and the scene state it publishes into.
+        core::log(core::LogLevel::Info, "Shutdown: joining road activity worker");
         road_activity_worker.shutdown();
+        train_visual_worker.shutdown();
+        core::log(core::LogLevel::Info, "Shutdown: retiring renderer");
         renderer.shutdown();
+        core::log(core::LogLevel::Info, "Shutdown: explicit teardown complete");
         core::shutdown_logging();
         return render_benchmark && (correctness_failed || performance_failed) ? 4 : 0;
     } catch (const StartupCancelled&) {

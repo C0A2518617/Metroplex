@@ -1,4 +1,5 @@
 #include "engine/graphics/utility_facility_render.h"
+#include "engine/graphics/building_surface_texture.h"
 #include "engine/graphics/broadleaf_tree.h"
 #include "engine/graphics/asset_preview.h"
 #include "engine/graphics/japanese_signs.h"
@@ -7,12 +8,15 @@
 
 #include "engine/terrain/terrain_footprint.h"
 #include "engine/terrain/terrain_heightfield.h"
+#include "engine/terrain/water_geography.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 #include <span>
+#include <tuple>
 
 namespace metroplex::graphics {
 namespace {
@@ -257,7 +261,7 @@ void append_cylinder_frustum(RoadRenderMesh& mesh, double x, double z,
     double upper_radius, double bottom, double height, std::uint32_t segments,
     const Material& material, bool cap_bottom = true, bool cap_top = true) {
     if (lower_radius <= 0.0 || upper_radius < 0.0 || height <= 0.0) return;
-    segments = std::clamp(segments, 6U, 12U);
+    segments = std::clamp(segments, 6U, 32U);
     constexpr double tau = 6.28318530717958647692;
     const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
     for (std::uint32_t level = 0U; level < 2U; ++level) {
@@ -744,96 +748,6 @@ void waste_incinerator_mesh(RoadRenderMesh& mesh, double x, double z,
     append_perimeter(mesh, x, z, rotation, 39.8, 33.8, ground, m.steel);
 }
 
-void pocket_park_mesh(RoadRenderMesh& mesh, double x, double z,
-    double rotation, double ground, const FacilityMaterials& m,
-    bool preview, bool placement_valid) {
-    append_box(mesh,x,z,rotation,0,0,49.6,49.6,ground+.05,.12,m.soil_cap);
-    const auto path=make_material({1,1,1,1},.03F,.9F,0,1376U,preview,placement_valid);
-    append_box(mesh,x,z,rotation,0,0,4,49,ground+.18,.08,path);
-    append_box(mesh,x,z,rotation,0,0,49,3,ground+.18,.08,path);
-    for (const auto [tx,tz] : {std::pair{-20.0,-20.0},std::pair{20.0,-20.0},
-            std::pair{-20.0,20.0},std::pair{20.0,20.0},
-            std::pair{-20.0,-9.0},std::pair{20.0,-9.0},std::pair{-8.0,-20.0},std::pair{9.0,20.0}}) {
-        const double c=std::cos(rotation),s=std::sin(rotation);
-        append_broadleaf_tree(mesh,x+tx*c-tz*s,ground+.18,z+tx*s+tz*c,6,2.4,
-            static_cast<unsigned>((tx+25)*17+(tz+25)),0U,
-            preview_color({.10F,.23F,.11F,1},preview,placement_valid),
-            preview_color({.22F,.38F,.17F,1},preview,placement_valid));
-    }
-    for (double bz : {-12.0,12.0}) {
-        append_box(mesh,x,z,rotation,3.8,bz,3,.6,ground+.55,.16,m.soil);
-        for(double dx : {-1.1,1.1}) append_box(mesh,x,z,rotation,3.8+dx,bz,.16,.5,ground+.18,.37,m.steel);
-    }
-    append_box(mesh,x,z,rotation,-11,-11,8,7,ground+.18,.25,m.concrete);
-    append_box(mesh,x,z,rotation,-11,-11,7.5,6.5,ground+.44,.03,m.soil);
-    // Slide platform and inclined chute.
-    append_box(mesh,x,z,rotation,10,-11,3,3,ground+2.5,.18,m.steel);
-    for(double dx : {-1.2,1.2}) for(double dz : {-1.2,1.2})
-        append_box(mesh,x,z,rotation,10+dx,-11+dz,.14,.14,ground+.2,2.3,m.steel);
-    for(int i=0;i<8;++i) append_box(mesh,x,z,rotation,10,-9.5+i*.55,2,.58,ground+2.4-i*.28,.12,m.safety_red);
-    // Swing frame and suspended seats.
-    for(double sx : {8.0,16.0}) for(double sz : {8.0,12.0})
-        append_box(mesh,x,z,rotation,sx,sz,.16,.16,ground+.2,3.5,m.steel);
-    append_box(mesh,x,z,rotation,12,10,8.2,.2,ground+3.7,.2,m.steel);
-    for(double sx : {10.0,14.0}) {
-        for(double dz : {-0.6,0.6}) append_box(mesh,x,z,rotation,sx,10+dz,.05,.05,ground+1,2.7,m.steel);
-        append_box(mesh,x,z,rotation,sx,10,.8,1.3,ground+.9,.1,m.soil);
-    }
-    // Horizontal bar and a roofed shelter, sized to remain legible from above.
-    for (double px : {-16.0,-10.0})
-        append_box(mesh,x,z,rotation,px,10,.28,.28,ground+.2,2.8,m.steel);
-    append_box(mesh,x,z,rotation,-13,10,6.3,.28,ground+2.8,.28,m.safety_red);
-    for (double px : {-17.0,-11.0}) for (double pz : {15.0,20.0})
-        append_box(mesh,x,z,rotation,px,pz,.3,.3,ground+.2,3.0,m.steel);
-    append_box(mesh,x,z,rotation,-14,17.5,7,6,ground+3.2,.4,m.roof);
-    append_box(mesh,x,z,rotation,-14,17.5,4,.7,ground+.65,.2,m.soil);
-    append_box(mesh,x,z,rotation,-3,6,.8,.8,ground+.2,.9,m.concrete);
-    append_box(mesh,x,z,rotation,-3,6,1,.9,ground+1.1,.12,m.steel);
-    append_cylinder(mesh,x,z,rotation,4,19,.18,ground+.2,4.5,8,m.steel);
-    append_box(mesh,x,z,rotation,4,19,1.5,.25,ground+4.4,1.5,m.white);
-    append_box(mesh,x,z,rotation,4,19.14,.08,.04,ground+4.75,.55,m.roof);
-    append_box(mesh,x,z,rotation,4.2,19.14,.45,.04,ground+4.75,.08,m.roof);
-    append_perimeter(mesh,x,z,rotation,49.5,49.5,ground,m.steel,0,6);
-}
-
-void station_plaza_mesh(RoadRenderMesh& mesh, double x, double z,
-    double rotation, double ground, const FacilityMaterials& m) {
-    append_box(mesh,x,z,rotation,-3.5,6.8,.1,.1,ground+.12,1.7,m.steel);
-    append_box(mesh,x,z,rotation,-3.5,6.8,1.2,.08,ground+1.4,.3,m.white);
-    append_japanese_sign_face(mesh,x-3.5*std::cos(rotation)-6.85*std::sin(rotation),ground+1.4,
-        z-3.5*std::sin(rotation)+6.85*std::cos(rotation),1.2,.3,rotation,52,m.white.color);
-    auto tiles=m.concrete;
-    tiles.texture_id=1376U; tiles.uv_scale=1.0F/2.4F;
-    append_box(mesh, x, z, rotation, 0.0, 0.0, 23.6, 15.6,
-        ground + 0.02, 0.09, tiles);
-    // A broad pedestrian axis, tactile line, planters, benches and lamps make
-    // this readable as an editable station forecourt at normal camera height.
-    append_box(mesh, x, z, rotation, 0.0, 0.0, 22.8, 4.2,
-        ground + 0.12, 0.025, m.white);
-    append_box(mesh, x, z, rotation, 0.0, 0.0, 22.0, 0.28,
-        ground + 0.15, 0.025, m.warning);
-    for (const double local_x : {-8.0, 0.0, 8.0}) {
-        for (const double local_z : {-5.2, 5.2}) {
-            append_box(mesh, x, z, rotation, local_x, local_z, 3.1, 1.4,
-                ground + 0.13, 0.45, m.body);
-            append_cylinder(mesh, x, z, rotation, local_x, local_z, 0.16,
-                ground + 0.58, 1.6, 8U, m.pipe);
-            append_cylinder_frustum(mesh,x,z,rotation,local_x,local_z,
-                .72,.35,ground+1.55,1.2,8U,m.soil_cap,true,true);
-        }
-    }
-    for (const double local_x : {-10.2, 10.2}) {
-        append_cylinder(mesh, x, z, rotation, local_x, 0.0, 0.11,
-            ground + 0.16, 3.5, 8U, m.steel);
-        append_box(mesh, x, z, rotation, local_x, 0.0, 0.7, 0.28,
-            ground + 3.55, 0.20, m.white);
-        auto lamp=m.white;
-        lamp.flags=material_flags(.1F,.5F,.6F);
-        append_box(mesh,x,z,rotation,local_x,0.0,.58,.22,
-            ground+3.52,.025,lamp);
-    }
-}
-
 void nuclear_power_mesh(RoadRenderMesh& mesh, double x, double z, double rotation,
     double ground, const FacilityMaterials& m) {
     // A compact reactor campus with a containment dome, separate turbine hall,
@@ -1029,6 +943,7 @@ bool append_detailed_utility(RoadRenderMesh& mesh, ui::UtilityFacilityKind kind,
 #include "engine/graphics/reference_batch/utility_sewage.h"
 #include "engine/graphics/reference_batch/utility_power.h"
 #include "engine/graphics/reference_batch/utility_landfill.h"
+#include "engine/graphics/reference_batch/utility_parks.h"
 #include "engine/graphics/reference_batch/utility_incinerator.h"
 #include "engine/graphics/reference_batch/utility_recycling.h"
 #include "engine/graphics/reference_batch/utility_incinerator_pass07.h"
@@ -1036,6 +951,7 @@ bool append_detailed_utility(RoadRenderMesh& mesh, ui::UtilityFacilityKind kind,
 #include "engine/graphics/reference_batch/utility_intake.h"
 #include "engine/graphics/reference_batch/utility_well.h"
 #include "engine/graphics/reference_batch/utility_outfall.h"
+#include "engine/graphics/reference_batch/utility_water_towers.h"
 #include "engine/graphics/reference_batch/utility_lift.h"
 
 // A solid beam between two local-space points, used for open steel latticework.
@@ -1059,95 +975,7 @@ void lattice_beam(RoadRenderMesh& mesh,double x,double z,double rotation,double 
     }
 }
 
-void telecom_facility_mesh(RoadRenderMesh& mesh, ui::UtilityFacilityKind kind,
-    double x, double z, double rotation, double ground, const FacilityMaterials& m,
-    bool preview, bool valid) {
-    if (kind == ui::UtilityFacilityKind::ServerFarm) {
-        const auto pavement=make_material({.95F,.95F,.95F,1},.01F,.96F,0,1375U,preview,valid);
-        const auto panels=make_material({.95F,.95F,.95F,1},.05F,.84F,0,1382U,preview,valid);
-        append_box(mesh,x,z,rotation,0,0,159.6,109.6,ground+.05,.15,pavement);
-        for (double pz : {-51.0,51.0})
-            append_box(mesh,x,z,rotation,-5,pz,130,5,ground+.21,.12,m.soil_cap);
-        append_box(mesh,x,z,rotation,-14,-8,100,60,ground+.2,20,panels);
-        append_box(mesh,x,z,rotation,-14,-8,100.5,60.5,ground+20.2,.3,m.roof);
-        for (double py : {4.0,8.0,12.0,16.0}) {
-            append_box(mesh,x,z,rotation,-14,22.04,99.5,.08,ground+py,.10,m.steel);
-            append_box(mesh,x,z,rotation,-14,-38.04,99.5,.08,ground+py,.10,m.steel);
-        }
-        for(double px : {-50.0,-38.0,-26.0,-14.0,-2.0,10.0,22.0})
-            append_box(mesh,x,z,rotation,px,22.05,.12,.12,ground+.3,19.8,m.steel);
-        for(double px : {-45.0,-29.0,-13.0,3.0})
-            append_box(mesh,x,z,rotation,px,22.1,6,.2,ground+.25,5,m.roof);
-        for (double px : {15.0,25.0}) {
-            append_box(mesh,x,z,rotation,px,22.12,7,.14,ground+8,4,m.steel);
-            for (int i=0;i<5;++i)
-                append_box(mesh,x,z,rotation,px,22.21,6.6,.08,ground+8.3+i*.7,.12,m.roof);
-        }
-        // Chillers and cooling towers stand beside the building, not on the roof.
-        for(double pz : {-30.0,-15.0,0.0,15.0}) {
-            append_box(mesh,x,z,rotation,60,pz,12,10,ground+.2,4,m.body);
-            for(double dz : {-2.5,2.5}) append_cylinder(mesh,x,z,rotation,60,pz+dz,2,ground+4.2,.2,12,m.roof);
-        }
-        for(double px : {-54.0,-42.0,-30.0,-18.0}) {
-            append_box(mesh,x,z,rotation,px,37,8,5,ground+.2,3,m.body);
-            append_box(mesh,x,z,rotation,px,39.55,6,.12,ground+.6,1.8,m.roof);
-        }
-        for (double pz : {-39.0,-25.0}) {
-            append_cylinder(mesh,x,z,rotation,74,pz,3.2,ground+.2,5,12,m.body);
-            append_cylinder(mesh,x,z,rotation,74,pz,2.6,ground+5.2,.18,12,m.roof);
-            append_box(mesh,x,z,rotation,74,pz,4.5,.25,ground+5.4,.15,m.steel);
-            append_box(mesh,x,z,rotation,74,pz,.25,4.5,ground+5.4,.15,m.steel);
-        }
-        append_box(mesh,x,z,rotation,45,42,8,6,ground+.2,3,m.body);
-        append_box(mesh,x,z,rotation,61,40,8,5,ground+.2,4,m.white);
-        append_box(mesh,x,z,rotation,70,40,7,5,ground+.2,3.5,m.body);
-        // Guardhouse and barrier at the entrance.
-        append_box(mesh,x,z,rotation,35,48,7,5,ground+.2,3.5,m.body);
-        append_box(mesh,x,z,rotation,35,45.45,4,.1,ground+1.2,1.4,m.window);
-        append_box(mesh,x,z,rotation,45,50,10,.2,ground+1.2,.2,m.safety_red);
-        for (double px : {14.0,30.0}) {
-            append_box(mesh,x,z,rotation,px,45,3.2,5.5,ground+.3,1.1,m.white);
-            append_box(mesh,x,z,rotation,px,44.5,2.8,2.8,ground+1.4,.8,m.window);
-        }
-        for(double px : {10.0,18.0,26.0,34.0})
-            append_box(mesh,x,z,rotation,px,45,.12,8,ground+.22,.04,m.white);
-        append_perimeter(mesh,x,z,rotation,159.5,109.5,ground,m.steel,45,10);
-        return;
-    }
-    const bool tower=kind==ui::UtilityFacilityKind::TelecomTower;
-    const double site=tower?59.5:24.5, height=tower?150.0:50.0;
-    append_box(mesh,x,z,rotation,0,0,site,site,ground+.05,.15,m.yard);
-    append_box(mesh,x,z,rotation,tower?-19:-7,site*.30,tower?14:6,tower?10:5,ground+.2,tower?6:3.2,m.body);
-    append_box(mesh,x,z,rotation,tower?-19:-7,site*.30,tower?14.5:6.5,tower?10.5:5.5,
-        ground+(tower?6.2:3.4),.25,m.roof);
-    for (double px : {tower?-23.0:-9.0,tower?-15.0:-5.0})
-        append_box(mesh,x,z,rotation,px,site*.30-5,2.2,1.8,ground+.2,2.5,m.white);
-    const int sides=tower?4:3, levels=tower?15:10;
-    const double base=tower?19:5.5, tip=tower?2.0:.8;
-    constexpr double tau=6.283185307179586;
-    for(int level=0;level<levels;++level) {
-        const double y0=height*level/levels, y1=height*(level+1)/levels;
-        const double r0=base+(tip-base)*level/levels, r1=base+(tip-base)*(level+1)/levels;
-        const auto& color=tower && (level/3)%2==0 ? m.safety_red : (tower?m.white:m.steel);
-        for(int j=0;j<sides;++j) {
-            const double a=tau*j/sides,b=tau*(j+1)/sides;
-            lattice_beam(mesh,x,z,rotation,ground,r0*std::cos(a),y0,r0*std::sin(a),r1*std::cos(a),y1,r1*std::sin(a),tower?.55:.22,color);
-            lattice_beam(mesh,x,z,rotation,ground,r0*std::cos(a),y0,r0*std::sin(a),r1*std::cos(b),y1,r1*std::sin(b),tower?.38:.14,color);
-            lattice_beam(mesh,x,z,rotation,ground,r0*std::cos(a),y0,r0*std::sin(a),r0*std::cos(b),y0,r0*std::sin(b),tower?.35:.14,color);
-        }
-    }
-    if(tower) {
-        append_cylinder(mesh,x,z,rotation,0,0,8,ground+112,1,20,m.steel);
-        append_cylinder(mesh,x,z,rotation,0,0,7.5,ground+113,4,20,m.window);
-        append_cylinder(mesh,x,z,rotation,0,0,8,ground+117,.6,20,m.white);
-    }
-    for(int j=0;j<3;++j) {
-        const double a=tau*j/3;
-        append_box(mesh,x,z,rotation,2*std::cos(a),2*std::sin(a),.6,.8,ground+height-7,4,m.white,a);
-    }
-    append_cylinder(mesh,x,z,rotation,0,0,.25,ground+height,.25,8,m.safety_red);
-    append_perimeter(mesh,x,z,rotation,site,site,ground,m.steel,0,4);
-}
+#include "engine/graphics/reference_batch/utility_telecom.h"
 
 } // namespace
 
@@ -1156,6 +984,10 @@ std::pair<double, double> utility_facility_render_dimensions(
     switch (kind) {
     case ui::UtilityFacilityKind::WaterPlant: return {200.0, 150.0};
     case ui::UtilityFacilityKind::SewagePlant: return {220.0, 160.0};
+    case ui::UtilityFacilityKind::SewagePlantCompact: return {90.0, 65.0};
+    case ui::UtilityFacilityKind::WaterTowerSmall: return {12.0, 12.0};
+    case ui::UtilityFacilityKind::WaterTowerMedium: return {18.0, 18.0};
+    case ui::UtilityFacilityKind::WaterTowerLarge: return {24.0, 24.0};
     case ui::UtilityFacilityKind::OilPowerPlant: return {300.0, 240.0};
     case ui::UtilityFacilityKind::Landfill: return {200.0, 160.0};
     case ui::UtilityFacilityKind::WasteIncinerator: return {120.0, 90.0};
@@ -1166,6 +998,8 @@ std::pair<double, double> utility_facility_render_dimensions(
     case ui::UtilityFacilityKind::SewageLiftStation: return {14.0, 12.0};
     case ui::UtilityFacilityKind::PocketPark: return {50.0, 50.0};
     case ui::UtilityFacilityKind::StationPlaza: return {70.0, 45.0};
+    case ui::UtilityFacilityKind::DistrictPark: return {60.0, 45.0};
+    case ui::UtilityFacilityKind::DisasterPark: return {160.0, 125.0};
     case ui::UtilityFacilityKind::MegaSolar: return {240.0, 200.0};
     case ui::UtilityFacilityKind::WindTurbine: return {40.0, 40.0};
     case ui::UtilityFacilityKind::LargeWindTurbine: return {100.0, 100.0};
@@ -1190,9 +1024,9 @@ bool utility_facility_terrain_supported(ui::UtilityFacilityKind kind, double x, 
     return grounding.placement_height - grounding.foundation_bottom - .08 <= 2.5;
 }
 
-RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
+static RoadRenderMesh build_utility_facility_geometry(ui::UtilityFacilityKind kind,
     double x, double z, double rotation, const terrain::TerrainHeightfield* terrain,
-    bool preview, bool placement_valid, const RoadRenderMesh* authored_model) {
+    bool preview, bool placement_valid, const RoadRenderMesh* authored_model, UtilityFacilityRendering appearance) {
     RoadRenderMesh mesh;
     const auto [width, depth] = utility_facility_render_dimensions(kind);
     const auto grounding = sample_facility_grounding(terrain, x, z, rotation,
@@ -1240,20 +1074,69 @@ RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
         kind==ui::UtilityFacilityKind::SewageOutfall;
     const bool small_pump=kind==ui::UtilityFacilityKind::WellPump ||
         kind==ui::UtilityFacilityKind::SewageLiftStation;
-    if(waterfront || small_pump) {
-        const double deck=waterfront ? 1.2 : 0.;
-        const auto base=make_material({.95F,.95F,.95F,1},.03F,.9F,0,1372U,preview,placement_valid);
-        append_box(mesh,x,z,rotation,0,waterfront ? -3.575 : 0.,width-.2,
-            waterfront ? 17.65 : depth-.2,grounding.foundation_bottom,
-            ground+deck+.05-grounding.foundation_bottom,base);
-        const batch_water_sites::Site pump{mesh,x,z,rotation,ground+deck,m,preview,placement_valid,true};
-        switch(kind) {
-        case ui::UtilityFacilityKind::WaterIntakePump: batch_intake_site::build(pump); break;
-        case ui::UtilityFacilityKind::WellPump: batch_well_site::build(pump); break;
-        case ui::UtilityFacilityKind::SewageOutfall: batch_outfall_site::build(pump); break;
-        case ui::UtilityFacilityKind::SewageLiftStation: batch_lift_site::build(pump); break;
-        default: break;
+    if (waterfront) {
+        // The occupied lot ends at +depth/2. Only the bridge or pipe
+        // extends across the intervening bank to the sampled water surface.
+        double c = std::cos(rotation), sn = std::sin(rotation);
+        double edge = depth*.5, surface = ground-.8, bed = ground-3.0;
+        bool found_water = false;
+        const auto wet_at = [&](double offset) -> std::optional<double> {
+            if (!terrain) return std::nullopt;
+            const double wx = x-offset*sn, wz = z+offset*c;
+            if (appearance.water) {
+                const auto sample = appearance.water->sample(wx,wz,terrain->config().sample_spacing);
+                if (sample) return sample.surface_level;
+                if (sample.status == terrain::WaterSampleStatus::Dry) return std::nullopt;
+            }
+            const float height = terrain->sample_render_height(wx,wz);
+            const auto water = terrain::classify_water_sample(*terrain,wx,wz,height,0,1,
+                static_cast<std::int64_t>(std::floor(wx/terrain->config().sample_spacing)));
+            if (water.water) return water.surface_level;
+            return std::nullopt;
+        };
+        const auto locate_shore = [&] {
+            for (double d = depth*.5; d <= depth*.5+12.0; d+=.5) {
+                if (const auto level = wet_at(d)) {
+                    edge = d;
+                    surface = *level;
+                    return true;
+                }
+            }
+            return false;
+        };
+        found_water = locate_shore();
+        if (!found_water && std::abs(sn)>.001) {
+            // Legacy shoreline saves used the opposite sign on yaw.
+            sn = -sn;
+            found_water = locate_shore();
+            if (found_water) rotation = -rotation;
+            else sn = -sn;
         }
+        // Move the intake far enough into the water to keep the bridge span
+        // open, while permitting a shallower site along a narrow channel.
+        double intake_offset = 3.8;
+        if (found_water) {
+            for (double d = intake_offset; d >= 1.0; d-=.4) {
+                if (!wet_at(edge+d)) continue;
+                intake_offset = d;
+                break;
+            }
+            bed = terrain->sample_render_height(x-(edge+intake_offset)*sn,z+(edge+intake_offset)*c);
+        }
+        const batch_water_sites::Site site{mesh,x,z,rotation,ground,m,preview,placement_valid,true};
+        if (kind == ui::UtilityFacilityKind::WaterIntakePump)
+            batch_intake_site::build(site,depth*.5,edge+intake_offset,surface-ground,bed-ground);
+        else
+            batch_outfall_site::build(site,depth*.5,edge,surface-ground,appearance.discharging && found_water);
+        return mesh;
+    }
+    if (small_pump) {
+        const auto base=make_material({.95F,.95F,.95F,1},.03F,.9F,0,1372U,preview,placement_valid);
+        append_box(mesh,x,z,rotation,0,0,width-.2,depth-.2,grounding.foundation_bottom,
+            ground+.05-grounding.foundation_bottom,base);
+        const batch_water_sites::Site pump{mesh,x,z,rotation,ground,m,preview,placement_valid,true};
+        if (kind == ui::UtilityFacilityKind::WellPump) batch_well_site::build(pump);
+        else batch_lift_site::build(pump);
         return mesh;
     }
 
@@ -1263,23 +1146,34 @@ RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
     constexpr double foundation_top_offset = 0.04;
     const bool wind_site = kind == ui::UtilityFacilityKind::WindTurbine ||
         kind == ui::UtilityFacilityKind::LargeWindTurbine;
-    const auto foundation = (kind == ui::UtilityFacilityKind::WaterPlant ||
-        kind == ui::UtilityFacilityKind::SewagePlant) ?
+    const auto foundation = (kind == ui::UtilityFacilityKind::WaterPlant || ui::is_sewage_plant(kind)) ?
         make_material({1,1,1,1},.03F,.9F,0,1371U,preview,placement_valid) : concrete;
     append_box(mesh, x, z, rotation, 0.0, 0.0, width - 0.20,
         depth - 0.20, grounding.foundation_bottom,
         ground + foundation_top_offset - grounding.foundation_bottom,
         wind_site ? soil_cap : foundation);
-    if (kind == ui::UtilityFacilityKind::OilPowerPlant ||
-        kind == ui::UtilityFacilityKind::MegaSolar ||
-        kind == ui::UtilityFacilityKind::WindTurbine ||
-        kind == ui::UtilityFacilityKind::LargeWindTurbine) {
-        batch_utility_power::realistic(mesh, kind, x, z, rotation, ground, m, preview, placement_valid);
+    const batch_water_sites::Site power_site{mesh,x,z,rotation,ground,m,preview,placement_valid,true};
+    if (kind == ui::UtilityFacilityKind::OilPowerPlant) {
+        batch_utility_power::oil(power_site);
+        return mesh;
+    }
+    if (kind == ui::UtilityFacilityKind::MegaSolar) {
+        batch_utility_power::solar(power_site);
         return mesh;
     }
     if (kind == ui::UtilityFacilityKind::NuclearPowerPlant) {
-        batch_utility_nuclear::realistic(mesh, x, z, rotation, ground, m, preview, placement_valid);
+        batch_utility_nuclear::build(power_site);
         return mesh;
+    }
+    if (wind_site) {
+        const bool large = kind == ui::UtilityFacilityKind::LargeWindTurbine;
+        batch_utility_power::wind_ground(power_site,large);
+        // HDR builds this same prefix with an empty authored model and attaches
+        // the authored rotor/tower (and its beacon metadata) in a second step.
+        if (authored_model == nullptr) {
+            batch_utility_power::wind_turbine(power_site,large);
+            return mesh;
+        }
     }
     const auto batch_body_first=mesh.vertices.size();
     const auto oil_smoke = [&] (double local_z, double top_height) {
@@ -1294,11 +1188,20 @@ RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
             seed,2U);
     };
     const batch_water_sites::Site site{mesh,x,z,rotation,ground,m,preview,placement_valid,
-        kind == ui::UtilityFacilityKind::WaterPlant || kind == ui::UtilityFacilityKind::SewagePlant};
+        kind == ui::UtilityFacilityKind::WaterPlant || ui::is_sewage_plant(kind) || ui::is_water_tower(kind),
+        kind == ui::UtilityFacilityKind::SewagePlantCompact};
     switch (kind) {
     case ui::UtilityFacilityKind::WaterPlant: batch_water_sites::build(site); return mesh;
     case ui::UtilityFacilityKind::SewagePlant: batch_sewage_site::build(site); return mesh;
-    case ui::UtilityFacilityKind::Landfill: batch_landfill_site::build(site); return mesh;
+    case ui::UtilityFacilityKind::SewagePlantCompact: batch_sewage_site::build_compact(site); return mesh;
+    case ui::UtilityFacilityKind::WaterTowerSmall:
+    case ui::UtilityFacilityKind::WaterTowerMedium:
+    case ui::UtilityFacilityKind::WaterTowerLarge: batch_water_towers::build(site,kind,width); return mesh;
+    case ui::UtilityFacilityKind::Landfill: batch_landfill_site::build(site,std::min(appearance.landfill_fill_stage,10U)); return mesh;
+    case ui::UtilityFacilityKind::PocketPark: batch_park_sites::pocket(site); return mesh;
+    case ui::UtilityFacilityKind::StationPlaza: batch_park_sites::plaza(site); return mesh;
+    case ui::UtilityFacilityKind::DistrictPark: batch_park_sites::district(site); return mesh;
+    case ui::UtilityFacilityKind::DisasterPark: batch_park_sites::disaster(site); return mesh;
     case ui::UtilityFacilityKind::WasteIncinerator: {
         batch_incinerator_site::build(site);
         if (!preview) { const double c=std::cos(rotation), sn=std::sin(rotation);
@@ -1320,9 +1223,11 @@ RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
     }
     switch (kind) {
     case ui::UtilityFacilityKind::RadioMast:
+        batch_utility_telecom::radio_mast(power_site); break;
     case ui::UtilityFacilityKind::TelecomTower:
+        batch_utility_telecom::telecom_tower(power_site); break;
     case ui::UtilityFacilityKind::ServerFarm:
-        telecom_facility_mesh(mesh,kind,x,z,rotation,ground,m,preview,placement_valid); break;
+        batch_utility_telecom::server_farm(power_site); break;
     case ui::UtilityFacilityKind::WaterPlant:
         water_tower_mesh(mesh, x, z, rotation, ground, m); break;
     case ui::UtilityFacilityKind::SewagePlant:
@@ -1340,10 +1245,6 @@ RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
         landfill_mesh(mesh, x, z, rotation, ground, m); break;
     case ui::UtilityFacilityKind::WasteIncinerator:
         waste_incinerator_mesh(mesh, x, z, rotation, ground, m); break;
-    case ui::UtilityFacilityKind::PocketPark:
-        pocket_park_mesh(mesh, x, z, rotation, ground, m,preview,placement_valid); break;
-    case ui::UtilityFacilityKind::StationPlaza:
-        station_plaza_mesh(mesh, x, z, rotation, ground, m); break;
     case ui::UtilityFacilityKind::MegaSolar:
     case ui::UtilityFacilityKind::WindTurbine:
     case ui::UtilityFacilityKind::LargeWindTurbine:
@@ -1376,11 +1277,20 @@ RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
     return mesh;
 }
 
+RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
+    double x, double z, double rotation, const terrain::TerrainHeightfield* terrain,
+    bool preview, bool placement_valid, const RoadRenderMesh* authored_model, UtilityFacilityRendering appearance) {
+    auto mesh = build_utility_facility_geometry(kind,x,z,rotation,terrain,preview,
+        placement_valid,authored_model,appearance);
+    fill_building_surface_images(mesh);
+    return mesh;
+}
+
 RoadRenderMesh build_utility_facility_preview_mesh(ui::UtilityFacilityKind kind,
     double x, double z, double rotation, const terrain::TerrainHeightfield* terrain,
-    bool placement_valid, const RoadRenderMesh* authored_model) {
+    bool placement_valid, const RoadRenderMesh* authored_model, UtilityFacilityRendering appearance) {
     return build_utility_facility_mesh(kind, x, z, rotation, terrain, true,
-        placement_valid, authored_model);
+        placement_valid, authored_model, appearance);
 }
 
 } // namespace metroplex::graphics

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include "engine/graphics/geometry_checksum.h"
 #include "engine/graphics/async_building_base.h"
+#include "engine/graphics/building_base_package.h"
 #include "engine/graphics/tile_vertex_dictionary.h"
 #include "engine/graphics/tile_mesh_compaction.h"
 #include "engine/graphics/actor_mesh_welding.h"
@@ -226,6 +227,29 @@ void verify_memory_storage() {
         require((vertex.attribute>>24U)==254U,"shared shape lost surface tag");
     }
 }
+void verify_building_package() {
+    const auto path=std::filesystem::temp_directory_path()/"metroplex-building-package-test.mpx";
+    auto tile=std::make_shared<graphics::BuildingBaseTile>();
+    tile->tile={-3,7};tile->lod=graphics::BuildingBaseLod::Far;
+    tile->mesh.vertices.resize(3);tile->mesh.indices={0,1,2};tile->surface_tags={2,3,4};
+    tile->metrics.authored_buildings=1;tile->metrics.rendered_building_ids={42};
+    const std::array<graphics::BuildingPackageEntry,1> input{{{123,tile}}};
+    require(graphics::write_building_package(path,456,input),"building package write failed");
+    const auto loaded=graphics::read_building_package(path,456);
+    require(loaded.size()==1 && loaded.at(tile->tile.key()).semantic_revision==123 &&
+        loaded.at(tile->tile.key()).tile->mesh.indices==tile->mesh.indices &&
+        loaded.at(tile->tile.key()).tile->surface_tags==tile->surface_tags &&
+        loaded.at(tile->tile.key()).tile->metrics.rendered_building_ids==tile->metrics.rendered_building_ids &&
+        loaded.at(tile->tile.key()).tile->metrics.authored_buildings==1,
+        "building package round trip changed tile data");
+    require(graphics::read_building_package(path,457).empty(),"stale building package accepted");
+    {
+        std::fstream file(path,std::ios::binary|std::ios::in|std::ios::out);
+        file.seekp(-1,std::ios::end);const char byte=0x42;file.write(&byte,1);
+    }
+    require(graphics::read_building_package(path,456).empty(),"corrupt building package accepted");
+    std::filesystem::remove(path);
+}
 void verify_construction_groups() {
     std::vector<std::pair<std::uint64_t,int>> uploads{{3,30},{1,10},{4,40},{2,20},{5,50},{6,60}};
     const std::unordered_map<std::uint64_t,std::uint64_t> coordinates{{1,10},{2,10},{3,20},{4,20}};
@@ -233,6 +257,26 @@ void verify_construction_groups() {
     require(ends==std::vector<std::size_t>{2,4,6},"body/ground pair split or facility tail lost");
     require(uploads==std::vector<std::pair<std::uint64_t,int>>{{1,10},{2,20},{3,30},{4,40},{5,50},{6,60}},
         "spatial publication changed, lost or reordered a tile within its group");
+    const auto tile_key=[](std::int32_t x,std::int32_t z) {
+        return (std::uint64_t(static_cast<std::uint32_t>(x))<<32U) | static_cast<std::uint32_t>(z);
+    };
+    std::vector<std::pair<std::uint64_t,int>> prioritized{{1,1},{2,2},{3,3},{4,4},{5,5}};
+    const std::unordered_map<std::uint64_t,std::uint64_t> tile_groups{
+        {1,tile_key(4,0)},{2,tile_key(-1,0)},{3,tile_key(4,0)},{4,tile_key(-1,0)}};
+    const auto prioritized_ends=graphics::construction_spatial_groups(prioritized,tile_groups,-64.0,64.0,true);
+    require(prioritized_ends==std::vector<std::size_t>{2,4,5} &&
+        prioritized[0].first==2 && prioritized[1].first==4 && prioritized[2].first==1 &&
+        prioritized[3].first==3 && prioritized[4].first==5,
+        "camera priority split a body/ground pair or misplaced the facility tail");
+    std::vector<std::pair<std::uint64_t,int>> first_view{{1,1},{2,2},{3,3},{4,4},{5,5}};
+    const std::unordered_set<std::uint64_t> visible_groups{tile_key(4,0)};
+    const auto first_view_ends=graphics::construction_spatial_groups(first_view,tile_groups,
+        -64.0,64.0,true,&visible_groups);
+    require(first_view_ends==std::vector<std::size_t>{1,3,5} && first_view[0].first==5 &&
+        first_view[1].first==1 && first_view[2].first==3 && first_view[3].first==2 && first_view[4].first==4,
+        "first-view ordering did not keep facilities and complete visible groups first");
+    require(graphics::construction_tile_distance(tile_key(-1,0),-64.0,64.0)==0.0,
+        "negative tile coordinate decoded incorrectly");
     require(graphics::construction_upload_slice_ms(0,false)==1.5 &&
         graphics::construction_upload_slice_ms(4,false)==2.0 &&
         graphics::construction_upload_slice_ms(100,false)==2.0 &&
@@ -436,6 +480,7 @@ int main(int argc,char** argv) {
     if(argc==2 && std::string_view(argv[1])=="--benchmark-catalog") {
         benchmark_catalog_copy();return 0;
     }
+    verify_building_package();
     verify_construction_groups();
     verify_dictionary_growth();
     verify_local_lamp_tiles();
@@ -603,6 +648,85 @@ int main(int argc,char** argv) {
         auto first=drain(worker);
         require(first&&first->tiles.size()==3&&first->rebuilt_tiles==3,"initial tiles missing");
         geometry_equal(*first,system,catalog,root,terrain,720);
+        {
+            // Monthly tenant changes must identify only the owning body tile,
+            // so publishing it invalidates that tile's two optional LODs only.
+            auto tenant_city=system;
+            graphics::AsyncBuildingBase tenant_worker;
+            tenant_worker.request(tenant_city,catalog,root,terrain,720,1);
+            const auto before_tenant=drain(tenant_worker);
+            require(tenant_city.set_tenant_appearance(initial.buildings[0].id,
+                building::TenantAppearance::Retail),"tenant appearance did not change");
+            tenant_worker.request(tenant_city,catalog,root,terrain,720,1);
+            const auto after_tenant=drain(tenant_worker);
+            require(before_tenant && after_tenant && after_tenant->rebuilt_tiles==1 &&
+                after_tenant->reused_tiles==2,"tenant change invalidated unrelated body tiles");
+            std::size_t retained=0;
+            for(const auto& tile:after_tenant->tiles)
+                retained+=std::find(before_tenant->tiles.begin(),before_tenant->tiles.end(),tile)!=
+                    before_tenant->tiles.end() ? 1U : 0U;
+            require(retained==2,"tenant change discarded unrelated immutable tile geometry");
+            std::size_t changed_content=0;
+            for(const auto& tile:after_tenant->tiles) {
+                const auto previous=std::find_if(before_tenant->tiles.begin(),before_tenant->tiles.end(),
+                    [&](const auto& old){return old->tile.key()==tile->tile.key();});
+                require(previous!=before_tenant->tiles.end() && tile->content_revision!=0,
+                    "tenant tile lost its content identity");
+                changed_content+=(*previous)->content_revision!=tile->content_revision ? 1U : 0U;
+            }
+            require(changed_content==1,"tenant content identity invalidated unrelated detail tiles");
+            require(!tenant_city.set_tenant_appearance(initial.buildings[0].id,
+                building::TenantAppearance::Retail),"unchanged tenant forced refresh");
+        }
+        graphics::AsyncBuildingBase progress_worker;
+        progress_worker.request_shared(std::make_shared<const building::ParcelBuildingSystem>(system),catalog,root,
+            terrain,720,1,graphics::GrowableMeshLayer::CompactBase,{},terrain.render_world_snapshot(),{},true);
+        const auto progress_scene=drain(progress_worker);
+        std::size_t progress_count=0;
+        while (const auto tile=progress_worker.poll_progress()) {
+            require(std::find(progress_scene->tiles.begin(),progress_scene->tiles.end(),tile)!=progress_scene->tiles.end(),
+                "progress tile did not belong to the completed immutable scene");
+            ++progress_count;
+        }
+        require(progress_count==progress_scene->tiles.size(),"initial progress tiles were lost");
+        progress_worker.request_shared(std::make_shared<const building::ParcelBuildingSystem>(system),catalog,root,
+            terrain,720,1,graphics::GrowableMeshLayer::CompactBase,{},terrain.render_world_snapshot(),{},true);
+        (void)drain(progress_worker);
+        progress_worker.invalidate();
+        require(!progress_worker.poll_progress(),"invalidated request retained progress tiles");
+        graphics::RoadCamera progress_camera{};
+        progress_camera.center_x=12000.0; progress_camera.center_y=12000.0;
+        const auto progress_view=graphics::building_base_view(progress_camera,1080);
+        graphics::AsyncBuildingBase view_reference, view_prioritized;
+        view_reference.request_shared(std::make_shared<const building::ParcelBuildingSystem>(system),catalog,root,
+            terrain,720,1,graphics::GrowableMeshLayer::CompactBase,{},terrain.render_world_snapshot(),progress_view);
+        view_prioritized.request_shared(std::make_shared<const building::ParcelBuildingSystem>(system),catalog,root,
+            terrain,720,1,graphics::GrowableMeshLayer::CompactBase,{},terrain.render_world_snapshot(),progress_view,true);
+        const auto reference_scene=drain(view_reference);
+        const auto prioritized_scene=drain(view_prioritized);
+        require(reference_scene->revision==prioritized_scene->revision &&
+            reference_scene->content_hash==prioritized_scene->content_hash,
+            "camera-priority execution changed canonical scene identity");
+        const auto worker_package_path=std::filesystem::temp_directory_path()/"metroplex-building-worker-test.mpx";
+        graphics::AsyncBuildingBase package_writer;
+        package_writer.request_shared(std::make_shared<const building::ParcelBuildingSystem>(system),catalog,root,
+            terrain,720,1,graphics::GrowableMeshLayer::CompactBase,{},terrain.render_world_snapshot(),{},false,
+            worker_package_path,true);
+        const auto exported_scene=drain(package_writer);
+        graphics::AsyncBuildingBase package_reader;
+        package_reader.request_shared(std::make_shared<const building::ParcelBuildingSystem>(system),catalog,root,
+            terrain,720,1,graphics::GrowableMeshLayer::CompactBase,{},terrain.render_world_snapshot(),{},false,
+            worker_package_path,false);
+        const auto imported_scene=drain(package_reader);
+        require(imported_scene->package_tiles==exported_scene->tiles.size() &&
+            imported_scene->content_hash==exported_scene->content_hash &&
+            imported_scene->revision==exported_scene->revision,
+            "building worker package changed canonical geometry or missed tiles");
+        geometry_equal(*imported_scene,system,catalog,root,terrain,720);
+        for(std::size_t i=0;i<imported_scene->tiles.size();++i)
+            require(imported_scene->tiles[i]->content_revision==exported_scene->tiles[i]->content_revision &&
+                imported_scene->tiles[i]->content_revision!=0,"package reuse lost body content identity");
+        std::filesystem::remove(worker_package_path);
         graphics::AsyncBuildingBase serial_worker(false);
         serial_worker.request_shared(std::make_shared<const building::ParcelBuildingSystem>(system),catalog,root,terrain,720,1,graphics::GrowableMeshLayer::CompactBase,{},terrain.render_world_snapshot());const auto serial_first=drain(serial_worker);
         require(serial_first && serial_first->content_hash==first->content_hash && serial_first->revision==first->revision,
@@ -709,8 +833,8 @@ int main(int argc,char** argv) {
         require(relocated->rebuilt_tiles==1,"move rebuilt unrelated tiles");
         geometry_equal(*relocated,system,catalog,root,terrain,760);
         // Raise the complete footprint of the negative-coordinate building.
-        // Terrain invalidation is conservative: actual fitted footprint probes
-        // need not coincide with the parcel probes used in body revision hashes.
+        // Fitted footprint probes can differ from parcel probes; the edited
+        // building updates while unrelated body tiles remain cached.
         for (std::int32_t x=-5;x<=-4;++x) {
             auto& page=terrain.ensure_resident({x,0});
             std::fill(page.heights.begin(),page.heights.end(),2.0F);page.edited=true;++page.version;
@@ -718,7 +842,8 @@ int main(int argc,char** argv) {
         terrain.notify_render_content_changed();
         worker.request(system,catalog,root,terrain,760,1);
         auto raised=drain(worker);
-        require(raised&&raised->rebuilt_tiles==3,"terrain edit retained potentially stale fitted grounding");
+        require(raised&&raised->rebuilt_tiles==1&&raised->reused_tiles==2,
+            "terrain edit did not isolate the affected fitted grounding");
         geometry_equal(*raised,system,catalog,root,terrain,760);
         // Several queued snapshots resolve to the newest complete scene only;
         // mutating/destroying their caller-side system cannot affect the jobs.
@@ -734,6 +859,11 @@ int main(int argc,char** argv) {
         worker.request(system,catalog,root,terrain,820,3);
         auto reset=drain(worker);
         require(reset&&reset->rebuilt_tiles==3,"invalidate reused old cache generation");
+        const std::weak_ptr<const graphics::BuildingBaseScene> released_scene=reset;
+        const std::weak_ptr<const graphics::BuildingBaseTile> cached_tile=reset->tiles.front();
+        reset.reset();
+        require(released_scene.expired(),"body worker retained an unnecessary full published scene");
+        require(!cached_tile.expired(),"dropping publication metadata removed needed worker cache geometry");
         // Demolition publishes a complete empty scene plus all tombstones.
         auto demolished=moved;
         for(auto& entity:demolished.buildings) entity.lifecycle=building::BuildingLifecycleState::Demolished;
@@ -742,6 +872,7 @@ int main(int argc,char** argv) {
         auto cleared=drain(worker);
         require(cleared&&cleared->tiles.empty()&&cleared->removed_tiles.size()==3,
             "demolition retained old geometry or omitted tombstones");
+        require(cached_tile.expired(),"demolished body geometry remained pinned by publication metadata");
         require(first->metrics.authored_buildings==3&&!first->tiles[0]->decoded_geometry().indices.empty(),
             "later changes mutated previously published immutable scene");
         // Uncertified far substitution is disabled. Moving the focus must
@@ -803,6 +934,14 @@ int main(int argc,char** argv) {
         const auto returned_far=drain(distance_worker);
         require(returned_far && returned_far->metrics.rendered_building_ids==full->metrics.rendered_building_ids,
             "zooming back into a district lost a building");
+        for(const auto& representation:{far_scene,district_scene,returned_far})
+            for(const auto& tile:representation->tiles) {
+                const auto source_tile=std::find_if(full->tiles.begin(),full->tiles.end(),
+                    [&](const auto& candidate){return candidate->tile.key()==tile->tile.key();});
+                require(source_tile!=full->tiles.end() && tile->content_revision!=0 &&
+                    tile->content_revision==(*source_tile)->content_revision,
+                    "pure body LOD switch invalidated optional detail content");
+            }
         // Bounds must contain the shader-transformed geometry, including the
         // foundation's independent vertical scale and rotated roof/attachments.
         graphics::FallbackBuildingMeshAtlas atlas;

@@ -1,7 +1,7 @@
 {
   "id": "res-medium-ka-mansion5-01",
-  "revision": 1,
-  "name": "Key Art 5 Storey Mansion",
+  "revision": 2,
+  "name": "玄関ポーチ付き五階棟",
   "use": "residential",
   "density": "medium",
   "level": 1,
@@ -12,50 +12,117 @@
   "variants": 0,
   "masses": [
     {
-      "width": 14,
-      "depth": 11,
+      "width": 12.78,
+      "depth": 10.5064,
+      "x": 0.0,
+      "z": -1.3122,
+      "base": 0,
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0,
+      "span": 3.8,
+      "apartment_entries": [
+        {
+          "x": 0,
+          "width": 1.9
+        }
+      ],
+      "storeys": [
+        {
+          "finish": "sprayed-plaster",
+          "color": "#d1c9b9",
+          "window": "sliding",
+          "window_width": 1.6,
+          "window_height": 1.8,
+          "sill": 0.25,
+          "count": 1,
+          "height": 2.897,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#534d46",
+            "depth": 0.14
+          }
+        }
+      ]
+    },
+    {
+      "width": 12.78,
+      "depth": 11.42,
+      "x": 0.0,
+      "z": -0.8554,
+      "base": 3.047,
       "roof": "flat-parapet",
       "roof_material": "membrane",
       "roof_pitch_deg": 0,
       "eave": 0,
-      "span": 3,
+      "span": 3.8,
+      "apartment_entries": [],
       "storeys": [
         {
-          "count": 1,
-          "height": 3,
           "finish": "sprayed-plaster",
           "color": "#d1c9b9",
           "window": "sliding",
           "window_width": 1.6,
           "window_height": 1.8,
           "sill": 0.25,
-          "balcony": "none"
-        },
-        {
           "count": 4,
-          "height": 3,
-          "finish": "sprayed-plaster",
-          "color": "#d1c9b9",
-          "window": "sliding",
-          "window_width": 1.6,
-          "window_height": 1.8,
-          "sill": 0.25,
-          "balcony": "solid-parapet",
-          "balcony_depth": 0.8,
-          "guard_material": "lattice"
+          "height": 2.897,
+          "window_frame": {
+            "width": 0.052,
+            "color": "#534d46",
+            "depth": 0.14
+          },
+          "balcony": "railing",
+          "balcony_depth": 1.12,
+          "guard_material": "glass",
+          "rail_frame_color": "#534d46",
+          "balcony_boxes": {
+            "pitch": 3.8,
+            "depth": 0.88,
+            "rail_kind": "glass",
+            "width": 2.85,
+            "laundry_pole": 0.38
+          },
+          "opposite_balcony": false
         }
       ],
-      "z": -1
+      "soffit": true
     }
   ],
   "ground": "residential",
   "attachments": {
     "ac_units": 3,
-    "laundry_poles": true
+    "laundry_poles": true,
+    "external_stair": false,
+    "roof_sign_box": false,
+    "rooftop_tank": false,
+    "rooftop_cooling": false,
+    "antenna": false,
+    "satellite_dish": false,
+    "bicycle_shelter": true,
+    "garden_trees": 1,
+    "entrance_canopy": false
   },
   "site": {
-    "kind": "default",
+    "kind": "landscaped",
+    "boundary": "none",
+    "life": "light",
     "carport": false,
-    "street_wall": false
+    "street_wall": false,
+    "planting_beds": [
+      {
+        "x": -3.834,
+        "z": 7.3,
+        "width": 2.939,
+        "depth": 1.15
+      },
+      {
+        "x": 3.834,
+        "z": 7.3,
+        "width": 2.939,
+        "depth": 1.15
+      }
+    ]
   }
 }

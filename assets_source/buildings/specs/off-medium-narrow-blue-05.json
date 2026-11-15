@@ -1,150 +1,151 @@
 {
-  "extends": "ribbon-office",
   "id": "off-medium-narrow-blue-05",
-  "revision": 4,
-  "name": "青緑タイルと低い切妻冠の細身ビル",
+  "revision": 5,
+  "name": "浅い切妻冠と分割ルーバーの細身事務所",
   "use": "office",
   "density": "medium",
   "level": 2,
-  "lot_width": 11,
-  "lot_depth": 15,
+  "lot_width": 11.0,
+  "lot_depth": 15.0,
   "frontage": 11,
   "seed": 83041009,
+  "variants_count": 5,
+  "variants": 4,
+  "office_curtain_wall": true,
+  "ground": "lobby",
+  "storefront": {
+    "type": "glass-sash",
+    "bays": 1,
+    "signs": []
+  },
   "masses": [
     {
       "width": {
-        "min": 7.04,
-        "max": 8
+        "min": 7.78,
+        "max": 7.9
       },
       "depth": {
-        "min": 10.08,
-        "max": 11.2
+        "min": 10.82,
+        "max": 11.0
       },
-      "x": -0.2,
-      "z": 0.5,
+      "x": -0.1,
+      "z": 0.7,
       "base": 0,
-      "roof": {
-        "any": [
-          "gable",
-          "hip"
-        ]
-      },
-      "roof_material": "folded-metal",
-      "roof_pitch_deg": {
-        "min": 8,
-        "max": 15
-      },
-      "eave": 0.2,
-      "span": {
-        "min": 3.162,
-        "max": 3.57
-      },
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.03,
+      "span": 2.24,
       "storeys": [
         {
           "count": 1,
-          "height": {
-            "min": 3.44,
-            "max": 3.56
-          },
-          "finish": "ceramic-tile",
-          "color": {
-            "any": [
-              "#617d82",
-              "#6f787b",
-              "#6c827c"
-            ]
-          },
+          "height": 3.5,
+          "finish": "exposed-concrete",
+          "color": "#a7a6a0",
           "window": "fixed",
-          "window_width": {
-            "min": 1.62,
-            "max": 1.8
-          },
-          "window_height": {
-            "min": 1.88,
-            "max": 2
-          },
-          "sill": 0.5,
-          "balcony": "none"
+          "window_width": 1.26,
+          "window_height": 1.36,
+          "sill": 0.78,
+          "window_frame": {
+            "width": 0.09,
+            "depth": 0.17,
+            "color": "#3d494b"
+          }
         },
         {
-          "count": {
-            "min": 4,
-            "max": 6
-          },
-          "height": {
-            "min": 2.94,
-            "max": 3.06
-          },
+          "count": 5,
+          "height": 2.668,
           "finish": "ceramic-tile",
           "color": {
             "any": [
-              "#758082",
-              "#6f787b",
-              "#6c827c"
+              "#62797b",
+              "#6e7b80",
+              "#657b76"
             ]
           },
-          "window": "ribbon",
+          "window": "louvre",
           "window_width": {
-            "min": 1.08,
-            "max": 1.2
+            "min": 1.42,
+            "max": 1.65
           },
-          "window_height": {
-            "min": 1.504,
-            "max": 1.6
+          "window_height": 1.83,
+          "sill": 0.57,
+          "window_frame": {
+            "width": 0.09,
+            "depth": 0.2,
+            "color": "#4a5d5d"
           },
-          "sill": 0.8,
-          "balcony": "none",
-          "side_tall_windows": true,
-          "spandrel_color": {
-            "any": [
-              "#47636d",
-              "#50676b",
-              "#406674"
-            ]
-          }
+          "window_surround": {
+            "color": "#686d69",
+            "width": 0.12
+          },
+          "highside_ribbon": true,
+          "pilasters": true
         }
       ],
-      "podium_storeys": 1,
-      "podium_finish": "exposed-concrete",
-      "podium_color": {
-        "any": [
-          "#b0aa98",
-          "#b9ae96",
-          "#a9ad9f"
-        ]
-      }
+      "windowless_sides": [
+        "left"
+      ],
+      "loading_entrances": [
+        {
+          "side": "back",
+          "position": 2.0,
+          "count": 1,
+          "width": 1.15,
+          "height": 2.15,
+          "personnel": true
+        }
+      ]
+    },
+    {
+      "width": 5.8,
+      "depth": 4.0,
+      "x": -0.1,
+      "z": 2.84,
+      "base": 16.84,
+      "roof": "gable",
+      "roof_material": "folded-metal",
+      "roof_pitch_deg": {
+        "min": 18.2,
+        "max": 21
+      },
+      "eave": 0.1,
+      "span": 3,
+      "windowless_sides": [
+        "front",
+        "back",
+        "left",
+        "right"
+      ],
+      "storeys": [
+        {
+          "count": 1,
+          "height": 2,
+          "finish": "metal-siding",
+          "color": "#66777a",
+          "window": "small",
+          "window_width": 0.6,
+          "window_height": 0.45,
+          "sill": 1.2
+        }
+      ],
+      "roof_ridge": "short",
+      "eave_gable": 0.09
     }
   ],
-  "storefront": {
-    "signs": [
-      {
-        "kind": "projecting",
-        "text": "テナント募集",
-        "style": "red-white"
-      }
-    ]
-  },
   "attachments": {
-    "ac_units": {
-      "min": 0,
-      "max": 1
-    },
-    "meters": {
-      "min": 2,
-      "max": 3
-    },
-    "downpipes": {
-      "min": 0,
-      "max": 1
-    },
-    "garden_trees": 0,
-    "bicycle": false
+    "ac_units": 2,
+    "meters": 1,
+    "downpipes": 1,
+    "water_heaters": 0,
+    "entrance_canopy": true,
+    "perforated_screen": false
   },
   "site": {
     "kind": "landscaped",
-    "gate": "centre",
-    "carport": false,
-    "street_wall": false
-  },
-  "variants_count": 5
+    "boundary": "none",
+    "life": "none",
+    "street_wall": false,
+    "carport": false
+  }
 }

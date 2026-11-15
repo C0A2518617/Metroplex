@@ -11,7 +11,8 @@
                     };
                     const auto selected_entity = selection_overlay_enabled ?
                         world_selection.current() : ui::SelectionRef{};
-                    const auto visual_selection = hovered_entity ? hovered_entity : selected_entity;
+                    const auto visible_hover = visible_hover_selection(hovered_entity);
+                    const auto visual_selection = visible_hover ? visible_hover : selected_entity;
                     const auto selected_train = selection_overlay_enabled ? train_selection.current() : std::nullopt;
                     const auto visual_hovered_train = hovered_train && hovered_train!=selected_train ?
                         hovered_train : std::nullopt;
@@ -52,7 +53,7 @@
                                     utility_mesh_cache[index].revision==facility_visual_revision(*facility))
                                     surface=utility_mesh_cache[index].mesh;
                                 else surface=graphics::build_utility_facility_mesh(facility->kind,facility->x,facility->z,
-                                    facility->rotation,&terrain_heightfield,false,true,authored_utility_model(facility->kind));
+                                    facility->rotation,&terrain_heightfield,false,true,authored_utility_model(facility->kind),utility_facility_rendering(*facility));
                             }
                         } else if (selection.kind == ui::SelectionKind::Civic) {
                             const auto facilities=visual_civic.facilities();
@@ -60,7 +61,11 @@
                                 [&](const auto& value) {return value.id==selection.id;});
                             if(facility!=facilities.end()) surface=graphics::build_civic_facility_mesh(*facility,&terrain_heightfield);
                         } else if (selection.kind == ui::SelectionKind::Road) {
-                            if(const auto* mesh=road_cache.segment_mesh(selection.id)) surface=*mesh;
+                            const auto* detailed = selected_road_overlay_lod ?
+                                ready_road_lods[road_lod_index(*selected_road_overlay_lod)].get() : nullptr;
+                            if (!detailed || !detailed->decode_segment_mesh(selection.id, surface)) {
+                                if (const auto* mesh = road_cache.segment_mesh(selection.id)) surface = *mesh;
+                            }
                         } else if (selection.kind == ui::SelectionKind::Station || selection.kind == ui::SelectionKind::Depot) {
                             surface=graphics::rail_object_render_mesh(renderer.rail_mesh_for_selection(),cached_rail_object_ranges,
                                 selection.kind==ui::SelectionKind::Station ? graphics::RailObjectKind::Station :
@@ -83,15 +88,26 @@
                         if (selection.kind != ui::SelectionKind::Building) {
                             append_entity_overlay(entity_geometry(selection));return;
                         }
-                        auto* entry=selection_building_body(selection);
-                        if(!entry)return;
-                        if(!entry->overlay_valid || entry->eye!=overlay_eye || entry->stroke!=stroke ||
-                            entry->fill!=fill || entry->accent!=accent) {
-                            entry->eye=overlay_eye;entry->stroke=stroke;entry->fill=fill;entry->accent=accent;
-                            entry->overlay=graphics::entity_hover_overlay(entry->body,overlay_eye,stroke,fill,accent);
-                            entry->overlay_valid=true;
+                        const auto* building = std::as_const(parcel_buildings).find(
+                            building::BuildingReference{selection.id, selection.generation});
+                        if (!building) return;
+                        const auto footprint = occupied_building_footprint(*building);
+                        const double c = std::cos(footprint.rotation), s = std::sin(footprint.rotation);
+                        const double width = footprint.width * .5 + stroke;
+                        const double depth = footprint.depth * .5 + stroke;
+                        const auto corner = [&](double x, double z) {
+                            return transport::RoadWorldPosition{
+                                footprint.center_x + x*c - z*s, footprint.center_z + x*s + z*c};
+                        };
+                        const std::array corners{corner(-width,-depth), corner(width,-depth),
+                            corner(width,depth), corner(-width,depth)};
+                        auto color = accent;
+                        color[3] = selected_entity == selection ? .98F : .75F;
+                        for (std::size_t index = 0; index < corners.size(); ++index) {
+                            append_utility_overlay_link(entity_overlay, corners[index],
+                                corners[(index + 1U) % corners.size()], terrain_heightfield, color,
+                                std::max(.06, stroke));
                         }
-                        (void)append_rail_preview_mesh(entity_overlay,entry->overlay);
                     };
                     append_selection_overlay(visual_selection);
                     if (selected_entity && selected_entity!=visual_selection)
@@ -107,14 +123,30 @@
                         selected_bus_line!=regional_transport.state().lines.end();
                     if (capture_without_interaction_overlays) {
                         renderer.set_preview_mesh({});
-                    } else if (regional_transport_tool>=0 && regional_transport_tool<3) {
+                    } else if (transport::regional_placement_tool(regional_transport_tool)) {
                         std::string reason;
                         const auto candidate=regional_transport_site(regional_transport_tool,cursor.x,cursor.y,reason);
                         graphics::RoadRenderMesh ghost;
                         const transport::TransportPoint point=candidate?candidate->position:transport::TransportPoint{cursor.x,cursor_surface_elevation,cursor.y};
                         graphics::regional_transport_art::Builder builder{ghost,point,candidate?candidate->rotation:regional_transport_rotation};
-                        graphics::regional_transport_art::facility(builder,static_cast<transport::RegionalTransportKind>(regional_transport_tool));
-                        for(auto& v:ghost.vertices){v.color[0]=candidate?theme_color[0]:.9F;v.color[1]=candidate?theme_color[1]:.15F;v.color[2]=candidate?theme_color[2]:.12F;v.color[3]=.65F;}
+                        graphics::regional_transport_art::facility(builder,static_cast<transport::RegionalTransportKind>(regional_transport_tool),
+                            candidate?candidate->bus_curb.style:transport::BusStopStyle::LegacyShelter);
+                        for(auto& v:ghost.vertices) {
+                            v.color[0]=candidate?theme_color[0]:.9F;
+                            v.color[1]=candidate?theme_color[1]:.15F;
+                            v.color[2]=candidate?theme_color[2]:.12F;
+                            v.color[3]=.65F;
+                            v.road_flags=0U;
+                            v.authored_texture_id=0U;
+                        }
+                        if(candidate && candidate->kind==transport::RegionalTransportKind::BusStop) {
+                            const auto& curb=candidate->bus_curb;
+                            graphics::regional_transport_art::Builder arrow{ghost,
+                                {curb.center_x,regional_transport_height(curb.center_x,curb.center_z),curb.center_z},candidate->rotation};
+                            constexpr graphics::regional_transport_art::Color arrow_tint{.96F,.82F,.27F,.98F};
+                            arrow.box(0,.55,0,.44,.025,4.2,arrow_tint);
+                            arrow.face({-.95,.575,1.9},{0,.575,3.7},{.95,.575,1.9},{-.95,.575,1.9},arrow_tint);
+                        }
                         renderer.set_preview_mesh(std::move(ghost));
                     } else if (regional_bus_draft || regional_bus_selected) {
                         transport::BusRoute draft_route;
@@ -122,12 +154,12 @@
                         const auto& stops=regional_bus_draft?pending_bus_stops:selected_bus_line->stops;
                         if(regional_bus_draft) {
                             transport::BusLine draft;draft.stops=stops;
-                            draft_route=transport::build_bus_route(road_source,regional_transport.state().facilities,draft);
+                            draft_route=transport::build_bus_route(road_source,regional_transport.state().facilities,draft,corridor_runtime.bindings());
                             route=&draft_route;
                         } else {
                             route=regional_transport.route(selected_bus_line->id);
                             if(!route) {
-                                draft_route=transport::build_bus_route(road_source,regional_transport.state().facilities,*selected_bus_line);
+                                draft_route=transport::build_bus_route(road_source,regional_transport.state().facilities,*selected_bus_line,corridor_runtime.bindings());
                                 route=&draft_route;
                             }
                         }
@@ -138,12 +170,6 @@
                         renderer.set_preview_mesh(preview.mesh);
                     } else if (!entity_overlay.vertices.empty() && !entity_overlay.indices.empty()) {
                         renderer.set_preview_mesh(std::move(entity_overlay));
-                    } else if (!hovered_entity && demolition_rail_hover_active && !demolition_rail_hover_edges.empty()) {
-                        auto color=theme_color;color[3]=0.96F;
-                        renderer.set_preview_mesh(graphics::build_rail_service_preview_mesh(
-                                rail_network, demolition_rail_hover_edges,
-                                std::span<const rail::RailServiceStop>{}, color, &terrain_heightfield,
-                                underground_view));
                     } else if (station_module_active) {
                         graphics::RoadRenderMesh ghost;
                         const auto& request = station_module_preview.request;
@@ -425,16 +451,15 @@
                                     utility_facility_preview.footprint.rotation,
                                     &terrain_heightfield, false, true,
                                     authored_utility_model(
-                                        *utility_facility_mode)));
+                                        *utility_facility_mode), {&water_geography}));
                         } else {
                             const auto facility_preview_started = std::chrono::steady_clock::now();
                             auto facility_preview = utility_facility_model_preview(
                                 utility_facility_preview, *utility_facility_mode);
                             apply_theme_to_valid_preview(facility_preview,utility_facility_preview.valid);
-                            const auto network = *utility_facility_mode ==
-                                    ui::UtilityFacilityKind::WaterPlant ?
+                            const auto network = water::water_facility(*utility_facility_mode) ?
                                 ui::UtilityNetworkKind::Water :
-                                *utility_facility_mode == ui::UtilityFacilityKind::SewagePlant ?
+                                water::sewage_facility(*utility_facility_mode) ?
                                     ui::UtilityNetworkKind::Sewage :
                                     ui::UtilityNetworkKind::Power;
                             const auto metric = network == ui::UtilityNetworkKind::Power ?

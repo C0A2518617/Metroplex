@@ -31,22 +31,28 @@ float opticsSunVisibility(float2 sunUv) {
         opticsSkyMask(sunUv - float2(0.0f, r.y))) * .2f;
 }
 
-// Cloud transmittance toward the sun from the camera (for the disc, glare
-// and flare) and along a sky pixel's view ray (for cloud-gap shafts).
-float opticsCloudRegimeAmount() { return visualTuning0.y; }
-float opticsSunCloudTransmittance() {
+// Cloud transmittance toward the sun from the camera.
+float opticsSunCloudTransmittance(CloudRegime regime) {
     const float eyeY = atmosphereEye.y;
-    if (eyeY >= 4400.0f) return 1.0f;
-    const CloudRegime r = cloudRegime(visualTuning0.y, weatherWetness(), cinematicCamera.z);
+    const float fade = 1.0f - smoothstep(4500.0f, 18000.0f, eyeY);
+    if (fade <= .001f) return 1.0f;
     // Thin cumulus edges in front of the sun still blaze: soften the curve.
-    return pow(cloudSunTransmittance(atmosphereEye.xyz, skySunDirection.xyz, cinematicCamera.z, r), .45f);
+    const float t = sqrt(cloudSunTransmittance(atmosphereEye.xyz, skySunDirection.xyz, cinematicCamera.z, regime));
+    return lerp(1.0f, t, fade);
 }
 float opticsSkyCloudOcclusion(float2 uv, CloudRegime r) {
+#ifdef METROPLEX_CLOUD_VOLUME_LUT
+    // Sample the visible layer's opacity rather than projecting a second
+    // approximate cloud over the rendered one.
+    return 1.0f-saturate(cloudVolumeLut.SampleLevel(linearClamp,uv,0.0f).a);
+#else
     const float3 ray = skyRay(uv);
-    if (ray.y <= .01f || atmosphereEye.y >= 1850.0f) return 1.0f;
-    const float travel = (1850.0f - atmosphereEye.y) / ray.y;
+    const float fade = 1.0f - smoothstep(4500.0f, 18000.0f, atmosphereEye.y);
+    if (ray.y <= .01f || fade <= .001f) return 1.0f;
+    const float travel = max(0.0f, 1850.0f - atmosphereEye.y) / ray.y;
     const float c = cloudColumnCoarse(atmosphereEye.xz + ray.xz * min(travel, 40000.0f), cinematicCamera.z, r);
-    return exp(-c * 3.5f);
+    return lerp(1.0f, exp(-c * 3.5f), fade);
+#endif
 }
 
 float3 opticsSunColor() {
@@ -57,43 +63,46 @@ float3 opticsSunColor() {
 float3 applyScreenOptics(float2 uv, float2 pixel, float depth, float3 color) {
     const float aspect = inverseFullResolution.y / inverseFullResolution.x;
     float2 sunUv;
-    const float sunCloudT = opticsSunCloudTransmittance();
-    const bool sunProjected = opticsSunScreen(sunUv) && daylight > .02f && skySunDirection.y > -.03f;
+    const float sunVisible=atmosphere_solar_disk_visibility(skySunDirection.xyz);
+    const bool sunProjected=opticsSunScreen(sunUv) && daylight>.02f && sunVisible>0.0f;
     // 0 on screen, fading over half a screen beyond the frame edge.
     const float2 outside = max(0.0f, max(-sunUv, sunUv - 1.0f));
-    const float nearScreen = sunProjected ? 1.0f - smoothstep(0.0f, .5f, max(outside.x, outside.y)) : 0.0f;
+    const float nearScreen=sunProjected ?
+        (1.0f-smoothstep(0.0f,.5f,max(outside.x,outside.y)))*sunVisible : 0.0f;
 
-    // Crepuscular rays: march the depth sky mask toward the sun. Light leaks
-    // only through gaps between buildings, ridges and clouds of geometry; the
-    // per-pixel dither (static, so captures stay frame-identical) turns the
-    // taps into smooth shafts. Pixels
-    // whose radial falloff is negligible skip the march entirely.
-    const float2 sunOffset = (uv - sunUv) * float2(aspect, 1.0f);
-    const float radial = exp(-length(sunOffset) * 2.0f);
-    [branch] if (nearScreen > .001f && radial > .06f) {
-        const float2 toSun = sunUv - uv;
-        const float dither = frac(52.9829189f * frac(dot(pixel, float2(.06711056f, .00583715f))));
-        // Light reaches the air along the march only through open sky: gaps
-        // between buildings and terrain (depth) and gaps in the shared cloud
-        // field along each sample's view ray. Real clouds cast real shafts.
-        const CloudRegime regime = cloudRegime(visualTuning0.y, weatherWetness(), cinematicCamera.z);
-        float shafts = 0.0f, weight = 0.0f, decay = 1.0f;
-        [unroll] for (int i = 0; i < 5; ++i) {
-            const float t = (float(i) + dither) / 5.0f;
-            const float2 tap = uv + toSun * t * .85f;
-            shafts += opticsSkyMask(tap) * opticsSkyCloudOcclusion(tap, regime) * decay;
-            weight += decay;
-            decay *= .90f;
+    float sunGlare = 0.0f;
+    [branch] if (nearScreen > .001f) {
+        const float wet=weatherWetness();
+        const CloudRegime regime=cloudRegime(visualTuning0.y,wet,cinematicCamera.z);
+        const float sunCloudT=opticsSunCloudTransmittance(regime);
+        const float sunGeometryT=opticsSunVisibility(saturate(sunUv));
+        const float sunT=sunCloudT*sunGeometryT;
+        const float d=length((uv-sunUv)*float2(aspect,1.0f));
+        const float airPath=smoothstep(5.0f,120.0f,linearViewDepth(depth));
+        const float radial=exp(-d*3.5f);
+        // Shafts are the extra light between obstructions. In an open,
+        // cloudless view the aureole and glare already light the same air.
+        [branch] if (radial>.025f && sunT<.985f && airPath>.001f) {
+            const float2 toSun=sunUv-uv;
+            const float dither=frac(52.9829189f*frac(dot(pixel,float2(.06711056f,.00583715f))));
+            float shafts=0.0f;
+            [unroll] for (int i=0;i<5;++i) {
+                const float t=(float(i)+dither)/5.0f;
+                const float2 tap=uv+toSun*t*.88f;
+                [branch] if (opticsSkyMask(tap)>.0f)
+                    shafts+=opticsSkyCloudOcclusion(tap,regime);
+            }
+            const float gap=max(0.0f,shafts*.2f-sunT*.66f)*(1.0f-sunT);
+            const float lowSun=1.0f-smoothstep(.12f,.60f,skySunDirection.y);
+            const float strength=lerp(.18f,.46f,lowSun)*daylight*nearScreen*
+                (1.0f-wet*.76f)*(.72f+.28f*saturate(atmosphereEye.w));
+            color+=opticsSunColor()*gap*radial*strength*airPath;
         }
-        shafts /= weight;
-        const float lowSun = 1.0f - smoothstep(.08f, .55f, skySunDirection.y);
-        const float rays = shafts;
-        // A sun hidden behind broken cloud throws the strongest shafts.
-        const float hidden = 1.0f - sunCloudT;
-        const float strength = (.30f + .55f * lowSun) * (1.0f + hidden * 1.4f) * daylight * nearScreen *
-            (1.0f - weatherWetness() * .7f) * (.6f + .4f * saturate(atmosphereEye.w));
-        // Only the lit part of the air glows; shadowed foreground stays.
-        color += opticsSunColor() * rays * radial * strength;
+        // Keep the disk bright and the halo local so shaded vegetation
+        // retains its colour and contact contrast outside the glare core.
+        sunGlare=sunT*nearScreen*daylight*(1.0f-wet*.85f);
+        const float lobe=1.45f*exp(-d*40.0f)+.32f*exp(-d*10.0f)+.025f*radial;
+        color+=opticsSunColor()*lobe*sunGlare;
     }
 
     // Night lamp corona: the band between the broad and tight bloom scales is
@@ -107,25 +116,6 @@ float3 applyScreenOptics(float2 uv, float2 pixel, float depth, float3 color) {
         const float hue = saturate(tightL / max(broadL, 1.0e-4f));
         const float3 tint = lerp(float3(1.0f, .72f, .48f), float3(.62f, .78f, 1.0f), hue);
         color += tint * ring * saturate(nightFactor) * .18f * (1.0f + atmosphereEye.w * .6f);
-    }
-
-    // Sun glare: the sky (and its sun) is composed after bloom extraction,
-    // so the sun never bloomed. Add the eye/lens glare analytically: a hot
-    // core, a broad halo and veiling glare that lifts and flattens the
-    // whole frame, all gated by terrain/buildings and cloud in front.
-    float sunGlare = 0.0f;
-    [branch] if (nearScreen > .001f) {
-        sunGlare = opticsSunVisibility(saturate(sunUv)) * sunCloudT *
-            nearScreen * daylight * (1.0f - weatherWetness() * .85f);
-        [branch] if (sunGlare > .001f) {
-            const float d = length((uv - sunUv) * float2(aspect, 1.0f));
-            const float lobe = 1.6f * exp(-d * 34.0f) + .42f * exp(-d * 8.0f) + .10f * exp(-d * 2.2f);
-            const float3 glareColor = opticsSunColor();
-            color += glareColor * lobe * sunGlare * 1.15f;
-            // Veiling glare: scattered light inside the eye/lens.
-            const float veil = sunGlare * (.35f + .65f * (1.0f - smoothstep(.10f, .45f, skySunDirection.y)));
-            color = lerp(color, color * .86f + glareColor * .09f, saturate(veil * .55f));
-        }
     }
 
     const bool lensMode = cinemaEnabled() || photoGradeStrength > 0.0f || photoBlurStrength > 0.0f;

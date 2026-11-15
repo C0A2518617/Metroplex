@@ -1,0 +1,142 @@
+{
+  "extends": "logistics",
+  "id": "ind-high-lplan-03",
+  "revision": 4,
+  "name": "灰色鋸屋根と赤茶前棟のＬ字工場",
+  "use": "industrial",
+  "density": "high",
+  "level": 3,
+  "lot_width": 30,
+  "lot_depth": 28,
+  "frontage": 30,
+  "seed": 4103003,
+  "variants_count": 6,
+  "site": {
+    "gate": "right",
+    "carport": false,
+    "street_wall": false
+  },
+  "masses": [
+    {
+      "width": {
+        "min": 18.92,
+        "max": 22
+      },
+      "depth": 11,
+      "x": 0,
+      "z": -7.3,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 2,
+          "height": {
+            "min": 5.08,
+            "max": 5.36
+          },
+          "finish": "exposed-concrete",
+          "color": {
+            "any": [
+              "#858b87",
+              "#6d726f",
+              "#8e9390"
+            ]
+          },
+          "window": "louvre",
+          "window_width": {
+            "min": 1.76,
+            "max": 2.08
+          },
+          "window_height": 0.9,
+          "sill": 3.7,
+          "balcony": "none",
+          "highside_ribbon": true
+        }
+      ],
+      "roof": "sawtooth",
+      "roof_material": {
+        "any": [
+          "corrugated",
+          "folded-metal"
+        ]
+      },
+      "roof_pitch_deg": {
+        "min": 15,
+        "max": 21
+      },
+      "eave": 0.25,
+      "span": {
+        "min": 7.2,
+        "max": 8.96
+      }
+    },
+    {
+      "width": {
+        "min": 6.88,
+        "max": 8
+      },
+      "depth": 9.3,
+      "x": -7,
+      "z": 2.85,
+      "base": 0,
+      "storeys": [
+        {
+          "count": 1,
+          "height": {
+            "min": 4.08,
+            "max": 4.36
+          },
+          "finish": "brick",
+          "color": {
+            "any": [
+              "#867c79",
+              "#6e6663",
+              "#8f8481"
+            ]
+          },
+          "window": "fixed",
+          "window_width": {
+            "min": 1.188,
+            "max": 1.404
+          },
+          "window_height": 1.2,
+          "sill": 2,
+          "balcony": "none",
+          "pilasters": true
+        }
+      ],
+      "roof": "flat",
+      "roof_material": "membrane",
+      "roof_pitch_deg": 0,
+      "eave": 0.2,
+      "span": {
+        "min": 4.5,
+        "max": 5.6
+      },
+      "crown": {
+        "any": [
+          "parapet",
+          "louvres"
+        ]
+      }
+    }
+  ],
+  "storefront": {
+    "bays": 2
+  },
+  "attachments": {
+    "loading_shutters": 2,
+    "ac_units": 0,
+    "meters": {
+      "min": 2,
+      "max": 3
+    },
+    "downpipes": {
+      "min": 3,
+      "max": 4
+    },
+    "rooftop_cooling": false,
+    "external_stair": true,
+    "tank": true,
+    "pipe_rack": true
+  }
+}
