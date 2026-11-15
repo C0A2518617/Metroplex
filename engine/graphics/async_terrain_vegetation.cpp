@@ -99,10 +99,10 @@ std::vector<VegetationWorkTile> plan_vegetation_tiles(const TerrainVegetationVie
     if (x1<x0 || z1<z0 ||
         x1-x0>100'000 || z1-z0>100'000 ||
         (x1-x0+1)*(z1-z0+1)>100'000) return plan;
-    const double predicted_x=view.center.x+std::clamp(view.center.x-previous_center.x,
-        -tile_size,tile_size);
-    const double predicted_z=view.center.y+std::clamp(view.center.y-previous_center.y,
-        -tile_size,tile_size);
+    const double predicted_x=view.center.x+std::clamp((view.center.x-previous_center.x)*2.0,
+        -3.0*tile_size,3.0*tile_size);
+    const double predicted_z=view.center.y+std::clamp((view.center.y-previous_center.y)*2.0,
+        -3.0*tile_size,3.0*tile_size);
     for (std::size_t lod=0U;lod<terrain_vegetation_lod_rings.size();++lod) {
         const auto& ring=terrain_vegetation_lod_rings[lod];
         std::vector<TerrainVegetationTileId> selected;
@@ -557,7 +557,7 @@ void AsyncTerrainVegetation::launch() {
             const auto initial_lod=session.next<session.plan.size()?
                 session.plan[session.next].lod:TerrainVegetationLod::Near;
             const std::size_t batch_limit=initial_lod==TerrainVegetationLod::Near?4U:
-                initial_lod==TerrainVegetationLod::MidCluster?8U:16U;
+                initial_lod==TerrainVegetationLod::MidCluster?24U:48U;
             std::size_t processed=0U;
             while(session.next<session.plan.size() && processed<batch_limit &&
                 session.plan[session.next].lod==initial_lod) {

@@ -688,6 +688,12 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float3 dpdx = ddx(input.worldPosition);
     const float3 dpdy = ddy(input.worldPosition);
     const float lod = material_lod(cameraWorldHeight);
+    const float metresPerPixel = max(length(dpdx), length(dpdy));
+    // Keep nearby slopes detailed past 420 m camera height while letting
+    // distant coarse pixels blend smoothly based on screen footprint.
+    const float surfaceLod = saturate(max(
+        smoothstep(0.35f, 4.5f, metresPerPixel),
+        min(lod, 0.35f) + 0.65f * smoothstep(1200.0f, 5500.0f, cameraWorldHeight)));
     const float3 diagnostic_normal = normal;
     // The budget is uniform and included in the virtual material cache key.
     // Do not use camera height or pixel footprint to select this tier: the
@@ -704,7 +710,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     // Widen material transitions by the screen-space slope footprint. This
     // keeps the low-poly silhouette while preventing one-pixel rock/soil
     // teeth on steep terrain and at resident/overview LOD boundaries.
-    const float slope_filter = max(1.5f, fwidth(slope_deg) * (1.15f - lod * 0.35f));
+    const float slope_filter = max(1.5f, fwidth(slope_deg) * (1.15f - surfaceLod * 0.35f));
     const uint seed = seedLo ^ seedHi;
 #if defined(METROPLEX_SMALL_NOISE_PREFIX)
     float4 prefixA,prefixB;sampleTerrainNoisePrefix(input.worldPosition.xz,seed,prefixA,prefixB);
@@ -746,7 +752,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float altitude = diagnostic_altitude;
     const float shore_packed = saturate(input.materialAux.x);
     const float curvature = saturate(input.materialAux.y);
-    const float material_curvature = lerp(curvature, 0.5f, lod * 0.5f);
+    const float material_curvature = lerp(curvature, 0.5f, surfaceLod * 0.5f);
     const uint water_type = terrainSurfaceWaterKind(input.waterKindWeights);
     // Do not round this value: interpolation across the coarse overview mesh
     // is the land-cover transition filter. Integer classification here made
@@ -818,11 +824,11 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         // otherwise reveal each interpolated class as a huge polygon stripe.
         // Fade them into the continuous macro material at map scale while
         // retaining full wetland/forest/rock identity near the ground.
-        const float cover_detail = (1.0f - lod * 0.92f) * authored_cover_weight;
+        const float cover_detail = (1.0f - surfaceLod * 0.92f) * authored_cover_weight;
         grass = lerp(grass, land_cover_grass(land_cover), cover_detail);
         soil = lerp(soil, land_cover_soil(land_cover), cover_detail);
         const float authored_macro = lerp(0.055f, 0.085f,
-            smoothstep(1.5f, 4.0f, land_cover) * (1.0f - lod * 0.92f));
+            smoothstep(1.5f, 4.0f, land_cover) * (1.0f - surfaceLod * 0.92f));
         macro_strength = lerp(macro_strength, authored_macro, authored_cover_weight);
     }
 
@@ -1027,15 +1033,12 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     }
     const float luma = dot(color, float3(0.30f, 0.59f, 0.11f));
     color = lerp(color, luma.xxx, highland * highland_desat);
-    const float detail = 1.0f - lod;
+    const float detail = 1.0f - surfaceLod;
     float surface_roughness = 0.90f;
     // Provisional, weak albedo-correlated relief, not an authored height map.
     // Evaluate derivatives after both branches to avoid divergent gradients.
     float shoreRelief = 0.0f;
     if (!cinemaEnabled() && roadTextureSliceCount >= 13U) {
-        // The footprint describes projected source texels. Camera altitude
-        // alone must not erase a nearby mountain face from an aerial camera.
-        const float metresPerPixel = max(length(dpdx), length(dpdy));
         // Past a metre per pixel the photos are mip averages at a low blend
         // weight, yet they are the largest single cost of a ground pixel.
         const float textureFade = 1.0f - smoothstep(.25f, 1.1f*max(.25f,gpuWorkTuning.z),
@@ -1111,16 +1114,16 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             textureFade);
         }
     }
-    color *= 0.92f + macro_noise * (macro_strength * 2.0f) * (1.0f - lod * 0.55f);
+    color *= 0.92f + macro_noise * (macro_strength * 2.0f) * (1.0f - surfaceLod * 0.55f);
     color *= 0.94f + far_macro * (macro_strength * 1.6f);
     color *= 1.0f + (medium_noise - 0.5f) * medium_strength * 2.0f * detail;
-    color *= (0.78f + material_curvature * 0.22f) * (1.0f - lod * 0.45f) + lod * 0.45f;
+    color *= (0.78f + material_curvature * 0.22f) * (1.0f - surfaceLod * 0.45f) + surfaceLod * 0.45f;
     // Lowland relief is only a few metres, so slope materials alone cannot
     // communicate it from district height. A restrained, continuous
     // elevation value ramp makes terraces and shallow drainage visible
     // without contour bands or changing the saved heightfield.
     const float lowland_relief = smoothstep(-0.5f, 13.0f, altitude);
-    const float relief_strength = 0.10f * (1.0f - lod);
+    const float relief_strength = 0.10f * (1.0f - surfaceLod);
     color *= lerp(1.0f - relief_strength, 1.0f + relief_strength,
         lowland_relief);
     color = saturate(color);
@@ -1442,22 +1445,96 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     // floor between them dominated, so wooded hills read as bald ground at
     // the horizon. Converge the woodland floor toward the canopy's area mean
     // as the ground footprint grows. Presentation only, after the cache.
+    float canopyMerge = 0.0f;
     if (debugMode == 0U) {
         const float woodlandCover = saturate(input.woodlandWeights.x +
             input.woodlandWeights.y + input.woodlandWeights.z);
         const float canopyFootprint = max(length(ddx(input.worldPosition)),
             length(ddy(input.worldPosition)));
-        const float canopyMerge = smoothstep(1.6f, 7.0f, canopyFootprint) *
-            woodlandCover * saturate(grass_f * 1.6f);
+        const bool perspectiveCanopy = dot(cameraRow3.xyz, cameraRow3.xyz) > 0.5f;
+        const float canopyEyeDist = perspectiveCanopy ? length(
+            float3(clipMinX, clipMinZ, clipMaxX) -
+            float3(input.worldPosition.x - cameraOriginXZ.x,
+                input.worldPosition.y, input.worldPosition.z - cameraOriginXZ.y)) :
+            cameraWorldHeight;
+        // Keep canopy shading active on forested uplands where grass_f thins
+        // with altitude, excluding shorelines and steep exposed cliffs.
+        const float canopyGroundMask = (1.0f - saturate(shore_packed)) *
+            smoothstep(.38f, .64f, normal.y) * (1.0f - smoothstep(.68f, .94f, rock_f));
+        canopyMerge = max(
+            smoothstep(.85f, 4.2f, canopyFootprint),
+            smoothstep(900.0f, 3600.0f, canopyEyeDist)) *
+            woodlandCover * canopyGroundMask;
         [branch] if (canopyMerge > .001f) {
             const float crownTone = cinemaNoise(input.worldPosition.xz / 140.0f +
                 float2(41.0f, -23.0f));
             const float crownHue = cinemaNoise(input.worldPosition.xz / 420.0f +
                 float2(-7.0f, 13.0f));
-            float3 canopyAlbedo = lerp(float3(.050f, .088f, .040f),
-                float3(.072f, .104f, .046f), crownHue) * (.82f + crownTone * .34f);
-            if (fixture == 3U) canopyAlbedo *= float3(.96f, 1.02f, 1.0f);
-            color = lerp(color, canopyAlbedo, canopyMerge * .82f);
+            const float standDetailFade = 1.0f - smoothstep(5.5f, 16.0f, canopyFootprint);
+            const float clumpDetailFade = 1.0f - smoothstep(14.0f, 44.0f, canopyFootprint);
+            const float groveDetailFade = 1.0f - smoothstep(38.0f, 100.0f, canopyFootprint);
+            const float crownGrove = cinemaNoise(input.worldPosition.xz / 95.0f +
+                float2(13.0f, 37.0f));
+            const float crownClump = cinemaNoise(input.worldPosition.xz / 42.0f +
+                float2(-29.0f, 17.0f));
+            const float crownStand = cinemaNoise(input.worldPosition.xz / 20.0f +
+                float2(19.0f, -31.0f));
+            const float crownCluster = cinemaNoise(input.worldPosition.xz / 7.5f +
+                float2(-11.0f, 29.0f));
+            const float standDome = pow(saturate((crownStand - .16f) / .84f), .75f);
+            const float clumpDome = pow(saturate((crownClump - .16f) / .84f), .75f);
+            const float groveDome = saturate((crownGrove - .15f) / .85f);
+            const float standWeight = standDetailFade * .48f;
+            const float clumpWeight = clumpDetailFade * .42f;
+            const float groveWeight = groveDetailFade * .26f;
+            const float crownRelief = (standDome * standWeight +
+                clumpDome * clumpWeight + groveDome * groveWeight) /
+                max(.001f, standWeight + clumpWeight + groveWeight);
+            if (standDetailFade + clumpDetailFade > .01f) {
+                const float stepStand = 5.5f;
+                const float stepClump = 12.0f;
+                const float standX = standDetailFade > .01f ?
+                    pow(saturate((cinemaNoise((input.worldPosition.xz + float2(stepStand, 0.0f)) / 20.0f +
+                        float2(19.0f, -31.0f)) - .16f) / .84f), .75f) : standDome;
+                const float standZ = standDetailFade > .01f ?
+                    pow(saturate((cinemaNoise((input.worldPosition.xz + float2(0.0f, stepStand)) / 20.0f +
+                        float2(19.0f, -31.0f)) - .16f) / .84f), .75f) : standDome;
+                const float clumpX = clumpDetailFade > .01f ?
+                    pow(saturate((cinemaNoise((input.worldPosition.xz + float2(stepClump, 0.0f)) / 42.0f +
+                        float2(-29.0f, 17.0f)) - .16f) / .84f), .75f) : clumpDome;
+                const float clumpZ = clumpDetailFade > .01f ?
+                    pow(saturate((cinemaNoise((input.worldPosition.xz + float2(0.0f, stepClump)) / 42.0f +
+                        float2(-29.0f, 17.0f)) - .16f) / .84f), .75f) : clumpDome;
+                const float dhdx = ((standX - standDome) * (standWeight / stepStand) +
+                    (clumpX - clumpDome) * (clumpWeight / stepClump)) * 30.0f;
+                const float dhdz = ((standZ - standDome) * (standWeight / stepStand) +
+                    (clumpZ - clumpDome) * (clumpWeight / stepClump)) * 30.0f;
+                const float3 crownGrad = float3(dhdx, 0.0f, dhdz);
+                const float3 crownTangent = crownGrad - normal * dot(crownGrad, normal);
+                const float crownNormalStrength = saturate(.45f * standDetailFade +
+                    .65f * clumpDetailFade) * canopyMerge * smoothstep(.35f, .70f, normal.y);
+                normal = normalize(normal - crownTangent * (1.20f * crownNormalStrength));
+            }
+            const float sparseMosaic = input.woodlandWeights.z /
+                max(.001f, input.woodlandWeights.x + input.woodlandWeights.y + input.woodlandWeights.z);
+            const float distantMosaicFade = smoothstep(2.0f, 7.5f, canopyFootprint);
+            const float groveCover = lerp(1.0f,
+                smoothstep(.30f, .68f, crownClump * .62f + crownGrove * .38f),
+                sparseMosaic * .78f * distantMosaicFade);
+            const float3 cavityAlbedo = lerp(float3(.024f, .052f, .022f),
+                float3(.034f, .064f, .028f), crownHue);
+            const float3 sunlitAlbedo = lerp(float3(.056f, .098f, .042f),
+                float3(.078f, .118f, .050f), crownHue) *
+                (.82f + crownTone * .32f) *
+                lerp(1.0f, .86f + crownCluster * .28f, standDetailFade);
+            const float crownAO = lerp(.62f, 1.08f, smoothstep(.08f, .86f, crownRelief));
+            float3 canopyAlbedo = lerp(cavityAlbedo, sunlitAlbedo,
+                saturate(crownRelief * (.62f + .38f * groveCover))) * crownAO;
+            if (fixture == 3U) canopyAlbedo *= float3(.94f, 1.04f, .98f);
+            const float canopyBlend = canopyMerge *
+                lerp(.90f, .22f, sparseMosaic * (1.0f - groveCover) * distantMosaicFade);
+            color = lerp(color, canopyAlbedo, canopyBlend);
+            surface_roughness = lerp(surface_roughness, .90f, canopyBlend * .55f);
         }
     }
     // Rice paddies inside settlement farmland areas: fields laid out on each
@@ -1611,8 +1688,10 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     // Woodland membership is interpolated from actual authored forest
     // classes, not a height or distance stripe. Only the grass/floor share is
     // sheltered; exposed rock and the sampled shore keep their own lighting.
-    const float forestFloorShelter=forestMembership*smoothstep(.15f,.70f,grass_f)*
+    const float forestFloorShelter=forestMembership*
+        max(smoothstep(.15f,.70f,grass_f),canopyMerge*.88f)*
         (1.0f-saturate(shore_packed));
+    const float canopyDirectShade = 1.0f - canopyMerge * .22f;
     const float forestVisibility = METROPLEX_FOREST_SHELTER != 0 ?
         terrain_surface_forest_visibility(forestFloorShelter) : 1.0f;
     const float coastalCanopyFill=fixture==3U ?
@@ -1631,7 +1710,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         contactSkylight *
         (terrainAmbientVisibility+coastalCanopyFill) +
         moonColor * moonNdotl * 0.24f +
-        sunColor * ((ndotl * 0.86f + .30f * saturate(normal.y) * eveningLightWeight()) * shadow * daylight * cloudSun);
+        sunColor * ((ndotl * 0.86f + .30f * saturate(normal.y) * eveningLightWeight()) * shadow * daylight * cloudSun * canopyDirectShade);
     // A restrained broad highlight gives rock and wet soil a readable value
     // response without another texture sample or a new render pass. b2
     // clipMinX/clipMinZ/clipMaxX carry the exact camera-relative eye (see the
@@ -1648,14 +1727,14 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         saturate(surface_roughness), .04f);
     const float wetness = weatherWetness();
     float3 lit = saturate(color * lighting + grassSubsurface * sunColor +
-        terrainSpec * 0.86f * (1.0f + highland * 0.35f) * shadow * sunColor * daylight * cloudSun +
+        terrainSpec * 0.86f * (1.0f + highland * 0.35f) * shadow * sunColor * daylight * cloudSun * canopyDirectShade +
         moonSpec * 0.24f * (1.0f + highland * 0.35f) * moonColor);
     if (cinemaEnabled()) {
-        lit=color*sunColor*(.30f*saturate(normal.y)*eveningLightWeight()*shadow*daylight*cloudSun)+
+        lit=color*sunColor*(.30f*saturate(normal.y)*eveningLightWeight()*shadow*daylight*cloudSun*canopyDirectShade)+
             color*cinemaAmbient(normal,daylight, nightFactor * nightAmbientScale(),wetness)*sceneIndirectScale()*(terrainAmbientVisibility+coastalCanopyFill)*contactSkylight+
             color*float3(.125f,.145f,.190f)*sceneIndirectScale()*skyShadowFill*.65f+
             cinemaDirect(color,normal,viewToEye,sun,
-                lerp(surface_roughness,.76f,wetness),.035f)*sunColor*3.65f*(1-wetness*.68f)*shadow*daylight*cloudSun+
+                lerp(surface_roughness,.76f,wetness),.035f)*sunColor*3.65f*(1-wetness*.68f)*shadow*daylight*cloudSun*canopyDirectShade+
             grassSubsurface*sunColor*1.35f+
             color*moonColor*moonNdotl*.22f;
     }
@@ -1842,6 +1921,36 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             (fieldCover - 0.5f) * 0.08f;
         const float3 aerialExposure = aerialAlbedo * reliefShade * landVariation;
         lit = lerp(lit, aerialExposure, national_land_lod);
+    } else if (!on_water && debugMode == 0U && cameraWorldHeight > 2500.0f) {
+        // Preserve landform relief and biome contrast at zoomed-out Metropolitan
+        // views (3-72 km), where fine surface detail has faded out and coarse
+        // mesh normals flatten slopes into uniform hills.
+        const float macroLod = smoothstep(2500.0f, 16000.0f, cameraWorldHeight) *
+            (1.0f - national_land_lod);
+        const float ridgeLo = terrain_hash01(input.worldPosition.xz,
+            seed ^ 0x6d616331U, 4200.0f);
+        const float ridgeMid = terrain_hash01(input.worldPosition.xz +
+            float2(1900.0f, -1100.0f), seed ^ 0x6d616332U, 1350.0f);
+        const float ridgeFine = terrain_hash01(input.worldPosition.xz +
+            float2(-650.0f, 920.0f), seed ^ 0x6d616333U, 460.0f);
+        const float macroBias = terrain_hash01(input.worldPosition.xz +
+            float2(820.0f, 410.0f), seed ^ 0x6d616334U, 460.0f);
+        const float macroDiffX = terrain_hash01(input.worldPosition.xz +
+            float2(180.0f, 0.0f), seed ^ 0x6d616332U, 1350.0f) - ridgeMid;
+        const float macroDiffZ = terrain_hash01(input.worldPosition.xz +
+            float2(0.0f, 180.0f), seed ^ 0x6d616332U, 1350.0f) - ridgeMid;
+        const float3 sunDir = normalize(float3(sunDirection.x, max(0.25f, sunDirection.y), sunDirection.z));
+        const float3 microN = normalize(normal + float3(-macroDiffX * 2.6f, 0.0f, -macroDiffZ * 2.6f));
+        const float slope = saturate(length(normal.xz) * 1.6f);
+        const float microHillshade = saturate(dot(microN, sunDir)) - saturate(dot(normal, sunDir));
+        const float biomePattern = (ridgeLo - 0.5f) * 0.24f + (ridgeMid - 0.5f) * 0.16f +
+            (ridgeFine - 0.5f) * 0.10f + (macroBias - 0.5f) * 0.04f;
+        const float ridgeContrast = 1.0f + macroLod * (biomePattern + microHillshade * (0.45f + slope * 0.45f));
+        const float3 highlandSlate = float3(dot(lit, float3(0.35f, 0.48f, 0.17f)),
+            dot(lit, float3(0.30f, 0.49f, 0.21f)), dot(lit, float3(0.26f, 0.42f, 0.32f)));
+        lit = max(0.0f, lit * ridgeContrast);
+        lit = lerp(lit, highlandSlate * (0.92f + ridgeFine * 0.18f),
+            macroLod * saturate(slope * 0.55f) * 0.42f);
     }
 
     if (debugMode == 0U) {

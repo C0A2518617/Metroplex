@@ -193,7 +193,11 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
             lit+=float3(3.0f,.65f,.035f)*damage*(.80f+.20f*sin(waterTuning.w*9.0f+input.worldPosition.y));
     }
 #if !METROPLEX_AUTHORED_LIGHT
-    [branch] if (surfaceTexture && cameraWorldHeight < 220.0f) lit*=buildingSurfaceTextureMultiplier(input,explicitId);
+    const float surfaceTexDist = length(input.cameraRelativePosition - cameraEyeRelative);
+    const float surfaceTexFade = (1.0f - smoothstep(140.0f, 380.0f, cameraWorldHeight)) *
+        (1.0f - smoothstep(180.0f, 520.0f, surfaceTexDist));
+    [branch] if (surfaceTexture && surfaceTexFade > 0.001f)
+        lit *= lerp(1.0f, buildingSurfaceTextureMultiplier(input, explicitId), surfaceTexFade);
 #endif
     const bool dataOverlay=(input.assetMaterial&0x10000000U)!=0U;
     const float informationStrength=informationViewStrengthValue();

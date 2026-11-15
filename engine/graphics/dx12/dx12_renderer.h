@@ -646,6 +646,7 @@ public:
         for (const auto& descriptor : visual_tuning_descriptors()) {
             if (visual_tuning_.get(descriptor.id) != tuning.get(descriptor.id)) {
                 temporal_history_valid_ = false;
+                cloud_volume_history_valid_ = false;
                 break;
             }
         }
@@ -714,6 +715,7 @@ public:
         const auto clamped = quality > 2U ? 2U : quality;
         if (clamped != visual_quality_ || cinematic_ != (quality == 3U)) {
             temporal_history_valid_ = false;
+            cloud_volume_history_valid_ = false;
             vegetation_visibility_dirty_ = true;
         }
         cinematic_ = quality == 3U;
@@ -783,7 +785,10 @@ public:
     }
     void set_exact_flat_terrain(bool enabled) noexcept { exact_flat_terrain_ = enabled; }
     void set_weather(WeatherState weather) noexcept {
-        if (weather_ != weather) temporal_history_valid_ = false;
+        if (weather_ != weather) {
+            temporal_history_valid_ = false;
+            cloud_volume_history_valid_ = false;
+        }
         weather_ = weather;
     }
     [[nodiscard]] WeatherState weather() const noexcept { return weather_; }
@@ -1268,7 +1273,12 @@ private:
     bool foliage_prepass_enabled_ = true;
     bool virtual_material_screen_density_ = false;
     std::uint64_t terrain_content_hash_ = 0;
-    std::map<std::pair<double,double>,std::array<std::uint64_t,2>> virtual_density_page_versions_;
+    struct VirtualDensityPageEntry {
+        std::array<std::uint64_t, 3> versions{};
+        RoadRenderBounds bounds{};
+    };
+    std::map<std::pair<double,double>,VirtualDensityPageEntry> virtual_density_page_versions_;
+    std::uint64_t virtual_density_fallback_hash_ = 0;
     bool foliage_prepass_drawn_ = false;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> foliage_billboard_shadow_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_pipeline_state_;
@@ -1384,8 +1394,15 @@ private:
     Microsoft::WRL::ComPtr<ID3D12Resource> ground_air_lut_target_;
     bool experimental_ground_air_lut_ = true;
     bool experimental_cloud_volume_lut_ = true;
-    unsigned cloud_volume_scale_ = 4U, cloud_volume_width_ = 0U, cloud_volume_height_ = 0U;
-    Microsoft::WRL::ComPtr<ID3D12Resource> cloud_volume_lut_target_;
+    unsigned cloud_volume_scale_ = 2U, cloud_volume_width_ = 0U, cloud_volume_height_ = 0U;
+    bool cloud_volume_history_valid_ = false;
+    std::array<Microsoft::WRL::ComPtr<ID3D12Resource>, 2> cloud_volume_lut_targets_;
+    Microsoft::WRL::ComPtr<ID3D12Resource> cloud_base_noise_3d_;
+    Microsoft::WRL::ComPtr<ID3D12Resource> cloud_detail_noise_3d_;
+    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> cloud_noise_uav_heap_;
+    Microsoft::WRL::ComPtr<ID3D12RootSignature> cloud_noise_root_signature_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> cloud_noise_pipeline_;
+    bool cloud_noise_needs_bake_ = false;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> cloud_volume_lut_pipeline_, tone_map_cloud_pipeline_,
         tone_map_normal_cloud_pipeline_, tone_map_ground_air_cloud_pipeline_, photo_prepare_cloud_pipeline_;
     bool experimental_normal_composite_ = true;
@@ -1582,6 +1599,7 @@ private:
         RoadRenderBounds bounds{};
         RoadRenderBounds detail_ready_bounds{1.0,1.0,-1.0,-1.0};
         bool detail_pages_unrestricted = false;
+        std::uint32_t core_index_count = 0;
         std::uint32_t terrain_index_count = 0;
         std::uint32_t water_index_begin = 0;
         LakeReflectionPlane reflection_lake{};
@@ -1724,6 +1742,7 @@ private:
     std::shared_ptr<const PreparedVegetationScene> active_vegetation_scene_;
     std::shared_ptr<const PreparedVegetationScene> staging_vegetation_scene_;
     std::shared_ptr<const PreparedVegetationScene> queued_vegetation_scene_;
+    std::vector<std::shared_ptr<const PreparedVegetationTile>> vegetation_staging_order_;
     std::unordered_map<std::pair<int,int>,std::size_t,SpatialTileKeyHash>
         vegetation_staging_tiles_remaining_;
     std::vector<VegetationFacilityExclusion> vegetation_exclusions_;

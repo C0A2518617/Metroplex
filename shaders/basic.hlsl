@@ -1253,7 +1253,9 @@ float3 roadMaterial(PixelInput input) {
         length(ddy(input.worldPosition.xz)));
     // Photographic road decals belong only to the near material band. World
     // distance and pixel footprint both fade them before they become moire.
-    const float decalDistance = length(input.worldPosition.xz - cameraOriginXZ);
+    const float decalDistance = min(
+        length(input.worldPosition.xz - cameraOriginXZ),
+        length(input.cameraRelativePosition.xz - cameraEyeRelative.xz));
     const float decalRange = 1.0f - smoothstep(90.0f * decalTuning.x,
         280.0f * decalTuning.x, decalDistance);
     const float detailFade = materialTuning.w <= 1.0f ?
@@ -3404,9 +3406,11 @@ float4 shadeSurface(PixelInput input) {
 #if !METROPLEX_AUTHORED_LIGHT
         if(architecturalRelief && !masonrySurface && materialTuning.w<=1.0f &&
             decalTuning.y>0.0f && !assetWindowGraphic && !analyticPane) {
+            const float decalDist = min(
+                length(input.worldPosition.xz - cameraOriginXZ),
+                length(input.cameraRelativePosition.xz - cameraEyeRelative.xz));
             const float fade=(1.0f-smoothstep(75.0f*decalTuning.x,
-                260.0f*decalTuning.x,
-                length(input.worldPosition.xz-cameraOriginXZ)))*decalTuning.y;
+                260.0f*decalTuning.x, decalDist))*decalTuning.y;
             if(fade>.001f) {
                 const float rain=cinemaNoise(input.worldPosition.xz*2.1f+
                     input.worldPosition.y*.035f+11.0f);
@@ -3419,8 +3423,11 @@ float4 shadeSurface(PixelInput input) {
         // decal strength, and the layer fades out with distance like the other decals.
         if(!parcelGroundSurface && !assetWindowGraphic && !analyticPane && captureSample.z > 0.0f &&
             decalTuning.y > 0.0f && materialTuning.w <= 1.0f) {
+            const float weatherDist = min(
+                length(input.worldPosition.xz - cameraOriginXZ),
+                length(input.cameraRelativePosition.xz - cameraEyeRelative.xz));
             const float weatherFade=(1.0f-smoothstep(75.0f*decalTuning.x,260.0f*decalTuning.x,
-                length(input.worldPosition.xz-cameraOriginXZ)))*decalTuning.y*captureSample.z;
+                weatherDist))*decalTuning.y*captureSample.z;
             if(weatherFade>.001f) {
                 const float roofFace=smoothstep(.72f,.90f,normal.y);
                 const float wallFace=1.0f-smoothstep(.18f,.42f,abs(normal.y));

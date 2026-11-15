@@ -62,12 +62,17 @@ inline int choose_level(const TerrainRange& r,const ProjectionFrame& frame,unsig
         bx=bound(4,0,r.max_abs_slope_x,maxy,height),bz=bound(4,2,r.max_abs_slope_z,maxy,height);
     const double norm=std::sqrt(ax*ax+az*az+bx*bx+bz*bz);
     if(!std::isfinite(norm)||norm<=0)return reject(3);
-    // Baked ground need not match the live material bit for bit: take the
-    // coarsest level that still resolves a pixel and let mips cover the distance.
     if(screen_density_only) {
-        const double resolved=4./norm; // norm is a worst-case bound, about 1.5x a real pixel
-        for(int level=2;level>=0;--level)
-            if(base_metres*double(1U<<level)/256.<=resolved)return level;
+        if(std::max(r.max_abs_slope_x,r.max_abs_slope_z)>1.5)return reject(6);
+        // Bound against the finer screen axis so oblique terrain never upscales
+        // coarse baked texels over native pixels.
+        const double max_axis=std::max(std::hypot(ax,az),std::hypot(bx,bz));
+        const double resolved=1.25/max_axis;
+        constexpr double max_screen_density_texel=0.25;
+        for(int level=2;level>=0;--level) {
+            const double texel=base_metres*double(1U<<level)/256.;
+            if(texel<=resolved && texel<=max_screen_density_texel)return level;
+        }
         return reject(5);
     }
     const auto& coefficients=frame.determinant;

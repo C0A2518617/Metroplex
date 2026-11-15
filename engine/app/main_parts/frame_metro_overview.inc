@@ -47,10 +47,28 @@
                     const transport::RoadWorldPosition focus{
                         std::round(camera.center_x / 512.0) * 512.0,
                         std::round(camera.center_y / 512.0) * 512.0};
-                    const auto coarse_center = graphics::metro_overview_center_for_footprint(
+                    const auto metro_center_for_fp = graphics::metro_overview_center_for_footprint(
                         ground_footprint, graphics::MetroZoomBand::Metropolitan);
-                    const auto landscape_bounds = graphics::metro_overview_bounds(coarse_center,
-                        graphics::MetroZoomBand::Metropolitan);
+                    const auto default_metro_bounds = graphics::metro_overview_bounds(
+                        metro_center_for_fp, graphics::MetroZoomBand::Metropolitan);
+                    const bool grazing_landscape_view =
+                        camera.projection == graphics::CameraProjection::Perspective &&
+                        ground_footprint.valid &&
+                        (!graphics::metro_overview_covers_footprint(default_metro_bounds, ground_footprint) ||
+                         camera.world_height > 12000.0);
+                    const transport::RoadWorldPosition anchored_wide_center{
+                        std::round(camera.center_x / 16384.0) * 16384.0,
+                        std::round(camera.center_y / 16384.0) * 16384.0};
+                    const auto coarse_center = grazing_landscape_view ? anchored_wide_center : metro_center_for_fp;
+                    const double wide_half_extent = grazing_landscape_view ?
+                        std::clamp(std::round(std::max(131072.0, camera.world_height * 4.5) / 8192.0) * 8192.0,
+                            131072.0, 327680.0) :
+                        graphics::metro_overview_extent_m * 0.5;
+                    const auto landscape_bounds = grazing_landscape_view ?
+                        graphics::RoadRenderBounds{
+                            coarse_center.x - wide_half_extent, coarse_center.y - wide_half_extent,
+                            coarse_center.x + wide_half_extent, coarse_center.y + wide_half_extent} :
+                        default_metro_bounds;
                     if (ground_footprint.valid && metro_ground_fallback.terrain.vertices.empty()) {
                         const auto coarse_started = std::chrono::steady_clock::now();
                         // Only initial world preparation waits. Build on the
@@ -85,7 +103,12 @@
                     } else if (ground_footprint.valid && !resident_landscape_pending.valid() &&
                         (focus.x != resident_landscape_focus.x || focus.y != resident_landscape_focus.y ||
                             landscape_revision != resident_landscape_terrain_revision ||
-                            !graphics::metro_overview_covers_footprint(metro_ground_fallback.bounds, ground_footprint))) {
+                            (grazing_landscape_view ?
+                                (std::abs(metro_ground_fallback.bounds.minimum_x - landscape_bounds.minimum_x) > 4096.0 ||
+                                 std::abs(metro_ground_fallback.bounds.maximum_x - landscape_bounds.maximum_x) > 4096.0 ||
+                                 std::abs(metro_ground_fallback.bounds.minimum_y - landscape_bounds.minimum_y) > 4096.0 ||
+                                 std::abs(metro_ground_fallback.bounds.maximum_y - landscape_bounds.maximum_y) > 4096.0) :
+                                !graphics::metro_overview_covers_footprint(metro_ground_fallback.bounds, ground_footprint)))) {
                         auto task = std::make_shared<std::packaged_task<ResidentLandscapeResult()>>(
                             [snapshot = capture_resident_snapshot(), landscape_bounds, coarse_center,
                                 focus, epoch = resident_landscape_epoch, landscape_revision, keyart_world] {
@@ -113,7 +136,10 @@
                         camera, window.width(), window.height(),
                         terrain_config.fixture == terrain::TerrainFixture::JapanFull);
                     const auto overview_band = coverage.band;
-                    const auto overview_center = ground_footprint.valid ? coverage.center :
+                    const bool grazing_overview_center =
+                        !coverage.covers && camera.projection == graphics::CameraProjection::Perspective;
+                    const auto overview_center = ground_footprint.valid ?
+                        (grazing_overview_center ? anchored_wide_center : coverage.center) :
                         graphics::metro_overview_center(camera.center_x, camera.center_y, overview_band);
                     const transport::RoadWorldPosition snapped_rock_focus{
                         std::round(camera.center_x / 256.0) * 256.0,
@@ -134,7 +160,14 @@
                         double best_distance = std::numeric_limits<double>::infinity();
                         for (std::size_t i = 0; i < ready_metro_overviews.size(); ++i) {
                             const auto& ready = ready_metro_overviews[i];
-                            if (!ready || !graphics::metro_overview_covers_footprint(ready->bounds, ground_footprint)) continue;
+                            if (!ready) continue;
+                            const bool covers_ready = coverage.covers ?
+                                graphics::metro_overview_covers_footprint(ready->bounds, ground_footprint) :
+                                (camera.center_x >= ready->bounds.minimum_x + 16384.0 &&
+                                 camera.center_x <= ready->bounds.maximum_x - 16384.0 &&
+                                 camera.center_y >= ready->bounds.minimum_y + 16384.0 &&
+                                 camera.center_y <= ready->bounds.maximum_y - 16384.0);
+                            if (!covers_ready) continue;
                             const double distance = std::hypot(
                                 (ready->bounds.minimum_x+ready->bounds.maximum_x)*.5-camera.center_x,
                                 (ready->bounds.minimum_y+ready->bounds.maximum_y)*.5-camera.center_y);

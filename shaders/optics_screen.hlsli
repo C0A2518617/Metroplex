@@ -34,9 +34,11 @@ float opticsSunVisibility(float2 sunUv) {
 // Cloud transmittance toward the sun from the camera.
 float opticsSunCloudTransmittance(CloudRegime regime) {
     const float eyeY = atmosphereEye.y;
-    if (eyeY >= 4400.0f) return 1.0f;
+    const float fade = 1.0f - smoothstep(4500.0f, 18000.0f, eyeY);
+    if (fade <= .001f) return 1.0f;
     // Thin cumulus edges in front of the sun still blaze: soften the curve.
-    return sqrt(cloudSunTransmittance(atmosphereEye.xyz, skySunDirection.xyz, cinematicCamera.z, regime));
+    const float t = sqrt(cloudSunTransmittance(atmosphereEye.xyz, skySunDirection.xyz, cinematicCamera.z, regime));
+    return lerp(1.0f, t, fade);
 }
 float opticsSkyCloudOcclusion(float2 uv, CloudRegime r) {
 #ifdef METROPLEX_CLOUD_VOLUME_LUT
@@ -45,10 +47,11 @@ float opticsSkyCloudOcclusion(float2 uv, CloudRegime r) {
     return 1.0f-saturate(cloudVolumeLut.SampleLevel(linearClamp,uv,0.0f).a);
 #else
     const float3 ray = skyRay(uv);
-    if (ray.y <= .01f || atmosphereEye.y >= 1850.0f) return 1.0f;
-    const float travel = (1850.0f - atmosphereEye.y) / ray.y;
+    const float fade = 1.0f - smoothstep(4500.0f, 18000.0f, atmosphereEye.y);
+    if (ray.y <= .01f || fade <= .001f) return 1.0f;
+    const float travel = max(0.0f, 1850.0f - atmosphereEye.y) / ray.y;
     const float c = cloudColumnCoarse(atmosphereEye.xz + ray.xz * min(travel, 40000.0f), cinematicCamera.z, r);
-    return exp(-c * 3.5f);
+    return lerp(1.0f, exp(-c * 3.5f), fade);
 #endif
 }
 

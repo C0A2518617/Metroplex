@@ -29,7 +29,7 @@ inline double bounds_epsilon(virtual_material_cache::BoundsXZ b) noexcept {
         std::max({std::abs(b.min_x),std::abs(b.max_x),std::abs(b.min_z),std::abs(b.max_z)}));
 }
 inline bool valid_base(double base) noexcept {
-    if(!std::isfinite(base) || base<1. || base>1024.)return false;
+    if(!std::isfinite(base) || base<.5 || base>1024.)return false;
     int exponent=0;return std::frexp(base,&exponent)==.5;
 }
 inline double select_base(double camera_height,double current=16.) noexcept {
@@ -39,7 +39,7 @@ inline double select_base(double camera_height,double current=16.) noexcept {
     if(target>=current*.65 && target<=current*1.55)return current;
     // Prefer the largest power of two within the existing density tolerance.
     // This selects 4/16/128 m at heights 30/145/1800; per-range proof remains authoritative.
-    const double exponent=std::clamp(std::floor(std::log2(target*1.25)),0.,10.);
+    const double exponent=std::clamp(std::floor(std::log2(target*1.25)),-1.,10.);
     return std::exp2(exponent);
 }
 struct Tile { int x=0,z=0; unsigned level=0; bool operator==(const Tile&) const = default; };

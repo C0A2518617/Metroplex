@@ -731,7 +731,7 @@ void Dx12Renderer::create_shadow_resources() {
 void Dx12Renderer::create_post_process_resources() {
     D3D12_DESCRIPTOR_HEAP_DESC rtv_heap_description{};
     rtv_heap_description.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
-    rtv_heap_description.NumDescriptors = 12U;
+    rtv_heap_description.NumDescriptors = 13U;
     throw_if_failed(device_->CreateDescriptorHeap(&rtv_heap_description,
         IID_PPV_ARGS(&post_process_rtv_heap_)), "CreateDescriptorHeap(post-process RTV)");
     post_process_rtv_descriptor_size_ = device_->GetDescriptorHandleIncrementSize(
@@ -739,7 +739,7 @@ void Dx12Renderer::create_post_process_resources() {
 
     D3D12_DESCRIPTOR_HEAP_DESC srv_heap_description{};
     srv_heap_description.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-    srv_heap_description.NumDescriptors = 14U;
+    srv_heap_description.NumDescriptors = 17U;
     srv_heap_description.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
     for (auto& heap : post_process_srv_heaps_) {
         throw_if_failed(device_->CreateDescriptorHeap(&srv_heap_description,
@@ -856,19 +856,61 @@ void Dx12Renderer::create_post_process_resources() {
         cloud_value.data(),static_cast<DWORD>(cloud_value.size()));
     experimental_cloud_volume_lut_=validated_render_feature_enabled(cloud_value_length,cloud_value[0]);
     cloud_volume_scale_=GetEnvironmentVariableW(L"METROPLEX_CLOUD_VOLUME_SCALE",
-        cloud_scale_value.data(),static_cast<DWORD>(cloud_scale_value.size()))==1U && cloud_scale_value[0]==L'2' ? 2U : 4U;
+        cloud_scale_value.data(),static_cast<DWORD>(cloud_scale_value.size()))==1U && cloud_scale_value[0]==L'4' ? 4U : 2U;
     cloud_volume_width_=std::max(1U,(scene_extent_.width+cloud_volume_scale_-1U)/cloud_volume_scale_);
     cloud_volume_height_=std::max(1U,(scene_extent_.height+cloud_volume_scale_-1U)/cloud_volume_scale_);
-    cloud_volume_lut_target_.Reset();
+    for (auto& target : cloud_volume_lut_targets_) target.Reset();
+    cloud_volume_history_valid_ = false;
     if(experimental_cloud_volume_lut_)try {
         create_target(scene_color_format,cloud_volume_width_,cloud_volume_height_,bloom_clear,
-            cloud_volume_lut_target_,"CreateCommittedResource(cloud volume LUT)");
+            cloud_volume_lut_targets_[0],"CreateCommittedResource(cloud volume LUT 0)");
+        create_target(scene_color_format,cloud_volume_width_,cloud_volume_height_,bloom_clear,
+            cloud_volume_lut_targets_[1],"CreateCommittedResource(cloud volume LUT 1)");
     } catch(const std::exception& error) {
-        cloud_volume_lut_target_.Reset();
+        for (auto& target : cloud_volume_lut_targets_) target.Reset();
         core::log_format(core::LogLevel::Warning,"Cloud volume LUT unavailable; retaining original: {}",error.what());
     }
     core::log_format(core::LogLevel::Info,"Cloud volume LUT default=ON (explicit 0 disables) requested={} scale={} target={}",
-        experimental_cloud_volume_lut_,cloud_volume_scale_,cloud_volume_lut_target_.Get()!=nullptr);
+        experimental_cloud_volume_lut_,cloud_volume_scale_,cloud_volume_lut_targets_[0].Get()!=nullptr);
+
+    if (!cloud_base_noise_3d_) {
+        const auto create_noise_3d = [&](UINT edge, ComPtr<ID3D12Resource>& resource, const char* label) {
+            D3D12_RESOURCE_DESC desc{};
+            desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE3D;
+            desc.Width = edge;
+            desc.Height = edge;
+            desc.DepthOrArraySize = static_cast<UINT16>(edge);
+            desc.MipLevels = 1U;
+            desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+            desc.SampleDesc.Count = 1U;
+            desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+            desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+            throw_if_failed(device_->CreateCommittedResource(&heap_properties,
+                D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                nullptr, IID_PPV_ARGS(&resource)), label);
+        };
+        create_noise_3d(128U, cloud_base_noise_3d_, "CreateCommittedResource(cloud base 3D noise)");
+        create_noise_3d(32U, cloud_detail_noise_3d_, "CreateCommittedResource(cloud detail 3D noise)");
+        D3D12_DESCRIPTOR_HEAP_DESC uav_heap_desc{};
+        uav_heap_desc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+        uav_heap_desc.NumDescriptors = 2U;
+        throw_if_failed(device_->CreateDescriptorHeap(&uav_heap_desc,
+            IID_PPV_ARGS(&cloud_noise_uav_heap_)), "CreateDescriptorHeap(cloud noise UAV)");
+        auto uav_handle = cloud_noise_uav_heap_->GetCPUDescriptorHandleForHeapStart();
+        const auto write_3d_uav = [&](ID3D12Resource* resource, UINT depth) {
+            D3D12_UNORDERED_ACCESS_VIEW_DESC uav{};
+            uav.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+            uav.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE3D;
+            uav.Texture3D.MipSlice = 0U;
+            uav.Texture3D.FirstWSlice = 0U;
+            uav.Texture3D.WSize = depth;
+            device_->CreateUnorderedAccessView(resource, nullptr, &uav, uav_handle);
+            uav_handle.ptr += post_process_srv_descriptor_size_;
+        };
+        write_3d_uav(cloud_base_noise_3d_.Get(), 128U);
+        write_3d_uav(cloud_detail_noise_3d_.Get(), 32U);
+        cloud_noise_needs_bake_ = true;
+    }
 
     auto rtv = post_process_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
     device_->CreateRenderTargetView(hdr_scene_target_.Get(), nullptr, rtv);
@@ -890,10 +932,13 @@ void Dx12Renderer::create_post_process_resources() {
         device_->CreateRenderTargetView(ground_air_lut_target_.Get(),nullptr,ground_rtv);
     }
 
-    if(cloud_volume_lut_target_) {
+    if(cloud_volume_lut_targets_[0] && cloud_volume_lut_targets_[1]) {
         auto cloud_rtv=post_process_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
         cloud_rtv.ptr+=static_cast<SIZE_T>(10U)*post_process_rtv_descriptor_size_;
-        device_->CreateRenderTargetView(cloud_volume_lut_target_.Get(),nullptr,cloud_rtv);
+        device_->CreateRenderTargetView(cloud_volume_lut_targets_[0].Get(),nullptr,cloud_rtv);
+        auto cloud_rtv1=post_process_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
+        cloud_rtv1.ptr+=static_cast<SIZE_T>(12U)*post_process_rtv_descriptor_size_;
+        device_->CreateRenderTargetView(cloud_volume_lut_targets_[1].Get(),nullptr,cloud_rtv1);
     }
     if(lake_reflection_target_) {
         auto lake_rtv=post_process_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
@@ -912,6 +957,15 @@ void Dx12Renderer::create_post_process_resources() {
         device_->CreateShaderResourceView(resource, &description, descriptor);
         descriptor.ptr += post_process_srv_descriptor_size_;
     };
+    const auto write_srv_3d = [&](ID3D12Resource* resource, D3D12_CPU_DESCRIPTOR_HANDLE& descriptor) {
+        D3D12_SHADER_RESOURCE_VIEW_DESC description{};
+        description.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        description.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE3D;
+        description.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        description.Texture3D.MipLevels = 1U;
+        device_->CreateShaderResourceView(resource, &description, descriptor);
+        descriptor.ptr += post_process_srv_descriptor_size_;
+    };
     for (std::size_t current = 0U; current < post_process_srv_heaps_.size(); ++current) {
         const bool direct = current == std::size(temporal_targets_);
         auto srv = post_process_srv_heaps_[current]->GetCPUDescriptorHandleForHeapStart();
@@ -927,8 +981,11 @@ void Dx12Renderer::create_post_process_resources() {
         write_srv(photo_near_target_.Get(), scene_color_format, srv);
         write_srv(depth_buffer_.Get(), DXGI_FORMAT_X32_TYPELESS_G8X24_UINT, srv);
         write_srv(ground_air_lut_target_.Get(), scene_color_format, srv);
-        write_srv(cloud_volume_lut_target_.Get(), scene_color_format, srv);
+        write_srv(cloud_volume_lut_targets_[direct ? 0U : current].Get(), scene_color_format, srv);
         write_srv(lake_reflection_target_.Get(), scene_color_format, srv);
+        write_srv_3d(cloud_base_noise_3d_.Get(), srv);
+        write_srv_3d(cloud_detail_noise_3d_.Get(), srv);
+        write_srv(cloud_volume_lut_targets_[direct ? 0U : (1U - current)].Get(), scene_color_format, srv);
     }
     temporal_history_valid_ = false;
     write_scene_sampling_descriptors();
@@ -1179,7 +1236,7 @@ void Dx12Renderer::create_post_process_pipeline() {
 
     D3D12_DESCRIPTOR_RANGE texture_range{};
     texture_range.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
-    texture_range.NumDescriptors = 14U;
+    texture_range.NumDescriptors = 17U;
     texture_range.BaseShaderRegister = 0U;
     texture_range.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
     D3D12_ROOT_PARAMETER parameters[2]{};
@@ -1192,19 +1249,27 @@ void Dx12Renderer::create_post_process_pipeline() {
     parameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
     parameters[1].Descriptor.ShaderRegister = 0U;
     parameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    D3D12_STATIC_SAMPLER_DESC sampler{};
-    sampler.Filter = D3D12_FILTER_MIN_MAG_LINEAR_MIP_POINT;
-    sampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
-    sampler.AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
-    sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
-    sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_ALWAYS;
-    sampler.MinLOD = 0.0F;
-    sampler.MaxLOD = D3D12_FLOAT32_MAX;
+    D3D12_STATIC_SAMPLER_DESC samplers[2]{};
+    samplers[0].Filter = D3D12_FILTER_MIN_MAG_LINEAR_MIP_POINT;
+    samplers[0].AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+    samplers[0].AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+    samplers[0].AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+    samplers[0].ComparisonFunc = D3D12_COMPARISON_FUNC_ALWAYS;
+    samplers[0].MinLOD = 0.0F;
+    samplers[0].MaxLOD = D3D12_FLOAT32_MAX;
+    samplers[1].Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
+    samplers[1].AddressU = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+    samplers[1].AddressV = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+    samplers[1].AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+    samplers[1].ComparisonFunc = D3D12_COMPARISON_FUNC_ALWAYS;
+    samplers[1].ShaderRegister = 1U;
+    samplers[1].MinLOD = 0.0F;
+    samplers[1].MaxLOD = D3D12_FLOAT32_MAX;
     D3D12_ROOT_SIGNATURE_DESC root_description{};
     root_description.NumParameters = static_cast<UINT>(std::size(parameters));
     root_description.pParameters = parameters;
-    root_description.NumStaticSamplers = 1U;
-    root_description.pStaticSamplers = &sampler;
+    root_description.NumStaticSamplers = static_cast<UINT>(std::size(samplers));
+    root_description.pStaticSamplers = samplers;
     ComPtr<ID3DBlob> serialized_root;
     ComPtr<ID3DBlob> root_errors;
     throw_if_failed(D3D12SerializeRootSignature(&root_description,
@@ -1326,9 +1391,43 @@ void Dx12Renderer::create_post_process_pipeline() {
             core::log_format(core::LogLevel::Warning,"Ground air LUT PSO unavailable; retaining original: {}",error.what());
         }
     }
+    cloud_noise_root_signature_.Reset();
+    cloud_noise_pipeline_.Reset();
+    try {
+        D3D12_DESCRIPTOR_RANGE uav_range{};
+        uav_range.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
+        uav_range.NumDescriptors = 2U;
+        uav_range.BaseShaderRegister = 0U;
+        uav_range.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
+        D3D12_ROOT_PARAMETER noise_params[2]{};
+        noise_params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+        noise_params[0].DescriptorTable = {1U, &uav_range};
+        noise_params[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+        noise_params[1].Constants = {0U, 0U, 1U};
+        D3D12_ROOT_SIGNATURE_DESC noise_root_desc{};
+        noise_root_desc.NumParameters = static_cast<UINT>(std::size(noise_params));
+        noise_root_desc.pParameters = noise_params;
+        ComPtr<ID3DBlob> noise_blob, noise_errors;
+        throw_if_failed(D3D12SerializeRootSignature(&noise_root_desc,
+            D3D_ROOT_SIGNATURE_VERSION_1, &noise_blob, &noise_errors),
+            "D3D12SerializeRootSignature(cloud noise)");
+        throw_if_failed(pipeline_cache_.create_root(device_.Get(), 0U, noise_blob->GetBufferPointer(),
+            noise_blob->GetBufferSize(), IID_PPV_ARGS(&cloud_noise_root_signature_)),
+            "CreateRootSignature(cloud noise)");
+        const auto noise_shader = read_binary_file(shader_directory / "cloud_noise_cs.cso");
+        D3D12_COMPUTE_PIPELINE_STATE_DESC noise_pso_desc{};
+        noise_pso_desc.pRootSignature = cloud_noise_root_signature_.Get();
+        noise_pso_desc.CS = {noise_shader.data(), noise_shader.size()};
+        throw_if_failed(device_->CreateComputePipelineState(&noise_pso_desc,
+            IID_PPV_ARGS(&cloud_noise_pipeline_)), "CreateComputePipelineState(cloud noise)");
+    } catch(const std::exception& error) {
+        cloud_noise_root_signature_.Reset();
+        cloud_noise_pipeline_.Reset();
+        core::log_format(core::LogLevel::Warning, "Cloud 3D noise compute pipeline unavailable: {}", error.what());
+    }
     cloud_volume_lut_pipeline_.Reset();tone_map_cloud_pipeline_.Reset();tone_map_normal_cloud_pipeline_.Reset();
     tone_map_ground_air_cloud_pipeline_.Reset();photo_prepare_cloud_pipeline_.Reset();
-    if(experimental_cloud_volume_lut_ && cloud_volume_lut_target_)try {
+    if(experimental_cloud_volume_lut_ && cloud_volume_lut_targets_[0] && cloud_volume_lut_targets_[1])try {
         // Publish all five PSOs only when every consumer and generator exists.
         const char* names[]={"cloud_volume_lut_ps.cso","tone_map_cloud_ps.cso",
             "tone_map_normal_cloud_ps.cso","tone_map_ground_air_cloud_ps.cso","photo_prepare_cloud_ps.cso"};
@@ -6393,6 +6492,7 @@ void Dx12Renderer::clear_resident_vegetation() {
     active_vegetation_scene_.reset();
     staging_vegetation_scene_.reset();
     queued_vegetation_scene_.reset();
+    vegetation_staging_order_.clear();
     vegetation_staging_tiles_remaining_.clear();
     vegetation_exclusion_safe_scene_.reset();
     vegetation_exclusion_safe_tiles_.clear();
@@ -6460,7 +6560,7 @@ void Dx12Renderer::stage_resident_vegetation() {
     const auto retire_some=[&] {
         const auto retirement_started=std::chrono::steady_clock::now();
         std::size_t retired=0U;
-        for (auto it=resident_vegetation_tiles_.begin();it!=resident_vegetation_tiles_.end() && retired<2U;) {
+        for (auto it=resident_vegetation_tiles_.begin();it!=resident_vegetation_tiles_.end() && retired<8U;) {
             if (vegetation_retained_tiles_.contains(it->first)) {++it;continue;}
             retire_default_buffer(it->second.buffer);
             retire_default_buffer(it->second.billboard_profiles);
@@ -6468,27 +6568,52 @@ void Dx12Renderer::stage_resident_vegetation() {
             vegetation_release_jobs_.submit([data=std::move(data)]() mutable {data.reset();});
             it=resident_vegetation_tiles_.erase(it);
             ++retired;
-            if (std::chrono::steady_clock::now()-retirement_started>=std::chrono::microseconds(350)) break;
+            if (std::chrono::steady_clock::now()-retirement_started>=std::chrono::microseconds(500)) break;
         }
     };
-    if (!staging_vegetation_scene_ && queued_vegetation_scene_) {
+    if (queued_vegetation_scene_) {
+        if (staging_vegetation_scene_)
+            vegetation_visibility_dirty_=vegetation_shadow_visibility_dirty_=true;
         staging_vegetation_scene_=std::move(queued_vegetation_scene_);
         vegetation_staging_cursor_=0U;
         vegetation_retained_tiles_.clear();
         vegetation_staging_tiles_remaining_.clear();
-        for (const auto& tile:staging_vegetation_scene_->tiles) {
+        vegetation_staging_order_=staging_vegetation_scene_->tiles;
+        const double aspect=extent_.height ? static_cast<double>(extent_.width)/extent_.height : 1.0;
+        const MeshVisibilityFrustum camera_frustum(camera_root_constants(camera_,aspect,false));
+        struct StagingCoordPriority {
+            bool visible = false;
+            double dist_sq = 0.0;
+        };
+        std::unordered_map<std::pair<int,int>,StagingCoordPriority,SpatialTileKeyHash> coord_priority;
+        coord_priority.reserve(vegetation_staging_order_.size());
+        for (const auto& tile:vegetation_staging_order_) {
             vegetation_retained_tiles_.insert(tile.get());
             ++vegetation_staging_tiles_remaining_[{tile->id.x,tile->id.z}];
+            auto& entry=coord_priority[{tile->id.x,tile->id.z}];
+            if (!entry.visible && camera_frustum.visible(tile->draw_bounds)) entry.visible=true;
+            const double dx=(tile->id.x+0.5)*terrain_vegetation_tile_size-camera_.center_x;
+            const double dz=(tile->id.z+0.5)*terrain_vegetation_tile_size-camera_.center_y;
+            entry.dist_sq=dx*dx+dz*dz;
         }
+        std::sort(vegetation_staging_order_.begin(),vegetation_staging_order_.end(),
+            [&](const auto& left,const auto& right) {
+                const auto& lp=coord_priority[{left->id.x,left->id.z}];
+                const auto& rp=coord_priority[{right->id.x,right->id.z}];
+                if (lp.visible!=rp.visible) return lp.visible>rp.visible;
+                if (lp.dist_sq!=rp.dist_sq) return lp.dist_sq<rp.dist_sq;
+                return std::tuple{left->id.x,left->id.z,left->lod}<
+                    std::tuple{right->id.x,right->id.z,right->lod};
+            });
         if (active_vegetation_scene_)
             for (const auto& tile:active_vegetation_scene_->tiles) vegetation_retained_tiles_.insert(tile.get());
     }
     if (!staging_vegetation_scene_) {retire_some();return;}
-    constexpr std::size_t byte_budget=512U*1024U,allocation_budget=2U;
+    constexpr std::size_t byte_budget=4U*1024U*1024U,allocation_budget=16U;
     std::size_t uploaded=0U,allocations=0U;
     const auto exhausted=[&] {return allocations>=allocation_budget || uploaded>=byte_budget ||
-        std::chrono::steady_clock::now()-started>=std::chrono::microseconds(1500);};
-    const auto& wanted=staging_vegetation_scene_->tiles;
+        std::chrono::steady_clock::now()-started>=std::chrono::microseconds(2500);};
+    const auto& wanted=vegetation_staging_order_;
     while (vegetation_staging_cursor_<wanted.size() && !exhausted()) {
         const auto& data=wanted[vegetation_staging_cursor_];
         auto [found,inserted]=resident_vegetation_tiles_.try_emplace(data.get());
@@ -6554,6 +6679,7 @@ void Dx12Renderer::stage_resident_vegetation() {
     if (vegetation_staging_cursor_==wanted.size()) {
         auto previous=std::move(active_vegetation_scene_);
         active_vegetation_scene_=std::move(staging_vegetation_scene_);
+        vegetation_staging_order_.clear();
         vegetation_staging_tiles_remaining_.clear();
         if (previous) vegetation_release_jobs_.submit([previous=std::move(previous)]() mutable {previous.reset();});
         ++vegetation_scene_revision_; ++metrics.scene_installs;
@@ -6581,14 +6707,13 @@ static float vegetation_lod_scale_for_camera(const RoadCamera& camera,
     const bool perspective = camera.projection == CameraProjection::Perspective;
     const float feature_pixels = visual_detail_feature_pixels(10.0,
         viewport_height, 800.0, camera.vertical_fov, camera.world_height, perspective);
-    const double eye_above_target = std::max(0.0,
-        camera.eye_position()[1] - camera.target_height);
+    const double zoom_altitude = std::max(0.0, camera.world_height);
     const float altitude_factor = perspective ? static_cast<float>(std::sqrt(
-        std::max(.25, 1.0 - std::pow(eye_above_target / 800.0, 2.0)))) : 1.0F;
+        std::max(.25, 1.0 - std::pow(zoom_altitude / 800.0, 2.0)))) : 1.0F;
     return std::clamp(feature_pixels / 14.0F * altitude_factor *
         (.25F / tuning.get(VisualTuningId::DetailPixelThreshold)) *
         tuning.get(VisualTuningId::DetailRadius) *
-        tuning.get(VisualTuningId::VegetationDetail), .5F, 2.0F) *
+        tuning.get(VisualTuningId::VegetationDetail), .5F, 1.15F) *
         tuning.get(VisualTuningId::VegetationLodBias);
 }
 
@@ -6784,11 +6909,14 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
     if (active_vegetation_scene_)
         for (const auto& prepared:active_vegetation_scene_->tiles)
             if (!staging_coordinate_ready(prepared->id)) visit(prepared);
-    if (staging_vegetation_scene_)
-        for (std::size_t index=0U;index<vegetation_staging_cursor_;++index) {
-            const auto& prepared=staging_vegetation_scene_->tiles[index];
+    if (staging_vegetation_scene_) {
+        const std::size_t staged_count=std::min(vegetation_staging_cursor_,
+            vegetation_staging_order_.size());
+        for (std::size_t index=0U;index<staged_count;++index) {
+            const auto& prepared=vegetation_staging_order_[index];
             if(staging_coordinate_ready(prepared->id)) visit(prepared);
         }
+    }
     const auto batch=[](auto& draws) {
         std::sort(draws.begin(),draws.end(),[](const auto& a,const auto& b) {
             if(a.geometry_lod!=b.geometry_lod) return a.geometry_lod<b.geometry_lod;
@@ -7498,7 +7626,7 @@ void Dx12Renderer::update_terrain_vegetation_visibility() {
     // boundary chunks use the former exact instance predicate unchanged.
     const MeshVisibilityFrustum frustum(camera_constants);
     const float vegetation_lod_scale = vegetation_lod_scale_for_camera(camera_,
-        extent_.height, effective_visual_tuning());
+        scene_extent_.height, effective_visual_tuning());
     const auto upload = [&](const auto& source,const auto& chunks,auto& retained,
         auto& buffers,auto& counts,std::size_t lod) {
         const double radius=terrain_vegetation_culling_radius;
@@ -8896,6 +9024,7 @@ bool Dx12Renderer::stage_metro_overview(
     for (std::size_t index = 0U; index < sources.size(); ++index) {
         if (slot.staged_bytes[index] != sources[index].size()) return false;
     }
+    slot.core_index_count = static_cast<std::uint32_t>(overview.core_index_count);
     slot.terrain_index_count = static_cast<std::uint32_t>(overview.terrain.indices.size());
     slot.depth_separation = overview.depth_separation;
     slot.detail_ready_bounds = overview.detail_ready_bounds;
@@ -8997,6 +9126,7 @@ void Dx12Renderer::upload_metro_overview(
     queue_default_upload(*slot.terrain_vertices, terrain_vertex_bytes);
     queue_default_upload(*slot.terrain_indices, terrain_index_bytes);
     queue_default_upload(*slot.terrain_visual, terrain_visual_bytes);
+    slot.core_index_count = static_cast<std::uint32_t>(overview.core_index_count);
     slot.terrain_index_count = static_cast<std::uint32_t>(overview.terrain.indices.size());
     slot.depth_separation = overview.depth_separation;
     slot.detail_ready_bounds = overview.detail_ready_bounds;
@@ -9172,7 +9302,9 @@ void Dx12Renderer::release_post_process_resources() noexcept {
     water_depth_copy_.Reset();
     ssao_target_.Reset();
     ground_air_lut_target_.Reset();
-    cloud_volume_lut_target_.Reset();cloud_volume_width_=cloud_volume_height_=0U;
+    for (auto& target : cloud_volume_lut_targets_) target.Reset();
+    cloud_volume_width_=cloud_volume_height_=0U;
+    cloud_volume_history_valid_ = false;
     for (auto& target : temporal_targets_) target.Reset();
     bloom_half_target_.Reset();
     bloom_quarter_target_.Reset();
@@ -11661,7 +11793,8 @@ void Dx12Renderer::render_frame() {
     light_constants[125] = cinematic_ ? 0.F : effective_tuning.get(VisualTuningId::DistantShadowFilter);
     light_constants[126] = cinematic_ ? 1.F : effective_tuning.get(VisualTuningId::TerrainDetailBudget);
     light_constants[127] = static_cast<float>(extent_.height); // display pixels, not dynamic render extent
-    const bool cached_water_sky=experimental_cloud_volume_lut_ && cloud_volume_lut_target_ &&
+    const bool cached_water_sky=experimental_cloud_volume_lut_ && cloud_volume_lut_targets_[0] &&
+        cloud_volume_lut_targets_[1] &&
         cloud_volume_lut_pipeline_ && tone_map_cloud_pipeline_ && tone_map_normal_cloud_pipeline_ &&
         tone_map_ground_air_cloud_pipeline_ && photo_prepare_cloud_pipeline_ && visual_quality_!=0U &&
         camera_.projection==CameraProjection::Perspective && !underground_view_ &&
@@ -13401,24 +13534,33 @@ void Dx12Renderer::render_frame() {
         auto& atlas=*virtual_atlas_;
         // Doubling the tile size keeps a whole 1080p view inside the 256 slots.
         const double selected_base=virtual_material_atlas::select_base(
-            camera_constants[18]*(virtual_material_screen_density_?2.:1.),atlas.plan.base_metres());
+            camera_constants[18],atlas.plan.base_metres());
         if(selected_base!=atlas.plan.base_metres()) {
             for(const auto& slot:atlas.plan.slots)if(slot.ready)++atlas_invalidated;
             atlas.plan.set_base(selected_base);
         }
         std::vector<std::uint64_t> atlas_material_key{terrain_seed_,static_cast<unsigned>(terrain_fixture_),road_texture_slices_,
-            reinterpret_cast<std::uintptr_t>(road_texture_array_.Get()),virtual_material_screen_density_?0U:terrain_material_field_hash_};
+            reinterpret_cast<std::uintptr_t>(road_texture_array_.Get()),terrain_material_field_hash_};
         const auto word=[&](auto value) {if constexpr(sizeof(value)==4)atlas_material_key.push_back(std::bit_cast<std::uint32_t>(value));
             else atlas_material_key.push_back(std::bit_cast<std::uint64_t>(value));};
         word(camera_constants[19]);word(light_constants[31]);
-        // Bake uses the actual native material LOD/detail parameters. A zoom
-        // invalidates old material before any new-base metadata is published.
-        if(!virtual_material_screen_density_)word(camera_constants[18]);
+        // Bake uses the actual native material LOD/detail parameters. Quantize
+        // cameraWorldHeight by material_lod() steps so sub-millimetre camera jitter
+        // during steady/panning views does not flush the entire atlas every frame.
+        const auto material_lod_bucket=[](float h) -> std::uint64_t {
+            const auto smooth=[](float e0,float e1,float x) {
+                const float t=std::clamp((x-e0)/(e1-e0),0.F,1.F);
+                return t*t*(3.F-2.F*t);
+            };
+            const float lod=std::clamp(smooth(18.F,48.F,h)*.35F+
+                smooth(48.F,140.F,h)*.40F+smooth(140.F,420.F,h)*.25F,0.F,1.F);
+            return static_cast<std::uint64_t>(std::llround(lod*32.F));
+        };
+        atlas_material_key.push_back(material_lod_bucket(camera_constants[18]));
         word(light_constants[126]);word(atlas.plan.base_metres());
         for(unsigned i=72;i<80;++i)word(light_constants[i]);
-        // The field follows the camera; its content only changes with real edits.
-        atlas_material_key.push_back(virtual_material_screen_density_ ? terrain_content_hash_ :
-            (terrain_material_field_?terrain_material_field_->revision():0));
+        atlas_material_key.push_back(terrain_material_field_?terrain_material_field_->revision():0);
+        if(virtual_material_screen_density_)atlas_material_key.push_back(terrain_content_hash_);
         if(atlas_material_key!=atlas.material_key) {
             for(unsigned i=0;i<atlas.plan.slots.size();++i) {
                 if(atlas.plan.slots[i].ready)++atlas_invalidated;
@@ -13431,12 +13573,14 @@ void Dx12Renderer::render_frame() {
         // no owner/range can pass virtual_material_projection's bake proof.
         // Base and material invalidations above still run; geometry keys and
         // seam ownership are revalidated before use when planning resumes.
-        if(virtual_material_screen_density_ || selected_base/double(virtual_material_atlas::Layout::interior)<=.18) {
+        if((virtual_material_screen_density_ && camera_constants[18]<=240. &&
+                selected_base/double(virtual_material_atlas::Layout::interior)<=.25) ||
+            selected_base/double(virtual_material_atlas::Layout::interior)<=.18) {
         const auto geometry_key=[&](virtual_material_atlas::Tile tile) {
             const double metres=atlas.plan.metres(tile.level),gutter=metres/8.;
             const double x0=tile.x*metres-gutter,z0=tile.z*metres-gutter,x1=x0+metres+2*gutter,z1=z0+metres+2*gutter;
             // Pages stream in and out over the same ground as the camera moves;
-            // baked colour follows real edits, tracked per page just below.
+            // steady pages stay cached while insertions/removals/edits invalidate overlapping tiles.
             if(virtual_material_screen_density_)return std::vector<std::uint64_t>{1U};
             std::vector<std::uint64_t> key{draw_overview,draw_detailed_terrain,has_continuous_water,landscape_ready};
             const auto buffer=[&](const std::unique_ptr<Dx12Buffer>& v){key.push_back(v?v->native_resource()->GetGPUVirtualAddress():0);key.push_back(v?v->revision():0);};
@@ -13466,22 +13610,41 @@ void Dx12Renderer::render_frame() {
             };
             overview(metro_ground_fallback_);overview(metro_overview_);return key;
         };
-        if(virtual_material_screen_density_)for(const auto& [id,page]:terrain_pages_) {
-            (void)id;
-            const std::array<std::uint64_t,2> versions{page.source_version,page.visual_version};
-            const auto [known,inserted]=virtual_density_page_versions_.try_emplace(
-                std::pair{page.bounds.minimum_x,page.bounds.minimum_y},versions);
-            if(inserted || known->second==versions)continue;
-            known->second=versions;
-            for(unsigned i=0;i<atlas.plan.slots.size();++i) {
-                const auto& slot=atlas.plan.slots[i];
-                if(!slot.ready)continue;
-                const double metres=atlas.plan.metres(slot.tile.level),gutter=metres/8.;
-                const double x0=slot.tile.x*metres-gutter,z0=slot.tile.z*metres-gutter;
-                if(page.bounds.maximum_x<x0 || page.bounds.minimum_x>x0+metres+2*gutter ||
-                    page.bounds.maximum_y<z0 || page.bounds.minimum_y>z0+metres+2*gutter)continue;
-                atlas.plan.invalidate(i);++atlas_invalidated;
+        if(virtual_material_screen_density_) {
+            const auto invalidate_bounds=[&](const RoadRenderBounds& bounds) {
+                for(unsigned i=0;i<atlas.plan.slots.size();++i) {
+                    const auto& slot=atlas.plan.slots[i];
+                    if(!slot.ready)continue;
+                    const double metres=atlas.plan.metres(slot.tile.level),gutter=metres/8.;
+                    const double x0=slot.tile.x*metres-gutter,z0=slot.tile.z*metres-gutter;
+                    if(bounds.maximum_x<x0 || bounds.minimum_x>x0+metres+2*gutter ||
+                        bounds.maximum_y<z0 || bounds.minimum_y>z0+metres+2*gutter)continue;
+                    atlas.plan.invalidate(i);++atlas_invalidated;
+                }
+            };
+            if(virtual_density_fallback_hash_!=metro_ground_fallback_.content_hash) {
+                virtual_density_fallback_hash_=metro_ground_fallback_.content_hash;
+                for(unsigned i=0;i<atlas.plan.slots.size();++i) {
+                    if(atlas.plan.slots[i].ready){atlas.plan.invalidate(i);++atlas_invalidated;}
+                }
             }
+            std::map<std::pair<double,double>,VirtualDensityPageEntry> next_page_versions;
+            for(const auto& [id,page]:terrain_pages_) {
+                (void)id;
+                const std::pair key{page.bounds.minimum_x,page.bounds.minimum_y};
+                const std::array<std::uint64_t,3> versions{
+                    page.source_version,page.visual_version,page.geometry_version};
+                next_page_versions.emplace(key,VirtualDensityPageEntry{versions,page.bounds});
+                const auto known=virtual_density_page_versions_.find(key);
+                if(known!=virtual_density_page_versions_.end() && known->second.versions==versions)continue;
+                invalidate_bounds(page.bounds);
+            }
+            for(const auto& [key,entry]:virtual_density_page_versions_) {
+                if(next_page_versions.find(key)==next_page_versions.end()) {
+                    invalidate_bounds(entry.bounds);
+                }
+            }
+            virtual_density_page_versions_=std::move(next_page_versions);
         }
         for(unsigned i=0;i<atlas.plan.slots.size();++i) {
             const auto& slot=atlas.plan.slots[i];
@@ -13614,8 +13777,11 @@ void Dx12Renderer::render_frame() {
                 if(!virtual_material_screen_density_ && conflicting_owner){++atlas_rejections[1];continue;}
                 const auto x0=virtual_material_atlas::Atlas::coordinate(b.min_x,level,atlas.plan.base_metres()),x1=virtual_material_atlas::Atlas::coordinate(b.max_x,level,atlas.plan.base_metres()),
                     z0=virtual_material_atlas::Atlas::coordinate(b.min_z,level,atlas.plan.base_metres()),z1=virtual_material_atlas::Atlas::coordinate(b.max_z,level,atlas.plan.base_metres());
-                if(!x0||!x1||!z0||!z1 || !atlas.plan.in_metadata_window(b,level,camera_.center_x,camera_.center_y) ||
-                    std::int64_t(*x1)-*x0>16 || std::int64_t(*z1)-*z0>16){++atlas_rejections[3];continue;}
+                const bool span_ok=x0&&x1&&z0&&z1 &&
+                    std::int64_t(*x1)-*x0>=0 && std::int64_t(*z1)-*z0>=0 &&
+                    std::int64_t(*x1)-*x0<32 && std::int64_t(*z1)-*z0<32 &&
+                    (std::int64_t(*x1)-*x0+1)*(std::int64_t(*z1)-*z0+1)<=128;
+                if(!span_ok || !atlas.plan.in_metadata_window(b,level,camera_.center_x,camera_.center_y)){++atlas_rejections[3];continue;}
                 atlas_levels[&ranges].push_back({&range,level});
                 if(support_owners.count>1)++atlas_union_ranges;
                 for(int z=*z0;z<=*z1;++z)for(int x=*x0;x<=*x1;++x) {
@@ -13735,7 +13901,14 @@ void Dx12Renderer::render_frame() {
         const auto index_view = metro_overview_.terrain_indices->index_buffer_view();
         command_list_->IASetVertexBuffers(0, 2, vertex_views);
         command_list_->IASetIndexBuffer(&index_view);
-        draw_tile_geometry(metro_overview_.virtual_ranges,metro_overview_.water_index_begin,0);
+        const std::uint32_t overview_bake_end =
+            (metro_overview_.core_index_count > 0U &&
+             ((!terrain::terrain_fixture_is_japan(terrain_fixture_) || !landscape_ready) &&
+              metro_ground_fallback_.terrain_index_count > 0U ||
+              camera_.world_height > 8000.0)) ?
+            std::min(metro_overview_.core_index_count, metro_overview_.water_index_begin) :
+            metro_overview_.water_index_begin;
+        draw_tile_geometry(metro_overview_.virtual_ranges,overview_bake_end,0);
         // Water cannot overwrite cached land or contaminate its mip footprint.
 
     }
@@ -13967,7 +14140,14 @@ void Dx12Renderer::render_frame() {
         const auto index_view = metro_overview_.terrain_indices->index_buffer_view();
         command_list_->IASetVertexBuffers(0, 2, vertex_views);
         command_list_->IASetIndexBuffer(&index_view);
-        draw_virtual_ranges(terrain_overview_pipeline_state_.Get(),metro_overview_.virtual_ranges,metro_overview_.water_index_begin,0);
+        const std::uint32_t overview_land_end =
+            (metro_overview_.core_index_count > 0U &&
+             ((!terrain::terrain_fixture_is_japan(terrain_fixture_) || !landscape_ready) &&
+              metro_ground_fallback_.terrain_index_count > 0U ||
+              camera_.world_height > 8000.0)) ?
+            std::min(metro_overview_.core_index_count, metro_overview_.water_index_begin) :
+            metro_overview_.water_index_begin;
+        draw_virtual_ranges(terrain_overview_pipeline_state_.Get(),metro_overview_.virtual_ranges,overview_land_end,0);
         ++frame_metrics_.draw_calls;
         ++frame_metrics_.overview_terrain_draws;
         ++frame_metrics_.visible_terrain_pages;
@@ -15486,6 +15666,27 @@ void Dx12Renderer::render_frame() {
         static_cast<LONG>(ao_height)};
     command_list_->RSSetViewports(1U, &ao_viewport);
     command_list_->RSSetScissorRects(1U, &ao_scissor);
+    if (cloud_noise_needs_bake_ && cloud_base_noise_3d_ && cloud_detail_noise_3d_) {
+        if (cloud_noise_pipeline_ && cloud_noise_root_signature_ && cloud_noise_uav_heap_) {
+            command_list_->SetComputeRootSignature(cloud_noise_root_signature_.Get());
+            command_list_->SetPipelineState(cloud_noise_pipeline_.Get());
+            command_list_->SetComputeRootDescriptorTable(0U, descriptor_table_start(cloud_noise_uav_heap_.Get()));
+            const UINT mode0 = 0U, mode1 = 1U;
+            command_list_->SetComputeRoot32BitConstants(1U, 1U, &mode0, 0U);
+            command_list_->Dispatch(16U, 16U, 16U);
+            command_list_->SetComputeRoot32BitConstants(1U, 1U, &mode1, 0U);
+            command_list_->Dispatch(4U, 4U, 4U);
+        }
+        D3D12_RESOURCE_BARRIER noise_barriers[2]{};
+        noise_barriers[0].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        noise_barriers[0].Transition = {cloud_base_noise_3d_.Get(), D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+            D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE};
+        noise_barriers[1].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        noise_barriers[1].Transition = {cloud_detail_noise_3d_.Get(), D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+            D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE};
+        command_list_->ResourceBarrier(2U, noise_barriers);
+        cloud_noise_needs_bake_ = false;
+    }
     command_list_->SetGraphicsRootSignature(post_process_root_signature_.Get());
     const auto current_temporal_index = static_cast<std::size_t>(rendered_frame_serial & 1U);
     // The standard overview has no temporal AA. Feed its scene directly to
@@ -15530,6 +15731,9 @@ void Dx12Renderer::render_frame() {
     post_constants[1189] = temporal_history_valid_ && camera_history_compatible && inverse_valid ? 1.F : 0.F;
     post_constants[1190] = dlaa_jitter[0] / scene_extent_.width;
     post_constants[1191] = dlaa_jitter[1] / scene_extent_.height;
+    post_constants[1193] = (cloud_volume_history_valid_ && camera_history_compatible && inverse_valid &&
+        !direct_post && !(capture_path && deterministic_capture_)) ? 1.0F : 0.0F;
+    post_constants[1194] = static_cast<float>(rendered_frame_serial & 15U);
     constexpr std::size_t post_cbv_bytes=(sizeof(post_constants)+255U)&~std::size_t{255U};
     post_constants[1164] = capture_rotation_[0];
     post_constants[1165] = capture_rotation_[1];
@@ -16154,15 +16358,17 @@ void Dx12Renderer::render_frame() {
     command_list_->ResourceBarrier(bloom_enabled ? 2U : 1U, composite_barriers);
     bool cloud_volume_ready=false;
     command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 44U);
-    if(experimental_cloud_volume_lut_ && cloud_volume_lut_target_ && cloud_volume_lut_pipeline_ &&
+    if(experimental_cloud_volume_lut_ && cloud_volume_lut_targets_[0] && cloud_volume_lut_targets_[1] &&
+        cloud_volume_lut_pipeline_ &&
         tone_map_cloud_pipeline_ && tone_map_normal_cloud_pipeline_ && tone_map_ground_air_cloud_pipeline_ &&
         photo_prepare_cloud_pipeline_) {
+        const auto cloud_slot = direct_post ? std::size_t{0U} : current_temporal_index;
         D3D12_RESOURCE_BARRIER cloud_barrier{};cloud_barrier.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-        cloud_barrier.Transition={cloud_volume_lut_target_.Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+        cloud_barrier.Transition={cloud_volume_lut_targets_[cloud_slot].Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
             D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,D3D12_RESOURCE_STATE_RENDER_TARGET};
         command_list_->ResourceBarrier(1U,&cloud_barrier);
         auto cloud_rtv=post_process_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
-        cloud_rtv.ptr+=static_cast<SIZE_T>(10U)*post_process_rtv_descriptor_size_;
+        cloud_rtv.ptr+=static_cast<SIZE_T>(cloud_slot == 0U ? 10U : 12U)*post_process_rtv_descriptor_size_;
         const D3D12_VIEWPORT cloud_viewport{0.F,0.F,float(cloud_volume_width_),float(cloud_volume_height_),0.F,1.F};
         const D3D12_RECT cloud_scissor{0,0,LONG(cloud_volume_width_),LONG(cloud_volume_height_)};
         command_list_->OMSetRenderTargets(1U,&cloud_rtv,FALSE,nullptr);
@@ -16173,6 +16379,9 @@ void Dx12Renderer::render_frame() {
         std::swap(cloud_barrier.Transition.StateBefore,cloud_barrier.Transition.StateAfter);
         command_list_->ResourceBarrier(1U,&cloud_barrier);
         cloud_volume_ready=true;
+        cloud_volume_history_valid_ = !direct_post;
+    } else {
+        cloud_volume_history_valid_ = false;
     }
     command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 45U);
     frame_metrics_.cloud_volume_lut_selected=cloud_volume_ready;
@@ -17076,6 +17285,9 @@ void Dx12Renderer::shutdown() noexcept {
     ground_air_lut_pipeline_state_.Reset(); tone_map_ground_air_pipeline_state_.Reset();
     cloud_volume_lut_pipeline_.Reset();tone_map_cloud_pipeline_.Reset();tone_map_normal_cloud_pipeline_.Reset();
     tone_map_ground_air_cloud_pipeline_.Reset();photo_prepare_cloud_pipeline_.Reset();
+    cloud_noise_pipeline_.Reset();cloud_noise_root_signature_.Reset();
+    cloud_base_noise_3d_.Reset();cloud_detail_noise_3d_.Reset();cloud_noise_uav_heap_.Reset();
+    cloud_noise_needs_bake_=false;cloud_volume_history_valid_=false;
     experimental_cloud_volume_lut_=true;
     experimental_ground_air_lut_=true;
     photo_prepare_pipeline_state_.Reset();

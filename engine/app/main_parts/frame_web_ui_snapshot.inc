@@ -2131,10 +2131,10 @@
                         << ",\"terrainPages\":" << terrain_cache.pages().size()
                         << ",\"nearGrassTufts\":" << near_grass_metrics.tufts
                         << ",\"nearGrassVertices\":" << near_grass_vertex_count
-                        << ",\"overviewReady\":" << (metro_overview_hash != 0U &&
-                            graphics::metro_overview_covers_footprint(metro_overview.bounds,
-                                graphics::metro_camera_ground_footprint(camera, window.width(),
-                                    window.height(), camera.target_height)) ? "true" : "false")
+                        << ",\"overviewReady\":" << (graphics::metro_overview_ready_for_view(
+                            metro_overview_hash, metro_overview.bounds,
+                            metro_ground_fallback_hash, metro_ground_fallback.bounds,
+                            camera, window.width(), window.height()) ? "true" : "false")
                         << ",\"cameraYawDegrees\":" << normalized_degrees(camera.yaw)
                         << ",\"cameraPitchDegrees\":" << normalized_degrees(camera.pitch)
                         << ",\"placementActive\":" << (web_rotatable_placement ? "true" : "false")
