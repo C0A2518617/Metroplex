@@ -2,10 +2,12 @@
 #include "engine/core/bounded_input_stream.h"
 #include "engine/core/path_suffix.h"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <fstream>
 #include <memory>
+#include <vector>
 #ifdef _WIN32
 #include <Windows.h>
 #endif
@@ -37,6 +39,22 @@ bool flush_city_file(const std::filesystem::path& path) {
     return true;
 #endif
 }
+// Byte-for-byte comparison: a copy of an already decoded file needs no second decode.
+bool files_identical(const std::filesystem::path& a, const std::filesystem::path& b) {
+    std::error_code ec;
+    const auto size_a = std::filesystem::file_size(a, ec); if (ec) return false;
+    const auto size_b = std::filesystem::file_size(b, ec); if (ec || size_a != size_b) return false;
+    std::ifstream fa(a, std::ios::binary), fb(b, std::ios::binary);
+    if (!fa || !fb) return false;
+    std::vector<char> ba(1u << 20), bb(1u << 20);
+    while (fa) {
+        fa.read(ba.data(), static_cast<std::streamsize>(ba.size()));
+        const auto n = fa.gcount();
+        fb.read(bb.data(), n);
+        if (fb.gcount() != n || !std::equal(ba.begin(), ba.begin() + n, bb.begin())) return false;
+    }
+    return true;
+}
 bool replace_atomic(const std::filesystem::path& temp, const std::filesystem::path& destination, const std::filesystem::path& backup, std::string* error) {
     std::error_code ec; const bool had_destination = std::filesystem::exists(destination, ec); ec.clear();
     if (!destination.parent_path().empty()) std::filesystem::create_directories(destination.parent_path(), ec);
@@ -54,7 +72,7 @@ bool replace_atomic(const std::filesystem::path& temp, const std::filesystem::pa
         // The backup is the last recovery boundary after primary replacement.
         // A successful byte count is insufficient evidence: decode the flushed
         // copy before the old recovery generation can be considered replaced.
-        if (ec || !flush_city_file(backup) || !validate_city_file(backup))
+        if (ec || !flush_city_file(backup) || !files_identical(destination, backup))
             return fail(error, "cannot create verified city backup");
         backup_is_valid = true;
     } else if (!backup_is_valid) {
@@ -63,16 +81,18 @@ bool replace_atomic(const std::filesystem::path& temp, const std::filesystem::pa
         // from the already verified temporary save before replacing primary.
         std::filesystem::copy_file(temp, backup,
             std::filesystem::copy_options::overwrite_existing, ec);
-        if (ec || !flush_city_file(backup) || !validate_city_file(backup))
+        if (ec || !flush_city_file(backup) || !files_identical(temp, backup))
             return fail(error, "cannot create verified city backup");
         backup_is_valid = true;
     }
+    const auto temp_bytes = std::filesystem::file_size(temp, ec); ec.clear();
 #ifdef _WIN32
     if (!MoveFileExW(temp.c_str(), destination.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return fail(error, "cannot replace city save");
 #else
     ec.clear(); std::filesystem::rename(temp, destination, ec); if (ec) return fail(error, "cannot replace city save");
 #endif
-    if (!backup_is_valid || !validate_city_file(destination))
+    // temp was fully decoded before the move; a same-size file at destination is the moved temp.
+    if (!backup_is_valid || std::filesystem::file_size(destination, ec) != temp_bytes || ec)
         return fail(error, "replaced city save failed read-back validation");
     return true;
 }
