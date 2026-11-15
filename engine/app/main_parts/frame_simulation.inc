@@ -2043,9 +2043,9 @@
                         camera.world_height, terrain_heightfield.page_extent(), camera_aspect,
                         2U, maximum_terrain_radius, camera.pitch, camera.vertical_fov) : 2U;
                 const auto keep_radius = std::min(maximum_terrain_radius + 2U, residency_radius + 2U);
-                std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> previously_resident;
-                previously_resident.reserve(terrain_heightfield.resident_pages().size());
-                for (const auto* page : terrain_heightfield.resident_pages()) previously_resident.insert(page->coord);
+                const bool detailed_terrain = graphics::metro_draw_detailed_terrain(zoom_band);
+                const auto terrain_content_hash = terrain_heightfield.render_content_hash();
+                const auto terrain_resident_count = terrain_heightfield.resident_pages().size();
                 // Derive prediction from the actual pose as well as input inertia:
                 // scripted pans, gamepad movement and drag navigation share this path.
                 const double scenery_dt=std::clamp(raw_frame_delta,.001,.25);
@@ -2065,9 +2065,28 @@
                 const auto stream_center_x=camera.center_x+scenery_velocity_x*stream_scale;
                 const auto stream_center_z=camera.center_y+scenery_velocity_z*stream_scale;
                 std::deque<CompletedTerrainPage> completed_pages;
+                bool terrain_pages_in_flight_empty = false;
                 {
                     std::scoped_lock lock(terrain_generation_mutex);
                     completed_pages.swap(completed_terrain_pages);
+                    terrain_pages_in_flight_empty = terrain_pages_in_flight.empty();
+                }
+                const bool lod_changed = previous_tile_size != zoom_tile_size || previous_visual_step != zoom_visual_step;
+                const bool terrain_stream_idle_hit = completed_pages.empty() && terrain_pages_in_flight_empty &&
+                    !lod_changed && !hydrology_debug && terrain_stream_idle_state.settled &&
+                    terrain_stream_idle_state.center_x == camera.center_x &&
+                    terrain_stream_idle_state.center_y == camera.center_y &&
+                    terrain_stream_idle_state.residency_radius == residency_radius &&
+                    terrain_stream_idle_state.keep_radius == keep_radius &&
+                    terrain_stream_idle_state.generation_epoch == terrain_generation_epoch &&
+                    terrain_stream_idle_state.content_hash == terrain_content_hash &&
+                    terrain_stream_idle_state.resident_count == terrain_resident_count &&
+                    terrain_stream_idle_state.detailed_terrain == detailed_terrain;
+                if (!terrain_stream_idle_hit) {
+                std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> previously_resident;
+                if (graphics::metro_draw_detailed_water(zoom_band)) {
+                    previously_resident.reserve(terrain_resident_count);
+                    for (const auto* page : terrain_heightfield.resident_pages()) previously_resident.insert(page->coord);
                 }
                 std::vector<terrain::TerrainPage> ready_pages;
                 ready_pages.reserve(completed_pages.size());
@@ -2083,7 +2102,8 @@
                 }
                 const auto residency = terrain_heightfield.apply_streaming_pages(
                     camera.center_x, camera.center_y, keep_radius, ready_pages);
-                if (graphics::metro_draw_detailed_terrain(zoom_band)) {
+                std::size_t submitted_terrain_requests = 0U;
+                if (detailed_terrain) {
                     constexpr std::size_t request_window = 48U;
                     const auto in_flight_limit = camera_busy ? 16U : 24U;
                     const bool prefetch = lookahead_pages != 0;
@@ -2107,6 +2127,7 @@
                             }
                         }
                         if (!submit) continue;
+                        ++submitted_terrain_requests;
                         const auto generation_config = terrain_heightfield.config();
                         terrain_generation_jobs.submit_named("terrain page generation", [
                             generation_config, coord, request_epoch,
@@ -2128,8 +2149,21 @@
                         });
                     }
                 }
-                const bool lod_changed = previous_tile_size != zoom_tile_size || previous_visual_step != zoom_visual_step;
-                if (graphics::metro_draw_detailed_terrain(zoom_band) &&
+                const bool settled_now = ready_pages.empty() && submitted_terrain_requests == 0U &&
+                    residency.pages_created == 0U && residency.pages_destroyed == 0U &&
+                    !lod_changed && !hydrology_debug && terrain_pages_in_flight_empty;
+                terrain_stream_idle_state = {
+                    settled_now,
+                    camera.center_x,
+                    camera.center_y,
+                    residency_radius,
+                    keep_radius,
+                    terrain_generation_epoch,
+                    terrain_heightfield.render_content_hash(),
+                    terrain_heightfield.resident_pages().size(),
+                    detailed_terrain
+                };
+                if (detailed_terrain &&
                     (residency.pages_created != 0U || residency.pages_destroyed != 0U || lod_changed)) {
                     // Camera streaming must stay incremental. Zoom-out grows residency
                     // with the view, but far pages use coarser tiled meshes so draw
@@ -2168,6 +2202,7 @@
                         water_upload_required = true;
                         terrain_upload_required = true;
                     }
+                }
                 }
                 // Derived terrain meshes are generated off the render thread.
                 // Pump every detailed frame, not only residency-change frames,
@@ -2405,17 +2440,18 @@
                     pick_time-selection_overlay_checked_at>=std::chrono::milliseconds(70)) {
                     selection_overlay_checked_at=pick_time;preview_upload_required=true;
                 }
+                const auto eye=camera.eye_position();
+                const std::array<double,4> current_view{eye[0],eye[1],eye[2],camera.world_height};
+                const bool view_changed=current_view!=entity_pick_view;
                 if (!entity_hover_enabled) {
                     if (visible_hover_selection(hovered_entity) || hovered_train) preview_upload_required=true;
                     hovered_entity={}; hovered_actor.reset(); hovered_tree.reset(); hovered_static_individual.reset(); hovered_station_person.reset(); hovered_train.reset();
                     entity_pick_checked_at={};
-                } else if (world_click || current_entity_ray != entity_pick_ray ||
-                    pick_time-entity_pick_checked_at >= std::chrono::milliseconds(70)) {
+                } else if (world_click || current_entity_ray != entity_pick_ray || view_changed ||
+                    (camera.world_height < 200.0 &&
+                     pick_time-entity_pick_checked_at >= std::chrono::milliseconds(70))) {
                     const auto previous_entity=hovered_entity;
                     const auto previous_train=hovered_train;
-                    const auto eye=camera.eye_position();
-                    const std::array<double,4> current_view{eye[0],eye[1],eye[2],camera.world_height};
-                    const bool view_changed=current_view!=entity_pick_view;
                     entity_pick_view=current_view;
                     entity_pick_checked_at=pick_time; entity_pick_ray=current_entity_ray;
                     hovered_entity={}; hovered_actor.reset(); hovered_tree.reset(); hovered_static_individual.reset(); hovered_station_person.reset(); hovered_train.reset();
@@ -2908,7 +2944,9 @@
                 }
                 // Route edits must be reflected while paused too. This is a
                 // revision-cached presentation sync, never a demand update.
-                synchronize_station_pedestrians();
+                if (simulation_steps == 0U) {
+                    synchronize_station_pedestrians();
+                }
                 frame_simulation_diagnostics = {};
                 const bool measure_simulation = render_benchmark || !perf_capture_path.empty() || shipping_settings.performance_overlay ||
                     (roads_zones_gate_requested && roads_zones_expand);
@@ -3095,6 +3133,7 @@
                     continue;
                 }
                 frame_simulation_steps = simulation_steps;
+                if (simulation_steps != 0U) cached_traffic_statistics_valid = false;
                 simulation_speed_meter.update(std::chrono::duration<double>(
                     std::chrono::steady_clock::now().time_since_epoch()).count(),
                     utility_tick, speed, fixed_simulation_tick_seconds);

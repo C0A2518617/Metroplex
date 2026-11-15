@@ -77,6 +77,12 @@ private:
     std::vector<std::uint32_t> last_required_;
     std::unordered_set<std::uint32_t> allocation_blocked_;
     std::uint64_t allocation_blocked_evictions_ = 0;
+    bool all_resident_cached_ = false;
+    std::uint64_t resident_check_generation_ = std::numeric_limits<std::uint64_t>::max();
+    std::uint64_t resident_check_evictions_ = std::numeric_limits<std::uint64_t>::max();
+    std::uint32_t cached_requested_count_ = 0;
+    std::uint32_t cached_failed_count_ = 0;
+    std::uint32_t fast_path_ticks_ = 0;
 };
 
 } // namespace metroplex::graphics::dx12

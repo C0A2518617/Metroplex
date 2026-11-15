@@ -5833,12 +5833,13 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
     std::uint32_t selected_trainset, const rail::StationPedestrianRuntime* pedestrians,
     RoadRenderMesh* selected_geometry, rail::RailServiceId hovered_service,
     std::uint32_t hovered_trainset, RoadRenderMesh* hovered_geometry,
-    std::vector<IndividualVisualRange>* individuals, const RoadCamera* visual_camera) {
+    std::vector<IndividualVisualRange>* individuals, const RoadCamera* visual_camera,
+    bool manage_stations) {
     RoadRenderMesh mesh;
     // Managed stock stations must not fall back to fabricated old walkers or
     // door exchange when the real access graph is blocked or disconnected.
     const auto managed_station = [&](rail::RailStationId id) {
-        if (!pedestrians || id == 0U) return false;
+        if ((!pedestrians && !manage_stations) || id == 0U) return false;
         const auto found = std::find_if(network.stations().begin(), network.stations().end(),
             [&](const auto& station) { return station.id == id; });
         return found != network.stations().end() && (rail::rail_station_supports_modules(*found) ||
@@ -5942,6 +5943,40 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
         const bool reverse = !states[vehicle].travelling_forward;
         const double wheel_travel = (runtime.visual_route_metres(vehicle) + visual_offset * (reverse ? -1. : 1.)) *
             (reverse ? -1. : 1.);
+        const auto& edge_it_lookup = [&]() {
+            static thread_local std::vector<std::pair<rail::RailEdgeId, rail::RailElevationMode>> edge_index;
+            static thread_local std::vector<std::pair<rail::RailStationId, std::string>> station_index;
+            static thread_local const rail::RailNetwork* indexed_network = nullptr;
+            static thread_local std::uint64_t indexed_hash = ~0ULL;
+            if (indexed_network != &network || indexed_hash != network.state_hash()) {
+                edge_index.clear();
+                edge_index.reserve(network.edges().size());
+                for (const auto& e : network.edges()) edge_index.emplace_back(e.id, e.elevation_mode);
+                std::sort(edge_index.begin(), edge_index.end(),
+                    [](const auto& a, const auto& b) { return a.first < b.first; });
+                station_index.clear();
+                station_index.reserve(network.stations().size());
+                for (const auto& st : network.stations()) station_index.emplace_back(st.id, st.name);
+                std::sort(station_index.begin(), station_index.end(),
+                    [](const auto& a, const auto& b) { return a.first < b.first; });
+                indexed_network = &network;
+                indexed_hash = network.state_hash();
+            }
+            return std::pair{&edge_index, &station_index};
+        }();
+        const auto& edge_index = *edge_it_lookup.first;
+        const auto& station_index = *edge_it_lookup.second;
+        const auto find_edge_mode = [&](rail::RailEdgeId id) -> std::optional<rail::RailElevationMode> {
+            const auto it = std::lower_bound(edge_index.begin(), edge_index.end(), id,
+                [](const auto& entry, rail::RailEdgeId target) { return entry.first < target; });
+            if (it != edge_index.end() && it->first == id) return it->second;
+            return std::nullopt;
+        };
+        const auto find_station_name = [&](rail::RailStationId id) -> std::string_view {
+            const auto it = std::lower_bound(station_index.begin(), station_index.end(), id,
+                [](const auto& entry, rail::RailStationId target) { return entry.first < target; });
+            return (it != station_index.end() && it->first == id) ? std::string_view{it->second} : std::string_view{};
+        };
         for (std::size_t car_index = 0U; car_index < visual_car_count; ++car_index) {
             const double formation_offset = car_length * 0.5 +
                 static_cast<double>(car_index) * car_pitch - formation_length * 0.5;
@@ -5949,15 +5984,12 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
             // Keeping the same sampler at arrival preserves curved placement.
             auto car_pose = runtime.pose_at_formation_offset(network, vehicle, formation_offset+visual_offset);
             if (!car_pose) continue;
-            const auto edge = std::find_if(network.edges().begin(), network.edges().end(),
-                [&car_pose](const rail::RailEdge& candidate) {
-                    return candidate.id == car_pose->edge_id;
-                });
+            const auto edge_mode = find_edge_mode(car_pose->edge_id);
             // Surface trains naturally disappear car by car into a tunnel;
             // they are not rendered through the terrain merely to keep the
             // consist count visually constant.
-            if (edge == network.edges().end() ||
-                edge->elevation_mode == rail::RailElevationMode::Underground ||
+            if (!edge_mode ||
+                *edge_mode == rail::RailElevationMode::Underground ||
                 !point_in_bounds(car_pose->x, car_pose->z, render_bounds)) continue;
             if (!train_cant) train_cant = &rail_cant_profile(network);
             car_pose->elevation = train_elevations.formation_elevation(*car_pose);
@@ -6001,9 +6033,8 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
                 // A circular line shows its origin (the cycle terminal).
                 const auto terminal=service->circular||!states[vehicle].travelling_forward?
                     service->stops.front():service->stops.back();
-                for (const auto& station:network.stations()) if (station.id==terminal) {
-                    display.destination_name=station.name; break;
-                }
+                const auto dest = find_station_name(terminal);
+                if (!dest.empty()) display.destination_name = dest;
             }
             append_train_names(mesh,display,car_length,last,first);
             apply_train_rig(mesh,car_begin,car_ranges,car_pose->x,car_pose->z,car_pose->elevation,

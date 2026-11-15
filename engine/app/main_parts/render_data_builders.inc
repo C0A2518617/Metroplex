@@ -249,6 +249,20 @@
             bool prefetched=false;
         };
         constexpr std::size_t construction_decode_lookahead = 4U;
+        struct ConstructionFallbackPrep {
+            std::vector<graphics::BuildingVisualPage> fallbacks;
+            std::vector<graphics::ParcelDressingFallback> lot_fallbacks;
+        };
+        struct ConstructionUpdatePrep {
+            std::vector<std::pair<std::uint64_t,std::shared_ptr<const graphics::BuildingBaseTile>>> uploads;
+            std::vector<std::uint64_t> replaced_detail_tiles;
+            std::unordered_map<std::uint64_t,std::uint64_t> replaced_detail_keys;
+            std::vector<std::size_t> group_ends;
+            std::size_t initial_upload_end = 0;
+            std::vector<graphics::BuildingVisualPage> initial_fallbacks;
+            bool has_initial_fallbacks = false;
+            std::vector<std::pair<std::uint64_t,std::uint64_t>> desired;
+        };
         struct ConstructionUpdate {
             std::shared_ptr<const WindHdrSceneSnapshot> wind_hdr;
             std::shared_ptr<const building::ParcelBuildingSystem> model;
@@ -289,6 +303,8 @@
             graphics::BuildingBodyProof body_proof;
             bool mid_cards = false;
             bool lots_requested = false, prepared = false, replace_landscape = false, loading = false;
+            std::optional<std::future<ConstructionFallbackPrep>> fallback_prep_future;
+            std::optional<std::future<ConstructionUpdatePrep>> update_prep_future;
             std::chrono::steady_clock::time_point started;
         };
         // Prepare a bounded window of immutable tiles while the render thread
@@ -820,23 +836,47 @@
                         update.bodies->tiles.size(),update.bodies->rebuilt_tiles,update.bodies->package_tiles,update.bodies->build_ms);
             }
             if (!update.lots_requested) {
-                update.fallbacks = graphics::project_parcel_buildings(*update.model,
-                    building_projection.assets(),update.tick,nullptr,update.terrain.get(),
-                    &update.bodies->metrics.rendered_building_ids,fallback_grounding);
-                std::vector<graphics::ParcelDressingFallback> fallbacks;
-                std::unordered_map<building::BuildingId,const building::ParcelRecord*> fallback_parcels;
-                for (const auto& building : update.model->buildings())
-                    fallback_parcels.emplace(building.id,update.model->find(building.parcel));
-                for (const auto& page : update.fallbacks) for (const auto& instance : page.instances) {
-                    const auto found = fallback_parcels.find(instance.stable_id);
-                    const auto* parcel = found != fallback_parcels.end() ? found->second : nullptr;
-                    const auto* asset = building_projection.assets().find(instance.asset_id);
-                    if (!parcel || !asset) continue;
-                    auto occupancy = parcel->footprint;
-                    occupancy.width = static_cast<double>(asset->footprint_width*instance.scale);
-                    occupancy.depth = static_cast<double>(asset->footprint_depth*instance.scale);
-                    fallbacks.push_back({instance.stable_id,occupancy});
+                if (!update.fallback_prep_future) {
+                    auto model_copy = update.model;
+                    auto terrain_copy = update.terrain;
+                    auto rendered_ids = update.bodies->metrics.rendered_building_ids;
+                    const auto tick = update.tick;
+                    const auto grounding = fallback_grounding;
+                    const auto& assets = building_projection.assets();
+                    auto promise = std::make_shared<std::promise<ConstructionFallbackPrep>>();
+                    update.fallback_prep_future = promise->get_future();
+                    construction_decode_jobs.submit_named("construction fallback prep",
+                        [model_copy = std::move(model_copy), terrain_copy = std::move(terrain_copy),
+                         rendered_ids = std::move(rendered_ids), tick, grounding, &assets, promise]() mutable {
+                            try {
+                                ConstructionFallbackPrep prep;
+                                prep.fallbacks = graphics::project_parcel_buildings(*model_copy,
+                                    assets, tick, nullptr, terrain_copy.get(), &rendered_ids, grounding);
+                                std::unordered_map<building::BuildingId, const building::ParcelRecord*> fallback_parcels;
+                                fallback_parcels.reserve(model_copy->buildings().size());
+                                for (const auto& b : model_copy->buildings())
+                                    fallback_parcels.emplace(b.id, model_copy->find(b.parcel));
+                                for (const auto& page : prep.fallbacks) {
+                                    for (const auto& instance : page.instances) {
+                                        const auto found = fallback_parcels.find(instance.stable_id);
+                                        const auto* parcel = found != fallback_parcels.end() ? found->second : nullptr;
+                                        const auto* asset = assets.find(instance.asset_id);
+                                        if (!parcel || !asset) continue;
+                                        auto occupancy = parcel->footprint;
+                                        occupancy.width = static_cast<double>(asset->footprint_width * instance.scale);
+                                        occupancy.depth = static_cast<double>(asset->footprint_depth * instance.scale);
+                                        prep.lot_fallbacks.push_back({instance.stable_id, occupancy});
+                                    }
+                                }
+                                promise->set_value(std::move(prep));
+                            } catch (...) { promise->set_exception(std::current_exception()); }
+                        });
                 }
+                if (update.fallback_prep_future->wait_for(std::chrono::seconds{0}) != std::future_status::ready)
+                    return;
+                auto prep = update.fallback_prep_future->get();
+                update.fallback_prep_future.reset();
+                update.fallbacks = std::move(prep.fallbacks);
                 graphics::ParcelDressingOptions options;
                 options.focus = growable_detail_focus;
                 options.detail_density = update.detail_density;
@@ -844,7 +884,7 @@
                 options.authored_surface_override = keyart_world;
                 options.surface_only_far = (playable_city_blueprint && playable_city_blueprint->config.enable_megaregion) || update.model->buildings().size()>=8192U;
                 construction_lot_worker.request_shared(update.model,growable_building_catalog,*update.terrain,
-                    update.bodies->metrics.rendered_building_ids,fallbacks,update.support,options,construction_epoch,update.terrain);
+                    update.bodies->metrics.rendered_building_ids,prep.lot_fallbacks,update.support,options,construction_epoch,update.terrain);
                 update.lots_requested = true;
             }
             if (!update.lots) {
@@ -905,101 +945,158 @@
                     lot_metrics.budget_rejected);
             }
             if (!update.prepared) {
-                const auto log_storage = [&](const char* layer, const auto& tiles) {
-                    std::uint64_t before=0,after=0,raw=0,tags=0,packed=0,vertices=0,indices=0;
-                    for(const auto& tile:tiles) {
-                        before+=tile->source_geometry_capacity_bytes ? tile->source_geometry_capacity_bytes : tile->cpu_geometry_bytes();
-                        after+=tile->cpu_geometry_bytes();tags+=tile->surface_tags.capacity();
-                        vertices+=tile->vertex_count();indices+=tile->index_count();
-                        raw+=tile->vertex_count()*sizeof(graphics::RoadRenderVertex)+tile->index_count()*sizeof(std::uint32_t);
-                        packed+=!tile->compressed_geometry.empty();
-                    }
-                    core::log_format(core::LogLevel::Info,
-                        "MemoryStorage layer={} tiles={} compressed_tiles={} vertices={} indices={} geometry_raw_bytes={} cpu_geometry_before={} cpu_geometry_after={} surface_tag_bytes={}",
-                        layer,tiles.size(),packed,vertices,indices,raw,before,after,tags);
-                };
-                log_storage("body",update.bodies->tiles);
-                log_storage("lot",update.lots->tiles);
-                std::unordered_set<std::uint64_t> next_body_keys;
-                for (const auto& tile : update.bodies->tiles) {
-                    const auto key = construction_key(0,tile->tile.key());
-                    next_body_keys.insert(key);
-                    const auto committed_content=committed_body_content.find(key);
-                    if (committed_content==committed_body_content.end() ||
-                        committed_content->second!=tile->content_revision) {
-                        update.replaced_detail_tiles.push_back(tile->tile.key());
-                        update.replaced_detail_keys.emplace(key,tile->tile.key());
-                    }
-                    update.uploads.emplace_back(key,tile);
-                }
-                for (const auto& [semantic,key] : construction_keys[0])
-                    if (committed_body_content.contains(key) && !next_body_keys.contains(key)) {
-                        update.replaced_detail_tiles.push_back(semantic);
-                        update.replaced_detail_keys.emplace(key,semantic);
-                    }
-                for (const auto& tile : update.lots->tiles)
-                    update.uploads.emplace_back(construction_key(1,tile->tile.key()),tile);
-                update.uploads.insert(update.uploads.end(),update.facilities.begin(),update.facilities.end());
-                std::unordered_set<std::uint64_t> next_keys;
-                for (const auto& [key,tile] : update.uploads) next_keys.insert(key);
-                // Tombstones compare with GPU-committed state, not a worker's
-                // last-polled scene, so skipped publications cannot leave ghosts.
-                for (const auto& [key,revision] : committed_construction_keys) {
-                    if (next_keys.contains(key)) continue;
-                    auto empty = std::make_shared<graphics::BuildingBaseTile>();
-                    empty->revision = revision ^ 1ULL;
-                    update.uploads.emplace_back(key,std::move(empty));
-                }
-                if(update.paired_publication) {
-                    std::unordered_map<std::uint64_t,std::uint64_t> spatial_groups;
-                    for(std::size_t layer=0;layer<2U;++layer)
-                        for(const auto& [semantic,key]:construction_keys[layer])spatial_groups.emplace(key,semantic);
-                    std::unordered_set<std::uint64_t> initial_groups;
-                    if (update.initial_partial) {
-                        for (const auto& [key,tile] : update.uploads) {
-                            const auto group=spatial_groups.find(key);
-                            if (group==spatial_groups.end() || !tile->index_count()) continue;
-                            const auto& bounds=tile->bounds;
-                            if (bounds.maximum[0]>=update.initial_bounds.minimum_x &&
-                                bounds.minimum[0]<=update.initial_bounds.maximum_x &&
-                                bounds.maximum[2]>=update.initial_bounds.minimum_y &&
-                                bounds.minimum[2]<=update.initial_bounds.maximum_y)
-                                initial_groups.insert(group->second);
+                if (!update.update_prep_future) {
+                    const auto log_storage = [&](const char* layer, const auto& tiles) {
+                        std::uint64_t before=0,after=0,raw=0,tags=0,packed=0,vertices=0,indices=0;
+                        for(const auto& tile:tiles) {
+                            before+=tile->source_geometry_capacity_bytes ? tile->source_geometry_capacity_bytes : tile->cpu_geometry_bytes();
+                            after+=tile->cpu_geometry_bytes();tags+=tile->surface_tags.capacity();
+                            vertices+=tile->vertex_count();indices+=tile->index_count();
+                            raw+=tile->vertex_count()*sizeof(graphics::RoadRenderVertex)+tile->index_count()*sizeof(std::uint32_t);
+                            packed+=!tile->compressed_geometry.empty();
                         }
-                    }
-                    update.group_ends=graphics::construction_spatial_groups(
-                        update.uploads,spatial_groups,update.focus_x,update.focus_z,true,
-                        update.initial_partial ? &initial_groups : nullptr);
-                    if (update.initial_partial) {
-                        for (const auto& [key,tile] : update.uploads) {
-                            (void)tile;
-                            const auto group=spatial_groups.find(key);
-                            if (group!=spatial_groups.end() && !initial_groups.contains(group->second)) break;
-                            ++update.initial_upload_end;
-                        }
-                        // Until the rest of the city commits, retain procedural
-                        // envelopes for every body that is not in the first view.
-                        // Commit the remainder as one transaction so those envelopes
-                        // cannot overlap newly visible native bodies while panning.
-                        const std::vector<building::BuildingId> none_published;
-                        parcel_visual_pages=graphics::project_parcel_buildings(*update.model,
-                            building_projection.assets(),update.tick,nullptr,update.terrain.get(),
-                            &none_published,fallback_grounding);
-                        std::unordered_set<building::BuildingId> initial_native_ids;
-                        for (const auto& tile : update.bodies->tiles)
-                            if (initial_groups.contains(tile->tile.key()))
-                                initial_native_ids.insert(tile->metrics.rendered_building_ids.begin(),
-                                    tile->metrics.rendered_building_ids.end());
-                        for (auto& page : parcel_visual_pages)
-                            std::erase_if(page.instances,[&](const auto& instance) {
-                                return initial_native_ids.contains(instance.stable_id);
-                            });
-                        update.initial_fallbacks=parcel_visual_pages;
-                        parcel_projection_cache_valid=false;
-                        building_upload_required=true;
-                    }
+                        core::log_format(core::LogLevel::Info,
+                            "MemoryStorage layer={} tiles={} compressed_tiles={} vertices={} indices={} geometry_raw_bytes={} cpu_geometry_before={} cpu_geometry_after={} surface_tag_bytes={}",
+                            layer,tiles.size(),packed,vertices,indices,raw,before,after,tags);
+                    };
+                    log_storage("body",update.bodies->tiles);
+                    log_storage("lot",update.lots->tiles);
+                    std::vector<std::uint64_t> body_keys;
+                    body_keys.reserve(update.bodies->tiles.size());
+                    for (const auto& tile : update.bodies->tiles)
+                        body_keys.push_back(construction_key(0, tile->tile.key()));
+                    std::vector<std::uint64_t> lot_keys;
+                    lot_keys.reserve(update.lots->tiles.size());
+                    for (const auto& tile : update.lots->tiles)
+                        lot_keys.push_back(construction_key(1, tile->tile.key()));
+                    auto bodies_copy = update.bodies;
+                    auto lots_copy = update.lots;
+                    auto facilities_copy = update.facilities;
+                    auto committed_body_content_copy = committed_body_content;
+                    std::array<std::unordered_map<std::uint64_t, std::uint64_t>, 2> keys_copy{
+                        construction_keys[0], construction_keys[1]};
+                    auto committed_keys_copy = committed_construction_keys;
+                    const bool paired_publication = update.paired_publication;
+                    const bool initial_partial = update.initial_partial;
+                    const auto initial_bounds = update.initial_bounds;
+                    const double focus_x = update.focus_x;
+                    const double focus_z = update.focus_z;
+                    auto model_copy = update.model;
+                    auto terrain_copy = update.terrain;
+                    const auto tick = update.tick;
+                    const auto grounding = fallback_grounding;
+                    const auto& assets = building_projection.assets();
+                    auto promise = std::make_shared<std::promise<ConstructionUpdatePrep>>();
+                    update.update_prep_future = promise->get_future();
+                    construction_decode_jobs.submit_named("construction update prep",
+                        [bodies_copy = std::move(bodies_copy), lots_copy = std::move(lots_copy),
+                         facilities_copy = std::move(facilities_copy), body_keys = std::move(body_keys),
+                         lot_keys = std::move(lot_keys),
+                         committed_body_content_copy = std::move(committed_body_content_copy),
+                         keys_copy = std::move(keys_copy),
+                         committed_keys_copy = std::move(committed_keys_copy),
+                         paired_publication, initial_partial, initial_bounds, focus_x, focus_z,
+                         model_copy = std::move(model_copy), terrain_copy = std::move(terrain_copy),
+                         tick, grounding, &assets, promise]() mutable {
+                            try {
+                                ConstructionUpdatePrep prep;
+                                std::unordered_set<std::uint64_t> next_body_keys;
+                                next_body_keys.reserve(body_keys.size());
+                                for (std::size_t i = 0; i < bodies_copy->tiles.size(); ++i) {
+                                    const auto& tile = bodies_copy->tiles[i];
+                                    const auto key = body_keys[i];
+                                    next_body_keys.insert(key);
+                                    const auto committed_content = committed_body_content_copy.find(key);
+                                    if (committed_content == committed_body_content_copy.end() ||
+                                        committed_content->second != tile->content_revision) {
+                                        prep.replaced_detail_tiles.push_back(tile->tile.key());
+                                        prep.replaced_detail_keys.emplace(key, tile->tile.key());
+                                    }
+                                    prep.uploads.emplace_back(key, tile);
+                                }
+                                for (const auto& entry : keys_copy[0])
+                                    if (committed_body_content_copy.contains(entry.second) && !next_body_keys.contains(entry.second)) {
+                                        prep.replaced_detail_tiles.push_back(entry.first);
+                                        prep.replaced_detail_keys.emplace(entry.second, entry.first);
+                                    }
+                                for (std::size_t i = 0; i < lots_copy->tiles.size(); ++i)
+                                    prep.uploads.emplace_back(lot_keys[i], lots_copy->tiles[i]);
+                                prep.uploads.insert(prep.uploads.end(), facilities_copy.begin(), facilities_copy.end());
+                                std::unordered_set<std::uint64_t> next_keys;
+                                next_keys.reserve(prep.uploads.size());
+                                for (const auto& item : prep.uploads) next_keys.insert(item.first);
+                                for (const auto& entry : committed_keys_copy) {
+                                    if (next_keys.contains(entry.first)) continue;
+                                    auto empty = std::make_shared<graphics::BuildingBaseTile>();
+                                    empty->revision = entry.second ^ 1ULL;
+                                    prep.uploads.emplace_back(entry.first, std::move(empty));
+                                }
+                                if (paired_publication) {
+                                    std::unordered_map<std::uint64_t, std::uint64_t> spatial_groups;
+                                    for (std::size_t layer = 0; layer < 2U; ++layer)
+                                        for (const auto& entry : keys_copy[layer])
+                                            spatial_groups.emplace(entry.second, entry.first);
+                                    std::unordered_set<std::uint64_t> initial_groups;
+                                    if (initial_partial) {
+                                        for (const auto& item : prep.uploads) {
+                                            const auto group = spatial_groups.find(item.first);
+                                            if (group == spatial_groups.end() || !item.second->index_count()) continue;
+                                            const auto& bounds = item.second->bounds;
+                                            if (bounds.maximum[0] >= initial_bounds.minimum_x &&
+                                                bounds.minimum[0] <= initial_bounds.maximum_x &&
+                                                bounds.maximum[2] >= initial_bounds.minimum_y &&
+                                                bounds.minimum[2] <= initial_bounds.maximum_y)
+                                                initial_groups.insert(group->second);
+                                        }
+                                    }
+                                    prep.group_ends = graphics::construction_spatial_groups(
+                                        prep.uploads, spatial_groups, focus_x, focus_z, true,
+                                        initial_partial ? &initial_groups : nullptr);
+                                    if (initial_partial) {
+                                        for (const auto& item : prep.uploads) {
+                                            const auto group = spatial_groups.find(item.first);
+                                            if (group != spatial_groups.end() && !initial_groups.contains(group->second)) break;
+                                            ++prep.initial_upload_end;
+                                        }
+                                        const std::vector<building::BuildingId> none_published;
+                                        prep.initial_fallbacks = graphics::project_parcel_buildings(*model_copy,
+                                            assets, tick, nullptr, terrain_copy.get(),
+                                            &none_published, grounding);
+                                        std::unordered_set<building::BuildingId> initial_native_ids;
+                                        for (const auto& tile : bodies_copy->tiles)
+                                            if (initial_groups.contains(tile->tile.key()))
+                                                initial_native_ids.insert(tile->metrics.rendered_building_ids.begin(),
+                                                    tile->metrics.rendered_building_ids.end());
+                                        for (auto& page : prep.initial_fallbacks)
+                                            std::erase_if(page.instances, [&](const auto& instance) {
+                                                return initial_native_ids.contains(instance.stable_id);
+                                            });
+                                        prep.has_initial_fallbacks = true;
+                                    }
+                                }
+                                prep.desired.reserve(prep.uploads.size());
+                                for (const auto& item : prep.uploads)
+                                    prep.desired.emplace_back(item.first, item.second->revision);
+                                promise->set_value(std::move(prep));
+                            } catch (...) { promise->set_exception(std::current_exception()); }
+                        });
                 }
-                for (const auto& [key,tile] : update.uploads) update.desired.emplace_back(key,tile->revision);
+                if (update.update_prep_future->wait_for(std::chrono::seconds{0}) != std::future_status::ready)
+                    return;
+                auto prep = update.update_prep_future->get();
+                update.update_prep_future.reset();
+                update.uploads = std::move(prep.uploads);
+                update.replaced_detail_tiles = std::move(prep.replaced_detail_tiles);
+                update.replaced_detail_keys = std::move(prep.replaced_detail_keys);
+                update.group_ends = std::move(prep.group_ends);
+                update.initial_upload_end = prep.initial_upload_end;
+                update.desired = std::move(prep.desired);
+                if (prep.has_initial_fallbacks) {
+                    parcel_visual_pages = std::move(prep.initial_fallbacks);
+                    update.initial_fallbacks = parcel_visual_pages;
+                    parcel_projection_cache_valid = false;
+                    building_upload_required = true;
+                }
                 update.prepared = true;
             }
             const auto stage_started = std::chrono::steady_clock::now();

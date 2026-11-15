@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -286,6 +287,7 @@ public:
         const RailVehicleRuntimePersistentState&, std::string* error = nullptr);
     // Publish a staged fleet while preserving the live runtime's revision.
     void replace_fleet(RailVehicleRuntime&& staged) noexcept;
+    [[nodiscard]] std::shared_ptr<const RailVehicleRuntime> clone_for_render() const;
 
 private:
     struct StationAnchor;

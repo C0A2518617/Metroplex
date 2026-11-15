@@ -8,13 +8,12 @@
 #include "engine/utilities/telecommunications.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
-#include <iomanip>
-#include <locale>
 #include <limits>
 #include <numeric>
-#include <sstream>
 #include <string>
+#include <unordered_map>
 
 namespace metroplex::app {
 
@@ -248,26 +247,53 @@ public:
     [[nodiscard]] std::string snapshot_json(const world::ChunkWorld& world,
         std::span<const building::DevelopmentUnitState> planner_units = {}, bool english = false) const {
         (void)english;
-        std::ostringstream out;
-        out.imbue(std::locale::classic()); out << std::setprecision(12);
+        std::string out;
+        out.reserve(8192);
+        const auto push_double = [&](double value) {
+            if (!std::isfinite(value)) { out += '0'; return; }
+            char buf[48];
+            const auto [ptr, ec] = std::to_chars(buf, buf + sizeof(buf), value, std::chars_format::general, 12);
+            if (ec == std::errc()) out.append(buf, static_cast<std::size_t>(ptr - buf));
+            else out += '0';
+        };
+        const auto push_uint = [&](std::uint64_t value) {
+            char buf[32];
+            const auto [ptr, ec] = std::to_chars(buf, buf + sizeof(buf), value);
+            out.append(buf, static_cast<std::size_t>(ptr - buf));
+        };
+        const auto append_json_string = [&](std::string_view value) {
+            out += '"';
+            constexpr char Hex[] = "0123456789abcdef";
+            for (const auto character : value) {
+                const auto byte = static_cast<unsigned char>(character);
+                if (character == '"' || character == '\\') { out += '\\'; out += character; }
+                else if (byte < 0x20U) { out += "\\u00"; out += Hex[byte >> 4U]; out += Hex[byte & 0xFU]; }
+                else out += character;
+            }
+            out += '"';
+        };
         const auto& freight = networks.logistics().metrics();
         const auto& transport = networks.multimodal().metrics();
         const auto sum = [](const auto& values) { return std::accumulate(values.begin(), values.end(), 0.0); };
         double road_passengers = 0.0;
         for (const auto& zone : networks.multimodal().zones()) road_passengers += zone.road_passenger_trips;
-        out << ",\"cityNetworks\":{\"roadFreight\":" << finite(freight.road_freight)
-            << ",\"railFreight\":" << finite(freight.rail_freight)
-            << ",\"imports\":" << finite(sum(freight.imports)) << ",\"exports\":" << finite(sum(freight.exports))
-            << ",\"shortages\":" << finite(sum(freight.shortages))
-            << ",\"roadPassengers\":" << finite(road_passengers)
-            << ",\"railPassengers\":" << finite(transport.rail_ridership)
-            << ",\"averageTravelMinutes\":" << finite(transport.average_travel_time)
-            << ",\"policy\":{\"freightRoadAllocation\":" << networks.policy().freight_road_allocation
-            << ",\"freightRailAllocation\":" << networks.policy().freight_rail_allocation << "}"
-            << ",\"telecom\":{\"coverage\":" << finite(telecom.coverage)
-            << ",\"service\":" << finite(telecom.average_service) << ",\"congestion\":" << finite(telecom.congestion)
-            << ",\"demand\":" << finite(telecom.total_demand) << ",\"capacity\":" << finite(telecom.total_capacity) << "}"
-            << ",\"status\":" << json_string(status) << ",\"development\":[";
+        out += ",\"cityNetworks\":{\"roadFreight\":"; push_double(finite(freight.road_freight));
+        out += ",\"railFreight\":"; push_double(finite(freight.rail_freight));
+        out += ",\"imports\":"; push_double(finite(sum(freight.imports)));
+        out += ",\"exports\":"; push_double(finite(sum(freight.exports)));
+        out += ",\"shortages\":"; push_double(finite(sum(freight.shortages)));
+        out += ",\"roadPassengers\":"; push_double(finite(road_passengers));
+        out += ",\"railPassengers\":"; push_double(finite(transport.rail_ridership));
+        out += ",\"averageTravelMinutes\":"; push_double(finite(transport.average_travel_time));
+        out += ",\"policy\":{\"freightRoadAllocation\":"; push_double(networks.policy().freight_road_allocation);
+        out += ",\"freightRailAllocation\":"; push_double(networks.policy().freight_rail_allocation);
+        out += "},\"telecom\":{\"coverage\":"; push_double(finite(telecom.coverage));
+        out += ",\"service\":"; push_double(finite(telecom.average_service));
+        out += ",\"congestion\":"; push_double(finite(telecom.congestion));
+        out += ",\"demand\":"; push_double(finite(telecom.total_demand));
+        out += ",\"capacity\":"; push_double(finite(telecom.total_capacity));
+        out += "},\"status\":"; append_json_string(status);
+        out += ",\"development\":[";
         std::vector<const building::DevelopmentUnitState*> units;
         units.reserve(planner_units.size());
         for (const auto& unit : planner_units) if (unit.chunk_index < world.chunks().size()) units.push_back(&unit);
@@ -277,74 +303,102 @@ public:
             const auto first = redevelopment(a), second = redevelopment(b);
             if (first != second) return first > second;
             if (a->chunk_index != b->chunk_index) return a->chunk_index < b->chunk_index;
-            // Preserve the previous stable ordering for identical district keys.
             return a < b;
         });
         units.resize(count);
         bool separator = false;
         for (const auto* unit : units) {
-            if (separator) out << ','; separator = true;
+            if (separator) out += ','; separator = true;
             const auto capacity = sum(unit->capacity);
             double viability = 0.0, vacancy = 0.0;
             for (std::size_t use = 0; use < building::BuildingUseCount; ++use) {
                 const auto weight = capacity > 0.0 ? unit->capacity[use] / capacity : 1.0 / building::BuildingUseCount;
                 viability += unit->viability[use] * weight; vacancy += unit->vacancy[use] * weight;
             }
-            out << "{\"chunk\":" << unit->chunk_index << ",\"pressure\":" << finite(*std::max_element(unit->pressure.begin(), unit->pressure.end()))
-                << ",\"viability\":" << finite(viability) << ",\"condition\":" << finite(unit->average_condition)
-                << ",\"vacancy\":" << finite(vacancy) << ",\"redevelopmentPressure\":" << finite(redevelopment(unit)) << '}';
+            out += "{\"chunk\":"; push_uint(unit->chunk_index);
+            out += ",\"pressure\":"; push_double(finite(*std::max_element(unit->pressure.begin(), unit->pressure.end())));
+            out += ",\"viability\":"; push_double(finite(viability));
+            out += ",\"condition\":"; push_double(finite(unit->average_condition));
+            out += ",\"vacancy\":"; push_double(finite(vacancy));
+            out += ",\"redevelopmentPressure\":"; push_double(finite(redevelopment(unit)));
+            out += '}';
         }
-        out << "]},\"regionalNetwork\":{\"status\":" << json_string(status) << ",\"municipalities\":[";
+        out += "]},\"regionalNetwork\":{\"status\":"; append_json_string(status);
+        out += ",\"municipalities\":[";
+        // Single-pass chunk population rollup avoids O(municipalities * chunks) scans.
+        std::unordered_map<std::uint64_t, std::uint64_t> chunk_population;
+        const auto chunk_limit = std::min(world.chunks().size(), regional.chunk_municipalities().size());
+        for (std::size_t i = 0; i < chunk_limit; ++i)
+            chunk_population[regional.chunk_municipalities()[i]] += world.chunks()[i].aggregate().population;
         separator = false;
+        const auto default_muni = regional.municipalities().front().id;
         for (const auto& city : regional.municipalities()) {
-            if (separator) out << ','; separator = true;
+            if (separator) out += ','; separator = true;
             const auto* diagnostics = regional.find_diagnostics(city.id);
             std::uint64_t population = 0U;
             const auto painted = std::find_if(municipality_population.begin(), municipality_population.end(),
                 [&](const auto& value) { return value.first == city.id; });
             if (painted != municipality_population.end())
                 population = static_cast<std::uint64_t>(std::llround(std::max(0.0, finite(painted->second))));
-            else for (std::size_t i = 0; i < world.chunks().size() && i < regional.chunk_municipalities().size(); ++i)
-                if (regional.chunk_municipalities()[i] == city.id) population += world.chunks()[i].aggregate().population;
+            else if (const auto pop_it = chunk_population.find(city.id); pop_it != chunk_population.end())
+                population = pop_it->second;
             const auto color = graphics::municipality_color(city.id);
             const auto anchor = std::find_if(label_anchors.begin(), label_anchors.end(),
                 [&](const auto& value) { return value.municipality == city.id; });
             double shared_transfer = 0.0;
             if (sharing.valid) for (const auto& allocation : sharing.allocations)
                 if (allocation.municipality == city.id) shared_transfer += allocation.net_monthly_transfer;
-            out << "{\"id\":" << city.id << ",\"name\":" << json_string(city.name.data())
-                << ",\"propertyTaxRate\":" << city.property_tax_rate << ",\"incomeTaxRate\":" << city.income_tax_rate
-                << ",\"salesTaxRate\":" << city.sales_tax_rate << ",\"population\":" << population
-                << ",\"fiscalBalance\":" << finite((diagnostics ? diagnostics->fiscal_balance : 0.0) + shared_transfer)
-                << ",\"isDefault\":" << (city.id == regional.municipalities().front().id ? "true" : "false")
-                << ",\"cells\":" << (anchor != label_anchors.end() ? anchor->cells : 0U)
-                << ",\"areaKm2\":" << finite((anchor != label_anchors.end() ? static_cast<double>(anchor->cells) : 0.0) *
-                    territory.cell_size() * territory.cell_size() / 1'000'000.0)
-                << ",\"color\":[" << color[0] << ',' << color[1] << ',' << color[2] << ']';
-            if (anchor != label_anchors.end())
-                out << ",\"label\":{\"x\":" << finite(anchor->x) << ",\"y\":" << finite(anchor->y) << ",\"z\":" << finite(anchor->z) << '}';
-            out << '}';
+            out += "{\"id\":"; push_uint(city.id);
+            out += ",\"name\":"; append_json_string(city.name.data());
+            out += ",\"propertyTaxRate\":"; push_double(city.property_tax_rate);
+            out += ",\"incomeTaxRate\":"; push_double(city.income_tax_rate);
+            out += ",\"salesTaxRate\":"; push_double(city.sales_tax_rate);
+            out += ",\"population\":"; push_uint(population);
+            out += ",\"fiscalBalance\":"; push_double(finite((diagnostics ? diagnostics->fiscal_balance : 0.0) + shared_transfer));
+            out += ",\"isDefault\":"; out += (city.id == default_muni ? "true" : "false");
+            out += ",\"cells\":"; push_uint(anchor != label_anchors.end() ? anchor->cells : 0U);
+            out += ",\"areaKm2\":"; push_double(finite((anchor != label_anchors.end() ? static_cast<double>(anchor->cells) : 0.0) *
+                territory.cell_size() * territory.cell_size() / 1'000'000.0));
+            out += ",\"color\":["; push_double(color[0]); out += ','; push_double(color[1]); out += ','; push_double(color[2]); out += ']';
+            if (anchor != label_anchors.end()) {
+                out += ",\"label\":{\"x\":"; push_double(finite(anchor->x));
+                out += ",\"y\":"; push_double(finite(anchor->y));
+                out += ",\"z\":"; push_double(finite(anchor->z));
+                out += '}';
+            }
+            out += '}';
         }
-        out << "],\"paint\":{\"active\":" << (brush.active ? "true" : "false")
-            << ",\"erase\":" << (brush.erase ? "true" : "false") << ",\"radius\":" << finite(brush.radius)
-            << ",\"target\":" << brush.target << ",\"canUndo\":" << (brush.can_undo ? "true" : "false")
-            << ",\"cellSize\":" << territory.cell_size() << ",\"revision\":" << territory.revision() << '}';
-        out << ",\"agreements\":["; separator = false;
+        out += "],\"paint\":{\"active\":"; out += (brush.active ? "true" : "false");
+        out += ",\"erase\":"; out += (brush.erase ? "true" : "false");
+        out += ",\"radius\":"; push_double(finite(brush.radius));
+        out += ",\"target\":"; push_uint(brush.target);
+        out += ",\"canUndo\":"; out += (brush.can_undo ? "true" : "false");
+        out += ",\"cellSize\":"; push_double(territory.cell_size());
+        out += ",\"revision\":"; push_uint(territory.revision());
+        out += "},\"agreements\":["; separator = false;
         for (const auto& agreement : regional.agreements()) {
-            if (separator) out << ','; separator = true;
-            out << "{\"id\":" << agreement.id << ",\"first\":" << agreement.first << ",\"second\":" << agreement.second
-                << ",\"service\":" << static_cast<unsigned>(agreement.service) << ",\"costShareFirst\":" << agreement.cost_share_first
-                << ",\"active\":" << (agreement.active ? "true" : "false") << '}';
+            if (separator) out += ','; separator = true;
+            out += "{\"id\":"; push_uint(agreement.id);
+            out += ",\"first\":"; push_uint(agreement.first);
+            out += ",\"second\":"; push_uint(agreement.second);
+            out += ",\"service\":"; push_uint(static_cast<unsigned>(agreement.service));
+            out += ",\"costShareFirst\":"; push_double(agreement.cost_share_first);
+            out += ",\"active\":"; out += (agreement.active ? "true" : "false");
+            out += '}';
         }
-        out << "],\"transfers\":["; separator = false;
+        out += "],\"transfers\":["; separator = false;
         for (const auto& transfer : sharing.transfers) {
-            if (separator) out << ','; separator = true;
-            out << "{\"agreementId\":" << transfer.agreement_id << ",\"service\":" << static_cast<unsigned>(transfer.service)
-                << ",\"provider\":" << transfer.provider << ",\"recipient\":" << transfer.recipient
-                << ",\"capacity\":" << finite(transfer.capacity) << ",\"monthlyPayment\":" << finite(transfer.monthly_payment) << '}';
+            if (separator) out += ','; separator = true;
+            out += "{\"agreementId\":"; push_uint(transfer.agreement_id);
+            out += ",\"service\":"; push_uint(static_cast<unsigned>(transfer.service));
+            out += ",\"provider\":"; push_uint(transfer.provider);
+            out += ",\"recipient\":"; push_uint(transfer.recipient);
+            out += ",\"capacity\":"; push_double(finite(transfer.capacity));
+            out += ",\"monthlyPayment\":"; push_double(finite(transfer.monthly_payment));
+            out += '}';
         }
-        out << "]}";
-        return out.str();
+        out += "]}";
+        return out;
     }
 
 private:

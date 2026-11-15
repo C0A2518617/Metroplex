@@ -2126,6 +2126,12 @@
         graphics::RoadRenderMesh cached_rail_activity_mesh;
         graphics::RoadActivityCache road_activity_cache;
         graphics::AsyncRoadActivity road_activity_worker;
+        graphics::AsyncRailTrainVisuals train_visual_worker;
+        graphics::RoadRenderMesh cached_generic_train_mesh;
+        std::vector<graphics::IndividualVisualRange> cached_generic_ambient_people;
+        bool cached_generic_train_ready = false;
+        bool cached_generic_train_uploaded = false;
+        bool cached_authored_trains_uploaded = false;
         graphics::RoadActorInstanceScene inspectable_road_actors;
         bool perf_scene_capture_requested = false;
         unsigned perf_lod_sequence_frame = 0U;
@@ -2159,6 +2165,24 @@
         // Every call goes through refresh_terrain_visual, so this tracks a
         // staging advance across input, edit, and streaming paths alike.
         bool terrain_visual_refreshed_this_frame = false;
+        std::vector<transport::RoadSegmentTrafficStats> cached_traffic_statistics;
+        bool cached_traffic_statistics_valid = false;
+        std::uint64_t cached_traffic_statistics_tick = 0U;
+        std::uint64_t cached_traffic_statistics_routing_rev = 0U;
+        std::uint64_t cached_traffic_statistics_routing_cost_rev = 0U;
+        std::uint64_t cached_traffic_statistics_road_stamp = 0U;
+        struct TerrainStreamIdleState {
+            bool settled = false;
+            double center_x = 0.0;
+            double center_y = 0.0;
+            std::uint32_t residency_radius = 0U;
+            std::uint32_t keep_radius = 0U;
+            std::uint64_t generation_epoch = 0U;
+            std::uint64_t content_hash = 0U;
+            std::size_t resident_count = 0U;
+            bool detailed_terrain = false;
+        };
+        TerrainStreamIdleState terrain_stream_idle_state;
         std::uint64_t new_game_serial = 0U;
         const auto new_game_seed = [&] {
             auto value = static_cast<std::uint64_t>(std::chrono::high_resolution_clock::now().time_since_epoch().count());

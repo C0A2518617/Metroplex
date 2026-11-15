@@ -273,14 +273,29 @@ public:
         }
     }
     void set_actor_index_reuse(bool enabled) { actor_index_reuse_enabled_ = enabled; }
+    void set_lazy_actors(bool enabled) {
+        if (lazy_actors_ == enabled) return;
+        lazy_actors_ = enabled;
+        if (!lazy_actors_) ensure_actors_indexed();
+    }
     // Diagnostic: sum of retained ActorRef slots in the current cell index.
     [[nodiscard]] std::size_t actor_cell_retained_capacity() const noexcept {
+        ensure_actors_indexed();
         std::size_t actor_retention_total=0U;
         for (const auto& actor_retention_cell : actor_cells_)
             actor_retention_total+=actor_retention_cell.second.refs.capacity();
         return actor_retention_total;
     }
     void actors(const RoadActorInstanceScene& scene) {
+        deferred_actor_scene_ = &scene;
+        if (lazy_actors_) {
+            actors_dirty_ = true;
+            return;
+        }
+        actors_dirty_ = false;
+        rebuild_actors_index(scene);
+    }
+    void rebuild_actors_index(const RoadActorInstanceScene& scene) const {
         if (!actor_index_reuse_enabled_) { actor_cells_.clear(); actor_by_id_.clear(); }
         if (++actor_bounds_generation_ == 0U) {
             actor_bounds_.clear(); actor_cells_.clear(); actor_by_id_.clear();
@@ -357,12 +372,28 @@ public:
             else ++it;
         }
     }
+    void ensure_actors_indexed() const {
+        if (!actors_dirty_) return;
+        actors_dirty_ = false;
+        if (deferred_actor_scene_) rebuild_actors_index(*deferred_actor_scene_);
+    }
+    mutable bool actors_dirty_ = false;
+    bool lazy_actors_ = false;
+    const RoadActorInstanceScene* deferred_actor_scene_ = nullptr;
     void vegetation(std::shared_ptr<const PreparedVegetationScene> scene) {
         vegetation_=std::move(scene); tree_tiles_.clear();
         if (vegetation_) for (const auto& tile : vegetation_->tiles)
             tree_tiles_[selection_cell_key(tile->id.x,tile->id.z)].push_back(tile.get());
     }
     [[nodiscard]] std::optional<ActorHit> actor(std::uint64_t id) const {
+        if (actors_dirty_ && deferred_actor_scene_) {
+            for (const auto& group : deferred_actor_scene_->groups) {
+                if (!group.geometry) continue;
+                for (const auto& instance : group.instances)
+                    if (instance.stable_id == id) return ActorHit{&group, &instance, 0.0};
+            }
+            return {};
+        }
         const auto found=actor_by_id_.find(id);
         if(found==actor_by_id_.end()) return {};
         return ActorHit{found->second.ref.group,found->second.ref.actor,0.0};
@@ -378,6 +409,7 @@ public:
     }
     [[nodiscard]] std::optional<ActorHit> pick_actor(const double o[3],const double d[3],
         double limit, double interpolation) const {
+        ensure_actors_indexed();
         std::optional<ActorHit> result;
         visit_cells(o,d,limit,32.0,[&](int x,int z) {
             const auto found=actor_cells_.find(selection_cell_key(x,z));
@@ -408,6 +440,7 @@ public:
     }
     [[nodiscard]] std::optional<ActorNearHit> pick_pedestrian_near(const double o[3],const double d[3],
         double limit,double interpolation,double radius) const {
+        ensure_actors_indexed();
         std::optional<ActorNearHit> result;std::unordered_set<std::uint64_t> visited;
         visit_cells(o,d,limit,32.0,[&](int x,int z) {
             for(int dx=-1;dx<=1;++dx)for(int dz=-1;dz<=1;++dz) {
@@ -522,10 +555,10 @@ private:
     }
     bool actor_bounds_cache_enabled_=true;
     bool actor_index_reuse_enabled_=true;
-    std::unordered_map<const RoadRenderMesh*,ActorBounds> actor_bounds_;
-    std::uint64_t actor_bounds_generation_=0U;
-    std::unordered_map<std::uint64_t,CellBucket> actor_cells_;
-    std::unordered_map<std::uint64_t,ActorIdEntry> actor_by_id_;
+    mutable std::unordered_map<const RoadRenderMesh*,ActorBounds> actor_bounds_;
+    mutable std::uint64_t actor_bounds_generation_=0U;
+    mutable std::unordered_map<std::uint64_t,CellBucket> actor_cells_;
+    mutable std::unordered_map<std::uint64_t,ActorIdEntry> actor_by_id_;
     std::shared_ptr<const PreparedVegetationScene> vegetation_;
     std::unordered_map<std::uint64_t,std::vector<const PreparedVegetationTile*>> tree_tiles_;
 };
@@ -568,18 +601,13 @@ inline RoadRenderMesh entity_hover_overlay(const RoadRenderMesh& source,
     RoadRenderMesh out;
     if(source.vertices.empty() || source.indices.empty()) return out;
     struct Point { std::int64_t x,y,z; bool operator==(const Point&) const = default; };
-    struct Edge { Point a,b; bool operator==(const Edge&) const = default; };
-    struct Hash { std::size_t operator()(const Edge& e) const noexcept {
-        std::uint64_t h=1469598103934665603ULL;
-        for(auto v:{e.a.x,e.a.y,e.a.z,e.b.x,e.b.y,e.b.z}) h=(h^std::uint64_t(v))*1099511628211ULL;
-        return std::size_t(h);
-    }};
-    struct Adjacent { std::uint32_t a=0,b=0; bool front=false,back=false; unsigned count=0; };
-    const auto point=[&](std::uint32_t i) {const auto& p=source.vertices[i].position;
+    struct EdgeSample { Point a,b; std::uint32_t ia=0,ib=0; bool front=false; };
+    const auto point=[&](std::uint32_t i) noexcept {const auto& p=source.vertices[i].position;
         return Point{std::llround(double(p[0])*1000.0),std::llround(double(p[1])*1000.0),std::llround(double(p[2])*1000.0)};};
-    const auto less=[](const Point& a,const Point& b) {return std::array{a.x,a.y,a.z}<std::array{b.x,b.y,b.z};};
-    std::unordered_map<Edge,Adjacent,Hash> edges;
-    edges.reserve(source.indices.size());
+    const auto less=[](const Point& a,const Point& b) noexcept {
+        return a.x!=b.x ? a.x<b.x : (a.y!=b.y ? a.y<b.y : a.z<b.z);};
+    std::vector<EdgeSample> edge_samples;
+    edge_samples.reserve(source.indices.size());
     for(std::size_t i=0;i+2<source.indices.size();i+=3) {
         const auto ia=source.indices[i],ib=source.indices[i+1],ic=source.indices[i+2];
         if(ia>=source.vertices.size() || ib>=source.vertices.size() || ic>=source.vertices.size()) continue;
@@ -595,10 +623,13 @@ inline RoadRenderMesh entity_hover_overlay(const RoadRenderMesh& source,
         for(auto pair:{std::array{ia,ib},std::array{ib,ic},std::array{ic,ia}}) {
             auto p=point(pair[0]),q=point(pair[1]); if(p==q)continue;
             if(less(q,p)){std::swap(p,q);std::swap(pair[0],pair[1]);}
-            auto& edge=edges[{p,q}];edge.a=pair[0];edge.b=pair[1];
-            edge.front|=front;edge.back|=!front;++edge.count;
+            edge_samples.push_back(EdgeSample{p,q,pair[0],pair[1],front});
         }
     }
+    std::sort(edge_samples.begin(), edge_samples.end(), [&](const EdgeSample& l, const EdgeSample& r) noexcept {
+        if(!(l.a==r.a)) return less(l.a, r.a);
+        return less(l.b, r.b);
+    });
     const auto offset=[&](RoadRenderVertex& v,double amount) {
         const double dx=eye[0]-v.position[0],dy=eye[1]-v.position[1],dz=eye[2]-v.position[2];
         const double len=std::max(1e-9,std::sqrt(dx*dx+dy*dy+dz*dz));
@@ -645,9 +676,19 @@ inline RoadRenderMesh entity_hover_overlay(const RoadRenderMesh& source,
             leaf_map[a]!=~0U && leaf_map[b]!=~0U && leaf_map[c]!=~0U)
             out.indices.insert(out.indices.end(),{leaf_map[a],leaf_map[b],leaf_map[c]});
     }
-    for(const auto& [key,edge]:edges) {
-        (void)key;if(!(edge.count==1U || (edge.front && edge.back)))continue;
-        auto a=source.vertices[edge.a],b=source.vertices[edge.b];
+    for(std::size_t idx=0;idx<edge_samples.size();) {
+        const auto& head=edge_samples[idx];
+        bool front=head.front,back=!head.front;
+        unsigned count=1U;
+        std::uint32_t edge_a=head.ia,edge_b=head.ib;
+        std::size_t next=idx+1U;
+        for(;next<edge_samples.size() && edge_samples[next].a==head.a && edge_samples[next].b==head.b;++next) {
+            edge_a=edge_samples[next].ia;edge_b=edge_samples[next].ib;
+            front|=edge_samples[next].front;back|=!edge_samples[next].front;++count;
+        }
+        idx=next;
+        if(!(count==1U || (front && back)))continue;
+        auto a=source.vertices[edge_a],b=source.vertices[edge_b];
         const double ex=b.position[0]-a.position[0],ey=b.position[1]-a.position[1],ez=b.position[2]-a.position[2];
         const double vx=eye[0]-(a.position[0]+b.position[0])*.5,vy=eye[1]-(a.position[1]+b.position[1])*.5,vz=eye[2]-(a.position[2]+b.position[2])*.5;
         double nx=ey*vz-ez*vy,ny=ez*vx-ex*vz,nz=ex*vy-ey*vx;

@@ -124,7 +124,8 @@ float3 roadWeatheringAlbedo(PixelInput input,float3 asphalt,float detailFade) {
 #if METROPLEX_AUTHORED_LIGHT
     return asphalt;
 #else
-    [branch] if (materialResponse.x<.34f || decalTuning.y<.65f || materialTuning.w>1.f) return asphalt;
+    const float footprint=max(length(ddx(p)),length(ddy(p)));
+    [branch] if (materialResponse.x<.34f || decalTuning.y<.65f || materialTuning.w>1.f || footprint>=.13f) return asphalt;
 
     // Warped cellular edge distance creates irregular alligator cracks.
     // Fade by derivatives before the millimetre lines become subpixel moire.
@@ -137,7 +138,6 @@ float3 roadWeatheringAlbedo(PixelInput input,float3 asphalt,float detailFade) {
         const float d=length(c+.2f+jitter*.6f-q);
         second=max(nearest,min(second,d));nearest=min(nearest,d);
     }
-    const float footprint=max(length(ddx(p)),length(ddy(p)));
     const float crackAA=max(.002f,footprint/1.1f);
     const float crack=(1-smoothstep(.006f,.012f+crackAA,second-nearest))*
         (1-smoothstep(.025f,.13f,footprint));

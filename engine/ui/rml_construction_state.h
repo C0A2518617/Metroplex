@@ -48,18 +48,48 @@ class ConstructionJson {
         }
         valid=false;return out;
     }
-    void skip(unsigned depth=0) {
-        ws();if(depth>64 || pos==input.size()){valid=false;return;}
-        if(input[pos]=='"'){
-            ++pos;while(pos<input.size()){const char c=take();if(c=='"')return;if(c=='\\' && pos<input.size())++pos;}
+    void skip(unsigned=0) {
+        ws();if(pos>=input.size()){valid=false;return;}
+        const char first=input[pos];
+        if(first=='"'){
+            ++pos;
+            while(pos<input.size()){
+                const auto hit=input.find_first_of("\"\\",pos);
+                if(hit==std::string_view::npos){pos=input.size();valid=false;return;}
+                pos=hit+1;
+                if(input[hit]=='"')return;
+                if(pos<input.size())++pos;
+                else{valid=false;return;}
+            }
             valid=false;return;
         }
-        if(input[pos]=='{' || input[pos]=='[') {
-            const char close=take()=='{'?'}':']';
-            while(valid && pos<input.size()){ws();if(pos==input.size())break;if(input[pos]==close){++pos;return;}if(input[pos]==',' || input[pos]==':'){++pos;continue;}skip(depth+1);}
-            valid=false;return;
+        if(first=='{' || first=='[') {
+            unsigned depth=1;
+            ++pos;
+            while(pos<input.size() && depth>0) {
+                const auto hit=input.find_first_of("\"{}[]",pos);
+                if(hit==std::string_view::npos){pos=input.size();valid=false;return;}
+                const char c=input[hit];
+                pos=hit+1;
+                if(c=='"') {
+                    while(pos<input.size()){
+                        const auto shit=input.find_first_of("\"\\",pos);
+                        if(shit==std::string_view::npos){pos=input.size();valid=false;return;}
+                        pos=shit+1;
+                        if(input[shit]=='"')break;
+                        if(pos<input.size())++pos;
+                        else{valid=false;return;}
+                    }
+                } else if(c=='{' || c=='[') {
+                    if(++depth>256){valid=false;return;}
+                } else {
+                    --depth;
+                }
+            }
+            if(depth!=0)valid=false;
+            return;
         }
-        while(pos<input.size() && input[pos]!=',' && input[pos]!='}' && input[pos]!=']' && input[pos]>' ')++pos;
+        while(pos<input.size() && input[pos]!=',' && input[pos]!='}' && input[pos]!=']' && static_cast<unsigned char>(input[pos])>' ')++pos;
     }
     ConstructionValue value(unsigned depth=0) {
         ConstructionValue out;ws();if(depth>32 || pos==input.size()){valid=false;return out;}
@@ -83,16 +113,35 @@ public:
     explicit ConstructionJson(std::string_view source):input(source){}
     // Kept fields replace their prior snapshot; optional catalogs are retained
     // when the host omits them from incremental snapshots.
-    bool update(ConstructionValue& state) {
+    bool update(ConstructionValue& state,
+                std::vector<std::pair<std::string, std::string>>* raw_slices=nullptr,
+                bool* any_changed=nullptr) {
+        if(any_changed)*any_changed=false;
         ws();if(take()!='{')return false;
         ConstructionValue next;
         while(valid && pos<input.size()) {
             ws();if(input[pos]=='}'){++pos;break;}
             const auto key=string();ws();if(take()!=':')return false;
             const bool keep=key=="construction" || key=="zoning" || key=="terrain" || key=="rail" || key=="unlocks" || key=="upgrade" ||
-                key=="directConstruction" || key=="roadBuilder" || key=="regionalNetwork" || key=="regionalTransport" || key=="development" || key=="waste" ||
-                key=="roadElevation" || key=="roadHeightMode" || key=="activeTool" || key.starts_with("prop");
-            if(keep)next.fields.emplace(key,value());else skip();
+                key=="directConstruction" || key=="regionalNetwork" || key=="regionalTransport" || key=="development" ||
+                key=="roadElevation" || key=="roadHeightMode" || key.starts_with("prop");
+            if(keep && raw_slices) {
+                ws();const std::size_t slice_begin=pos;skip();if(!valid)return false;const std::size_t slice_end=pos;
+                const std::string_view slice=input.substr(slice_begin,slice_end-slice_begin);
+                auto it=raw_slices->end();
+                for(auto cur=raw_slices->begin();cur!=raw_slices->end();++cur)if(cur->first==key){it=cur;break;}
+                if(it==raw_slices->end() || it->second!=slice) {
+                    pos=slice_begin;
+                    auto parsed=value();if(!valid)return false;pos=slice_end;
+                    if(it==raw_slices->end())raw_slices->emplace_back(std::string(key),std::string(slice));
+                    else it->second.assign(slice.data(),slice.size());
+                    next.fields.emplace(std::string(key),std::move(parsed));
+                    if(any_changed)*any_changed=true;
+                }
+            } else if(keep) {
+                next.fields.emplace(key,value());
+                if(any_changed)*any_changed=true;
+            } else skip();
             ws();const char c=take();if(c=='}')break;if(c!=',')return false;
         }
         if(!valid)return false;

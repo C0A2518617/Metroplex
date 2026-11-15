@@ -65,10 +65,24 @@
                 std::optional<std::vector<transport::RoadSegmentTrafficStats>> frame_traffic_statistics;
                 const auto traffic_statistics_for_frame = [&]() -> const auto& {
                     if (!frame_traffic_statistics) {
+                        if (cached_traffic_statistics_valid &&
+                            frame_simulation_steps == 0U &&
+                            cached_traffic_statistics_tick == utility_tick &&
+                            cached_traffic_statistics_routing_rev == routing.revision() &&
+                            cached_traffic_statistics_routing_cost_rev == routing.cost_capacity_revision() &&
+                            cached_traffic_statistics_road_stamp == road_source.committed_change_stamp()) {
+                            return cached_traffic_statistics;
+                        }
                         const auto started = std::chrono::steady_clock::now();
-                        frame_traffic_statistics = routing.all_segment_statistics();
+                        cached_traffic_statistics = routing.all_segment_statistics();
+                        cached_traffic_statistics_valid = true;
+                        cached_traffic_statistics_tick = utility_tick;
+                        cached_traffic_statistics_routing_rev = routing.revision();
+                        cached_traffic_statistics_routing_cost_rev = routing.cost_capacity_revision();
+                        cached_traffic_statistics_road_stamp = road_source.committed_change_stamp();
                         frame_phases.traffic_stats_ms += std::chrono::duration<double, std::milli>(
                             std::chrono::steady_clock::now() - started).count();
+                        return cached_traffic_statistics;
                     }
                     return *frame_traffic_statistics;
                 };
@@ -907,9 +921,20 @@
                         cached_road_activity_visual_tick = std::numeric_limits<std::uint64_t>::max();
                     }
                     if (completed_road_activity) {
-                        if (hovered_actor) { hovered_entity={}; hovered_actor.reset(); entity_pick_checked_at={}; preview_upload_required=true; }
-                        inspectable_road_actors=completed_road_activity->instances;
+                        const auto prev_hovered_actor_id = hovered_actor ?
+                            std::optional<std::uint64_t>{hovered_entity.id} : std::nullopt;
+                        hovered_actor.reset();
+                        inspectable_road_actors = std::move(completed_road_activity->instances);
                         entity_pick_index.actors(inspectable_road_actors);
+                        if (prev_hovered_actor_id) {
+                            hovered_actor = entity_pick_index.actor(*prev_hovered_actor_id);
+                            if (!hovered_actor) {
+                                hovered_entity={}; entity_pick_checked_at={}; preview_upload_required=true;
+                            } else if (visible_hover_selection(hovered_entity) &&
+                                player_ui.speed!=ui::SimulationSpeed::Paused && entity_hover_enabled) {
+                                // Keep hovered vehicle overlay moving with traffic without clearing hover state.
+                            }
+                        }
                         const auto selected_actor=world_selection.current();
                         if (((selected_actor.kind == ui::SelectionKind::Vehicle && selected_actor.generation==0U) ||
                              (selected_actor.kind == ui::SelectionKind::Pedestrian && selected_actor.generation==0U)) &&
@@ -925,9 +950,9 @@
                             completed_road_activity->topology_hash,
                             completed_road_activity->actor_identity_signature,
                             completed_road_activity->interpolation_seconds);
-                        native_glass_record_actor_instances(completed_road_activity->instances);
+                        native_glass_record_actor_instances(inspectable_road_actors);
                         renderer.set_road_actor_instances(
-                            std::move(completed_road_activity->instances),
+                            inspectable_road_actors,
                             completed_road_activity->interpolation_seconds);
                     }
                     frame_phases.road_activity_ms += std::chrono::duration<double, std::milli>(
@@ -1148,7 +1173,8 @@
                     (!road_activity_async_enabled && rail_activity_visual_changed) ||
                     level_crossing_visual_changed ||
                     rail_dynamic_generation != rail_mesh_schedule.requested_generation() ||
-                    rail_motion_interpolation_active || completed_road_activity.has_value() ||
+                    rail_motion_interpolation_active ||
+                    (!road_activity_async_enabled && completed_road_activity.has_value()) ||
                     road_activity_scene_changed;
                 // Observe changes before polling so even an already-finished
                 // old request cannot replace the currently displayed mesh.
@@ -1325,7 +1351,8 @@
                     regional_transport_vehicle_rail_hash=regional_transport_rail_hash;
                     regional_transport_visual_time=frame_time;
                     regional_transport_visual_center={camera.center_x,camera.center_y};
-                    entity_pick_checked_at={};
+                    if(hovered_entity.kind==ui::SelectionKind::Vehicle && hovered_entity.generation==5U)
+                        entity_pick_checked_at={};
                     if(world_selection.current().kind==ui::SelectionKind::Vehicle && world_selection.current().generation==5U)preview_upload_required=true;
                 }
                 // Rail poses remain separate from both topology and regional traffic.
@@ -1356,14 +1383,47 @@
                     const auto hovered_trainset = capture_train_geometry && desired_hovered_train ?
                         desired_hovered_train->trainset_index : ~0U;
                     std::vector<graphics::IndividualVisualRange> ambient_people,authored_ambient_people;
-                    auto train_mesh = graphics::build_rail_service_train_visuals(
-                        rail_network, generic_rail_vehicle_runtime,
-                        &terrain_heightfield, &rail_render_bounds, authored_service,
-                        hidden_service, hidden_trainset, rail_visual_interpolation,
-                        selected_service, selected_trainset, &station_pedestrians,
-                        capture_train_geometry ? &selected_train_geometry : nullptr,
-                        hovered_service,hovered_trainset,capture_train_geometry ? &hovered_train_geometry : nullptr,
-                        &ambient_people, &camera);
+                    bool generic_train_arrived = false;
+                    if (auto ready_trains = train_visual_worker.poll()) {
+                        cached_generic_train_mesh = std::move(ready_trains->mesh);
+                        cached_generic_ambient_people = std::move(ready_trains->ambient_people);
+                        cached_generic_train_ready = true;
+                        generic_train_arrived = true;
+                    }
+                    const bool use_async_generic_trains = road_activity_async_enabled &&
+                        !photo_mode && mtpx_capture_cars == 0U && !capture_train_geometry;
+                    graphics::RoadRenderMesh train_mesh;
+                    if (use_async_generic_trains) {
+                        if (!train_visual_worker.in_flight()) {
+                            train_visual_worker.request(
+                                rail_network, generic_rail_vehicle_runtime,
+                                terrain_heightfield, rail_render_bounds, authored_service,
+                                hidden_service, hidden_trainset, rail_visual_interpolation,
+                                selected_service, selected_trainset,
+                                hovered_service, hovered_trainset, camera,
+                                /*manage_stations=*/true);
+                        }
+                        if (!cached_generic_train_ready) {
+                            cached_generic_train_mesh = graphics::build_rail_service_train_visuals(
+                                rail_network, generic_rail_vehicle_runtime,
+                                &terrain_heightfield, &rail_render_bounds, authored_service,
+                                hidden_service, hidden_trainset, rail_visual_interpolation,
+                                selected_service, selected_trainset, &station_pedestrians,
+                                nullptr, hovered_service, hovered_trainset, nullptr,
+                                &cached_generic_ambient_people, &camera);
+                            cached_generic_train_ready = true;
+                            generic_train_arrived = true;
+                        }
+                    } else {
+                        train_mesh = graphics::build_rail_service_train_visuals(
+                            rail_network, generic_rail_vehicle_runtime,
+                            &terrain_heightfield, &rail_render_bounds, authored_service,
+                            hidden_service, hidden_trainset, rail_visual_interpolation,
+                            selected_service, selected_trainset, &station_pedestrians,
+                            capture_train_geometry ? &selected_train_geometry : nullptr,
+                            hovered_service,hovered_trainset,capture_train_geometry ? &hovered_train_geometry : nullptr,
+                            &ambient_people, &camera);
+                    }
                     frame_phases.train_generic_ms = std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now()-rail_train_mesh_build_started).count();
                     const auto train_authored_started = std::chrono::steady_clock::now();
@@ -1382,23 +1442,20 @@
                     }
                     frame_phases.train_authored_ms = std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now()-train_authored_started).count();
-                    const auto authored_vertex_offset=train_mesh.vertices.size(),authored_index_offset=train_mesh.indices.size();
-                    if (!append_rail_preview_mesh(train_mesh, asset_train_mesh)) {
-                        core::log(core::LogLevel::Warning,
-                            "Dynamic rail train mesh exceeded the overlay vertex limit");
-                        train_mesh = {};
-                        ambient_people.clear();authored_ambient_people.clear();
-                    }
-                    for(auto person:authored_ambient_people) {
-                        person.first_vertex+=authored_vertex_offset;person.first_index+=authored_index_offset;
-                        ambient_people.push_back(person);
-                    }
+                    const bool authored_trains_present =
+                        !asset_train_mesh.vertices.empty() || !asset_train_mesh.indices.empty() ||
+                        !asset_train_mesh.structural_values.empty() || !authored_ambient_people.empty();
+                    const bool train_selection_revision_changed =
+                        uploaded_train_selection_revision != train_selection.revision();
                     uploaded_train_selection_revision = train_selection.revision();
+                    bool rail_activity_mesh_rebuilt = false;
                     if ((!road_activity_async_enabled && rail_activity_visual_changed) ||
-                        level_crossing_visual_changed || completed_road_activity.has_value() ||
+                        level_crossing_visual_changed ||
+                        (!road_activity_async_enabled && completed_road_activity.has_value()) ||
                         road_activity_scene_changed ||
                         cached_road_activity_visual_tick ==
                             std::numeric_limits<std::uint64_t>::max()) {
+                        rail_activity_mesh_rebuilt = true;
                         cached_rail_activity_mesh = {};
                         if (!level_crossing_gates.empty()) {
                             const auto crossing_gate_mesh =
@@ -1462,49 +1519,79 @@
                             page_upload_required=true;preview_upload_required=true;
                         }
                     }
-                    if (!append_rail_preview_mesh(train_mesh, cached_station_pedestrian_mesh))
-                        core::log(core::LogLevel::Warning,
-                            "Station pedestrians exceeded the dynamic overlay limit");
-                    if (!append_rail_preview_mesh(train_mesh, station_information_cache.mesh()))
-                        core::log(core::LogLevel::Warning,
-                            "Station information exceeded the dynamic overlay limit");
-                    const bool road_activity_only = train_mesh.vertices.empty() &&
-                        train_mesh.indices.empty() && train_mesh.structural_values.empty();
-                    const auto& activity_upload_mesh = cached_rail_activity_mesh;
-                    if (!road_activity_only && !append_rail_preview_mesh(train_mesh,
-                            activity_upload_mesh)) {
-                        core::log(core::LogLevel::Warning,
-                            "Cached rail activity exceeded the dynamic overlay limit");
+                    const bool train_overlay_publish_needed = !use_async_generic_trains ||
+                        generic_train_arrived || !cached_generic_train_uploaded ||
+                        authored_trains_present || cached_authored_trains_uploaded ||
+                        pedestrian_visual_changed || station_information_changed ||
+                        level_crossing_visual_changed || rail_activity_mesh_rebuilt ||
+                        capture_train_geometry || train_selection_revision_changed ||
+                        rail_dynamic_generation != rail_mesh_schedule.requested_generation();
+                    if (train_overlay_publish_needed) {
+                        if (use_async_generic_trains) {
+                            train_mesh = cached_generic_train_mesh;
+                            ambient_people = cached_generic_ambient_people;
+                        }
+                        const auto authored_vertex_offset=train_mesh.vertices.size(),authored_index_offset=train_mesh.indices.size();
+                        if (!append_rail_preview_mesh(train_mesh, asset_train_mesh)) {
+                            core::log(core::LogLevel::Warning,
+                                "Dynamic rail train mesh exceeded the overlay vertex limit");
+                            train_mesh = {};
+                            ambient_people.clear();authored_ambient_people.clear();
+                        }
+                        for(auto person:authored_ambient_people) {
+                            person.first_vertex+=authored_vertex_offset;person.first_index+=authored_index_offset;
+                            ambient_people.push_back(person);
+                        }
+                        if (!append_rail_preview_mesh(train_mesh, cached_station_pedestrian_mesh))
+                            core::log(core::LogLevel::Warning,
+                                "Station pedestrians exceeded the dynamic overlay limit");
+                        if (!append_rail_preview_mesh(train_mesh, station_information_cache.mesh()))
+                            core::log(core::LogLevel::Warning,
+                                "Station information exceeded the dynamic overlay limit");
+                        const bool road_activity_only = train_mesh.vertices.empty() &&
+                            train_mesh.indices.empty() && train_mesh.structural_values.empty();
+                        const auto& activity_upload_mesh = cached_rail_activity_mesh;
+                        if (!road_activity_only && !append_rail_preview_mesh(train_mesh,
+                                activity_upload_mesh)) {
+                            core::log(core::LogLevel::Warning,
+                                "Cached rail activity exceeded the dynamic overlay limit");
+                        }
+                        frame_rail_train_mesh_build_ms = std::chrono::duration<double, std::milli>(
+                            std::chrono::steady_clock::now() -
+                                rail_train_mesh_build_started).count();
+                        const auto& upload_train_mesh = road_activity_only ? activity_upload_mesh : train_mesh;
+                        frame_rail_train_mesh_vertices = upload_train_mesh.vertices.size();
+                        frame_rail_train_mesh_indices = upload_train_mesh.indices.size();
+                        frame_rail_train_mesh_upload_bytes =
+                            upload_train_mesh.vertices.size() * sizeof(graphics::RoadRenderVertex) +
+                            upload_train_mesh.indices.size() * sizeof(std::uint32_t) +
+                            upload_train_mesh.structural_values.size();
+                        const auto rail_train_mesh_set_started = std::chrono::steady_clock::now();
+                        if (road_activity_only) renderer.set_rail_train_mesh(activity_upload_mesh);
+                        else renderer.set_rail_train_mesh(std::move(train_mesh));
+                        station_ambient_pick_index.update(&renderer.rail_train_mesh_for_selection(),std::move(ambient_people));
+                        if(hovered_station_person && hovered_station_person->source==3U &&
+                            !station_ambient_pick_index.find(hovered_station_person->id,3U)) {
+                            hovered_station_person.reset();hovered_entity={};entity_pick_checked_at={};preview_upload_required=true;
+                        }
+                        const auto selected_ambient=world_selection.current();
+                        if(selected_ambient.kind==ui::SelectionKind::Pedestrian && selected_ambient.generation==3U &&
+                            !station_ambient_pick_index.find(selected_ambient.id,3U)) {
+                            if(selection_diagnostics)core::log_format(core::LogLevel::Info,
+                                "Selection diagnostic ambient clear: id={} count={}",selected_ambient.id,station_ambient_pick_index.size());
+                            world_selection.clear();player_ui.selected_entity.reset();page_upload_required=true;preview_upload_required=true;
+                        }
+                        frame_rail_train_mesh_set_ms = std::chrono::duration<double, std::milli>(
+                            std::chrono::steady_clock::now() -
+                                rail_train_mesh_set_started).count();
+                        frame_phases.train_publish_ms = frame_rail_train_mesh_set_ms;
+                        cached_generic_train_uploaded = use_async_generic_trains;
+                        cached_authored_trains_uploaded = authored_trains_present;
+                    } else {
+                        frame_rail_train_mesh_build_ms = std::chrono::duration<double, std::milli>(
+                            std::chrono::steady_clock::now() -
+                                rail_train_mesh_build_started).count();
                     }
-                    frame_rail_train_mesh_build_ms = std::chrono::duration<double, std::milli>(
-                        std::chrono::steady_clock::now() -
-                            rail_train_mesh_build_started).count();
-                    const auto& upload_train_mesh = road_activity_only ? activity_upload_mesh : train_mesh;
-                    frame_rail_train_mesh_vertices = upload_train_mesh.vertices.size();
-                    frame_rail_train_mesh_indices = upload_train_mesh.indices.size();
-                    frame_rail_train_mesh_upload_bytes =
-                        upload_train_mesh.vertices.size() * sizeof(graphics::RoadRenderVertex) +
-                        upload_train_mesh.indices.size() * sizeof(std::uint32_t) +
-                        upload_train_mesh.structural_values.size();
-                    const auto rail_train_mesh_set_started = std::chrono::steady_clock::now();
-                    if (road_activity_only) renderer.set_rail_train_mesh(activity_upload_mesh);
-                    else renderer.set_rail_train_mesh(std::move(train_mesh));
-                    station_ambient_pick_index.update(&renderer.rail_train_mesh_for_selection(),std::move(ambient_people));
-                    if(hovered_station_person && hovered_station_person->source==3U &&
-                        !station_ambient_pick_index.find(hovered_station_person->id,3U)) {
-                        hovered_station_person.reset();hovered_entity={};entity_pick_checked_at={};preview_upload_required=true;
-                    }
-                    const auto selected_ambient=world_selection.current();
-                    if(selected_ambient.kind==ui::SelectionKind::Pedestrian && selected_ambient.generation==3U &&
-                        !station_ambient_pick_index.find(selected_ambient.id,3U)) {
-                        if(selection_diagnostics)core::log_format(core::LogLevel::Info,
-                            "Selection diagnostic ambient clear: id={} count={}",selected_ambient.id,station_ambient_pick_index.size());
-                        world_selection.clear();player_ui.selected_entity.reset();page_upload_required=true;preview_upload_required=true;
-                    }
-                    frame_rail_train_mesh_set_ms = std::chrono::duration<double, std::milli>(
-                        std::chrono::steady_clock::now() -
-                            rail_train_mesh_set_started).count();
-                    frame_phases.train_publish_ms = frame_rail_train_mesh_set_ms;
                     cached_rail_train_visual_revision =
                         rail_vertical_slice.train_visual_revision();
                     cached_rail_service_visual_tick = utility_tick;
@@ -2186,16 +2273,18 @@
                 }
                 measure_prepare(1);
                 if (!simulation_priority_mode) {
-                    // Keep the complete first view while a quick zoom traverses
-                    // it. The outlying upload uses the normal interactive budget.
-                    const bool defer_outlying_construction = !startup_loading_active &&
-                        construction_update && construction_update->initial_partial &&
-                        construction_first_view_ready && std::abs(camera_zoom_velocity) > .04;
-                    if (!defer_outlying_construction) pump_construction_update();
+                    // Keep the complete displayed scene smooth across rapid camera zooms;
+                    // construction pumps and zoom-triggered rebuilds resume as soon as zoom settles.
+                    const bool defer_zoom_construction = !startup_loading_active &&
+                        (construction_first_view_ready || (authored_building_revision_valid && construction_scene_ready)) &&
+                        std::abs(camera_zoom_velocity) > .04;
+                    if (!defer_zoom_construction) pump_construction_update();
+                    measure_prepare(2);
+                    if (construction_recheck && !defer_zoom_construction)
+                        (void)rebuild_authored_buildings();
+                } else {
+                    measure_prepare(2);
                 }
-                measure_prepare(2);
-                if (!simulation_priority_mode && construction_recheck)
-                    (void)rebuild_authored_buildings();
                 measure_prepare(3);
                 if (graphics::debug_landscape_overview() && !playable_city_capture) {
                     static std::uint64_t logged_overview_hash = 0U;
@@ -2295,9 +2384,17 @@
                         }
                         if (!detail_view_complete) (void)select_detail_view();
                     }
+                    const bool skip_subpixel_detail_streaming =
+                        !startup_loading_active && !photo_mode &&
+                        capture_accumulation_seconds <= 0.0 && !capture_sequence_dof &&
+                        !photo_dof_test && !photo_focus_test && !metropolis_aerial_test &&
+                        effective_visual_tuning.get(graphics::VisualTuningId::RenderPurpose) == 5.0F &&
+                        graphics::visual_detail_feature_pixels(.35, static_cast<unsigned>(window.height()),
+                            camera.distance, camera.vertical_fov, camera.world_height,
+                            camera.projection == graphics::CameraProjection::Perspective) <= 1.35F;
                     if (!bake_initial_details && !initial_detail_read.valid() &&
                         initial_detail_cursor == baked_initial_details.size() &&
-                        (prewarm_initial_details || !construction_update) &&
+                        (prewarm_initial_details || (!construction_update && !skip_subpixel_detail_streaming)) &&
                         !authored_building_upload_required && !building_upload_required) {
                         if (!pending_building_detail) pending_building_detail = building_detail_worker.poll();
                         if (pending_building_detail) {

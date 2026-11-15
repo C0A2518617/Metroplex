@@ -236,12 +236,16 @@ function(metroplex_add_shader_targets)
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E aerialAuthoredPrepassPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/authored_prepass_ps.hlsl" -Fo "${SHADER_OUTPUT_DIR}/aerial_authored_prepass_ps.cso"
             DEPENDS ${authored_prepass_inputs} VERBATIM)
         add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/authored_after_prepass_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_authored_after_prepass_ps.cso"
+            "${SHADER_OUTPUT_DIR}/authored_light_after_prepass_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_authored_light_after_prepass_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E authoredAfterPrepassPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/authored_after_prepass_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E aerialAuthoredAfterPrepassPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/aerial_authored_after_prepass_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -D METROPLEX_AUTHORED_LIGHT=1 -E authoredAfterPrepassPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/authored_light_after_prepass_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -D METROPLEX_AUTHORED_LIGHT=1 -E aerialAuthoredAfterPrepassPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/aerial_authored_light_after_prepass_ps.cso"
             DEPENDS ${shader_inputs} VERBATIM)
         add_custom_target(metroplex_authored_prepass_shaders DEPENDS
             "${SHADER_OUTPUT_DIR}/authored_prepass_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_authored_prepass_ps.cso"
-            "${SHADER_OUTPUT_DIR}/authored_after_prepass_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_authored_after_prepass_ps.cso")
+            "${SHADER_OUTPUT_DIR}/authored_after_prepass_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_authored_after_prepass_ps.cso"
+            "${SHADER_OUTPUT_DIR}/authored_light_after_prepass_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_authored_light_after_prepass_ps.cso")
         metroplex_shader_inputs(shader_inputs "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl")
         add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/opaque_overlay_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E opaqueOverlayPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/opaque_overlay_ps.cso"
@@ -254,10 +258,12 @@ function(metroplex_add_shader_targets)
         add_custom_command(OUTPUT
             "${SHADER_OUTPUT_DIR}/building_detail_prepass_ps.cso"
             "${SHADER_OUTPUT_DIR}/building_detail_after_prepass_ps.cso"
+            "${SHADER_OUTPUT_DIR}/building_detail_light_after_prepass_ps.cso"
             "${SHADER_OUTPUT_DIR}/aerial_building_detail_prepass_ps.cso"
             "${SHADER_OUTPUT_DIR}/aerial_building_detail_after_prepass_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E buildingDetailPrepassPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/building_detail_prepass_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E buildingDetailAfterPrepassPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/building_detail_after_prepass_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -D METROPLEX_AUTHORED_LIGHT=1 -E buildingDetailAfterPrepassPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/building_detail_light_after_prepass_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -D METROPLEX_AUTHORED_LIGHT=1 -E aerialBuildingDetailPrepassPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/aerial_building_detail_prepass_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -D METROPLEX_AUTHORED_LIGHT=1 -E aerialBuildingDetailAfterPrepassPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/aerial_building_detail_after_prepass_ps.cso"
             DEPENDS ${shader_inputs} VERBATIM)
@@ -597,11 +603,14 @@ function(metroplex_add_shader_targets)
             aerial_authored_prepass_ps.cso
             authored_after_prepass_ps.cso
             aerial_authored_after_prepass_ps.cso
+            authored_light_after_prepass_ps.cso
+            aerial_authored_light_after_prepass_ps.cso
             opaque_overlay_ps.cso
             opaque_overlay_depth_ps.cso
             stock_actor_depth_ps.cso
             building_detail_prepass_ps.cso
             building_detail_after_prepass_ps.cso
+            building_detail_light_after_prepass_ps.cso
             aerial_building_detail_prepass_ps.cso
             aerial_building_detail_after_prepass_ps.cso
             transparent_overlay_ps.cso

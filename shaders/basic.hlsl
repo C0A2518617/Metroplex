@@ -2244,10 +2244,12 @@ float3 pvBuildingMaterial(PixelInput input) {
             albedo = lerp(albedo, signColor, signage * .90f);
         }
     }
-    const float shadow = directionalShadowFactor(input.worldPosition, normal);
+    const float3 sunDir = normalize(sunDirection);
+    const float shadow = (daylight > 0.001f && dot(normal, sunDir) > 0.0f) ?
+        directionalShadowFactor(input.worldPosition, normal) : 1.0f;
     const float3 view = -normalize(cameraRow2.xyz);
     float3 lit = albedo * cinemaAmbient(normal, daylight, nightFactor * nightAmbientScale(), weatherWetness());
-    lit += cinemaDirect(albedo, normal, view, normalize(sunDirection), roughness,
+    lit += cinemaDirect(albedo, normal, view, sunDir, roughness,
         lerp(.025f,.06f,pane)) * sunColor * 3.5f * daylight * shadow;
     const float3 roomLight = family == 2U ? float3(.86f,.88f,.72f) : float3(1.0f,.70f,.38f);
     lit += roomLight * pane * occupied * nightFactor * disasterTuning.w *
@@ -2902,7 +2904,7 @@ float4 shadeSurface(PixelInput input) {
         const float openWater=input.traffic==20U?1.0f:input.traffic==23U?0.0f:.45f;
         const float3 n=cinemaWaterNormal(xz,waterAnimationTime,waterTuning.x,
             uint(vegetationTuning.z),openWater);
-        const float2 refractedUv=clamp(uv+n.xz*min(depth,3.0f)*.002f,
+        const float2 refractedUv=clamp(uv+n.xz*min(validBed?bedDepth:depth,3.0f)*.002f,
             .5f/dimensions,1-.5f/dimensions);
         float3 refractedPosition;
         const float refractedDepth=load_opaque_depth(refractedUv);
@@ -2921,7 +2923,7 @@ float4 shadeSurface(PixelInput input) {
             input.traffic==20U?1U:input.traffic==23U?3U:2U,
             input.worldPosition,bed,validBed?1.0f:0.0f,
             cinemaEnabled() ? .5f : seasonalGround.z,
-            n,cacheWeight);
+            n,cacheWeight,validBed?bedDepth:-1.0f);
 #if METROPLEX_WATER_DIAGNOSTIC != 0 && METROPLEX_WATER_DIAGNOSTIC != 7
         return float4(waterResult.rgb,1.0f);
 #endif
@@ -3547,7 +3549,8 @@ float4 shadeSurface(PixelInput input) {
         const float ndotl = saturate(dot(normal, authoredSun));
         // Same cascade visibility as roads and terrain: shared boundaries
         // must not change shadow density when crossing a parcel edge.
-        const float rawShadow = directionalShadowFactor(input.worldPosition, normal);
+        const float rawShadow = (daylight > 0.001f && (ndotl > 0.0f || eveningLightWeight() > 0.001f)) ?
+            directionalShadowFactor(input.worldPosition, normal) : 1.0f;
         const float shadow = hedgeFoliage ? max(rawShadow,.65f) : rawShadow;
         const float sunVisibility = shadow * cinemaCloudShadow(input.worldPosition,
             authoredSun,waterTuning.w,vegetationTuning.w,wetness);
@@ -3660,10 +3663,12 @@ float4 shadeSurface(PixelInput input) {
                 const float footprint=max(length(ddx(grainUv)),length(ddy(grainUv)));
                 const float precisionFloor=max(abs(grainUv.x),abs(grainUv.y))*1.1920929e-7f;
                 const float fade=1-smoothstep(.15f,.45f,max(footprint,precisionFloor));
-                const float grain=cinemaNoise(grainUv);
-                const float amount=saturate(materialResponse.x)*fade;
-                assetAlbedo*=1+(grain-.5f)*.06f*amount;
-                normal=cinemaBump(normal,input.cameraRelativePosition,grain,.012f*amount);
+                [branch] if (fade > .001f) {
+                    const float grain=cinemaNoise(grainUv);
+                    const float amount=saturate(materialResponse.x)*fade;
+                    assetAlbedo*=1+(grain-.5f)*.06f*amount;
+                    normal=cinemaBump(normal,input.cameraRelativePosition,grain,.012f*amount);
+                }
             }
 #endif
             const float bumpHeight=organicBark ? barkHeight :
@@ -4188,8 +4193,9 @@ float4 shadeSurface(PixelInput input) {
             !is_vehicle_clear_glazing(input.traffic, input.roadFlags))
             lit = snowAlbedo(lit, snowOnSurface(input.worldPosition, normal) * .78f);
         const float3 stationSurfaceAlbedo=lit;
-        const float shadow = directionalShadowFactor(input.worldPosition, normal);
         const float ndotl = saturate(dot(normal, normalize(sunDirection)));
+        const float shadow = (daylight > 0.001f && ndotl > 0.0f) ?
+            directionalShadowFactor(input.worldPosition, normal) : 1.0f;
         const float hemi = saturate(normal.y * 0.5f + 0.5f);
         const float3 moonDirection = normalize(float3(-sunDirection.x,
             max(0.32f, sunDirection.y), -sunDirection.z));
@@ -4704,22 +4710,6 @@ float4 shadeSurface(PixelInput input) {
         const float ndotl = saturate(dot(normal, roadSun));
         const float sunVisibility=shadow*cinemaCloudShadow(input.worldPosition,
             roadSun,waterTuning.w,vegetationTuning.w,wetness);
-        const float hemi = saturate(normal.y * 0.5f + 0.5f);
-        const float3 moonDirection = normalize(float3(-sunDirection.x,
-            max(0.32f, sunDirection.y), -sunDirection.z));
-        const float moonNdotl = saturate(dot(normal, moonDirection));
-        const float3 moonColor = sceneMoonIrradiance();
-        // Street lamps should read against a dim night road. The old .20/.22/.28
-        // ambient floor made unlit asphalt nearly as bright as lamp pools.
-        const float3 roadAmbient = lerp(
-            float3(0.13f, 0.145f, 0.17f) * nightAmbientScale(),
-            sceneAmbientColor(), daylight);
-        const float3 lighting = roadAmbient * (0.86f + hemi * 0.34f) +
-            moonColor * moonNdotl * 0.16f +
-            sunColor * ((ndotl * 0.58f + .30f * saturate(normal.y) * eveningLightWeight()) * sunVisibility * daylight);
-        lit *= lighting;
-        // Asphalt/concrete use one broad, cheap reflection term. Keep it
-        // subdued so lane markings and traffic colors remain authoritative.
         const uint elementType = (input.roadFlags >> 8U) & 0xffU;
         float roughness = elementType == 0U ? 0.82f :
             (elementType == 1U ? 0.90f : (elementType == 2U ? 0.88f : 0.92f));
@@ -4742,15 +4732,33 @@ float4 shadeSurface(PixelInput input) {
         if (asphaltNormalLength<1.0f)
             roughness=cinemaFilteredRoughness(roughness,asphaltNormalLength,
                 asphaltNormalStrength*saturate(materialResponse.y));
-        // Exact fragment-to-eye ray; the former fixed +Y view ignored the camera.
-        const float3 roadView = normalize(cameraEyeRelative - input.cameraRelativePosition);
-        const float roadSpec = cinemaSpecularLobe(normal, roadView, roadSun, roughness, roadF0);
-        const float roadMoonSpec = cinemaSpecularLobe(normal, roadView,
-            moonDirection, roughness, roadF0);
-        lit *= 1.0f - roadWetness * (elementType <= 2U ? 0.18f : 0.08f);
-        lit = saturate(lit + roadSpec * lerp(1.0f, 1.8f, roadWetness) * sunColor * daylight * sunVisibility +
-            roadMoonSpec * 0.36f * moonColor);
-        if (cinemaEnabled() && ordinaryRoadMaterial) {
+        const float cinematicDaylightBlend = (cinemaEnabled() && ordinaryRoadMaterial) ?
+            smoothstep(0.08f, 0.72f, daylight) : 0.0f;
+        [branch] if (cinematicDaylightBlend < .999f) {
+            const float hemi = saturate(normal.y * 0.5f + 0.5f);
+            const float3 moonDirection = normalize(float3(-sunDirection.x,
+                max(0.32f, sunDirection.y), -sunDirection.z));
+            const float moonNdotl = saturate(dot(normal, moonDirection));
+            const float3 moonColor = sceneMoonIrradiance();
+            // Street lamps should read against a dim night road. The old .20/.22/.28
+            // ambient floor made unlit asphalt nearly as bright as lamp pools.
+            const float3 roadAmbient = lerp(
+                float3(0.13f, 0.145f, 0.17f) * nightAmbientScale(),
+                sceneAmbientColor(), daylight);
+            const float3 lighting = roadAmbient * (0.86f + hemi * 0.34f) +
+                moonColor * moonNdotl * 0.16f +
+                sunColor * ((ndotl * 0.58f + .30f * saturate(normal.y) * eveningLightWeight()) * sunVisibility * daylight);
+            lit *= lighting;
+            // Exact fragment-to-eye ray; the former fixed +Y view ignored the camera.
+            const float3 roadView = normalize(cameraEyeRelative - input.cameraRelativePosition);
+            const float roadSpec = cinemaSpecularLobe(normal, roadView, roadSun, roughness, roadF0);
+            const float roadMoonSpec = cinemaSpecularLobe(normal, roadView,
+                moonDirection, roughness, roadF0);
+            lit *= 1.0f - roadWetness * (elementType <= 2U ? 0.18f : 0.08f);
+            lit = saturate(lit + roadSpec * lerp(1.0f, 1.8f, roadWetness) * sunColor * daylight * sunVisibility +
+                roadMoonSpec * 0.36f * moonColor);
+        }
+        [branch] if (cinematicDaylightBlend > 0.0f) {
             // Share the same daylight energy units and shadow visibility as
             // cinematic terrain/buildings.  Blend from the established night
             // baseline through twilight; local lamps are added unchanged below.
@@ -4770,7 +4778,6 @@ float4 shadeSurface(PixelInput input) {
                 roadEnv * (0.42f + 0.58f * shadow);
             const float3 cinematicRoad =
                 roadDirect;
-            const float cinematicDaylightBlend = smoothstep(0.08f, 0.72f, daylight);
             lit = lerp(lit, cinematicRoad, cinematicDaylightBlend);
         }
         const bool signalLamp = junctionSignalLamp(input) ? junctionSignalActive(input) :
@@ -4991,12 +4998,16 @@ float4 applyBuildingAerialWeather(PixelInput input,float4 color) {
 float4 aerialAuthoredOpaquePS(PixelInput input) : SV_TARGET {
     return applyBuildingAerialWeather(input,aerialAuthoredOpaqueBasePS(input));
 }
-[earlydepthstencil]
-float4 aerialAuthoredAfterPrepassPS(PixelInput input) : SV_TARGET {
-    return aerialAuthoredOpaquePS(input);
-}
 float4 aerialAuthoredOpaqueLightPS(PixelInput input) : SV_TARGET {
     return applyBuildingAerialWeather(input,aerialAuthoredOpaqueLightBasePS(input));
+}
+[earlydepthstencil]
+float4 aerialAuthoredAfterPrepassPS(PixelInput input) : SV_TARGET {
+#if METROPLEX_AUTHORED_LIGHT
+    return aerialAuthoredOpaqueLightPS(input);
+#else
+    return aerialAuthoredOpaquePS(input);
+#endif
 }
 float4 aerialBuildingDetailPS(PixelInput input) : SV_TARGET {
     return applyBuildingAerialWeather(input,aerialBuildingDetailBasePS(input));

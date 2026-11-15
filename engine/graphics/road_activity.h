@@ -213,10 +213,40 @@ struct RoadActorInstance {
     std::uint32_t gait_phases = 0U;
 };
 
+struct PackedRoadActorInstance {
+    float position[3];
+    std::uint32_t yaw_basis;
+    float previous_position[3];
+    std::uint32_t previous_yaw_basis;
+    float tint[4];
+    std::uint32_t stable_id[2];
+    std::uint32_t template_key;
+    std::uint32_t gait_sines;
+};
+static_assert(sizeof(PackedRoadActorInstance) == 64U);
+
+[[nodiscard]] inline std::uint32_t quantize_road_actor_unit(double value) noexcept {
+    return static_cast<std::uint32_t>(std::lround(
+        (std::clamp(value, -1.0, 1.0) + 1.0) * 32767.5));
+}
+
+[[nodiscard]] inline std::uint32_t pack_road_actor_yaw(float yaw) noexcept {
+    return quantize_road_actor_unit(std::cos(static_cast<double>(yaw))) |
+        (quantize_road_actor_unit(std::sin(static_cast<double>(yaw))) << 16U);
+}
+
+[[nodiscard]] inline std::uint32_t pack_road_actor_gait_sine(std::uint16_t phase) noexcept {
+    if (phase == 0U) return 0U;
+    constexpr double turns_to_radians = 6.2831853071795864769 / 65535.0;
+    return quantize_road_actor_unit(
+        std::sin(static_cast<double>(phase) * turns_to_radians));
+}
+
 struct RoadActorInstanceGroup {
     std::uint32_t template_key = 0U;
     std::shared_ptr<const RoadRenderMesh> geometry; // localized, immutable and shared across snapshots
     std::vector<RoadActorInstance> instances;
+    std::vector<PackedRoadActorInstance> packed_instances;
 };
 
 struct RoadActorInstanceScene {

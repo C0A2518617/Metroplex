@@ -366,6 +366,12 @@
             cached_rail_activity_mesh = {};
             cached_road_activity_bounds = {1.0, 1.0, -1.0, -1.0};
             road_activity_worker.invalidate();
+            train_visual_worker.invalidate();
+            cached_generic_train_mesh = {};
+            cached_generic_ambient_people.clear();
+            cached_generic_train_ready = false;
+            cached_generic_train_uploaded = false;
+            cached_authored_trains_uploaded = false;
             inspectable_road_actors={};
             renderer.set_road_actor_mesh({});
             renderer.set_road_actor_instances({});
@@ -579,7 +585,7 @@
             advisor_notifications = ui::NotificationCenter{
                 game::realtime_ticks_per_city_month, 4U, 128U}; advisor_system = ui::AdvisorSystem{}; city_news = ui::NewsFeed{};
             ++news_session_revision;
-            last_advisor_tick = std::numeric_limits<std::uint64_t>::max(); last_game_event_sequence = 0U;
+            last_advisor_tick = std::numeric_limits<std::uint64_t>::max(); last_advisor_month_index = std::numeric_limits<std::uint64_t>::max(); last_game_event_sequence = 0U;
             observed_tutorial_step = game_session.tutorial().current; tutorial_step_started_at = std::chrono::steady_clock::now();
             tutorial_completion_dismissed = false;
             game_active = true;

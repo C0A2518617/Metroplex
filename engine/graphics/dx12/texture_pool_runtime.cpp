@@ -184,21 +184,50 @@ void TexturePoolRuntime::stage(ID3D12Device* device, ID3D12GraphicsCommandList* 
     // change the mapping. Keep its LRU timestamps and frame-fence retirement,
     // but avoid cloning the resident cache and running allocation planning.
     // Pending or decoded work always takes the normal publication path.
-    if (pending_.empty() && decoded_.empty() &&
-        std::all_of(required.begin(), required.end(),
-            [&](std::uint32_t id) { return cache_.reference(id).resident != 0U; })) {
-        cache_.begin_frame(required);
+    if (requests_changed) all_resident_cached_ = false;
+    const std::uint64_t ref_gen = cache_.reference_generation();
+    const bool fast_resident = all_resident_cached_ && resident_check_generation_ == ref_gen &&
+        resident_check_evictions_ == cache_.evictions() &&
+        cached_requested_count_ == static_cast<std::uint32_t>(required.size());
+    if (pending_.empty() && decoded_.empty() && (fast_resident ||
+        std::all_of(required.begin(), required.end(), [&](std::uint32_t id) {
+            if (cache_.reference(id).resident != 0U) return true;
+            if (allocation_blocked_.contains(id)) return true;
+            const auto it = std::lower_bound(sources_.begin(), sources_.end(), id,
+                [](const Source& source, std::uint32_t key) { return source.texture.id < key; });
+            return it == sources_.end() || it->texture.id != id || it->failed;
+        }))) {
+        if (!fast_resident || (fast_path_ticks_ & 63U) == 0U)
+            cache_.begin_frame(required);
+        ++fast_path_ticks_;
         update_table(frame);
         metrics_.retired_bytes = 0; metrics_.staging_bytes = 0;
         for (const auto& retained : retained_) for (const auto& item : retained)
             (item.upload ? metrics_.staging_bytes : metrics_.retired_bytes) += item.bytes;
         metrics_.resident = static_cast<std::uint32_t>(cache_.resident_count());
         metrics_.requested = static_cast<std::uint32_t>(required.size());
-        metrics_.pending = 0; metrics_.failed = 0;
-        for (const auto& source : sources_) if (source.failed) ++metrics_.failed;
+        metrics_.pending = 0;
+        if (!fast_resident) {
+            std::uint32_t failed = 0;
+            for (const auto& source : sources_) if (source.failed) ++failed;
+            std::uint32_t missing_failed = 0;
+            for (const auto id : required) {
+                if (cache_.reference(id).resident) continue;
+                const auto source = std::lower_bound(sources_.begin(), sources_.end(), id,
+                    [](const Source& value, std::uint32_t key) { return value.texture.id < key; });
+                if (source == sources_.end() || source->texture.id != id) ++missing_failed;
+            }
+            cached_failed_count_ = failed + missing_failed;
+            cached_requested_count_ = metrics_.requested;
+            resident_check_generation_ = cache_.reference_generation();
+            resident_check_evictions_ = cache_.evictions();
+            all_resident_cached_ = true;
+        }
+        metrics_.failed = cached_failed_count_;
         metrics_.evictions = cache_.evictions(); metrics_.upload_bytes = 0;
         return;
     }
+    all_resident_cached_ = false;
     auto planned = cache_;
     planned.begin_frame(required);
     for (auto it = pending_.begin(); it != pending_.end();) {

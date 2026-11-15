@@ -495,6 +495,7 @@
                                         std::vector<building::ParcelReference> reachable;
                                         const auto parcels = parcel_buildings.parcels();
                                         if (frontages.size() == parcels.size()) {
+                                            reachable.reserve(frontages.size());
                                             for (std::size_t i = 0; i < frontages.size(); ++i)
                                                 if (frontages[i]) reachable.push_back({parcels[i].id, parcels[i].generation});
                                         }

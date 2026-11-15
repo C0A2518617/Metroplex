@@ -155,6 +155,7 @@ public:
         building::BuildingId id, const building::ParcelFootprint& footprint);
     [[nodiscard]] std::size_t size() const noexcept;
 private:
+    friend struct GrowableRevisionCacheAccess;
     struct State;
     std::unique_ptr<State> state_;
 };

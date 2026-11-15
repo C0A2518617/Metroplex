@@ -67,6 +67,7 @@
 #include "shaders/vehicle_material.h"
 #include "engine/graphics/pedestrian_geometry.h"
 #include "engine/graphics/async_road_activity.h"
+#include "engine/graphics/async_rail_train_visuals.h"
 #include "engine/graphics/async_terrain_vegetation.h"
 #include "engine/graphics/async_zoning_overlay.h"
 #include "engine/graphics/async_rail_mesh.h"
@@ -672,11 +673,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (remaining > std::chrono::steady_clock::duration::zero()) {
                     bool waited = false;
                     if (frame_timer.handle) {
-                        LARGE_INTEGER due{};
-                        due.QuadPart = -std::max<LONGLONG>(1,
-                            std::chrono::duration_cast<std::chrono::nanoseconds>(remaining).count() / 100);
-                        waited = SetWaitableTimer(frame_timer.handle, &due, 0, nullptr, nullptr, FALSE) &&
-                            WaitForSingleObject(frame_timer.handle, 1000) == WAIT_OBJECT_0;
+                        constexpr auto spin_margin = std::chrono::microseconds(450);
+                        if (remaining > spin_margin + std::chrono::microseconds(50)) {
+                            LARGE_INTEGER due{};
+                            due.QuadPart = -std::max<LONGLONG>(1,
+                                std::chrono::duration_cast<std::chrono::nanoseconds>(remaining - spin_margin).count() / 100);
+                            waited = SetWaitableTimer(frame_timer.handle, &due, 0, nullptr, nullptr, FALSE) &&
+                                WaitForSingleObject(frame_timer.handle, 1000) == WAIT_OBJECT_0;
+                        } else {
+                            waited = true;
+                        }
+                        if (waited) {
+                            while (std::chrono::steady_clock::now() < deadline) {
+#ifdef _WIN32
+                                YieldProcessor();
+#endif
+                            }
+                        }
                     }
                     if (!waited) {
                         if (perf_cap_60)
@@ -734,6 +747,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         // the renderer and the scene state it publishes into.
         core::log(core::LogLevel::Info, "Shutdown: joining road activity worker");
         road_activity_worker.shutdown();
+        train_visual_worker.shutdown();
         core::log(core::LogLevel::Info, "Shutdown: retiring renderer");
         renderer.shutdown();
         core::log(core::LogLevel::Info, "Shutdown: explicit teardown complete");

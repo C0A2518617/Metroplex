@@ -1,5 +1,6 @@
 #include "engine/app/snapshot_transport_cache.h"
 #include <array>
+#include <deque>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -10,22 +11,22 @@ namespace metroplex::app {
 namespace {
 using Field = SnapshotTransportField;
 // Most snapshot objects have only a handful of fields. Avoid constructing a
-// hash table for each one while retaining bounded lookup for larger objects.
+// hash table or heap strings for each one while retaining bounded lookup.
 class UniqueNames {
 public:
-    bool insert(std::string name) {
-        if (large_) return names_.insert(std::move(name)).second;
+    bool insert(std::string_view name) {
+        if (large_) return names_.insert(name).second;
         for (std::size_t i = 0; i < count_; ++i) if (small_[i] == name) return false;
-        if (count_ < small_.size()) { small_[count_++] = std::move(name); return true; }
+        if (count_ < small_.size()) { small_[count_++] = name; return true; }
         names_.reserve(32U);
-        for (auto& existing : small_) names_.insert(std::move(existing));
+        for (std::size_t i = 0; i < count_; ++i) names_.insert(small_[i]);
         large_ = true;
-        return names_.insert(std::move(name)).second;
+        return names_.insert(name).second;
     }
 private:
-    std::array<std::string, 16> small_;
+    std::array<std::string_view, 16> small_{};
     std::size_t count_ = 0;
-    std::unordered_set<std::string> names_;
+    std::unordered_set<std::string_view> names_;
     bool large_ = false;
 };
 // Strict, bounded JSON syntax scan. Only offsets into the owned full snapshot
@@ -49,12 +50,42 @@ public:
     }
 private:
     std::string_view text_;std::size_t position_=0,nodes_=0;
+    std::deque<std::string> decoded_keys_;
     void space(){while(position_<text_.size() && (text_[position_]==' ' || text_[position_]=='\t' || text_[position_]=='\r' || text_[position_]=='\n'))++position_;}
     bool take(char c){if(position_<text_.size() && text_[position_]==c){++position_;return true;}return false;}
     static int hex(char c){return c>='0'&&c<='9'?c-'0':c>='a'&&c<='f'?c-'a'+10:c>='A'&&c<='F'?c-'A'+10:-1;}
+    bool string_key(std::string_view& decoded_view) {
+        if (!take('"')) return false;
+        const std::size_t start = position_;
+        while (position_ < text_.size()) {
+            const auto c = static_cast<unsigned char>(text_[position_++]);
+            if (c == '"') {
+                decoded_view = text_.substr(start, position_ - 1U - start);
+                return true;
+            }
+            if (c < 0x20U || c >= 0x80U) return false;
+            if (c == '\\') {
+                position_ = start;
+                std::string& decoded = decoded_keys_.emplace_back();
+                --position_; // rewind before '"' so string(&decoded) consumes '"'
+                if (!string(&decoded)) return false;
+                decoded_view = decoded;
+                return true;
+            }
+        }
+        return false;
+    }
     bool string(std::string* decoded=nullptr) {
         if(!take('"'))return false;
         while(position_<text_.size()) {
+            if (!decoded) {
+                while (position_ < text_.size()) {
+                    const auto c = static_cast<unsigned char>(text_[position_]);
+                    if (c >= 0x20U && c < 0x80U && c != '"' && c != '\\') { ++position_; continue; }
+                    break;
+                }
+                if (position_ == text_.size()) return false;
+            }
             const auto c=static_cast<unsigned char>(text_[position_++]);
             if(c=='"')return true;
             if(c<0x20U)return false;
@@ -100,7 +131,7 @@ private:
         if(take('{')) {
             space();if(take('}'))return true;
             UniqueNames names;
-            do {space();std::string name;if(!string(&name) || !names.insert(std::move(name)))return false;space();if(!take(':'))return false;space();if(!value(depth+1))return false;space();if(take('}'))return true;}while(take(','));
+            do {space();std::string_view name;if(!string_key(name) || !names.insert(name))return false;space();if(!take(':'))return false;space();if(!value(depth+1))return false;space();if(take('}'))return true;}while(take(','));
             return false;
         }
         if(take('[')) {
