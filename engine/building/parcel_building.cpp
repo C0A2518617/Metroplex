@@ -50,6 +50,18 @@ auto spatial_key(const BuildingEntity& building) noexcept {
     return std::tuple{building.asset_id, building.land_use, building.development_level,
         building.floor_count, bits(building.floor_area), building.lifecycle, building.variation_seed};
 }
+std::uint8_t body_condition_band(const BuildingEntity& building) noexcept {
+    if (building.lifecycle == BuildingLifecycleState::Abandoned) {
+        if (building.condition <= 0.0) return 4U;
+        return building.condition < 0.08 ? 3U : 2U;
+    }
+    return (building.lifecycle == BuildingLifecycleState::Declining || building.condition < 0.55) ? 1U : 0U;
+}
+auto body_key(const BuildingEntity& building) noexcept {
+    return std::tuple{building.asset_id, building.land_use, building.development_level,
+        building.floor_count, bits(building.floor_area), building.lifecycle, building.variation_seed,
+        building.construction_started_tick, building.construction_duration, body_condition_band(building)};
+}
 bool valid_parcel_record(const ParcelRecord& parcel, std::size_t chunk_count, double minimum_area,
     const BuildingAssetBinding* binding = nullptr) noexcept {
     // Preset exceptions can only lower the minimum. Ordinary lots need none
@@ -393,6 +405,7 @@ void ParcelBuildingSystem::set_growable_asset_catalog(
     invalidate_snapshot();
     growable_assets_ = catalog;
     spatial_revision_ = next_derived_revision();
+    body_revision_ = next_derived_revision();
     if (growable_assets_ == nullptr) return;
     for (const auto& building : buildings_) {
         if (building.lifecycle == BuildingLifecycleState::Demolished ||
@@ -906,7 +919,7 @@ std::uint64_t ParcelBuildingSystem::rebuild_dirty(std::span<const ParcelFormatio
     }
     if (rebuilt > 0U) {
         rebuild_chunk_index();
-        completed_capacity_revision_ = next_derived_revision(); spatial_revision_ = next_derived_revision();
+        completed_capacity_revision_ = next_derived_revision(); spatial_revision_ = next_derived_revision(); body_revision_ = next_derived_revision();
         refresh_metrics();
     }
     return rebuilt;
@@ -1004,6 +1017,7 @@ bool ParcelBuildingSystem::can_purchase_municipal_land(
 
 bool ParcelBuildingSystem::can_sell_municipal_land(
     ParcelReference reference) const noexcept {
+    if (municipal_land_holdings_.empty()) return false;
     const auto* parcel = find(reference);
     if (parcel == nullptr || parcel->building.id != 0U) return false;
     const auto holding = std::lower_bound(municipal_land_holdings_.begin(),
@@ -1068,7 +1082,7 @@ BuildingReference ParcelBuildingSystem::create_building(ParcelReference parcel_r
         prototype.construction_year = current_calendar_year_;
     if (prototype.variation_seed == 0U) prototype.variation_seed = splitmix64(config_.seed ^ prototype.id);
     buildings_.push_back(prototype);
-    completed_capacity_revision_ = next_derived_revision(); spatial_revision_ = next_derived_revision();
+    completed_capacity_revision_ = next_derived_revision(); spatial_revision_ = next_derived_revision(); body_revision_ = next_derived_revision();
     parcel->building = {prototype.id, prototype.generation};
     parcel->development_state = prototype.lifecycle == BuildingLifecycleState::UnderConstruction ? ParcelDevelopmentState::UnderConstruction : ParcelDevelopmentState::Developed;
     if (!defer_metric_refresh_) refresh_metrics(); return parcel->building;
@@ -1177,22 +1191,38 @@ std::array<double, BuildingUseCount> ParcelBuildingSystem::pressure_for(const Pa
     return result;
 }
 
+ParcelDevelopmentEvaluation ParcelBuildingSystem::evaluate_development_record(
+    const ParcelRecord& parcel, const ParcelDevelopmentInput& input) const noexcept {
+    if (parcel.building.id != 0U ||
+        parcel.development_state == ParcelDevelopmentState::Demolished)
+        return {};
+    if (!municipal_land_holdings_.empty()) {
+        const auto holding = std::lower_bound(municipal_land_holdings_.begin(),
+            municipal_land_holdings_.end(), parcel.id,
+            [](const MunicipalLandHolding& item, ParcelId id) {
+                return item.parcel_id < id;
+            });
+        if (holding != municipal_land_holdings_.end() &&
+            holding->parcel_id == parcel.id &&
+            holding->parcel_generation == parcel.generation)
+            return {};
+    }
+    const auto mixed_index = static_cast<std::size_t>(BuildingUse::Mixed);
+    const auto use_index = parcel.land_use == BuildingUse::Mixed ?
+        (input.demand[mixed_index] > 0.0 ? mixed_index :
+            static_cast<std::size_t>(std::max_element(parcel.development_pressure.begin(),
+                parcel.development_pressure.end()) - parcel.development_pressure.begin())) :
+        static_cast<std::size_t>(parcel.land_use);
+    const auto use = static_cast<BuildingUse>(use_index);
+    const auto pressure = parcel.development_pressure[use_index];
+    return {use, pressure, rejection_for(parcel, input, use, pressure)};
+}
+
 ParcelDevelopmentEvaluation ParcelBuildingSystem::evaluate_development(
     ParcelReference parcel_reference, const ParcelDevelopmentInput& input) const noexcept {
     const auto* parcel = find(parcel_reference);
-    if (parcel == nullptr || parcel->building.id != 0U ||
-        can_sell_municipal_land(parcel_reference) ||
-        parcel->development_state == ParcelDevelopmentState::Demolished)
-        return {};
-    const auto mixed_index = static_cast<std::size_t>(BuildingUse::Mixed);
-    const auto use_index = parcel->land_use == BuildingUse::Mixed ?
-        (input.demand[mixed_index] > 0.0 ? mixed_index :
-            static_cast<std::size_t>(std::max_element(parcel->development_pressure.begin(),
-                parcel->development_pressure.end()) - parcel->development_pressure.begin())) :
-        static_cast<std::size_t>(parcel->land_use);
-    const auto use = static_cast<BuildingUse>(use_index);
-    const auto pressure = parcel->development_pressure[use_index];
-    return {use, pressure, rejection_for(*parcel, input, use, pressure)};
+    return parcel == nullptr ? ParcelDevelopmentEvaluation{} :
+        evaluate_development_record(*parcel, input);
 }
 
 DevelopmentRejectionReason ParcelBuildingSystem::rejection_for(const ParcelRecord& parcel,
@@ -1682,9 +1712,11 @@ ParcelBuildingMetrics ParcelBuildingSystem::tick(std::uint64_t tick_value,
         if (parcel != nullptr) {
             const auto previous_capacity = capacity_key(building);
             const auto previous_spatial = spatial_key(building);
+            const auto previous_body = body_key(building);
             update_building(building, inputs[parcel->chunk_index], tick_value);
             if (previous_capacity != capacity_key(building)) completed_capacity_revision_ = next_derived_revision();
             if (previous_spatial != spatial_key(building)) spatial_revision_ = next_derived_revision();
+            if (previous_body != body_key(building)) body_revision_ = next_derived_revision();
         }
     }
     finish_phase(1);
@@ -1733,7 +1765,7 @@ bool ParcelBuildingSystem::demolish(BuildingReference reference) {
     std::erase_if(fires_, [&](const BuildingFireState& fire) {
         return fire.building.id == reference.id;
     });
-    completed_capacity_revision_ = next_derived_revision(); spatial_revision_ = next_derived_revision();
+    completed_capacity_revision_ = next_derived_revision(); spatial_revision_ = next_derived_revision(); body_revision_ = next_derived_revision();
     refresh_metrics(); return true;
 }
 
@@ -1797,7 +1829,7 @@ bool ParcelBuildingSystem::restore_demolished(const DemolishedBuilding& record) 
         if (found != asset_bindings_.end() && found->building_id == original.id) *found = *record.binding;
         else asset_bindings_.insert(found, *record.binding);
     }
-    completed_capacity_revision_ = next_derived_revision(); spatial_revision_ = next_derived_revision();
+    completed_capacity_revision_ = next_derived_revision(); spatial_revision_ = next_derived_revision(); body_revision_ = next_derived_revision();
     refresh_metrics(); return true;
 }
 
@@ -1823,6 +1855,7 @@ bool ParcelBuildingSystem::apply_damage(BuildingReference reference, double frac
     } else if (damaged->condition < 0.6) damaged->lifecycle = BuildingLifecycleState::Declining;
     completed_capacity_revision_ = next_derived_revision();
     spatial_revision_ = next_derived_revision();
+    body_revision_ = next_derived_revision();
     return true;
 }
 
@@ -2285,12 +2318,16 @@ bool ParcelBuildingSystem::validate_invariants_impl(bool records_checked) const 
             (parcel.chunk_index == previous_chunk && parcel.id <= previous_parcel)) return false;
         previous_chunk = parcel.chunk_index; previous_parcel = parcel.id;
     }
+    std::vector<std::uint8_t> parcel_matched(parcels_.size(), 0U);
     for (const auto& building : buildings_) {
         if ((!records_checked && !valid_building_record(building)) ||
             (!ordered_buildings && !building_ids.insert(building.id).second)) return false;
-        if (building.lifecycle != BuildingLifecycleState::Demolished) { const auto* parcel = find(building.parcel); if (parcel == nullptr || parcel->building.id != building.id || parcel->building.generation != building.generation || parcel->municipality != building.municipality) return false; }
+        if (building.lifecycle != BuildingLifecycleState::Demolished) { const auto* parcel = find(building.parcel); if (parcel == nullptr || parcel->building.id != building.id || parcel->building.generation != building.generation || parcel->municipality != building.municipality) return false; parcel_matched[static_cast<std::size_t>(parcel - parcels_.data())] = 1U; }
     }
-    for (const auto& parcel : parcels_) if (parcel.building.id != 0U && find(parcel.building) == nullptr) return false;
+    for (std::size_t i = 0; i < parcels_.size(); ++i)
+        if (parcels_[i].building.id != 0U && !parcel_matched[i] &&
+            find(parcels_[i].building) == nullptr)
+            return false;
     ParcelId previous_holding = 0U;
     for (const auto& holding : municipal_land_holdings_) {
         const auto* parcel = find(ParcelReference{holding.parcel_id,
@@ -2461,6 +2498,7 @@ void ParcelBuildingSystem::recompute_hash() noexcept {
         hash = mix(hash, fire.last_tick);
     }
     metrics_.state_hash = private_development_hash(hash);
+    body_revision_ = next_derived_revision();
 }
 
 } // namespace metroplex::building

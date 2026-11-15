@@ -542,6 +542,7 @@
                 } else {
                     routing = std::move(ready->network);
                     install_routing_consumers();
+                    cached_traffic_statistics_valid = false;
                     routing_compile_pending = false;
                     assignment_delay_frames = 2U;
                     core::log_format(core::LogLevel::Info, "Road CSR published: worker_ms={:.3f} nodes={} edges={}",
@@ -551,26 +552,41 @@
         };
         const auto refresh_rail_demand = [&] {
             const auto count = utility_world.chunks().size();
+            struct BuildingDemandSample {
+                double x = 0.0;
+                double z = 0.0;
+                double res_occ = 0.0;
+                double emp_occ = 0.0;
+                double com_occ = 0.0;
+                std::size_t chunk_index = 0U;
+            };
             std::vector<double> homes(count), jobs(count);
+            std::vector<BuildingDemandSample> samples;
+            samples.reserve(parcel_buildings.buildings().size());
             for (const auto& b : parcel_buildings.buildings()) {
+                if (b.lifecycle == building::BuildingLifecycleState::Demolished) continue;
                 const auto* parcel = std::as_const(parcel_buildings).find(b.parcel);
-                if (!parcel || parcel->chunk_index >= count || b.lifecycle == building::BuildingLifecycleState::Demolished) continue;
-                homes[parcel->chunk_index] += std::max(0.0, b.residential_occupancy);
-                jobs[parcel->chunk_index] += std::max(0.0, b.employment_occupancy);
+                if (!parcel || parcel->chunk_index >= count) continue;
+                const double res_occ = std::max(0.0, b.residential_occupancy);
+                const double emp_occ = std::max(0.0, b.employment_occupancy);
+                const double com_occ = std::max(0.0, b.commercial_occupancy);
+                homes[parcel->chunk_index] += res_occ;
+                jobs[parcel->chunk_index] += emp_occ;
+                samples.push_back({parcel->footprint.center_x, parcel->footprint.center_z,
+                    res_occ, emp_occ, com_occ, parcel->chunk_index});
             }
             std::vector<rail::RailDemandLocation> demand;
-            for (const auto& b : parcel_buildings.buildings()) {
-                const auto* parcel = std::as_const(parcel_buildings).find(b.parcel);
-                if (!parcel || parcel->chunk_index >= count || b.lifecycle == building::BuildingLifecycleState::Demolished) continue;
-                const auto i = parcel->chunk_index;
+            demand.reserve(samples.size());
+            for (const auto& sample : samples) {
+                const auto i = sample.chunk_index;
                 const auto& population = utility_world.chunks()[i].aggregate();
                 const auto& economy = visual_economy.chunk_at(i);
-                const double residential_share = homes[i] > 0.0 ? std::max(0.0, b.residential_occupancy) / homes[i] : 0.0;
-                const double job_share = jobs[i] > 0.0 ? std::max(0.0, b.employment_occupancy) / jobs[i] : 0.0;
-                demand.push_back({parcel->footprint.center_x, parcel->footprint.center_z,
+                const double residential_share = homes[i] > 0.0 ? sample.res_occ / homes[i] : 0.0;
+                const double job_share = jobs[i] > 0.0 ? sample.emp_occ / jobs[i] : 0.0;
+                demand.push_back({sample.x, sample.z,
                     population.population * residential_share, population.employed * residential_share,
                     std::max(0.0, economy.jobs_filled) * job_share,
-                    std::max(0.0, b.commercial_occupancy), i});
+                    sample.com_occ, i});
             }
             rail_network.update_passenger_demand(demand, count);
             auto shares=rail_network.demand().chunk_share;

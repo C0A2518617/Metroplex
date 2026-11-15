@@ -183,8 +183,7 @@ uint postQualityTier() {
 // World-direction sky: clouds and the solar aureole stay fixed in the world
 // when the camera rotates. Reconstructing two points also supports orthographic
 // cameras without treating screen Y as the horizon.
-float3 skyRay(float2 uv) {
-    float2 xy = float2(uv.x * 2.0f - 1.0f, 1.0f - uv.y * 2.0f);
+float3 skyRayWithNdc(float2 xy) {
     float4 a = float4(xy, 0.0f, 1.0f);
     // Widely separated interior depths reduce cancellation at high altitudes.
     float4 b = float4(xy, 0.999f, 1.0f);
@@ -193,6 +192,15 @@ float3 skyRay(float2 uv) {
     float4 q = float4(dot(currentInverseRow0, b), dot(currentInverseRow1, b),
         dot(currentInverseRow2, b), dot(currentInverseRow3, b));
     return normalize(q.xyz / q.w - p.xyz / p.w);
+}
+float3 skyRay(float2 uv) {
+    return skyRayWithNdc(float2(uv.x * 2.0f - 1.0f, 1.0f - uv.y * 2.0f));
+}
+// Unjittered world ray for sky/cloud LUT evaluation and composition, which
+// bypass TAA; using the jittered ray shakes un-resolved 1/4-res cloud edges.
+float3 skyRayUnjittered(float2 uv) {
+    return skyRayWithNdc(float2(uv.x * 2.0f - 1.0f + 2.0f * motionTuning.z,
+        1.0f - uv.y * 2.0f - 2.0f * motionTuning.w));
 }
 
 // A continuous world-space density field: cell bounds only partition empty
@@ -224,15 +232,9 @@ float4 cumulusClusters(float3 eye,float3 ray,float3 sun,float seconds,
     const float sunHeight=smoothstep(-.02f,.30f,sun.y);
     const float3 sunTint=lerp(float3(1.0f,.56f,.30f),float3(1.0f,.95f,.88f),sunHeight)*
         smoothstep(-.05f,.05f,sun.y);
-    // Hash quantized world directions, not linearly correlated screen-space
-    // phases. A stationary world ray retains its phase across frames.
-    const int3 directionCell=int3(floor(ray*4096.0f));
-    uint directionHash=asuint(directionCell.x)*0x9e3779b9U ^
-        asuint(directionCell.y)*0x85ebca6bU ^ asuint(directionCell.z)*0xc2b2ae35U;
-    directionHash^=directionHash>>16U; directionHash*=0x7feb352dU;
-    directionHash^=directionHash>>15U; directionHash*=0x846ca68bU;
-    directionHash^=directionHash>>16U;
-    const float rayDither=float(directionHash & 0x00ffffffU)/16777216.0f;
+    // Continuous world-direction phase avoids discontinuous cell jumps across
+    // 1/4-resolution cloud LUT texels during slow camera motion.
+    const float rayDither=0.35f+0.30f*cloudNoise3(ray*192.0f);
     const float marchOrigin=begin+rayDither*detailStep;
     float travel=marchOrigin;
     float transmittance=1.0f;
@@ -249,9 +251,9 @@ float4 cumulusClusters(float3 eye,float3 ray,float3 sun,float seconds,
         const float column=cloudColumn(p.xz,seconds,regime);
         if(column<.01f) {
             // Field features grow on screen with distance: so can the skip,
-            // except while re-entering a cell found by the previous skip.
+            // bounded to keep low-horizon clouds from slicing across large gaps.
             lastSkip=travel<fineUntil ? detailStep : detailStep*
-                max(1.0f,floor((420.0f+travel*.07f)/detailStep));
+                clamp(floor((360.0f+travel*.045f)/detailStep),1.0f,6.0f);
             travel+=lastSkip;
             continue;
         }
@@ -340,7 +342,14 @@ float3 atmosphericSkyEvaluate(float3 ray,bool visibleSky,float2 screenUv,
     if(sampleCloudLut) {
         // This isolated variant caches the combined pre-celestial sky.
         // Sun/moon disks and rain response still evaluate at output resolution.
-        const float4 cachedSky=cloudVolumeLut.SampleLevel(linearClamp,screenUv,0.0f);
+        uint lutWidth=1U,lutHeight=1U;
+        cloudVolumeLut.GetDimensions(lutWidth,lutHeight);
+        const float2 lutOffset=float2(.45f,.45f)/float2(max(lutWidth,1U),max(lutHeight,1U));
+        const float4 cachedSky=(
+            cloudVolumeLut.SampleLevel(linearClamp,screenUv+float2(-lutOffset.x,-lutOffset.y),0.0f)+
+            cloudVolumeLut.SampleLevel(linearClamp,screenUv+float2(lutOffset.x,-lutOffset.y),0.0f)+
+            cloudVolumeLut.SampleLevel(linearClamp,screenUv+float2(-lutOffset.x,lutOffset.y),0.0f)+
+            cloudVolumeLut.SampleLevel(linearClamp,screenUv+float2(lutOffset.x,lutOffset.y),0.0f))*.25f;
         const float3 color=cachedSky.rgb+atmosphere_celestial_radiance(ray,
             skySunDirection.xyz,daylight,nightFactor,cachedSky.a);
         const float3 rainySky=lerp(float3(0.03f,0.05f,0.072f),
@@ -426,7 +435,7 @@ float3 atmosphericSky(float3 ray,bool visibleSky) {
 }
 float4 cloudVolumeLutPS(FullscreenOutput input) : SV_TARGET {
     float4 volume;
-    atmosphericSkyEvaluate(skyRay(input.uv),true,input.uv,false,volume);
+    atmosphericSkyEvaluate(skyRayUnjittered(input.uv),true,input.uv,false,volume);
     return volume;
 }
 #ifdef METROPLEX_CLOUD_VOLUME_LUT
@@ -437,7 +446,7 @@ float3 visibleSkyFromCloudLut(float3 ray,float2 uv) {
 #endif
 
 float4 groundAirLutPS(FullscreenOutput input) : SV_TARGET {
-    const float3 ray=skyRay(input.uv);
+    const float3 ray=skyRayUnjittered(input.uv);
     return float4(atmosphericSky(normalize(float3(ray.x,.035f,ray.z)),false),1.0f);
 }
 
@@ -1102,7 +1111,7 @@ float3 waterCachedSky(float2 uv,float3 baseColor) {
                 const float3 receiver=lakeSourceWorld(uv,sceneDepth.SampleLevel(linearClamp,uv,0));
                 const float3 ripple=waterGradientNoiseDerivative((receiver.xz+cinematicCamera.xy)*.035f+
                     float2(.021f,-.013f)*cinematicCamera.z);
-                const float2 sampleUv=clamp(cache.xy+ripple.yz*inverseFullResolution*
+                const float2 sampleUv=clamp(cache.xy-motionTuning.zw+ripple.yz*inverseFullResolution*
                     (2.0f*visualTuning1.x),.001f.xx,.999f.xx);
                 baseColor+=visibleSkyFromCloudLut(reflected,sampleUv)*coefficient;
             }
@@ -1401,6 +1410,8 @@ float3 cinemaScreenLighting(float2 uv,float depth,float3 color,float localOcclus
     // Standard night spill borrows this pass and final opaque depth: two
     // samples on Medium, four on High, none on Low. Cost depends on visible
     // near pixels, never on the number of lit windows or buildings.
+    const float localBounceFade = 1.0f - smoothstep(150.0f, 220.0f, p.z);
+    if (localBounceFade <= .001f) return color;
     const uint bounceSampleCount=cinemaEnabled() ? (postTier==0U?16U:postTier==1U?10U:
         postTier==2U?5U:0U) : (postTier==1U?4U:postTier==2U?2U:0U);
     [loop] for (uint j=0;j<bounceSampleCount;++j) {
@@ -1450,11 +1461,11 @@ float3 cinemaScreenLighting(float2 uv,float depth,float3 color,float localOcclus
     // Keep mean bounce energy stable when the budget changes sample count.
     color+=min(bounce*(.044f*16.0f/float(max(1U,bounceSampleCount))),
         cinemaEnabled()?.32f:.075f)*
-        saturate(color*3.2f+.18f);
+        saturate(color*3.2f+.18f)*localBounceFade;
     if (!cinemaEnabled()) return color;
     // Alpha >1 is written ONLY by opted-in opaque glass / wet road materials.
-    float reflectivity=wetPavement ? pavementWetness*.14f :
-        saturate(surfaceAlpha-1.0f);
+    float reflectivity=(wetPavement ? pavementWetness*.14f :
+        saturate(surfaceAlpha-1.0f))*localBounceFade;
     if (reflectivity<=.02f || postTier>=3U) return color;
     float3 direction=reflect(normalize(p),n);
     float previousDelta=-1.0f;
@@ -1599,9 +1610,9 @@ float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
         const float4 scene = hdrScene.SampleLevel(linearClamp,input.uv,0);
         const float coverage = saturate(scene.a);
 #ifdef METROPLEX_CLOUD_VOLUME_LUT
-        const float3 sky = visibleSkyFromCloudLut(skyRay(input.uv),input.uv);
+        const float3 sky = visibleSkyFromCloudLut(skyRayUnjittered(input.uv),input.uv);
 #else
-        const float3 sky = atmosphericSky(skyRay(input.uv),true);
+        const float3 sky = atmosphericSky(skyRayUnjittered(input.uv),true);
 #endif
         // No-depth-write smoke/flames must survive sky replacement. The HDR
         // alpha channel starts at zero and tracks source-over coverage here;
@@ -1943,7 +1954,7 @@ float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
         graded*=1.0f-.18f*smoothstep(.12f,.5f,dot(frame,frame));
         color=lerp(color,saturate(graded),photoGradeStrength);
     }
-    if (horizonHaze>0.0f && sceneDepth.Load(int3(int2(input.uv / inverseFullResolution),0))<.999999f)
+    if (horizonHaze>0.0f && loadSceneDepth(input.uv)<.999999f)
         color=calmMetropolisShadows(color,daylight);
     if (cinemaEnabled() && fmod(cinematicCamera.w,2.0f)>.5f) {
         float grain=frac(sin(dot(floor(input.position.xy),float2(12.9898f,78.233f))+
@@ -1963,7 +1974,7 @@ float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
     if (snowTuning.y > .001f) {
         // Two sparse camera-space flake layers, depth-gated against visible
         // geometry. No particle buffer, meshes or per-object draw calls.
-        const float sceneZ = linearViewDepth(sceneDepth.Load(int3(int2(input.uv / inverseFullResolution),0)));
+        const float sceneZ = linearViewDepth(loadSceneDepth(input.uv));
         const float heightFade = 1.0f - smoothstep(700.0f, 2200.0f, cameraWorldHeight);
         float flakes = 0.0f;
         [unroll] for (uint layer=0U; layer<2U; ++layer) {
@@ -1985,7 +1996,7 @@ float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
     }
     // MV chroma key: no scene geometry at this pixel -> flat key colour (set only by the MV renderer).
     if (sceneClearColor.w > .5f &&
-        sceneDepth.Load(int3(int2(input.uv / inverseFullResolution),0)) >= .999999f)
+        loadSceneDepth(input.uv) >= .999999f)
         return float4(0.0f, 1.0f, 0.0f, 1.0f);
     // lighting above operate before display encoding; encode exactly once.
     return float4(linear_to_display(color.r), linear_to_display(color.g),

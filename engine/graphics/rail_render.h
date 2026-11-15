@@ -286,7 +286,8 @@ bool initialize_mtpx_train_meshes(const std::filesystem::path& asset_root);
     std::uint32_t hovered_trainset = ~0U,
     RoadRenderMesh* hovered_geometry = nullptr,
     std::vector<IndividualVisualRange>* individuals = nullptr,
-    const RoadCamera* visual_camera = nullptr);
+    const RoadCamera* visual_camera = nullptr,
+    bool manage_stations = false);
 
 // Construction-only preview. It deliberately does not touch RailNetwork;
 // the authoritative edge is still created by the click handler. A point

@@ -1,4 +1,4 @@
-                    std::chrono::duration<double>(frame_time - last_web_ui_snapshot).count() >= 0.10)) {
+                    std::chrono::duration<double>(frame_time - last_web_ui_snapshot).count() >= 0.25)) {
                     const auto web_snapshot_started = std::chrono::steady_clock::now();
                     // Diagnostics are opt-in; disabled builds perform no extra clock reads.
                     static const bool ui_timing_enabled = [] {
@@ -832,63 +832,140 @@
                         return "都市";
                     };
                     ui_timing_mark(0); // snapshot preparation and model
-                    std::ostringstream web_city_feed_json;
-                    web_city_feed_json << '[';
-                    bool web_feed_first = true;
-                    const auto append_web_feed = [&](std::string_view id, std::string_view title,
-                        std::string_view summary, std::string_view category, ui::NotificationSeverity severity,
-                        std::string_view cause = {}, std::string_view action = {},
-                        std::string_view source_key = {}, const ui::NewsItem* news = nullptr,
-                        const std::vector<std::pair<std::string,double>>* facts = nullptr) {
-                        if (!web_feed_first) web_city_feed_json << ',';
-                        web_feed_first = false;
-                        web_city_feed_json << "{\"id\":\"" << json_escape(id)
-                            << "\",\"title\":\"" << json_escape(title)
-                            << "\",\"summary\":\"" << json_escape(summary)
-                            << "\",\"category\":\"" << json_escape(category)
-                            << "\",\"tier\":\"" << web_feed_tier(severity)
-                            << "\",\"tone\":" << static_cast<unsigned int>(severity)
-                            << ",\"time\":\"" << static_cast<unsigned int>(clock.display_hour) << ':'
-                            << std::setfill('0') << std::setw(2) << static_cast<unsigned int>(clock.minute)
-                            << std::setfill(' ') << "\",\"cause\":\"" << json_escape(cause)
-                            << "\",\"action\":\"" << json_escape(action)
-                            << "\",\"sourceKey\":\"" << json_escape(source_key) << "\"";
-                        if (news) web_city_feed_json
-                            << ",\"titleJa\":\"" << json_escape(news->headline_ja)
-                            << "\",\"summaryJa\":\"" << json_escape(news->summary_ja)
-                            << "\",\"publishedTick\":" << news->created_tick
-                            << ",\"archived\":" << (news->expires_tick<=utility_tick?"true":"false");
-                        const auto* observation = news ? &news->facts : facts;
-                        if (observation && !observation->empty()) {
-                            web_city_feed_json << ",\"facts\":{";
-                            bool first_fact=true;
-                            for (const auto& [key,value]:*observation) {
-                                if (!std::isfinite(value)) continue;
-                                if (!first_fact) web_city_feed_json << ',';
-                                first_fact=false;
-                                web_city_feed_json << '\"' << json_escape(key) << "\":" << std::setprecision(15) << value;
+                    const auto advisor_snap = advisor_system.snapshot();
+                    const auto news_history = city_news.history();
+                    const auto visible_notifications = notification_feed.visible();
+                    static bool web_feed_cache_valid = false;
+                    static std::uint64_t cached_feed_session = 0;
+                    static unsigned cached_feed_hour = 0, cached_feed_minute = 0;
+                    struct CachedNotifEntry {
+                        std::uint64_t id;
+                        std::uint8_t severity;
+                        std::string message_key;
+                        bool operator==(const CachedNotifEntry&) const = default;
+                    };
+                    struct CachedAdvisorEntry {
+                        std::uint64_t id;
+                        std::uint8_t severity;
+                        std::string headline, body, cause, action, issue_key;
+                        std::vector<std::pair<std::string, double>> facts;
+                        bool operator==(const CachedAdvisorEntry&) const = default;
+                    };
+                    struct CachedNewsEntry {
+                        std::uint64_t id;
+                        std::uint64_t created_tick;
+                        bool archived;
+                        bool operator==(const CachedNewsEntry&) const = default;
+                    };
+                    static std::vector<CachedNotifEntry> cached_feed_notifs;
+                    static std::vector<CachedAdvisorEntry> cached_feed_advisors;
+                    static std::vector<CachedNewsEntry> cached_feed_news;
+                    static std::string cached_web_feed_json;
+                    bool feed_cache_hit = web_feed_cache_valid &&
+                        cached_feed_session == news_session_revision &&
+                        cached_feed_hour == static_cast<unsigned>(clock.display_hour) &&
+                        cached_feed_minute == static_cast<unsigned>(clock.minute) &&
+                        cached_feed_notifs.size() == visible_notifications.size() &&
+                        cached_feed_advisors.size() == advisor_snap.messages.size() &&
+                        cached_feed_news.size() == news_history.size();
+                    if (feed_cache_hit) {
+                        for (std::size_t i = 0; i < visible_notifications.size() && feed_cache_hit; ++i) {
+                            const auto& n = visible_notifications[i];
+                            const auto& c = cached_feed_notifs[i];
+                            if (c.id != n.id || c.severity != static_cast<std::uint8_t>(n.severity) ||
+                                c.message_key != n.message_key) feed_cache_hit = false;
+                        }
+                        for (std::size_t i = 0; i < advisor_snap.messages.size() && feed_cache_hit; ++i) {
+                            const auto& a = advisor_snap.messages[i];
+                            const auto& c = cached_feed_advisors[i];
+                            if (c.id != a.id || c.severity != static_cast<std::uint8_t>(a.severity) ||
+                                c.headline != a.headline || c.body != a.body || c.cause != a.cause ||
+                                c.action != a.recommended_action || c.issue_key != a.issue_key ||
+                                c.facts != a.facts) feed_cache_hit = false;
+                        }
+                        for (std::size_t i = 0; i < news_history.size() && feed_cache_hit; ++i) {
+                            const auto& item = news_history[i];
+                            const auto& c = cached_feed_news[i];
+                            if (c.id != item.id || c.created_tick != item.created_tick ||
+                                c.archived != (item.expires_tick <= utility_tick)) feed_cache_hit = false;
+                        }
+                    }
+                    if (!feed_cache_hit) {
+                        std::ostringstream web_city_feed_json;
+                        web_city_feed_json << '[';
+                        bool web_feed_first = true;
+                        const auto append_web_feed = [&](std::string_view id, std::string_view title,
+                            std::string_view summary, std::string_view category, ui::NotificationSeverity severity,
+                            std::string_view cause = {}, std::string_view action = {},
+                            std::string_view source_key = {}, const ui::NewsItem* news = nullptr,
+                            const std::vector<std::pair<std::string,double>>* facts = nullptr) {
+                            if (!web_feed_first) web_city_feed_json << ',';
+                            web_feed_first = false;
+                            web_city_feed_json << "{\"id\":\"" << json_escape(id)
+                                << "\",\"title\":\"" << json_escape(title)
+                                << "\",\"summary\":\"" << json_escape(summary)
+                                << "\",\"category\":\"" << json_escape(category)
+                                << "\",\"tier\":\"" << web_feed_tier(severity)
+                                << "\",\"tone\":" << static_cast<unsigned int>(severity)
+                                << ",\"time\":\"" << static_cast<unsigned int>(clock.display_hour) << ':'
+                                << std::setfill('0') << std::setw(2) << static_cast<unsigned int>(clock.minute)
+                                << std::setfill(' ') << "\",\"cause\":\"" << json_escape(cause)
+                                << "\",\"action\":\"" << json_escape(action)
+                                << "\",\"sourceKey\":\"" << json_escape(source_key) << "\"";
+                            if (news) web_city_feed_json
+                                << ",\"titleJa\":\"" << json_escape(news->headline_ja)
+                                << "\",\"summaryJa\":\"" << json_escape(news->summary_ja)
+                                << "\",\"publishedTick\":" << news->created_tick
+                                << ",\"archived\":" << (news->expires_tick<=utility_tick?"true":"false");
+                            const auto* observation = news ? &news->facts : facts;
+                            if (observation && !observation->empty()) {
+                                web_city_feed_json << ",\"facts\":{";
+                                bool first_fact=true;
+                                for (const auto& [key,value]:*observation) {
+                                    if (!std::isfinite(value)) continue;
+                                    if (!first_fact) web_city_feed_json << ',';
+                                    first_fact=false;
+                                    web_city_feed_json << '\"' << json_escape(key) << "\":" << std::setprecision(15) << value;
+                                }
+                                web_city_feed_json << '}';
                             }
                             web_city_feed_json << '}';
+                        };
+                        cached_feed_notifs.clear();
+                        cached_feed_notifs.reserve(visible_notifications.size());
+                        for (const auto& item : visible_notifications) {
+                            append_web_feed("command-" + std::to_string(item.id), item.message_key,
+                                item.message_key, "建設・操作", item.severity, {}, {}, item.message_key);
+                            cached_feed_notifs.push_back({item.id, static_cast<std::uint8_t>(item.severity), item.message_key});
                         }
-                        web_city_feed_json << '}';
-                    };
-                    for (const auto& item : notification_feed.visible()) {
-                        append_web_feed("command-" + std::to_string(item.id), item.message_key,
-                            item.message_key, "建設・操作", item.severity, {}, {}, item.message_key);
+                        cached_feed_advisors.clear();
+                        cached_feed_advisors.reserve(advisor_snap.messages.size());
+                        for (const auto& item : advisor_snap.messages) {
+                            append_web_feed("advisor-" + std::to_string(item.id), item.headline,
+                                item.body, "アドバイザー", item.severity, item.cause,
+                                item.recommended_action, item.issue_key, nullptr, &item.facts);
+                            cached_feed_advisors.push_back({item.id, static_cast<std::uint8_t>(item.severity),
+                                item.headline, item.body, item.cause, item.recommended_action, item.issue_key, item.facts});
+                        }
+                        cached_feed_news.clear();
+                        cached_feed_news.resize(news_history.size());
+                        for (std::size_t i = 0; i < news_history.size(); ++i) {
+                            const auto& item = news_history[i];
+                            cached_feed_news[i] = {item.id, item.created_tick, item.expires_tick <= utility_tick};
+                        }
+                        for (auto it=news_history.rbegin();it!=news_history.rend();++it) {
+                            const auto& item=*it;
+                            append_web_feed("news-" + std::to_string(item.id), item.headline,
+                                item.summary, web_news_category(item.category), item.importance,
+                                {}, {}, item.related_issue_key, &item);
+                        }
+                        web_city_feed_json << ']';
+                        cached_web_feed_json = std::move(web_city_feed_json).str();
+                        cached_feed_session = news_session_revision;
+                        cached_feed_hour = static_cast<unsigned>(clock.display_hour);
+                        cached_feed_minute = static_cast<unsigned>(clock.minute);
+                        web_feed_cache_valid = true;
                     }
-                    for (const auto& item : advisor_system.snapshot().messages) {
-                        append_web_feed("advisor-" + std::to_string(item.id), item.headline,
-                            item.body, "アドバイザー", item.severity, item.cause,
-                            item.recommended_action, item.issue_key, nullptr, &item.facts);
-                    }
-                    const auto news_history = city_news.history();
-                    for (auto it=news_history.rbegin();it!=news_history.rend();++it) {
-                        const auto& item=*it;
-                        append_web_feed("news-" + std::to_string(item.id), item.headline,
-                            item.summary, web_news_category(item.category), item.importance,
-                            {}, {}, item.related_issue_key, &item);
-                    }
-                    web_city_feed_json << ']';
                     ui_timing_mark(1); // feed
                     static std::uint64_t web_history_revision=0;
                     static std::uint64_t web_history_session=0;
@@ -2124,10 +2201,22 @@
                         << ",\"status\":\"" << json_escape(disaster_status) << "\"}"
                         << ",\"musicPlayer\":{\"automatic\":" << (music_player.is_automatic() ? "true" : "false")
                         << ",\"paused\":" << (audio_system.music_paused() ? "true" : "false")
-                        << ",\"track\":" << static_cast<unsigned>(audio_system.diagnostics().music_state) << "}"
-                        << ",\"industryEconomy\":" << app::industry_snapshot_json(visual_economy,
-                            {visual_finance.revenue().categories[1], visual_finance.revenue().categories[2],
-                                visual_finance.revenue().categories[6]})
+                        << ",\"track\":" << static_cast<unsigned>(audio_system.diagnostics().music_state) << "}";
+                    static std::uint64_t cached_industry_tick = ~0ULL;
+                    static std::array<double, economy::FirmSectorCount> cached_industry_taxes{};
+                    static std::string cached_industry_json;
+                    const std::array<double, economy::FirmSectorCount> current_industry_taxes{
+                        visual_finance.revenue().categories[1],
+                        visual_finance.revenue().categories[2],
+                        visual_finance.revenue().categories[6]};
+                    if (cached_industry_json.empty() || cached_industry_tick != utility_tick ||
+                        cached_industry_taxes != current_industry_taxes) {
+                        cached_industry_tick = utility_tick;
+                        cached_industry_taxes = current_industry_taxes;
+                        cached_industry_json = app::industry_snapshot_json(visual_economy, current_industry_taxes);
+                    }
+                    snapshot
+                        << ",\"industryEconomy\":" << cached_industry_json
                         << ",\"photoAutofocus\":" << (photo_autofocus ? "true" : "false")
                         << ",\"photoDepth\":" << photo_manual_depth
                         << ",\"photoRange\":" << photo_sharp_range
@@ -2391,7 +2480,7 @@
                     snapshot << ",\"finance\":" << web_finance_json.str()
                         << ",\"development\":" << web_development_json.str()
                         ;
-                    const auto web_feed_value = std::move(web_city_feed_json).str();
+                    const std::string_view web_feed_value = cached_web_feed_json;
                     const auto feed_field_begin = static_cast<std::size_t>(snapshot.tellp());
                     snapshot << ",\"cityFeed\":" << web_feed_value;
                     const auto feed_field_end = static_cast<std::size_t>(snapshot.tellp());
@@ -2567,6 +2656,33 @@
                         }
                         return "ServiceMissing";
                     };
+                    struct CachedSnapRailStation {
+                        std::string name;
+                        unsigned tracks = 0U;
+                    };
+                    static std::uint64_t cached_snap_rail_hash = ~0ULL;
+                    static std::size_t cached_snap_edge_count = ~0ULL;
+                    static std::size_t cached_snap_station_count = ~0ULL;
+                    static std::unordered_map<rail::RailEdgeId, double> snap_rail_edge_lengths;
+                    static std::unordered_map<rail::RailStationId, CachedSnapRailStation> snap_rail_stations;
+                    const auto cur_rail_hash = rail_network.state_hash();
+                    if (cached_snap_rail_hash != cur_rail_hash ||
+                        cached_snap_edge_count != rail_network.edges().size() ||
+                        cached_snap_station_count != rail_network.stations().size()) {
+                        cached_snap_rail_hash = cur_rail_hash;
+                        cached_snap_edge_count = rail_network.edges().size();
+                        cached_snap_station_count = rail_network.stations().size();
+                        snap_rail_edge_lengths.clear();
+                        snap_rail_edge_lengths.reserve(cached_snap_edge_count);
+                        for (const auto& edge_entry : rail_network.edges())
+                            snap_rail_edge_lengths.emplace(edge_entry.id, edge_entry.length);
+                        snap_rail_stations.clear();
+                        snap_rail_stations.reserve(cached_snap_station_count);
+                        for (const auto& station_entry : rail_network.stations())
+                            snap_rail_stations.emplace(station_entry.id, CachedSnapRailStation{
+                                json_escape(station_entry.name), rail::rail_station_spec(station_entry).tracks});
+                    }
+                    const std::string unknown_station_escaped = json_escape("Unknown station");
                     for (std::size_t service_index = 0U; service_index < rail_network.services().size(); ++service_index) {
                         const auto& service = rail_network.services()[service_index];
                         const auto opening = rail_network.service_opening_status(service.id);
@@ -2577,14 +2693,16 @@
                         if (service_index != 0U) snapshot << ',';
                         double length = 0.0;
                         for (const auto edge_id : service.route_edges) {
-                            const auto edge = std::find_if(rail_network.edges().begin(), rail_network.edges().end(),
-                                [edge_id](const auto& value) { return value.id == edge_id; });
-                            if (edge != rail_network.edges().end()) length += edge->length;
+                            if (const auto edge_it = snap_rail_edge_lengths.find(edge_id); edge_it != snap_rail_edge_lengths.end())
+                                length += edge_it->second;
                         }
-                        const auto color = std::format("#{:02x}{:02x}{:02x}",
-                            static_cast<int>(std::lround(std::clamp(service.color_r, 0.0, 1.0) * 255.0)),
-                            static_cast<int>(std::lround(std::clamp(service.color_g, 0.0, 1.0) * 255.0)),
-                            static_cast<int>(std::lround(std::clamp(service.color_b, 0.0, 1.0) * 255.0)));
+                        constexpr char HexDigits[] = "0123456789abcdef";
+                        const auto chan_byte = [](double v) {
+                            return static_cast<unsigned>(std::lround(std::clamp(v, 0.0, 1.0) * 255.0)) & 0xFFU;
+                        };
+                        const unsigned cr = chan_byte(service.color_r), cg = chan_byte(service.color_g), cb = chan_byte(service.color_b);
+                        const char color[8] = {'#', HexDigits[cr >> 4U], HexDigits[cr & 0xFU],
+                            HexDigits[cg >> 4U], HexDigits[cg & 0xFU], HexDigits[cb >> 4U], HexDigits[cb & 0xFU], '\0'};
                         snapshot << "{\"id\":" << service.id
                             << ",\"lineId\":" << service.line_id
                             << ",\"name\":\"" << json_escape(service.name) << "\""
@@ -2618,10 +2736,9 @@
                         for (std::size_t stop_index = 0U; stop_index < service.stops.size(); ++stop_index) {
                             if (stop_index != 0U) snapshot << ',';
                             const auto station_id = service.stops[stop_index];
-                            const auto station = std::find_if(rail_network.stations().begin(), rail_network.stations().end(),
-                                [station_id](const auto& value) { return value.id == station_id; });
-                            snapshot << "\"" << json_escape(station != rail_network.stations().end() ?
-                                std::string_view{station->name} : std::string_view{"Unknown station"}) << "\"";
+                            const auto st_it = snap_rail_stations.find(station_id);
+                            snapshot << "\"" << (st_it != snap_rail_stations.end() ?
+                                st_it->second.name : unknown_station_escaped) << "\"";
                         }
                         snapshot << "],\"stoppingPattern\":[";
                         for (std::size_t stop_index = 0U;
@@ -2637,17 +2754,16 @@
                         for (std::size_t stop_index = 0U; stop_index < service.stops.size(); ++stop_index) {
                             if (stop_index != 0U) snapshot << ',';
                             const auto station_id = service.stops[stop_index];
-                            const auto station = std::find_if(rail_network.stations().begin(), rail_network.stations().end(),
-                                [station_id](const auto& value) { return value.id == station_id; });
+                            const auto st_it = snap_rail_stations.find(station_id);
                             const auto track_index = stop_index < service.stop_points.size() ?
                                 service.stop_points[stop_index].track_index : 0U;
-                            const auto track_count = station != rail_network.stations().end() ?
-                                rail::rail_station_spec(*station).tracks : 0U;
+                            const auto track_count = st_it != snap_rail_stations.end() ?
+                                st_it->second.tracks : 0U;
                             const bool stopping = stop_index < service.stopping_pattern.size() &&
                                 (service.stopping_pattern[stop_index] || (service.circular && stop_index == 0U));
                             snapshot << "{\"stationId\":" << station_id
-                                << ",\"stationName\":\"" << json_escape(station != rail_network.stations().end() ?
-                                    std::string_view{station->name} : std::string_view{"Unknown station"}) << "\""
+                                << ",\"stationName\":\"" << (st_it != snap_rail_stations.end() ?
+                                    st_it->second.name : unknown_station_escaped) << "\""
                                 << ",\"trackIndex\":" << track_index
                                 << ",\"trackCount\":" << track_count
                                 << ",\"stop\":" << (stopping ? "true" : "false") << '}';

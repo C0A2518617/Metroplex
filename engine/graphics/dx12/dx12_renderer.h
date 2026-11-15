@@ -568,17 +568,18 @@ public:
     }
     void set_stable_authored_indices(bool enabled) noexcept { stable_authored_indices_ = enabled; }
     void set_full_spatial_rebuilds(bool enabled) noexcept { full_spatial_rebuilds_ = enabled; }
-    void set_authored_culling(bool enabled) noexcept { authored_culling_ = enabled; }
-    void set_glass_range_cull(bool enabled) noexcept { glass_range_cull_ = enabled; }
-    void set_glass_blocks(bool enabled) noexcept { experimental_glass_blocks_ = enabled; }
-    void set_glass_bulk_validation(bool enabled) noexcept { experimental_glass_bulk_validation_ = enabled; }
+    void set_authored_culling(bool enabled) noexcept { authored_culling_ = enabled; glass_frame_batch_cache_.valid = false; }
+    void set_glass_range_cull(bool enabled) noexcept { glass_range_cull_ = enabled; glass_frame_batch_cache_.valid = false; }
+    void set_glass_blocks(bool enabled) noexcept { experimental_glass_blocks_ = enabled; glass_frame_batch_cache_.valid = false; }
+    void set_glass_bulk_validation(bool enabled) noexcept { experimental_glass_bulk_validation_ = enabled; glass_frame_batch_cache_.valid = false; }
     void set_glass_sort_cache(bool enabled) noexcept { experimental_glass_sort_cache_ = enabled; clear_glass_sort_cache(); }
-    void set_glass_collection(bool enabled) noexcept { experimental_glass_collection_ = enabled; }
-    void set_glass_indirect(bool enabled) noexcept { experimental_glass_indirect_ = enabled; }
+    void set_glass_collection(bool enabled) noexcept { experimental_glass_collection_ = enabled; glass_frame_batch_cache_.valid = false; }
+    void set_glass_indirect(bool enabled) noexcept { experimental_glass_indirect_ = enabled; glass_frame_batch_cache_.valid = false; }
     void set_glass_far_unsorted(bool enabled) noexcept {
         glass_far_unsorted_mode_ = enabled ? GlassFarUnsortedMode::forced : GlassFarUnsortedMode::disabled;
+        glass_frame_batch_cache_.valid = false;
     }
-    void set_glass_indirect_max_bytes(std::size_t bytes) noexcept { glass_indirect_max_bytes_ = bytes; }
+    void set_glass_indirect_max_bytes(std::size_t bytes) noexcept { glass_indirect_max_bytes_ = bytes; glass_frame_batch_cache_.valid = false; }
     void set_actor_vertex_fast_path(bool enabled) noexcept { actor_vertex_fast_path_ = enabled; }
     // Diagnostic A/B policy. Set before publishing the first actor templates.
     void set_actor_storage_policy(bool compact_indices, bool device_local);
@@ -596,7 +597,7 @@ public:
     [[nodiscard]] bool verify_dynamic_transport_uploads();
     void set_road_actor_mesh(RoadRenderMesh&& mesh, std::uint64_t topology_hash = 0U,
         std::uint64_t actor_identity_signature = 0U, double interpolation_seconds = 0.05);
-    void set_road_actor_instances(RoadActorInstanceScene&& scene,
+    void set_road_actor_instances(const RoadActorInstanceScene& scene,
         double interpolation_seconds = 0.05);
     [[nodiscard]] ActorGeometryMonitorStats actor_geometry_monitor_stats() const noexcept {
         return actor_geometry_monitor_.stats();
@@ -1243,6 +1244,7 @@ private:
     // Full, full culled, aerial, aerial culled; colour PSOs retain their state.
     std::array<Microsoft::WRL::ComPtr<ID3D12PipelineState>,4> authored_prepass_pipeline_states_;
     std::array<Microsoft::WRL::ComPtr<ID3D12PipelineState>,4> authored_after_prepass_pipeline_states_;
+    std::array<Microsoft::WRL::ComPtr<ID3D12PipelineState>,4> authored_after_prepass_light_pipeline_states_;
     bool building_depth_prepass_enabled_ = false;
     bool occluders_before_building_color_ = true;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> aerial_glass_pipeline_state_;
@@ -1275,6 +1277,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> aerial_building_detail_pipeline_state_;
     std::array<Microsoft::WRL::ComPtr<ID3D12PipelineState>,2> building_detail_prepass_pipelines_;
     std::array<Microsoft::WRL::ComPtr<ID3D12PipelineState>,2> building_detail_after_prepass_pipelines_;
+    std::array<Microsoft::WRL::ComPtr<ID3D12PipelineState>,2> building_detail_light_after_prepass_pipelines_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> opaque_overlay_shadow_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_actor_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_actor_transparent_pipeline_state_;
@@ -1787,6 +1790,7 @@ private:
         std::uint32_t count = 0, next_count = 0;
         bool published = false, staging = false, ready = false;
         AuthoredTileDraw draw_bindings{};
+        AuthoredTileDraw glass_draw_bindings{};
     };
     struct GlassDraw {
         const AuthoredBuildingTileGpu* tile;
@@ -1807,24 +1811,59 @@ private:
     std::vector<std::uint32_t> glass_sort_ordinals_, glass_sort_slots_, glass_sort_existing_, glass_sort_new_;
     std::vector<GlassDraw> glass_sort_output_;
     bool glass_sort_cache_valid_ = false;
+    struct GlassIndirectRun {
+        std::size_t format = 0U;
+        std::size_t first = 0U, count = 0U, ranges = 0U;
+    };
+    struct GlassFrameBatchCache {
+        bool valid = false;
+        std::uint64_t tile_revision = UINT64_MAX;
+        std::size_t legacy_count = 0U;
+        std::size_t legacy_indices = 0U;
+        std::uint64_t legacy_vb_gpu_va = 0U;
+        std::uintptr_t glass_pipeline = 0U;
+        std::uint32_t mv_pass_mask = 0U;
+        UINT viewport_height = 0U;
+        bool tiles_visible = false;
+        bool range_cull_active = false;
+        bool early_cull = false;
+        bool far_unsorted = false;
+        double far_depth = 0.0;
+        double center_x = 0.0, center_y = 0.0;
+        std::array<float, 20> frustum_camera{};
+        std::array<float, 20> depth_camera{};
+        std::vector<AuthoredTileDraw> far_args;
+        std::vector<GlassIndirectRun> far_runs;
+        std::vector<AuthoredTileDraw> near_args;
+        std::vector<GlassIndirectRun> near_runs;
+        std::size_t range_count = 0U;
+        std::size_t range_candidates = 0U;
+        std::size_t range_culled = 0U;
+        std::size_t range_conservative = 0U;
+        std::size_t far_blocks = 0U;
+        std::size_t far_ranges = 0U;
+        std::size_t blocks_tested = 0U;
+        std::size_t bulk_culled_ranges = 0U;
+        std::size_t bulk_accepted_ranges = 0U;
+        std::size_t bulk_depth_proven_ranges = 0U;
+    };
+    GlassFrameBatchCache glass_frame_batch_cache_;
     void clear_glass_sort_cache() noexcept {
         glass_sort_cache_valid_ = false;
+        glass_frame_batch_cache_.valid = false;
         glass_sort_ordinals_.clear(); glass_sort_slots_.clear();
         glass_sort_existing_.clear(); glass_sort_new_.clear(); glass_sort_output_.clear();
     }
     void release_glass_sort_cache() noexcept {
         clear_glass_sort_cache();
+        glass_frame_batch_cache_ = {};
         std::vector<std::uint32_t>().swap(glass_sort_ordinals_);
         std::vector<std::uint32_t>().swap(glass_sort_slots_);
         std::vector<std::uint32_t>().swap(glass_sort_existing_);
         std::vector<std::uint32_t>().swap(glass_sort_new_);
         std::vector<GlassDraw>().swap(glass_sort_output_);
     }
-    struct GlassIndirectRun {
-        const AuthoredBuildingTileGpu* tile;
-        std::size_t first, count, ranges;
-    };
-    std::vector<D3D12_DRAW_INDEXED_ARGUMENTS> glass_indirect_args_scratch_;
+    std::vector<AuthoredTileDraw> glass_indirect_args_scratch_;
     std::vector<GlassIndirectRun> glass_indirect_runs_scratch_;
     std::unordered_map<std::uint64_t, AuthoredBuildingTileGpu> authored_building_tiles_;
     struct AuthoredVisibleTile {
@@ -1848,9 +1887,58 @@ private:
     std::uint64_t authored_tile_revision_ = 0;
     bool authored_tile_indirect_enabled_ = true;
     Microsoft::WRL::ComPtr<ID3D12CommandSignature> authored_tile_draw_signature_;
-    // A frame records one depth prepass and up to three light projections.
-    std::array<std::array<std::unique_ptr<Dx12Buffer>, 4>, frame_count> authored_tile_draw_uploads_;
+    Microsoft::WRL::ComPtr<ID3D12CommandSignature> actor_draw_signature_;
+    Microsoft::WRL::ComPtr<ID3D12CommandSignature> simple_draw_indexed_signature_;
+    Microsoft::WRL::ComPtr<ID3D12CommandSignature> vegetation_instance_indirect_signature_;
+    Microsoft::WRL::ComPtr<ID3D12CommandSignature> vegetation_billboard_indirect_signature_;
+    std::vector<D3D12_DRAW_INDEXED_ARGUMENTS> simple_indirect_draw_scratch_;
+    bool ensure_simple_draw_indexed_signature() noexcept;
+    bool ensure_road_page_draw_signature() noexcept;
+    void submit_simple_indirect_draws(DrawPass pass, std::span<const D3D12_DRAW_INDEXED_ARGUMENTS> draws);
+    void submit_road_page_indirect_draws(DrawPass pass, std::span<const RoadPageDraw> draws);
+    std::array<std::vector<std::unique_ptr<Dx12Buffer>>, frame_count> authored_tile_draw_uploads_;
+    std::size_t authored_tile_draw_upload_cursor_ = 0;
+    Dx12Buffer* allocate_indirect_upload(std::size_t bytes);
+    struct ActorIndirectDraw {
+        D3D12_VERTEX_BUFFER_VIEW vb0{};
+        D3D12_VERTEX_BUFFER_VIEW vb1{};
+        D3D12_VERTEX_BUFFER_VIEW vb2{};
+        D3D12_INDEX_BUFFER_VIEW ib{};
+        D3D12_DRAW_INDEXED_ARGUMENTS draw{};
+    };
+    static_assert(sizeof(ActorIndirectDraw) == 88U);
+    struct ActorIndirectBatchItem {
+        ID3D12PipelineState* pipeline = nullptr;
+        ActorIndirectDraw command{};
+    };
+    std::vector<ActorIndirectBatchItem> actor_indirect_batch_scratch_;
+    std::vector<ActorIndirectDraw> actor_indirect_cmd_scratch_;
+    void submit_actor_indirect_batches(DrawPass pass, bool sort_by_pipeline);
+    struct VegetationInstanceIndirectDraw {
+        D3D12_VERTEX_BUFFER_VIEW instances{};
+        UINT transition = 0U;
+        D3D12_DRAW_INDEXED_ARGUMENTS draw{};
+    };
+    static_assert(sizeof(VegetationInstanceIndirectDraw) == 40U);
+    struct VegetationBillboardIndirectDraw {
+        D3D12_VERTEX_BUFFER_VIEW instances{};
+        D3D12_VERTEX_BUFFER_VIEW profiles{};
+        UINT transition = 0U;
+        D3D12_DRAW_INDEXED_ARGUMENTS draw{};
+    };
+    static_assert(sizeof(VegetationBillboardIndirectDraw) == 56U);
+    struct VegetationIndirectItem {
+        ID3D12PipelineState* pipeline = nullptr;
+        std::uint32_t mesh_key = 0U;
+        std::uint32_t draw_index = 0U;
+        std::uint32_t transition = 0U;
+    };
+    std::vector<VegetationIndirectItem> vegetation_indirect_order_scratch_;
+    std::vector<VegetationInstanceIndirectDraw> vegetation_instance_args_scratch_;
+    std::vector<VegetationBillboardIndirectDraw> vegetation_billboard_args_scratch_;
     std::array<std::vector<AuthoredTileDraw>, 3> authored_tile_draw_scratch_;
+    std::vector<AuthoredTileDraw> building_detail_indirect_args_scratch_;
+    std::vector<std::pair<bool, std::size_t>> building_detail_indirect_runs_scratch_;
     bool authored_building_tiles_visible_ = false;
     BuildingBodyProof body_wanted_{},body_published_{};
     std::uint64_t body_request_serial_=0;
@@ -1881,6 +1969,7 @@ private:
         std::uint64_t generation = 0, city_epoch = 0;
         std::uint32_t count = 0;
         bool active = false, ready = false, retained = false;
+        AuthoredTileDraw draw_bindings{};
     };
     bool stage_building_detail(std::uint64_t key, const RoadRenderMesh& mesh, std::uint64_t city_epoch,
         std::size_t budget, BuildingDetailRenderData* prepared, GrowableMeshLayer layer,
@@ -1946,6 +2035,10 @@ private:
     bool vehicle_headlights_enabled_ = true, street_light_colours_enabled_ = true;
     std::size_t vehicle_headlight_count_ = 0U;
     std::array<std::vector<std::uint64_t>, shadow_cascade_count_> shadow_cache_keys_;
+    std::array<RoadCamera, shadow_cascade_count_> rendered_shadow_cascade_cameras_{};
+    std::array<bool, shadow_cascade_count_> rendered_shadow_cascade_valid_{};
+    std::array<float, 3> rendered_shadow_sun_{};
+    unsigned shadow_stagger_cursor_ = 0U;
     std::array<std::vector<std::uint64_t>, shadow_cascade_count_> shadow_key_scratch_;
     std::array<std::array<std::size_t,5>,shadow_cascade_count_> shadow_key_segment_ends_{};
     struct ShadowTileSnapshot {
@@ -1971,6 +2064,30 @@ private:
     };
     std::array<DetailShadowDependencies, shadow_cascade_count_> detail_shadow_dependencies_;
     bool detail_shadow_dependency_cache_enabled_ = true;
+    struct DetailFrameBatchCache {
+        bool valid = false;
+        std::uint64_t building_detail_revision = UINT64_MAX;
+        std::uint64_t publication_epoch = UINT64_MAX;
+        bool publication_ready = false;
+        VisualDetailBand band = VisualDetailBand::Near;
+        bool authored_culling = false;
+        bool disaster_shaking = false;
+        float optional_fade_scale = 0.F;
+        std::uint32_t mv_pass_mask = 0U;
+        UINT viewport_height = 0U;
+        bool cinematic = false;
+        double center_x = 0.0;
+        double center_y = 0.0;
+        std::size_t tile_count = 0U;
+        std::array<float, 20> constants{};
+        std::array<std::vector<AuthoredTileDraw>, 2> groups;
+        std::vector<AuthoredTileDraw> ordered_args;
+        std::vector<std::pair<bool, std::size_t>> ordered_runs;
+        std::uint64_t triangles = 0;
+        std::uint64_t draw_calls = 0;
+    };
+    DetailFrameBatchCache detail_opaque_batch_cache_;
+    DetailFrameBatchCache detail_transparent_batch_cache_;
     std::array<std::vector<ShadowTileSnapshot>,shadow_cascade_count_> shadow_tile_snapshots_;
     std::array<std::array<std::size_t,2>,shadow_cascade_count_> shadow_tile_key_offsets_{};
     std::uint64_t active_road_pages_revision_ = 1U, active_terrain_pages_revision_ = 1U;
@@ -2121,6 +2238,7 @@ private:
         // Byte slices in the frame-slot arena: color stream then shadow cascades.
         std::size_t instance_offsets[frame_count][1U+shadow_cascade_count_]{};
         std::uint32_t visible_counts[frame_count][1U+shadow_cascade_count_]{};
+        bool visible_has_transparent_tint[frame_count]{};
         std::uint32_t solid_shadow_counts[frame_count][shadow_cascade_count_]{};
         std::uint32_t index_count = 0U;
         std::uint32_t index_stride = sizeof(std::uint32_t);

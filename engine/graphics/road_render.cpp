@@ -4386,7 +4386,7 @@ double RoadCamera::near_clip_distance() const noexcept {
     // distance left centimetre-separated facade/parcel layers sharing depth
     // values in aerial views. 0.8% remains safely behind the closest possible
     // view volume corner while yielding eight times the useful precision.
-    if (safe_camera_world_height(*this) <= 64.0) return 0.1;
+    if (safe_camera_world_height(*this) <= 32.0) return 0.1;
     return std::max(0.1, effective_camera_distance(*this) * 0.008);
 }
 

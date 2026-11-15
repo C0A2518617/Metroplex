@@ -11,15 +11,34 @@ void Runtime::update(const world::ChunkWorld& world,const building::ParcelBuildi
     const terrain::TerrainHeightfield& terrain,std::span<const Source> facilities) {
     const auto started=std::chrono::steady_clock::now();
     const auto count=world.chunks().size();
-    std::vector<Source> sources(facilities.begin(),facilities.end());
+    std::vector<Source> sources;
+    sources.reserve(facilities.size() + parcels.buildings().size() * 2U + count);
+    sources.insert(sources.end(), facilities.begin(), facilities.end());
     std::vector<std::array<double,3>> centers(count);
+    std::uint64_t max_parcel_id=0;
+    for(const auto& b:parcels.buildings()) max_parcel_id=std::max(max_parcel_id,b.parcel.id);
+    const bool use_dense=max_parcel_id<=500000U;
+    std::vector<const building::BuildingEntity*> dense_buildings;
     std::unordered_map<std::uint64_t,const building::BuildingEntity*> buildings;
-    for(const auto& b:parcels.buildings()) buildings.emplace(b.parcel.id,&b);
+    if(use_dense) {
+        dense_buildings.assign(static_cast<std::size_t>(max_parcel_id)+1U,nullptr);
+        for(const auto& b:parcels.buildings()) dense_buildings[static_cast<std::size_t>(b.parcel.id)]=&b;
+    } else {
+        buildings.reserve(parcels.buildings().size());
+        for(const auto& b:parcels.buildings()) buildings.emplace(b.parcel.id,&b);
+    }
     for(const auto& p:parcels.parcels()) {
         if(p.chunk_index>=count) continue;
         auto& c=centers[p.chunk_index]; c[0]+=p.footprint.center_x;c[1]+=p.footprint.center_z;c[2]+=1;
-        const auto found=buildings.find(p.id); if(found==buildings.end()) continue;
-        const auto& b=*found->second;
+        const building::BuildingEntity* bptr=nullptr;
+        if(use_dense) {
+            if(p.id<dense_buildings.size()) bptr=dense_buildings[static_cast<std::size_t>(p.id)];
+        } else {
+            const auto found=buildings.find(p.id);
+            if(found!=buildings.end()) bptr=found->second;
+        }
+        if(!bptr) continue;
+        const auto& b=*bptr;
         if(b.lifecycle!=building::BuildingLifecycleState::Active && b.lifecycle!=building::BuildingLifecycleState::Declining) continue;
         const double industrial=b.floor_area*b.use_shares[static_cast<std::size_t>(building::BuildingUse::Industrial)]/8000.0;
         if(industrial>0) sources.push_back({p.footprint.center_x,p.footprint.center_z,industrial,industrial*.65,industrial*.1});
@@ -50,6 +69,7 @@ void Runtime::update(const world::ChunkWorld& world,const building::ParcelBuildi
         corridor(x,z,b->position.x,b->position.y,flow*.12,flow*.6);
     }
     std::unordered_map<rail::RailNodeId,const rail::RailNode*> rail_nodes;
+    rail_nodes.reserve(rail.nodes().size());
     for(const auto& node:rail.nodes()) rail_nodes.emplace(node.id,&node);
     for(const auto& edge:rail.edges()) {
         if(!edge.enabled||edge.service_usage<=0||edge.elevation_mode==rail::RailElevationMode::Underground) continue;
@@ -57,6 +77,7 @@ void Runtime::update(const world::ChunkWorld& world,const building::ParcelBuildi
         if(a!=rail_nodes.end()&&b!=rail_nodes.end()) corridor(a->second->x,a->second->z,b->second->x,b->second->z,0,std::clamp(edge.service_usage/12.0,0.0,2.0));
     }
     water_sources.clear();
+    water_sources.reserve(sources.size());
     for(const auto& s:sources) if(s.water>0)water_sources.push_back(s);
     auto hash=terrain.render_content_hash();
     for(const auto& s:sources) for(const double value:{s.x,s.z,s.air,s.noise,s.water})

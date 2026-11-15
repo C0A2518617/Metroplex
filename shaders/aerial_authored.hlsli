@@ -64,11 +64,12 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
         if(window) {
             const float pane=1-smoothstep(.003f,.022f,dot(tex.rgb,float3(.2126f,.7152f,.0722f)));
             albedo=lerp(albedo,float3(.045f,.054f,.062f),pane*.90f);
-            windowOpening=lerp(.70f,pane,nightRoomDetail(input.roadCoordinates,input.worldPosition));
+            if(nightFactor>.001f)
+                windowOpening=lerp(.70f,pane,nightRoomDetail(input.roadCoordinates,input.worldPosition));
         }
     }
     if(analyticPane) albedo=lerp(float3(.042f,.052f,.061f),albedo*.38f,.55f);
-    const float3 farWindowLight=authored&&!ground&&!clearPane&&!window&&!analyticPane&&
+    const float3 farWindowLight=!clearPane&&authored&&!ground&&!window&&!analyticPane&&
         hasFarFacadeWindows(input,normal) ? farFacadeWindows(input,normal,albedo) : 0.0f.xxx;
     // Roof normal is the snow-retention mask. Keep regional accumulation
     // and aspect, with one broad breakup field and no relief evaluation.
@@ -86,17 +87,26 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
             albedo=snowAlbedo(albedo,snow);
         }
     }
-    const float rawShadow=directionalShadowFactor(input.worldPosition,normal);
-    const float shadow=hedgeFoliage?max(rawShadow,.65f):rawShadow;
-    const float sunVisibility=shadow*cinemaCloudShadow(input.worldPosition,sun,
-        waterTuning.w,vegetationTuning.w,weatherWetness());
-    const float hemi=saturate(normal.y*.5f+.5f);
-    const float3 moon=normalize(float3(-sun.x,max(.32f,sun.y),-sun.z));
-    const float3 lighting=sceneAmbientColor()*lerp(1.0f,.58f,daylight)*(.65f+hemi*.50f)+
-        sceneMoonIrradiance()*saturate(dot(normal,moon))*.36f+
-        sunColor*(saturate(dot(normal,sun))*1.10f+.30f*saturate(normal.y)*eveningLightWeight())*
-            daylight*sunVisibility;
-    float3 lit=saturate(albedo*lighting);
+    const float facingSun=dot(normal,sun);
+    const bool receivesSun=!clearPane && daylight>.001f &&
+        (facingSun>0.0f || (normal.y>0.0f && eveningLightWeight()>.001f));
+    float sunVisibility=0.0f;
+    if(receivesSun) {
+        const float rawShadow=directionalShadowFactor(input.worldPosition,normal);
+        const float shadow=hedgeFoliage?max(rawShadow,.65f):rawShadow;
+        sunVisibility=shadow*cinemaCloudShadow(input.worldPosition,sun,
+            waterTuning.w,vegetationTuning.w,weatherWetness());
+    }
+    float3 lit=0.0f.xxx;
+    if(!clearPane) {
+        const float hemi=saturate(normal.y*.5f+.5f);
+        const float3 moon=normalize(float3(-sun.x,max(.32f,sun.y),-sun.z));
+        const float3 lighting=sceneAmbientColor()*lerp(1.0f,.58f,daylight)*(.65f+hemi*.50f)+
+            sceneMoonIrradiance()*saturate(dot(normal,moon))*.36f+
+            sunColor*(saturate(facingSun)*1.10f+.30f*saturate(normal.y)*eveningLightWeight())*
+                daylight*sunVisibility;
+        lit=saturate(albedo*lighting);
+    }
     const float cosine=saturate(abs(dot(normal,view)));
     const float fresnel=.04f+.96f*pow(1-cosine,5);
     const float3 reflected=reflect(-view,normal);
@@ -182,7 +192,9 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
         if(fire!=7U&&(window||analyticPane))
             lit+=float3(3.0f,.65f,.035f)*damage*(.80f+.20f*sin(waterTuning.w*9.0f+input.worldPosition.y));
     }
-    [branch] if (surfaceTexture) lit*=buildingSurfaceTextureMultiplier(input,explicitId);
+#if !METROPLEX_AUTHORED_LIGHT
+    [branch] if (surfaceTexture && cameraWorldHeight < 220.0f) lit*=buildingSurfaceTextureMultiplier(input,explicitId);
+#endif
     const bool dataOverlay=(input.assetMaterial&0x10000000U)!=0U;
     const float informationStrength=informationViewStrengthValue();
     if(!dataOverlay&&informationStrength>.001f) {
@@ -235,7 +247,8 @@ float4 shadeAerialActor(PixelInput input) {
     const float3 normal=surfaceNormal(input);
     const float3 sun=normalize(sunDirection);
     const float3 view=normalize(cameraEyeRelative-input.cameraRelativePosition);
-    const float shadow=directionalShadowFactor(input.worldPosition,normal);
+    const float ndotl=saturate(dot(normal,sun));
+    const float shadow=(ndotl*daylight>.001f)?directionalShadowFactorFast(input.worldPosition,normal):0.0f;
     const uint material=vehicle_material_from(input.roadFlags);
     const bool vehicle=input.traffic==50U&&(input.roadFlags&(1U<<8U))!=0U;
     const bool glass=vehicle&&material==vehicle_material_glass;

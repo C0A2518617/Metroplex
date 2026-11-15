@@ -278,6 +278,9 @@ struct RmlConstruction::Impl final : Rml::EventListener {
     double municipality_radius=48;
     std::uint64_t municipality_target=0;
     ConstructionValue live;
+    std::vector<std::pair<std::string, std::string>> raw_slices;
+    std::string deferred_snapshot;
+    bool has_deferred_snapshot=false;
     std::string options_markup,advanced_markup,selection_markup,context_markup,panel_markup,filters_markup,direct_signature;
     bool visible=false,open=false,options=false,pinned=false,initialized=false,drag=false;
     bool world_drag=false, pointer_over=false, was_placing=false; unsigned drag_button=0;
@@ -292,14 +295,44 @@ struct RmlConstruction::Impl final : Rml::EventListener {
         while(std::getline(lines,line)) if(!line.empty()) command(std::move(line));
     }
     void status() {web_action((open||options)?"open":"closed");}
+    void apply_snapshot(std::string_view snapshot) {
+        const bool industrial=live["unlocks"].b("industrial");
+        bool any_changed=false;
+        if(!ConstructionJson(snapshot).update(live,&raw_slices,&any_changed))return;
+        if(!document || !any_changed)return;
+        refresh_dynamic();
+        const auto& z=live["zoning"];
+        if(options && selection_group==1 && selection_category<5 && z.b("active")) {
+            std::string next;
+            if(z.b("erasing"))next="zone.clear";
+            else if(z.s("category")=="auto")next="auto."+z.s("autoPreset","RCIO");
+            else {
+                const auto use=z.s("category","residential");
+                const auto category_name=use=="mixed"?"residential":use;
+                const int density=z.b("erasing")?0:use=="mixed"?4:use=="office"?(z.n("density")<=1?1:2):static_cast<int>(z.n("density",2));
+                next="zone."+category_name+"."+std::to_string(density);
+            }
+            if(next!=selected){selected=next;if(next=="zone.clear")selection_category=6;render_items();}
+        }
+        if(industrial!=live["unlocks"].b("industrial") && group==1)render_items();
+        refresh_options();
+    }
+    void flush_deferred_snapshot() {
+        if(!has_deferred_snapshot)return;
+        has_deferred_snapshot=false;
+        auto pending=std::move(deferred_snapshot);
+        deferred_snapshot.clear();
+        apply_snapshot(pending);
+    }
     void set_open(bool value) {
+        if(value)flush_deferred_snapshot();
         open=value; el("flyout")->SetProperty("visibility",value?"visible":"hidden");
         el("flyout")->SetClass("opening",value && !style.reduced_motion);
         el("tooltip")->SetProperty("visibility","hidden");
         for(std::size_t i=0;i<groups.size();++i) el(("group-"+std::to_string(i)).c_str())->SetClass("selected",(value && static_cast<int>(i)==group) || (options && static_cast<int>(i)==selection_group));
         status();
     }
-    void set_options(bool value) {options=value;el("options")->SetProperty("visibility",value?"visible":"hidden");if(!value){el("advanced")->SetProperty("visibility","hidden");el("folded")->SetProperty("visibility","hidden");}for(std::size_t i=0;i<groups.size();++i)el(("group-"+std::to_string(i)).c_str())->SetClass("selected",(open && static_cast<int>(i)==group) || (options && static_cast<int>(i)==selection_group));status();}
+    void set_options(bool value) {if(value)flush_deferred_snapshot();options=value;el("options")->SetProperty("visibility",value?"visible":"hidden");if(!value){el("advanced")->SetProperty("visibility","hidden");el("folded")->SetProperty("visibility","hidden");}for(std::size_t i=0;i<groups.size();++i)el(("group-"+std::to_string(i)).c_str())->SetClass("selected",(open && static_cast<int>(i)==group) || (options && static_cast<int>(i)==selection_group));status();}
     bool available(const Item& item) const {
         if(item.id.starts_with("zone.industrial") && !live["unlocks"].b("industrial"))return false;
         const auto quote=quotes.find(item.id);
@@ -619,6 +652,7 @@ struct RmlConstruction::Impl final : Rml::EventListener {
         const auto command=button->GetAttribute<Rml::String>("data-command","");
         if(!command.empty()){emit(command);return;}
         if(id.starts_with("group-")) {
+            flush_deferred_snapshot();
             const int next=std::stoi(id.substr(6));
             if(open && next==group){set_open(false);return;}
             web_action("closeFeature");web_action("closeNews");
@@ -637,7 +671,7 @@ struct RmlConstruction::Impl final : Rml::EventListener {
         else if(id.starts_with("item-")) {
             const auto item=groups[static_cast<std::size_t>(group)].categories[static_cast<std::size_t>(category)].items[static_cast<std::size_t>(std::stoi(id.substr(5)))];pick(item);
         }
-        else if(id=="folded") {group=selection_group;category=selection_category;render_items();refresh_dynamic();set_open(true);}
+        else if(id=="folded") {flush_deferred_snapshot();group=selection_group;category=selection_category;render_items();refresh_dynamic();set_open(true);}
         else if(id.starts_with("direct-filter-")){direct_use=std::stoi(id.substr(14));refresh_dynamic();}
         else if(id=="direct-search"){set_open(false);set_options(false);web_action("direct");}
         else if(id=="regional-manage") {
@@ -704,25 +738,22 @@ void RmlConstruction::set_catalog(std::vector<RetainedConstructionQuote> quotes)
     if(s.document)s.render_items();
 }
 void RmlConstruction::set_snapshot(std::string_view snapshot) {
-    auto& s=*impl_;const bool industrial=s.live["unlocks"].b("industrial");
-    if(!ConstructionJson(snapshot).update(s.live))return;
-    if(!s.document)return;
-    s.refresh_dynamic();
-    const auto& z=s.live["zoning"];
-    if(s.options && s.selection_group==1 && s.selection_category<5 && z.b("active")) {
-        std::string next;
-        if(z.b("erasing"))next="zone.clear";
-        else if(z.s("category")=="auto")next="auto."+z.s("autoPreset","RCIO");
-        else {
-            const auto use=z.s("category","residential");
-            const auto category=use=="mixed"?"residential":use;
-            const int density=z.b("erasing")?0:use=="mixed"?4:use=="office"?(z.n("density")<=1?1:2):static_cast<int>(z.n("density",2));
-            next="zone."+category+"."+std::to_string(density);
-        }
-        if(next!=s.selected){s.selected=next;if(next=="zone.clear")s.selection_category=6;s.render_items();}
+    auto& s=*impl_;
+    if(!s.document) {
+        s.deferred_snapshot.assign(snapshot);
+        s.has_deferred_snapshot=true;
+        return;
     }
-    if(industrial!=s.live["unlocks"].b("industrial") && s.group==1)s.render_items();
-    s.refresh_options();
+    if(!s.open && !s.options) {
+        s.deferred_snapshot.assign(snapshot);
+        s.has_deferred_snapshot=true;
+        if(snapshot.find("\"directConstruction\":")!=std::string_view::npos) {
+            s.has_deferred_snapshot=false;
+            s.apply_snapshot(snapshot);
+        }
+        return;
+    }
+    s.apply_snapshot(snapshot);
 }
 void RmlConstruction::set_style(RetainedConstructionStyle style) {
     auto& s=*impl_;

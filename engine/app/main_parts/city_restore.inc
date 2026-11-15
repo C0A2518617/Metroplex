@@ -581,6 +581,12 @@
             cached_rail_activity_mesh = {};
             cached_road_activity_bounds = {1.0, 1.0, -1.0, -1.0};
             road_activity_worker.invalidate();
+            train_visual_worker.invalidate();
+            cached_generic_train_mesh = {};
+            cached_generic_ambient_people.clear();
+            cached_generic_train_ready = false;
+            cached_generic_train_uploaded = false;
+            cached_authored_trains_uploaded = false;
             inspectable_road_actors={};
             renderer.set_road_actor_mesh({});
             renderer.set_road_actor_instances({});
@@ -619,7 +625,7 @@
             for (const auto& milestone : game_session.milestones()) if (milestone.completed)
                 restored_audio_milestones |= std::uint64_t{1} << static_cast<std::uint8_t>(milestone.id);
             audio_bridge.reset_presentation_tracking(restored_audio_milestones, rail_network.services().size());
-            last_advisor_tick = std::numeric_limits<std::uint64_t>::max(); last_game_event_sequence = 0U;
+            last_advisor_tick = std::numeric_limits<std::uint64_t>::max(); last_advisor_month_index = std::numeric_limits<std::uint64_t>::max(); last_game_event_sequence = 0U;
             observed_tutorial_step = game_session.tutorial().current; tutorial_step_started_at = std::chrono::steady_clock::now();
             // A completed course is not a new completion event after Load.
             // Preserve unfinished guidance, but do not reopen the congratulations
@@ -780,6 +786,7 @@
         std::uint64_t station_pedestrian_obstacle_key = 0U;
         std::uint64_t station_pedestrian_obstacle_revision = 0U;
         std::uint64_t station_pedestrian_obstacle_signature = 0U;
+        std::uint64_t station_pedestrian_obstacle_check_tick = std::numeric_limits<std::uint64_t>::max();
         bool station_pedestrian_obstacles_valid = false;
         const auto synchronize_station_pedestrians = [&] {
             // Cache physical obstacles for supported stations and close storefronts.
@@ -823,9 +830,18 @@
                 // Mutable access invalidates the fast path rather than hiding
                 // a later obstacle edit. Normal read-only inspection preserves
                 // the precise spatial revision, so it never scans buildings.
-                if (!station_pedestrian_obstacles_valid || !spatial_revision ||
-                    station_pedestrian_building_revision != spatial_revision ||
-                    station_pedestrian_obstacle_key != geometry_key) {
+                const bool pure_spatial_change = station_pedestrian_obstacles_valid &&
+                    spatial_revision &&
+                    station_pedestrian_building_revision != spatial_revision &&
+                    station_pedestrian_obstacle_key == geometry_key;
+                const bool throttle_spatial_rebuild = pure_spatial_change &&
+                    station_pedestrian_obstacle_check_tick != std::numeric_limits<std::uint64_t>::max() &&
+                    utility_tick >= station_pedestrian_obstacle_check_tick &&
+                    (utility_tick - station_pedestrian_obstacle_check_tick) < 20U;
+                if (!throttle_spatial_rebuild &&
+                    (!station_pedestrian_obstacles_valid || !spatial_revision ||
+                     station_pedestrian_building_revision != spatial_revision ||
+                     station_pedestrian_obstacle_key != geometry_key)) {
                     station_pedestrian_obstacles.clear();
                     storefront_external_obstacles.clear();
                     station_pedestrian_obstacles.reserve(parcel_buildings.buildings().size() +
@@ -862,6 +878,7 @@
                     }
                     station_pedestrian_building_revision = spatial_revision;
                     station_pedestrian_obstacle_key = geometry_key;
+                    station_pedestrian_obstacle_check_tick = utility_tick;
                     station_pedestrian_obstacles_valid = true;
                     std::uint64_t obstacle_signature=1469598103934665603ULL;
                     for(const auto& footprint:station_pedestrian_obstacles)

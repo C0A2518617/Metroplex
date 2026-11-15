@@ -43,29 +43,51 @@ bool Dx12Dlaa::initialize(ID3D12Device* device, const std::filesystem::path& dir
     return available();
 }
 
-bool Dx12Dlaa::prepare(ID3D12GraphicsCommandList* commands, unsigned width, unsigned height) {
+bool Dx12Dlaa::prepare(ID3D12GraphicsCommandList* commands, unsigned render_width, unsigned render_height,
+    unsigned target_width, unsigned target_height) {
 #ifdef METROPLEX_HAS_NGX
-    if (!available()) return false;
-    if (feature_) return width == width_ && height == height_;
+    if (!available() || render_width == 0U || render_height == 0U ||
+        target_width == 0U || target_height == 0U) return false;
+    if (feature_) {
+        if (render_width == width_ && render_height == height_ &&
+            target_width == target_width_ && target_height == target_height_) return true;
+        release_feature();
+    }
+    const bool native = render_width == target_width && render_height == target_height;
+    const float scale = static_cast<float>(render_width) / static_cast<float>(target_width);
+    const auto quality = native ? NVSDK_NGX_PerfQuality_Value_DLAA
+        : scale >= 0.65F ? NVSDK_NGX_PerfQuality_Value_MaxQuality
+        : scale >= 0.56F ? NVSDK_NGX_PerfQuality_Value_Balanced
+        : NVSDK_NGX_PerfQuality_Value_MaxPerf;
     parameters_->Set(NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_DLAA,
         unsigned(NVSDK_NGX_DLSS_Hint_Render_Preset_K));
+    parameters_->Set(NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Quality,
+        unsigned(NVSDK_NGX_DLSS_Hint_Render_Preset_K));
+    parameters_->Set(NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Balanced,
+        unsigned(NVSDK_NGX_DLSS_Hint_Render_Preset_K));
+    parameters_->Set(NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Performance,
+        unsigned(NVSDK_NGX_DLSS_Hint_Render_Preset_K));
     NVSDK_NGX_DLSS_Create_Params create{};
-    create.Feature.InWidth = create.Feature.InTargetWidth = width;
-    create.Feature.InHeight = create.Feature.InTargetHeight = height;
-    create.Feature.InPerfQualityValue = NVSDK_NGX_PerfQuality_Value_DLAA;
+    create.Feature.InWidth = render_width;
+    create.Feature.InHeight = render_height;
+    create.Feature.InTargetWidth = target_width;
+    create.Feature.InTargetHeight = target_height;
+    create.Feature.InPerfQualityValue = quality;
     create.InFeatureCreateFlags = NVSDK_NGX_DLSS_Feature_Flags_IsHDR |
         NVSDK_NGX_DLSS_Feature_Flags_MVLowRes | NVSDK_NGX_DLSS_Feature_Flags_AutoExposure;
     const auto result = NGX_D3D12_CREATE_DLSS_EXT(commands, 1U, 1U, &feature_, parameters_, &create);
     if (NVSDK_NGX_FAILED(result)) {
         failed_ = true;
-        core::log_format(core::LogLevel::Warning, "DLAA feature creation failed: {}", unsigned(result));
+        core::log_format(core::LogLevel::Warning, "DLSS/DLAA feature creation failed: {}", unsigned(result));
         return false;
     }
-    width_ = width;
-    height_ = height;
+    width_ = render_width;
+    height_ = render_height;
+    target_width_ = target_width;
+    target_height_ = target_height;
     return true;
 #else
-    (void)commands; (void)width; (void)height;
+    (void)commands; (void)render_width; (void)render_height; (void)target_width; (void)target_height;
     return false;
 #endif
 }
@@ -92,7 +114,8 @@ bool Dx12Dlaa::evaluate(ID3D12GraphicsCommandList* commands, ID3D12Resource* col
         return false;
     }
     if (!logged_active_) {
-        core::log_format(core::LogLevel::Info, "DLAA active: requested Preset K, {}x{} native", width_, height_);
+        core::log_format(core::LogLevel::Info, "DLSS active: requested Preset K, {}x{} -> {}x{}",
+            width_, height_, target_width_, target_height_);
         logged_active_ = true;
     }
     return true;
@@ -107,6 +130,8 @@ void Dx12Dlaa::release_feature() noexcept {
 #ifdef METROPLEX_HAS_NGX
     if (feature_) NVSDK_NGX_D3D12_ReleaseFeature(feature_);
     feature_ = nullptr;
+    width_ = height_ = target_width_ = target_height_ = 0;
+    logged_active_ = false;
 #endif
 }
 

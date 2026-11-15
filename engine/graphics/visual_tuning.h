@@ -87,7 +87,7 @@ private:
     }
     // Mid and Low may drop the adaptive 3D scale further to hold the frame
     // target; High and above keep the previous floor.
-    set(VisualTuningId::DynamicResolutionMinimum,enhanced ? .75F : stored.get(VisualTuningId::DynamicResolutionMinimum));
+    set(VisualTuningId::DynamicResolutionMinimum,enhanced ? .67F : stored.get(VisualTuningId::DynamicResolutionMinimum));
     // Roof moss and wall rain streaks: off on Low, full on High and above.
     set(VisualTuningId::BuildingWeather,low ? 0.F : enhanced ? 1.F : stored.get(VisualTuningId::BuildingWeather));
     set(VisualTuningId::TerrainDetailBudget,enhanced ? 1.F : low ? .5F : .85F);

@@ -1748,6 +1748,15 @@ struct GrowableRevisionCache::State {
     std::deque<building::BuildingId> order;
     std::uint64_t terrain_hash = 0U, terrain_epoch = 0U;
     bool has_terrain = false, valid = false;
+    bool body_valid = false;
+    const building::ParcelBuildingSystem* body_system = nullptr;
+    std::size_t body_parcel_count = 0U, body_building_count = 0U, body_fire_count = 0U;
+    std::uint64_t body_revision_token = 0U, body_tenant_revision = 0U;
+    std::uint64_t body_terrain_hash = 0U, body_tuning_revision = 0U;
+    bool body_has_terrain = false, body_automatic_signs = false, body_only_generated = false;
+    bool body_has_catalog = false;
+    assets::GrowableBuildingCatalog body_catalog;
+    std::uint64_t body_tick_begin = 0U, body_tick_end = 0U, body_revision_value = 0U;
 };
 GrowableRevisionCache::GrowableRevisionCache() : state_(std::make_unique<State>()) {}
 GrowableRevisionCache::~GrowableRevisionCache() = default;
@@ -1807,6 +1816,10 @@ BuildingGroundingSample GrowableRevisionCache::sample(const terrain::TerrainHeig
     return sample;
 }
 
+struct GrowableRevisionCacheAccess {
+    static GrowableRevisionCache::State& get(GrowableRevisionCache& cache) noexcept { return *cache.state_; }
+};
+
 static std::uint64_t building_mesh_revision(
     const building::ParcelBuildingSystem& system,
     const terrain::TerrainHeightfield* terrain,
@@ -1814,15 +1827,49 @@ static std::uint64_t building_mesh_revision(
     std::vector<GrowableBuildingTileRevision>* tile_revisions = nullptr,
     const assets::GrowableBuildingCatalog* snapshot_catalog = nullptr) {
     if (cache != nullptr) cache->prepare(terrain);
+    const auto tuning_revision = city_detail_tuning_revision();
+    const bool automatic_signs = assets::procgen::automatic_building_signage_enabled();
+    const auto* catalog = snapshot_catalog ? snapshot_catalog : system.growable_asset_catalog();
+    const bool only_generated = generated_buildings_only();
+    const auto body_revision = cache != nullptr && tile_revisions == nullptr && snapshot_catalog == nullptr
+        ? system.body_revision()
+        : std::optional<std::uint64_t>{};
+    const bool can_use_body_cache = body_revision.has_value();
+    const auto tenant_revision = can_use_body_cache ? system.tenant_appearance_revision() : 0U;
+    const auto parcel_count = can_use_body_cache ? system.parcels().size() : 0U;
+    const auto building_count = can_use_body_cache ? system.buildings().size() : 0U;
+    const auto fire_count = can_use_body_cache ? system.fires().size() : 0U;
+    if (can_use_body_cache) {
+        const auto& cached = GrowableRevisionCacheAccess::get(*cache);
+        const bool catalog_matches = catalog != nullptr
+            ? (cached.body_has_catalog && catalog->shares_snapshot_with(cached.body_catalog))
+            : !cached.body_has_catalog;
+        if (cached.body_valid && cached.body_system == &system &&
+            cached.body_parcel_count == parcel_count &&
+            cached.body_building_count == building_count &&
+            cached.body_fire_count == fire_count &&
+            cached.body_revision_token == *body_revision &&
+            cached.body_tenant_revision == tenant_revision &&
+            cached.body_terrain_hash == cached.terrain_hash &&
+            cached.body_has_terrain == cached.has_terrain &&
+            cached.body_tuning_revision == tuning_revision &&
+            cached.body_automatic_signs == automatic_signs &&
+            cached.body_only_generated == only_generated &&
+            catalog_matches &&
+            tick >= cached.body_tick_begin && tick < cached.body_tick_end) {
+            return cached.body_revision_value;
+        }
+    }
     auto global_hash = mix_revision(revision_offset, 0x4255494C44564155ULL); // visual variation v5
-    global_hash = mix_revision(global_hash,city_detail_tuning_revision());
+    global_hash = mix_revision(global_hash, tuning_revision);
     std::unordered_map<std::uint64_t, std::uint64_t> tile_hashes;
     const auto bindings = system.asset_bindings();
-    const bool automatic_signs=assets::procgen::automatic_building_signage_enabled();
     const auto* sign_exposure=automatic_signs
         ? &night_sign_exposure_index(system) : nullptr;
     global_hash = mix_revision(global_hash, automatic_signs);
     std::size_t binding_index = 0;
+    std::uint64_t valid_tick_begin = 0U;
+    std::uint64_t valid_tick_end = std::numeric_limits<std::uint64_t>::max();
     for (const auto& building : system.buildings()) {
         if (building.lifecycle == building::BuildingLifecycleState::Demolished) continue;
         const auto* parcel = system.find(building.parcel);
@@ -1833,9 +1880,8 @@ static std::uint64_t building_mesh_revision(
             ++binding_index;
         const auto* binding = binding_index < bindings.size() && bindings[binding_index].building_id == building.id ? &bindings[binding_index] : nullptr;
         std::optional<building::BuildingAssetBinding> presentation;
-        const auto* catalog = snapshot_catalog ? snapshot_catalog : system.growable_asset_catalog();
         if (catalog) {
-            presentation = resolve_presentation_binding(*catalog, building, *parcel, binding, generated_buildings_only());
+            presentation = resolve_presentation_binding(*catalog, building, *parcel, binding, only_generated);
             binding = presentation ? &*presentation : nullptr;
         }
         const building::BuildingAssetBinding missing_binding{building.id};
@@ -1916,7 +1962,28 @@ static std::uint64_t building_mesh_revision(
         if (constructing) {
             hash = mix_revision(hash, building.construction_started_tick);
             hash = mix_revision(hash, building.construction_duration);
-            hash = mix_revision(hash, construction_step(building, tick));
+            const auto step = construction_step(building, tick);
+            hash = mix_revision(hash, step);
+            if (can_use_body_cache) {
+                if (step > 0U) valid_tick_begin = std::max(valid_tick_begin, tick);
+                if (step < construction_steps) {
+                    const auto duration = std::max<std::uint64_t>(1U, building.construction_duration);
+                    const auto delta = static_cast<std::uint64_t>(std::ceil(
+                        static_cast<long double>(step + 1U) * static_cast<long double>(duration) /
+                        static_cast<long double>(construction_steps)));
+                    std::uint64_t next_tick = building.construction_started_tick <=
+                        std::numeric_limits<std::uint64_t>::max() - delta
+                        ? building.construction_started_tick + delta
+                        : std::numeric_limits<std::uint64_t>::max();
+                    if (next_tick <= tick) next_tick = tick < std::numeric_limits<std::uint64_t>::max() ? tick + 1U : tick;
+                    while (next_tick > tick + 1U && construction_step(building, next_tick - 1U) > step)
+                        --next_tick;
+                    while (next_tick < std::numeric_limits<std::uint64_t>::max() &&
+                        construction_step(building, next_tick) == step)
+                        ++next_tick;
+                    valid_tick_end = std::min(valid_tick_end, next_tick);
+                }
+            }
         }
     }
     if (tile_revisions != nullptr) {
@@ -1927,6 +1994,26 @@ static std::uint64_t building_mesh_revision(
         std::sort(tile_revisions->begin(), tile_revisions->end(), [](const auto& a, const auto& b) {
             return a.x != b.x ? a.x < b.x : a.z < b.z;
         });
+    } else if (can_use_body_cache) {
+        auto& cached = GrowableRevisionCacheAccess::get(*cache);
+        cached.body_valid = true;
+        cached.body_system = &system;
+        cached.body_parcel_count = parcel_count;
+        cached.body_building_count = building_count;
+        cached.body_fire_count = fire_count;
+        cached.body_revision_token = *body_revision;
+        cached.body_tenant_revision = tenant_revision;
+        cached.body_terrain_hash = cached.terrain_hash;
+        cached.body_has_terrain = cached.has_terrain;
+        cached.body_tuning_revision = tuning_revision;
+        cached.body_automatic_signs = automatic_signs;
+        cached.body_only_generated = only_generated;
+        cached.body_has_catalog = catalog != nullptr;
+        if (catalog != nullptr) cached.body_catalog = *catalog;
+        else cached.body_catalog = {};
+        cached.body_tick_begin = valid_tick_begin;
+        cached.body_tick_end = valid_tick_end;
+        cached.body_revision_value = global_hash;
     }
     return global_hash;
 }

@@ -149,6 +149,7 @@
         graphics::SolarClock solar_clock{};
         environment::SnowCover snow_cover{};
         std::uint64_t last_advisor_tick = std::numeric_limits<std::uint64_t>::max();
+        std::uint64_t last_advisor_month_index = std::numeric_limits<std::uint64_t>::max();
         transport::RoadGeometryLengthCache advisor_road_lengths;
         std::uint64_t last_game_event_sequence = 0U;
         double cached_max_road_vc = 0.0;
@@ -2630,6 +2631,7 @@
                 L"METROPLEX_EXPERIMENTAL_ACTOR_PICK_BOUNDS",actor_pick_bounds_env,3)==1U && actor_pick_bounds_env[0]==L'0'));
             entity_pick_index.set_actor_index_reuse(!(GetEnvironmentVariableW(
                 L"METROPLEX_EXPERIMENTAL_ACTOR_PICK_REUSE",actor_pick_reuse_env,3)==1U && actor_pick_reuse_env[0]==L'0'));
+            entity_pick_index.set_lazy_actors(true);
         }
         bool entity_hover_enabled=false;
         bool selection_overlay_enabled=false;

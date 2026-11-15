@@ -368,7 +368,10 @@ bool WebView2Host::post_json(std::string_view json) noexcept {
     const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, json.data(),
         static_cast<int>(json.size()), nullptr, 0);
     if (count <= 0) return false;
-    std::wstring wide(static_cast<std::size_t>(count), L'\0');
+    static thread_local std::wstring wide;
+    if (static_cast<int>(wide.capacity()) < count)
+        wide.reserve(std::max<std::size_t>(static_cast<std::size_t>(count) + (static_cast<std::size_t>(count) >> 1U), 4096U));
+    wide.resize(static_cast<std::size_t>(count));
     MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, json.data(),
         static_cast<int>(json.size()), wide.data(), count);
     return SUCCEEDED(impl_->webview->PostWebMessageAsJson(wide.c_str()));

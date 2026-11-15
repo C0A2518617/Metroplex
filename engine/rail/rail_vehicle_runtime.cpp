@@ -261,6 +261,19 @@ RailVehicleRuntime::RailVehicleRuntime(RailVehicleRuntimeConfig config)
 
 RailVehicleRuntime::~RailVehicleRuntime() = default;
 
+std::shared_ptr<const RailVehicleRuntime> RailVehicleRuntime::clone_for_render() const {
+    auto copy = std::make_shared<RailVehicleRuntime>(config_);
+    copy->binding_revision_ = binding_revision_;
+    copy->plans_ = plans_;
+    copy->vehicle_plan_indices_ = vehicle_plan_indices_;
+    copy->states_ = states_;
+    copy->poses_ = poses_;
+    copy->previous_visual_positions_ = previous_visual_positions_;
+    copy->movement_authorities_ = movement_authorities_;
+    copy->reversal_permissions_ = reversal_permissions_;
+    return copy;
+}
+
 std::size_t RailVehicleRuntime::bound_service_count() const noexcept {
     return plans_.size();
 }

@@ -582,8 +582,13 @@ public:
     [[nodiscard]] std::optional<std::uint64_t> spatial_revision() const noexcept {
         return external_mutable_access_ ? std::nullopt : std::optional{spatial_revision_};
     }
+    [[nodiscard]] std::optional<std::uint64_t> body_revision() const noexcept {
+        return external_mutable_access_ ? std::nullopt : std::optional{body_revision_};
+    }
     [[nodiscard]] ParcelDevelopmentEvaluation evaluate_development(
         ParcelReference parcel, const ParcelDevelopmentInput& input) const noexcept;
+    [[nodiscard]] ParcelDevelopmentEvaluation evaluate_development_record(
+        const ParcelRecord& parcel, const ParcelDevelopmentInput& input) const noexcept;
     [[nodiscard]] const ParcelBuildingMetrics& metrics() const noexcept { return metrics_; }
     // Transient timings, never serialized or hashed. Reset even on a skipped tick.
     // Parcel evaluation, building evaluation, aggregate setup, metrics (including
@@ -707,6 +712,7 @@ private:
     mutable std::weak_ptr<const ParcelBuildingSystem> snapshot_;
     std::uint64_t completed_capacity_revision_ = next_derived_revision();
     std::uint64_t spatial_revision_ = next_derived_revision();
+    std::uint64_t body_revision_ = next_derived_revision();
     std::uint64_t road_utility_revision_ = next_derived_revision();
     const assets::GrowableBuildingCatalog* growable_assets_ = nullptr;
     std::vector<BuildingAssetBinding> asset_bindings_;

@@ -454,7 +454,7 @@ float3 cinemaWaterSkyCacheProjection(float3 reflectedRay,float4 row0,float4 row1
 float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
     float day,float night,float seconds,float depth,float waveDetail,
     float wet,float cloudAmount,uint quality,uint waterKind,float3 eye,float3 sceneBed,float sceneWeight,
-    float humidity,float3 baseNormal,float cachedSkyWeight=0.0f) {
+    float humidity,float3 baseNormal,float cachedSkyWeight=0.0f,float shoreEdgeDepth=-1.0f) {
 #if METROPLEX_WATER_DIAGNOSTIC == 1
     return float4(.08f,.18f,.25f,0.0f);
 #elif METROPLEX_WATER_DIAGNOSTIC == 2
@@ -592,7 +592,9 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
 #if METROPLEX_WATER_DIAGNOSTIC == 7
     shoreFoam=0.0f;
 #endif
-    const float edge=smoothstep(0.0f,.25f,depth);
+    const float edgeDepth=shoreEdgeDepth>=0.0f ? shoreEdgeDepth : depth;
+    const float edgeWidth=max(.25f,min(1.8f,footprint*.12f));
+    const float edge=smoothstep(0.0f,edgeWidth,edgeDepth);
     const float riverResolution=waterKind==3U ?
         lerp(1.0f,saturate(depth*4/max(footprint,.001f)),smoothstep(2,20,footprint)) : 1.0f;
 #if METROPLEX_WATER_DIAGNOSTIC == 3
@@ -611,9 +613,11 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
 float3 cinemaWater(float2 xz,float3 view,float3 sun,float3 sunTint,
     float day,float night,float seconds,float depth,float waveDetail,
     float wet,float cloudAmount,uint quality,uint waterKind,float3 eye,float3 sceneBed,
-    float sceneWeight,float humidity=0.0f,float3 baseNormal=0.0f.xxx,float cachedSkyWeight=0.0f) {
+    float sceneWeight,float humidity=0.0f,float3 baseNormal=0.0f.xxx,float cachedSkyWeight=0.0f,
+    float shoreEdgeDepth=-1.0f) {
     return cinemaWaterAndCache(xz,view,sun,sunTint,day,night,seconds,depth,waveDetail,
-        wet,cloudAmount,quality,waterKind,eye,sceneBed,sceneWeight,humidity,baseNormal,cachedSkyWeight).rgb;
+        wet,cloudAmount,quality,waterKind,eye,sceneBed,sceneWeight,humidity,baseNormal,
+        cachedSkyWeight,shoreEdgeDepth).rgb;
 }
 float cinemaShadowRadius(Texture2D<float> shadowMap,float2 uv,float receiver,float texel) {
     float sum=0.0f, count=0.0f;
