@@ -1055,7 +1055,7 @@ MetroOverviewMesh build_metro_overview(
     result.resolution = heightfield.config().fixture == terrain::TerrainFixture::JapanFull ?
         (band == MetroZoomBand::National ? 1281U : 257U) :
         terrain::terrain_generator_is_blueprint(heightfield.config().generator_version) ?
-        (coarse_only ? 65U : band <= MetroZoomBand::Block ? 257U : 129U) : metro_overview_resolution;
+        (coarse_only ? 65U : band <= MetroZoomBand::Block ? 257U : 193U) : metro_overview_resolution;
     result.extent = metro_overview_extent(band);
     const auto cells = result.resolution - 1U;
     const double spacing = result.extent / static_cast<double>(cells);
@@ -2248,7 +2248,9 @@ MetroOverviewMesh build_metro_resident_landscape(
     MetroOverviewMesh result;
     if (!metro_bounds_valid(requested_bounds) || !std::isfinite(focus.x) ||
         !std::isfinite(focus.y)) return result;
-    constexpr double root_size=2048.0;
+    const double root_size = std::max(
+        requested_bounds.maximum_x - requested_bounds.minimum_x,
+        requested_bounds.maximum_y - requested_bounds.minimum_y) > 300000.0 ? 4096.0 : 2048.0;
     const bool editable_coast=terrain::terrain_generator_is_japanese_coast(heightfield.config().generator_version);
     const auto edited_coast_pages=editable_coast ? heightfield.edited_page_coords() :
         std::vector<terrain::TerrainPageCoord>{};
@@ -2349,7 +2351,10 @@ MetroOverviewMesh build_metro_resident_landscape(
                 target=minimum_size;break;
             }
         }
-        if((japan_surface || natural_landscape) && size>64.0) {
+        const double coast_min_step =
+            (natural_landscape && !japan_surface && focus_distance > 65536.0) ?
+            (focus_distance > 114688.0 ? 1024.0 : 512.0) : 64.0;
+        if((japan_surface || natural_landscape) && size>coast_min_step) {
             const bool middle_water=heightfield.sample_authored_surface(
                 x+size*.5,z+size*.5).water;
             bool coast=false;
@@ -2358,7 +2363,7 @@ MetroOverviewMesh build_metro_resident_landscape(
                 if(heightfield.sample_authored_surface(point[0],point[1]).water!=
                     middle_water) { coast=true; break; }
             }
-            if(coast) target=std::min(target,64.0);
+            if(coast) target=std::min(target,coast_min_step);
         }
         if(landform_blueprint && focus_distance<=8192.0) {
             // The two authored terrace scarps are only 75-110 m wide. A 64 m
@@ -2782,7 +2787,8 @@ MetroOverviewMesh build_metro_resident_landscape(
             const double c1=coast_at((a+middle)*.5),c3=coast_at((middle+b)*.5);
             const double error=std::max({std::abs(cm-(ca+cb)*.5),
                 std::abs(c1-(ca*3.0+cb)*.25),std::abs(c3-(ca+cb*3.0)*.25)});
-            if (error>.20 && b-a>4.0) {
+            const double min_span = std::abs(middle - focus.y) > 98304.0 ? 128.0 : 4.0;
+            if (error>.20 && b-a>min_span) {
                 self(self,a,middle,ca,cm);
                 self(self,middle,b,cm,cb);
             } else emit_row(b,cb);

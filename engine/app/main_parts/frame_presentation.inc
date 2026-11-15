@@ -62,9 +62,10 @@
                 // Actor presentation and advisor/UI read the same committed
                 // road flows. Aggregate segments once after simulation, not
                 // once per consumer. The worker still receives its own copy.
-                std::optional<std::vector<transport::RoadSegmentTrafficStats>> frame_traffic_statistics;
+                bool frame_traffic_statistics_resolved = false;
                 const auto traffic_statistics_for_frame = [&]() -> const auto& {
-                    if (!frame_traffic_statistics) {
+                    if (!frame_traffic_statistics_resolved) {
+                        frame_traffic_statistics_resolved = true;
                         if (cached_traffic_statistics_valid &&
                             frame_simulation_steps == 0U &&
                             cached_traffic_statistics_tick == utility_tick &&
@@ -82,9 +83,8 @@
                         cached_traffic_statistics_road_stamp = road_source.committed_change_stamp();
                         frame_phases.traffic_stats_ms += std::chrono::duration<double, std::milli>(
                             std::chrono::steady_clock::now() - started).count();
-                        return cached_traffic_statistics;
                     }
-                    return *frame_traffic_statistics;
+                    return cached_traffic_statistics;
                 };
                 // The development specimen owns an immutable measured view.
                 // UI/terrain focus updates must not lower it to ground level.
@@ -1093,8 +1093,11 @@
                     idle_activity_metrics.last_pedestrians == 0U &&
                     cached_road_activity_visual_tick != std::numeric_limits<std::uint64_t>::max() &&
                     utility_tick >= cached_road_activity_visual_tick && utility_tick - cached_road_activity_visual_tick < 20U &&
-                    std::all_of(traffic_statistics_for_frame().begin(), traffic_statistics_for_frame().end(),
-                        [](const auto& statistic) { return statistic.combined_flow == 0.0; });
+                    [&]() {
+                        const auto& statistics = traffic_statistics_for_frame();
+                        return std::all_of(statistics.begin(), statistics.end(),
+                            [](const auto& statistic) { return statistic.combined_flow == 0.0; });
+                    }();
                 const bool road_activity_visual_tick_changed =
                     cached_road_activity_visual_tick != utility_tick && !road_activity_known_idle;
                 const bool rail_activity_visual_changed =

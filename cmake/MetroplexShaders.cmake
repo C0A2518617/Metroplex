@@ -22,6 +22,10 @@ function(metroplex_add_shader_targets)
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T cs_6_0 -E compact
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/road_visibility.hlsl" -Fo "${SHADER_OUTPUT_DIR}/road_compact_cs.cso"
             DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/road_visibility.hlsl" VERBATIM)
+        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/cloud_noise_cs.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T cs_6_0 -E main
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/cloud_noise.hlsl" -Fo "${SHADER_OUTPUT_DIR}/cloud_noise_cs.cso"
+            DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/cloud_noise.hlsl" VERBATIM)
         # Separate VERSION1 pair. Legacy basic shader targets stay unchanged.
         file(GLOB WIND_HDR_SHADER_DEPENDENCIES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.h" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.hlsli")
         add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/wind_hdr_v1_vs.cso"
@@ -551,6 +555,7 @@ function(metroplex_add_shader_targets)
         foreach(shader IN ITEMS
             road_visibility_cs.cso
             road_compact_cs.cso
+            cloud_noise_cs.cso
             lake_reflection_vs.cso
             lake_reflection_ps.cso
             cloud_volume_lut_ps.cso

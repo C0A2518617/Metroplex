@@ -484,9 +484,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     (retained_road_mode ? retained_road_detail_ready : active_road_lod == requested_road_lod) ||
                     road_lod_suppressed_signatures[requested_road_index] == road_lod_signature);
                 const bool overview_ready = graphics::metro_draw_detailed_terrain(stable_metro_band) ||
-                    (metro_overview_hash != 0U && graphics::metro_overview_covers_footprint(
-                        metro_overview.bounds, graphics::metro_camera_ground_footprint(
-                            camera, window.width(), window.height(), camera.target_height)));
+                    graphics::metro_overview_ready_for_view(
+                        metro_overview_hash, metro_overview.bounds,
+                        metro_ground_fallback_hash, metro_ground_fallback.bounds,
+                        camera, window.width(), window.height());
                 const bool optional_detail_requested = perf_require_ready_building_details && growable_detail_focus.enabled && !playable_city_capture &&
                     renderer.preview_building_detail_draw_intent(camera, window.width(), window.height()).may_request_optional();
                 const bool detail_worker_idle = !building_detail_worker.busy() && !pending_building_detail;
