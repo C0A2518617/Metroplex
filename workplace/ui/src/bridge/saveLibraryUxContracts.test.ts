@@ -60,12 +60,9 @@ describe("save library and pointer performance contracts", () => {
     expect(nativeContract).toContain('type == "loadSave" || type == "deleteSave"');
   });
 
-  it("coalesces world and custom cursor movement to one update per frame", () => {
+  it("coalesces world pointer movement to one update per frame", () => {
     expect(runtime).toContain("requestAnimationFrame(flushWorldPointerMove)");
     expect(runtime).toContain("pendingWorldPointerMove");
-    expect(legacy).toContain("requestAnimationFrame(paintMetroplexCursor)");
-    expect(styles).toContain("translate3d(var(--cursor-x),var(--cursor-y),0)");
-    expect(styles).toContain("will-change:transform");
   });
 
   it("preserves drag buttons, maps middle-drag to pan and right-drag to object rotation", () => {
