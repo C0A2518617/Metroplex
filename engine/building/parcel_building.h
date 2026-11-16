@@ -199,7 +199,7 @@ struct ParcelBuildingConfig {
     // Large synchronized waves make both the city and the frame time jump.
     std::uint32_t maximum_starts = 5;
     double development_threshold = 0.44;
-    double redevelopment_threshold = 0.62;
+    double redevelopment_threshold = 0.56;
     double minimum_utility_service = 0.35;
     double minimum_land_value = 0.12;
     double minimum_freight_access = 0.20;

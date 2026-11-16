@@ -878,7 +878,7 @@ const auto roads_zones_expand_month = [&](const tenk_gate::Sample& sample) {
                     roads_zones_utility_ratio[kind_index],roads_zones_utility_supply[kind_index]});
             if (roads_zones_gate.expansion_stopped() || roads_zones_gate.finished()) return;
         }
-        if (facility_built) return;
+        if (facility_built && visual_finance.available_construction_cash() < 9216.0) return;
     }
     if (sample.completed_housing_people_capacity <= 0.0 ||
         sample.population < 0.70 * sample.completed_housing_people_capacity ||

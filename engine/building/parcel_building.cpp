@@ -1559,7 +1559,11 @@ void ParcelBuildingSystem::update_building(BuildingEntity& building, const Parce
         building.condition = std::min(1.0, building.condition + config_.condition_recovery);
         if ((building.lifecycle == BuildingLifecycleState::Declining || building.lifecycle == BuildingLifecycleState::Abandoned) && occupancy_ratio >= config_.recovery_occupancy) building.lifecycle = BuildingLifecycleState::Active;
     }
-    const double redevelopment = input.land_value_for(building.land_use) * 0.40 + input.accessibility * 0.30 + input.rail_accessibility * 0.20 + (1.0 - building.condition) * 0.10;
+    const double demand_pressure = std::clamp(
+        input.demand[static_cast<std::size_t>(building.land_use)] * occupancy_ratio, 0.0, 1.0);
+    const double redevelopment = input.land_value_for(building.land_use) * 0.35 +
+        input.accessibility * 0.30 + demand_pressure * 0.25 +
+        input.rail_accessibility * 0.15 + (1.0 - building.condition) * 0.05;
     if (!player_placed && redevelopment >= config_.redevelopment_threshold && building.development_level != DevelopmentDensity::High && building.age_ticks > 256U) {
         building.lifecycle = BuildingLifecycleState::RedevelopmentCandidate;
         if (auto* parcel = find_mutable(building.parcel)) parcel->development_state = ParcelDevelopmentState::RedevelopmentCandidate;
