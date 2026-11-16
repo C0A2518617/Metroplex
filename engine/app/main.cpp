@@ -149,6 +149,8 @@
 #include "engine/transport/road_corridor.h"
 #include "engine/land_use/zoning_placement.h"
 #include "engine/placement/placement_solver.h"
+#include "engine/placement/facility_siting.h"
+#include "engine/game/water_facility_choice.h"
 #include "engine/rail/rail_line_builder.h"
 #include "engine/rail/rail_network.h"
 #include "engine/app/station_construction.h"

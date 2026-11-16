@@ -59,6 +59,20 @@ int main() {
         return 1;
     }
 
+    // Large facilities (such as the 300x240 m power plant) on the standard
+    // 0.5 m terrain lattice exceed 262,144 samples, yet must succeed on flat ground.
+    TerrainConfig fine_flat_config = flat_config;
+    fine_flat_config.sample_spacing = 0.5;
+    TerrainHeightfield fine_flat(fine_flat_config);
+    if (!require(terrain_supports_facility(
+            fine_flat, {0.0, 0.0, 300.0, 240.0, 0.0}),
+            "300x240 m flat facility at 0.5 m spacing was rejected") ||
+        !require(terrain_supports_facility(
+            fine_flat, {0.0, 0.0, 300.0, 240.0, 0.78539816339744830962}),
+            "rotated 300x240 m flat facility at 0.5 m spacing was rejected")) {
+        return 1;
+    }
+
     // These isolated edits lie inside a thin footprint rotated 45 degrees,
     // but not at its centre or corners.  A five-point probe misses both.  The
     // outliers farther along the perpendicular axis must not contaminate it.

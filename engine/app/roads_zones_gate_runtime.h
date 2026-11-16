@@ -276,9 +276,16 @@ public:
         }
         apply(result, sample, details);
         if (expanding_ && !finished() && sample.tick % ticks_per_month == 0) {
-            if (sample.population >= diagnostic_target_) stop("DIAGNOSTIC_COMPLETE", "target population reached", 0);
-            else if (sample.month >= diagnostic_months_) stop("DIAGNOSTIC_COMPLETE", "month budget reached", 0);
-            else if (expansion_stopped_) {
+            if (sample.population >= diagnostic_target_) {
+                if (diagnostic_reached_month_ == 0U) diagnostic_reached_month_ = sample.month;
+                else ++diagnostic_held_months_;
+                if (diagnostic_held_months_ >= 12U)
+                    stop("DIAGNOSTIC_COMPLETE", "target population reached and held for 12 months", 0);
+            } else if (diagnostic_reached_month_ != 0U) {
+                stop("DIAGNOSTIC_COMPLETE", "hold population lost after reaching target", 0);
+            } else if (sample.month >= diagnostic_months_) {
+                stop("DIAGNOSTIC_COMPLETE", "month budget reached", 0);
+            } else if (expansion_stopped_) {
                 stagnant_months_ = sample.population <= previous_month_population_ ? stagnant_months_ + 1 : 0;
                 if (stagnant_months_ >= 6) stop("DIAGNOSTIC_COMPLETE", "population did not increase for six months after expansion stopped", 0);
             }
@@ -324,8 +331,10 @@ public:
             << (expanding_ ? ",\"diagnostic\":true" : "") << ",\"gate_passed\":false,\"controller_growth_hold_passed\":" << (passed ? "true" : "false")
             << ",\"full_runtime_acceptance\":false,\"reason\":" << json_quote(reason_)
             << ",\"exit_code\":" << exit_code_ << ",\"tick\":" << state.last_tick
-            << ",\"month\":" << state.completed_months << ",\"reached_month\":" << state.reached_month
-            << ",\"held_months\":" << state.held_months << ",\"controller_verdict\":" << unsigned(state.verdict)
+            << ",\"month\":" << state.completed_months
+            << ",\"reached_month\":" << (expanding_ ? diagnostic_reached_month_ : state.reached_month)
+            << ",\"held_months\":" << (expanding_ ? diagnostic_held_months_ : state.held_months)
+            << ",\"controller_verdict\":" << unsigned(state.verdict)
             << ",\"controller_error\":" << unsigned(state.error) << ",\"checkpoint\":" << json_quote(checkpoint_path_.generic_string())
             << ",\"world_hash\":" << checkpoint_world_hash_ << ",\"session_hash\":" << checkpoint_session_hash_
             << ",\"checkpoint_equal\":" << (checkpoint_equal_ ? "true" : "false") << "}\n";
@@ -393,6 +402,7 @@ private:
     std::uint64_t expansion_road_deferrals_ = 0U;
     unsigned smoke_months_ = 0, maximum_wall_seconds_ = 600;
     unsigned diagnostic_target_ = target_population, diagnostic_months_ = growth_budget_months;
+    std::uint32_t diagnostic_reached_month_ = 0U, diagnostic_held_months_ = 0U;
     bool zone_mix_pending_ = false, zone_mix_locked_ = false;
     bool opened_ = false, input_complete_ = false, command_failed_ = false, checkpoint_equal_ = false;
     std::string outcome_ = "RUNNING", reason_;

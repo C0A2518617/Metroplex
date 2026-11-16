@@ -11,6 +11,7 @@ namespace metroplex::terrain {
 namespace {
 
 constexpr std::uint64_t maximum_lattice_samples = 262'144U;
+constexpr std::uint64_t maximum_strided_lattice_cells = 16'777'216U;
 
 bool lattice_vertex_can_bound_footprint(double vertex_x, double vertex_z,
     double sample_spacing, const RotatedTerrainFootprint& footprint,
@@ -123,11 +124,16 @@ sample_footprint_render_height_extrema(
     const double x_count = maximum_grid_x - minimum_grid_x + 1.0;
     const double z_count = maximum_grid_z - minimum_grid_z + 1.0;
     if (x_count <= 0.0 || z_count <= 0.0 ||
-        x_count > static_cast<double>(maximum_lattice_samples) ||
-        z_count > static_cast<double>(maximum_lattice_samples) ||
-        x_count * z_count > static_cast<double>(maximum_lattice_samples)) {
+        x_count > static_cast<double>(maximum_strided_lattice_cells) ||
+        z_count > static_cast<double>(maximum_strided_lattice_cells) ||
+        x_count * z_count > static_cast<double>(maximum_strided_lattice_cells)) {
         return std::nullopt;
     }
+    const std::int64_t lattice_step = (x_count * z_count > static_cast<double>(maximum_lattice_samples)) ?
+        std::max<std::int64_t>(2, static_cast<std::int64_t>(std::ceil(
+            std::sqrt((x_count * z_count) / static_cast<double>(maximum_lattice_samples))))) :
+        1;
+    const double effective_spacing = static_cast<double>(lattice_step) * sample_spacing;
 
     const auto first_x = static_cast<std::int64_t>(minimum_grid_x);
     const auto last_x = static_cast<std::int64_t>(maximum_grid_x);
@@ -148,12 +154,12 @@ sample_footprint_render_height_extrema(
     TerrainFootprintHeightExtrema result{
         std::numeric_limits<double>::infinity(),
         -std::numeric_limits<double>::infinity()};
-    for (std::int64_t grid_z = first_z;; ++grid_z) {
+    for (std::int64_t grid_z = first_z;;) {
         const double world_z = static_cast<double>(grid_z) * sample_spacing;
-        for (std::int64_t grid_x = first_x;; ++grid_x) {
+        for (std::int64_t grid_x = first_x;;) {
             const double world_x = static_cast<double>(grid_x) * sample_spacing;
             if (lattice_vertex_can_bound_footprint(world_x, world_z,
-                    sample_spacing, footprint, cosine, sine,
+                    effective_spacing, footprint, cosine, sine,
                     half_width, half_depth)) {
                 const double height = terrain.sample_render_height(
                     world_x, world_z);
@@ -163,8 +169,10 @@ sample_footprint_render_height_extrema(
                 }
             }
             if (grid_x == last_x) break;
+            grid_x = (last_x - grid_x <= lattice_step) ? last_x : grid_x + lattice_step;
         }
         if (grid_z == last_z) break;
+        grid_z = (last_z - grid_z <= lattice_step) ? last_z : grid_z + lattice_step;
     }
     if (!std::isfinite(result.minimum) || !std::isfinite(result.maximum))
         return std::nullopt;
