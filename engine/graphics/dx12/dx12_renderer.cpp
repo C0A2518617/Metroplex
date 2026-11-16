@@ -8399,58 +8399,6 @@ void Dx12Renderer::stage_actor_templates() {
         std::chrono::steady_clock::now()-started).count();
 }
 
-void Dx12Renderer::clear_actor_instance_residency() {
-    if (initialized_) wait_idle();
-    // The worker owns immutable input and never accesses this renderer. Dropping
-    // its future cancels publication without blocking scene replacement.
-    actor_template_preparation_ = {};
-    for (const auto& batch : actor_template_uploads_) {
-        if (!batch.buffer) continue;
-        auto* resource = batch.buffer->native_resource();
-        cancel_pending_default_uploads(resource);
-        if (const auto resident = default_resident_.find(resource); resident != default_resident_.end()) {
-            default_resident_bytes_ -= resident->second;
-            default_resident_.erase(resident);
-        }
-    }
-    actor_template_uploads_.clear();
-    actor_template_upload_cursor_ = 0;
-    actor_template_transferred_bytes_ = actor_template_publications_ = 0;
-    // Packed batches have shared template ownership. Remove their tracking
-    // before the last owner drops; repeated references find no remaining entry.
-    // Only these destinations are cancelled, preserving unrelated staged work.
-    for (const auto& entry : road_actor_instance_templates_) {
-        if (!entry.packed_geometry) continue;
-        auto* resource = entry.packed_geometry->native_resource();
-        cancel_pending_default_uploads(resource);
-        if (const auto resident = default_resident_.find(resource); resident != default_resident_.end()) {
-            default_resident_bytes_ -= resident->second;
-            default_resident_.erase(resident);
-        }
-    }
-    for (auto& entry : road_actor_instance_templates_) entry = {};
-    for (auto& arena : road_actor_instance_arenas_) arena.reset();
-    road_actor_instance_scratch_.clear();
-    for (auto& bounds : vehicle_order_v1_local_bounds_) bounds = {};
-    vehicle_order_v1_schedule_.clear();
-    vehicle_order_v1_batch_reports_.clear();
-    actor_geometry_context_ = {};
-    actor_geometry_patrol_key_ = 0U;
-    ++road_actor_instance_revision_;
-    road_actor_instance_interpolation_ = 1.F;
-    frame_metrics_.compact_actor_geometry_resources = 0U;
-    frame_metrics_.compact_actor_geometry_bytes = 0U;
-    frame_metrics_.compact_actor_geometry_device_bytes = 0U;
-    frame_metrics_.compact_actor_index_source_bytes = 0U;
-    frame_metrics_.compact_actor_index_stored_bytes = 0U;
-    frame_metrics_.compact_actor_instance_resources = 0U;
-    frame_metrics_.compact_actor_instance_capacity_bytes = 0U;
-    frame_metrics_.compact_actor_visible = frame_metrics_.compact_actor_culled = 0U;
-    frame_metrics_.compact_actor_draws = 0U;
-    frame_metrics_.compact_actor_shadow_visible.fill(0U);
-    update_resource_pool_metrics();
-}
-
 void Dx12Renderer::set_actor_storage_policy(bool compact_indices, bool device_local) {
     if (std::any_of(road_actor_instance_templates_.begin(), road_actor_instance_templates_.end(),
         [](const auto& entry) { return static_cast<bool>(entry.packed_geometry) || entry.upload_queued; }))

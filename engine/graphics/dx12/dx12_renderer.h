@@ -171,7 +171,6 @@ public:
         std::vector<VehicleOrderV1Issue> issued_events;
     };
     void set_vehicle_order_v1(bool enabled);
-    void set_vehicle_order_v1_trace(bool enabled) noexcept { vehicle_order_v1_trace_=enabled; }
     [[nodiscard]] const VehicleOrderV1Metrics& vehicle_order_v1_metrics() const noexcept {
         return vehicle_order_v1_metrics_;
     }
@@ -310,7 +309,6 @@ public:
     // valid full replacement used to recover from caller/renderer LOD drift.
     [[nodiscard]] bool activate_staged_road_lod(CorridorRenderLod lod);
     void reset_road_lod(CorridorRenderLod lod, bool preserve_retained = false) noexcept;
-    void set_active_road_lod(CorridorRenderLod lod) noexcept { active_road_lod_ = lod; }
     void set_retained_road_lod(CorridorRenderLod lod, double center_x, double center_z,
         double radius) noexcept;
     [[nodiscard]] CorridorRenderLod retained_road_lod() const noexcept { return retained_road_lod_; }
@@ -558,9 +556,6 @@ public:
         capture_lamp_enabled_ = enabled;
         capture_lamp_position_ = position;
     }
-    // Reference switches used by native A/B capture checks; normal play enables both.
-    void set_vehicle_headlights(bool enabled) noexcept { vehicle_headlights_enabled_ = enabled; }
-    void set_street_light_colours(bool enabled) noexcept { street_light_colours_enabled_ = enabled; }
     [[nodiscard]] std::size_t vehicle_headlight_count() const noexcept { return vehicle_headlight_count_; }
     [[nodiscard]] std::uint32_t near_grass_index_count() const noexcept { return near_grass_index_count_; }
     [[nodiscard]] std::size_t static_shadow_depth_bytes() const noexcept {
@@ -575,18 +570,9 @@ public:
     void set_glass_sort_cache(bool enabled) noexcept { experimental_glass_sort_cache_ = enabled; clear_glass_sort_cache(); }
     void set_glass_collection(bool enabled) noexcept { experimental_glass_collection_ = enabled; glass_frame_batch_cache_.valid = false; }
     void set_glass_indirect(bool enabled) noexcept { experimental_glass_indirect_ = enabled; glass_frame_batch_cache_.valid = false; }
-    void set_glass_far_unsorted(bool enabled) noexcept {
-        glass_far_unsorted_mode_ = enabled ? GlassFarUnsortedMode::forced : GlassFarUnsortedMode::disabled;
-        glass_frame_batch_cache_.valid = false;
-    }
     void set_glass_indirect_max_bytes(std::size_t bytes) noexcept { glass_indirect_max_bytes_ = bytes; glass_frame_batch_cache_.valid = false; }
-    void set_actor_vertex_fast_path(bool enabled) noexcept { actor_vertex_fast_path_ = enabled; }
     // Diagnostic A/B policy. Set before publishing the first actor templates.
     void set_actor_storage_policy(bool compact_indices, bool device_local);
-    // Explicit residency boundary for diagnostic A/B scenes. Waits for the GPU
-    // and releases compact templates/arenas while retaining device/pipelines.
-    // Publishing an empty scene still retains residency for ordinary play.
-    void clear_actor_instance_residency();
     [[nodiscard]] std::array<std::uint64_t,5> actor_template_residency() const noexcept;
     void set_full_authored_uploads(bool enabled) noexcept { full_authored_uploads_ = enabled; }
     struct AuthoredUploadMetrics { std::uint64_t requested = 0, transferred = 0, updates = 0, spatial_reused = 0, spatial_rebuilt = 0; double spatial_ms = 0; std::uint64_t shadow_reused = 0, shadow_rendered = 0, shadow_partial = 0; };
@@ -733,9 +719,6 @@ public:
     }
     void set_environment_year_phase(float phase) noexcept {
         environment_year_phase_ = std::isfinite(phase) ? phase - std::floor(phase) : .25F;
-    }
-    void set_smart_color_filter(SmartColorFilterMode mode) noexcept {
-        smart_color_filter_mode_ = mode;
     }
     void set_animation_time(double seconds) noexcept {
         static const auto fixed_time = []() -> double {

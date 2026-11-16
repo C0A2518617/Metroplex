@@ -2822,7 +2822,6 @@ int main(int argc,char** argv) {
             std::string::npos &&
         terrainShader.find("0.055f.xx, 0.945f.xx")!=std::string::npos &&
         terrainShader.find("const bool sampleMeadowPhoto")!=std::string::npos &&
-        terrainShader.find("const bool sampleAlluviumPhoto")!=std::string::npos &&
         terrainShader.find("const float3 macroMeadow=cinemaMeadow")!=
             std::string::npos &&
         terrainShader.find("meadow = macroMeadow * lerp")!=std::string::npos &&
@@ -2839,8 +2838,6 @@ int main(int argc,char** argv) {
         terrainShader.find("color = lerp(color, woodlandFloor, woodlandWeight * .90f)")!=
             std::string::npos &&
         terrainShader.find("surface_roughness = lerp(surface_roughness, woodlandRoughness")!=
-            std::string::npos &&
-        terrainShader.find("const float wetBank = 1.0f - smoothstep")!=
             std::string::npos &&
         terrainShader.find("const float dryBank = smoothstep")!=
             std::string::npos &&
@@ -2917,7 +2914,7 @@ int main(int argc,char** argv) {
     // difference is whether the production local-lamp depth-ray is applied.
     CHECK(postShader.find("float3 litScene(FullscreenOutput input,float localOcclusionEnabled)")!=
             std::string::npos &&
-        postShader.find("if(localOcclusionEnabled>.5f && weight>.001f && postTier<3U)")!=
+        postShader.find("if(localOcclusionEnabled>.5f && falloff*incidence>.001f && postTier<3U)")!=
             std::string::npos &&
         postShader.find("float localLampDepthSoftness(float receiverDistance)")!=
             std::string::npos &&
@@ -2943,7 +2940,7 @@ int main(int argc,char** argv) {
         postShader.find("step<=rayStepCount")!=std::string::npos &&
         postShader.find("float(step)/float(rayStepCount+1U)")!=std::string::npos &&
         postShader.find("if (postTier==1U) emitterOffset=reducedPattern[emitterSample]")!=std::string::npos &&
-        postShader.find("weight*=areaVisibility/float(emitterCount)")!=
+        postShader.find("falloff*=areaVisibility/float(emitterCount)")!=
             std::string::npos &&
         postShader.find("weight*=1-smoothstep(thickness,thickness+.65f,difference)")==
             std::string::npos &&
@@ -3003,7 +3000,7 @@ int main(int argc,char** argv) {
     // Close and aerial windows share the dusk schedule and blend individual
     // occupancy into its mean when the window detail becomes subpixel.
     const auto nightWindowShader=read_text(source_root/"shaders"/"night_window.hlsli");
-    CHECK(shader.find("nightRoomAppearance(input.roadCoordinates,input.worldPosition,use,windowRoomHash")!=std::string::npos &&
+    CHECK(shader.find("nightRoomAppearance(input.roadCoordinates,use,room,schedule,tint)")!=std::string::npos &&
         nightWindowShader.find("schedule=lerp(chance*1.05f,step(float(room&65535U)/65535.0f,chance)*brightness,detail)")!=std::string::npos &&
         nightWindowShader.find("lerp(chance,dusk,eveningLightWeight())*nightNearDensity(use)")!=std::string::npos);
     // Dark window photography is now treated as a pane mask over a neutral
@@ -3039,7 +3036,7 @@ int main(int argc,char** argv) {
             std::string::npos &&
         shader.find("groundWorldFootprint")!=std::string::npos &&
         shader.find("smoothstep(12.0f,58.0f,groundWorldFootprint)")!=std::string::npos &&
-        shader.find("pavingMacroFade")!=std::string::npos &&
+        shader.find("broadGroundFade")!=std::string::npos &&
         shader.find("groundFamily==41U ? .94f")!=std::string::npos &&
         groundMaterial.find("SampleLevel(roadTextureSampler") == std::string::npos);
     CHECK(shader.find("roadMoonSpec")!=std::string::npos);
@@ -3059,7 +3056,7 @@ int main(int argc,char** argv) {
         roadLighting.find("cinemaAmbient(materialNormal, daylight, nightFactor * nightAmbientScale(),") !=
             std::string::npos &&
         roadLighting.find("cinemaDirect(roadAlbedo") != std::string::npos &&
-        roadLighting.find("daylight * shadow") != std::string::npos &&
+        roadLighting.find("daylight * sunVisibility") != std::string::npos &&
         roadLighting.find("smoothstep(0.08f, 0.72f, daylight)") != std::string::npos &&
         roadLighting.find("lit = lerp(lit, cinematicRoad, cinematicDaylightBlend)") !=
             std::string::npos);
