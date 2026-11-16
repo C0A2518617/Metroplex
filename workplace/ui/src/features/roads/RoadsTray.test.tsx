@@ -62,13 +62,12 @@ describe("road height profile controls", () => {
     }));
   });
 
-  it("exposes snap settings without opening an advanced panel", () => {
+  it("hides advanced snap and anarchy controls behind the Advanced toggle", () => {
     authoritativeSnapshotStore.set({ type:"snapshot" } as PlayerSnapshot);
     const buttons = roadButtons();
-    button(buttons, "90°").props.onClick?.();
-    button(buttons, "Set road height 6 metres").props.onClick?.();
-    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type:"assist", name:"SnapOrthogonal" }));
-    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type:"roadElevation", height:6 }));
+    expect(button(buttons, "Advanced").props["aria-pressed"]).toBe(false);
+    expect(buttons.some((entry) => entry.props.children === "90°")).toBe(false);
+    expect(buttons.some((entry) => String(entry.props.children).includes("Anarchy"))).toBe(false);
   });
 
   it("selects station street through the road builder", () => {

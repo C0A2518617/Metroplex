@@ -1104,6 +1104,13 @@
 #endif
                         const auto previous_achievements=game_session.achievements_earned();
                         if (game_active) game_session.tick(utility_tick, session_metrics);
+                        if (const double milestone_grant = game_session.consume_milestone_grant();
+                            milestone_grant > 0.0 && visual_finance.receive_grant(milestone_grant, "都市発展交付金")) {
+                            notification_feed.push(
+                                "都市発展マイルストーン達成：交付金 +¥" +
+                                    std::to_string(static_cast<std::uint64_t>(milestone_grant)),
+                                ui::NotificationSeverity::Info, utility_tick);
+                        }
                         const auto new_achievements=game_session.achievements_earned() & ~previous_achievements;
                         if(achievement_gameplay_launch && new_achievements) {
                             for(std::size_t i=0;i<game::achievement_catalog.size();++i) {

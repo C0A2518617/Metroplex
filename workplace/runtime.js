@@ -17,11 +17,9 @@ window.isPositiveCityNews = item => {
 window.localizeCityEvent = (title, summary) => {
   const labels = {
     'Regional Recession':'地域不況', 'Industrial Boom':'産業好況',
-    'Commercial Demand Shift':'商業需要の変化', 'Utility Capacity Incident':'インフラ供給不足',
-    'Rail Disruption':'鉄道運行障害', 'Major Road Disruption':'道路混乱',
-    'Migration Surge':'移住増加', 'Population Decline':'人口減少',
-    'Investment Boom':'投資好況', 'Trade Opportunity':'交易機会',
-    'Regional Migration Inflow':'地域流入'
+    'Utility Capacity Incident':'インフラ供給不足',
+    'Major Road Disruption':'道路混乱',
+    'Trade Opportunity':'交易機会'
   };
   const original = String(title || '');
   const ended = / Ends$/.test(original);
@@ -83,7 +81,7 @@ window.enrichCityDeskArticle = (source, locale) => {
     railLoad:['鉄道平均混雑率','Mean rail service load','%'],railLoadPreviousYear:['前年同月の混雑率','Prior-year service load','%'],
     railLoadYearChange:['混雑率の前年同月比','Load year-on-year','signed%'],railTrips:['輸送人数（モデル観測値）','Trips (model observation)','n'],
     railUnmet:['鉄道未充足需要率','Unmet rail demand','%'],railServices:['鉄道サービス数','Rail services','n'],railWait:['平均待ち時間（分）','Mean waiting (minutes)','i'],
-    roadVC:['最混雑道路 V/C','Busiest road V/C','x'],commute:['通勤負担指数','Commuting burden','%'],
+    roadVC:['最混雑道路の負荷 (交通量/容量)','Busiest road load (vol/cap)','x'],commute:['通勤負担','Commute strain','%'],
     powerCapacity:['供給可能電力','Available generation','u'],powerGeneration:['送出電力（外部含む）','Dispatch incl. imports','u'],
     powerDemand:['電力需要','Power demand','u'],powerDelivered:['電力供給量','Power delivered','u'],
     waterSupply:['給水可能量','Available water','u'],waterDemand:['水需要','Water demand','u'],waterDelivered:['給水量','Water delivered','u'],
@@ -202,7 +200,7 @@ window.enrichCityArticle = (source, locale) => {
     item.detailSummary=choose('建設完了のテープは切れても、空室の家賃までは入ってきません。次の建設の前に、既存住宅の需要と立地を確認しましょう。','A ribbon-cutting does not pay the rent on an empty home. Check existing demand and locations before building more.');
     item.routes=[route('開発圧力を見る','Inspect development','DataDevelopment'),route('公共サービスを見る','Inspect services','DataCivic')];
   } else if(has('roadVC')&&(key.includes('road_congestion')||key.includes('road_overload'))) {
-    item.technicalMetrics=[metric('最混雑区間 V/C','Busiest segment V/C',`${n(f.roadVC,2)}×`),
+    item.technicalMetrics=[metric('最混雑区間の負荷 (交通量/容量)','Busiest segment load (vol/cap)',`${n(f.roadVC,2)}×`),
       metric('容量に対する交通量','Volume as % of capacity',p(f.roadVC))];
     item.metrics=[metric('道路の状態','Road condition',f.roadVC>1?choose('容量を超過','Over capacity'):choose('容量内','Within capacity'))];
     if(has('roadPassenger','roadFreight','roadCapacity','roadSegment')) {
@@ -1110,11 +1108,7 @@ window.enrichCityArticle = (source, locale) => {
     if (cancel) cancel.disabled = applying;
     text('stationExtensionCancel', inspectionCopy('キャンセル','Cancel'));
     const concourse = document.getElementById('stationConcourse');
-    if (concourse) concourse.hidden = !visible;
-    text('stationConcourseTitle', inspectionCopy('コンコース容量の拡張', 'Concourse capacity'));
-    text('stationConcourseHint', inspectionCopy(
-      '容量拡張は未実装です。売店やエレベーターの追加とホーム延長では、改札・コンコース容量は増えません。',
-      'Not implemented. Shops, elevators and platform extension do not increase gate or concourse capacity.'));
+    if (concourse) concourse.hidden = true;
     renderStationServices(visible);
     renderStationModules();
   };
@@ -1620,9 +1614,9 @@ window.enrichCityArticle = (source, locale) => {
   const knownCityFeedIds = new Set();
   const unreadCityFeedIds = new Set();
   const tierLabel = tier => (currentLocale() === 'en-US' ?
-    { crucial:'Critical', important:'Important', daily:'Update' } :
-    { crucial:'緊急', important:'重要', daily:'日常' })[tier] ||
-    (currentLocale() === 'en-US' ? 'Update' : '日常');
+    { crucial:'▲ Critical', important:'● Important', daily:'· Update' } :
+    { crucial:'▲ 緊急', important:'● 重要', daily:'・日常' })[tier] ||
+    (currentLocale() === 'en-US' ? '· Update' : '・日常');
   const utilityLabels = {
     electricity:'電力', water:'上水', sewage:'下水', waste:'ごみ処理', telecommunications:'通信'
   };

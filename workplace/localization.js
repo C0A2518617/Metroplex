@@ -771,8 +771,7 @@
     '例: date, value':'e.g. date, value', '例: population.csv':'e.g. population.csv',
     '例: 子供 / 総人口':'e.g. Children / Total Population', '例: 年少人口比率':'e.g. Child Population Share',
 
-    '一時停止中':'Paused', 'ゲームに戻る':'Return to Game', '設定':'Settings', '保存':'Save', '読み込み':'Load',
-    '読み込み（準備中）':'Load (Coming Soon)', 'MOD（準備中）':'Mods (Coming Soon)', '終了':'Exit',
+    '一時停止中':'Paused', 'ゲームに戻る':'Return to Game', '設定':'Settings', '保存':'Save', '読み込み':'Load', '終了':'Exit',
     'デスクトップへ戻る':'Exit to Desktop', 'タイトル画面へ戻る':'Return to Title', 'キャンセル':'Cancel',
     'Metroplex タイトル画面':'Metroplex Title Screen', '都市運営システム':'City Operations System',
     '都市を続ける':'Continue City', '都市を読み込む':'Load City', '新しい都市':'New City',

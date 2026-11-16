@@ -178,6 +178,9 @@ void GameSession::unlock_for(MilestoneId milestone) {
         std::span<const UnlockId>{settlement_rewards} : milestone == MilestoneId::Town ?
             std::span<const UnlockId>{town_rewards} : std::span<const UnlockId>{};
     for (const auto reward : rewards) if (!unlock_exists(reward)) unlocked_.push_back(reward);
+    if (rules_.mode != GameMode::Sandbox) {
+        pending_milestone_grant_ += milestone_grant_amount(milestone);
+    }
 }
 
 bool GameSession::unlock_exists(UnlockId id) const noexcept { return contains<UnlockId>(unlocked_, id); }

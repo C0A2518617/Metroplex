@@ -392,9 +392,9 @@ DisasterAdvanceReport DisasterSystem::advance(std::uint64_t tick,
                 return;
             }
             if (exposure(event, midpoint_x, midpoint_z, terrain) * event.severity < 0.45) return;
-            if (std::none_of(state_.closed_roads.begin(), state_.closed_roads.end(),
-                [&](const auto& item) { return item.id == segment.id; })) {
+            if (!closed_road_ids_.contains(segment.id)) {
                 state_.closed_roads.push_back({segment.id, segment.capacity, segment.free_flow_cost});
+                closed_road_ids_.insert(segment.id);
                 const double disrupted_capacity = std::max(0.001, segment.capacity * 0.01);
                 const double disrupted_cost = std::min(1.0e12, segment.free_flow_cost * 100.0);
                 if (roads.update_segment_capacity(segment.id, disrupted_capacity) &&
@@ -660,9 +660,22 @@ bool DisasterSystem::clear_rubble(building::BuildingReference ref, building::Par
 bool DisasterSystem::repair_road(std::uint64_t id, transport::RoadNetworkSource& roads) {
     const auto it = std::find_if(state_.closed_roads.begin(), state_.closed_roads.end(),
         [&](const auto& item) { return item.id == id; });
-    if (it == state_.closed_roads.end() || !roads.update_segment_capacity(id, it->former_capacity) ||
+    if (it == state_.closed_roads.end()) return false;
+    if (roads.find_segment(id) == nullptr) {
+        state_.closed_roads.erase(it);
+        closed_road_ids_.erase(id);
+        return true;
+    }
+    if (!roads.update_segment_capacity(id, it->former_capacity) ||
         !roads.update_segment_free_flow_cost(id, it->former_cost)) return false;
-    state_.closed_roads.erase(it); return true;
+    state_.closed_roads.erase(it);
+    closed_road_ids_.erase(id);
+    return true;
+}
+
+void DisasterSystem::on_road_removed(std::uint64_t id) noexcept {
+    if (closed_road_ids_.erase(id) == 0U) return;
+    std::erase_if(state_.closed_roads, [&](const auto& item) { return item.id == id; });
 }
 
 bool DisasterSystem::resume_rail(std::uint64_t id, rail::RailNetwork& rail) {
@@ -757,6 +770,9 @@ bool DisasterSystem::restore_persistent_state(const DisasterPersistentState& sta
     exploded_ids_.clear();
     exploded_ids_.reserve(state.exploded_buildings.size());
     for (const auto& item : state.exploded_buildings) exploded_ids_.insert(item.id);
+    closed_road_ids_.clear();
+    closed_road_ids_.reserve(state.closed_roads.size());
+    for (const auto& item : state.closed_roads) closed_road_ids_.insert(item.id);
     return true;
 }
 } // namespace metroplex::simulation

@@ -736,7 +736,7 @@ NewsSnapshot NewsFeed::evaluate(std::uint64_t tick, const NewsInputs& inputs) {
          "Available funds can no longer sustain current services without immediate changes."},
         "Fiscal Recovery Takes Hold",
         "The operating balance and reserves have returned to a sustainable range.");
-    update_stage(vacancy_level_, high_stage(inputs.vacancy, 0.18, 0.30, 0.45),
+    update_stage(vacancy_level_, std::min<std::uint8_t>(2U, high_stage(inputs.vacancy, 0.18, 0.30, 0.45)),
         NewsCategory::Development, "economy.vacancy",
         {"Vacancy Is Increasing",
          "High Vacancy Across the City",

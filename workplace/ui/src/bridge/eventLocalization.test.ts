@@ -12,10 +12,7 @@ describe("event news localization", () => {
   it("translates event starts and ends without leaking internal English names", () => {
     for (const [name, japanese] of [
       ["Regional Recession", "地域不況"], ["Industrial Boom", "産業好況"],
-      ["Commercial Demand Shift", "商業需要の変化"], ["Rail Disruption", "鉄道運行障害"],
-      ["Major Road Disruption", "道路混乱"], ["Migration Surge", "移住増加"],
-      ["Population Decline", "人口減少"], ["Investment Boom", "投資好況"],
-      ["Trade Opportunity", "交易機会"], ["Regional Migration Inflow", "地域流入"],
+      ["Major Road Disruption", "道路混乱"], ["Trade Opportunity", "交易機会"],
     ]) {
       expect(localize(`${name} Begins`, "The event is now affecting conditions across the city.").title).toBe(`${japanese}が発生`);
       expect(localize(`${name} Ends`, "Conditions associated with the event have returned to normal.").title).toBe(`${japanese}が終了`);

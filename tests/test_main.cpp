@@ -14138,6 +14138,35 @@ void game_session_tests() {
     GameSession resumed_demo{demo_hour_rules};
     CHECK(resumed_demo.restore_persistent_state(loaded_demo, &demo_save_error));
     CHECK(resumed_demo.demo_remaining_seconds() == 55U * 60U);
+
+    // F-SIM-05: Later milestones (City, RegionalCenter, Metropolis) grant cash rewards.
+    GameSession milestone_session{rules};
+    milestone_session.start_new_game();
+    ProgressMetrics big_city{};
+    big_city.population = 150'000U;
+    big_city.developed_floor_area = 5'000.0;
+    big_city.municipal_revenue = 5'000.0;
+    big_city.service_coverage = 0.90;
+    big_city.rail_ridership = 5'000.0;
+    big_city.freight_access = 0.90;
+    big_city.employment = 100'000.0;
+    big_city.cash = 10'000.0;
+    for (std::uint64_t step = 1U; step <= 5U; ++step) {
+        milestone_session.tick(step, big_city);
+    }
+    const double grant = milestone_session.consume_milestone_grant();
+    CHECK(std::abs(grant - (250'000.0 + 600'000.0 + 1'500'000.0)) < 1.0e-6);
+    CHECK(milestone_session.consume_milestone_grant() == 0.0);
+    metroplex::finance::MunicipalFinanceSystem grant_finance(1U);
+    const double cash_before = grant_finance.cash_balance();
+    CHECK(grant_finance.receive_grant(grant, "milestone_test"));
+    CHECK(std::abs(grant_finance.cash_balance() - (cash_before + grant)) < 1.0e-6);
+    CHECK(grant_finance.validate_invariants());
+
+    // F-APP-04: default_settings selects a valid supported language ("ja" or "en").
+    const auto sys_defaults = metroplex::shipping::default_settings();
+    CHECK(sys_defaults.valid());
+    CHECK(sys_defaults.language == "ja" || sys_defaults.language == "en");
     resumed_demo.advance_demo_play_time(std::chrono::minutes(1));
     CHECK(resumed_demo.demo_remaining_seconds() == 54U * 60U);
     std::error_code remove_demo_error;

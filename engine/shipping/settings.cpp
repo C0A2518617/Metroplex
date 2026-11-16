@@ -8,6 +8,10 @@
 #include <limits>
 #include <string_view>
 
+#ifdef _WIN32
+#include <Windows.h>
+#endif
+
 namespace metroplex::shipping {
 namespace {
 constexpr std::uint32_t current_settings_version = 2U;
@@ -49,7 +53,14 @@ bool SettingsState::valid() const noexcept {
         music_track < 6U && (language == "ja" || language == "en");
 }
 
-SettingsState default_settings() noexcept { return {}; }
+SettingsState default_settings() noexcept {
+    SettingsState settings{};
+#ifdef _WIN32
+    const LANGID ui_lang = GetUserDefaultUILanguage();
+    settings.language = PRIMARYLANGID(ui_lang) == LANG_JAPANESE ? "ja" : "en";
+#endif
+    return settings;
+}
 
 bool save_settings(const std::filesystem::path& path, const SettingsState& settings, std::string* error) {
     if (!settings.valid()) return fail(error, "invalid settings");

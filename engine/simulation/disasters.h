@@ -116,6 +116,7 @@ public:
     [[nodiscard]] bool is_rubble(building::BuildingReference building) const noexcept;
     bool clear_rubble(building::BuildingReference building, building::ParcelBuildingSystem& buildings);
     bool repair_road(std::uint64_t id, transport::RoadNetworkSource& roads);
+    void on_road_removed(std::uint64_t id) noexcept;
     bool resume_rail(std::uint64_t id, rail::RailNetwork& rail);
     bool repair_power(std::uint64_t id, power::PowerNetwork& power);
     [[nodiscard]] bool power_repair_blocked(std::uint64_t id) const noexcept;
@@ -130,6 +131,7 @@ private:
     DisasterPersistentState state_{};
     std::unordered_set<building::BuildingId> rubble_ids_;
     std::unordered_set<building::BuildingId> exploded_ids_;
+    std::unordered_set<std::uint64_t> closed_road_ids_;
 };
 
 } // namespace metroplex::simulation

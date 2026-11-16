@@ -321,10 +321,9 @@ describe("station extension safety and presentation", () => {
     for (const cars of [3, 8, 10, 12, 15]) expect(ui.node(`stationExtensionCars${cars}`).disabled).toBe(true);
   });
 
-  it("separates the unavailable concourse upgrade and explains identity preservation", () => {
+  it("hides the unavailable concourse upgrade and explains identity preservation", () => {
     const ui = previewUi();
-    expect(ui.node("stationConcourse").hidden).toBe(false);
-    expect(ui.node("stationConcourseHint").textContent).toContain("Not implemented");
+    expect(ui.node("stationConcourse").hidden).toBe(true);
     expect(ui.node("stationExtensionIdentity").textContent).toContain("Station #7, layout and connection IDs");
     expect(ui.node("stationExtensionSummary").textContent).toContain("10 cars · 205 m");
     ui.send(base, { visible: false, kind: "station", id: 7 });
