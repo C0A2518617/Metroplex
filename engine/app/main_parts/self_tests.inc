@@ -838,6 +838,21 @@
             smoke_metro_overview.overlay.structural_values = {0U, 0U, 0U};
             smoke_metro_overview.bounds = {-1.0, -1.0, 1.0, 1.0};
             smoke_metro_overview.content_hash = 0x53544d4554524f31ULL;
+
+            // Verify DX12 device-lost detection and recovery path.
+            bool caught_device_lost = false;
+            try {
+                renderer.simulate_device_failure_for_test();
+            } catch (const graphics::dx12::Dx12DeviceLostError&) {
+                caught_device_lost = true;
+            }
+            if (!caught_device_lost || !renderer.recover_from_device_loss() ||
+                renderer.device_recovery_count() != 1U) {
+                throw std::runtime_error("DX12 device-lost recovery regression");
+            }
+            check_upload(renderer.update_terrain_pages(terrain_cache.pages()));
+            renderer.render_frame();
+            core::log(core::LogLevel::Info, "DX12 device-lost recovery smoke test passed");
         }
         enum class PerfInfoView : std::uint8_t { None, Economy, LandValue, Power, Water, Sewage, Air, Other };
         constexpr std::array<std::string_view,8> perf_info_names{
