@@ -266,18 +266,31 @@ bool read_state(Reader& reader, std::uint32_t version,
              read_private_development_market(reader, state)));
 }
 
-bool validate(const building::ParcelBuildingPersistentState& state) {
-    if (!building::PrivateDevelopmentLedger::validate_state(state.private_development_ledger)) return false;
-    if (!valid_private_development_market(state.private_development_market, state.dirty_chunks.size())) return false;
-    if (state.dirty_chunks.empty()) return false; building::ParcelBuildingSystem candidate(state.dirty_chunks.size(), state.config); return candidate.restore_persistent_state(state);
+bool validate(const building::ParcelBuildingPersistentState& state, std::string* detail = nullptr) {
+    if (!building::PrivateDevelopmentLedger::validate_state(state.private_development_ledger, detail)) {
+        if (detail && detail->empty()) *detail = "invalid private development ledger";
+        return false;
+    }
+    if (!valid_private_development_market(state.private_development_market, state.dirty_chunks.size())) {
+        if (detail) *detail = "invalid private development market";
+        return false;
+    }
+    if (state.dirty_chunks.empty()) {
+        if (detail) *detail = "empty dirty chunks";
+        return false;
+    }
+    building::ParcelBuildingSystem candidate(state.dirty_chunks.size(), state.config);
+    return candidate.restore_persistent_state(state, detail);
 }
 
 } // namespace
 
 bool encode_building_state(const building::ParcelBuildingPersistentState& state,
     std::vector<std::uint8_t>& bytes, BuildingSaveError* error) {
-    if (!validate(state)) {
-        set_error(error, BuildingSaveErrorCode::InvalidState, "building state is invalid");
+    std::string detail;
+    if (!validate(state, &detail)) {
+        set_error(error, BuildingSaveErrorCode::InvalidState,
+            detail.empty() ? "building state is invalid" : detail.c_str());
         return false;
     }
     Writer payload;

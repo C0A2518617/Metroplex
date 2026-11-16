@@ -400,13 +400,18 @@ bool PrivateDevelopmentLedger::validate_state(const S& s,std::string* error){
  const auto close_scaled=[&](double a,double b,double scale){
   return std::isfinite(a)&&std::isfinite(b)&&std::abs(a-b)<=64.0*std::numeric_limits<double>::epsilon()*std::max({1.0,std::abs(a),std::abs(b),std::abs(scale)});
  };
- if(!close(s.reserved,reserved)||!close(s.reserved,open_credit)||!close(s.inventory_units,inventory)||
-    !close(s.supplier_paid,paid)||!close(s.principal_repaid,repaid)||!close(s.interest_paid,interest_paid)||
-    !close(s.business_surplus_received,surplus)||!close(s.cash_withdrawn,withdrawn)||
-    !close_scaled(s.cash,cash,s.business_surplus_received)||
-    !close_scaled(s.principal,principal,s.supplier_paid)||
-    !close_scaled(s.unpaid_interest,interest,s.interest_accrued)||
-    !close(s.interest_accrued,accrued))return bad("developer accounting mismatch");
+ if(!close_scaled(s.reserved,reserved,s.supplier_paid))return bad("developer accounting mismatch: reserved");
+ if(!close_scaled(s.reserved,open_credit,s.supplier_paid))return bad("developer accounting mismatch: open_credit");
+ if(!close(s.inventory_units,inventory))return bad("developer accounting mismatch: inventory");
+ if(!close(s.supplier_paid,paid))return bad("developer accounting mismatch: supplier_paid");
+ if(!close(s.principal_repaid,repaid))return bad("developer accounting mismatch: principal_repaid");
+ if(!close(s.interest_paid,interest_paid))return bad("developer accounting mismatch: interest_paid");
+ if(!close(s.business_surplus_received,surplus))return bad("developer accounting mismatch: surplus");
+ if(!close(s.cash_withdrawn,withdrawn))return bad("developer accounting mismatch: withdrawn");
+ if(!close_scaled(s.cash,cash,s.business_surplus_received))return bad("developer accounting mismatch: cash");
+ if(!close_scaled(s.principal,principal,s.supplier_paid))return bad("developer accounting mismatch: principal");
+ if(!close_scaled(s.unpaid_interest,interest,s.interest_accrued))return bad("developer accounting mismatch: unpaid_interest");
+ if(!close(s.interest_accrued,accrued))return bad("developer accounting mismatch: interest_accrued");
  return true;
 }
 bool PrivateDevelopmentLedger::validate_invariants(std::string* e) const{return validate_state(state_,e);}

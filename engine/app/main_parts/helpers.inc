@@ -201,6 +201,9 @@ metroplex::finance::MunicipalFinanceConfig finance_config_for_difficulty(
     config.accounting_period_ticks = metroplex::game::realtime_ticks_per_city_month;
     config.annual_period_ticks = metroplex::game::realtime_ticks_per_city_month * 12U;
     config.policy_period_ticks = metroplex::game::realtime_ticks_per_city_month;
+    config.tax_rates = {0.036, 0.036, 0.036, 0.036};
+    config.income_tax_rate = 0.08;
+    config.sales_tax_rate = 0.05;
     config.initial_cash = starting_cash;
     config.initial_reserve = starting_cash * 0.10;
     for (auto& value : config.civic_cost_per_capacity)

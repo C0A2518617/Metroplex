@@ -487,7 +487,7 @@ const auto roads_zones_public_services_month = [&](const tenk_gate::Sample& samp
     // Do not spend the infrastructure reserve on discretionary facilities.
     // A later expansion gets another opportunity once basic supply recovers.
     const auto weakest_utility=*std::min_element(roads_zones_utility_minimum.begin(),roads_zones_utility_minimum.end());
-    if (weakest_utility < 0.5 || visual_finance.available_construction_cash() < 10000.0) {
+    if (weakest_utility < 0.5 || visual_finance.available_construction_cash() < 4500.0) {
         roads_zones_gate.audit("public_services_deferred",utility_tick,
             "\"utility_minimum\":"+tenk_gate::json_number(weakest_utility)+
             ",\"construction_cash\":"+tenk_gate::json_number(visual_finance.available_construction_cash()));
@@ -586,12 +586,73 @@ const auto roads_zones_public_services_month = [&](const tenk_gate::Sample& samp
                 return roads_zones_gate.facilities_built()[kind]>before;
             }
         }
+        // Fall back to full road-network siting so civic services can place along
+        // block edges or outer avenues when block interiors are already zoned.
+        placement::PlacementRequest request{};
+        request.width=dims.first; request.depth=dims.second;
+        request.construction_cost=scaled_construction_cost(is_civic ? civic_facility_cost : utility_facility_gameplay_spec(utility).construction_cost);
+        request.capacity=is_civic ? civic_facility_capacity : utility_facility_gameplay_spec(utility).capacity;
+        request.service_coverage=0.85; request.road_connection_radius=3.0;
+        int min_bx=0, max_bx=0, min_bz=0, max_bz=0;
+        for (const auto& b : roads_zones_blocks) {
+            min_bx=std::min(min_bx,b.first); max_bx=std::max(max_bx,b.first);
+            min_bz=std::min(min_bz,b.second); max_bz=std::max(max_bz,b.second);
+        }
+        const double band=std::max(dims.first,dims.second)+8.0;
+        const placement::FacilitySitingBounds bounds{
+            roads_zones_initial_left+min_bx*512.0-band, roads_zones_initial_bottom+min_bz*512.0-band,
+            roads_zones_initial_left+(max_bx+1)*512.0+band, roads_zones_initial_bottom+(max_bz+1)*512.0+band};
+        const placement::FacilitySitingPoint target{
+            roads_zones_initial_left+x*512.0+256.0, roads_zones_initial_bottom+z*512.0+256.0};
+        const auto sited=placement::find_facility_site(request,road_source,obstacles,bounds,target,{},
+            [&](const placement::PlacementObstacle& f) -> placement::FacilitySitingCheck {
+                const building::ParcelFootprint fp{f.x,f.z,f.width,f.depth,f.rotation};
+                if (footprint_intersects_surface_road(road_source,fp)) return {"RoadOccupied"};
+                if (footprint_intersects_surface_rail(rail_network,fp)) return {"RailOccupied"};
+                if (!terrain_supports_parcel_facility(terrain_heightfield,fp)) return {"TerrainUneven"};
+                const auto extrema=terrain::sample_footprint_render_height_extrema(terrain_heightfield,
+                    {f.x,f.z,f.width,f.depth,f.rotation});
+                if (!extrema) return {"TerrainUneven"};
+                return {"",extrema->relief()};
+            });
+        if (sited.site) {
+            const auto& f=sited.site->footprint;
+            std::uint64_t id=0;
+            if (is_civic) {
+                const auto* chunk=utility_world.find_nearest_world_chunk(f.x,f.z,zoning.config().chunk_world_size);
+                if (chunk) id=player_commands.enqueue(ui::PlaceCivicCommand{service,chunk->coord(),f.x,f.z,f.rotation,civic_facility_capacity});
+            } else {
+                id=player_commands.enqueue(ui::PlaceUtilityFacilityCommand{utility,f.x,f.z,f.rotation,request.capacity});
+            }
+            if (id) {
+                const auto before=roads_zones_gate.facilities_built()[kind];
+                roads_zones_gate.register_facility_command(id,kind,f.x,f.z);
+                process_player_commands();
+                return roads_zones_gate.facilities_built()[kind]>before;
+            }
+        }
         roads_zones_gate.audit("optional_facility_no_site",utility_tick,"\"kind\":"+std::to_string(kind));
         return false;
     };
     const auto& counts=roads_zones_gate.facilities_built();
     if (sample.population>500 && sample.population > counts[8]*3000.0*0.8)
         place_optional(8,true);
+    if (roads_zones_pending_civic_block==0 &&
+        game_session.is_unlocked(game::UnlockId::CivicServices) &&
+        weakest_utility >= 0.60 && visual_finance.available_construction_cash() >= 5500.0) {
+        std::size_t best_service = 0;
+        double lowest_ratio = 0.50;
+        for (std::size_t i = 0; i < 4; ++i) {
+            const auto& service = visual_civic.services()[i];
+            if (service.total_demand <= 0.0) continue;
+            const double ratio = std::clamp(service.total_delivered / service.total_demand, 0.0, 1.0);
+            if (ratio < lowest_ratio) { lowest_ratio = ratio; best_service = i; }
+        }
+        if (lowest_ratio < 0.50) {
+            roads_zones_gate.audit("civic_selection",utility_tick,"\"policy_seed\":"+std::to_string(roads_zones_policy_seed)+",\"choice\":"+std::to_string(best_service));
+            place_optional(3 + best_service, false);
+        }
+    }
     if (roads_zones_pending_civic_block!=0) {
         std::array<double,4> ratios{};
         for (std::size_t i=0;i<ratios.size();++i) {
@@ -820,14 +881,14 @@ const auto roads_zones_expand_month = [&](const tenk_gate::Sample& sample) {
         if (facility_built) return;
     }
     if (sample.completed_housing_people_capacity <= 0.0 ||
-        sample.population < 0.8 * sample.completed_housing_people_capacity ||
-        sample.month - roads_zones_last_expansion_month < 3) return;
+        sample.population < 0.70 * sample.completed_housing_people_capacity ||
+        sample.month - roads_zones_last_expansion_month < 2) return;
     const bool western_district=std::any_of(roads_zones_blocks.begin(),roads_zones_blocks.end(),
         [](const auto& block) { return block.first<0; });
     const bool waste_shortage=western_district && sample.population>500 &&
         sample.population>roads_zones_gate.facilities_built()[8]*3000.0*0.8;
     if (roads_zones_public_services && (roads_zones_pending_civic_block!=0 || waste_shortage) &&
-        visual_finance.available_construction_cash()<10000.0) {
+        visual_finance.available_construction_cash()<4500.0) {
         roads_zones_gate.audit("expansion_waiting_for_service_reserve",utility_tick,
             "\"construction_cash\":"+tenk_gate::json_number(visual_finance.available_construction_cash()));
         return;
@@ -871,13 +932,13 @@ const auto roads_zones_expand_month = [&](const tenk_gate::Sample& sample) {
     roads_zones_gate.register_expansion_command(sequence); process_player_commands();
     bool road_deferred = roads_zones_gate.take_expansion_road_deferred();
     if (road_deferred && roads_zones_municipal_bonds) {
-        const double cash = visual_finance.cash_balance();
+        const double available_cash = visual_finance.available_construction_cash();
         const double required_cash = static_cast<double>(grid.requests.size()) * 512.0 + 1024.0;
         const auto capacity = visual_finance.borrowing_capacity(20U);
-        const auto amount = tenk_gate::facility_bond_amount(cash, required_cash, capacity,
+        const auto amount = tenk_gate::facility_bond_amount(available_cash, required_cash, capacity,
             visual_finance.config().maximum_borrowing_per_period,
             visual_finance.current_cash_flow().borrowing);
-        if (amount > 0.0 && cash + amount >= required_cash) {
+        if (amount > 0.0 && available_cash + amount >= required_cash) {
             const auto bond_seq = player_commands.enqueue(ui::IssueMunicipalBondCommand{amount, 20U});
             roads_zones_gate.register_bond_command(bond_seq);
             process_player_commands();

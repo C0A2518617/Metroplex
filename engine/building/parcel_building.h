@@ -193,13 +193,13 @@ struct ParcelBuildingConfig {
     // evaluated once per real-time second at x1 so a zoning action becomes a
     // readable permit stream instead of a frame-sized construction burst.
     std::uint32_t update_period = 20;
-    std::uint32_t maximum_parcel_evaluations = 512;
+    std::uint32_t maximum_parcel_evaluations = 768;
     std::uint32_t maximum_building_evaluations = 512;
     // Construction permits are intentionally a small visual/economic stream.
     // Large synchronized waves make both the city and the frame time jump.
-    std::uint32_t maximum_starts = 2;
+    std::uint32_t maximum_starts = 5;
     double development_threshold = 0.44;
-    double redevelopment_threshold = 0.70;
+    double redevelopment_threshold = 0.62;
     double minimum_utility_service = 0.35;
     double minimum_land_value = 0.12;
     double minimum_freight_access = 0.20;
@@ -212,9 +212,9 @@ struct ParcelBuildingConfig {
     double recovery_occupancy = 0.48;
     // 20/40/75 seconds at x1. The existing 16-step construction proxy can now
     // show foundation, frame and fit-out progress instead of flashing by.
-    std::uint32_t construction_duration_low = 400;
-    std::uint32_t construction_duration_medium = 800;
-    std::uint32_t construction_duration_high = 1500;
+    std::uint32_t construction_duration_low = 200;
+    std::uint32_t construction_duration_medium = 400;
+    std::uint32_t construction_duration_high = 800;
 };
 
 struct ParcelDevelopmentInput {

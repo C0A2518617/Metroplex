@@ -3356,7 +3356,10 @@ bool write_world(std::ostream& output, const WorldSaveState& state, SaveReport* 
         if (state.has_parcel_buildings) {
             BuildingSaveError building_error;
             if (!encode_building_state(state.parcel_buildings, validation_bytes, &building_error)) {
-                error(error_out, SaveErrorCode::InvalidRecord, "parcel building save state is invalid");
+                const auto detail = building_error.message.empty() ?
+                    std::string("parcel building save state is invalid") :
+                    "parcel building save state is invalid: " + building_error.message;
+                error(error_out, SaveErrorCode::InvalidRecord, detail.c_str());
                 return false;
             }
         }

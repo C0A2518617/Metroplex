@@ -1128,9 +1128,9 @@ BuildingReference ParcelBuildingSystem::create_direct_building(std::uint32_t chu
     entity.use_shares = {}; entity.use_shares[static_cast<std::size_t>(spec->use)] = 1.0;
     entity.residential_capacity = double(physical_residential_dwelling_units(footprint,
         entity.floor_count, entity.use_shares[0]));
-    entity.commercial_capacity = entity.floor_area * entity.use_shares[1] / 32.0;
-    entity.industrial_capacity = entity.floor_area * entity.use_shares[2] / 55.0;
-    entity.office_capacity = entity.floor_area * entity.use_shares[static_cast<std::size_t>(BuildingUse::Office)] / 38.0;
+    entity.commercial_capacity = entity.floor_area * entity.use_shares[1] / 20.0;
+    entity.industrial_capacity = entity.floor_area * entity.use_shares[2] / 28.0;
+    entity.office_capacity = entity.floor_area * entity.use_shares[static_cast<std::size_t>(BuildingUse::Office)] / 22.0;
     entity.employment_capacity = entity.commercial_capacity + entity.industrial_capacity + entity.office_capacity;
     entity.variation_seed = spec->photo_palette_variation && visual_seed!=0 ? visual_seed :
         building::direct_building_variation_seed(*spec,next_building_id_);
@@ -1282,9 +1282,9 @@ BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, 
     else building.use_shares[static_cast<std::size_t>(use)] = 1.0;
     building.residential_capacity = static_cast<double>(physical_residential_dwelling_units(
         parcel.footprint, building.floor_count, building.use_shares[0]));
-    building.commercial_capacity = building.floor_area * building.use_shares[1] / 32.0;
-    building.industrial_capacity = building.floor_area * building.use_shares[2] / 55.0;
-    building.office_capacity = building.floor_area * building.use_shares[static_cast<std::size_t>(BuildingUse::Office)] / 38.0;
+    building.commercial_capacity = building.floor_area * building.use_shares[1] / 20.0;
+    building.industrial_capacity = building.floor_area * building.use_shares[2] / 28.0;
+    building.office_capacity = building.floor_area * building.use_shares[static_cast<std::size_t>(BuildingUse::Office)] / 22.0;
     building.employment_capacity = building.commercial_capacity + building.industrial_capacity + building.office_capacity;
     building.lifecycle = BuildingLifecycleState::UnderConstruction; building.condition = 1.0; building.construction_started_tick = tick_value;
     building.construction_year = current_calendar_year_;
@@ -1402,10 +1402,10 @@ bool ParcelBuildingSystem::start_redevelopment(BuildingEntity& building,
         building.use_shares = mixed_tenant_shares(input);
     building.residential_capacity = static_cast<double>(physical_residential_dwelling_units(
         parcel->footprint, building.floor_count, building.use_shares[0]));
-    building.commercial_capacity = building.floor_area * building.use_shares[1] / 32.0;
-    building.industrial_capacity = building.floor_area * building.use_shares[2] / 55.0;
+    building.commercial_capacity = building.floor_area * building.use_shares[1] / 20.0;
+    building.industrial_capacity = building.floor_area * building.use_shares[2] / 28.0;
     building.office_capacity = building.floor_area *
-        building.use_shares[static_cast<std::size_t>(BuildingUse::Office)] / 38.0;
+        building.use_shares[static_cast<std::size_t>(BuildingUse::Office)] / 22.0;
     building.employment_capacity = building.commercial_capacity +
         building.industrial_capacity + building.office_capacity;
     building.residential_occupancy = std::min(building.residential_occupancy,
@@ -1491,9 +1491,9 @@ void ParcelBuildingSystem::update_building(BuildingEntity& building, const Parce
             building.residential_capacity = residential_parcel ?
                 static_cast<double>(physical_residential_dwelling_units(
                     residential_parcel->footprint, building.floor_count, building.use_shares[0])) : 0.0;
-            building.commercial_capacity = building.floor_area * building.use_shares[1] / 32.0;
-            building.industrial_capacity = building.floor_area * building.use_shares[2] / 55.0;
-            building.office_capacity = building.floor_area * building.use_shares[office] / 38.0;
+            building.commercial_capacity = building.floor_area * building.use_shares[1] / 20.0;
+            building.industrial_capacity = building.floor_area * building.use_shares[2] / 28.0;
+            building.office_capacity = building.floor_area * building.use_shares[office] / 22.0;
             building.employment_capacity = building.commercial_capacity +
                 building.industrial_capacity + building.office_capacity;
             building.residential_occupancy = std::min(building.residential_occupancy,
