@@ -64,6 +64,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -79,6 +80,12 @@ struct BuildingDetailResult;
 
 namespace metroplex::graphics::dx12 {
 struct VirtualMaterialAtlasResources;
+
+/// Thrown when DirectX 12 reports device removal, reset, or hang so the host can attempt recovery.
+class Dx12DeviceLostError final : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error;
+};
 
 class Dx12Buffer final : public rhi::Buffer {
 public:
@@ -838,6 +845,9 @@ public:
     // Deterministic shipping-test hook for the same error-reporting path used
     // by Present, queue signaling, resize and fence timeouts.
     void simulate_device_failure_for_test() const;
+    /// Reconstructs the DirectX 12 device, swapchain, pipelines, and resident resources after device loss.
+    bool recover_from_device_loss() noexcept;
+    [[nodiscard]] std::size_t device_recovery_count() const noexcept { return device_recovery_count_; }
     [[nodiscard]] std::string_view backend_name() const noexcept override { return "DirectX 12"; }
 
     enum class DrawPass : std::size_t { ShadowStatic, ShadowLive, ShadowCopy, BuildingMesh, BuildingTiles, BuildingWind, Terrain, TransportBase, TransportOpaque, TransportTransparent, Roads, Vegetation, Details, Instances, Glass, Water, Post, Ui, Other, Count };
@@ -2473,6 +2483,7 @@ private:
     std::vector<std::unique_ptr<Dx12Buffer>> reusable_upload_buffers_;
     std::unordered_map<ID3D12Resource*, UINT64> default_resident_;
     UINT64 default_resident_bytes_ = 0;
+    std::size_t device_recovery_count_ = 0U;
 };
 
 } // namespace metroplex::graphics::dx12

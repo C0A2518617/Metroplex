@@ -353,23 +353,43 @@ void Dx12Renderer::throw_if_failed(HRESULT result, const char* operation) {
     }
 }
 
+namespace {
+
+bool is_device_lost_hresult(HRESULT result, HRESULT removed_reason) noexcept {
+    if (result == DXGI_ERROR_DEVICE_REMOVED || result == DXGI_ERROR_DEVICE_RESET ||
+        result == DXGI_ERROR_DEVICE_HUNG || result == DXGI_ERROR_DRIVER_INTERNAL_ERROR) {
+        return true;
+    }
+    return removed_reason != S_OK && removed_reason != DXGI_ERROR_INVALID_CALL;
+}
+
+} // namespace
+
 void Dx12Renderer::throw_if_device_failed(HRESULT result, const char* operation) const {
     if (SUCCEEDED(result)) return;
     const HRESULT removed_reason = device_ ? device_->GetDeviceRemovedReason() : S_OK;
-    throw std::runtime_error(std::format(
+    auto message = std::format(
         "{} failed (HRESULT 0x{:08X}, adapter '{}', device-removed reason 0x{:08X})",
         operation, static_cast<unsigned long>(result), adapter_name_,
-        static_cast<unsigned long>(removed_reason)));
+        static_cast<unsigned long>(removed_reason));
+    if (is_device_lost_hresult(result, removed_reason)) {
+        throw Dx12DeviceLostError(std::move(message));
+    }
+    throw std::runtime_error(std::move(message));
 }
 
 void Dx12Renderer::wait_for_gpu_fence(const char* operation) const {
     const DWORD result = WaitForSingleObject(fence_event_, 10'000U);
     if (result == WAIT_OBJECT_0) return;
     const HRESULT removed_reason = device_ ? device_->GetDeviceRemovedReason() : S_OK;
-    throw std::runtime_error(std::format(
+    auto message = std::format(
         "{} did not complete within 10 seconds (wait {}, adapter '{}', device-removed reason 0x{:08X})",
         operation, static_cast<unsigned long>(result), adapter_name_,
-        static_cast<unsigned long>(removed_reason)));
+        static_cast<unsigned long>(removed_reason));
+    if (removed_reason != S_OK && removed_reason != DXGI_ERROR_INVALID_CALL) {
+        throw Dx12DeviceLostError(std::move(message));
+    }
+    throw std::runtime_error(std::move(message));
 }
 
 void Dx12Renderer::initialize(HWND window, std::uint32_t width, std::uint32_t height) {
@@ -15975,6 +15995,28 @@ void Dx12Renderer::wait_idle() {
 
 void Dx12Renderer::simulate_device_failure_for_test() const {
     throw_if_device_failed(DXGI_ERROR_DEVICE_REMOVED, "Simulated GPU operation");
+}
+
+bool Dx12Renderer::recover_from_device_loss() noexcept {
+    if (!window_ || extent_.width == 0U || extent_.height == 0U) return false;
+    const HWND window = window_;
+    const std::uint32_t width = extent_.width;
+    const std::uint32_t height = extent_.height;
+    core::log(core::LogLevel::Warning, "Attempting DirectX 12 device recovery after device loss");
+    shutdown();
+    try {
+        initialize(window, width, height);
+        ++device_recovery_count_;
+        core::log_format(core::LogLevel::Info, "DirectX 12 device recovery succeeded (count={})",
+            device_recovery_count_);
+        return true;
+    } catch (const std::exception& error) {
+        core::log_format(core::LogLevel::Error, "DirectX 12 device recovery failed: {}", error.what());
+        return false;
+    } catch (...) {
+        core::log(core::LogLevel::Error, "DirectX 12 device recovery failed with unknown error");
+        return false;
+    }
 }
 
 void Dx12Renderer::shutdown() noexcept {

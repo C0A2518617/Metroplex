@@ -109,7 +109,15 @@
                         }
                     }
 #endif
-                    renderer.render_frame();
+                    try {
+                        renderer.render_frame();
+                    } catch (const graphics::dx12::Dx12DeviceLostError& error) {
+                        core::log_format(core::LogLevel::Error, "DX12 device lost during frame render: {}", error.what());
+                        if (!renderer.recover_from_device_loss()) throw;
+                        geometry_dirty = true;
+                        props_dirty = true;
+                        renderer.render_frame();
+                    }
                     // Optional BAT-play sampling. Buffer the rows so tracing
                     // does not add a synchronous log flush to each frame.
                     static auto zoom_lod_trace = [] {
