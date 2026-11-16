@@ -15497,9 +15497,15 @@ void shipping_demo_save_tests() {
     settings.frame_rate_limit = 120U;
     settings.graphics = shipping::GraphicsPreset::Cinematic;
     settings.cinematic_lens = true;
+    settings.key_bindings.move_forward = 'I';
+    settings.key_bindings.rotate_right = 'O';
     CHECK(std::string_view(shipping::graphics_preset_name(settings.graphics)) == "Cinematic");
     CHECK(!shipping::default_settings().cinematic_lens);
     CHECK(shipping::save_settings(paths.settings_path, settings, &error)); shipping::SettingsState restored_settings{}; CHECK(shipping::load_settings(paths.settings_path, restored_settings, &error)); CHECK(restored_settings.width == 1920U && restored_settings.muted && restored_settings.autosave_interval_seconds == 300U);
+    CHECK(restored_settings.key_bindings.move_forward == 'I' && restored_settings.key_bindings.rotate_right == 'O');
+    auto invalid_key = restored_settings;
+    invalid_key.key_bindings.move_forward = 0U;
+    CHECK(!invalid_key.valid());
     restored_settings.autosave_interval_seconds = 0U;
     CHECK(restored_settings.graphics == shipping::GraphicsPreset::Cinematic);
     CHECK(restored_settings.cinematic_lens);

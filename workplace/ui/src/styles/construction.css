@@ -224,6 +224,25 @@ body[data-ui-density="accessible"] .mp-construction-tray .mp-tool-card { min-hei
 .side-panel.open { animation:mp-panel-enter 140ms ease-out both; }
 body[data-material-motion="reduce"] .mp-feature-tray,body[data-material-motion="reduce"] .side-panel.open { animation:none; }
 .hud-control-tooltip { pointer-events:none; }
+.mp-option-button { position:relative; }
+.mp-option-button[aria-label]:is(:hover, :focus-visible)::after {
+  content:attr(aria-label);
+  position:absolute;
+  left:50%;
+  bottom:calc(100% + 6px);
+  transform:translateX(-50%);
+  padding:3px 7px;
+  border-radius:5px;
+  background:rgba(10,18,26,.94);
+  border:1px solid rgba(255,255,255,.22);
+  color:#f4f7fb;
+  font-family:var(--mp-font-ui);
+  font-size:var(--mp-type-caption);
+  line-height:1.2;
+  white-space:nowrap;
+  pointer-events:none;
+  z-index:20;
+}
 
 /* Keep hit targets and their hover cards steady while crossing the strip. */
 #frame .mp-construction-tray .mp-tool-card { scale:none!important; translate:none!important; transform:none!important; }

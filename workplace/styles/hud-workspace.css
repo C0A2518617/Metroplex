@@ -37,7 +37,7 @@ body {
   --mp-news-left: calc(var(--mp-hud-gap, 12px) + var(--mp-hud-cluster, 372px) + 8px);
   --mp-news-width: calc((100% - var(--mp-news-left) - var(--mp-hud-gap, 12px) - 8px) / 2);
   --mp-news-bottom: calc(var(--mp-hud-gap, 12px) + var(--mp-hud-bar, 46px) + 8px);
-  --mp-news-height: min(380px, calc(var(--ui-viewport-height, 100vh) - var(--dock-top, 90px) - var(--mp-hud-bar, 46px) - 36px));
+  --mp-news-height: min(260px, 34vh, calc(var(--ui-viewport-height, 100vh) - var(--dock-top, 90px) - var(--mp-hud-bar, 46px) - 36px));
 }
 :root body #frame #mpHudReport,
 :root body #frame #articleLayer,
