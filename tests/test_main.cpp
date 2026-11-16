@@ -14088,7 +14088,7 @@ void game_session_tests() {
     legacy_snapshot.failure_ticks = realtime_ticks_per_city_month * 100U;
     GameSession legacy_loaded{auto_pause_rules};
     CHECK(legacy_loaded.restore_persistent_state(legacy_snapshot));
-    legacy_loaded.tick(1U, healthy);
+    legacy_loaded.tick(legacy_snapshot.last_tick + 1U, healthy);
     CHECK(!legacy_loaded.paused_for_critical());
     CHECK(legacy_loaded.crisis_status().distress_ticks <= legacy_loaded.crisis_status().grace_ticks);
 

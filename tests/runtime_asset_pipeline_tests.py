@@ -101,7 +101,7 @@ class PipelineTests(unittest.TestCase):
         self.put('assets_source/textures/buildings/one.png')
         names=[f'road{i}.png' for i in range(29)]
         for name in names:self.put('assets_source/textures/roads/'+name)
-        self.put('engine/graphics/dx12/dx12_renderer.cpp',
+        self.put('engine/graphics/dx12/dx12_renderer_textures.cpp',
                  ('const std::array<std::filesystem::path, 29> paths{'+
                   ','.join('texture_root / "'+name+'"' for name in names)+'};').encode())
         self.put('engine/graphics/road_art_contract.h',b'')

@@ -3164,7 +3164,8 @@ int main(int argc,char** argv) {
             "slice = 29U")!=std::string::npos &&
         buildingShader.substr(attachmentBegin,attachmentEnd-attachmentBegin).find(
             "28U")==std::string::npos);
-    const auto rendererSource = read_text(source_root/"engine"/"graphics"/"dx12"/"dx12_renderer.cpp");
+    const auto rendererSource = read_text(source_root/"engine"/"graphics"/"dx12"/"dx12_renderer.cpp") + "\n" +
+        read_text(source_root/"engine"/"graphics"/"dx12"/"dx12_renderer_textures.cpp");
     const auto texturePoolSource = read_text(source_root/"engine"/"graphics"/"dx12"/"texture_pool_runtime.cpp");
     // Every fixture must preserve resident earthwork ownership at Block.
     // A Japan-only Close gate lets the uncut overview bury constructed roads.

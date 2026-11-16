@@ -334,7 +334,7 @@ def main() -> int:
                   "player-facing City Feed still contains misleading satirical incident copy")
     check.require(all(token in ui_source for token in (
                       'window.syncPauseMenu', 'window.handlePauseMenuEscape',
-                      "window.chrome?.webview?.postMessage({ type:'control', name:'PauseResume' })")) and
+                      "postMetroplexMessage({ type:'control', name:'PauseResume' })")) and
                   all(token in runtime for token in (
                       'Boolean(state.pauseMenuOpen)', "pauseAction === 'resume'")) and
                   all(token in native_app for token in (
