@@ -128,13 +128,18 @@ bool valid_building_record(const BuildingEntity& building) noexcept {
 }
 double healthy_committed_vacancy(BuildingUse use) noexcept {
     switch (use) {
-    case BuildingUse::Residential: return 0.12;
+    case BuildingUse::Residential: return 0.18;
     case BuildingUse::Commercial: return 0.16;
     case BuildingUse::Industrial: return 0.20;
-    case BuildingUse::Mixed: return 0.14;
+    case BuildingUse::Mixed: return 0.16;
     case BuildingUse::Office: return 0.16;
     default: return 0.16;
     }
+}
+double development_intensity(const ParcelDevelopmentInput& input, BuildingUse use) noexcept {
+    const double demand = std::clamp(input.demand[static_cast<std::size_t>(use)], 0.0, 1.0);
+    return std::clamp(input.land_value_for(use) * 0.35 + input.accessibility * 0.30 +
+        demand * 0.25 + input.rail_accessibility * 0.15, 0.0, 1.0);
 }
 bool committed_market_can_expand(const ParcelDevelopmentInput& input,
     BuildingUse use) noexcept {
@@ -1261,7 +1266,7 @@ BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, 
     // is not an inventory already delivered to this particular parcel.
     if (private_development_parcel_access_required_ && !private_development_reachable(parcel)) return {};
     BuildingEntity building{}; building.asset_id = 1U + static_cast<std::uint64_t>(use) * 10U;
-    const double intensity = std::clamp(input.land_value_for(use) * 0.40 + input.accessibility * 0.35 + input.rail_accessibility * 0.25, 0.0, 1.0);
+    const double intensity = development_intensity(input, use);
     building.development_level = intensity >= 0.72 ? DevelopmentDensity::High : intensity >= 0.45 ? DevelopmentDensity::Medium : DevelopmentDensity::Low;
     building.development_level = std::min(building.development_level, parcel.maximum_density);
     const bool first_starter_home = input.starter_bootstrap &&
@@ -1634,8 +1639,7 @@ ParcelBuildingMetrics ParcelBuildingSystem::tick(std::uint64_t tick_value,
             const auto raw = pressure_for(parcel, input)[0];
             if (rejection_for(parcel, input, BuildingUse::Residential, raw) !=
                 DevelopmentRejectionReason::None) continue;
-            const auto intensity = std::clamp(input.land_value_for(BuildingUse::Residential) * 0.40 +
-                input.accessibility * 0.35 + input.rail_accessibility * 0.25, 0.0, 1.0);
+            const auto intensity = development_intensity(input, BuildingUse::Residential);
             const auto density = std::min(intensity >= 0.72 ? DevelopmentDensity::High :
                 intensity >= 0.45 ? DevelopmentDensity::Medium : DevelopmentDensity::Low,
                 parcel.maximum_density);

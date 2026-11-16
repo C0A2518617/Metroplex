@@ -201,7 +201,7 @@ struct ParcelBuildingConfig {
     double development_threshold = 0.44;
     double redevelopment_threshold = 0.56;
     double minimum_utility_service = 0.35;
-    double minimum_land_value = 0.12;
+    double minimum_land_value = 0.06;
     double minimum_freight_access = 0.20;
     double pressure_smoothing = 0.20;
     double occupancy_smoothing = 0.15;

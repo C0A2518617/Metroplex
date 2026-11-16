@@ -93,6 +93,7 @@ int main() try {
     ParcelBuildingConfig config;
     config.update_period = 1;
     config.construction_duration_low = 32;
+    config.construction_duration_medium = 64;
     ParcelBuildingSystem city(1, config);
     auto verify = [&](const ParcelBuildingSystem& model) {
         auto snapshot = model.shared_snapshot();
