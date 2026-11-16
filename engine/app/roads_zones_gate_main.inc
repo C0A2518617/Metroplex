@@ -645,7 +645,7 @@ const auto roads_zones_expand_month = [&](const tenk_gate::Sample& sample) {
     }
     // Reserve the side opposite the next spiral block first. Search only the
     // outside of the current block bounding rectangle, where no zones were applied.
-    if (*std::min_element(roads_zones_utility_minimum.begin(), roads_zones_utility_minimum.end()) < 0.5) {
+    if (*std::min_element(roads_zones_utility_minimum.begin(), roads_zones_utility_minimum.end()) < 0.70) {
         int min_x=0, max_x=0, min_z=0, max_z=0;
         for (const auto& block : roads_zones_blocks) {
             min_x=std::min(min_x,block.first); max_x=std::max(max_x,block.first);
@@ -659,7 +659,7 @@ const auto roads_zones_expand_month = [&](const tenk_gate::Sample& sample) {
             ui::UtilityFacilityKind::WaterPlant, ui::UtilityFacilityKind::SewagePlant};
         bool facility_built = false;
         for (const auto kind_index : order) {
-            if (roads_zones_utility_minimum[kind_index] >= 0.5) break;
+            if (roads_zones_utility_minimum[kind_index] >= 0.70) break;
             if (roads_zones_facility_attempt_month[kind_index] == sample.month) continue;
             const auto cash=visual_finance.cash_balance();
             auto kind=kinds[kind_index];
@@ -683,7 +683,7 @@ const auto roads_zones_expand_month = [&](const tenk_gate::Sample& sample) {
             const auto spec=utility_facility_gameplay_spec(kind);
             const double minimum_cash = visual_finance.capital_subsidy_enabled() ?
                 spec.construction_cost * (1.0 - ui::facility_capital_subsidy_rate(kind)) * 1.5 : 7500.0;
-            if (cash < minimum_cash && roads_zones_municipal_bonds) {
+            if (cash < minimum_cash && roads_zones_municipal_bonds && roads_zones_utility_minimum[kind_index] < 0.55) {
                 const auto capacity = visual_finance.borrowing_capacity(20U);
                 const auto amount = tenk_gate::facility_bond_amount(cash, minimum_cash, capacity,
                     visual_finance.config().maximum_borrowing_per_period,
@@ -869,7 +869,27 @@ const auto roads_zones_expand_month = [&](const tenk_gate::Sample& sample) {
     }
     auto sequence=player_commands.enqueue(grid);
     roads_zones_gate.register_expansion_command(sequence); process_player_commands();
-    if (roads_zones_gate.take_expansion_road_deferred()) {
+    bool road_deferred = roads_zones_gate.take_expansion_road_deferred();
+    if (road_deferred && roads_zones_municipal_bonds) {
+        const double cash = visual_finance.cash_balance();
+        const double required_cash = static_cast<double>(grid.requests.size()) * 512.0 + 1024.0;
+        const auto capacity = visual_finance.borrowing_capacity(20U);
+        const auto amount = tenk_gate::facility_bond_amount(cash, required_cash, capacity,
+            visual_finance.config().maximum_borrowing_per_period,
+            visual_finance.current_cash_flow().borrowing);
+        if (amount > 0.0 && cash + amount >= required_cash) {
+            const auto bond_seq = player_commands.enqueue(ui::IssueMunicipalBondCommand{amount, 20U});
+            roads_zones_gate.register_bond_command(bond_seq);
+            process_player_commands();
+            if (roads_zones_gate.last_bond_issued()) {
+                sequence = player_commands.enqueue(grid);
+                roads_zones_gate.register_expansion_command(sequence);
+                process_player_commands();
+                road_deferred = roads_zones_gate.take_expansion_road_deferred();
+            }
+        }
+    }
+    if (road_deferred) {
         // Not enough cash for the road grid: retry next month instead of ending the expansion.
         roads_zones_last_expansion_month = sample.month > 2 ? sample.month - 2 : 0;
         roads_zones_gate.audit("expansion_deferred_insufficient_funds", utility_tick, "\"kx\":"+std::to_string(x)+",\"kz\":"+std::to_string(z)+",\"cash\":"+std::to_string(sample.cash));
