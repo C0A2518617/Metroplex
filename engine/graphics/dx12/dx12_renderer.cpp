@@ -9540,7 +9540,7 @@ void Dx12Renderer::upload_default_streaming(Dx12Buffer& dest,
     const auto wait_slot = [&](const UploadSlot& slot) {
         if (slot.fence_value && fence_->GetCompletedValue()<slot.fence_value) {
             throw_if_failed(fence_->SetEventOnCompletion(slot.fence_value,fence_event_), "Road upload fence");
-            WaitForSingleObject(fence_event_,INFINITE);
+            wait_for_gpu_fence("Road upload fence");
         }
     };
     std::vector<std::byte> bytes(std::min(chunk_bytes,total));

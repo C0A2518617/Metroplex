@@ -42,6 +42,10 @@ void write_private_development_ledger(Writer& writer,
         state.inventory_units, state.cash, state.supplier_paid, state.principal_repaid,
         state.interest_paid, state.interest_accrued, state.business_surplus_received,
         state.cash_withdrawn}) writer.pod(value);
+    writer.pod(state.archived.epoch);
+    for (const auto value : {state.archived.supplier_paid, state.archived.principal_repaid,
+        state.archived.interest_paid, state.archived.interest_accrued,
+        state.archived.business_surplus_received, state.archived.cash_withdrawn}) writer.pod(value);
     writer.pod(static_cast<std::uint64_t>(state.orders.size()));
     for (const auto& order : state.orders) {
         writer.pod(order.id);
@@ -62,7 +66,7 @@ void write_private_development_ledger(Writer& writer,
     }
 }
 
-bool read_private_development_ledger(Reader& reader,
+bool read_private_development_ledger(Reader& reader, std::uint32_t version,
     building::PrivateDevelopmentLedgerState& state) {
     std::uint8_t initialized{};
     if (!reader.pod(initialized) || initialized > 1U ||
@@ -73,6 +77,14 @@ bool read_private_development_ledger(Reader& reader,
         &state.inventory_units, &state.cash, &state.supplier_paid, &state.principal_repaid,
         &state.interest_paid, &state.interest_accrued, &state.business_surplus_received,
         &state.cash_withdrawn}) if (!reader.pod(*value)) return false;
+    if (version >= 15U) {
+        if (!reader.pod(state.archived.epoch)) return false;
+        for (auto* value : {&state.archived.supplier_paid, &state.archived.principal_repaid,
+            &state.archived.interest_paid, &state.archived.interest_accrued,
+            &state.archived.business_surplus_received, &state.archived.cash_withdrawn}) {
+            if (!reader.pod(*value)) return false;
+        }
+    }
     std::uint64_t count{};
     // Fixed wire sizes: Order97 and Receipt73 bytes, independent of struct ABI.
     if (!reader.pod(count) || count > building::max_private_development_orders || reader.offset > reader.bytes.size() ||
@@ -250,7 +262,7 @@ bool read_state(Reader& reader, std::uint32_t version,
              reader.pod(state.private_construction_budget_epoch) &&
              reader.pod(state.private_construction_budget_remaining))) &&
         (version < 14U ||
-            (read_private_development_ledger(reader, state.private_development_ledger) &&
+            (read_private_development_ledger(reader, version, state.private_development_ledger) &&
              read_private_development_market(reader, state)));
 }
 

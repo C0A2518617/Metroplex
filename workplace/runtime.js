@@ -3427,9 +3427,10 @@ window.enrichCityArticle = (source, locale) => {
     const receiptRevision = Math.max(0, Number(receipt.revision) || 0);
     if (receiptRevision > lastConstructionReceiptRevision) {
       lastConstructionReceiptRevision = receiptRevision;
+      const english = currentLocale() === 'en-US';
       pushToast({
-        title:`${receipt.label || '建設'} −${formatYen(Math.round(Number(receipt.cost) || 0))}`,
-        tag:`残高 ${formatYen(Math.round(Number(receipt.cashAfter) || 0))}`,
+        title:`${receipt.label || (english ? 'Construction' : '建設')} −${formatYen(Math.round(Number(receipt.cost) || 0))}`,
+        tag:`${english ? 'Balance' : '残高'} ${formatYen(Math.round(Number(receipt.cashAfter) || 0))}`,
         tier:'ok', linger:7000
       });
     }

@@ -4,6 +4,7 @@
 #include "engine/assets/mtx_asset.h"
 #include "engine/core/atomic_file.h"
 #include "engine/core/log.h"
+#include "engine/app/crash_diagnostics.h"
 #include "engine/economy/aggregate_economy.h"
 #include "engine/corridor/corridor_definition.h"
 #include "engine/corridor/corridor_registry.h"
@@ -14050,10 +14051,16 @@ void game_session_tests() {
 
     GameSession failure{rules};
     ProgressMetrics crisis{}; crisis.population = 1U; crisis.cash = -1.0; crisis.fiscal_stress = 1.0; crisis.debt = 100'000.0;
-    for (std::uint64_t tick = 1U; tick <= realtime_ticks_per_city_month * 4U; ++tick) failure.tick(tick, crisis);
-    CHECK(failure.failure_state() == FailureState::FiscalDistress &&
+    FailureState peak_state = FailureState::Healthy;
+    for (std::uint64_t tick = 1U; tick <= realtime_ticks_per_city_month * 6U; ++tick) {
+        failure.tick(tick, crisis);
+        CHECK(failure.failure_state() >= peak_state);
+        peak_state = failure.failure_state();
+    }
+    CHECK(failure.failure_state() == FailureState::Critical &&
         !failure.crisis_status().terminal);
-    failure.tick(realtime_ticks_per_city_month * 4U + 1U, healthy); failure.acknowledge_critical_pause(); CHECK(failure.failure_state() != FailureState::Failed || failure.paused_for_critical() == false);
+    CHECK(failure.crisis_status().distress_ticks <= failure.crisis_status().grace_ticks);
+    failure.tick(realtime_ticks_per_city_month * 6U + 1U, healthy); failure.acknowledge_critical_pause(); CHECK(failure.failure_state() != FailureState::Failed || failure.paused_for_critical() == false);
 
     GameRules auto_pause_rules = rules; auto_pause_rules.auto_pause_critical = true;
     GameSession acknowledged{auto_pause_rules};
@@ -14062,9 +14069,28 @@ void game_session_tests() {
     CHECK(acknowledged.failure_state() == FailureState::Critical);
     CHECK(acknowledged.paused_for_critical());
     acknowledged.acknowledge_critical_pause();
-    acknowledged.tick(critical_tick + 1U, crisis);
-    CHECK(acknowledged.failure_state() == FailureState::Critical);
-    CHECK(!acknowledged.paused_for_critical());
+    for (std::uint64_t tick = critical_tick + 1U; tick <= realtime_ticks_per_city_month * 5U; ++tick) {
+        acknowledged.tick(tick, crisis);
+        CHECK(!acknowledged.paused_for_critical());
+    }
+    // Recovering from prolonged fiscal distress must not re-trigger auto-pause.
+    for (std::uint64_t tick = realtime_ticks_per_city_month * 5U + 1U;
+         tick <= realtime_ticks_per_city_month * 12U; ++tick) {
+        acknowledged.tick(tick, healthy);
+        CHECK(!acknowledged.paused_for_critical());
+    }
+    CHECK(acknowledged.failure_state() == FailureState::Healthy);
+
+    // Legacy save with an unbounded fiscal failure_ticks_ must clamp and recover without pausing.
+    auto legacy_snapshot = acknowledged.capture_persistent_state();
+    legacy_snapshot.failure_state = FailureState::FiscalDistress;
+    legacy_snapshot.failure_cause = CrisisCause::Insolvency;
+    legacy_snapshot.failure_ticks = realtime_ticks_per_city_month * 100U;
+    GameSession legacy_loaded{auto_pause_rules};
+    CHECK(legacy_loaded.restore_persistent_state(legacy_snapshot));
+    legacy_loaded.tick(1U, healthy);
+    CHECK(!legacy_loaded.paused_for_critical());
+    CHECK(legacy_loaded.crisis_status().distress_ticks <= legacy_loaded.crisis_status().grace_ticks);
 
     GameRules demo_hour_rules = rules;
     demo_hour_rules.mode = GameMode::Demo;
@@ -15501,6 +15527,35 @@ void shipping_demo_save_tests() {
     std::filesystem::remove_all(root, cleanup);
 }
 
+void crash_diagnostics_tests() {
+    const auto temp_dir = std::filesystem::temp_directory_path() / "metroplex_crash_diag_test";
+    std::error_code ec;
+    std::filesystem::remove_all(temp_dir, ec);
+    const auto dump_path = temp_dir / "crash_minidump.dmp";
+#ifdef _WIN32
+    CHECK(metroplex::app::write_minidump_for_exception(nullptr, dump_path));
+    CHECK(std::filesystem::exists(dump_path));
+    CHECK(std::filesystem::file_size(dump_path) > 64U);
+#endif
+    const auto json_path = metroplex::app::write_fatal_diagnostic_json(
+        temp_dir, "1.0.0", "deadbeef", "0", "Access violation \"0xC0000005\"\nline2", dump_path);
+    CHECK(!json_path.empty() && std::filesystem::exists(json_path));
+    std::ifstream in(json_path, std::ios::binary);
+    const std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    in.close();
+    CHECK(content.find("\"schema\":1") != std::string::npos);
+    CHECK(content.find("\\\"0xC0000005\\\"\\nline2") != std::string::npos);
+    CHECK(content.find("\"minidump\":") != std::string::npos);
+
+    const auto en_dialog = metroplex::app::format_fatal_dialog_text("en", json_path, dump_path);
+    const auto ja_dialog = metroplex::app::format_fatal_dialog_text("ja", json_path, dump_path);
+    CHECK(en_dialog.title.find(L"Fatal error") != std::wstring::npos);
+    CHECK(en_dialog.body.find(L"Crash minidump:") != std::wstring::npos);
+    CHECK(ja_dialog.title.find(L"致命的") != std::wstring::npos);
+    CHECK(ja_dialog.body.find(L"クラッシュダンプ:") != std::wstring::npos);
+    std::filesystem::remove_all(temp_dir, ec);
+}
+
 int main(int argc,char** argv) {
     if (argc > 1 && std::string_view(argv[1]) == "--road-render-cache-only") {
         terrain_tests();
@@ -15681,6 +15736,7 @@ int main(int argc,char** argv) {
     visual_audio_tests();
     audio_event_foundation_tests();
     shipping_demo_save_tests();
+    crash_diagnostics_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";
     else std::cout << "metroplex_tests: " << failures << " failure(s)\n";
     return failures == 0 ? 0 : 1;

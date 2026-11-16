@@ -39,7 +39,7 @@ void checked_write(const std::filesystem::path& path, std::vector<std::uint8_t> 
 }
 void run(const std::filesystem::path& source, const std::filesystem::path& output) {
     static_assert(persistence::SaveFormatVersion == 32U);
-    static_assert(persistence::BuildingSaveVersion == 14U);
+    static_assert(persistence::BuildingSaveVersion == 15U);
     require(!std::filesystem::exists(output), "test output must be a fresh isolated directory");
     auto city = std::make_unique<shipping::CitySaveState>(); std::string message;
     const bool loaded = shipping::load_city(source, *city, &message);

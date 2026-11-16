@@ -1,7 +1,10 @@
 #pragma once
+#include <array>
 #include <cstdint>
 #include <cstddef>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 namespace metroplex::building {
 inline constexpr std::size_t max_active_private_development_orders = 4096;
@@ -26,11 +29,17 @@ struct PrivateDevelopmentReceipt {
  std::uint64_t id=0,order_id=0,epoch=0,observed_tick=0;
  double units=0,requested_amount=0,amount=0,principal_paid=0,interest_paid=0;
 };
+struct PrivateDevelopmentArchivedTotals {
+ std::uint64_t epoch=0;
+ double supplier_paid=0,principal_repaid=0,interest_paid=0,interest_accrued=0;
+ double business_surplus_received=0,cash_withdrawn=0;
+};
 struct PrivateDevelopmentLedgerState {
  bool initialized=false; PrivateDevelopmentTerms terms{}; std::uint64_t interest_epoch=0;
  double principal=0,unpaid_interest=0,reserved=0,inventory_units=0,cash=0;
  double supplier_paid=0,principal_repaid=0,interest_paid=0,interest_accrued=0;
  double business_surplus_received=0,cash_withdrawn=0;
+ PrivateDevelopmentArchivedTotals archived{};
  std::vector<PrivateDevelopmentOrder> orders;
  std::vector<PrivateDevelopmentReceipt> receipts;
 };
@@ -73,7 +82,15 @@ public:
  std::uint64_t state_hash() const noexcept;
 private:
  PrivateDevelopmentLedgerState state_{};
- static PrivateDevelopmentError advance(PrivateDevelopmentLedgerState&,std::uint64_t);
- PrivateDevelopmentResult commit(PrivateDevelopmentLedgerState&&,double amount=0);
+ std::unordered_map<std::uint64_t,std::size_t> order_index_{};
+ std::array<std::unordered_map<std::uint64_t,std::size_t>,7> receipt_index_{};
+ std::unordered_set<std::uint64_t> surplus_epochs_{};
+ std::size_t active_order_count_=0U;
+ void rebuild_indices();
+ void compact_settled_records();
+ bool ensure_order_capacity();
+ bool ensure_receipt_capacity();
+ static PrivateDevelopmentError check_advance(const PrivateDevelopmentLedgerState&,std::uint64_t,double& out_interest);
+ static void apply_advance(PrivateDevelopmentLedgerState&,std::uint64_t,double interest);
 };
 } // namespace metroplex::building

@@ -163,6 +163,39 @@ void active_order_limit_and_historical_replay() {
  ok(resumed.cancel(first.id, 0));
  ok(resumed.reserve(next, owner(next), 1, 1, 0));
 }
+void compaction_beyond_legacy_receipt_budget() {
+ PrivateDevelopmentLedger ledger;
+ ok(ledger.configure({1'000'000'000.0, 0.035}, 0));
+ constexpr std::uint64_t total_orders = 25'000U;
+ for (std::uint64_t i = 1; i <= total_orders; ++i) {
+  const std::uint64_t epoch = (i - 1U) / 500U;
+  if (i > 1U && (i - 1U) % 500U == 0U) {
+   ok(ledger.accrue(epoch));
+   if (ledger.state().unpaid_interest > 0.0) {
+    const double surplus = ledger.state().unpaid_interest + ledger.state().principal;
+    ok(ledger.receive_business_surplus(i, surplus, epoch));
+    ok(ledger.repay(i, surplus, epoch));
+   }
+  }
+  ok(ledger.reserve(i, owner(i), 2.0, 10.0, epoch));
+  ok(ledger.deliver(i, i, 2.0, epoch, 100));
+  ok(ledger.consume(i, i, 2.0, epoch));
+ }
+ check(ledger.state().orders.size() <= max_private_development_orders, "orders stayed bounded");
+ check(ledger.state().receipts.size() <= max_private_development_receipts, "receipts stayed bounded");
+ near(ledger.state().supplier_paid, static_cast<double>(total_orders) * 20.0);
+ near(ledger.state().inventory_units, 0.0);
+ std::string reason;
+ if (!ledger.validate_invariants(&reason)) {
+  throw std::runtime_error("compacted 25k+ orders preserve exact invariants: " + reason);
+ }
+ PrivateDevelopmentLedger restored;
+ check(restored.restore_persistent_state(ledger.capture_persistent_state()), "compacted state restores");
+ check(restored.state_hash() == ledger.state_hash(), "compacted state hash matches across restore");
+ const auto final_epoch = restored.state().interest_epoch + 1U;
+ ok(restored.accrue(final_epoch));
+ check(restored.validate_invariants(), "post-restore accrual preserves compacted invariants");
 }
-int main()try{accounting_and_idempotence();cancellation_and_save();decimal_repayment_boundaries();active_order_limit_and_historical_replay();std::cout<<"private development ledger PASS: "<<checks<<" checks\n";return 0;}
+}
+int main()try{accounting_and_idempotence();cancellation_and_save();decimal_repayment_boundaries();active_order_limit_and_historical_replay();compaction_beyond_legacy_receipt_budget();std::cout<<"private development ledger PASS: "<<checks<<" checks\n";return 0;}
 catch(const std::exception& e){std::cerr<<"private development ledger FAIL: "<<e.what()<<'\n';return 1;}

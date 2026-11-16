@@ -883,9 +883,18 @@ function pushToast({ title, tag, tier, feed, liveItem, linger }) {
   const stack = document.getElementById('toastStack');
   const el = document.createElement('button');
   el.className = 'toast ' + (tier || 'ok');
-  el.innerHTML = `<span class="toast-title">${title}</span><span class="toast-x">×</span><span class="toast-tag">${tag || ''}</span>`;
+  const titleEl = document.createElement('span');
+  titleEl.className = 'toast-title';
+  titleEl.textContent = title ?? '';
+  const closeEl = document.createElement('span');
+  closeEl.className = 'toast-x';
+  closeEl.textContent = '×';
+  const tagEl = document.createElement('span');
+  tagEl.className = 'toast-tag';
+  tagEl.textContent = tag || '';
+  el.append(titleEl, closeEl, tagEl);
   const remove = () => { el.remove(); };
-  el.querySelector('.toast-x').onclick = e => { e.stopPropagation(); remove(); };
+  closeEl.onclick = e => { e.stopPropagation(); remove(); };
   el.onclick = () => {
     if (liveItem && window.openLiveCityFeedArticle) window.openLiveCityFeedArticle(liveItem);
     else if (feed) openArticle(feed);

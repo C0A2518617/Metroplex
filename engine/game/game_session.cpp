@@ -407,6 +407,9 @@ void GameSession::update_failure(std::uint64_t tick, const ProgressMetrics& metr
         }
     }
     const auto grace = std::max<std::uint32_t>(difficulty_config_.failure_grace_period, 1U);
+    if (failure_cause_ != CrisisCause::PopulationLoss) {
+        failure_ticks_ = std::min(failure_ticks_, grace);
+    }
     if (failure_ticks_ == 0U) {
         failure_state_ = FailureState::Healthy;
         failure_cause_ = CrisisCause::None;
@@ -419,9 +422,10 @@ void GameSession::update_failure(std::uint64_t tick, const ProgressMetrics& metr
     else failure_state_ = FailureState::Failed;
     if (failure_cause_ != CrisisCause::PopulationLoss &&
         (failure_state_ == FailureState::FailureCandidate || failure_state_ == FailureState::Failed))
-        failure_state_ = FailureState::FiscalDistress;
-    if (rules_.auto_pause_critical && failure_state_ == FailureState::Critical &&
-        previous_failure_state != FailureState::Critical) {
+        failure_state_ = FailureState::Critical;
+    if (rules_.auto_pause_critical && !crisis_recovering_ &&
+        failure_state_ == FailureState::Critical &&
+        previous_failure_state < FailureState::Critical) {
         paused_for_critical_ = true;
     }
 }
