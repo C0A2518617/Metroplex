@@ -310,3 +310,14 @@ body[data-construction-group="demolish"] { --mp-build-accent:#ff7b84; }
 :root body #frame #cityDiagnostics { position:absolute; top:calc(100% + 7px); left:0; width:max-content; margin:0; min-height:28px; padding:4px 22px 4px 8px; border:1px solid #ffffff18; border-radius:10px; font-size: var(--mp-type-caption); }
 :root body #frame #cityDiagnostics[data-expanded="true"] { width:min(550px,calc(var(--ui-viewport-width,100vw) - 24px)); }
 :root body #frame #cityDiagnostics[hidden] { display:none; }
+
+/* Narrow-window & high-DPI (e.g. 1280x720 at 150% = 853x480 logical px) safeguards. */
+@media (max-width: 1100px) {
+  body { --mp-status-max-width: calc(var(--ui-viewport-width, 100vw) - 210px); }
+  :root body #frame #inspectorPanel { width: min(320px, calc(100vw - 24px)); }
+  :root body #frame .mp-build-flyout { max-width: calc(100% - 68px); }
+}
+@media (max-height: 760px) {
+  body { --mp-news-height: min(200px, 32vh, max(120px, calc(100vh - var(--mp-news-bottom) - 180px))); }
+  :root body #frame #inspectorPanel { max-height: max(140px, calc(100vh - var(--insp-top, 56px) - 72px)); overflow-y: auto; }
+}
