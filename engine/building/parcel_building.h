@@ -198,7 +198,7 @@ struct ParcelBuildingConfig {
     // Construction permits are intentionally a small visual/economic stream.
     // Large synchronized waves make both the city and the frame time jump.
     std::uint32_t maximum_starts = 5;
-    double development_threshold = 0.44;
+    double development_threshold = 0.38;
     double redevelopment_threshold = 0.56;
     double minimum_utility_service = 0.35;
     double minimum_land_value = 0.06;

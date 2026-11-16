@@ -424,8 +424,8 @@ if (roads_zones_gate_requested) {
         if(!roads_zones_gate.command_failed()) {
             const auto cells=land_use::build_complete_roadside_zoning_grid(road_source,
                 {.frontage_depth=12.0,.maximum_cells=std::numeric_limits<std::size_t>::max()});
-            ui::ApplyZoneCommand homes,shops,industry; homes.density=2; shops.density=1; shops.type=land_use::ZoningDesignationType::Commercial;
-            industry.density=1; industry.type=land_use::ZoningDesignationType::Industrial;
+            ui::ApplyZoneCommand homes,shops,industry; homes.density=2; shops.density=2; shops.type=land_use::ZoningDesignationType::Commercial;
+            industry.density=2; industry.type=land_use::ZoningDesignationType::Industrial;
             for(const auto& cell:cells) {
                 const auto center=land_use::zoning_rect_center(cell);
                 const auto x=static_cast<int>(std::floor((center.x-left)/64.0)),z=static_cast<int>(std::floor((center.z-bottom)/64.0));
@@ -748,8 +748,9 @@ const auto roads_zones_expand_month = [&](const tenk_gate::Sample& sample) {
                 kind==ui::UtilityFacilityKind::WellPump ? 1 : 2;
             if (roads_zones_facility_disabled[effect_type]) continue;
             const auto spec=utility_facility_gameplay_spec(kind);
-            const double minimum_cash = visual_finance.capital_subsidy_enabled() ?
-                spec.construction_cost * (1.0 - ui::facility_capital_subsidy_rate(kind)) * 1.5 : 7500.0;
+            const double base_cost = scaled_construction_cost(spec.construction_cost) *
+                (visual_finance.capital_subsidy_enabled() ? (1.0 - ui::facility_capital_subsidy_rate(kind)) : 1.0);
+            const double minimum_cash = std::max(base_cost * 1.1, 1000.0);
             if (cash < minimum_cash && roads_zones_municipal_bonds && roads_zones_utility_minimum[kind_index] < 0.55) {
                 const auto capacity = visual_finance.borrowing_capacity(20U);
                 const auto amount = tenk_gate::facility_bond_amount(cash, minimum_cash, capacity,
@@ -759,7 +760,7 @@ const auto roads_zones_expand_month = [&](const tenk_gate::Sample& sample) {
                     roads_zones_gate.reject_bond(utility_tick, cash, visual_finance.outstanding_debt(),
                         "no borrowing capacity or period limit exhausted (credit may restrict borrowing)");
                     roads_zones_gate.skip_facility_cash(utility_tick, kind_index, cash, "bond unavailable");
-                    return;
+                    continue;
                 }
                 const auto sequence = player_commands.enqueue(ui::IssueMunicipalBondCommand{amount, 20U});
                 roads_zones_gate.register_bond_command(sequence);
@@ -774,7 +775,7 @@ const auto roads_zones_expand_month = [&](const tenk_gate::Sample& sample) {
                             "borrowing limit below required cash" : roads_zones_gate.bond_issue_last_reason()));
                     roads_zones_gate.skip_facility_cash(utility_tick, kind_index, visual_finance.cash_balance(),
                         "bond rejected or insufficient to fund facility");
-                    return;
+                    continue;
                 }
             } else if (cash < minimum_cash) {
                 roads_zones_gate.skip_facility_cash(utility_tick,kind_index,cash,
@@ -950,7 +951,7 @@ const auto roads_zones_expand_month = [&](const tenk_gate::Sample& sample) {
     bool road_deferred = roads_zones_gate.take_expansion_road_deferred();
     if (road_deferred && roads_zones_municipal_bonds) {
         const double available_cash = visual_finance.available_construction_cash();
-        const double required_cash = static_cast<double>(grid.requests.size()) * 512.0 + 1024.0;
+        const double required_cash = static_cast<double>(grid.requests.size()) * 512.0;
         const auto capacity = visual_finance.borrowing_capacity(20U);
         const auto amount = tenk_gate::facility_bond_amount(available_cash, required_cash, capacity,
             visual_finance.config().maximum_borrowing_per_period,
@@ -984,11 +985,11 @@ const auto roads_zones_expand_month = [&](const tenk_gate::Sample& sample) {
     const auto cells=land_use::build_complete_roadside_zoning_grid(road_source,
         {.frontage_depth=12.0,.maximum_cells=std::numeric_limits<std::size_t>::max()});
     ui::ApplyZoneCommand homes, shops, industry, office;
-    homes.density=2; shops.density=1; shops.type=land_use::ZoningDesignationType::Commercial;
-    industry.density=1; industry.type=land_use::ZoningDesignationType::Industrial;
-    office.density=1; office.type=land_use::ZoningDesignationType::Office;
+    homes.density=2; shops.density=2; shops.type=land_use::ZoningDesignationType::Commercial;
+    industry.density=2; industry.type=land_use::ZoningDesignationType::Industrial;
+    office.density=2; office.type=land_use::ZoningDesignationType::Office;
     const auto region_market=visual_economy.totals();
-    const bool jobs_shortage=region_market.labor_force>0.0 && region_market.unemployed/region_market.labor_force>0.20;
+    const bool jobs_shortage=region_market.labor_force>0.0 && region_market.unemployed/region_market.labor_force>0.15;
     roads_zones_gate.audit("region_demand",utility_tick,"\"labor_force\":"+tenk_gate::json_number(region_market.labor_force)+
         ",\"unemployed\":"+tenk_gate::json_number(region_market.unemployed)+",\"jobs_shortage\":"+(jobs_shortage?"true":"false"));
     std::size_t skipped_facility_cells=0;
