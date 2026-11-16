@@ -640,9 +640,11 @@ const auto roads_zones_public_services_month = [&](const tenk_gate::Sample& samp
     if (roads_zones_pending_civic_block==0 &&
         game_session.is_unlocked(game::UnlockId::CivicServices) &&
         weakest_utility >= 0.60 && visual_finance.available_construction_cash() >= 5500.0) {
+        const bool rich_for_extra = visual_finance.available_construction_cash() >= 18000.0;
         std::size_t best_service = 0;
         double lowest_ratio = 0.50;
         for (std::size_t i = 0; i < 4; ++i) {
+            if (counts[3 + i] > 0 && !rich_for_extra) continue;
             const auto& service = visual_civic.services()[i];
             if (service.total_demand <= 0.0) continue;
             const double ratio = std::clamp(service.total_delivered / service.total_demand, 0.0, 1.0);
@@ -687,7 +689,11 @@ const auto roads_zones_expand_month = [&](const tenk_gate::Sample& sample) {
         }
         it=roads_zones_facility_effects.erase(it);
     }
-    if (roads_zones_public_services && roads_zones_blocks.size()>1) {
+    if (roads_zones_public_services && roads_zones_blocks.size()>1 &&
+        (visual_finance.available_construction_cash() >= 15000.0 ||
+         (visual_finance.available_construction_cash() >= 5500.0 &&
+          (roads_zones_gate.facilities_built()[3] == 0 || roads_zones_gate.facilities_built()[4] == 0 ||
+           roads_zones_gate.facilities_built()[5] == 0 || roads_zones_gate.facilities_built()[6] == 0)))) {
         const auto last=roads_zones_blocks.back();
         roads_zones_public_services_month(sample,
             roads_zones_pending_civic_block ? roads_zones_pending_civic_x : last.first,
@@ -881,18 +887,29 @@ const auto roads_zones_expand_month = [&](const tenk_gate::Sample& sample) {
         if (facility_built && visual_finance.available_construction_cash() < 9216.0) return;
     }
     if (sample.completed_housing_people_capacity <= 0.0 ||
-        sample.population < 0.70 * sample.completed_housing_people_capacity ||
-        sample.month - roads_zones_last_expansion_month < 2) return;
+        sample.population < 0.65 * sample.completed_housing_people_capacity ||
+        sample.month - roads_zones_last_expansion_month < 2) {
+        if (roads_zones_public_services && roads_zones_blocks.size() > 1) {
+            const auto last = roads_zones_blocks.back();
+            roads_zones_public_services_month(sample,
+                roads_zones_pending_civic_block ? roads_zones_pending_civic_x : last.first,
+                roads_zones_pending_civic_block ? roads_zones_pending_civic_z : last.second);
+        }
+        return;
+    }
     const bool western_district=std::any_of(roads_zones_blocks.begin(),roads_zones_blocks.end(),
         [](const auto& block) { return block.first<0; });
     const bool waste_shortage=western_district && sample.population>500 &&
         sample.population>roads_zones_gate.facilities_built()[8]*3000.0*0.8;
-    if (roads_zones_public_services && (roads_zones_pending_civic_block!=0 || waste_shortage) &&
+    const auto& fac_counts = roads_zones_gate.facilities_built();
+    const bool needs_first_civic = fac_counts[3] == 0 || fac_counts[4] == 0 || fac_counts[5] == 0 || fac_counts[6] == 0;
+    if (roads_zones_public_services && waste_shortage &&
         visual_finance.available_construction_cash()<4500.0) {
         roads_zones_gate.audit("expansion_waiting_for_service_reserve",utility_tick,
             "\"construction_cash\":"+tenk_gate::json_number(visual_finance.available_construction_cash()));
         return;
     }
+    (void)needs_first_civic;
     const auto occupied = [&](int bx, int bz) {
         return std::find(roads_zones_blocks.begin(), roads_zones_blocks.end(), std::make_pair(bx,bz)) != roads_zones_blocks.end();
     };
