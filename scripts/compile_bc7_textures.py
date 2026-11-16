@@ -33,7 +33,7 @@ def compile_textures(root, output, converter):
     definitions = read_texture_manifest(textures / 'buildings/textures.manifest')
     buildings = [textures / 'buildings' / row[3] for _, row, _ in definitions]
     building_dimensions = [dimension for _, _, dimension in definitions]
-    source = (root / 'engine/graphics/dx12/dx12_renderer.cpp').read_text(encoding='utf-8')
+    source = (root / 'engine/graphics/dx12/dx12_renderer_textures.cpp').read_text(encoding='utf-8')
     array = source.split('const std::array<std::filesystem::path, 29> paths{', 1)[1].split('};', 1)[0]
     roads = [textures / 'roads' / name for name in re.findall(r'texture_root / "([^"]+)"', array)]
     if len(roads) != 29:
