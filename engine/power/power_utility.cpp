@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <numeric>
 #include <queue>
 #include <stdexcept>
 #include <unordered_map>
@@ -21,140 +22,136 @@ bool finite_nonnegative(double value) noexcept { return std::isfinite(value) && 
 template <typename FlowCallback>
 double allocate(const std::vector<PowerNode>& nodes, const std::vector<PowerLine>& lines,
     const std::vector<Amount>& supplies, const std::vector<Amount>& sinks, FlowCallback&& on_flow) {
-    std::unordered_map<std::uint64_t, std::size_t> node_index;
-    node_index.reserve(nodes.size());
-    for (std::size_t index = 0; index < nodes.size(); ++index) node_index.emplace(nodes[index].id, index);
-    std::vector<std::vector<Arc>> adjacency(nodes.size());
-    std::vector<std::vector<Arc>> reverse_adjacency(nodes.size());
-    for (std::size_t line_index = 0; line_index < lines.size(); ++line_index) {
-        const auto& line = lines[line_index];
-        if (!line.enabled) continue;
-        const auto from = node_index.find(line.from);
-        const auto to = node_index.find(line.to);
-        if (from == node_index.end() || to == node_index.end()) continue;
-        adjacency[from->second].push_back({line_index, line.to});
-        reverse_adjacency[to->second].push_back({line_index, line.from});
-        if (line.bidirectional) {
-            adjacency[to->second].push_back({line_index, line.from});
-            reverse_adjacency[from->second].push_back({line_index, line.to});
+    constexpr double epsilon = 1.0e-9;
+    struct ResidualArc { std::size_t to; std::size_t line; int direction; };
+    std::unordered_map<std::uint64_t, std::size_t> index;
+    index.reserve(nodes.size());
+    for (std::size_t i = 0; i < nodes.size(); ++i) index.emplace(nodes[i].id, i);
+    std::vector<std::vector<ResidualArc>> graph(nodes.size());
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        const auto from = index.find(lines[i].from), to = index.find(lines[i].to);
+        if (!lines[i].enabled || from == index.end() || to == index.end() || from->second == to->second) continue;
+        graph[from->second].push_back({to->second, i, 1});
+        graph[to->second].push_back({from->second, i, -1});
+    }
+    for (auto& arcs : graph) std::sort(arcs.begin(), arcs.end(), [&](const auto& a, const auto& b) {
+        return lines[a.line].id != lines[b.line].id ? lines[a.line].id < lines[b.line].id : a.to < b.to;
+    });
+    std::vector<std::size_t> component(nodes.size());
+    std::iota(component.begin(), component.end(), 0U);
+    const auto root = [&](std::size_t node) {
+        while (component[node] != node) {
+            component[node] = component[component[node]];
+            node = component[node];
+        }
+        return node;
+    };
+    for (std::size_t node = 0; node < graph.size(); ++node) {
+        for (const auto& arc : graph[node]) {
+            if (lines[arc.line].capacity <= epsilon) continue;
+            const auto left = root(node), right = root(arc.to);
+            if (left != right) component[left] = right;
         }
     }
-    const auto arc_order = [&](const Arc& left, const Arc& right) {
-        return lines[left.line].id != lines[right.line].id ? lines[left.line].id < lines[right.line].id : left.to < right.to;
+    std::vector<std::size_t> source_order(supplies.size()), sink_order(sinks.size());
+    std::iota(source_order.begin(), source_order.end(), 0U);
+    std::iota(sink_order.begin(), sink_order.end(), 0U);
+    std::stable_sort(source_order.begin(), source_order.end(), [&](auto a, auto b) { return supplies[a].id < supplies[b].id; });
+    std::stable_sort(sink_order.begin(), sink_order.end(), [&](auto a, auto b) { return sinks[a].id < sinks[b].id; });
+    std::vector<std::vector<std::size_t>> sources_by_component(nodes.size());
+    for (const auto source : source_order) {
+        const auto node = index.find(supplies[source].node);
+        if (node != index.end()) sources_by_component[root(node->second)].push_back(source);
+    }
+    std::vector<std::vector<std::size_t>> sinks_at_node(nodes.size());
+    for (const auto sink : sink_order) {
+        const auto node = index.find(sinks[sink].node);
+        if (node != index.end()) sinks_at_node[node->second].push_back(sink);
+    }
+    std::vector<double> line_flow(lines.size()), source_used(supplies.size()), sink_received(sinks.size());
+    std::vector<std::size_t> previous(nodes.size()), previous_line(nodes.size()), origin(nodes.size());
+    std::vector<int> previous_direction(nodes.size());
+    const auto absent = nodes.size();
+    const auto residual = [&](const ResidualArc& arc) {
+        const double flow = line_flow[arc.line];
+        if (arc.direction > 0) return std::max(0.0, lines[arc.line].capacity - flow);
+        return std::max(0.0, lines[arc.line].bidirectional ? lines[arc.line].capacity + flow : flow);
     };
-    for (auto& arcs : adjacency) std::sort(arcs.begin(), arcs.end(), arc_order);
-    for (auto& arcs : reverse_adjacency) std::sort(arcs.begin(), arcs.end(), arc_order);
-    std::vector<double> remaining_supply(supplies.size(), 0.0);
-    for (std::size_t index = 0; index < supplies.size(); ++index) remaining_supply[index] = supplies[index].amount;
-    std::vector<double> remaining_line(lines.size(), 0.0);
-    for (std::size_t index = 0; index < lines.size(); ++index) remaining_line[index] = lines[index].enabled ? lines[index].capacity : 0.0;
-
-    struct RouteTree { std::vector<int> previous_node; std::vector<int> previous_line; std::size_t root = 0; bool valid = false; };
-    const bool reverse_mode = supplies.size() > sinks.size();
-    std::vector<RouteTree> routes(reverse_mode ? sinks.size() : supplies.size());
-    const auto& route_adjacency = reverse_mode ? reverse_adjacency : adjacency;
-    const auto route_count = reverse_mode ? sinks.size() : supplies.size();
-    for (std::size_t route_index = 0; route_index < route_count; ++route_index) {
-        const auto root = node_index.find(reverse_mode ? sinks[route_index].node : supplies[route_index].node);
-        if (root == node_index.end()) continue;
-        auto& route = routes[route_index];
-        route.root = root->second;
-        route.valid = true;
-        route.previous_node.assign(nodes.size(), -1);
-        route.previous_line.assign(nodes.size(), -1);
-        std::queue<std::size_t> pending;
-        pending.push(root->second);
-        route.previous_node[root->second] = static_cast<int>(root->second);
-        while (!pending.empty()) {
-            const auto current = pending.front(); pending.pop();
-            for (const auto arc : route_adjacency[current]) {
-                const auto next = node_index.find(arc.to);
-                if (next == node_index.end() || route.previous_node[next->second] >= 0) continue;
-                route.previous_node[next->second] = static_cast<int>(current);
-                route.previous_line[next->second] = static_cast<int>(arc.line);
-                pending.push(next->second);
+    for (const auto sink : sink_order) {
+        const auto target = index.find(sinks[sink].node);
+        if (target == index.end()) continue;
+        while (sink_received[sink] + epsilon < sinks[sink].amount) {
+            std::fill(previous.begin(), previous.end(), absent);
+            std::queue<std::size_t> pending;
+            for (const auto source : sources_by_component[root(target->second)]) {
+                const auto node = index.find(supplies[source].node);
+                if (node == index.end() || supplies[source].amount - source_used[source] <= epsilon || previous[node->second] != absent) continue;
+                previous[node->second] = node->second;
+                origin[node->second] = source;
+                pending.push(node->second);
             }
-        }
-    }
-    const auto path_distance = [&](std::size_t supply_index, std::size_t sink_index, std::size_t& distance) {
-        const auto& route = routes[reverse_mode ? sink_index : supply_index];
-        const auto source = node_index.find(supplies[supply_index].node);
-        const auto sink = node_index.find(sinks[sink_index].node);
-        if (source == node_index.end() || sink == node_index.end() || !route.valid) return false;
-        auto cursor = reverse_mode ? source->second : sink->second;
-        if (cursor >= route.previous_node.size() || route.previous_node[cursor] < 0) return false;
-        distance = 0;
-        while (cursor != route.root) {
-            if (cursor >= route.previous_line.size() || route.previous_line[cursor] < 0 ||
-                static_cast<std::size_t>(route.previous_line[cursor]) >= remaining_line.size() ||
-                route.previous_node[cursor] < 0 || static_cast<std::size_t>(route.previous_node[cursor]) >= route.previous_node.size() ||
-                remaining_line[static_cast<std::size_t>(route.previous_line[cursor])] <= 1.0e-9) return false;
-            ++distance;
-            cursor = static_cast<std::size_t>(route.previous_node[cursor]);
-        }
-        return true;
-    };
-    std::vector<std::size_t> sink_order(sinks.size());
-    for (std::size_t index = 0; index < sinks.size(); ++index) sink_order[index] = index;
-    std::sort(sink_order.begin(), sink_order.end(), [&](auto left, auto right) { return sinks[left].id < sinks[right].id; });
-    std::vector<std::pair<std::size_t, std::size_t>> single_sink_candidates;
-    if (sinks.size() == 1U) {
-        for (std::size_t supply_index = 0; supply_index < supplies.size(); ++supply_index) {
-            std::size_t distance = 0;
-            if (path_distance(supply_index, 0U, distance)) single_sink_candidates.push_back({distance, supply_index});
-        }
-        std::sort(single_sink_candidates.begin(), single_sink_candidates.end(), [&](const auto& left, const auto& right) {
-            return left.first != right.first ? left.first < right.first : supplies[left.second].id < supplies[right.second].id;
-        });
-    }
-    std::size_t single_sink_cursor = 0;
-    double total_flow = 0.0;
-    for (const auto sink_index : sink_order) {
-        double remaining_demand = sinks[sink_index].amount;
-        while (remaining_demand > 1.0e-9) {
-            std::size_t best_supply = supplies.size();
-            std::size_t best_distance = std::numeric_limits<std::size_t>::max();
-            if (sinks.size() == 1U) {
-                while (single_sink_cursor < single_sink_candidates.size()) {
-                    const auto candidate = single_sink_candidates[single_sink_cursor].second;
-                    std::size_t distance = 0;
-                    if (remaining_supply[candidate] > 1.0e-9 && path_distance(candidate, sink_index, distance)) {
-                        best_supply = candidate; best_distance = distance; break;
-                    }
-                    ++single_sink_cursor;
-                }
-            } else {
-                for (std::size_t supply_index = 0; supply_index < supplies.size(); ++supply_index) {
-                    if (remaining_supply[supply_index] <= 1.0e-9) continue;
-                    std::size_t distance = 0;
-                    if (!path_distance(supply_index, sink_index, distance)) continue;
-                    if (distance < best_distance || (distance == best_distance && supplies[supply_index].id < supplies[best_supply].id)) {
-                        best_supply = supply_index; best_distance = distance;
-                    }
+            while (!pending.empty() && previous[target->second] == absent) {
+                const auto node = pending.front(); pending.pop();
+                for (const auto& arc : graph[node]) {
+                    if (previous[arc.to] != absent || residual(arc) <= epsilon) continue;
+                    previous[arc.to] = node;
+                    previous_line[arc.to] = arc.line;
+                    previous_direction[arc.to] = arc.direction;
+                    origin[arc.to] = origin[node];
+                    pending.push(arc.to);
                 }
             }
-            if (best_supply == supplies.size()) break;
-            const auto& route = routes[reverse_mode ? sink_index : best_supply];
-            const auto source = node_index.find(supplies[best_supply].node);
-            const auto sink = node_index.find(sinks[sink_index].node);
-            auto cursor = reverse_mode ? source->second : sink->second;
+            if (previous[target->second] == absent) break;
+            const auto source = origin[target->second];
+            double flow = std::min(sinks[sink].amount - sink_received[sink], supplies[source].amount - source_used[source]);
+            for (auto node = target->second; previous[node] != node; node = previous[node])
+                flow = std::min(flow, residual({node, previous_line[node], previous_direction[node]}));
+            if (flow <= epsilon) break;
+            for (auto node = target->second; previous[node] != node; node = previous[node])
+                line_flow[previous_line[node]] += previous_direction[node] * flow;
+            source_used[source] += flow;
+            sink_received[sink] += flow;
+        }
+    }
+    const auto total = std::accumulate(sink_received.begin(), sink_received.end(), 0.0);
+    for (const auto source : source_order) {
+        const auto start = index.find(supplies[source].node);
+        if (start == index.end()) continue;
+        while (source_used[source] > epsilon) {
+            std::fill(previous.begin(), previous.end(), absent);
+            std::queue<std::size_t> pending;
+            previous[start->second] = start->second;
+            pending.push(start->second);
+            std::size_t chosen_sink = sinks.size();
+            while (!pending.empty() && chosen_sink == sinks.size()) {
+                const auto node = pending.front(); pending.pop();
+                for (const auto sink : sinks_at_node[node])
+                    if (sink_received[sink] > epsilon) { chosen_sink = sink; break; }
+                if (chosen_sink != sinks.size()) break;
+                for (const auto& arc : graph[node]) {
+                    if (previous[arc.to] != absent || arc.direction * line_flow[arc.line] <= epsilon) continue;
+                    previous[arc.to] = node;
+                    previous_line[arc.to] = arc.line;
+                    previous_direction[arc.to] = arc.direction;
+                    pending.push(arc.to);
+                }
+            }
+            if (chosen_sink == sinks.size()) throw std::logic_error("power residual flow decomposition failed");
+            const auto target = index.find(sinks[chosen_sink].node)->second;
+            double flow = std::min(source_used[source], sink_received[chosen_sink]);
             std::vector<std::size_t> path;
-            path.reserve(best_distance);
-            while (cursor != route.root) {
-                path.push_back(static_cast<std::size_t>(route.previous_line[cursor]));
-                cursor = static_cast<std::size_t>(route.previous_node[cursor]);
+            for (auto node = target; previous[node] != node; node = previous[node]) {
+                path.push_back(previous_line[node]);
+                flow = std::min(flow, previous_direction[node] * line_flow[previous_line[node]]);
             }
-            double flow = std::min(remaining_demand, remaining_supply[best_supply]);
-            for (const auto line : path) flow = std::min(flow, remaining_line[line]);
-            if (flow <= 1.0e-9) break;
-            remaining_demand -= flow;
-            remaining_supply[best_supply] -= flow;
-            for (const auto line : path) remaining_line[line] -= flow;
-            on_flow(best_supply, sink_index, path, flow);
-            total_flow += flow;
+            for (auto node = target; previous[node] != node; node = previous[node])
+                line_flow[previous_line[node]] -= previous_direction[node] * flow;
+            source_used[source] -= flow;
+            sink_received[chosen_sink] -= flow;
+            on_flow(source, chosen_sink, path, flow);
         }
     }
-    return total_flow;
+    return total;
 }
 
 std::uint64_t mix(std::uint64_t hash, std::uint64_t value) noexcept {

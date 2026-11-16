@@ -36,6 +36,7 @@ it('renders only the newest authoritative citizen policy preview while sliders c
   const window = {chrome:{webview:{postMessage:(value: Record<string, number>) => sent.push(value)}}} as any;
   const render = runInNewContext(source.slice(start, end) + '\nrenderCitizenPolicy', {
     window, document, uiString:(ja: string) => ja, money:(value: number) => `$${value}`,
+    postMetroplexMessage: (value: Record<string, number>) => window.chrome.webview.postMessage(value),
     citizenPolicyDraft:() => ({fees:[.5,1,1.5],support:[0,0,0]}),
   });
   render({}, {fees:[.5,1,1.5],support:[1,0,0]});

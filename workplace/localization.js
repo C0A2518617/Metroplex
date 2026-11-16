@@ -771,8 +771,7 @@
     '例: date, value':'e.g. date, value', '例: population.csv':'e.g. population.csv',
     '例: 子供 / 総人口':'e.g. Children / Total Population', '例: 年少人口比率':'e.g. Child Population Share',
 
-    '一時停止中':'Paused', 'ゲームに戻る':'Return to Game', '設定':'Settings', '保存':'Save', '読み込み':'Load',
-    '読み込み（準備中）':'Load (Coming Soon)', 'MOD（準備中）':'Mods (Coming Soon)', '終了':'Exit',
+    '一時停止中':'Paused', 'ゲームに戻る':'Return to Game', '設定':'Settings', '保存':'Save', '読み込み':'Load', '終了':'Exit',
     'デスクトップへ戻る':'Exit to Desktop', 'タイトル画面へ戻る':'Return to Title', 'キャンセル':'Cancel',
     'Metroplex タイトル画面':'Metroplex Title Screen', '都市運営システム':'City Operations System',
     '都市を続ける':'Continue City', '都市を読み込む':'Load City', '新しい都市':'New City',
@@ -1032,6 +1031,8 @@
 
   const reverseEnglish = new Map();
   for (const [ja, en] of english) if (!reverseEnglish.has(en)) reverseEnglish.set(en, ja);
+  const localeTables = new Map([['en-US', english]]);
+  const keyTables = new Map();
   const textSources = new WeakMap();
   const attributeSources = new WeakMap();
   let observer = null;
@@ -1049,7 +1050,8 @@
   const translateString = (source, targetLocale = locale) => {
     const value = String(source ?? '');
     if (targetLocale === 'ja-JP') return reverseEnglish.get(value) || value;
-    const exact = english.get(value);
+    const table = localeTables.get(targetLocale) || english;
+    const exact = table.get(value) ?? english.get(value);
     if (exact) return exact;
     let translated = value;
     [...fragments.entries()].sort((a, b) => b[0].length - a[0].length)
@@ -1135,12 +1137,35 @@
     }));
   };
 
+  const registerLocale = (code, entries = {}, keyEntries = {}) => {
+    if (typeof code !== 'string' || !code.trim()) return;
+    const normalized = code.trim();
+    SUPPORTED.add(normalized);
+    const phraseTable = localeTables.get(normalized) || new Map();
+    for (const [k, v] of Object.entries(entries)) phraseTable.set(k, String(v));
+    localeTables.set(normalized, phraseTable);
+    const keyTable = keyTables.get(normalized) || new Map();
+    for (const [k, v] of Object.entries(keyEntries)) keyTable.set(k, String(v));
+    keyTables.set(normalized, keyTable);
+  };
+
+  const translateKey = (id, fallback = '', params = null, targetLocale = locale) => {
+    const template = keyTables.get(targetLocale)?.get(id) ??
+      keyTables.get(DEFAULT_LOCALE)?.get(id) ??
+      translateString(fallback || id, targetLocale);
+    if (!params || typeof params !== 'object') return template;
+    return String(template).replace(/\{(\w+)\}/g, (_, k) =>
+      Object.hasOwn(params, k) ? String(params[k]) : `{${k}}`);
+  };
+
   const api = {
     get locale() { return locale; },
-    supportedLocales: ['ja-JP', 'en-US'],
+    get supportedLocales() { return [...SUPPORTED]; },
     setLocale,
+    registerLocale,
     translate,
     text: translateString,
+    key: translateKey,
     source: sourceString,
     number: value => Number(value || 0).toLocaleString(locale),
     formatDate: value => new Intl.DateTimeFormat(locale).format(value)

@@ -1554,10 +1554,10 @@
                 const double forward_x = sin_yaw; const double forward_z = cos_yaw;
                 double input_x = 0.0;
                 double input_z = 0.0;
-                if (world_input_allowed && window.key_down('A')) { input_x -= right_x; input_z -= right_z; }
-                if (world_input_allowed && window.key_down('D')) { input_x += right_x; input_z += right_z; }
-                if (world_input_allowed && window.key_down('W')) { input_x += forward_x; input_z += forward_z; }
-                if (world_input_allowed && window.key_down('S')) { input_x -= forward_x; input_z -= forward_z; }
+                if (world_input_allowed && window.key_down(shipping_settings.key_bindings.move_left)) { input_x -= right_x; input_z -= right_z; }
+                if (world_input_allowed && window.key_down(shipping_settings.key_bindings.move_right)) { input_x += right_x; input_z += right_z; }
+                if (world_input_allowed && window.key_down(shipping_settings.key_bindings.move_forward)) { input_x += forward_x; input_z += forward_z; }
+                if (world_input_allowed && window.key_down(shipping_settings.key_bindings.move_backward)) { input_x -= forward_x; input_z -= forward_z; }
                 if (world_input_allowed && shipping_settings.edge_scroll &&
                     player_ui.screen == ui::UiScreen::City) {
                     constexpr std::int32_t edge = 18;
@@ -1626,10 +1626,11 @@
                             std::numbers::pi_v<double> * 2.0);
                     preview_upload_required = true;
                 }
-                const double keyboard_rotation = ((window.key_down('E') ? 1.0 : 0.0) -
-                    (window.key_down('Q') ? 1.0 : 0.0)) * frame_delta * 1.7;
-                const double keyboard_angle = (rotatable_placement || prop_mode) ? 0.0 : ((window.key_down('R') ? 1.0 : 0.0) -
-                    (window.key_down('F') ? 1.0 : 0.0)) * frame_delta * 1.2;
+                const double keyboard_rotation = ((window.key_down(shipping_settings.key_bindings.rotate_right) ? 1.0 : 0.0) -
+                    (window.key_down(shipping_settings.key_bindings.rotate_left) ? 1.0 : 0.0)) * frame_delta * 1.7;
+                const double keyboard_angle = (rotatable_placement || prop_mode) ? 0.0 :
+                    ((window.key_down(shipping_settings.key_bindings.pitch_up) ? 1.0 : 0.0) -
+                    (window.key_down(shipping_settings.key_bindings.pitch_down) ? 1.0 : 0.0)) * frame_delta * 1.2;
                 if (keyboard_rotation != 0.0 || keyboard_angle != 0.0) {
                     graphics::orbit_camera(camera, keyboard_rotation, keyboard_angle);
                     if (game_active) (void)game_session.record_action(game::TutorialAction::CameraRotate, utility_tick);

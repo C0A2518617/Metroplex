@@ -103,6 +103,39 @@ int main() {
         require(reordered.loop.set_facility_demands(reversed) && !reordered.loop.update(1) &&
             reordered.network.network_generation() == reordered_generation,
             "equivalent reordered derived loads invalidated power service cache");
+
+        // F-SIM-01: Residual-capacity allocation must reroute around a saturated line
+        // and must not drop delivery when a shortcut or detour is added.
+        power::PowerNetwork residual_net;
+        require(residual_net.add_node({1,0,0}) && residual_net.add_node({2,10,0}) &&
+            residual_net.add_node({3,20,0}) && residual_net.add_node({4,10,10}),"residual nodes");
+        require(residual_net.add_generator({1,1,power::PowerGeneratorType::Generic,100,true}) &&
+            residual_net.add_generator({2,2,power::PowerGeneratorType::Generic,100,true}),"residual generators");
+        require(residual_net.add_demand({1,3,100,100,0,0,100}) &&
+            residual_net.add_demand({2,4,100,100,0,0,100}),"residual demands");
+        // Line 1 (2->3, cap 100) is shared; line 2 (1->2, cap 100) feeds 2; line 3 (1->4, cap 100) feeds 4.
+        // Without residual reallocation, sink 1 (node 3) takes 2->3 from gen 2 or 1->2->3, stranding sink 2 (node 4).
+        require(residual_net.add_line({1,1,2,100,true,true}) &&
+            residual_net.add_line({2,2,3,100,true,true}) &&
+            residual_net.add_line({3,1,4,100,true,true}),"initial lines");
+        auto metrics = residual_net.solve();
+        require(close(metrics.delivered,200) && close(metrics.unserved,0),
+            "residual power network failed to serve both demands");
+        // Adding a detour 2->4 (cap 100) and a zero-capacity line 3->4 (cap 0) must keep full delivery.
+        require(residual_net.add_line({4,2,4,100,true,true}) &&
+            residual_net.add_line({5,3,4,0,true,true}),"detour and zero-capacity lines");
+        metrics = residual_net.solve();
+        require(close(metrics.delivered,200) && close(metrics.unserved,0),
+            "adding detour or zero-capacity line reduced delivered power");
+        // Save/restore roundtrip preserves identical residual solve.
+        power::PowerNetwork residual_restored;
+        require(residual_restored.restore_persistent_state(residual_net.capture_persistent_state()),
+            "residual power restore failed");
+        const auto restored_metrics = residual_restored.solve();
+        require(close(restored_metrics.delivered,metrics.delivered) &&
+            restored_metrics.state_hash == metrics.state_hash,
+            "residual power solve differed after save roundtrip");
+
         std::cout << "Telecom facility power consumption, disconnection, cadence and derived reload PASS\n";
         return 0;
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }

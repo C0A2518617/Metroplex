@@ -444,6 +444,13 @@ int main() {
             tsunami.events()[0].pending_targets.empty() &&
             simulation::tsunami_wave(tsunami.events()[0], 100).front_radius >= 405.0,
             "tsunami wavefront/save continuation did not align with road damage");
+        // F-SIM-04: Removing a closed road must allow discarding stale closure records.
+        require(coast_roads.remove_segment(1) && tsunami.repair_road(1, coast_roads) &&
+            tsunami.closed_roads().empty(),
+            "stale closed road record persisted after road removal and repair");
+        resumed_tsunami.on_road_removed(1);
+        require(resumed_tsunami.closed_roads().empty(),
+            "on_road_removed did not clear closed road record");
         std::cout << "Generator ageing, nuclear meltdown and disaster progression PASS\n";
         return 0;
     } catch (const std::exception& e) {

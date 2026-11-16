@@ -2625,12 +2625,8 @@
         std::array<float,4> theme_accent_color{212.F/255.F,248.F/255.F,1.F,1.F};
         graphics::EntityPickIndex entity_pick_index;
         {
-            wchar_t actor_pick_bounds_env[3]{};
-            wchar_t actor_pick_reuse_env[3]{};
-            entity_pick_index.set_actor_bounds_cache(!(GetEnvironmentVariableW(
-                L"METROPLEX_EXPERIMENTAL_ACTOR_PICK_BOUNDS",actor_pick_bounds_env,3)==1U && actor_pick_bounds_env[0]==L'0'));
-            entity_pick_index.set_actor_index_reuse(!(GetEnvironmentVariableW(
-                L"METROPLEX_EXPERIMENTAL_ACTOR_PICK_REUSE",actor_pick_reuse_env,3)==1U && actor_pick_reuse_env[0]==L'0'));
+            entity_pick_index.set_actor_bounds_cache(true);
+            entity_pick_index.set_actor_index_reuse(true);
             entity_pick_index.set_lazy_actors(true);
         }
         bool entity_hover_enabled=false;

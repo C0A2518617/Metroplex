@@ -508,6 +508,16 @@ bool MunicipalFinanceSystem::record_capital_expenditure(double amount,
     return true;
 }
 
+bool MunicipalFinanceSystem::receive_grant(double amount, std::string_view label) noexcept {
+    if (!std::isfinite(amount) || amount <= 0.0) return false;
+    cash_balance_ = std::min(std::numeric_limits<double>::max() / 4.0, cash_balance_ + amount);
+    top_up_infinite_cash();
+    record_cash_transaction(CashTransactionKind::AssetSale,
+        label.empty() ? "都市開発交付金" : label, amount);
+    recompute_hash();
+    return true;
+}
+
 bool MunicipalFinanceSystem::replay_edit_cash(const MunicipalFinancePersistentState& from,
     const MunicipalFinancePersistentState& to, std::string_view label) {
     if (metrics_.state_hash == from.metrics.state_hash) return restore_persistent_state_preserving_capital_subsidy(to);

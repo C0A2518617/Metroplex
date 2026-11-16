@@ -142,7 +142,7 @@
                         for (const auto id : edit.created_segments) road_cache.mark_created(id);
                         for (const auto id : edit.removed_segments) road_cache.mark_removed(id);
                         for (const auto id : edit.replaced_segments) road_cache.mark_modified(id);
-                        for (const auto id : edit.removed_segments) terrain_road_dependencies.remove_segment(id);
+                        for (const auto id : edit.removed_segments) { terrain_road_dependencies.remove_segment(id); disasters.on_road_removed(id); }
                         for (const auto id : edit.created_segments) terrain_road_dependencies.update_segment(terrain_heightfield, road_source, id);
                         for (const auto id : edit.replaced_segments) terrain_road_dependencies.update_segment(terrain_heightfield, road_source, id);
                         if (earthwork.success) refresh_after_terrain_edit(earthwork);
@@ -219,7 +219,7 @@
                             for (const auto id : edit.created_segments) road_cache.mark_created(id);
                             for (const auto id : edit.removed_segments) road_cache.mark_removed(id);
                             for (const auto id : edit.replaced_segments) road_cache.mark_modified(id);
-                            for (const auto id : edit.removed_segments) terrain_road_dependencies.remove_segment(id);
+                            for (const auto id : edit.removed_segments) { terrain_road_dependencies.remove_segment(id); disasters.on_road_removed(id); }
                         }
                         std::sort(earthwork_segments.begin(), earthwork_segments.end());
                         earthwork_segments.erase(std::unique(earthwork_segments.begin(),
@@ -330,7 +330,7 @@
                             }
                             road_cache.set_corridor_bindings(corridor_runtime.bindings());
                             for (const auto id : edit.removed_segments) road_cache.mark_removed(id);
-                            for (const auto id : edit.removed_segments) terrain_road_dependencies.remove_segment(id);
+                            for (const auto id : edit.removed_segments) { terrain_road_dependencies.remove_segment(id); disasters.on_road_removed(id); }
                             selected.reset(); road_cache.set_selected({}); schedule_routing_rebuild(); geometry_dirty = true;
                             refresh_zoned_parcels(ParcelRefresh::RoadEdit);
                             (void)refresh_utility_coverage();

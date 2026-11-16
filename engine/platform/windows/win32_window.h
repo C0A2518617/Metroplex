@@ -62,6 +62,7 @@ public:
     [[nodiscard]] HWND native_handle() const noexcept { return hwnd_; }
     [[nodiscard]] std::uint32_t width() const noexcept { return width_; }
     [[nodiscard]] std::uint32_t height() const noexcept { return height_; }
+    [[nodiscard]] bool minimized() const noexcept;
     [[nodiscard]] std::int32_t mouse_x() const noexcept { return mouse_x_; }
     [[nodiscard]] std::int32_t mouse_y() const noexcept { return mouse_y_; }
 

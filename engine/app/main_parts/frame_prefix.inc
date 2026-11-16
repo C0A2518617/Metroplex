@@ -15,6 +15,15 @@
                 std::chrono::steady_clock::now() - pump_started).count();
             return running;
         }()) {
+#if !METROPLEX_RENDER_BENCHMARK
+            if (interactive_window_mode && !automated_startup && !smoke_test &&
+                window.minimized()) {
+                last_frame_time = std::chrono::steady_clock::now();
+                simulation_accumulator = 0.0;
+                std::this_thread::sleep_for(std::chrono::milliseconds{50});
+                continue;
+            }
+#endif
             parcel_buildings.set_current_calendar_year(static_cast<std::uint16_t>(
                 std::clamp<std::uint64_t>(game_session.calendar().year, 1800U, 2500U)));
             if (startup_loading.cancelled()) throw StartupCancelled{};

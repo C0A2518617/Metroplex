@@ -269,9 +269,17 @@
 #include <unordered_map>
 #include <vector>
 #include "engine/app/main_parts/helpers.inc"
+#include "engine/app/crash_diagnostics.h"
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
     using namespace metroplex;
 #include "engine/app/main_parts/startup_options.inc"
+    app::install_unhandled_exception_handler({
+        runtime_paths.log_root,
+        std::string(shipping::build_version),
+        METROPLEX_BUILD_COMMIT,
+        METROPLEX_BUILD_DIRTY,
+        shipping_settings.language,
+        report_fatal_to_user});
 #include "engine/app/main_parts/startup_fixtures.inc"
 #include "engine/app/main_parts/quality_scene.inc"
 #include "engine/app/main_parts/quality_capture_setup.inc"
@@ -760,37 +768,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         return 0;
     } catch (const std::exception& error) {
         core::log_format(core::LogLevel::Fatal, "Metroplex terminated with error: {}", error.what());
-        const auto diagnostic_path = runtime_paths.log_root / "fatal_diagnostic.json";
-        std::error_code diagnostic_error;
-        std::filesystem::create_directories(runtime_paths.log_root, diagnostic_error);
-        if (!diagnostic_error) {
-            const auto temporary_path = diagnostic_path.string() + ".tmp";
-            std::ofstream diagnostic(temporary_path, std::ios::binary | std::ios::trunc);
-            const auto timestamp = std::chrono::duration_cast<std::chrono::milliseconds>(
-                std::chrono::system_clock::now().time_since_epoch()).count();
-            diagnostic << "{\n  \"schema\":1,\n  \"timeUnixMs\":" << timestamp
-                << ",\n  \"version\":\"" << json_escape(shipping::build_version)
-                << "\",\n  \"commit\":\"" << METROPLEX_BUILD_COMMIT
-                << "\",\n  \"dirty\":\"" << METROPLEX_BUILD_DIRTY
-                << "\",\n  \"error\":\"" << json_escape(error.what())
-                << "\",\n  \"saveAction\":\"preserved previous validated save; no crash-state overwrite\"\n}\n";
-            diagnostic.close();
-            if (diagnostic) {
-                std::filesystem::rename(temporary_path, diagnostic_path, diagnostic_error);
-                if (diagnostic_error) {
-                    std::filesystem::remove(diagnostic_path, diagnostic_error);
-                    diagnostic_error.clear();
-                    std::filesystem::rename(temporary_path, diagnostic_path, diagnostic_error);
-                }
-            }
-        }
+        const auto written_path = app::write_fatal_diagnostic_json(
+            runtime_paths.log_root,
+            shipping::build_version,
+            METROPLEX_BUILD_COMMIT,
+            METROPLEX_BUILD_DIRTY,
+            error.what());
+        const auto diagnostic_path = written_path.empty()
+            ? (runtime_paths.log_root / "fatal_diagnostic.json")
+            : written_path;
         core::shutdown_logging();
         if (report_fatal_to_user) {
-            const auto message = std::wstring(
-                L"Metroplex encountered a fatal error and stopped.\n\n"
-                L"Your previous validated save was preserved. Diagnostic details were written to:\n") +
-                diagnostic_path.wstring();
-            MessageBoxW(nullptr, message.c_str(), L"Metroplex - Fatal error",
+            const auto dialog = app::format_fatal_dialog_text(
+                app::global_crash_handler_context().language, diagnostic_path);
+            MessageBoxW(nullptr, dialog.body.c_str(), dialog.title.c_str(),
                 MB_OK | MB_ICONERROR);
         }
         return 1;

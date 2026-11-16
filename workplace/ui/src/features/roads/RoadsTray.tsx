@@ -21,6 +21,7 @@ export function RoadsTray({ close }: FeatureProps) {
   const text = trayText(english);
   const [category, setCategory] = useState(() => previewCategory(categoryIds, "local"));
   const [selectedId, setSelectedId] = useState("road.local");
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const construction = snapshot?.construction ?? {};
   const unlocks = snapshot?.unlocks ?? {};
   const constructionMultiplier = Number(snapshot?.constructionCostMultiplier) || 1;
@@ -120,9 +121,12 @@ export function RoadsTray({ close }: FeatureProps) {
         <button aria-label={english ? "Lower road" : "道路を1m下げる"} disabled={elevation <= -12} onClick={() => setElevation(elevation - 1)}>−</button>
         <strong title={english ? "Road height" : "道路の高さ"}>{elevation}m</strong>
         <button aria-label={english ? "Raise road" : "道路を1m上げる"} disabled={elevation >= 30} onClick={() => setElevation(elevation + 1)}>＋</button>
+        <span className="mp-assist-separator" />
+        <button className={showAdvanced ? "active" : ""} aria-pressed={showAdvanced}
+          onClick={() => setShowAdvanced((value) => !value)}>{english ? "Advanced" : "詳細"}</button>
       </>}
     </div>
-    {!upgrading && <div className="mp-assist-bar">
+    {!upgrading && showAdvanced && <div className="mp-assist-bar">
       <button className={construction.anarchy ? "danger active" : "danger"} aria-pressed={construction.anarchy === true}
         onClick={() => sendCommand("assist", { name:"Anarchy" })}>⚠ {english ? "Anarchy" : "制約無視"}</button>
       <span className="mp-assist-separator" />

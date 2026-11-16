@@ -18,6 +18,25 @@ enum class GraphicsPreset : std::uint8_t { Low, Medium, High, Cinematic };
     return "Medium";
 }
 
+struct KeyBindings {
+    std::uint8_t move_forward = 'W';
+    std::uint8_t move_backward = 'S';
+    std::uint8_t move_left = 'A';
+    std::uint8_t move_right = 'D';
+    std::uint8_t rotate_left = 'Q';
+    std::uint8_t rotate_right = 'E';
+    std::uint8_t pitch_up = 'R';
+    std::uint8_t pitch_down = 'F';
+
+    [[nodiscard]] constexpr bool valid() const noexcept {
+        for (const auto code : {move_forward, move_backward, move_left, move_right,
+                 rotate_left, rotate_right, pitch_up, pitch_down}) {
+            if (code == 0U || code == 255U) return false;
+        }
+        return true;
+    }
+};
+
 struct SettingsState {
     std::uint32_t width = 1280;
     std::uint32_t height = 720;
@@ -48,6 +67,7 @@ struct SettingsState {
     // Persisted independently from the web UI so language survives a full
     // process restart and does not depend on WebView localStorage.
     std::string language = "ja";
+    KeyBindings key_bindings{};
 
     [[nodiscard]] bool valid() const noexcept;
 };

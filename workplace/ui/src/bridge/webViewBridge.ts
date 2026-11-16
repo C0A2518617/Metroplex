@@ -5,7 +5,7 @@ import {
   UI_PROTOCOL_VERSION,
   UiCommand,
 } from "./protocol";
-import { assertCommandPayload, UiCommandArguments, UiCommandType } from "./commandSchema";
+import { assertCommandPayload, UI_COMMAND_FIELDS, UiCommandArguments, UiCommandType } from "./commandSchema";
 
 export const authoritativeSnapshotStore = createExternalStore<PlayerSnapshot | null>(null);
 
@@ -84,6 +84,7 @@ export function canApplySnapshotDelta(previous: PlayerSnapshot | null, next: Pla
 export function startWebViewBridge(): void {
   if (started) return;
   started = true;
+  (window as unknown as { __metroplexSendCommand?: (message: unknown) => void }).__metroplexSendCommand = sendRawCommand;
   window.chrome?.webview?.addEventListener("message", (event) => {
     if (!isPlayerSnapshot(event.data)) {
       if (event.data && typeof event.data === "object" && event.data.type === "snapshot" && event.data.snapshotDelta === true)
@@ -117,6 +118,25 @@ export function sendCommand<K extends UiCommandType>(
     // small and makes the exact accepted surface auditable.
     ...payload,
   } as UiCommand;
+  window.chrome?.webview?.postMessage(command);
+  if (!window.chrome?.webview)
+    window.dispatchEvent(new CustomEvent("metroplex:mock-command", { detail: command }));
+}
+
+export function sendRawCommand(rawMessage: unknown): void {
+  if (!rawMessage || typeof rawMessage !== "object" || Array.isArray(rawMessage))
+    throw new TypeError("UI command must be a flat object");
+  const { type, protocolVersion: _pv, requestId: _rid, ...payload } = rawMessage as Record<string, unknown>;
+  if (typeof type !== "string" || !type) throw new TypeError("UI command must have a string type");
+  if (Object.hasOwn(UI_COMMAND_FIELDS, type)) {
+    assertCommandPayload(type, payload);
+  }
+  const command = {
+    protocolVersion: UI_PROTOCOL_VERSION,
+    requestId: ++requestId,
+    type,
+    ...payload,
+  };
   window.chrome?.webview?.postMessage(command);
   if (!window.chrome?.webview)
     window.dispatchEvent(new CustomEvent("metroplex:mock-command", { detail: command }));

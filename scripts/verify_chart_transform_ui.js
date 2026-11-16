@@ -210,6 +210,7 @@ assert.equal(forecast([10,20,30],months,100).state,'unknown');
 assert.equal(forecast([10,20,30,40],months,NaN).state,'unknown');
 const messages=[];
 utilityContext.window.chrome={webview:{postMessage:m=>messages.push(m)}};
+utilityContext.postMetroplexMessage=m=>utilityContext.window.chrome?.webview?.postMessage(m);
 utilityContext.requestUtilityReport(true);
 utilityContext.requestUtilityReport(true);
 utilityContext.requestUtilityReport(false);

@@ -63,7 +63,7 @@ void verify_long_order_history(building::ParcelBuildingPersistentState state) {
     const auto bytes = encode(state);
     building::ParcelBuildingPersistentState restored;
     persistence::BuildingSaveError error;
-    const bool decoded = persistence::decode_building_state(bytes, restored, &error, 14U);
+    const bool decoded = persistence::decode_building_state(bytes, restored, &error, persistence::BuildingSaveVersion);
     require(decoded, error.message.c_str());
     require(encode(restored) == bytes, "more than 4,096 orders preserve exact save bytes");
     require(ledger.restore_persistent_state(restored.private_development_ledger), "restore long-history ledger");
@@ -74,7 +74,7 @@ void verify_long_order_history(building::ParcelBuildingPersistentState state) {
 }
 
 void run() {
-    static_assert(persistence::BuildingSaveVersion == 14U);
+    static_assert(persistence::BuildingSaveVersion == 15U);
     building::ParcelBuildingConfig config; config.maximum_parcels_per_chunk = 2U;
     building::ParcelBuildingSystem parcels(1U, config);
     const building::ParcelFormationInput formation{1U, 1.0, 1U, 1.0,
@@ -90,8 +90,8 @@ void run() {
     auto saved = parcels.capture_persistent_state(); saved.metrics.state_hash = 0U;
     verify_long_order_history(saved);
     const auto empty = encode(saved);
-    // Ledger129 + disabled market49 + dispatch9; reachable vector is empty.
-    constexpr std::size_t empty_ledger_bytes = 187U;
+    // Ledger185 + disabled market49 + dispatch9; reachable vector is empty.
+    constexpr std::size_t empty_ledger_bytes = 243U;
     constexpr std::size_t order_wire_bytes = 97U;
     require(empty.size() >= empty_ledger_bytes, "v14 empty ledger suffix");
     const auto prefix = empty.size() - empty_ledger_bytes;
@@ -153,28 +153,28 @@ void run() {
         !decoded.private_development_dispatch_initialized &&
         decoded.private_development_last_dispatch_tick == 0U, "legacy adds no invented private obligations or dispatch");
     const auto target_before = encode(decoded);
-    require(!persistence::decode_building_state(bytes, decoded, &error, 15U) &&
+    require(!persistence::decode_building_state(bytes, decoded, &error, persistence::BuildingSaveVersion + 1U) &&
         error.code == persistence::BuildingSaveErrorCode::UnsupportedVersion, "future version rejected explicitly");
     require(encode(decoded) == target_before, "future version leaves destination unchanged");
 
     auto bad = bytes; bad[prefix] = 2U; rejection_preserves(bad, decoded);
     bad = bytes;
     const auto maximum = std::numeric_limits<std::uint64_t>::max();
-    std::memcpy(bad.data() + prefix + 113U, &maximum, sizeof(maximum));
+    std::memcpy(bad.data() + prefix + 169U, &maximum, sizeof(maximum));
     rejection_preserves(bad, decoded); // impossible count before allocation
     bad = bytes;
-    std::copy_n(bad.data() + prefix + 121U, sizeof(std::uint64_t),
-        bad.data() + prefix + 121U + order_wire_bytes);
+    std::copy_n(bad.data() + prefix + 177U, sizeof(std::uint64_t),
+        bad.data() + prefix + 177U + order_wire_bytes);
     rejection_preserves(bad, decoded); // duplicate order ID
     bad = bytes;
     const auto nan = std::numeric_limits<double>::quiet_NaN();
     std::memcpy(bad.data() + prefix + 25U, &nan, sizeof(nan));
     rejection_preserves(bad, decoded); // nonfinite principal
     bad = bytes;
-    bad[prefix + 121U + 2U * order_wire_bytes + 8U] = 255U;
+    bad[prefix + 177U + 2U * order_wire_bytes + 8U] = 255U;
     rejection_preserves(bad, decoded); // unknown receipt kind
     bad = bytes;
-    const auto receipts_begin = prefix + 121U + 2U * order_wire_bytes + 8U;
+    const auto receipts_begin = prefix + 177U + 2U * order_wire_bytes + 8U;
     std::copy_n(bad.data() + receipts_begin, 73U,
         bad.data() + receipts_begin + 73U);
     rejection_preserves(bad, decoded); // duplicate receipt kind and ID

@@ -1,3 +1,4 @@
+const postMetroplexMessage = message => (window.__metroplexSendCommand ? window.__metroplexSendCommand(message) : window.chrome?.webview?.postMessage(message));
 const dataHoverTooltip = document.getElementById('dataHoverTooltip');
 const uiDensityStorageKey = 'metroplex.ui.density';
 const validUiDensities = new Set(['compact', 'standard', 'accessible']);
@@ -38,7 +39,7 @@ tutorialLibraryOpen?.addEventListener('click', () => {
 document.querySelector('[data-tutorial-library-close]')?.addEventListener('click', closeTutorialLibrary);
 document.querySelectorAll('[data-tutorial-course]').forEach(button =>
   button.addEventListener('click', () => {
-    window.chrome?.webview?.postMessage({type:'tutorialSelect', course:button.dataset.tutorialCourse});
+    postMetroplexMessage({type:'tutorialSelect', course:button.dataset.tutorialCourse});
     closeTutorialLibrary(false);
   }));
 document.addEventListener('keydown', event => {
@@ -88,21 +89,21 @@ window.applyTitleScreen = state => {
   if (!open) closeTutorialLibrary(false);
   if (!open && !state?.pauseMenuOpen) closeLoadDialog();
 };
-const postSystemControl = name => window.chrome?.webview?.postMessage({type:'control', name});
+const postSystemControl = name => postMetroplexMessage({type:'control', name});
 document.querySelectorAll('[data-system-control]').forEach(button =>
   button.addEventListener('click', () => postSystemControl(button.dataset.systemControl)));
 document.querySelectorAll('[data-new-game-difficulty]').forEach(button =>
   button.addEventListener('click', () => {
     const value = button.dataset.newGameDifficulty;
     if (!newWorldWizard.setSetting('difficulty', value)) return;
-    window.chrome?.webview?.postMessage({type:'newGameDifficulty', value:value});
+    postMetroplexMessage({type:'newGameDifficulty', value:value});
     if (latestNewWorldWizardSnapshot) renderNewWorldWizard(latestNewWorldWizardSnapshot);
   }));
 document.querySelectorAll('[data-new-game-preset]').forEach(button =>
   button.addEventListener('click', () => {
     const value = button.dataset.newGamePreset;
     if (!newWorldWizard.setSetting('startPreset', value)) return;
-    window.chrome?.webview?.postMessage({type:'newGamePreset', value:value});
+    postMetroplexMessage({type:'newGamePreset', value:value});
     if (latestNewWorldWizardSnapshot) renderNewWorldWizard(latestNewWorldWizardSnapshot);
   }));
 document.querySelectorAll('[data-new-game-map-content]').forEach(button =>
@@ -114,7 +115,7 @@ document.querySelectorAll('[data-new-game-guide]').forEach(button =>
   button.addEventListener('click', () => {
     const value = button.dataset.newGameGuide === 'true';
     if (!newWorldWizard.setSetting('tutorialEnabled', value)) return;
-    window.chrome?.webview?.postMessage({type:'newGameGuide', enabled:value});
+    postMetroplexMessage({type:'newGameGuide', enabled:value});
     if (latestNewWorldWizardSnapshot) renderNewWorldWizard(latestNewWorldWizardSnapshot);
   }));
 // Sent only inside newWorldCreate, so there is no separate native message.
@@ -126,7 +127,7 @@ document.querySelectorAll('[data-new-game-infinite-funds],[data-new-game-unlock-
     if (latestNewWorldWizardSnapshot) renderNewWorldWizard(latestNewWorldWizardSnapshot);
   }));
 document.querySelectorAll('[data-audio-channel]').forEach(input =>
-  input.addEventListener('input', () => window.chrome?.webview?.postMessage({
+  input.addEventListener('input', () => postMetroplexMessage({
     type:'audioSettings', channel:input.dataset.audioChannel, value:Number(input.value)
   })));
 document.getElementById('systemLanguage').addEventListener('change', event =>
@@ -230,7 +231,7 @@ deleteAllSavesAccept.addEventListener('click', () => {
   resetActionStatus.textContent = uiString(
     'すべてのセーブデータを削除しています…', 'Deleting all save data…');
   closeDeleteAllSavesConfirm(false);
-  window.chrome?.webview?.postMessage({type:'deleteAllSaves'});
+  postMetroplexMessage({type:'deleteAllSaves'});
 });
 document.addEventListener('metroplex:localechange', () => {
   if (!deleteAllSavesConfirm.hidden && resetConfirmationStage >= 0)
@@ -353,7 +354,7 @@ let renderedNewWorldStep = '';
 const wizardLayer = document.getElementById('newWorldLayer');
 const wizardName = document.getElementById('newWorldName');
 const wizardGrid = document.getElementById('newWorldMapGrid');
-const wizardPost = command => { if (command) window.chrome?.webview?.postMessage(command); };
+const wizardPost = command => { if (command) postMetroplexMessage(command); };
 function newWorldErrorText(message, code = 'None') {
   const errors = {
     'city name cannot be empty':uiString('都市の名前を入力してください。', 'Enter a city name.'),
@@ -796,7 +797,7 @@ window.applySystemScreens = state => {
   renderNewWorldWizard(newWorld);
 };
 document.querySelectorAll('[data-title-control]').forEach(button => {
-  button.addEventListener('click', () => window.chrome?.webview?.postMessage({
+  button.addEventListener('click', () => postMetroplexMessage({
     type:'control', name:button.dataset.titleControl
   }));
 });
@@ -883,9 +884,18 @@ function pushToast({ title, tag, tier, feed, liveItem, linger }) {
   const stack = document.getElementById('toastStack');
   const el = document.createElement('button');
   el.className = 'toast ' + (tier || 'ok');
-  el.innerHTML = `<span class="toast-title">${title}</span><span class="toast-x">×</span><span class="toast-tag">${tag || ''}</span>`;
+  const titleEl = document.createElement('span');
+  titleEl.className = 'toast-title';
+  titleEl.textContent = title ?? '';
+  const closeEl = document.createElement('span');
+  closeEl.className = 'toast-x';
+  closeEl.textContent = '×';
+  const tagEl = document.createElement('span');
+  tagEl.className = 'toast-tag';
+  tagEl.textContent = tag || '';
+  el.append(titleEl, closeEl, tagEl);
   const remove = () => { el.remove(); };
-  el.querySelector('.toast-x').onclick = e => { e.stopPropagation(); remove(); };
+  closeEl.onclick = e => { e.stopPropagation(); remove(); };
   el.onclick = () => {
     if (liveItem && window.openLiveCityFeedArticle) window.openLiveCityFeedArticle(liveItem);
     else if (feed) openArticle(feed);
@@ -1925,7 +1935,7 @@ let activeContextKey = 'roads';
 let activeContextGenre = 'Local';
 document.getElementById('autoZoneRoads')?.addEventListener('change', event => {
   const preset = document.querySelector('#contextGrid .chip.active')?.dataset.autoZone || 'RCIO';
-  window.chrome?.webview?.postMessage({type:'zoneAuto', preset, roadside:event.target.checked, activate:false});
+  postMetroplexMessage({type:'zoneAuto', preset, roadside:event.target.checked, activate:false});
 });
 function renderToolDetails(item, meta) {
   const details = document.getElementById('toolDetails');
@@ -2224,7 +2234,7 @@ function renderAssist(key) {
 }
 
 document.getElementById('roadGridSpacing').onchange = event =>
-  window.chrome?.webview?.postMessage({ type:'roadGridSpacing', spacing:Number(event.target.value) });
+  postMetroplexMessage({ type:'roadGridSpacing', spacing:Number(event.target.value) });
 
 // The native simulation owns rail construction state.  Keep these assist
 // buttons as a reflection of that state rather than a client-only toggle;
@@ -2404,9 +2414,9 @@ function publishAssistValue() {
   if (!window.chrome?.webview) return;
   const value = assistValues[assistValueKey] ?? 0;
   if (assistValueKey === 'roads') {
-    window.chrome.webview.postMessage({ type:'roadElevation', height:value });
+    postMetroplexMessage({ type:'roadElevation', height:value });
   } else if (assistValueKey === 'zones') {
-    window.chrome.webview.postMessage({ type:'zoningDepth', depth:value });
+    postMetroplexMessage({ type:'zoningDepth', depth:value });
   }
 }
 function updateDepthUI() {
@@ -2771,7 +2781,7 @@ function requestUtilityReport(enabled) {
   if(utilityReportRequested===enabled)return;
   utilityReportRequested=enabled;
   if(enabled)utilityManagement=null;
-  globalThis.window?.chrome?.webview?.postMessage({type:'utilityReport',enabled});
+  postMetroplexMessage({type:'utilityReport',enabled});
 }
 window.applyUtilityManagement=value=>{
   if(value)utilityManagement=value;
@@ -2809,7 +2819,7 @@ function renderUtilityManagement() {
   report.querySelectorAll('[data-utility-target]').forEach(button=>button.onclick=()=>{
     const id=safeId(button.dataset.id);if(!id)return;
     closeModal();
-    globalThis.window?.chrome?.webview?.postMessage({type:'focusUtility',target:button.dataset.utilityTarget,id,network:Number(button.dataset.network)});
+    postMetroplexMessage({type:'focusUtility',target:button.dataset.utilityTarget,id,network:Number(button.dataset.network)});
   });
 }
 const utilityChartGroups = {
@@ -3725,7 +3735,7 @@ document.querySelectorAll('.tax-row input').forEach(input => {
   input.oninput = () => {
     input.parentElement.querySelector('strong').textContent = Number(input.value).toFixed(1) + '%';
   };
-  input.onchange = () => window.chrome?.webview?.postMessage({
+  input.onchange = () => postMetroplexMessage({
     type:'financeTax',
     category:Number(input.closest('.tax-row').dataset.taxIndex),
     rate:Number(input.value) / 100
@@ -3737,7 +3747,7 @@ document.querySelectorAll('.maint-row input').forEach(input => {
     const v = Number(input.value);
     input.parentElement.querySelector('strong').textContent = v + '%';
   };
-  input.onchange = () => window.chrome?.webview?.postMessage({
+  input.onchange = () => postMetroplexMessage({
     type:'financeFunding',
     service:Number(input.closest('.maint-row').dataset.fundingIndex),
     funding:Number(input.value) / 100
@@ -3755,7 +3765,7 @@ document.querySelectorAll('.citizen-row.fee input').forEach(input => {
     input.parentElement.querySelector('strong').textContent = `${Number(input.value).toFixed(0)}%`;
     renderCitizenPolicy(window.latestFinanceSnapshot, citizenPolicyDraft());
   };
-  input.onchange = () => window.chrome?.webview?.postMessage({
+  input.onchange = () => postMetroplexMessage({
     type:'financeCitizenPolicy', policy:'healthcareFee',
     tier:Number(input.closest('.citizen-row').dataset.citizenTier), value:Number(input.value) / 100
   });
@@ -3765,7 +3775,7 @@ document.querySelectorAll('.citizen-row.support input').forEach(input => {
     input.parentElement.querySelector('strong').textContent = money(Number(input.value) / 300);
     renderCitizenPolicy(window.latestFinanceSnapshot, citizenPolicyDraft());
   };
-  input.onchange = () => window.chrome?.webview?.postMessage({
+  input.onchange = () => postMetroplexMessage({
     type:'financeCitizenPolicy', policy:'householdSupport',
     tier:Number(input.closest('.citizen-row').dataset.citizenTier), value:Number(input.value) / 300
   });
@@ -3820,7 +3830,7 @@ function renderCitizenPolicy(finance, draft = null) {
   document.getElementById('citizenPolicyWarning').textContent = uiString(
     '参考値を更新中。スライダーを離すと決定値を送信します。実効値は徐々に追従し、支出は会計更新で反映されます。',
     'Updating reference. Release the slider to send the target. Effective values adjust gradually; expenses post at settlement.');
-  window.chrome?.webview?.postMessage({type:'financeCitizenPolicyPreview', requestId:++citizenPreviewSequence,
+  postMetroplexMessage({type:'financeCitizenPolicyPreview', requestId:++citizenPreviewSequence,
     fee0:values.fees[0], fee1:values.fees[1], fee2:values.fees[2],
     support0:values.support[0], support1:values.support[1], support2:values.support[2]});
 }
@@ -4131,10 +4141,10 @@ document.getElementById('restructureDebt')?.addEventListener('click', () => {
   const haircut = Number(document.getElementById('restructureHaircut').value) / 100;
   const termYears = Number(document.getElementById('restructureYears').value);
   if (!Number.isFinite(haircut) || haircut < 0 || haircut > .5 || !Number.isInteger(termYears) || termYears < 1 || termYears > 30) return;
-  window.chrome?.webview?.postMessage({type:'financeDebt',action:'restructure',haircut,termYears});
+  postMetroplexMessage({type:'financeDebt',action:'restructure',haircut,termYears});
 });
 document.getElementById('constructionFreeze')?.addEventListener('change', event => {
-  window.chrome?.webview?.postMessage({type:'constructionFreeze',frozen:event.target.checked});
+  postMetroplexMessage({type:'constructionFreeze',frozen:event.target.checked});
 });
 function debtCapacity(finance, term = issueTerm) {
   return Number(finance?.[`borrowingCapacity${term}`]) || 0;
@@ -4281,7 +4291,7 @@ document.querySelectorAll('.issue-terms button').forEach(btn => {
 document.getElementById('issueGo').onclick = () => {
   const amount = Number(document.getElementById('issueRange').value);
   document.getElementById('debtLog').textContent = uiString('発行処理中…', 'Issuing bond…');
-  window.chrome?.webview?.postMessage({type:'financeDebt',action:'issue',amount,termYears:issueTerm});
+  postMetroplexMessage({type:'financeDebt',action:'issue',amount,termYears:issueTerm});
 };
 document.querySelectorAll('[data-debt]').forEach(btn => {
   btn.onclick = () => {
@@ -4290,10 +4300,10 @@ document.querySelectorAll('[data-debt]').forEach(btn => {
     if (!bond) return;
     if (btn.dataset.debt === 'pay') {
       document.getElementById('debtLog').textContent = uiString('繰上償還処理中…', 'Redeeming bond…');
-      window.chrome?.webview?.postMessage({type:'financeDebt',action:'redeem',bondId:selectedBondId,amount:Number(bond.principal)});
+      postMetroplexMessage({type:'financeDebt',action:'redeem',bondId:selectedBondId,amount:Number(bond.principal)});
     } else {
       document.getElementById('debtLog').textContent = uiString('借換処理中…', 'Refinancing bond…');
-      window.chrome?.webview?.postMessage({type:'financeDebt',action:'refinance',bondId:selectedBondId,termYears:issueTerm});
+      postMetroplexMessage({type:'financeDebt',action:'refinance',bondId:selectedBondId,termYears:issueTerm});
     }
   };
 });
@@ -4748,7 +4758,7 @@ saveDeleteAccept?.addEventListener('click', () => {
   loadStatus.classList.remove('error');
   loadStatus.textContent = uiString('セーブデータを削除しています…', 'Deleting save…');
   closeSaveDeleteConfirm(false);
-  window.chrome?.webview?.postMessage({type:'deleteSave', id});
+  postMetroplexMessage({type:'deleteSave', id});
 });
 function renderSaveCatalog() {
   const allEntries = saveCatalogEntries;
@@ -4848,7 +4858,7 @@ function renderSaveCatalog() {
             loadStatus.hidden = false;
             loadStatus.classList.remove('error');
             loadStatus.textContent = uiString('都市を読み込んでいます…', 'Loading city…');
-            window.chrome?.webview?.postMessage({type:'loadSave', id:button.dataset.saveId});
+            postMetroplexMessage({type:'loadSave', id:button.dataset.saveId});
           };
           const row = document.createElement('div');
           row.className = 'load-save-row';
@@ -4967,7 +4977,7 @@ document.querySelectorAll('#menuLayer .menu-item').forEach(btn => {
 menuLayer.addEventListener('click', e => {
   if (e.target === menuLayer) {
     closeMenu();
-    window.chrome?.webview?.postMessage({ type:'control', name:'PauseResume' });
+    postMetroplexMessage({ type:'control', name:'PauseResume' });
   }
 });
 

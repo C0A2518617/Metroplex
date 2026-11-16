@@ -344,6 +344,10 @@ bool Win32Window::consume_middle_drag(std::int32_t& delta_x, std::int32_t& delta
     return delta_x != 0 || delta_y != 0;
 }
 
+bool Win32Window::minimized() const noexcept {
+    return width_ == 0U || height_ == 0U || (hwnd_ != nullptr && IsIconic(hwnd_) != FALSE);
+}
+
 LRESULT CALLBACK Win32Window::window_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
     Win32Window* window = reinterpret_cast<Win32Window*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     if (message == WM_NCCREATE) {

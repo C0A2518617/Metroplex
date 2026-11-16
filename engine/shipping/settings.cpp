@@ -8,6 +8,10 @@
 #include <limits>
 #include <string_view>
 
+#ifdef _WIN32
+#include <Windows.h>
+#endif
+
 namespace metroplex::shipping {
 namespace {
 constexpr std::uint32_t current_settings_version = 2U;
@@ -46,10 +50,18 @@ bool SettingsState::valid() const noexcept {
         master_volume >= 0.0F && master_volume <= 1.0F && ui_volume >= 0.0F && ui_volume <= 1.0F && effects_volume >= 0.0F && effects_volume <= 1.0F && ambient_volume >= 0.0F && ambient_volume <= 1.0F && music_volume >= 0.0F && music_volume <= 1.0F &&
         (autosave_interval_seconds == 0U ||
             (autosave_interval_seconds >= 15U && autosave_interval_seconds <= 3600U)) &&
-        music_track < 6U && (language == "ja" || language == "en");
+        music_track < 6U && (language == "ja" || language == "en") &&
+        key_bindings.valid();
 }
 
-SettingsState default_settings() noexcept { return {}; }
+SettingsState default_settings() noexcept {
+    SettingsState settings{};
+#ifdef _WIN32
+    const LANGID ui_lang = GetUserDefaultUILanguage();
+    settings.language = PRIMARYLANGID(ui_lang) == LANG_JAPANESE ? "ja" : "en";
+#endif
+    return settings;
+}
 
 bool save_settings(const std::filesystem::path& path, const SettingsState& settings, std::string* error) {
     if (!settings.valid()) return fail(error, "invalid settings");
@@ -64,6 +76,14 @@ bool save_settings(const std::filesystem::path& path, const SettingsState& setti
     out << "info_overlay_opacity=" << settings.info_overlay_opacity << '\n';
     out << "music_automatic=" << settings.music_automatic << "\nmusic_paused=" << settings.music_paused
         << "\nmusic_track=" << settings.music_track << '\n';
+    out << "key_move_forward=" << static_cast<unsigned>(settings.key_bindings.move_forward)
+        << "\nkey_move_backward=" << static_cast<unsigned>(settings.key_bindings.move_backward)
+        << "\nkey_move_left=" << static_cast<unsigned>(settings.key_bindings.move_left)
+        << "\nkey_move_right=" << static_cast<unsigned>(settings.key_bindings.move_right)
+        << "\nkey_rotate_left=" << static_cast<unsigned>(settings.key_bindings.rotate_left)
+        << "\nkey_rotate_right=" << static_cast<unsigned>(settings.key_bindings.rotate_right)
+        << "\nkey_pitch_up=" << static_cast<unsigned>(settings.key_bindings.pitch_up)
+        << "\nkey_pitch_down=" << static_cast<unsigned>(settings.key_bindings.pitch_down) << '\n';
     out.flush(); if (!out) { std::filesystem::remove(temp); return fail(error, "cannot write settings"); }
     out.close();
     return core::replace_file_atomically(temp, path, error);
@@ -115,6 +135,22 @@ bool load_settings(const std::filesystem::path& path, SettingsState& settings, s
             else if (key == "tutorial_hints") { if (!parse_bool(value, loaded.tutorial_hints)) return invalid("invalid settings boolean"); }
             else if (key == "autosave_interval_seconds") { if (!parse_u32(value, loaded.autosave_interval_seconds)) return invalid("invalid settings value"); }
             else if (key == "language") loaded.language = std::string(value);
+            else if (key == "key_move_forward" || key == "key_move_backward" ||
+                     key == "key_move_left" || key == "key_move_right" ||
+                     key == "key_rotate_left" || key == "key_rotate_right" ||
+                     key == "key_pitch_up" || key == "key_pitch_down") {
+                std::uint32_t raw{};
+                if (!parse_u32(value, raw) || raw == 0U || raw >= 255U) return invalid("invalid key binding");
+                const auto code = static_cast<std::uint8_t>(raw);
+                if (key == "key_move_forward") loaded.key_bindings.move_forward = code;
+                else if (key == "key_move_backward") loaded.key_bindings.move_backward = code;
+                else if (key == "key_move_left") loaded.key_bindings.move_left = code;
+                else if (key == "key_move_right") loaded.key_bindings.move_right = code;
+                else if (key == "key_rotate_left") loaded.key_bindings.rotate_left = code;
+                else if (key == "key_rotate_right") loaded.key_bindings.rotate_right = code;
+                else if (key == "key_pitch_up") loaded.key_bindings.pitch_up = code;
+                else loaded.key_bindings.pitch_down = code;
+            }
         }
     }
     if (!loaded.valid()) return invalid("settings are out of range");

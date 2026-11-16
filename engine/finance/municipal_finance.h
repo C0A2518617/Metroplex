@@ -348,6 +348,7 @@ public:
     bool refinance_bond(std::uint64_t bond_id, std::uint32_t term_years) noexcept;
     bool record_capital_expenditure(double amount, std::string_view label = {},
         bool restoration = false) noexcept;
+    bool receive_grant(double amount, std::string_view label = {}) noexcept;
     // Undo/redo of a recorded edit. While the ledger still matches `from`, the
     // `to` snapshot is restored exactly; otherwise only the edit's own cash
     // (to - from) is refunded or charged so later ledger activity is kept.

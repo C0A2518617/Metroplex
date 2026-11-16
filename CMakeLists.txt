@@ -430,6 +430,8 @@ if(WIN32)
         engine/platform/windows/startup_loading_window.cpp
         engine/platform/windows/xaudio2_backend.cpp
         engine/graphics/dx12/dx12_renderer.cpp
+        engine/graphics/dx12/dx12_renderer_textures.cpp
+        engine/graphics/dx12/dx12_renderer_ui.cpp
         engine/graphics/dx12/dx12_dlaa.cpp
         engine/graphics/dx12/texture_pool_runtime.cpp
     )

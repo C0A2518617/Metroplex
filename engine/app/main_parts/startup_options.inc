@@ -36,7 +36,7 @@
         if (!terrain::install_japan_full_dem(
                 runtime_paths.asset_root / "geodata" / "japan_full.mjp", &japan_dem_error))
             throw std::runtime_error("could not load full-scale Japan DEM: " + japan_dem_error);
-        shipping::SettingsState shipping_settings{};
+        shipping::SettingsState shipping_settings = shipping::default_settings();
         std::string support_action_status = "診断情報は自動送信されません。";
         std::string settings_error;
         (void)shipping::load_settings(runtime_paths.settings_path, shipping_settings, &settings_error);

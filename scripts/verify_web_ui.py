@@ -334,7 +334,7 @@ def main() -> int:
                   "player-facing City Feed still contains misleading satirical incident copy")
     check.require(all(token in ui_source for token in (
                       'window.syncPauseMenu', 'window.handlePauseMenuEscape',
-                      "window.chrome?.webview?.postMessage({ type:'control', name:'PauseResume' })")) and
+                      "postMetroplexMessage({ type:'control', name:'PauseResume' })")) and
                   all(token in runtime for token in (
                       'Boolean(state.pauseMenuOpen)', "pauseAction === 'resume'")) and
                   all(token in native_app for token in (
@@ -373,7 +373,7 @@ def main() -> int:
                       'player_ui.toggle_hud_visibility()',
                       'web_ui.set_hud_hidden(player_ui.hud_hidden)',
                       'commercial_price_shortcut_pressed',
-                      "world_input_allowed && window.key_down('W')",
+                      "world_input_allowed && window.key_down(shipping_settings.key_bindings.move_forward)",
                       'if (!world_input_allowed) cancel_native_world_input();',
                       'graphics::orbit_camera(camera, keyboard_rotation, keyboard_angle)')) and
                   'hit_test_player_ui' not in native_app,

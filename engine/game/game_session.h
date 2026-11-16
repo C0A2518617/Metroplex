@@ -301,6 +301,21 @@ public:
     [[nodiscard]] const GameCalendar& calendar() const noexcept { return calendar_; }
     [[nodiscard]] double month_progress() const noexcept;
     [[nodiscard]] std::span<const MilestoneState> milestones() const noexcept { return milestones_; }
+    [[nodiscard]] double consume_milestone_grant() noexcept {
+        const double grant = pending_milestone_grant_;
+        pending_milestone_grant_ = 0.0;
+        return grant;
+    }
+    [[nodiscard]] static constexpr double milestone_grant_amount(MilestoneId id) noexcept {
+        switch (id) {
+        case MilestoneId::Settlement: return 0.0;
+        case MilestoneId::Town: return 0.0;
+        case MilestoneId::City: return 250'000.0;
+        case MilestoneId::RegionalCenter: return 600'000.0;
+        case MilestoneId::Metropolis: return 1'500'000.0;
+        }
+        return 0.0;
+    }
     [[nodiscard]] std::span<const UnlockId> unlocked() const noexcept { return unlocked_; }
     [[nodiscard]] bool is_unlocked(UnlockId id) const noexcept { return unlock_exists(id); }
     [[nodiscard]] std::span<const EventState> active_events() const noexcept { return active_events_; }
@@ -375,6 +390,7 @@ private:
     bool achievements_eligible_ = false;
     std::uint64_t achievements_earned_ = 0;
     std::uint64_t demo_play_microseconds_ = 0;
+    double pending_milestone_grant_ = 0.0;
 };
 
 } // namespace metroplex::game

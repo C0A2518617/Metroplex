@@ -1,8 +1,9 @@
-﻿param(
+param(
     [Parameter(Mandatory = $true)]
     [ValidateSet('upload', 'download')]
     [string]$Action,
-    [string]$Branch
+    [string]$Branch,
+    [switch]$AllowMaster
 )
 
 $ErrorActionPreference = 'Stop'
@@ -108,6 +109,9 @@ try {
     Write-Host "同期先:   $upstream"
 
     if ($Action -eq 'upload') {
+        if (($branch -ceq 'master' -or $branch -ceq 'main') -and -not $AllowMaster) {
+            throw "ブランチ '$branch' への直接アップロードは禁止されています。作業ブランチを切ってから実行してください（例外時は -AllowMaster）。"
+        }
         if ($changes.Count -gt 0) {
             Write-Host ''
             Invoke-Git status --short

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { retainSnapshotCatalogs, sendCommand, sendControl } from "./webViewBridge";
+import { retainSnapshotCatalogs, sendCommand, sendControl, sendRawCommand } from "./webViewBridge";
 import type { PlayerSnapshot } from "./protocol";
 
 describe("snapshot catalog retention", () => {
@@ -187,5 +187,21 @@ describe("WebView command bridge", () => {
     for (const field of ["type","protocolVersion","requestId"])
       expect(()=>untypedSend("roadElevation",{height:6,[field]:"override"})).toThrow(TypeError);
     expect(postMessage).not.toHaveBeenCalled();
+  });
+
+  it("validates schema-known raw legacy commands and forwards legacy-only types", () => {
+    sendRawCommand({ type: "roadElevation", height: 8 });
+    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({
+      protocolVersion: 1,
+      type: "roadElevation",
+      height: 8,
+    }));
+    expect(() => sendRawCommand({ type: "roadElevation", height: "bad" })).toThrow(TypeError);
+    sendRawCommand({ type: "deleteSave", id: "slot-1" });
+    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({
+      protocolVersion: 1,
+      type: "deleteSave",
+      id: "slot-1",
+    }));
   });
 });
