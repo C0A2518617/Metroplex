@@ -1679,7 +1679,9 @@ float detailedWindowRadiance(PixelInput input, float3 normal, uint use) {
 // The far mesh tags broad walls that replace a modeled window grid.
 // Reconstruct the same openings in both the full and aerial shaders.
 bool hasFarFacadeWindows(PixelInput input, float3 normal) {
-    return (input.assetMaterial & 0xff01U) == 0x5a00U && abs(normal.y) < .40f;
+    // 0x5a: tall broad wall; 0x5b: low-rise far-massing wall (dimmer night rooms).
+    const uint marker = input.assetMaterial & 0xff01U;
+    return (marker == 0x5a00U || marker == 0x5b00U) && abs(normal.y) < .40f;
 }
 
 float3 farFacadeWindows(PixelInput input, float3 normal, inout float3 albedo) {
@@ -1705,7 +1707,8 @@ float3 farFacadeWindows(PixelInput input, float3 normal, inout float3 albedo) {
     // occupation pattern as the camera moves across a readable facade.
     const float3 roomLight=lerp(nightRoomMeanTint(use)*chance,
         nightRoomTint(use,room)*selected,detail);
-    return roomLight*opening*1.35f*nightFactor*disasterTuning.w*nightWindowEmissionScale();
+    const float lowRise = (input.assetMaterial & 0xff00U) == 0x5b00U ? .33f : 1.0f;
+    return roomLight*opening*1.35f*nightFactor*disasterTuning.w*nightWindowEmissionScale()*lowRise;
 }
 
 #include "reference_house_lighting.hlsli"

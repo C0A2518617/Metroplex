@@ -478,6 +478,8 @@ assets::AssetDocument construction_proxy(const assets::AssetDocument& source,
 
 constexpr std::uint32_t far_facade_cutoff_mask = 0xff00U;
 constexpr std::uint32_t far_facade_cutoff = 0x5a00U;
+// Far massing houses: same shader window grid, dimmer night rooms.
+constexpr std::uint32_t far_facade_cutoff_low_rise = 0x5b00U;
 
 bool ordinary_opaque_building_vertex(const RoadRenderVertex& vertex) noexcept {
     return (vertex.road_flags & authored_material_marker) != 0U &&
@@ -806,7 +808,8 @@ void far_massing_document(assets::AssetDocument& document) {
 
 void normalize_far_facade_cutoff(RoadRenderVertex& vertex) noexcept {
     if (ordinary_opaque_building_vertex(vertex) &&
-        (vertex.asset_material & far_facade_cutoff_mask) == far_facade_cutoff)
+        ((vertex.asset_material & far_facade_cutoff_mask) == far_facade_cutoff ||
+         (vertex.asset_material & far_facade_cutoff_mask) == far_facade_cutoff_low_rise))
         vertex.asset_material = (vertex.asset_material & ~far_facade_cutoff_mask) | 0x8000U;
 }
 
@@ -815,7 +818,9 @@ void normalize_far_facade_cutoff(RoadRenderVertex& vertex) noexcept {
 // the individual openings back into the mesh. On opaque authored material the
 // alpha-cutoff byte is unused; 0x5a is reserved here for those broad walls.
 // Keep texture IDs, UVs, retail/window metadata and the remaining bits intact.
-void mark_far_facades(RoadRenderMesh& mesh, assets::GrowableBuildingUse use) {
+// low_rise relaxes the size limits so the merged wall slabs of far massing
+// houses also get the shader-rebuilt window grid (dark openings, lit rooms at night).
+void mark_far_facades(RoadRenderMesh& mesh, assets::GrowableBuildingUse use, bool low_rise = false) {
     // A user-authored opaque cutoff happens to quantize to 0x5a sometimes.
     // It has no alpha-test meaning on these ordinary surfaces, so normalize it
     // before applying the marker to the selected triangles below.
@@ -859,9 +864,10 @@ void mark_far_facades(RoadRenderMesh& mesh, assets::GrowableBuildingUse use) {
         const auto width_squared = std::max({horizontal_span_squared(a,b),
             horizontal_span_squared(a,c), horizontal_span_squared(b,c)});
         if (normal_length_squared < 1.e-6F || ny * ny > normal_length_squared * .01F ||
-            height < 9.F || width_squared < 36.F) continue;
+            height < (low_rise ? 2.6F : 9.F) || width_squared < (low_rise ? 9.F : 36.F)) continue;
         for (auto* vertex : {&a, &b, &c})
-            vertex->asset_material = (vertex->asset_material & ~far_facade_cutoff_mask) | far_facade_cutoff;
+            vertex->asset_material = (vertex->asset_material & ~far_facade_cutoff_mask) |
+                (low_rise ? far_facade_cutoff_low_rise : far_facade_cutoff);
     }
 }
 
@@ -2821,6 +2827,7 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
                         !massing.indices.empty() && massing.indices.size() < compact_mesh->indices.size()) {
                         candidate = std::move(massing);
                         massing_built = true;
+                        mark_far_facades(candidate, document->growable.use, true);
                     }
                 } else if (house_shell) {
                     // Preserve the authored roof and glazing. Strip small opaque
@@ -2877,7 +2884,7 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
                         owned_mesh = std::move(candidate);
                     } else {
                         candidate = *compact_mesh;
-                        if (!is_procedural_building(*document))
+                        if (!is_procedural_building(*document) || far_massing)
                             for (auto& vertex : candidate.vertices) normalize_far_facade_cutoff(vertex);
                         templates.retain_appearance(far_cache, appearance_key, candidate);
                         pinned_mesh.reset();
@@ -2902,7 +2909,9 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
                     }
                 }
             }
-            far_facade_tags = !is_procedural_building(*document);
+            // Far massing meshes carry the facade marker (or were normalised), so the
+            // shader may rebuild their window grid.
+            far_facade_tags = !is_procedural_building(*document) || far_massing;
         }
         const RoadRenderMesh& mesh = pinned_mesh ? *pinned_mesh : owned_mesh;
         // Built-in authored geometry can improve between executable versions

@@ -1433,6 +1433,10 @@
             revision = mix_revision(revision, std::bit_cast<std::uint64_t>(active_body_focus_radius));
             revision = mix_revision(revision, static_cast<std::uint64_t>(active_base_layer));
             revision = mix_revision(revision, graphics::city_detail_tuning_revision());
+            // Far facility / lot tiles follow the camera height, so crossing the
+            // overview threshold must request a construction update by itself.
+            if (far_facility_experiment || far_lot_experiment)
+                revision = mix_revision(revision, (far_facility_view() ? 1ULL : 0ULL) | (far_lot_view() ? 2ULL : 0ULL));
             // Landscape can change outside every building footprint. Include
             // its inputs before the early-out, including same-version save loads.
             const auto terrain_content_revision = [&] {
