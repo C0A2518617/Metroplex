@@ -4,6 +4,7 @@
 #include "information_view.hlsli"
 #include "terrain_material_cache_layout.h"
 #include "woodland_ecology.h"
+#include "woodland_palette.hlsli"
 #include "paddy_fields.h"
 #include "../engine/graphics/terrain_visualization.h"
 struct VertexInput {
@@ -1521,15 +1522,12 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             const float groveCover = lerp(1.0f,
                 smoothstep(.30f, .68f, crownClump * .62f + crownGrove * .38f),
                 sparseMosaic * .78f * distantMosaicFade);
-            const float3 cavityAlbedo = lerp(float3(.024f, .052f, .022f),
-                float3(.034f, .064f, .028f), crownHue);
-            const float3 sunlitAlbedo = lerp(float3(.056f, .098f, .042f),
-                float3(.078f, .118f, .050f), crownHue) *
-                (.82f + crownTone * .32f) *
-                lerp(1.0f, .86f + crownCluster * .28f, standDetailFade);
             const float crownAO = lerp(.62f, 1.08f, smoothstep(.08f, .86f, crownRelief));
-            float3 canopyAlbedo = lerp(cavityAlbedo, sunlitAlbedo,
-                saturate(crownRelief * (.62f + .38f * groveCover))) * crownAO;
+            const float paletteRelief = saturate(crownRelief * (.62f + .38f * groveCover));
+            const float surfaceVariation = (.82f + crownTone * .32f) *
+                lerp(1.0f, .86f + crownCluster * .28f, standDetailFade);
+            float3 canopyAlbedo = woodlandCanopyAlbedo(paletteRelief, crownHue) *
+                lerp(1.0f, surfaceVariation, paletteRelief) * crownAO;
             if (fixture == 3U) canopyAlbedo *= float3(.94f, 1.04f, .98f);
             const float canopyBlend = canopyMerge *
                 lerp(.90f, .22f, sparseMosaic * (1.0f - groveCover) * distantMosaicFade);

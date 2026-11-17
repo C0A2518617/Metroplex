@@ -28,6 +28,7 @@
 #include "vegetation_lod.h"
 #include "vegetation_billboard.h"
 #include "vegetation_terrain_normal.h"
+#include "woodland_palette.hlsli"
 #include "information_view.hlsli"
 
 struct VertexInput {
@@ -2471,6 +2472,14 @@ float3 shadeVegetationSurface(PixelInput input, float4 leafCardSample, float wet
                 hash_u32(asuint(floor(input.worldPosition.x * .19f)) ^
                     asuint(floor(input.worldPosition.z * .19f)));
             const float pigment=float(hash_u32(treeSeed^0x4c454146U)&65535U)/65535.0f;
+            if (residentCrown && opaqueForestProxy) {
+                // Keep atlas mottling, but bring the area-averaged canopy
+                // towards the terrain palette as leaf detail falls below a
+                // pixel. Blend in albedo space so dusk and shadows still work.
+                const float atlasRelief = saturate(albedo.g * 9.0f);
+                const float relief = saturate(.25f + .45f * atlasRelief + .2f * saturate(n.y));
+                albedo = lerp(albedo, woodlandCanopyAlbedo(relief, pigment), .76f * crownDepth);
+            }
             const float pigmentStrength=vegetationTuning.x*(1.0f-.2f*crownDepth);
             const float warm=(2.0f*pigment-1.0f)*pigmentStrength;
             albedo*=float3(1.0f+warm*.14f,1.0f-warm*.07f,
