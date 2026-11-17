@@ -700,7 +700,54 @@ static ParcelLifeDressingMetrics append_parcel_life_geometry(RoadRenderMesh& mes
         parcel.footprint.width <= 0.0 || parcel.footprint.depth <= 0.0)
         return metrics;
 
-    if(!context.authored_complete_site && (context.townhouse_frontage || context.piloti_frontage || context.photo_detached_index>=0)) {
+    // Experimental far overview lots: one terrain-following ground fan per
+    // site, with every band, wall and small detail suppressed. Terrain that
+    // bulges above or sinks below the fan's vertex heights between the
+    // samples would bury or shadow that plane, so unsupported lots keep the
+    // full traditional output instead.
+    bool far_coarse_active = context.far_coarse_ground;
+    if (far_coarse_active && context.sample_ground_height) {
+        const parcel_ground::Polygon far_boundary = context.ground_boundary.size() >= 3U ?
+            context.ground_boundary : parcel_ground::corners(parcel.footprint);
+        bool supported = far_boundary.size() >= 3U;
+        float vertex_low = std::numeric_limits<float>::infinity();
+        float vertex_high = -vertex_low;
+        for (const auto point : far_boundary) {
+            const auto h = context.sample_ground_height(point[0], point[1]);
+            if (!std::isfinite(h)) { supported = false; break; }
+            vertex_low = std::min(vertex_low, h);
+            vertex_high = std::max(vertex_high, h);
+        }
+        if (supported) {
+            double centre_x = 0.0, centre_z = 0.0;
+            for (const auto point : far_boundary) { centre_x += point[0]; centre_z += point[1]; }
+            centre_x /= static_cast<double>(far_boundary.size());
+            centre_z /= static_cast<double>(far_boundary.size());
+            const auto probe = [&](double x, double z) {
+                const auto h = context.sample_ground_height(x, z);
+                supported = supported && std::isfinite(h) &&
+                    h >= vertex_low - 0.12F && h <= vertex_high + 0.12F;
+            };
+            // Edge and diagonal midpoints plus the centroid bound interior
+            // bulges for bilinear terrain between the fan's vertices.
+            for (std::size_t i = 0U; i < far_boundary.size(); ++i) {
+                const auto a = far_boundary[i];
+                const auto b = far_boundary[(i + 1U) % far_boundary.size()];
+                probe((a[0] + b[0]) * .5, (a[1] + b[1]) * .5);
+            }
+            if (far_boundary.size() == 4U) {
+                probe((far_boundary[0][0] + far_boundary[2][0]) * .5,
+                    (far_boundary[0][1] + far_boundary[2][1]) * .5);
+                probe((far_boundary[1][0] + far_boundary[3][0]) * .5,
+                    (far_boundary[1][1] + far_boundary[3][1]) * .5);
+            }
+            probe(centre_x, centre_z);
+        }
+        far_coarse_active = supported;
+    }
+
+    if(!far_coarse_active && !context.authored_complete_site &&
+        (context.townhouse_frontage || context.piloti_frontage || context.photo_detached_index>=0)) {
         constexpr auto family=ParcelLifePropFamily::ResidentialDriveway;
         if(budget.family_filter && *budget.family_filter!=family)return metrics;
         RoadRenderMesh lot;
@@ -860,7 +907,7 @@ static ParcelLifeDressingMetrics append_parcel_life_geometry(RoadRenderMesh& mes
         const bool surface_family=family==ParcelLifePropFamily::ResidentialGravel ||
             family==ParcelLifePropFamily::ResidentialDriveway || family==ParcelLifePropFamily::PavedForecourt ||
             family==ParcelLifePropFamily::IndustrialYard;
-        if (context.surface_only && !surface_family) return false;
+        if ((context.surface_only || far_coarse_active) && !surface_family) return false;
         if (!surface_family && (detail_tuning.parcel_density <= 0.F || local_density<=0.F)) return false;
         if(candidate_budget.family_filter && *candidate_budget.family_filter!=family)return false;
         if(!surface_family && candidate_metrics.family_counts[static_cast<std::size_t>(family)]>=recorded_limit(family))return false;
@@ -912,6 +959,7 @@ static ParcelLifeDressingMetrics append_parcel_life_geometry(RoadRenderMesh& mes
         // Standard game trees and shrubs for generated detached yards. The
         // generator only supplies anchors (tree pit and planting beds).
         for (std::size_t plant=0;plant<context.yard_plants.size();++plant) {
+            if (far_coarse_active) break; // coarse overview lots drop yard plants
             const auto& a=context.yard_plants[plant];
             const float x=a[0]-static_cast<float>(site_offset_x),z=a[1]-static_cast<float>(site_offset_z),base=context.yard_base_height.value_or(ground_y);
             const auto plant_seed=splitmix64(original_seed^(0x59415244ULL+plant));
@@ -1020,7 +1068,7 @@ static ParcelLifeDressingMetrics append_parcel_life_geometry(RoadRenderMesh& mes
                 return parcel_ground::contains(property,p) &&
                     parcel_ground::contains(parcel_ground::corners(original_parcel.footprint),p);
             });
-            if (contained && std::isfinite(low) && std::isfinite(high) && high-low>=.15F) {
+            if (!far_coarse_active && contained && std::isfinite(low) && std::isfinite(high) && high-low>=.15F) {
                 const float top=high+.02F;
                 // Split the original convex property into the lot and four
                 // non-overlapping half-plane strips, preserving its margins.
@@ -1495,6 +1543,7 @@ static ParcelLifeDressingMetrics append_parcel_life_geometry(RoadRenderMesh& mes
             append_ground_patch_geometry(mesh, parcel, 0.0F, ground_y,
                 0.0F, lot_width, lot_width, lot_depth, 0.0F, lot_color,context.ground_boundary);
             mark_ground_material(lot_first_vertex, lot_texture, lot_color);
+            if (far_coarse_active) return true; // the fan alone is the far lot
 
             if (context.surface_only) {
                 const auto boundary = context.ground_boundary.size() >= 3U ?
@@ -2530,6 +2579,7 @@ const ParcelLifeDressingCache::Result& ParcelLifeDressingCache::get(
     mix(context.building_mesh_present); mix(context.authored_complete_site); mix(static_cast<bool>(context.sample_ground_height));
     mix(std::bit_cast<std::uint32_t>(context.building_clearance));
     mix(context.surface_only);
+    mix(context.far_coarse_ground);
     mix(context.landscaped_backland);
     mix(static_cast<std::uint32_t>(context.photo_detached_index));
     mix(context.photo_detached_house_height.has_value());

@@ -2866,6 +2866,10 @@
             std::uint64_t revision = 0;
             bool valid = false;
             graphics::RoadRenderMesh mesh;
+            // METROPLEX_EXPERIMENTAL_FAR_FACILITY keeps the overview twin alive
+            // so a near/far switch rebuilds tiles, not facility meshes.
+            bool far_valid = false;
+            graphics::RoadRenderMesh far_mesh;
         };
         std::vector<CachedFacilityMesh> utility_mesh_cache, civic_mesh_cache;
         const auto landfill_visual_stage = [&](const auto& facility) -> unsigned {

@@ -23,6 +23,7 @@
 #include "engine/graphics/parcel_life_dressing.h"
 #include "engine/graphics/residential_buildings.h"
 #include "engine/terrain/terrain_footprint.h"
+#include "engine/core/log.h"
 
 #include <algorithm>
 #include <bit>
@@ -193,7 +194,7 @@ struct MeshTemplateCache {
     SharedMeshCache<AppearanceMeshKey, AppearanceMeshKeyHash> authored, compact, detail, far;
     SharedMeshCache<ConstructionMeshKey, ConstructionMeshKeyHash> construction;
     SharedMeshCache<AppearanceMeshKey, AppearanceMeshKeyHash> appearance_authored,
-        appearance_compact, appearance_detail, appearance_far;
+        appearance_compact, appearance_detail, appearance_far, far_house_shell;
     void retain_appearance(SharedMeshCache<AppearanceMeshKey,AppearanceMeshKeyHash>& cache,
         const AppearanceMeshKey& key, const RoadRenderMesh& mesh) { cache.emplace(key,mesh); }
 };
@@ -482,6 +483,325 @@ bool ordinary_opaque_building_vertex(const RoadRenderVertex& vertex) noexcept {
     return (vertex.road_flags & authored_material_marker) != 0U &&
         (vertex.asset_material & 0x40000001U) == 0U &&
         (vertex.asset_material & 0x08000000U) == 0U;
+}
+
+// Overview massing prototype switch; read once per process like
+// hidden_box_faces_enabled() in asset_preview.cpp.
+bool far_massing_enabled() {
+    static const bool enabled = [] {
+#ifdef _MSC_VER
+        std::size_t size = 0;
+        char value[2]{};
+        return getenv_s(&size, value, sizeof(value), "METROPLEX_EXPERIMENTAL_FAR_MASSING") == 0 &&
+            size == 2U && value[0] == '1';
+#else
+        const auto* value = std::getenv("METROPLEX_EXPERIMENTAL_FAR_MASSING");
+        return value && std::string_view(value) == "1";
+#endif
+    }();
+    return enabled;
+}
+
+// Walls, roofs, floor bands and opening closures keep the shell watertight;
+// exposed glazing is Plane kind and survives the Box filter below with them.
+bool far_massing_keeps_silhouette(const assets::AssetObject& object) {
+    const auto& name = object.name;
+    if (object.kind != assets::AssetObjectKind::Box) return true;
+    return name.find("wall") != std::string::npos || name.find("roof") != std::string::npos ||
+        name.find("ridge") != std::string::npos || name.find("soffit") != std::string::npos ||
+        name.find("fascia") != std::string::npos || name.find("opening") != std::string::npos ||
+        name.find("shutter") != std::string::npos;
+}
+
+// Mirrors rotate_xyz() in asset_preview.cpp so merged roof strips land exactly
+// on the planes the procedural generators emitted.
+std::array<float, 3> far_massing_rotate(const std::array<float, 3>& point,
+    const std::array<float, 3>& degrees) noexcept {
+    constexpr float rad = 3.14159265358979323846F / 180.F;
+    const float cx = std::cos(degrees[0] * rad), sx = std::sin(degrees[0] * rad);
+    const float cy = std::cos(degrees[1] * rad), sy = std::sin(degrees[1] * rad);
+    const float cz = std::cos(degrees[2] * rad), sz = std::sin(degrees[2] * rad);
+    const std::array<float, 3> x{point[0], point[1] * cx - point[2] * sx,
+        point[1] * sx + point[2] * cx};
+    const std::array<float, 3> y{x[0] * cy + x[2] * sy, x[1], -x[0] * sy + x[2] * cy};
+    return {y[0] * cz - y[1] * sz, y[0] * sz + y[1] * cz, y[2]};
+}
+
+float far_massing_dot(const std::array<float, 3>& a, const std::array<float, 3>& b) noexcept {
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+// Object-local axes of the roof strip families: step direction along the roof
+// line, constant across dimension, the dimension that follows the roof line,
+// and the thin plate axis. Slope plates tile hip and mansard rings (the
+// across extent shrinks ring by ring); infill strips tile gable attics and
+// shed cheeks (their height shrinks toward the eaves).
+struct FarMassingStrip {
+    unsigned step, across, changing, plate;
+    bool slope;
+};
+
+bool far_massing_strip_axes(const std::string& name, FarMassingStrip& strip) {
+    if (name.find("thick pitched roof") != std::string::npos) {
+        strip = {0U, 2U, 2U, 1U, true};
+        return true;
+    }
+    if (name.find("thick end roof") != std::string::npos) {
+        strip = {2U, 0U, 0U, 1U, true};
+        return true;
+    }
+    if (name.find("closed gable infill") != std::string::npos ||
+        name.find("shed end infill") != std::string::npos ||
+        name.find("butterfly end closure") != std::string::npos) {
+        strip = {0U, 2U, 1U, 2U, false};
+        return true;
+    }
+    if (name.find("sawtooth end cheek") != std::string::npos ||
+        name.find("rear shed cheek infill") != std::string::npos) {
+        strip = {2U, 0U, 1U, 0U, false};
+        return true;
+    }
+    return false;
+}
+
+// Coarsen the fine roof strip staircases: runs of coplanar neighbouring strips
+// merge into one box. The shrinking dimension takes the run's smallest value,
+// so a merged strip never rises above the roof line and never reaches past a
+// hip edge. Runs stop once the shrink crosses the tolerance the hip corner
+// flashings, eave boards and roof overhang can still hide.
+void far_massing_merge_roof_strips(assets::AssetDocument& document) {
+    struct Part {
+        std::size_t index{};
+        FarMassingStrip strip{};
+        std::array<float, 3> position{}, step{}, across{}, normal{};
+        float u{}, du{}, changing{}, plate{}, base{};
+    };
+    struct Group {
+        const std::string* name{};
+        std::array<float, 3> rotation{};
+        std::vector<Part> parts;
+    };
+    std::vector<Group> groups;
+    for (std::size_t i = 0U; i < document.objects.size(); ++i) {
+        const auto& object = document.objects[i];
+        Part part;
+        part.index = i;
+        if (object.kind != assets::AssetObjectKind::Box ||
+            !far_massing_strip_axes(object.name, part.strip)) continue;
+        std::array<std::array<float, 3>, 3> basis{};
+        for (unsigned ax = 0U; ax < 3U; ++ax) {
+            std::array<float, 3> local{};
+            local[ax] = 1.F;
+            basis[ax] = far_massing_rotate(local, object.rotation_degrees);
+        }
+        // Infill strips rise from one shared base, so strip height must map to world Y.
+        if (!part.strip.slope && (std::abs(basis[1][0]) > .001F || std::abs(basis[1][2]) > .001F))
+            continue;
+        part.position = object.position;
+        part.step = basis[part.strip.step];
+        part.across = basis[part.strip.across];
+        part.normal = basis[part.strip.plate];
+        part.u = far_massing_dot(part.step, part.position);
+        part.du = object.dimensions[part.strip.step];
+        part.changing = object.dimensions[part.strip.changing];
+        part.plate = object.dimensions[part.strip.plate];
+        part.base = part.position[1] - part.changing * .5F;
+        Group* target = nullptr;
+        for (auto& group : groups) {
+            if (group.parts.empty() || *group.name != object.name ||
+                group.rotation != object.rotation_degrees) continue;
+            const Part& head = group.parts[0];
+            const std::array<float, 3> delta{part.position[0] - head.position[0],
+                part.position[1] - head.position[1], part.position[2] - head.position[2]};
+            if (std::abs(far_massing_dot(head.normal, delta)) > .05F) continue;
+            if (part.strip.slope) {
+                // Ring plates must share the roof plane and its across line.
+                if (std::abs(far_massing_dot(head.across, delta)) > .05F) continue;
+                if (std::abs(part.plate - head.plate) > .01F) continue;
+            } else {
+                if (std::abs(part.plate - head.plate) > .005F) continue;
+                if (std::abs(part.base - head.base) > .05F) continue;
+            }
+            target = &group;
+            break;
+        }
+        if (target == nullptr) {
+            groups.emplace_back();
+            groups.back().name = &object.name;
+            groups.back().rotation = object.rotation_degrees;
+            groups.back().parts.push_back(part);
+        } else {
+            target->parts.push_back(part);
+        }
+    }
+    std::vector<assets::AssetObject> merged;
+    std::vector<char> merged_away(document.objects.size(), 0);
+    for (auto& group : groups) {
+        auto& parts = group.parts;
+        std::sort(parts.begin(), parts.end(),
+            [](const Part& a, const Part& b) { return a.u < b.u; });
+        for (std::size_t p = 0U; p < parts.size();) {
+            std::size_t last = p;
+            float run_high = parts[p].changing, run_low = parts[p].changing;
+            const float budget = parts[p].strip.slope ? .9F : .6F;
+            while (last + 1U < parts.size() && last + 1U - p < 8U) {
+                const Part& next = parts[last + 1U];
+                const auto& first = document.objects[parts[p].index];
+                const auto& neighbour = document.objects[next.index];
+                if (std::abs((next.u - parts[last].u) -
+                        (parts[last].du + next.du) * .5F) > .06F) break;
+                if (first.array_count != neighbour.array_count ||
+                    first.array_spacing != neighbour.array_spacing) break;
+                const float high = std::max(run_high, next.changing);
+                const float low = std::min(run_low, next.changing);
+                if (high - low > budget) break;
+                run_high = high;
+                run_low = low;
+                ++last;
+            }
+            if (last == p) {
+                ++p;
+                continue;
+            }
+            const Part& a = parts[p];
+            const Part& b = parts[last];
+            assets::AssetObject glue = document.objects[a.index];
+            const float low = a.u - a.du * .5F, high = b.u + b.du * .5F;
+            const float shift = (low + high) * .5F - a.u;
+            for (unsigned ax = 0U; ax < 3U; ++ax) glue.position[ax] += shift * a.step[ax];
+            glue.dimensions[a.strip.step] = high - low;
+            glue.dimensions[a.strip.changing] = run_low;
+            if (!a.strip.slope) {
+                float base = a.base;
+                for (std::size_t q = p; q <= last; ++q) base = std::min(base, parts[q].base);
+                glue.position[1] = base + run_low * .5F;
+            }
+            merged.push_back(std::move(glue));
+            for (std::size_t q = p; q <= last; ++q) merged_away[parts[q].index] = 1;
+            p = last + 1U;
+        }
+    }
+    if (merged.empty()) return;
+    std::uint32_t next_id = 1U;
+    for (const auto& object : document.objects) next_id = std::max(next_id, object.id + 1U);
+    for (auto& object : merged) object.id = next_id++;
+    std::vector<assets::AssetObject> coarser;
+    coarser.reserve(document.objects.size());
+    for (std::size_t i = 0U; i < document.objects.size(); ++i)
+        if (merged_away[i] == 0) coarser.push_back(std::move(document.objects[i]));
+    for (auto& object : merged) coarser.push_back(std::move(object));
+    document.objects = std::move(coarser);
+}
+
+// Drop the small parts a distant overview camera cannot resolve, then replace
+// the hole-cut "aperture wall" fragments of each facade plane with one solid
+// slab. Windows become painted wall; roof shapes and colors stay untouched.
+void far_massing_document(assets::AssetDocument& document) {
+    std::erase_if(document.objects, [](const assets::AssetObject& object) {
+        const auto& name = object.name;
+        // Glazing panes and boards behind the merged slabs stay occluded.
+        if (object.kind == assets::AssetObjectKind::Plane &&
+            (name.find("recessed window") != std::string::npos ||
+                name.find("entrance door") != std::string::npos ||
+                name.find("dark broken opening") != std::string::npos)) return true;
+        // Sash frames and opening boards too thin to resolve at range.
+        if (object.kind == assets::AssetObjectKind::Box &&
+            name.find("opening") != std::string::npos) {
+            auto spans = object.dimensions;
+            std::sort(spans.begin(), spans.end());
+            if (spans[0] <= .06F) return true;
+        }
+        if (far_massing_keeps_silhouette(object)) return false;
+        auto spans = object.dimensions;
+        std::sort(spans.begin(), spans.end());
+        return spans[1] <= .6F || spans[1] * spans[2] <= 4.F;
+    });
+    far_massing_merge_roof_strips(document);
+    const auto aperture_wall = [](const assets::AssetObject& object) {
+        return object.kind == assets::AssetObjectKind::Box &&
+            object.rotation_degrees == std::array<float, 3>{} &&
+            object.name.find("aperture wall") != std::string::npos;
+    };
+    struct FacadePart { float low_u, high_u, low_y, high_y; std::uint16_t material; };
+    struct FacadePlane { unsigned axis; float plane, depth; std::vector<FacadePart> parts; };
+    std::vector<FacadePlane> planes;
+    for (const auto& object : document.objects) {
+        if (!aperture_wall(object)) continue;
+        const unsigned axis = object.dimensions[0] <= object.dimensions[2] ? 0U : 2U;
+        const unsigned u = axis == 0U ? 2U : 0U;
+        FacadePlane* target = nullptr;
+        for (auto& candidate : planes)
+            if (candidate.axis == axis && std::abs(candidate.plane - object.position[axis]) < .01F) {
+                target = &candidate;
+                break;
+            }
+        if (target == nullptr) {
+            target = &planes.emplace_back();
+            target->axis = axis;
+            target->plane = object.position[axis];
+            target->depth = object.dimensions[axis];
+        }
+        target->depth = std::max(target->depth, object.dimensions[axis]);
+        for (std::uint32_t ax = 0; ax < object.array_count[0]; ++ax)
+            for (std::uint32_t ay = 0; ay < object.array_count[1]; ++ay)
+                for (std::uint32_t az = 0; az < object.array_count[2]; ++az) {
+                    const std::array<float, 3> offset{static_cast<float>(ax) * object.array_spacing[0],
+                        static_cast<float>(ay) * object.array_spacing[1],
+                        static_cast<float>(az) * object.array_spacing[2]};
+                    const float center_u = object.position[u] + offset[u];
+                    const float center_y = object.position[1] + offset[1];
+                    target->parts.push_back({center_u - object.dimensions[u] * .5F,
+                        center_u + object.dimensions[u] * .5F,
+                        center_y - object.dimensions[1] * .5F,
+                        center_y + object.dimensions[1] * .5F,
+                        object.face_materials[0]});
+                }
+    }
+    if (planes.empty()) return;
+    std::erase_if(document.objects, [](const assets::AssetObject& object) {
+        return object.kind == assets::AssetObjectKind::Box &&
+            object.name.find("aperture wall") != std::string::npos;
+    });
+    std::uint32_t next_id = 1U;
+    for (const auto& object : document.objects) next_id = std::max(next_id, object.id + 1U);
+    // Merge fragments into slabs; gaps wider than a window opening stay open
+    // so separate wings of the same facade plane remain separate.
+    constexpr float wing_gap = 1.5F;
+    for (auto& plane : planes) {
+        std::sort(plane.parts.begin(), plane.parts.end(), [](const FacadePart& a, const FacadePart& b) {
+            return a.low_u < b.low_u;
+        });
+        std::size_t first = 0U;
+        while (first < plane.parts.size()) {
+            std::size_t last = first;
+            float high_u = plane.parts[first].high_u;
+            while (last + 1U < plane.parts.size() && plane.parts[last + 1U].low_u <= high_u + wing_gap) {
+                ++last;
+                high_u = std::max(high_u, plane.parts[last].high_u);
+            }
+            float low_y = plane.parts[first].low_y, high_y = plane.parts[first].high_y;
+            for (std::size_t i = first; i <= last; ++i) {
+                low_y = std::min(low_y, plane.parts[i].low_y);
+                high_y = std::max(high_y, plane.parts[i].high_y);
+            }
+            const float low_u = plane.parts[first].low_u;
+            const float span_u = high_u - low_u, span_y = high_y - low_y;
+            if (span_u > .01F && span_y > .01F && plane.depth > .01F) {
+                assets::AssetObject facade;
+                facade.id = next_id++;
+                facade.name = "[lod:body] far massing wall";
+                facade.position[plane.axis] = plane.plane;
+                facade.position[plane.axis == 0U ? 2U : 0U] = (low_u + high_u) * .5F;
+                facade.position[1] = (low_y + high_y) * .5F;
+                facade.dimensions[plane.axis] = plane.depth;
+                facade.dimensions[plane.axis == 0U ? 2U : 0U] = span_u;
+                facade.dimensions[1] = span_y;
+                facade.face_materials.fill(plane.parts[first].material);
+                document.objects.push_back(std::move(facade));
+            }
+            first = last + 1U;
+        }
+    }
 }
 
 void normalize_far_facade_cutoff(RoadRenderVertex& vertex) noexcept {
@@ -2293,7 +2613,7 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
     GrowableBuildingMeshMetrics* output_metrics, std::string* error, GrowableDetailFocus detail_focus,
     GrowableMeshLayer layer, const RoadRenderBounds* region, building::BuildingId only_building,
     bool include_destroyed_body, std::span<const building::BuildingEntity* const> tile_members,
-    std::vector<GrowableBuildingBodySpan>* output_body_spans) {
+    std::vector<GrowableBuildingBodySpan>* output_body_spans, bool experimental_far_house_shell) {
     AssetPreviewTextureScope texture_scope;
     // Construction changes geometry, not terrain. Retain fitted footprint
     // samples across batches; each worker owns its own cache.
@@ -2320,6 +2640,9 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
     const auto profile_start = profile_mesh ? ProfileClock::now() : ProfileClock::time_point{};
     double selection_ms = 0, template_ms = 0, preview_ms = 0;
     std::size_t template_hits = 0, template_misses = 0;
+    // Temporary overview diagnostics for the far massing prototype (triangles per category).
+    std::size_t diag_massing = 0, diag_massing_count = 0, diag_procedural = 0, diag_procedural_count = 0,
+        diag_authored = 0, diag_authored_count = 0, diag_building_extras = 0;
     RoadRenderMesh generated;
     // Appending one authored template per building used to reserve exactly the
     // next size on every iteration. A synchronized construction wave therefore
@@ -2462,16 +2785,23 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
         // on CompactBase, and keep construction proxies unchanged. Rebuild a
         // variant from its resolved appearance so material overrides survive.
         bool far_facade_tags = false;
-        if (layer == GrowableMeshLayer::FarBase &&
+        const bool house_shell = experimental_far_house_shell && building.floor_count <= 3U &&
+            document->growable.use == assets::GrowableBuildingUse::Residential &&
+            document->growable.density == assets::GrowableBuildingDensity::Low && document->mesh_path.empty();
+        const bool far_massing = far_massing_enabled() && experimental_far_house_shell &&
+            document->mesh_path.empty() && is_procedural_building(*document);
+        if ((layer == GrowableMeshLayer::FarBase || house_shell || far_massing) &&
             building.lifecycle != building::BuildingLifecycleState::UnderConstruction &&
-            (assets::piloti_house::owns_lot(*document) ||
+            ((house_shell && is_procedural_building(*document)) || far_massing ||
+                assets::piloti_house::owns_lot(*document) ||
                 assets::photo_building_sites::owns_lot(*document) ||
                 assets::reference_batch::owns_candidate(*document))) {
             const auto compact_mesh = pinned_mesh ? pinned_mesh.get() : &owned_mesh;
             const auto build_far = [&]() {
                 auto source = explicit_appearance ?
                     assets::resolve_asset_appearance(*document, visual_seed).document : *document;
-                auto distant = assets::piloti_house::owns_lot(source) ?
+                const bool procedural = is_procedural_building(source);
+                auto distant = procedural ? source : assets::piloti_house::owns_lot(source) ?
                     assets::piloti_house::distant_document(source) :
                     assets::photo_building_sites::distant_document(source);
                 AssetPreviewLimits limits;
@@ -2479,25 +2809,77 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
                 limits.condition_band = condition_band;
                 RoadRenderMesh candidate;
                 std::string far_error;
-                if (!build_asset_preview_mesh(asset_root, distant, candidate, &far_error, limits) ||
-                    candidate.indices.size() >= compact_mesh->indices.size() ||
+                std::size_t massing_objects = 0U;
+                bool massing_built = false;
+                if (!procedural && !build_asset_preview_mesh(asset_root, distant, candidate, &far_error, limits))
+                    return RoadRenderMesh{};
+                if (far_massing) {
+                    massing_objects = distant.objects.size();
+                    far_massing_document(distant);
+                    RoadRenderMesh massing;
+                    if (build_asset_preview_mesh(asset_root, distant, massing, &far_error, limits) &&
+                        !massing.indices.empty() && massing.indices.size() < compact_mesh->indices.size()) {
+                        candidate = std::move(massing);
+                        massing_built = true;
+                    }
+                } else if (house_shell) {
+                    // Preserve the authored roof and glazing. Strip small opaque
+                    // fittings and trim from the already authored far model.
+                    const auto removed = std::erase_if(distant.objects, [&](const assets::AssetObject& object) {
+                        const std::string_view name = object.name;
+                        if (object.kind != assets::AssetObjectKind::Box ||
+                            name.find("roof") != name.npos || name.find("ridge") != name.npos ||
+                            name.find("glass") != name.npos || name.find("glazing") != name.npos) return false;
+                        if (std::any_of(object.face_materials.begin(), object.face_materials.end(), [&](auto slot) {
+                                return slot >= distant.materials.size() || distant.materials[slot].emission > 0.F ||
+                                    distant.materials[slot].alpha_mode != assets::AssetAlphaMode::Opaque;
+                            })) return false;
+                        auto spans = object.dimensions;
+                        std::sort(spans.begin(), spans.end());
+                        return spans[0] <= .25F && spans[1] <= .45F &&
+                            (name.find("trim") != name.npos || name.find("rail") != name.npos ||
+                             name.find("fascia") != name.npos || name.find("jamb") != name.npos ||
+                             name.find("sill") != name.npos || name.find("mullion") != name.npos ||
+                             name.find("gutter") != name.npos || name.find("pipe") != name.npos ||
+                             name.find("post") != name.npos || name.find("fence") != name.npos ||
+                             name.find("course") != name.npos || name.find("flashing") != name.npos ||
+                             name.find("skirting") != name.npos);
+                    });
+                    RoadRenderMesh shell;
+                    if (removed && build_asset_preview_mesh(asset_root, distant, shell, &far_error, limits) &&
+                        !shell.indices.empty() && shell.indices.size() <
+                            (procedural ? compact_mesh->indices.size() : candidate.indices.size())) {
+                        candidate = std::move(shell);
+                    }
+                }
+                if (candidate.indices.empty() || candidate.indices.size() >= compact_mesh->indices.size() ||
                     candidate.vertices.size() >= compact_mesh->vertices.size()) return RoadRenderMesh{};
-                mark_far_facades(candidate, document->growable.use);
+                if (massing_built) core::log_format(core::LogLevel::Info,
+                    "Far massing: {} objects {} -> {} triangles {} -> {}",
+                    source.name, massing_objects, distant.objects.size(),
+                    compact_mesh->indices.size() / 3U, candidate.indices.size() / 3U);
+                if (house_shell && !massing_built) core::log_format(core::LogLevel::Info,
+                    "Far house shell: {} triangles {} -> {}",
+                    source.name, compact_mesh->indices.size() / 3U, candidate.indices.size() / 3U);
+                if (!procedural) mark_far_facades(candidate, document->growable.use);
                 return candidate;
             };
-            if (explicit_appearance) {
-                const auto found = templates.appearance_far.find(appearance_key);
-                if (found != templates.appearance_far.end()) pinned_mesh = {found.entry, &found->second};
+            auto& far_cache = (house_shell || far_massing) ? templates.far_house_shell :
+                explicit_appearance ? templates.appearance_far : templates.far;
+            if (explicit_appearance || house_shell || far_massing) {
+                const auto found = far_cache.find(appearance_key);
+                if (found != far_cache.end()) pinned_mesh = {found.entry, &found->second};
                 else {
                     auto candidate = build_far();
                     if (!candidate.indices.empty()) {
-                        templates.retain_appearance(templates.appearance_far, appearance_key, candidate);
+                        templates.retain_appearance(far_cache, appearance_key, candidate);
                         pinned_mesh.reset();
                         owned_mesh = std::move(candidate);
                     } else {
                         candidate = *compact_mesh;
-                        for (auto& vertex : candidate.vertices) normalize_far_facade_cutoff(vertex);
-                        templates.retain_appearance(templates.appearance_far, appearance_key, candidate);
+                        if (!is_procedural_building(*document))
+                            for (auto& vertex : candidate.vertices) normalize_far_facade_cutoff(vertex);
+                        templates.retain_appearance(far_cache, appearance_key, candidate);
                         pinned_mesh.reset();
                         owned_mesh = std::move(candidate);
                     }
@@ -2520,7 +2902,7 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
                     }
                 }
             }
-            far_facade_tags = true;
+            far_facade_tags = !is_procedural_building(*document);
         }
         const RoadRenderMesh& mesh = pinned_mesh ? *pinned_mesh : owned_mesh;
         // Built-in authored geometry can improve between executable versions
@@ -2566,7 +2948,7 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
         const auto vertex_budget = growable_combined_body_vertex_budget(
             building_count, detail_focus.enabled);
         const auto append_body=[&]() {
-            if(layer!=GrowableMeshLayer::CompactBase || system.buildings().size()>2048U) {
+            if(layer!=GrowableMeshLayer::CompactBase || house_shell || far_massing || system.buildings().size()>2048U) {
                 const auto first = generated.vertices.size();
                 const auto first_index = generated.indices.size();
                 const auto appended = append_transformed(generated,mesh,placed_parcel,effective_scale,ground,
@@ -2630,9 +3012,17 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
             return true;
         };
         const auto tenant_body_first=generated.vertices.size();
+        const auto diag_body_first = generated.indices.size();
         if (generated.vertices.size() + mesh.vertices.size() > vertex_budget || !append_body()) {
             ++metrics.skipped_limits;
             continue;
+        }
+        const auto diag_body_end = generated.indices.size();
+        {
+            const auto body = (diag_body_end - diag_body_first) / 3U;
+            if (far_massing) { diag_massing += body; ++diag_massing_count; }
+            else if (is_procedural_building(*document)) { diag_procedural += body; ++diag_procedural_count; }
+            else { diag_authored += body; ++diag_authored_count; }
         }
         if (building.lifecycle != building::BuildingLifecycleState::UnderConstruction &&
             condition_band < 2U && damage_band == 0U &&
@@ -2682,9 +3072,11 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
                 document->growable.density,visual_seed,effective_scale,sy,
                 sign_exposure->exposure(*parcel,*document,effective_scale,binding->offset_x,binding->offset_z)),placed_parcel,ground});
         }
+        diag_building_extras += (generated.indices.size() - diag_body_end) / 3U;
         metrics.rendered_building_ids.push_back(building.id);
         ++metrics.authored_buildings;
     }
+    const auto diag_sign_first = generated.indices.size();
     // Required city silhouettes precede optional roof/lot details. Previously
     // the first few districts consumed the budget with accessories and left
     // later districts completely empty despite valid authored bindings.
@@ -2704,14 +3096,22 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
             maximum_vertices,maximum_indices)) ++metrics.night_sign_props;
     }
     const auto first_lot_vertex = generated.vertices.size();
+    const auto diag_ground_first = generated.indices.size();
     for (const auto& request : permanent_ground_requests)
         append_lot_dressing(generated, request.parcel, *request.document,
             request.scale, request.ground, request.foundation, *request.building,
             &metrics.dressed_props, &metrics, LotDressingLayer::PermanentGround,request.tenant_appearance);
+    const auto diag_dressing_first = generated.indices.size();
     for (const auto& request : dressing_requests)
         append_lot_dressing(generated, request.parcel, *request.document,
             request.scale, request.ground, request.foundation, *request.building,
             &metrics.dressed_props, &metrics, LotDressingLayer::OptionalDetails,request.tenant_appearance);
+    if (far_massing_enabled()) core::log_format(core::LogLevel::Info,
+        "Far massing breakdown: shell={} layer={} massing {}/{} procedural {}/{} authored {}/{} extras {} signs {} ground {} dressing {} total {}",
+        experimental_far_house_shell, static_cast<unsigned>(layer), diag_massing, diag_massing_count, diag_procedural, diag_procedural_count,
+        diag_authored, diag_authored_count, diag_building_extras, (diag_ground_first - diag_sign_first) / 3U,
+        (diag_dressing_first - diag_ground_first) / 3U, (generated.indices.size() - diag_dressing_first) / 3U,
+        generated.indices.size() / 3U);
     if(layer==GrowableMeshLayer::MidDetails)flatten_optional_props(generated);
     fill_building_surface_images(generated,surface_concrete,
         layer==GrowableMeshLayer::MidDetails ? 0U : first_lot_vertex);

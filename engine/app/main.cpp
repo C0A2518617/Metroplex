@@ -188,6 +188,7 @@
 #include "engine/graphics/first4_baseline_civic.h"
 #include "engine/graphics/first4_pass1_civic.h"
 #include "engine/graphics/utility_facility_render.h"
+#include "engine/graphics/far_facility_mesh.h"
 #include "engine/graphics/parcel_life_dressing.h"
 #include "engine/graphics/parcel_ground_plan.h"
 #include "engine/graphics/riparian_dressing.h"

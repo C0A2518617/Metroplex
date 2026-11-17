@@ -171,6 +171,9 @@ struct ParcelLifeDressingContext {
     // Retain the complete private-property surface outside the local-detail
     // residency radius without constructing small furniture there.
     bool surface_only = false;
+    // Experimental far overview: replace every site surface patch and detail
+    // with one coarse terrain-following ground fan per lot.
+    bool far_coarse_ground = false;
     // Terrace houses retain planted backland. Urban buildings keep paved
     // forecourts and entrances within the bounded property instead.
     bool landscaped_backland = false;

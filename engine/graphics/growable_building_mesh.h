@@ -256,7 +256,8 @@ struct GrowablePhysicalBoundsMetrics {
     building::BuildingId only_building = 0,
     bool include_destroyed_body = false,
     std::span<const building::BuildingEntity* const> tile_members = {},
-    std::vector<GrowableBuildingBodySpan>* body_spans = nullptr);
+    std::vector<GrowableBuildingBodySpan>* body_spans = nullptr,
+    bool experimental_far_house_shell = false);
 
 // Capture one actual transformed authored body, excluding yard/roof props.
 // Call before demolition removes its asset binding; intended for bounded
