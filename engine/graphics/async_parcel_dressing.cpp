@@ -168,7 +168,6 @@ ParcelDressingTileResult build_tile(const building::ParcelBuildingSystem& system
     constexpr auto maximum=std::numeric_limits<std::uint32_t>::max();
     const auto count=candidates.empty()?system.buildings().size():candidates.size();
     std::size_t far_lots=0U;
-    bool far_lot_sampled=false;
     for(std::size_t i=0;i<count;++i) {
         const auto& building=candidates.empty()?system.buildings()[i]:*candidates[i];
         const auto* parcel=system.find(building.parcel);
@@ -182,33 +181,7 @@ ParcelDressingTileResult build_tile(const building::ParcelBuildingSystem& system
         const auto added=append_parcel_life_dressing(result.mesh,*parcel,building,
             building.variation_seed,budget,ground_y,context,&result.individuals);
         accumulate(result.metrics,added);
-        if(!options.far_coarse_ground) continue;
-        if(added.vertices>0U) ++far_lots;
-        if(far_lot_sampled || added.vertices==0U) continue;
-        far_lot_sampled=true;
-        // Temporary measurement while the far prototype owns this tile: the
-        // legacy lot composition of one parcel, split by dominant owner.
-        auto near_options=options;
-        near_options.far_coarse_ground=false;
-        const auto near_context=context_for(*parcel,building,system,catalog,terrain,plan,
-            membership,near_options,ground_y,samples);
-        RoadRenderMesh near_mesh;
-        const ParcelLifeDressingBudget near_budget{maximum,maximum,
-            std::numeric_limits<std::size_t>::max()};
-        const auto near_metrics=append_parcel_life_dressing(near_mesh,*parcel,building,
-            building.variation_seed,near_budget,ground_y,near_context,nullptr);
-        const std::size_t ground=near_metrics.family_indices[
-            static_cast<std::size_t>(ParcelLifePropFamily::ResidentialGravel)]+
-            near_metrics.family_indices[static_cast<std::size_t>(ParcelLifePropFamily::ResidentialDriveway)]+
-            near_metrics.family_indices[static_cast<std::size_t>(ParcelLifePropFamily::PavedForecourt)]+
-            near_metrics.family_indices[static_cast<std::size_t>(ParcelLifePropFamily::IndustrialYard)];
-        const std::size_t plants=near_metrics.family_indices[
-            static_cast<std::size_t>(ParcelLifePropFamily::Tree)]+
-            near_metrics.family_indices[static_cast<std::size_t>(ParcelLifePropFamily::Shrub)];
-        core::log_format(core::LogLevel::Info,
-            "Far lot sample: parcel {} triangles {} ground {} plants {} props {}",
-            parcel->id,near_metrics.indices/3U,ground/3U,plants/3U,
-            (near_metrics.indices-ground-plants)/3U);
+        if(options.far_coarse_ground && added.vertices>0U) ++far_lots;
     }
     if(options.far_coarse_ground)
         core::log_format(core::LogLevel::Info,"Far lot: lots {} triangles {}",

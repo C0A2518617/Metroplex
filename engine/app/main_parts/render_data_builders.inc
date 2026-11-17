@@ -941,8 +941,6 @@
                 options.authored_surface_override = keyart_world;
                 options.surface_only_far = (playable_city_blueprint && playable_city_blueprint->config.enable_megaregion) || update.model->buildings().size()>=8192U;
                 options.far_coarse_ground = far_lot_view();
-                if (far_lot_experiment) core::log_format(core::LogLevel::Info,
-                    "Far lot request: height {:.1f} far {}",camera.world_height,options.far_coarse_ground);
                 construction_lot_worker.request_shared(update.model,growable_building_catalog,*update.terrain,
                     update.bodies->metrics.rendered_building_ids,prep.lot_fallbacks,update.support,options,construction_epoch,update.terrain);
                 update.lots_requested = true;

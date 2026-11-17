@@ -9998,17 +9998,9 @@ void Dx12Renderer::render_frame() {
         if (batch) {
             for (auto& group : groups) group.clear();
         }
-        // Temporary far massing diagnostics: triangles the colour pass submits per tile.
-        std::size_t diag_tiles = 0U, diag_triangles = 0U, diag_largest = 0U;
-        std::size_t diag_range_total = 0U, diag_range_optional = 0U;
         for (const auto& candidate : candidates) {
             const auto& tile = *candidate.tile;
             bool bound=false;
-            const auto diag_before = frame_metrics_.triangles;
-            for (const auto& range : tile.colour_ranges) {
-                diag_range_total += range.count / 3U;
-                if (range.optional_fade_end > 0) diag_range_optional += range.count / 3U;
-            }
             draw_selected_ranges(tile.colour_ranges,[&](const auto& range) {
                 return (!authored_culling_ || disaster_shake_[3]>0.F || range_frustum.visible(range)) &&
                     (disaster_shake_[3]>0.F || !optional_range_faded(range,shadows ? constants[16] : camera_.center_x,
@@ -10027,21 +10019,6 @@ void Dx12Renderer::render_frame() {
                     ++frame_metrics_.draw_calls;
                     frame_metrics_.triangles += count/3U;
                 });
-            const auto diag_tile = static_cast<std::size_t>(frame_metrics_.triangles - diag_before);
-            if (diag_tile > 0U) ++diag_tiles;
-            diag_triangles += diag_tile;
-            diag_largest = std::max(diag_largest, diag_tile);
-        }
-        if (!shadows && !depth_prepass) {
-            static const bool diag_enabled = [] {
-                wchar_t value[2]{};
-                return GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_FAR_MASSING", value, 2U) == 1U && value[0] == L'1';
-            }();
-            static std::uint32_t diag_frame = 0U;
-            if (diag_enabled && ++diag_frame % 240U == 0U) core::log_format(core::LogLevel::Info,
-                "Far massing tiles: candidates {} drawn {} triangles {} largest {} frame_total_so_far {} range_total {} range_optional {}",
-                candidates.size(), diag_tiles, diag_triangles, diag_largest,
-                static_cast<std::size_t>(frame_metrics_.triangles), diag_range_total, diag_range_optional);
         }
         if (batch) {
             const std::array<ID3D12PipelineState*, 3> pipelines{

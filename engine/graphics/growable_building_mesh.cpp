@@ -2646,9 +2646,6 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
     const auto profile_start = profile_mesh ? ProfileClock::now() : ProfileClock::time_point{};
     double selection_ms = 0, template_ms = 0, preview_ms = 0;
     std::size_t template_hits = 0, template_misses = 0;
-    // Temporary overview diagnostics for the far massing prototype (triangles per category).
-    std::size_t diag_massing = 0, diag_massing_count = 0, diag_procedural = 0, diag_procedural_count = 0,
-        diag_authored = 0, diag_authored_count = 0, diag_building_extras = 0;
     RoadRenderMesh generated;
     // Appending one authored template per building used to reserve exactly the
     // next size on every iteration. A synchronized construction wave therefore
@@ -3021,17 +3018,9 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
             return true;
         };
         const auto tenant_body_first=generated.vertices.size();
-        const auto diag_body_first = generated.indices.size();
         if (generated.vertices.size() + mesh.vertices.size() > vertex_budget || !append_body()) {
             ++metrics.skipped_limits;
             continue;
-        }
-        const auto diag_body_end = generated.indices.size();
-        {
-            const auto body = (diag_body_end - diag_body_first) / 3U;
-            if (far_massing) { diag_massing += body; ++diag_massing_count; }
-            else if (is_procedural_building(*document)) { diag_procedural += body; ++diag_procedural_count; }
-            else { diag_authored += body; ++diag_authored_count; }
         }
         if (building.lifecycle != building::BuildingLifecycleState::UnderConstruction &&
             condition_band < 2U && damage_band == 0U &&
@@ -3081,11 +3070,9 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
                 document->growable.density,visual_seed,effective_scale,sy,
                 sign_exposure->exposure(*parcel,*document,effective_scale,binding->offset_x,binding->offset_z)),placed_parcel,ground});
         }
-        diag_building_extras += (generated.indices.size() - diag_body_end) / 3U;
         metrics.rendered_building_ids.push_back(building.id);
         ++metrics.authored_buildings;
     }
-    const auto diag_sign_first = generated.indices.size();
     // Required city silhouettes precede optional roof/lot details. Previously
     // the first few districts consumed the budget with accessories and left
     // later districts completely empty despite valid authored bindings.
@@ -3105,22 +3092,14 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
             maximum_vertices,maximum_indices)) ++metrics.night_sign_props;
     }
     const auto first_lot_vertex = generated.vertices.size();
-    const auto diag_ground_first = generated.indices.size();
     for (const auto& request : permanent_ground_requests)
         append_lot_dressing(generated, request.parcel, *request.document,
             request.scale, request.ground, request.foundation, *request.building,
             &metrics.dressed_props, &metrics, LotDressingLayer::PermanentGround,request.tenant_appearance);
-    const auto diag_dressing_first = generated.indices.size();
     for (const auto& request : dressing_requests)
         append_lot_dressing(generated, request.parcel, *request.document,
             request.scale, request.ground, request.foundation, *request.building,
             &metrics.dressed_props, &metrics, LotDressingLayer::OptionalDetails,request.tenant_appearance);
-    if (far_massing_enabled()) core::log_format(core::LogLevel::Info,
-        "Far massing breakdown: shell={} layer={} massing {}/{} procedural {}/{} authored {}/{} extras {} signs {} ground {} dressing {} total {}",
-        experimental_far_house_shell, static_cast<unsigned>(layer), diag_massing, diag_massing_count, diag_procedural, diag_procedural_count,
-        diag_authored, diag_authored_count, diag_building_extras, (diag_ground_first - diag_sign_first) / 3U,
-        (diag_dressing_first - diag_ground_first) / 3U, (generated.indices.size() - diag_dressing_first) / 3U,
-        generated.indices.size() / 3U);
     if(layer==GrowableMeshLayer::MidDetails)flatten_optional_props(generated);
     fill_building_surface_images(generated,surface_concrete,
         layer==GrowableMeshLayer::MidDetails ? 0U : first_lot_vertex);
