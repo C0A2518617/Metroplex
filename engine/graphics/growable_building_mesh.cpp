@@ -2329,11 +2329,9 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
     // large imported assets.
     auto render_buildings=system.buildings();
     if(only_building!=0) {
-        const auto found=std::lower_bound(render_buildings.begin(),render_buildings.end(),only_building,
-            [](const auto& candidate,auto id){return candidate.id<id;});
-        render_buildings=found!=render_buildings.end() && found->id==only_building ?
-            render_buildings.subspan(static_cast<std::size_t>(found-render_buildings.begin()),1) :
-            render_buildings.first(0);
+        const auto* found = system.find_building_id(only_building);
+        render_buildings = found ? std::span<const building::BuildingEntity>{found, 1U} :
+            std::span<const building::BuildingEntity>{};
     }
     const auto selected=only_building==0 ? tile_members : std::span<const building::BuildingEntity* const>{};
     const auto count=selected.empty()?render_buildings.size():selected.size();

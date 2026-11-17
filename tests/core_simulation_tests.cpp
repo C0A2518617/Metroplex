@@ -617,11 +617,19 @@ void parcel_building_foundation_tests() {
     CHECK(sparse_restored.validate_invariants());
     auto reordered = saved;
     reordered.metrics.state_hash = 0U;
+    // Reassign parcel IDs while preserving every building-to-parcel link.
+    // Development above can create more than the original single building.
+    const auto first_parcel_id = reordered.parcels.front().id;
+    const auto last_parcel_id = reordered.parcels.back().id;
     std::swap(reordered.parcels.front().id, reordered.parcels.back().id);
-    reordered.buildings.front().parcel.id = reordered.parcels.front().id;
+    for (auto& entity : reordered.buildings) {
+        if (entity.parcel.id == first_parcel_id) entity.parcel.id = last_parcel_id;
+        else if (entity.parcel.id == last_parcel_id) entity.parcel.id = first_parcel_id;
+    }
+    std::swap(reordered.buildings.front(), reordered.buildings.back());
     building::ParcelBuildingSystem reordered_restored(0U);
     CHECK(reordered_restored.restore_persistent_state(reordered, &error));
-    // IDs remain in range but no longer correspond to vector offsets.
+    // IDs remain valid but no longer correspond to vector offsets.
     // Compare both fast/fallback paths against the actual stored records.
     for (const auto* world : {&first, &sparse_restored, &reordered_restored}) {
         for (const auto& record : world->parcels()) {
@@ -2551,10 +2559,10 @@ void staggered_construction_permit_tests() {
     using namespace metroplex;
     const building::ParcelBuildingConfig current_defaults{};
     CHECK(current_defaults.update_period == 20U);
-    CHECK(current_defaults.maximum_starts == 2U);
-    CHECK(current_defaults.construction_duration_low == 400U);
-    CHECK(current_defaults.construction_duration_medium == 800U);
-    CHECK(current_defaults.construction_duration_high == 1500U);
+    CHECK(current_defaults.maximum_starts == 5U);
+    CHECK(current_defaults.construction_duration_low == 200U);
+    CHECK(current_defaults.construction_duration_medium == 400U);
+    CHECK(current_defaults.construction_duration_high == 800U);
     auto legacy_defaults = current_defaults;
     legacy_defaults.update_period = 1U;
     legacy_defaults.maximum_starts = 8U;
@@ -2562,15 +2570,19 @@ void staggered_construction_permit_tests() {
     legacy_defaults.construction_duration_medium = 64U;
     legacy_defaults.construction_duration_high = 96U;
     building::ParcelBuildingSystem legacy(1U, legacy_defaults);
-    building::ParcelBuildingSystem migrated(1U, current_defaults);
+    auto migration_target = current_defaults;
+    migration_target.construction_duration_low = 400U;
+    migration_target.construction_duration_medium = 800U;
+    migration_target.construction_duration_high = 1500U;
+    building::ParcelBuildingSystem migrated(1U, migration_target);
     std::string migration_error;
     CHECK(migrated.restore_persistent_state(legacy.capture_persistent_state(),
         &migration_error));
     CHECK(migrated.config().update_period == 20U);
-    CHECK(migrated.config().maximum_starts == 2U);
-    CHECK(migrated.config().construction_duration_low == 400U);
-    CHECK(migrated.config().construction_duration_medium == 800U);
-    CHECK(migrated.config().construction_duration_high == 1500U);
+    CHECK(migrated.config().maximum_starts == 5U);
+    CHECK(migrated.config().construction_duration_low == migration_target.construction_duration_low);
+    CHECK(migrated.config().construction_duration_medium == migration_target.construction_duration_medium);
+    CHECK(migrated.config().construction_duration_high == migration_target.construction_duration_high);
     building::ParcelBuildingConfig config{};
     config.minimum_area = 16.0;
     config.minimum_frontage = 4.0;

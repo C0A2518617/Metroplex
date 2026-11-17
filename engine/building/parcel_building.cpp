@@ -663,9 +663,7 @@ void ParcelBuildingSystem::set_building_market_viability(
 bool ParcelBuildingSystem::set_tenant_appearance(BuildingId building_id,TenantAppearance appearance) {
     invalidate_snapshot();
     if(appearance>TenantAppearance::Hospitality)return false;
-    const auto found=std::lower_bound(buildings_.begin(),buildings_.end(),building_id,
-        [](const auto& item,auto id){return item.id<id;});
-    if(found==buildings_.end()||found->id!=building_id||tenant_appearance(building_id)==appearance)return false;
+    if(!find_building_id(building_id)||tenant_appearance(building_id)==appearance)return false;
     if(appearance==TenantAppearance::Unspecified)tenant_appearances_.erase(building_id);
     else tenant_appearances_[building_id]=appearance;
     ++tenant_appearance_revision_;
@@ -687,9 +685,8 @@ bool ParcelBuildingSystem::set_asset_placement(BuildingId building_id,float offs
     const auto found=std::lower_bound(asset_bindings_.begin(),asset_bindings_.end(),building_id,
         [](const auto& binding,auto id){return binding.building_id<id;});
     if(found==asset_bindings_.end()||found->building_id!=building_id)return false;
-    const auto entity=std::lower_bound(buildings_.begin(),buildings_.end(),building_id,
-        [](const auto& building,auto id){return building.id<id;});
-    if(entity==buildings_.end()||entity->id!=building_id)return false;
+    const auto* entity=find_building_id(building_id);
+    if(!entity)return false;
     const auto* parcel=std::as_const(*this).find(entity->parcel);
     const auto* document=growable_assets_->resolve(found->revision);
     if(!parcel||!document)return false;
@@ -1086,6 +1083,7 @@ BuildingReference ParcelBuildingSystem::create_building(ParcelReference parcel_r
     if (prototype.construction_year == 0U)
         prototype.construction_year = current_calendar_year_;
     if (prototype.variation_seed == 0U) prototype.variation_seed = splitmix64(config_.seed ^ prototype.id);
+    if (!buildings_.empty() && buildings_.back().id >= prototype.id) buildings_ordered_ = false;
     buildings_.push_back(prototype);
     completed_capacity_revision_ = next_derived_revision(); spatial_revision_ = next_derived_revision(); body_revision_ = next_derived_revision();
     parcel->building = {prototype.id, prototype.generation};
@@ -2021,15 +2019,21 @@ const ParcelRecord* ParcelBuildingSystem::find(ParcelReference reference) const 
     const auto& parcel = parcels_[it->second];
     return parcel.generation == reference.generation ? &parcel : nullptr;
 }
-const BuildingEntity* ParcelBuildingSystem::find(BuildingReference reference) const noexcept {
-    if (reference.id != 0U && reference.id <= buildings_.size()) {
-        const auto& building = buildings_[static_cast<std::size_t>(reference.id - 1U)];
-        if (building.id == reference.id)
-            return building.generation == reference.generation ? &building : nullptr;
+const BuildingEntity* ParcelBuildingSystem::find_building_id(BuildingId id) const noexcept {
+    if (id != 0U && id <= buildings_.size()) {
+        const auto& building = buildings_[static_cast<std::size_t>(id - 1U)];
+        if (building.id == id) return &building;
     }
-    const auto it = std::lower_bound(buildings_.begin(), buildings_.end(), reference.id,
-        [](const auto& value, BuildingId id) { return value.id < id; });
-    return it != buildings_.end() && it->id == reference.id && it->generation == reference.generation ? &*it : nullptr;
+    const auto it = buildings_ordered_ && !external_mutable_access_ ?
+        std::lower_bound(buildings_.begin(), buildings_.end(), id,
+            [](const auto& value, BuildingId target) { return value.id < target; }) :
+        std::find_if(buildings_.begin(), buildings_.end(),
+            [id](const auto& value) { return value.id == id; });
+    return it != buildings_.end() && it->id == id ? &*it : nullptr;
+}
+const BuildingEntity* ParcelBuildingSystem::find(BuildingReference reference) const noexcept {
+    const auto* building = find_building_id(reference.id);
+    return building && building->generation == reference.generation ? building : nullptr;
 }
 ParcelRecord* ParcelBuildingSystem::find_mutable(ParcelReference reference) noexcept { return const_cast<ParcelRecord*>(std::as_const(*this).find(reference)); }
 BuildingEntity* ParcelBuildingSystem::find_mutable(BuildingReference reference) noexcept { return const_cast<BuildingEntity*>(std::as_const(*this).find(reference)); }
@@ -2288,10 +2292,9 @@ bool ParcelBuildingSystem::validate_invariants_impl(bool records_checked) const 
         market.external_import_index != 0.0 || market.package_price_index != 1.0 ||
         market.annual_interest_rate != 0.035) return false;
     for (const auto& order : private_development_ledger_.state().orders) {
-        const auto historical = std::lower_bound(buildings_.begin(), buildings_.end(), order.owner.building_id,
-            [](const auto& building, auto id) { return building.id < id; });
-        if (order.id != order.owner.building_id || historical == buildings_.end() ||
-            historical->id != order.owner.building_id || historical->generation < order.owner.building_generation) return false;
+        const auto* historical = find_building_id(order.owner.building_id);
+        if (order.id != order.owner.building_id || !historical ||
+            historical->generation < order.owner.building_generation) return false;
         if (!order.cancelled && order.consumed_units < order.requested_units) {
             if (historical->generation != order.owner.building_generation ||
                 historical->lifecycle != BuildingLifecycleState::UnderConstruction ||
@@ -2365,8 +2368,8 @@ bool ParcelBuildingSystem::validate_invariants_impl(bool records_checked) const 
             while (binding_building != buildings_.end() && binding_building->id < binding.building_id)
                 ++binding_building;
         } else {
-            binding_building = std::lower_bound(buildings_.begin(), buildings_.end(), binding.building_id,
-                [](const BuildingEntity& value, BuildingId id) { return value.id < id; });
+            binding_building = std::find_if(buildings_.begin(), buildings_.end(),
+                [&](const BuildingEntity& value) { return value.id == binding.building_id; });
         }
         const auto found = binding_building;
         if (binding.building_id == 0U || binding.building_id <= previous_binding ||
@@ -2455,6 +2458,8 @@ bool ParcelBuildingSystem::restore_persistent_state(const ParcelBuildingPersiste
                 restored_config.construction_duration_medium :
                 restored_config.construction_duration_low;
     }
+    candidate.buildings_ordered_ = std::is_sorted(candidate.buildings_.begin(), candidate.buildings_.end(),
+        [](const auto& a, const auto& b) { return a.id < b.id; });
     candidate.rebuild_chunk_index(); if (!candidate.validate_invariants()) return fail("invalid parcel/building persistent state"); candidate.recompute_hash(); if (state.metrics.state_hash != 0U && candidate.metrics_.state_hash != state.metrics.state_hash) return fail("parcel/building state hash mismatch");
     *this = std::move(candidate); return true;
 }

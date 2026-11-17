@@ -210,7 +210,7 @@ struct ParcelBuildingConfig {
     double decline_occupancy = 0.30;
     double abandonment_condition = 0.18;
     double recovery_occupancy = 0.48;
-    // 20/40/75 seconds at x1. The existing 16-step construction proxy can now
+    // 10/20/40 seconds at x1. The existing 16-step construction proxy can now
     // show foundation, frame and fit-out progress instead of flashing by.
     std::uint32_t construction_duration_low = 200;
     std::uint32_t construction_duration_medium = 400;
@@ -543,6 +543,7 @@ public:
 
     [[nodiscard]] const ParcelRecord* find(ParcelReference reference) const noexcept;
     [[nodiscard]] const BuildingEntity* find(BuildingReference reference) const noexcept;
+    [[nodiscard]] const BuildingEntity* find_building_id(BuildingId id) const noexcept;
     [[nodiscard]] ParcelRecord* find(ParcelReference reference) noexcept;
     [[nodiscard]] BuildingEntity* find(BuildingReference reference) noexcept;
     [[nodiscard]] std::span<const ParcelRecord> parcels() const noexcept { return parcels_; }
@@ -678,6 +679,7 @@ private:
     ParcelBuildingConfig config_{};
     std::vector<ParcelRecord> parcels_;
     std::vector<BuildingEntity> buildings_;
+    bool buildings_ordered_ = true;
     std::vector<std::uint8_t> dirty_chunks_;
     std::vector<std::uint32_t> parcel_begin_by_chunk_;
     std::vector<std::uint32_t> parcel_count_by_chunk_;
