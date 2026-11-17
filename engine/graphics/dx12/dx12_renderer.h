@@ -1279,6 +1279,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> opaque_overlay_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> aerial_building_detail_pipeline_state_;
     std::array<Microsoft::WRL::ComPtr<ID3D12PipelineState>,2> building_detail_prepass_pipelines_;
+    bool building_detail_prepass_forced_ = false;
     std::array<Microsoft::WRL::ComPtr<ID3D12PipelineState>,2> building_detail_after_prepass_pipelines_;
     std::array<Microsoft::WRL::ComPtr<ID3D12PipelineState>,2> building_detail_light_after_prepass_pipelines_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> opaque_overlay_shadow_pipeline_state_;

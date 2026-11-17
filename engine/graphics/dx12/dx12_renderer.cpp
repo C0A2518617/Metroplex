@@ -2199,6 +2199,7 @@ void Dx12Renderer::create_graphics_pipeline() {
     std::array<wchar_t,3> detail_prepass_value{};
     const auto detail_prepass_length=GetEnvironmentVariableW(L"METROPLEX_DETAIL_PREPASS",
         detail_prepass_value.data(),static_cast<DWORD>(detail_prepass_value.size()));
+    building_detail_prepass_forced_ = detail_prepass_length == 1U && detail_prepass_value[0] == L'1';
     if(validated_render_feature_enabled(detail_prepass_length,detail_prepass_value[0])) {
         for(std::size_t slot=0U;slot<building_detail_prepass_pipelines_.size();++slot) {
             const auto stem=slot==0U ? "building_detail_" : "aerial_building_detail_";
@@ -13639,8 +13640,17 @@ void Dx12Renderer::render_frame() {
             bind_information(1U);bind_detail_textures();
             const std::size_t detail_slot=aerial_building_materials ? 1U : 0U;
             bool detail_prepass_drawn = false;
+            // In a GPU-bound overview the extra detail depth pass costs more
+            // than the overdraw it saves. Keep it for close views, captures,
+            // and explicitly forced diagnostics; color and alpha rules stay
+            // unchanged on the ordinary single-pass path.
+            const bool skip_detail_prepass = !building_detail_prepass_forced_ &&
+                !cinematic_ && !presentation_photo_ && !deterministic_capture_ &&
+                photo_effects_[1] <= 0.F && terrain_debug_mode_ == terrain::TerrainMaterialDebugMode::None &&
+                disaster_shake_[3] <= 0.F && camera_.world_height >= 160.F && building_budget.tier >= 2U;
             if (auto* depth=building_detail_prepass_pipelines_[detail_slot].Get();
-                depth && (mv_pass_mask_ & (1U << static_cast<unsigned>(DrawPass::Details)))!=0U) {
+                depth && !skip_detail_prepass &&
+                (mv_pass_mask_ & (1U << static_cast<unsigned>(DrawPass::Details)))!=0U) {
                 draw_building_details(unjittered_detail_camera,depth,false,2048U,OverlayPass::opaque,false);
                 colour=(building_light_shader && building_detail_light_after_prepass_pipelines_[detail_slot] ?
                     building_detail_light_after_prepass_pipelines_[detail_slot] :
