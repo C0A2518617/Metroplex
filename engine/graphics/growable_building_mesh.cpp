@@ -494,11 +494,12 @@ bool far_massing_enabled() {
 #ifdef _MSC_VER
         std::size_t size = 0;
         char value[2]{};
-        return getenv_s(&size, value, sizeof(value), "METROPLEX_EXPERIMENTAL_FAR_MASSING") == 0 &&
-            size == 2U && value[0] == '1';
+        // On by default; "0" opts out.
+        return !(getenv_s(&size, value, sizeof(value), "METROPLEX_EXPERIMENTAL_FAR_MASSING") == 0 &&
+            size == 2U && value[0] == '0');
 #else
         const auto* value = std::getenv("METROPLEX_EXPERIMENTAL_FAR_MASSING");
-        return value && std::string_view(value) == "1";
+        return !(value && std::string_view(value) == "0");
 #endif
     }();
     return enabled;

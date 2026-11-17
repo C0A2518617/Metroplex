@@ -236,8 +236,8 @@
         // parts at overview distances. Unset keeps near tiles everywhere.
         const bool far_facility_experiment = [] {
             wchar_t value[2]{};
-            return GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_FAR_FACILITY", value, 2) == 1 &&
-                value[0] == L'1';
+            return !(GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_FAR_FACILITY", value, 2) == 1 &&
+                value[0] == L'0');
         }();
         // Far engages at 800 m and releases below 720 m; the hysteresis keeps a
         // camera parked at the boundary from thrashing the tile revision.
@@ -255,8 +255,8 @@
         // distances. Unset keeps the complete living parcel everywhere.
         const bool far_lot_experiment = [] {
             wchar_t value[2]{};
-            return GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_FAR_LOT", value, 2) == 1 &&
-                value[0] == L'1';
+            return !(GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_FAR_LOT", value, 2) == 1 &&
+                value[0] == L'0');
         }();
         // Same engage/release hysteresis as the far facility prototype.
         bool far_lot_far_view = false;

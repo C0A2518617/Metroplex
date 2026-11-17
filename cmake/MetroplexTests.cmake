@@ -7,6 +7,7 @@ metroplex_add_test(public_space_render LABELS "cpu;graphics;utility;placement;re
 # Defaults are TIMEOUT 30 and LABELS cpu;regression; see metroplex_add_test.
 
 metroplex_add_test(async_rail_mesh TIMEOUT 60 LABELS "async;cpu;graphics;regression")
+metroplex_add_test(far_facility_mesh LABELS "cpu;graphics;regression")
 metroplex_add_test(area LABELS "cpu;land_use;placement;save;regression")
 metroplex_add_test(rail_mesh_presentation TIMEOUT 60 LABELS "async;cpu;graphics;rail;regression")
 metroplex_add_test(async_road_network TIMEOUT 90 LABELS "cpu;performance;regression")

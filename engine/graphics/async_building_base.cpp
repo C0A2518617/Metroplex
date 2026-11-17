@@ -530,15 +530,16 @@ struct AsyncBuildingBase::State {
                 wchar_t experiment[2]{};
                 const bool shell_enabled = GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_FAR_HOUSE_SHELL", experiment, 2U) == 1U &&
                     experiment[0] == L'1';
-                const bool massing_enabled = GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_FAR_MASSING", experiment, 2U) == 1U &&
-                    experiment[0] == L'1';
+                // Overview massing is on by default; "0" opts out.
+                const bool massing_enabled = !(GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_FAR_MASSING", experiment, 2U) == 1U &&
+                    experiment[0] == L'0');
                 const bool hidden_faces = GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_HIDDEN_BOX_FACES", experiment, 2U) == 1U &&
                     experiment[0] == L'1';
 #else
                 const auto* experiment = std::getenv("METROPLEX_EXPERIMENTAL_FAR_HOUSE_SHELL");
                 const bool shell_enabled = experiment && std::string_view(experiment) == "1";
                 const auto* massing = std::getenv("METROPLEX_EXPERIMENTAL_FAR_MASSING");
-                const bool massing_enabled = massing && std::string_view(massing) == "1";
+                const bool massing_enabled = !(massing && std::string_view(massing) == "0");
                 const auto* hidden = std::getenv("METROPLEX_EXPERIMENTAL_HIDDEN_BOX_FACES");
                 const bool hidden_faces = hidden && std::string_view(hidden) == "1";
 #endif
