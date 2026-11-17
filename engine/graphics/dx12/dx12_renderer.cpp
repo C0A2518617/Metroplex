@@ -1791,9 +1791,9 @@ void Dx12Renderer::create_graphics_pipeline() {
     std::array<wchar_t,3> building_prepass_value{};
     const auto building_prepass_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_BUILDING_DEPTH_PREPASS",
         building_prepass_value.data(),static_cast<DWORD>(building_prepass_value.size()));
-    // On by default (a 9,600 population city: opaque building colour 273 -> 203 ms of GPU on the 7530U; frozen
-    // frames differ from the non-prepass image in 1 of 2 million pixels). Only the exact value "0" disables it.
-    building_depth_prepass_enabled_=!(building_prepass_length==1U && building_prepass_value[0]==L'0');
+    building_depth_prepass_enabled_ = !(building_prepass_length == 1U && building_prepass_value[0] == L'0');
+    building_depth_prepass_forced_ = building_prepass_length == 1U && building_prepass_value[0] == L'1';
+    building_depth_prepass_skipped_ = false;
     std::array<D3D12_GRAPHICS_PIPELINE_STATE_DESC,4> authored_prepass_descriptions{};
     std::array<D3D12_GRAPHICS_PIPELINE_STATE_DESC,4> authored_after_prepass_descriptions{};
     std::array<D3D12_GRAPHICS_PIPELINE_STATE_DESC,4> authored_after_prepass_light_descriptions{};
@@ -1838,8 +1838,8 @@ void Dx12Renderer::create_graphics_pipeline() {
     create_authored_prepass(authored_opaque_culled_description,1U);
     create_authored_prepass(aerial_authored_description,2U);
     create_authored_prepass(aerial_authored_culled_description,3U);
-    core::log_format(core::LogLevel::Info,"Building depth prepass enabled={} (default ON; exact 0 disables)",
-        building_depth_prepass_enabled_);
+    core::log_format(core::LogLevel::Info, "Building depth prepass: {}",
+        !building_depth_prepass_enabled_ ? "off" : building_depth_prepass_forced_ ? "forced on" : "automatic");
     std::array<wchar_t, 3> early_occluder_value{};
     const auto early_occluder_length = GetEnvironmentVariableW(L"METROPLEX_OCCLUDERS_BEFORE_BUILDING_COLOR",
         early_occluder_value.data(), static_cast<DWORD>(early_occluder_value.size()));
@@ -8788,6 +8788,12 @@ void Dx12Renderer::read_gpu_timestamp(std::uint32_t frame) {
         frame_metrics_.gpu_phase_ms[phase] = values[first+1] >= values[first] ?
             static_cast<double>(values[first+1] - values[first]) * 1000.0 / static_cast<double>(timestamp_frequency_) : 0.0;
     }
+    const auto water_interval = [&](std::size_t begin, std::size_t end) {
+        return values[end] >= values[begin] ? static_cast<double>(values[end] - values[begin]) *
+            1000.0 / static_cast<double>(timestamp_frequency_) : 0.0;
+    };
+    frame_metrics_.gpu_water_copy_ms = water_interval(water_copy_timestamp_first, water_copy_timestamp_first + 1U);
+    frame_metrics_.gpu_water_draw_ms = water_interval(water_copy_timestamp_first + 1U, 11U);
     constexpr std::array<std::size_t,4> shadow_timestamps{4U,30U,31U,5U};
     for (std::size_t phase = 0; phase < frame_metrics_.gpu_shadow_detail_ms.size(); ++phase) {
         const auto first = shadow_timestamps[phase];
@@ -9894,7 +9900,20 @@ void Dx12Renderer::render_frame() {
          (camera_.world_height >= 160.F && !presentation_photo_ && !deterministic_capture_ &&
           photo_effects_[1] <= 0.F && terrain_debug_mode_ == terrain::TerrainMaterialDebugMode::None &&
           disaster_shake_[3] <= 0.F && adaptive_resolution_target_ms() > 0.F));
-    const bool authored_depth_prepass = building_depth_prepass_enabled_ &&
+    // In a wide overview, sending all opaque building geometry twice can cost
+    // more than it saves on pixel shading. Keep the existing path outside the
+    // measured configuration, and leave room for small zoom changes.
+    constexpr float skip_body_prepass_height = 1000.F;
+    constexpr float restore_body_prepass_height = 900.F;
+    building_depth_prepass_skipped_ = building_depth_prepass_enabled_ &&
+        !building_depth_prepass_forced_ && opaque_buildings_first_ && building_budget.tier >= 2U &&
+        !cinematic_ && !presentation_photo_ && !deterministic_capture_ && !underground_view_ &&
+        photo_effects_[1] <= 0.F && disaster_shake_[3] <= 0.F &&
+        terrain_debug_mode_ == terrain::TerrainMaterialDebugMode::None &&
+        visual_tuning_.get(VisualTuningId::RenderPurpose) < 3.F &&
+        camera_.projection == CameraProjection::Perspective && camera_.world_height >=
+            (building_depth_prepass_skipped_ ? restore_body_prepass_height : skip_body_prepass_height);
+    const bool authored_depth_prepass = building_depth_prepass_enabled_ && !building_depth_prepass_skipped_ &&
         (mv_pass_mask_ & (1U << static_cast<unsigned>(DrawPass::Other))) != 0U;
     const auto building_colour_pipeline=[&](std::size_t slot) -> ID3D12PipelineState* {
         if (authored_depth_prepass) {
@@ -14450,6 +14469,10 @@ void Dx12Renderer::render_frame() {
     bind_information(0U);
     finish_cpu_phase(3);
     command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 10U);
+    const auto mark_water_copy = [&](UINT offset) {
+        command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP,
+            timestamp_start + water_copy_timestamp_first + offset);
+    };
     // Water is a dedicated transparent pass after every opaque world object.
     // Snapshot the opaque HDR scene and expose read-only scene depth so the
     // shader can reflect actual bridges, buildings and shoreline geometry.
@@ -14527,6 +14550,7 @@ void Dx12Renderer::render_frame() {
             command_list_->SetPredication(water_predicate_buffers_[frame_index_].Get(),0U,D3D12_PREDICATION_OP_EQUAL_ZERO);
         }
         ++frame_metrics_.water_scene_copy_passes;
+        mark_water_copy(0U);
         command_list_->OMSetRenderTargets(0U, nullptr, FALSE, nullptr);
         D3D12_RESOURCE_BARRIER copy_barriers[2]{};
         copy_barriers[0].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
@@ -14546,6 +14570,7 @@ void Dx12Renderer::render_frame() {
         command_list_->ResourceBarrier(2U, copy_barriers);
 
         snapshot_opaque_depth();
+        mark_water_copy(1U);
         command_list_->OMSetRenderTargets(1U, &scene_rtv, FALSE, &dsv);
         if (road_texture_heap_) {
 
@@ -14582,6 +14607,9 @@ void Dx12Renderer::render_frame() {
         command_list_->OMSetRenderTargets(1U, &scene_rtv, FALSE, &dsv);
         if(predicate_water)command_list_->SetPredication(nullptr,0U,D3D12_PREDICATION_OP_EQUAL_ZERO);
         bind_terrain_constants(0U);
+    } else {
+        mark_water_copy(0U);
+        mark_water_copy(1U);
     }
     command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 11U);
     finish_cpu_phase(4);

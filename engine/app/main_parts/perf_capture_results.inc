@@ -35,6 +35,8 @@
                 perf_accumulator.information_regions_max=std::max(perf_accumulator.information_regions_max,information_regions.regions);
                 perf_accumulator.information_bytes_max=std::max(perf_accumulator.information_bytes_max,information_regions.bytes);
                 for (std::size_t phase = 0; phase < 6; ++phase) perf_accumulator.gpu_phase_ms[phase] += metrics.gpu_phase_ms[phase];
+                perf_accumulator.gpu_water_copy_ms += metrics.gpu_water_copy_ms;
+                perf_accumulator.gpu_water_draw_ms += metrics.gpu_water_draw_ms;
                 for (std::size_t phase = 0; phase < 3; ++phase)
                     perf_accumulator.gpu_shadow_detail_ms[phase] += metrics.gpu_shadow_detail_ms[phase];
                 for (std::size_t phase = 0; phase < 5; ++phase)
@@ -815,6 +817,8 @@
                         << "\ngpu_terrain_roads_ms=" << perf_accumulator.gpu_phase_ms[1] / n
                         << "\ngpu_buildings_ms=" << perf_accumulator.gpu_phase_ms[2] / n
                         << "\ngpu_water_ms=" << perf_accumulator.gpu_phase_ms[3] / n
+                        << "\ngpu_water_copy_ms=" << perf_accumulator.gpu_water_copy_ms / n
+                        << "\ngpu_water_draw_ms=" << perf_accumulator.gpu_water_draw_ms / n
                         << "\ngpu_post_ms=" << perf_accumulator.gpu_phase_ms[4] / n
                         << "\ngpu_native_ui_ms=" << perf_accumulator.gpu_phase_ms[5] / n
                         << "\ngpu_early_buildings_ms=" << perf_accumulator.gpu_scene_detail_ms[0] / n

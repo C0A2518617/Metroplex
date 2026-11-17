@@ -119,6 +119,8 @@
             std::size_t information_regions_max = 0, information_bytes_max = 0;
             double overlay_gpu_ms = 0.0;
             std::array<double, 6> gpu_phase_ms{};
+            double gpu_water_copy_ms = 0.0;
+            double gpu_water_draw_ms = 0.0;
             std::array<double, 3> gpu_shadow_detail_ms{};
             std::array<double, 5> gpu_shadow_near_detail_ms{};
             std::uint64_t shadow_static_redraw_cascades = 0;

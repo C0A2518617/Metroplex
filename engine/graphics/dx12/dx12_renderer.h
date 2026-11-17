@@ -137,7 +137,8 @@ class Dx12Renderer final : public rhi::RenderDevice {
 public:
     static constexpr std::uint32_t frame_count = 2;
     static constexpr std::uint32_t shadow_transport_timestamp_first = 53;
-    static constexpr std::uint32_t timestamps_per_frame = shadow_transport_timestamp_first + 3U * 3U;
+    static constexpr std::uint32_t water_copy_timestamp_first = shadow_transport_timestamp_first + 3U * 3U;
+    static constexpr std::uint32_t timestamps_per_frame = water_copy_timestamp_first + 2U;
 
     Dx12Renderer();
     ~Dx12Renderer() override;
@@ -977,6 +978,8 @@ public:
         double ui_gpu_ms = 0.0;
         // Shadow, terrain/roads, buildings, water, post-process, native UI.
         std::array<double, 6> gpu_phase_ms{};
+        double gpu_water_copy_ms = 0.0;
+        double gpu_water_draw_ms = 0.0;
         // Static shadow redraw, static-to-live copy, and dynamic caster pass.
         std::array<double, 3> gpu_shadow_detail_ms{};
         double gpu_train_shadow_ms = 0.0;
@@ -1244,6 +1247,8 @@ private:
     std::array<Microsoft::WRL::ComPtr<ID3D12PipelineState>,4> authored_after_prepass_pipeline_states_;
     std::array<Microsoft::WRL::ComPtr<ID3D12PipelineState>,4> authored_after_prepass_light_pipeline_states_;
     bool building_depth_prepass_enabled_ = false;
+    bool building_depth_prepass_forced_ = false;
+    bool building_depth_prepass_skipped_ = false;
     bool occluders_before_building_color_ = true;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> aerial_glass_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> aerial_actor_pipeline_state_;
