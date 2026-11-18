@@ -166,8 +166,10 @@ export function RouteSheetView({ model, catalog, english, ui, setUi, close, offs
   const stationCell = (column: RouteSheetColumn, row: RouteSheetRow) => {
     const cell = column.cells[row.key];
     if (!cell) return <td key={column.serviceId} className="mp-route-cell is-absent" aria-label={t("経由しない", "Not on route")}>—</td>;
-    const up = cell.up ?? cell.down;
     const down = cell.down;
+    // Revisits after the outbound one run in the return direction; the inbound
+    // button cycles all of them so third and later visits stay editable.
+    const upVisits = cell.visits.length > 1 ? cell.visits.slice(1) : down ? [down] : [];
     const cyclable = (visit: typeof down) => Boolean(visit) && (visit!.trackCount === 0 || visit!.trackCount > 1);
     const toggle = (stop: boolean) => {
       if (column.detailed && row.stationId !== null) commands.setStationStop(column.serviceId, row.stationId, stop);
@@ -184,9 +186,9 @@ export function RouteSheetView({ model, catalog, english, ui, setUi, close, offs
       }}>
       <span className="mp-route-platform" data-route-platform>{cell.stop ? (cell.label || "●") : t("通過", "Pass")}</span>
       <span className="mp-route-cell-controls">
-        {column.detailed && <button type="button" data-route-action="platform-up" disabled={!cell.stop || !cyclable(up)}
+        {column.detailed && <button type="button" data-route-action="platform-up" disabled={!cell.stop || !upVisits.some(cyclable)}
           title={t("上りの停車番線を切り替え", "Change the inbound track")}
-          onClick={() => up && commands.cyclePlatform(column.serviceId, up.stopIndex, 1)}>{t("上り", "Up")}</button>}
+          onClick={() => upVisits.forEach((visit) => commands.cyclePlatform(column.serviceId, visit.stopIndex, 1))}>{t("上り", "Up")}</button>}
         <button type="button" data-route-action="stop-toggle" aria-pressed={cell.stop} disabled={!canToggle}
           title={cell.origin ? t("始発駅は常に停車します", "The origin always stops") :
             cell.stop ? t("クリックで通過にする", "Click to pass") : t("クリックで停車にする", "Click to stop")}

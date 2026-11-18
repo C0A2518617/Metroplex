@@ -114,6 +114,7 @@
                 std::vector<std::vector<std::pair<transport::RoadWorldPosition, transport::RoadWorldPosition>>> paths(districts.size());
                 for (std::size_t i = 0; i < districts.size(); ++i) for (auto id : districts[i].roads) {
                     const auto* road = road_source.find_segment(id);
+                    if (!road) continue;
                     const auto* a = road_source.find_node(road->from_node); const auto* b = road_source.find_node(road->to_node);
                     if (!a || !b) continue;
                     const auto points = transport::segment_centerline(*road, a->position, b->position);
