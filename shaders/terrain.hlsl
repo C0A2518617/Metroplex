@@ -1505,7 +1505,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             const float crownRelief = (standDome * standWeight +
                 clumpDome * clumpWeight + groveDome * groveWeight) /
                 max(.001f, standWeight + clumpWeight + groveWeight);
-            if (standDetailFade + clumpDetailFade > .01f) {
+            if (standDetailFade + clumpDetailFade > .01f &&
+                canopyFootprint < 4.5f * max(.45f, gpuWorkTuning.z)) {
                 const float stepStand = 5.5f;
                 const float stepClump = 12.0f;
                 const float standX = standDetailFade > .01f ?

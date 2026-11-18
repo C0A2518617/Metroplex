@@ -9903,8 +9903,8 @@ void Dx12Renderer::render_frame() {
     // In a wide overview, sending all opaque building geometry twice can cost
     // more than it saves on pixel shading. Keep the existing path outside the
     // measured configuration, and leave room for small zoom changes.
-    constexpr float skip_body_prepass_height = 1000.F;
-    constexpr float restore_body_prepass_height = 900.F;
+    constexpr float skip_body_prepass_height = 600.F;
+    constexpr float restore_body_prepass_height = 520.F;
     building_depth_prepass_skipped_ = building_depth_prepass_enabled_ &&
         !building_depth_prepass_forced_ && opaque_buildings_first_ && building_budget.tier >= 2U &&
         !cinematic_ && !presentation_photo_ && !deterministic_capture_ && !underground_view_ &&
@@ -9938,8 +9938,9 @@ void Dx12Renderer::render_frame() {
         !presentation_photo_ && !deterministic_capture_ && (gameplay_dof_ || photo_effects_[1] <= 0.F) &&
         terrain_debug_mode_==terrain::TerrainMaterialDebugMode::None && disaster_shake_[3]<=0.F &&
         output_facade_feature_pixels>0.F && output_facade_feature_pixels<=1.35F;
+    const float aerial_feature_limit = building_budget.tier >= 2U ? 1.25F : .71F;
     const bool aerial_materials=(use_overview_materials && building_budget.material_scale<.5F &&
-        facade_feature_pixels<=.71F) || max_aerial_building_materials;
+        facade_feature_pixels<=aerial_feature_limit) || max_aerial_building_materials;
     const bool distant_vehicle_detail = facade_feature_pixels > 0.F &&
         facade_feature_pixels <= (building_light_shader ? 1.8F : 1.F) &&
         terrain_debug_mode_==terrain::TerrainMaterialDebugMode::None && disaster_shake_[3]<=0.F;
