@@ -2173,7 +2173,8 @@
     "黒字なら資金が増え、赤字なら減ります。税率を上げると収入は増えますが、需要に影響します。": "Thặng dư giúp tăng tiền mặt còn thâm hụt làm giảm tiền mặt. Thuế cao tăng doanh thu nhưng ảnh hưởng nhu cầu.",
     "（うち満期超過元本 ": " (gồm nợ gốc quá hạn ",
     "（始発）": " (xuất phát)",
-    "＋ 列車を引く": "+ Tạo tuyến đường sắt"
+    "＋ 列車を引く": "+ Tạo tuyến đường sắt",
+    "Escで建設を終了し、建物・道路・施設・インフラを直接クリックして調査できます。下端バーから都市を整備しましょう。": "Nhấn Esc để kết thúc xây dựng, sau đó nhấp trực tiếp vào công trình, đường, cơ sở hoặc hạ tầng để kiểm tra. Dùng thanh dưới cùng để xây dựng thành phố."
   },
   "fragments": {
     "公共施設・インフラ・鉄道施設の敷地にはゾーニングできません": "Không thể phân khu trên đất công trình công, hạ tầng và đường sắt",

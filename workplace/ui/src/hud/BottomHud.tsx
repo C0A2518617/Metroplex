@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { authoritativeSnapshotStore, sendCommand, sendControl } from "../bridge/webViewBridge";
 import { useExternalStore } from "../state/externalStore";
-import { useEnglishUi } from "../features/shared/useLocale";
+import { useEnglishUi, useLocale, useUiPair } from "../features/shared/useLocale";
 import { openNewsReport, showNewsList } from "./newsWorkspace";
 import { AdviserRoleBadge } from "./AdviserRoleBadge";
 import {
@@ -63,12 +63,11 @@ const portrait = (character: string, state: AdviserState, animated = false) =>
 const money = (value: number) => formatYen(value);
 const two = (value: unknown) => String(Math.max(0, Number(value) || 0)).padStart(2, "0");
 
-function openArticle(item: FeedItem, english: boolean) {
+function openArticle(item: FeedItem, locale: string) {
   const live = window as unknown as {
     openLiveCityFeedArticle?(item: unknown): void;
     enrichCityArticle?(item: unknown, locale: string): unknown;
   };
-  const locale = english ? "en-US" : "ja-JP";
   live.openLiveCityFeedArticle?.(live.enrichCityArticle?.(item, locale) ?? item);
 }
 const openInfoView = (view: string) => sendControl(view);
@@ -96,12 +95,13 @@ function HudBody({ snapshot }: { snapshot: HudSnapshot }) {
     sendCommand("hudReady");
     return () => observer.disconnect();
   }, []);
+  const locale = useLocale();
   const english = useEnglishUi();
-  const t = (ja: string, en: string) => english ? en : ja;
+  const t = useUiPair();
   const feed = useMemo(() => {
     const localize = (window as unknown as { localizeCityFeedItem?(item: FeedItem): FeedItem }).localizeCityFeedItem;
     return (snapshot.cityFeed ?? []).map(item => localize?.(item) ?? item);
-  }, [snapshot.cityFeed, english]);
+  }, [snapshot.cityFeed, locale]);
   const roster = useMemo(() => buildRoster(feed), [feed]);
   const [selected, setSelected] = useState<DepartmentId>(() => mostUrgent(roster));
   const [reportOpen, setReportOpen] = useState(false);
@@ -144,8 +144,8 @@ function HudBody({ snapshot }: { snapshot: HudSnapshot }) {
         </div>
       </div>
     </section>
-    {reportOpen && <AdviserReport entry={current} english={english} onClose={() => setReportOpen(false)} />}
-    <NewsBar snapshot={snapshot} feed={feed} english={english} t={t}
+    {reportOpen && <AdviserReport entry={current} english={english} locale={locale} t={t} onClose={() => setReportOpen(false)} />}
+    <NewsBar snapshot={snapshot} feed={feed} english={english} locale={locale} t={t}
       onAdviser={id => { setSelected(id); openNewsReport(); setReportOpen(true); }} />
   </>;
 }
@@ -276,9 +276,10 @@ function AdviserFace({ entry, english, current, emote, onPick }: {
   </button>;
 }
 
-function AdviserReport({ entry, english, onClose }: { entry: RosterEntry; english: boolean; onClose(): void }) {
+function AdviserReport({ entry, english, locale, t, onClose }: {
+  entry: RosterEntry; english: boolean; locale: string; t(ja: string, en: string): string; onClose(): void;
+}) {
   const [expanded, setExpanded] = useState(false);
-  const t = (ja: string, en: string) => english ? en : ja;
   const d = entry.department, lead = entry.lead;
   const others = entry.items.filter(item => item !== lead).slice(0, 3);
   return <section id="mpHudReport" className={`mp-hud-report is-${entry.state}${expanded ? " is-expanded" : ""}`} data-glass-surface="hud-report"
@@ -299,11 +300,11 @@ function AdviserReport({ entry, english, onClose }: { entry: RosterEntry; englis
         {lead.action && <p className="mp-report-next"><b>{t("次にできること", "Next step")}</b>{lead.action}</p>}
       </> : <p className="mp-report-text">{t("いまのところ、この部門に報告はありません。", "Nothing to report for this department right now.")}</p>}
       {others.length > 0 && <ul className="mp-report-more">
-        {others.map(item => <li key={item.id}><button type="button" onClick={() => openArticle(item, english)}>
+        {others.map(item => <li key={item.id}><button type="button" onClick={() => openArticle(item, locale)}>
           <i className={`is-${STATE_SEVERITY[itemState(item)]}`} />{headline(item, english)}</button></li>)}
       </ul>}
       <div className="mp-report-actions">
-        {lead && <button type="button" className="mp-btn is-primary" onClick={() => openArticle(lead, english)}>{t("記事を読む", "Read article")}</button>}
+        {lead && <button type="button" className="mp-btn is-primary" onClick={() => openArticle(lead, locale)}>{t("記事を読む", "Read article")}</button>}
         <button type="button" className="mp-btn" onClick={() => openInfoView(d.view)}>{t("情報ビューで確認", "Show info view")}</button>
       </div>
     </div>
@@ -311,8 +312,8 @@ function AdviserReport({ entry, english, onClose }: { entry: RosterEntry; englis
 }
 
 /* ---------- news ticker and city figures ---------- */
-function NewsBar({ snapshot, feed, english, t, onAdviser }: {
-  snapshot: HudSnapshot; feed: readonly FeedItem[]; english: boolean;
+function NewsBar({ snapshot, feed, english, locale, t, onAdviser }: {
+  snapshot: HudSnapshot; feed: readonly FeedItem[]; english: boolean; locale: string;
   t(ja: string, en: string): string; onAdviser(id: DepartmentId): void;
 }) {
   const news = useMemo(() => {
@@ -363,7 +364,7 @@ function NewsBar({ snapshot, feed, english, t, onAdviser }: {
         {!item.archived && <span className={`mp-sev is-${severity}`}>{SEVERITY_LABEL[severity][english ? 1 : 0]}</span>}
         {department && <button type="button" className="mp-mini" title={t(`${department.ja}担当の見解`, `${department.en} adviser`)}
           onClick={() => onAdviser(department.id)}><img src={portrait(department.character, itemState(item))} alt="" /></button>}
-        <button type="button" className="mp-hud-ticker" key={item.id} onClick={() => openArticle(item, english)}
+        <button type="button" className="mp-hud-ticker" key={item.id} onClick={() => openArticle(item, locale)}
           title={t("記事を読む", "Read article")}>{headline(item, english)}</button>
         <span className="mp-hud-count num">{index + 1} / {news.length}</span>
         <button type="button" className="mp-icon-btn" aria-label={t("前のニュース", "Previous")} onClick={() => step(-1)}>‹</button>
@@ -390,10 +391,10 @@ function NewsBar({ snapshot, feed, english, t, onAdviser }: {
     </button>
     <button type="button" className="mp-hud-stat" onClick={() => window.MetroplexPanels?.openStatsChart("pop")} title={t("人口グラフを開く", "Open population graph")}>
       <span className="mp-ic" data-ui-icon="Population" data-ui-icon-size="16" aria-hidden="true" />
-      <span className="mp-stat-stack"><b className="num">{Math.round(snapshot.population ?? 0).toLocaleString(english ? "en-US" : "ja-JP")}</b>
+      <span className="mp-stat-stack"><b className="num">{Math.round(snapshot.population ?? 0).toLocaleString(locale)}</b>
         <small className={`num ${populationChange !== null && populationChange < 0 ? "is-neg" : "is-pos"}`}
           title={t("当月の人口純増減（途中の累計）", "Population change this month (month to date)")}>
-          {populationChange === null ? "—" : `${populationChange >= 0 ? "+" : "−"}${Math.abs(populationChange).toLocaleString(english ? "en-US" : "ja-JP")}`}{t("人/月", " people/mo")}
+          {populationChange === null ? "—" : `${populationChange >= 0 ? "+" : "−"}${Math.abs(populationChange).toLocaleString(locale)}`}{t("人/月", " people/mo")}
         </small></span>
     </button>
     <button type="button" className="mp-hud-stat" onClick={() => window.MetroplexPanels?.openServiceBudget()} title={t("公共サービス予算を開く", "Open budget")}>

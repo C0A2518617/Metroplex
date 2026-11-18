@@ -2173,7 +2173,8 @@
     "黒字なら資金が増え、赤字なら減ります。税率を上げると収入は増えますが、需要に影響します。": "Un surplus adaugă numerar, iar un deficit îl reduce. Taxele mai mari cresc veniturile, dar afectează cererea.",
     "（うち満期超過元本 ": " (inclusiv principal restant ",
     "（始発）": " (origine)",
-    "＋ 列車を引く": "+ Creează o linie feroviară"
+    "＋ 列車を引く": "+ Creează o linie feroviară",
+    "Escで建設を終了し、建物・道路・施設・インフラを直接クリックして調査できます。下端バーから都市を整備しましょう。": "Apăsați Esc pentru a încheia construcția, apoi faceți clic direct pe o clădire, drum, facilitate sau rețea pentru inspecție. Folosiți bara de jos pentru a construi orașul."
   },
   "fragments": {
     "公共施設・インフラ・鉄道施設の敷地にはゾーニングできません": "Terenurile facilităților publice, de utilități și feroviare nu pot fi zonate",

@@ -2173,7 +2173,8 @@
     "黒字なら資金が増え、赤字なら減ります。税率を上げると収入は増えますが、需要に影響します。": "Ein Überschuss erhöht das Kapital, ein Defizit verringert es. Höhere Steuern steigern Einnahmen, dämpfen aber die Nachfrage.",
     "（うち満期超過元本 ": " (inkl. überfälligem Kapital ",
     "（始発）": " (Start)",
-    "＋ 列車を引く": "+ Bahnlinie anlegen"
+    "＋ 列車を引く": "+ Bahnlinie anlegen",
+    "Escで建設を終了し、建物・道路・施設・インフラを直接クリックして調査できます。下端バーから都市を整備しましょう。": "Beende den Baumodus mit Esc und klicke direkt auf Gebäude, Straßen, Einrichtungen oder Versorgung, um sie zu prüfen. Nutze die untere Leiste zum Bauen."
   },
   "fragments": {
     "公共施設・インフラ・鉄道施設の敷地にはゾーニングできません": "Grundstücke öffentlicher Einrichtungen, Versorgung und Bahn sind nicht zonierbar",

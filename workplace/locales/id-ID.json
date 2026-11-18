@@ -2173,7 +2173,8 @@
     "黒字なら資金が増え、赤字なら減ります。税率を上げると収入は増えますが、需要に影響します。": "Surplus menambah kas dan defisit menguranginya. Pajak lebih tinggi meningkatkan pendapatan tetapi memengaruhi permintaan.",
     "（うち満期超過元本 ": " (termasuk pokok jatuh tempo terlewat ",
     "（始発）": " (asal)",
-    "＋ 列車を引く": "+ Buat jalur kereta"
+    "＋ 列車を引く": "+ Buat jalur kereta",
+    "Escで建設を終了し、建物・道路・施設・インフラを直接クリックして調査できます。下端バーから都市を整備しましょう。": "Tekan Esc untuk mengakhiri konstruksi, lalu klik langsung bangunan, jalan, fasilitas, atau utilitas untuk memeriksanya. Gunakan bilah bawah untuk membangun kota."
   },
   "fragments": {
     "公共施設・インフラ・鉄道施設の敷地にはゾーニングできません": "Lahan fasilitas publik, utilitas, dan perkeretaapian tidak dapat dizonasi",

@@ -3,9 +3,19 @@
 // instances on every live snapshot.
 const cityNewsFormats=new Map();
 window.formatCityNewsNumber=(v,locale,d=0)=>{
-  const language=locale==='en-US'?'en-US':'ja-JP',digits=Math.max(0,Math.min(2,d)),key=`${language}:${digits}`;
+  let language=String(locale||'ja-JP');
+  try{if(!Intl.NumberFormat.supportedLocalesOf([language]).length)language='en-US';}catch(_){language='en-US';}
+  const digits=Math.max(0,Math.min(2,d)),key=`${language}:${digits}`;
   if(!cityNewsFormats.has(key))cityNewsFormats.set(key,new Intl.NumberFormat(language,{minimumFractionDigits:digits,maximumFractionDigits:digits}));
   return cityNewsFormats.get(key).format(v);
+};
+const chooseCityFeedCopy=(ja,eng,locale)=>{
+  const loc=String(locale||'ja-JP');
+  if(loc.toLowerCase().startsWith('ja'))return ja;
+  if(loc==='en-US')return eng;
+  const paired=typeof window!=='undefined'&&typeof window.MetroplexI18n?.pair==='function'
+    ?window.MetroplexI18n.pair(ja,eng,loc):eng;
+  return paired||eng;
 };
 window.isPositiveCityNews = item => {
   if (!String(item.id).startsWith('news-') || item.tier === 'crucial' || Number(item.tone) > 1) return false;
@@ -66,9 +76,9 @@ window.reconcileFeedCards = (parent, items, create, update) => {
   Array.from(parent.children).forEach(card=>{if(!retained.has(card)&&!card.dataset.feedAux)card.remove();});
 };
 window.enrichCityDeskArticle = (source, locale) => {
-  const f=source.facts,key=String(source.sourceKey||''),en=locale==='en-US';
+  const f=source.facts,key=String(source.sourceKey||'');
   if(!f)return source;
-  const choose=(ja,eng)=>en?eng:ja;
+  const choose=(ja,eng)=>chooseCityFeedCopy(ja,eng,locale);
   const n=(v,d=0)=>window.formatCityNewsNumber(v,locale,d);
   const item={...source,metrics:[],evidence:[],routes:[],cause:''};
   const specs={
@@ -147,11 +157,11 @@ window.enrichCityArticle = (source, locale) => {
   const f=source.facts, key=String(source.sourceKey||'');
   if(!f)return source;
   if(key.startsWith('journal.')||key.startsWith('desk.')||key.startsWith('column.'))return window.enrichCityDeskArticle(source,locale);
-  const item={...source}, en=locale==='en-US';
+  const item={...source};
   const n=(v,d=0)=>window.formatCityNewsNumber(Number(v),locale,d);
   const p=v=>`${n(v*100,1)}%`;
   const has=(...keys)=>keys.every(k=>Number.isFinite(f[k]));
-  const choose=(ja,eng)=>en?eng:ja;
+  const choose=(ja,eng)=>chooseCityFeedCopy(ja,eng,locale);
   if(key.includes('labor_shortage') && has('jobs','labor','employed','unemployment')) {
     const gap=Math.max(0,f.jobs-f.labor), shortage=f.jobs>0?gap/f.jobs:0;
     item.title=choose('働く場所はある。働ける人は足りない。','Plenty of jobs. Not enough people to fill them.');
@@ -335,9 +345,13 @@ window.enrichCityArticle = (source, locale) => {
 
   const help = document.createElement('div');
   help.className = 'native-help';
-  help.textContent = pairText(
-    'Escで建設を終了し、建物・道路・施設・インフラを直接クリックして調査できます。下端バーから都市を整備しましょう。',
-    'Press Esc to finish construction, then click a building, road, facility, or utility to inspect it. Use the bottom bar to build your city.');
+  const labelNativeHelp = () => {
+    help.textContent = pairText(
+      'Escで建設を終了し、建物・道路・施設・インフラを直接クリックして調査できます。下端バーから都市を整備しましょう。',
+      'Press Esc to finish construction, then click a building, road, facility, or utility to inspect it. Use the bottom bar to build your city.');
+  };
+  labelNativeHelp();
+  document.addEventListener('metroplex:localechange', labelNativeHelp);
   document.getElementById('frame').appendChild(help);
   setTimeout(() => { help.style.opacity = '0'; }, 6500);
 

@@ -32,7 +32,7 @@
       "vi-VN",
       "id-ID"
     ],
-    "phraseCount": 2173,
+    "phraseCount": 2170,
     "fragmentCount": 105
   },
   "phrases": {
@@ -120,6 +120,7 @@
     "Easy：開始資金 130億円。建設費・維持費が低く、需要と復旧に余裕があります。": "Easy: Start with ¥13B. Construction and upkeep cost less, with more forgiving demand and recovery.",
     "Element幅 (m)": "Element Width (m)",
     "Escで建設を終了し、建物・道路・施設・インフラのいずれかを直接クリックしてください。": "Press Esc to finish construction, then click a building, road, facility, or utility directly.",
+    "Escで建設を終了し、建物・道路・施設・インフラを直接クリックして調査できます。下端バーから都市を整備しましょう。": "Press Esc to finish construction, then click a building, road, facility, or utility to inspect it. Use the bottom bar to build your city.",
     "FPSとCPU/GPU時間を保存ボタンの左に表示": "Shows FPS and CPU/GPU time left of Save",
     "FPS・XYZ・LOD情報を切り替え": "Toggle FPS, XYZ and LOD information",
     "FPS表示 OFF": "Show FPS OFF",
@@ -508,7 +509,6 @@
     "中所得": "Middle Income",
     "乗客 / 時": "Riders / h",
     "乗車時間目安": "Estimated Travel Time",
-    "予測には記録済みの完了月が3か月必要です。": "Forecast needs 3 completed months of recorded demand.",
     "予算": "Budget",
     "予算を下げると支出は減りますが、施設の処理能力も下がります。到達範囲とは別の指標です。": "Lower budgets reduce expenses and facility capacity. Coverage is a separate measure.",
     "予算を見る": "View Budget",
@@ -1491,7 +1491,6 @@
     "特殊建設": "Special Buildings",
     "犯罪": "Crime",
     "状態": "Status",
-    "現在、需要が能力を超えています。": "Demand already exceeds capacity.",
     "現在とは異なる速度を選びます。": "Choose a speed different from the current one.",
     "現在の会計収支": "Current Operating Balance",
     "現在の利用状況と接続状態は良好です。": "Current use and connections are healthy.",
@@ -1584,7 +1583,6 @@
     "直近12か月": "Last 12 Months",
     "直近3年": "Last 3 Years",
     "直近5年": "Last 5 Years",
-    "直近の需要は増加傾向ではありません。": "No increasing demand trend.",
     "直近会計のインフラ総費用": "Last accounted utility total",
     "着工しないときは、住宅ゾーンの道路接道、電力・上水・下水、住宅需要の順に確認します。対象を直接クリックすると個別の原因を確認できます。": "If construction does not start, check residential road frontage, power, water, sewage, then residential demand. Click an existing object directly to inspect its specific cause.",
     "石の腰壁 007": "Stone Parapet 007",
@@ -1690,7 +1688,6 @@
     "繰上償還処理中…": "Redeeming bond…",
     "美観優先：材質・反射・間接光・大気。RT/PT/FG不使用。GPU負荷増。": "Beauty first: materials, reflections, indirect light and atmosphere. No RT/PT/FG. Higher GPU cost.",
     "背景・データの見方": "Background and data",
-    "能力一定の傾向試算です。断線・幹線の制約は予測に含みません。": "Constant-capacity trend only; network bottlenecks are not predicted.",
     "臨時収支": "One-time net",
     "臨時収支 —": "One-time Net —",
     "自前の実発電量": "Local dispatched generation",

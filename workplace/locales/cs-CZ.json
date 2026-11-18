@@ -2173,7 +2173,8 @@
     "黒字なら資金が増え、赤字なら減ります。税率を上げると収入は増えますが、需要に影響します。": "Přebytek přidává hotovost a schodek ji snižuje. Vyšší daně zvyšují příjmy, ale ovlivňují poptávku.",
     "（うち満期超過元本 ": " (vč. jistiny po splatnosti ",
     "（始発）": " (výchozí)",
-    "＋ 列車を引く": "+ Vytvořit železniční linku"
+    "＋ 列車を引く": "+ Vytvořit železniční linku",
+    "Escで建設を終了し、建物・道路・施設・インフラを直接クリックして調査できます。下端バーから都市を整備しましょう。": "Stisknutím Esc ukončete stavbu a poté klikněte přímo na budovu, silnici, zařízení nebo síť k prohlídce. Pro budování města použijte spodní lištu."
   },
   "fragments": {
     "公共施設・インフラ・鉄道施設の敷地にはゾーニングできません": "Pozemky veřejných budov, sítí a železnic nelze zónovat",

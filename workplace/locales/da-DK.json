@@ -2173,7 +2173,8 @@
     "黒字なら資金が増え、赤字なら減ります。税率を上げると収入は増えますが、需要に影響します。": "Et overskud øger kassebeholdningen, og et underskud mindsker den. Højere skatter øger indtægterne, men påvirker efterspørgslen.",
     "（うち満期超過元本 ": " (inklusive forfalden hovedstol ",
     "（始発）": " (start)",
-    "＋ 列車を引く": "+ Opret togrute"
+    "＋ 列車を引く": "+ Opret togrute",
+    "Escで建設を終了し、建物・道路・施設・インフラを直接クリックして調査できます。下端バーから都市を整備しましょう。": "Tryk på Esc for at afslutte byggeri, og klik derefter direkte på en bygning, vej, et anlæg eller netværk for at inspicere det. Brug bundlinjen til at bygge din by."
   },
   "fragments": {
     "公共施設・インフラ・鉄道施設の敷地にはゾーニングできません": "Offentlige, forsynings- og jernbanearealer kan ikke zoneinddeles",

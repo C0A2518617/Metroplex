@@ -2173,7 +2173,8 @@
     "黒字なら資金が増え、赤字なら減ります。税率を上げると収入は増えますが、需要に影響します。": "Un excédent augmente la trésorerie et un déficit la réduit. Des impôts plus élevés augmentent les recettes mais freinent la demande.",
     "（うち満期超過元本 ": " (dont principal échu ",
     "（始発）": " (origine)",
-    "＋ 列車を引く": "+ Créer une ligne ferrée"
+    "＋ 列車を引く": "+ Créer une ligne ferrée",
+    "Escで建設を終了し、建物・道路・施設・インフラを直接クリックして調査できます。下端バーから都市を整備しましょう。": "Appuyez sur Échap pour quitter la construction, puis cliquez directement sur un bâtiment, une route, un équipement ou un réseau pour l’inspecter. Utilisez la barre inférieure pour bâtir votre ville."
   },
   "fragments": {
     "公共施設・インフラ・鉄道施設の敷地にはゾーニングできません": "Impossible de zoner sur des emprises publiques, réseaux ou ferroviaires",

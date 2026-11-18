@@ -2173,7 +2173,8 @@
     "黒字なら資金が増え、赤字なら減ります。税率を上げると収入は増えますが、需要に影響します。": "Ylijäämä kasvattaa kassaa ja alijäämä vähentää sitä. Korkeammat verot lisäävät tuloja, mutta vaikuttavat kysyntään.",
     "（うち満期超過元本 ": " (sisältäen erääntyneen pääoman ",
     "（始発）": " (lähtö)",
-    "＋ 列車を引く": "+ Luo junalinja"
+    "＋ 列車を引く": "+ Luo junalinja",
+    "Escで建設を終了し、建物・道路・施設・インフラを直接クリックして調査できます。下端バーから都市を整備しましょう。": "Lopeta rakentaminen painamalla Esc ja napsauta sitten suoraan rakennusta, tietä, laitosta tai verkkoa tarkistaaksesi sen. Rakenna kaupunkia alapalkista."
   },
   "fragments": {
     "公共施設・インフラ・鉄道施設の敷地にはゾーニングできません": "Julkisten palvelujen, kunnallistekniikan ja rautateiden tontteja ei voi kaavoittaa",

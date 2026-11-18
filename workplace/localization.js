@@ -950,6 +950,7 @@
     '住宅が着工しました。時間を進めて完成を待ってください。':'Home construction has started. Keep time running until it is complete.',
     '住宅が完成しました。最初の住民が入居するまで時間を進めてください。':'The home is complete. Keep time running until the first resident moves in.',
     '都市を調査':'Inspect the City', 'Escで建設を終了し、建物・道路・施設・インフラのいずれかを直接クリックしてください。':'Press Esc to finish construction, then click a building, road, facility, or utility directly.',
+    'Escで建設を終了し、建物・道路・施設・インフラを直接クリックして調査できます。下端バーから都市を整備しましょう。':'Press Esc to finish construction, then click a building, road, facility, or utility to inspect it. Use the bottom bar to build your city.',
     '選択・調査':'Select / Inspect', '建設パネルを閉じて選択モードへ戻る':'Close construction and return to Select mode',
     '建設トレイや配置モードが開いている場合はEscで閉じます。':'If a construction tray or placement mode is open, press Esc to close it.', '何もない地面ではなく、既存の対象をクリックして詳細を開きます。':'Click an existing entity, not empty terrain, to open its details.',
     '情報ビューを開き、利用可能な診断オーバーレイを1つ有効にしてください。':'Open Info Views and enable one available diagnostic overlay.',
@@ -1092,7 +1093,15 @@
   const applyUnits = (text, targetLocale) => {
     const units = localeUnits.get(targetLocale) || {};
     const repl = (key, enFallback) => units[key] || enFallback;
-    return text
+    let out = text;
+    if (targetLocale && !String(targetLocale).toLowerCase().startsWith('ja') &&
+        typeof formatYenIn === 'function') {
+      out = out.replace(/(-?[0-9]+(?:\.[0-9]+)?)(兆|億|万)?円/g, (_, num, unit) => {
+        const mul = unit === '兆' ? 1e12 : unit === '億' ? 1e8 : unit === '万' ? 1e4 : 1;
+        return formatYenIn((Number(num) * mul) / 300000, targetLocale);
+      });
+    }
+    return out
       .replace(/([0-9,.]+)棟/g, repl('buildings', '$1 buildings'))
       .replace(/([0-9,.]+)人/g, repl('people', '$1 people'))
       .replace(/([0-9,.]+)駅/g, repl('stations', '$1 stations'))
@@ -1109,8 +1118,7 @@
       .replace(/\/時/g, repl('perHour', '/hr'));
   };
 
-  const translateString = (source, targetLocale = locale) => {
-    const value = String(source ?? '');
+  const translateStringCore = (value, targetLocale) => {
     if (targetLocale === 'ja-JP') return reverseEnglish.get(value) || value;
     const table = localeTables.get(targetLocale);
     const jaKey = reverseEnglish.get(value);
@@ -1133,6 +1141,19 @@
     }
     sortedEnglishFragments.forEach(([ja, en]) => { translated = translated.split(ja).join(en); });
     return applyUnits(translated, targetLocale);
+  };
+
+  const translateString = (source, targetLocale = locale) => {
+    const value = String(source ?? '');
+    if (targetLocale === 'ja-JP') return reverseEnglish.get(value) || value;
+    const direct = translateStringCore(value, targetLocale);
+    if (direct !== value) return direct;
+    const match = value.match(/^(\s*)([\s\S]*?)(\s*)$/);
+    if (match && match[2] && match[2] !== value) {
+      const coreResult = translateStringCore(match[2], targetLocale);
+      if (coreResult !== match[2]) return `${match[1]}${coreResult}${match[3]}`;
+    }
+    return direct;
   };
 
   const pairString = (ja, en, targetLocale = locale) => {

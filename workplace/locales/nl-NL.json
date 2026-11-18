@@ -2173,7 +2173,8 @@
     "黒字なら資金が増え、赤字なら減ります。税率を上げると収入は増えますが、需要に影響します。": "Een overschot voegt kasgeld toe en een tekort vermindert dit. Hogere belastingen verhogen inkomsten maar beïnvloeden de vraag.",
     "（うち満期超過元本 ": " (inclusief achterstallige hoofdsom ",
     "（始発）": " (begin)",
-    "＋ 列車を引く": "+ Spoorlijn aanleggen"
+    "＋ 列車を引く": "+ Spoorlijn aanleggen",
+    "Escで建設を終了し、建物・道路・施設・インフラを直接クリックして調査できます。下端バーから都市を整備しましょう。": "Druk op Esc om bouwen te stoppen en klik direct op een gebouw, weg, voorziening of netwerk om te inspecteren. Gebruik de onderste balk om je stad te bouwen."
   },
   "fragments": {
     "公共施設・インフラ・鉄道施設の敷地にはゾーニングできません": "Openbare, nuts- en spoorwegterreinen kunnen niet worden bestemd",

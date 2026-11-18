@@ -2173,7 +2173,8 @@
     "黒字なら資金が増え、赤字なら減ります。税率を上げると収入は増えますが、需要に影響します。": "A többlet növeli a készpénzt, a hiány csökkenti. A magasabb adók növelik a bevételt, de hatnak a keresletre.",
     "（うち満期超過元本 ": " (beleértve a lejárt tőkét: ",
     "（始発）": " (kiindulás)",
-    "＋ 列車を引く": "+ Vasútvonal létrehozása"
+    "＋ 列車を引く": "+ Vasútvonal létrehozása",
+    "Escで建設を終了し、建物・道路・施設・インフラを直接クリックして調査できます。下端バーから都市を整備しましょう。": "Az Esc billentyűvel fejezze be az építést, majd kattintson közvetlenül egy épületre, útra, létesítményre vagy közműre a vizsgálathoz. Használja az alsó sávot a város építéséhez."
   },
   "fragments": {
     "公共施設・インフラ・鉄道施設の敷地にはゾーニングできません": "Köz-, közmű- és vasúti létesítmények telkei nem zónázhatók",
