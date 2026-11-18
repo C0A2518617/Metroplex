@@ -31,7 +31,7 @@ CHAPTERS = (
     dict(id='01_overview', title='街の全景 (50k)', city='50000', x=0, z=0, height=700, pitch=1.05, yaw=0.4),
     dict(id='02_district', title='街の中へ (50k)', city='50000', x=0, z=0, height=120, pitch=1.05, yaw=0.4),
     dict(id='03_construction', title='街をつくる (1k)', city='1000', x=-300, z=300, height=300, pitch=1.0, yaw=0.0, construction=True),
-    dict(id='04_tokyo1m', title='百万都市 (1M)', city='tokyo1m', x=0, z=0, height=320, pitch=1.0, yaw=0.3),
+    dict(id='04_1m', title='百万都市 (1M)', city='1000000', x=0, z=0, height=320, pitch=1.0, yaw=0.3),
     dict(id='05_shinkyo', title='新京 (11.8M)', city='shinkyo', x=0, z=0, height=380, pitch=1.0, yaw=0.4),
     dict(id='06_hachiyo', title='Hachiyo (80M)', city='hachiyo', x=3800, z=3072, height=450, pitch=0.96, yaw=0.5),
 )
