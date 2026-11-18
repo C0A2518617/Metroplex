@@ -40,19 +40,19 @@ class BenchmarkTests(unittest.TestCase):
                 benchmark.parse_results(path, benchmark.CHAPTERS[0], 'High', 1920, 1080)
             with (path / 'perf.txt').open('a') as f:
                 f.write('fixture_buildings=100\nresident_instances=100\nauthored_building_instances=0\nauthored_building_skipped_limits=0\n')
-            self.assertEqual(benchmark.parse_results(path, benchmark.CHAPTERS[3], 'Mid', 1920, 1080)['fixture_buildings'], 100)
+            self.assertEqual(benchmark.parse_results(path, benchmark.CHAPTERS[-1], 'Mid', 1920, 1080)['fixture_buildings'], 100)
             with (path / 'perf.txt').open('a') as f:
                 f.write('resident_instances=90\n')
             with self.assertRaises(ValueError):
-                benchmark.parse_results(path, benchmark.CHAPTERS[3], 'Mid', 1920, 1080)
+                benchmark.parse_results(path, benchmark.CHAPTERS[-1], 'Mid', 1920, 1080)
             with (path / 'perf.txt').open('a') as f:
                 f.write('authored_building_instances=100\nauthored_building_instances_sample_mean=10\n')
-            result = benchmark.parse_results(path, benchmark.CHAPTERS[3], 'Mid', 1920, 1080)
+            result = benchmark.parse_results(path, benchmark.CHAPTERS[-1], 'Mid', 1920, 1080)
             self.assertEqual(result['authored_building_instances'], 10)
             with (path / 'perf.txt').open('a') as f:
                 f.write('fixture_representation_mismatch_frames=1\n')
             with self.assertRaises(ValueError):
-                benchmark.parse_results(path, benchmark.CHAPTERS[3], 'Mid', 1920, 1080)
+                benchmark.parse_results(path, benchmark.CHAPTERS[-1], 'Mid', 1920, 1080)
 
     def test_skipped_final_chapter_is_not_a_total_score(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -64,9 +64,34 @@ class BenchmarkTests(unittest.TestCase):
                 result = benchmark.run_benchmark('Mid', 1920, 1080, root / 'result', skip_hachiyo=skip, exe=exe)
             self.assertEqual(result['status'], 'incomplete')
             self.assertIsNone(result['total_score'])
-            self.assertEqual(result['completed_chapter_points'], 750)
+            self.assertEqual(result['completed_chapter_points'], 250 * (len(benchmark.CHAPTERS) - 1))
             self.assertEqual(result['chapters'][-1]['status'], 'skipped')
             self.assertEqual(json.loads((root / 'result/result.json').read_text(encoding='utf-8'))['status'], 'incomplete')
+
+    def test_failed_chapter_continues_and_records_failure_reason(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); exe = root / 'metroplex.exe'; exe.write_bytes(b'fixture')
+            def fake_chapter(exe, chapter, directory, *args):
+                if chapter['id'] == '05_shinkyo':
+                    raise RuntimeError('out of memory')
+                directory.mkdir(parents=True, exist_ok=True)
+                (directory / 'perf.txt.frames.csv').write_text('frame_ms\n16.6\n', encoding='utf-8')
+                return {'id': chapter['id'], 'title': chapter['title'], 'status':'completed', 'score': 200, 'fps':60.0,
+                        'fps_1_low': 50.0, 'fps_0_1_low': 45.0, 'p999_ms': 22.0, 'cpu_draw_ms': 5.0, 'gpu_ms': 8.0,
+                        'simulation_to_wall_ratio': 1.0, 'wall_seconds': 30.0, 'frames': 1800,
+                        'gpu_budget_tier_frames': {'0': 1800, '1': 0, '2': 0, '3': 0},
+                        'memory': {'working_set': None, 'local_vram': None}}
+            with patch.object(benchmark, 'run_chapter', fake_chapter):
+                result = benchmark.run_benchmark('Mid', 1920, 1080, root / 'result', exe=exe)
+            self.assertEqual(len(result['chapters']), len(benchmark.CHAPTERS))
+            self.assertEqual(result['status'], 'incomplete')
+            self.assertIsNone(result['total_score'])
+            failed = next(c for c in result['chapters'] if c['id'] == '05_shinkyo')
+            self.assertEqual(failed['status'], 'failed')
+            self.assertIn('out of memory', failed['reason'])
+            report_html = (root / 'result/result.html').read_text(encoding='utf-8')
+            self.assertIn('out of memory', report_html)
+            self.assertIn('失敗', report_html)
 
     def test_command_uses_product_preset_and_safe_camera(self):
         for chapter in benchmark.CHAPTERS:
@@ -93,7 +118,7 @@ class BenchmarkTests(unittest.TestCase):
                     return -1
             with patch.object(benchmark.subprocess, 'Popen', Process), \
                  patch.object(benchmark.time, 'monotonic', side_effect=[0, 1, 2, 92, 93]):
-                result = benchmark.run_chapter(Path('game.exe'), benchmark.CHAPTERS[3], directory,
+                result = benchmark.run_chapter(Path('game.exe'), benchmark.CHAPTERS[-1], directory,
                                                'Low', 1280, 720, 20, 5, 240,
                                                threading.Event(), threading.Event())
             self.assertEqual(result['status'], 'skipped')
