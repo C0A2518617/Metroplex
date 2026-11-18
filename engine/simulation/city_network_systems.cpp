@@ -99,9 +99,10 @@ bool CityNetworkSystems::tick(std::uint64_t tick_value, const world::ChunkWorld&
     const auto route_cost = [&](std::uint32_t from, std::uint32_t to, freight::FreightMode mode) -> double {
         if (from >= count || to >= count) return Infinity;
         if (mode == freight::FreightMode::Rail) {
-            bool same_service = false;
-            for (const auto id : freight_services[from])
-                if (std::find(freight_services[to].begin(), freight_services[to].end(), id) != freight_services[to].end()) same_service = true;
+            const auto same_service = std::any_of(freight_services[from].begin(), freight_services[from].end(),
+                [&](const auto id) {
+                    return std::find(freight_services[to].begin(), freight_services[to].end(), id) != freight_services[to].end();
+                });
             if (!same_service) return Infinity;
             const auto a = world.chunks()[from].coord(), b = world.chunks()[to].coord();
             return 1.0 + std::hypot(static_cast<double>(a.x) - b.x, static_cast<double>(a.y) - b.y);

@@ -231,6 +231,19 @@ void health_and_validation() {
         "unattributed boundary mutation stays visible");
 }
 
+void failed_tick_recovery() {
+    ChunkWorld world({1'000U, 1U, 17U});
+    PopulationDemographySystem demography(1U, zero_rates(1U));
+    const std::array<std::uint64_t, 1> capacity{2'000U};
+    demography.reset(0U, world.total_population());
+    check(demography.begin_tick(1U, world.total_population()), "failed recovery begin");
+    const std::array<std::uint64_t, 2> mismatched{2'000U, 2'000U};
+    check(!demography.tick(1U, world, mismatched, {}).valid, "size mismatch fails the tick");
+    check(world.total_population() == 1'000U, "failed tick leaves the world unchanged");
+    check(demography.begin_tick(2U, world.total_population()), "next tick begins after a failed tick");
+    check(demography.tick(2U, world, capacity, {}).valid, "processing resumes after a failed tick");
+}
+
 void save_resume() {
     auto config = zero_rates(8U);
     config.births_per_working_age_resident = 0.017;
@@ -291,6 +304,7 @@ int main() {
         migration_accounting();
         capacity_and_carry();
         health_and_validation();
+        failed_tick_recovery();
         save_resume();
         std::cout << "Population demography regressions passed\n";
         return 0;

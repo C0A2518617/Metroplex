@@ -132,6 +132,29 @@ describe("route sheet", () => {
     expect(action(passing, "platform-up").props.disabled).toBe(true);
   });
 
+  it("keeps every revisit editable when a station is visited three times", () => {
+    // A → B → C → B → D → B → E: station B is served on three visits.
+    const shuttle: RailServiceState = { ...local, id:23, name:"往復線", stopPoints: [
+      point(10, "A", 0, 2), point(11, "B", 0, 3), point(12, "C", 0, 2), point(11, "B", 1, 3),
+      point(13, "D", 0, 2), point(11, "B", 2, 3), point(14, "E", 0, 2),
+    ] };
+    const sheet = buildRouteSheet([shuttle], 7)!;
+    const revisited = sheet.columns[0].cells.s11;
+    expect(revisited.visits.map((visit) => visit.stopIndex)).toEqual([1, 3, 5]);
+    expect(revisited.down?.stopIndex).toBe(1);
+    expect(revisited.up?.stopIndex).toBe(3);
+    expect(revisited.label).toBe("2,3/1");
+    const tree = view(closedRouteSheetUi, sheet);
+    action(cell(tree, 23, "s11"), "platform-up").props.onClick!();
+    action(cell(tree, 23, "s11"), "platform-down").props.onClick!();
+    expect(commands()).toEqual([
+      // The inbound button covers every revisit: the third visit is editable.
+      { type:"railService", action:"setStopPlatform", serviceId:23, stopIndex:3, delta:1 },
+      { type:"railService", action:"setStopPlatform", serviceId:23, stopIndex:5, delta:1 },
+      { type:"railService", action:"setStopPlatform", serviceId:23, stopIndex:1, delta:1 },
+    ]);
+  });
+
   it("steps trainsets and track priority with buttons and the wheel", () => {
     const tree = view();
     action(inColumn(tree, "trainsets", 21), "trainsets-up").props.onClick!();

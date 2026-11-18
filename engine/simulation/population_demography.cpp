@@ -163,7 +163,11 @@ void PopulationDemographySystem::reset(std::uint64_t tick, std::uint64_t populat
 bool PopulationDemographySystem::begin_tick(std::uint64_t tick, std::uint64_t population_before) noexcept {
     if (tick == 0U) return false;
     if (!state_.initialized) reset(tick - 1U, population_before);
-    if (tick <= state_.last_tick || (pending_ && tick != pending_tick_)) return false;
+    if (tick <= state_.last_tick) return false;
+    // A tick whose tick() failed keeps its pending request so the same tick can
+    // be retried. A newer tick supersedes it instead of being refused forever;
+    // the failed tick never committed state, so nothing is lost by abandoning it.
+    if (pending_ && tick != pending_tick_) pending_ = false;
     if (pending_) return true;
     const auto month = month_for_tick(tick, state_.config.ticks_per_month);
     if (month != state_.current.month_index) {

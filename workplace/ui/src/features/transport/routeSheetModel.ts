@@ -27,6 +27,8 @@ export interface RouteSheetCell {
   down: RouteVisit | null;
   /** Return visit (second visit); null for a station visited once. */
   up: RouteVisit | null;
+  /** Every visit to this station in cycle order; later revisits stay editable. */
+  visits: RouteVisit[];
   /** "上り/下り" track numbers, a single number, or "" without platform data. */
   label: string;
   /** Older snapshots without stopPoints toggle stops by index (toggleStop). */
@@ -104,9 +106,11 @@ function serviceIssue(service: RailServiceState): RouteSheetIssue | null {
   };
 }
 
-function platformLabel(down: RouteVisit | null, up: RouteVisit | null): string {
-  if (!down) return "";
-  return up ? `${up.trackIndex + 1}/${down.trackIndex + 1}` : `${down.trackIndex + 1}`;
+function platformLabel(visits: RouteVisit[]): string {
+  if (!visits.length) return "";
+  const down = visits[0].trackIndex + 1;
+  if (visits.length === 1) return `${down}`;
+  return visits.slice(1).map((visit) => visit.trackIndex + 1).join(",") + `/${down}`;
 }
 
 export function buildRouteSheet(services: readonly RailServiceState[] | undefined, lineId: number): RouteSheetModel | null {
@@ -170,7 +174,8 @@ export function buildRouteSheet(services: readonly RailServiceState[] | undefine
         stop:entry.stop || key === originKey,
         origin:key === originKey,
         down, up,
-        label:platformLabel(down, up),
+        visits:entry.visits,
+        label:platformLabel(entry.visits),
         legacyStopIndex:detailed ? null : entry.legacy,
       };
     }
