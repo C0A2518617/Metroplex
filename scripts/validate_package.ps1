@@ -135,7 +135,10 @@ $manifest = Get-Content -LiteralPath (Join-Path $root 'assets\textures\buildings
 foreach ($line in $manifest) {
     if ($line -like 'texture|*') {
         $fields = $line.Split('|')
-        if ($fields.Count -ne 8) { throw "Invalid texture provenance record: $line" }
+        if (($fields.Count -ne 8 -and $fields.Count -ne 9) -or
+            ($fields.Count -eq 9 -and $fields[8] -notmatch '^(512|1024|2048)$')) {
+            throw "Invalid texture provenance record: $line"
+        }
         if ($fields[5] -match '^(unknown|unspecified)$' -or
             $fields[6] -match '^(unknown|unspecified)$' -or
             $fields[7] -match '^(unknown|unspecified)$') {

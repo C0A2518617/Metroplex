@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$BuildDir = (Join-Path $PSScriptRoot '..\build\web-ui-release'),
     [string]$OutputDir = (Join-Path $PSScriptRoot '..\out\Metroplex'),
@@ -145,12 +145,13 @@ $webViewHash = $webViewHashMatch.Groups[1].Value.ToUpperInvariant()
 $commit = (& git -C $repo rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0) { $commit = 'unknown' }
 $dirty = [bool]((& git -C $repo status --porcelain) -join '')
+$packagePrefix = $packageRoot.TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
 $artifactHashes = @(
     Get-ChildItem -LiteralPath $packageRoot -Recurse -File |
         Sort-Object FullName |
         ForEach-Object {
             [ordered]@{
-                path = [System.IO.Path]::GetRelativePath($packageRoot, $_.FullName).Replace('\', '/')
+                path = $_.FullName.Substring($packagePrefix.Length).Replace('\', '/')
                 sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
                 bytes = $_.Length
             }
