@@ -1155,7 +1155,7 @@ float3 fsrScene(float2 uv) {
 }
 
 float3 fxaaScene(float2 uv) {
-    [branch] if (aaTuning.x > 0.5f) return max(0.0f, temporalCurrent.SampleLevel(linearClamp, uv, 0).rgb);
+    [branch] if (aaTuning.x > 0.5f || postQualityTier() >= 3U) return max(0.0f, temporalCurrent.SampleLevel(linearClamp, uv, 0).rgb);
     [branch] if (captureSample.z > 0.5f) return fsrScene(uv);
     const float3 center = max(0.0f, temporalCurrent.SampleLevel(linearClamp, uv, 0.0f).rgb);
     const float3 north = max(0.0f, temporalCurrent.SampleLevel(linearClamp,
@@ -1660,7 +1660,7 @@ float3 cinemaScreenLighting(float2 uv,float depth,float3 color,float localOcclus
 }
 
 float3 cinemaLens(float2 uv,float depth,float3 color) {
-    if (!cinemaEnabled() || cinematicCamera.w<.5f || cinematicCamera.w>=2.0f || depth>=.999999f) return color;
+    if (!cinemaEnabled() || cinematicCamera.w<.5f || cinematicCamera.w>=2.0f || depth>=.999999f || postQualityTier()>=2U) return color;
     float3 center=temporalCurrent.SampleLevel(linearClamp,uv,0).rgb;
     float2 radial=(uv-.5f)*inverseFullResolution*1.1f;
     // Subpixel lateral chromatic aberration; never offsets HUD or depth.
@@ -2193,9 +2193,13 @@ float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
     color *= float3(1.0f+visualTuning2.x*.12f,1.0f,1.0f-visualTuning2.x*.12f);
     const float2 gradeFrame = (input.uv-.5f)*float2(1.0f,.8f);
     color *= 1.0f-visualTuning2.y*.65f*smoothstep(.06f,.38f,dot(gradeFrame,gradeFrame));
-    const float gradeGrain = frac(sin(dot(floor(input.position.xy),float2(12.9898f,78.233f))+
-        floor(cinematicCamera.z*24.0f))*43758.5453f)-.5f;
-    color = saturate(color+gradeGrain*visualTuning2.z*.045f);
+    [branch] if (visualTuning2.z > .001f) {
+        const float gradeGrain = frac(sin(dot(floor(input.position.xy),float2(12.9898f,78.233f))+
+            floor(cinematicCamera.z*24.0f))*43758.5453f)-.5f;
+        color = saturate(color+gradeGrain*visualTuning2.z*.045f);
+    } else {
+        color = saturate(color);
+    }
     if (snowTuning.y > .001f) {
         // Two sparse camera-space flake layers, depth-gated against visible
         // geometry. No particle buffer, meshes or per-object draw calls.

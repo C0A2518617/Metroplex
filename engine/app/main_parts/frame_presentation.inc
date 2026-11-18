@@ -886,8 +886,11 @@
                     road_activity_config.camera_lod_eye_height = std::max(0.0, activity_eye[1]);
                     road_activity_config.camera_lod_vertical_fov = camera.vertical_fov;
                     road_activity_config.camera_lod_viewport_height = static_cast<unsigned>(window.height());
-                    road_activity_config.detail_pixel_threshold = effective_visual_tuning.get(graphics::VisualTuningId::DetailPixelThreshold);
-                    road_activity_config.detail_radius = effective_visual_tuning.get(graphics::VisualTuningId::DetailRadius);
+                    const auto activity_budget_tier = renderer.gpu_budget_status().tier;
+                    road_activity_config.detail_pixel_threshold = effective_visual_tuning.get(graphics::VisualTuningId::DetailPixelThreshold) *
+                        (activity_budget_tier >= 2U ? 1.85 : 1.0);
+                    road_activity_config.detail_radius = effective_visual_tuning.get(graphics::VisualTuningId::DetailRadius) *
+                        (activity_budget_tier >= 2U ? 0.78 : 1.0);
                     road_activity_config.camera_lod_reference_valid = true;
                     // Quantization lets a paused pitch/pan refresh the shared
                     // actor templates without submitting every sub-metre move.

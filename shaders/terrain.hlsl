@@ -1054,7 +1054,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     if (!cinemaEnabled() && roadTextureSliceCount >= 13U) {
         // Past a metre per pixel the photos are mip averages at a low blend
         // weight, yet they are the largest single cost of a ground pixel.
-        const float textureFade = 1.0f - smoothstep(.25f, 1.1f*max(.25f,gpuWorkTuning.z),
+        const float textureFade = 1.0f - smoothstep(.18f, .95f*max(.25f,gpuWorkTuning.z),
             metresPerPixel);
         // All texture gradients were captured before this divergent guard.
         [branch] if (textureFade > .001f) {
@@ -1147,7 +1147,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         float medium=cinemaNoise(input.worldPosition.xz/19.0f+17.0f);
         float fine=cinemaNoise(input.worldPosition.xz/2.7f);
         float footprint=max(length(ddx(input.worldPosition.xz)),length(ddy(input.worldPosition.xz)));
-        float fineFade=1.0f-smoothstep(.8f,5.0f,footprint);
+        float fineFade=1.0f-smoothstep(.55f,3.2f*lerp(.45f,1.0f,gpuWorkTuning.z),footprint);
         // A 50% dominant-class switch abruptly changed visible detail.
         // Only smoothly vanishing contributions may skip texture samples.
         const float meadowPhotoWeight=terrain_surface_photo_weight(grass_f);
@@ -1336,9 +1336,10 @@ float4 mainPS(PixelInput input) : SV_TARGET {
                 woodlandWeight);
         }
     }
-    normal=cinemaBump(normal,input.worldPosition,shoreRelief,
-        terrain_surface_shore_relief_metres*shore_f*(water_type==1U?1.0f:2.1f));
     const float midFootprint = max(length(dpdx), length(dpdy));
+    if (gpuWorkTuning.z >= .65f || midFootprint < .85f)
+        normal=cinemaBump(normal,input.worldPosition,shoreRelief,
+            terrain_surface_shore_relief_metres*shore_f*(water_type==1U?1.0f:2.1f));
     const float photoRetain = 1.0f - smoothstep(.30f, 2.0f,
         midFootprint);
     const float rockReveal = rock_f * (1.0f - shore_f) *
