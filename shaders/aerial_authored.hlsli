@@ -68,6 +68,22 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
                 windowOpening=lerp(.70f,pane,nightRoomDetail(input.roadCoordinates,input.worldPosition));
         }
     }
+    if(authored && !ground && !clearPane && !analyticPane && textureId==0U &&
+        emission<.001f && input.color.a>=.999f &&
+        ((facadeClass>=1U && facadeClass<=5U) || facadeClass==9U || facadeClass==11U)) {
+        if(facadeClass==9U || facadeClass==11U)
+            albedo=lerp(float3(.17f,.18f,.19f),albedo,.46f);
+        albedo*=buildingPaintMultiplier(facadeClass,input.authoredTextureId>>26U);
+    }
+    if(authored && !ground && !clearPane && !analyticPane && !window && textureId!=0U &&
+        emission<.001f && input.color.a>=.999f &&
+        (facadeClass==9U || facadeClass==11U)) {
+        const float roofLuma=dot(albedo,float3(.2126f,.7152f,.0722f));
+        const float targetLuma=max(roofLuma,.16f);
+        albedo*=targetLuma/max(roofLuma,.005f);
+        albedo=lerp(float3(.18f,.19f,.20f),albedo,.55f);
+        albedo*=buildingPaintMultiplier(facadeClass,input.authoredTextureId>>26U);
+    }
     if(analyticPane) albedo=lerp(float3(.042f,.052f,.061f),albedo*.38f,.55f);
     const float3 farWindowLight=!clearPane&&authored&&!ground&&!window&&!analyticPane&&
         hasFarFacadeWindows(input,normal) ? farFacadeWindows(input,normal,albedo) : 0.0f.xxx;

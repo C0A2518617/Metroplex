@@ -494,7 +494,7 @@
     '停止（0キー）':'Stop (Key 0)', '停止 · 0キー':'Stop · Key 0',
     '1倍速（1キー）':'1x Speed (Key 1)', '1倍速 · 1キー':'1x Speed · Key 1',
     '2倍速（2キー）':'2x Speed (Key 2)', '2倍速 · 2キー':'2x Speed · Key 2',
-    '10倍速（3キー）':'10x Speed (Key 3)', '10倍速 · 3キー':'10x Speed · Key 3',
+    '10倍速（3キー）':'10x Speed (Key 3)', '10倍速 · 3キー':'10x Speed · Key 3', '20倍速':'20×',
     '実車 前面展望':'Actual Train Cab View', 'Vで戻る':'Press V to Return',
     '実車の前面展望':'Actual Train Cab View', '実車の前面展望 (V)':'Actual Train Cab View (V)',
     '列車の前面展望へ切り替え':'Switch to Train Cab View',

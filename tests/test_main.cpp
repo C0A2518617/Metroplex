@@ -8623,8 +8623,8 @@ void player_ui_command_tests() {
     CHECK(commands[0].sequence < commands[1].sequence);
     CHECK(validate_command(commands[0]).success());
     CHECK(validate_command(commands[1]).success());
-    constexpr std::array<std::uint8_t, 10> expected_speed_multipliers{{
-        0U, 1U, 2U, 10U, 20U, 30U, 40U, 50U, 75U, 100U
+    constexpr std::array<std::uint8_t, 5> expected_speed_multipliers{{
+        0U, 1U, 2U, 10U, 20U
     }};
     for (std::size_t digit = 0U; digit < expected_speed_multipliers.size(); ++digit) {
         const auto preset = simulation_speed_for_digit(digit);
@@ -8634,6 +8634,8 @@ void player_ui_command_tests() {
     }
     CHECK(validate_command(PlayerCommand{120U, SetSimulationSpeedCommand{
         static_cast<SimulationSpeed>(3U)}}).code == CommandResultCode::InvalidInput);
+    CHECK(validate_command(PlayerCommand{121U, SetSimulationSpeedCommand{
+        SimulationSpeed::Hundred}}).code == CommandResultCode::InvalidInput);
     PlayerCommand utility_command{5U, PlaceUtilityLineCommand{UtilityNetworkKind::Water, 10U, 11U, 100.0}};
     CHECK(validate_command(utility_command).success());
     PlayerCommand free_utility_command{51U, PlaceUtilityLineCommand{

@@ -266,7 +266,7 @@ float3 cinemaWaterNormal(float2 xz,float seconds,float waveDetail,uint quality,f
     // offsets prevent the octaves reinforcing one repeating grid.
     const float windAngle=.62f;
     [loop] for(uint octave=0;octave<octaveCount;++octave) {
-        const float attenuation=1-smoothstep(.10f,.34f,worldFootprint*frequency);
+        const float attenuation=1-smoothstep(.08f,.28f,worldFootprint*frequency);
         if (attenuation<=.001f) break;
         const float spread=lerp(.45f,1.12f,float(octave)/6.0f);
         const float angle=windAngle+sin(float(octave)*2.39996f+.43f)*spread;
@@ -406,10 +406,12 @@ float3 cinemaWaterSky(float3 ray,float3 sun,float day,float night,float2 xz,
     azimuth-=azimuth>1.5f ? 6.2831853f : 0.0f;
     const float morning=1.0f-smoothstep(-2.761f,-2.133f,azimuth);
     float3 sky=atmosphere_sky_base(ray,sun,day,twilight,morning);
-    const float4 cloud=cinemaCloudLayer(cloudRay,eye,sun,seconds,
+    const float3 dispersedRay=normalize(float3(cloudRay.x+(ray.x-cloudRay.x)*(.35f+.45f*blur),
+        max(.012f,cloudRay.y),cloudRay.z+(ray.z-cloudRay.z)*(.35f+.45f*blur)));
+    const float4 cloud=cinemaCloudLayer(dispersedRay,eye,sun,seconds,
         cloudAmount,wet,min(quality,1U));
-    const float bank=smoothstep(.012f,.045f,cloudRay.y)*
-        (1-smoothstep(.075f,.20f,cloudRay.y));
+    const float bank=smoothstep(.012f,.045f,dispersedRay.y)*
+        (1-smoothstep(.075f,.20f,dispersedRay.y));
     float coverage=cloud.x*lerp(.035f,.11f,bank)*(1-blur*.65f);
     sky=lerp(sky,cinemaCloudColor(day,twilight,morning)*cloud.y,coverage);
     // Integrate the same cloud-column field as the sky along a reflected ray.
@@ -418,17 +420,17 @@ float3 cinemaWaterSky(float3 ray,float3 sun,float day,float night,float2 xz,
     // Four softly weighted heights integrate the column continuously instead;
     // the same world-space weather and moving wind determine the cloud shapes.
     const float cloudVisibility=smoothstep(.035f,.09f,importance);
-    if(cloudVisibility>0.0f && cloudRay.y>.012f && eye.y<4400 && cloudAmount>.001f) {
+    if(cloudVisibility>0.0f && dispersedRay.y>.012f && eye.y<4400 && cloudAmount>.001f) {
         const CloudRegime reflectedRegime=cloudRegime(cloudAmount,wet,seconds);
         float column=0.0f;
         [unroll] for(uint sampleIndex=0U;sampleIndex<4U;++sampleIndex) {
             const float height=1250.0f+400.0f*float(sampleIndex);
-            const float travel=max(0.0f,height-eye.y)/cloudRay.y;
+            const float travel=max(0.0f,height-eye.y)/dispersedRay.y;
             const float reach=1.0f-smoothstep(34000.0f,42000.0f,travel);
             const float weight=sampleIndex==0U || sampleIndex==3U ? .15f : .35f;
-            column+=weight*reach*cloudColumn(eye.xz+cloudRay.xz*min(travel,42000.0f),seconds,reflectedRegime);
+            column+=weight*reach*cloudColumn(eye.xz+dispersedRay.xz*min(travel,42000.0f),seconds,reflectedRegime);
         }
-        const float mass=(1.0f-exp(-column*2.6f))*lerp(.48f,.18f,blur)*cloudVisibility;
+        const float mass=(1.0f-exp(-column*lerp(2.2f,1.3f,blur)))*lerp(.44f,.16f,blur)*cloudVisibility;
         sky=lerp(sky,cinemaCloudColor(day,twilight,morning)*.85f,mass);
         coverage=saturate(coverage+mass);
     }
@@ -488,10 +490,12 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
     const float flatFresnel=.0204f+.9796f*pow(1-flatNv,5);
     const float blur=saturate(variance*18+smoothstep(2.0f,80.0f,footprint)*.65f);
     float3 reflectedDirection=reflect(-view,reflectionNormal);
-    // Keep the cloud volume on the flat mirror ray. Wave-driven offsets of
-    // the sampled volume produce coherent contour ribbons over distant water;
-    // the normal still controls Fresnel response and the solar reflection.
-    const float3 cloudRay=reflect(-view,float3(0,1,0));
+    // Slightly tilt the reflected cloud ray with wave normals while clamping above the horizon
+    // so Fresnel wave stripes and cloud reflections move together instead of forming flat bands.
+    const float3 cloudNormal=normalize(lerp(float3(0,1,0),reflectionNormal,
+        (.22f+.14f*openWater)*normalResolution));
+    float3 cloudRay=reflect(-view,cloudNormal);
+    cloudRay.y=max(.012f,cloudRay.y);
     // Diagnostic 5 keeps the sky and sun but removes reflected clouds. Mode
     // 6 keeps clouds and removes only the direct solar specular term below.
     const float reflectedCloudAmount=METROPLEX_WATER_DIAGNOSTIC==5 ? 0.0f : cloudAmount;
@@ -531,8 +535,8 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
     // A little diffuse suspended light keeps a dark organic lake bed from
     // becoming a black ribbon. It vanishes at the dry edge and in deep water,
     // so the true bed and the Fresnel reflection still define the shoreline.
-    const float3 shallowScatter=waterKind==2U ?
-        float3(.008f,.019f,.021f) : float3(.004f,.009f,.008f);
+    const float3 shallowScatter=waterKind==1U ? float3(.010f,.028f,.026f) :
+        waterKind==2U ? float3(.009f,.022f,.023f) : float3(.006f,.013f,.011f);
     body+=shallowScatter*suspendedLight*day;
     // The bottom remains readable in the first few metres, then gives way
     // continuously to the deeper green body. Clear coastal water can resolve

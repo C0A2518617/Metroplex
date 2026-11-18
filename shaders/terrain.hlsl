@@ -1008,6 +1008,18 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     color = lerp(color, shore_col, shore_f);
     color = lerp(color, wet, shore_f * (water_type == 3 ? 0.65f : 0.45f));
     color *= 1.0f - (1.0f - smoothstep(0.5f, 4.0f, altitude)) * lowland_darken;
+    // Urban hill cut-slopes (steep low-altitude embankments without forest cover):
+    // hint terraced concrete/riprap rather than muddy clay.
+    {
+        const float cutSlope = (1.0f - smoothstep(25.0f, 55.0f, altitude)) *
+            smoothstep(24.0f, 38.0f, slope_deg) * (1.0f - shore_f) *
+            (1.0f - saturate(dot(input.woodlandWeights, 1.0f.xxx)));
+        if (cutSlope > .001f) {
+            const float berm = cinemaNoise(input.worldPosition.xz / 6.0f + input.worldPosition.y * .45f);
+            const float3 embankment = lerp(float3(.265f, .268f, .258f), float3(.335f, .332f, .314f), berm);
+            color = lerp(color, embankment, cutSlope * .46f);
+        }
+    }
     // Sedimentary strata on steep rock faces: world-height bands, warped by
     // the existing macro fields, alternate ochre / blue-grey / dark / cream
     // layers so cliffs read as geology from city distance. Bands fade before
@@ -1463,14 +1475,16 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const float canopyGroundMask = (1.0f - saturate(shore_packed)) *
             smoothstep(.38f, .64f, normal.y) * (1.0f - smoothstep(.68f, .94f, rock_f));
         canopyMerge = max(
-            smoothstep(.85f, 4.2f, canopyFootprint),
-            smoothstep(900.0f, 3600.0f, canopyEyeDist)) *
+            smoothstep(.58f, 3.4f, canopyFootprint),
+            smoothstep(420.0f, 2400.0f, canopyEyeDist)) *
             woodlandCover * canopyGroundMask;
         [branch] if (canopyMerge > .001f) {
             const float crownTone = cinemaNoise(input.worldPosition.xz / 140.0f +
                 float2(41.0f, -23.0f));
-            const float crownHue = cinemaNoise(input.worldPosition.xz / 420.0f +
+            const float crownHueRaw = cinemaNoise(input.worldPosition.xz / 420.0f +
                 float2(-7.0f, 13.0f));
+            const float crownHue = saturate(crownHueRaw * .68f +
+                (saturate(input.materialAux.y) - .5f) * .65f + .16f);
             const float standDetailFade = 1.0f - smoothstep(5.5f, 16.0f, canopyFootprint);
             const float clumpDetailFade = 1.0f - smoothstep(14.0f, 44.0f, canopyFootprint);
             const float groveDetailFade = 1.0f - smoothstep(38.0f, 100.0f, canopyFootprint);
@@ -1512,9 +1526,9 @@ float4 mainPS(PixelInput input) : SV_TARGET {
                     (clumpZ - clumpDome) * (clumpWeight / stepClump)) * 30.0f;
                 const float3 crownGrad = float3(dhdx, 0.0f, dhdz);
                 const float3 crownTangent = crownGrad - normal * dot(crownGrad, normal);
-                const float crownNormalStrength = saturate(.45f * standDetailFade +
-                    .65f * clumpDetailFade) * canopyMerge * smoothstep(.35f, .70f, normal.y);
-                normal = normalize(normal - crownTangent * (1.20f * crownNormalStrength));
+                const float crownNormalStrength = saturate(.52f * standDetailFade +
+                    .74f * clumpDetailFade) * canopyMerge * smoothstep(.32f, .68f, normal.y);
+                normal = normalize(normal - crownTangent * (1.38f * crownNormalStrength));
             }
             const float sparseMosaic = input.woodlandWeights.z /
                 max(.001f, input.woodlandWeights.x + input.woodlandWeights.y + input.woodlandWeights.z);

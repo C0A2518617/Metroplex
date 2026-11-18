@@ -204,16 +204,16 @@ function TimeControls({ snapshot, t }: { snapshot: HudSnapshot; t(ja: string, en
   const speed = Math.max(0, Math.round(Number(snapshot.speed) || 0));
   const speeds: [number, string, string, string][] = [
     [0, "Pause", t("停止", "Pause"), "0"], [1, "Play", t("1倍速", "1×"), "1"], [2, "", t("2倍速", "2×"), "2"],
-    [10, "", t("10倍速以上", "10× and faster"), "3〜9"],
+    [10, "", t("10倍速", "10×"), "3"], [20, "", t("20倍速", "20×"), "4"],
   ];
   const progress = Math.round(Math.max(0, Math.min(1, Number(snapshot.monthProgress) || 0)) * 100);
   return <div className="mp-hud-time">
     <div className="mp-hud-speed" role="group" aria-label={t("シミュレーション速度", "Simulation speed")}>
       {speeds.map(([value, iconName, label, key]) => {
-        const active = value === speed || (value === 10 && speed > 10);
+        const active = value === speed;
         return <button type="button" key={value} aria-pressed={active} aria-label={`${label}（${key}）`} title={`${label} · ${key}`}
           onClick={() => sendCommand("speed", { value })}>
-          {iconName ? <span className="mp-ic" data-ui-icon={iconName} data-ui-icon-size="15" aria-hidden="true" /> : `${value === 10 && speed > 10 ? speed : value}×`}
+          {iconName ? <span className="mp-ic" data-ui-icon={iconName} data-ui-icon-size="15" aria-hidden="true" /> : `${value}×`}
         </button>;
       })}
     </div>

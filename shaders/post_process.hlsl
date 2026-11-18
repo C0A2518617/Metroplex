@@ -268,9 +268,10 @@ float cumulusDensityAAA(float3 p,float alt,float column,float seconds,CloudRegim
     const float h=(alt-1150.0f)/max(1.0f,topAlt-1150.0f);
     outHeightFrac=saturate(h);
     if(h<=0.0f || h>=1.08f) return 0.0f;
-    const float baseFade=smoothstep(0.0f,.09f,h);
+    const float baseFade=smoothstep(0.0f,.065f,h);
     const float topFade=1.0f-smoothstep(lerp(.55f,.82f,regime.stratus),1.02f,h);
-    const float profile=baseFade*topFade;
+    const float turretCrown=smoothstep(.58f,.92f,h)*(1.0f-smoothstep(.92f,1.07f,h))*.12f;
+    const float profile=saturate(baseFade*topFade+turretCrown);
     const float2 wind=cloudWind(seconds);
     const float heightOffset=max(0.0f,alt-1150.0f);
     const float3 sheared=float3(p.x+wind.x+heightOffset*.14f,alt,p.z+wind.y+heightOffset*.05f);
@@ -286,7 +287,8 @@ float cumulusDensityAAA(float3 p,float alt,float column,float seconds,CloudRegim
         const float detailFbm=dot(det.rgb,float3(.625f,.25f,.125f));
         const float detailMod=lerp(detailFbm,1.0f-detailFbm,saturate(h*3.2f));
         const float detailFade=1.0f-smoothstep(26000.0f,54000.0f,distanceToEye);
-        const float erosion=detailMod*.44f*detailFade;
+        const float crownKeep=smoothstep(.38f,.84f,h)*.15f;
+        const float erosion=max(0.0f,detailMod*.46f-crownKeep)*detailFade;
         density=saturate(cloudRemap(density,erosion,1.0f,0.0f,1.0f));
     }
     return density*saturate(h*4.8f+.14f);
@@ -376,11 +378,13 @@ float4 cumulusClusters(float3 eye,float3 ray,float3 sun,float seconds,
             const float a=pow(.50f,float(o)), b=pow(.38f,float(o));
             direct+=a*exp(-lightOpticalDepth*b)*lerp(.34f,phase,pow(.60f,float(o)));
         }
-        const float powder=1.0f-.66f*exp(-density*5.8f-lightOpticalDepth*.72f);
-        const float3 skyAmbient=lerp(litColor*float3(.24f,.31f,.43f),
-            litColor*float3(.70f,.80f,.94f),h);
-        const float3 groundBounce=litColor*float3(.20f,.21f,.20f)*(1.0f-saturate(h*1.4f));
-        float3 tint=skyAmbient+groundBounce+litColor*sunTint*direct*powder*.92f;
+        const float powder=1.0f-.58f*exp(-density*6.8f-lightOpticalDepth*.85f);
+        const float bellyShade=smoothstep(0.0f,.42f,h);
+        const float3 skyAmbient=lerp(litColor*float3(.17f,.23f,.36f),
+            litColor*float3(.72f,.82f,.96f),bellyShade);
+        const float3 groundBounce=litColor*float3(.18f,.20f,.21f)*(1.0f-saturate(h*1.4f));
+        const float directCompressed=direct/(1.0f+direct*.22f);
+        float3 tint=skyAmbient+groundBounce+litColor*sunTint*directCompressed*powder*.96f;
         tint=lerp(litColor,tint,saturate(depth));
         const float haze=1.0f-exp(-distanceToEye*.000024f);
         tint=lerp(tint,skyColor,haze*.78f);
@@ -523,14 +527,20 @@ float3 atmosphericSkyEvaluate(float3 ray,bool visibleSky,float2 screenUv,
         const float2 warpedUv=highUv+curl*.32f;
         const float streak=cloudDetailNoise3D.SampleLevel(linearWrap,
             float3(warpedUv.x*.55f+warpedUv.y*.18f,warpedUv.y*3.2f-warpedUv.x*.65f,.25f),0.0f).r;
+        const float fineStreak=cloudDetailNoise3D.SampleLevel(linearWrap,
+            float3(warpedUv.x*1.45f-warpedUv.y*.35f,warpedUv.y*5.4f+warpedUv.x*.40f,.62f),0.0f).g;
+        const float cirrusFiber=streak*.68f+fineStreak*.32f;
         const float upperGate=cloudNoise(highUv*.46f+91.0f);
         // The weather regime thickens the deck into a cirrostratus veil.
         const float cirrusRegime=cloudRegime(visualTuning0.y,weatherWetness(),cinematicCamera.z).cirrus;
-        const float cirrus=lerp(smoothstep(.54f,.78f,streak)*smoothstep(.42f,.70f,upperGate),
-            .50f+.50f*streak,smoothstep(.55f,.9f,cirrusRegime))*
-            smoothstep(.04f,.30f,elevation)*lerp(.07f,.32f,cirrusRegime)*(1.0f-weatherWetness()*.8f)*
+        const float cirrusPresence=max(.22f,cirrusRegime);
+        const float cirrus=lerp(smoothstep(.52f,.76f,cirrusFiber)*smoothstep(.40f,.68f,upperGate),
+            .48f+.52f*cirrusFiber,smoothstep(.55f,.9f,cirrusPresence))*
+            smoothstep(.04f,.30f,elevation)*lerp(.07f,.32f,cirrusPresence)*(1.0f-weatherWetness()*.8f)*
             cirrusAltFade;
-        color=lerp(color,cloudColor*1.06f,cirrus);
+        const float3 cirrusTint=lerp(cloudColor*1.06f,
+            lerp(float3(1.12f,.56f,.42f),float3(1.08f,.72f,.52f),morning),twilight*.68f);
+        color=lerp(color,cirrusTint,cirrus);
         upperCoverage=cirrus;
     }
     // Surface aerial perspective needs an air colour, not a second visible
@@ -1808,10 +1818,13 @@ float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
         }
         const float3 bloomTint = lerp(float3(1.05f, 0.99f, 0.91f),
             float3(1.06f, 0.96f, 0.86f), bloomNight);
+        // Zero-root-signature night/dusk screen-space light bleed from local windows & signs.
+        const float3 surfaceBounce = (sceneDepthValue < 0.999999f) ?
+            color * broadBloom * float3(1.22f, 0.92f, 0.62f) * lerp(0.15f, 0.85f, bloomNight) : 0.0f.xxx;
         // Dusk needs small soft lights: restrain the broad halo most strongly
         // before the miniature blur gathers it into foreground light disks.
         color += (tightBloom * lerp(0.046f, 0.12f, bloomNight)*lerp(1.0f,1.25f,bloomEvening) +
-            broadBloom * lerp(0.078f, 0.26f, bloomNight)*lerp(1.0f,.40f,bloomEvening)) * bloomTint * visualTuning0.x;
+            broadBloom * lerp(0.078f, 0.26f, bloomNight)*lerp(1.0f,.40f,bloomEvening) + surfaceBounce) * bloomTint * visualTuning0.x;
     }
     const float centerDepth = linearViewDepth(sceneDepthValue);
     const float atmosphericStrength = atmosphericStrengthValue();
@@ -1913,10 +1926,15 @@ float signedPhotoCoC(float viewDepth) {
 }
 
 float miniatureCoC(float2 uv) {
-    // Width is the complete sharp band, measured in normalized screen Y.
-    // A 25% feather on either side prevents a visible horizontal boundary.
-    const float edge=max(0.0f,abs(uv.y-tiltShift.y)-tiltShift.z*.5f);
-    return 8.0f*tiltShift.x*smoothstep(0.0f,.25f,edge);
+    // Symmetric upper/lower miniature defocus: when focal center sits below screen
+    // middle, guarantee a responsive lower feather so foreground edges also blur.
+    const float halfWidth=tiltShift.z*.5f;
+    const float lowerHalfWidth=min(halfWidth,max(.08f,(1.0f-tiltShift.y)*.48f));
+    const float delta=uv.y-tiltShift.y;
+    const float activeHalf=delta>=0.0f ? lowerHalfWidth : halfWidth;
+    const float feather=delta>=0.0f ? max(.12f,(1.0f-tiltShift.y-lowerHalfWidth)*.85f) : .25f;
+    const float edge=max(0.0f,abs(delta)-activeHalf);
+    return 8.0f*tiltShift.x*smoothstep(0.0f,feather,edge);
 }
 
 float4 photoPreparePS(FullscreenOutput input) : SV_TARGET {

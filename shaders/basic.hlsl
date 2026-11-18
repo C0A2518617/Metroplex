@@ -2537,8 +2537,8 @@ float3 shadeVegetationSurface(PixelInput input, float4 leafCardSample, float wet
         // Filtering a distribution of leaf normals into one canopy normal
         // must retain its mean projected area, rather than aligning every leaf
         // with that normal and increasing the absorbed/returned solar energy.
-        const float canopySolarArea=1.0f-.38f*crownDepth;
-        lit=albedo*cinemaAmbient(foliageNormal,daylight, nightFactor * nightAmbientScale(),wetness)*sceneIndirectScale()*(foliage ? 1.18f-.42f*crownDepth : 1.0f);
+        const float canopySolarArea=1.0f-.24f*crownDepth;
+        lit=albedo*cinemaAmbient(foliageNormal,daylight, nightFactor * nightAmbientScale(),wetness)*sceneIndirectScale()*(foliage ? 1.24f-.34f*crownDepth+.14f*crownHemisphere : 1.0f);
         const float3 solarLight=sunColor*daylight*cloudSun*canopySolarArea;
         const float sunFacing=dot(canopyNormal,sunDir);
         if (foliage) {
@@ -2548,14 +2548,14 @@ float3 shadeVegetationSurface(PixelInput input, float4 leafCardSample, float wet
             const float3 viewFromEye=normalize(input.cameraRelativePosition-cameraEyeRelative);
             const float sunBehind=saturate(dot(viewFromEye,sunDir));
             const float front=saturate(sunFacing);
-            const float thinLeaf=leafSpray(input) || bakedCrown ? 1.0f : .48f;
+            const float thinLeaf=leafSpray(input) || bakedCrown ? 1.0f : .62f;
             const float wax=front*front*(1.0f-sunBehind*sunBehind)*.075f;
-            const float transmission=(saturate(-sunFacing)*.22f+
-                sunBehind*sunBehind*(.12f+.10f*(1.0f-front)))*
-                thinLeaf*(1.0f-.54f*crownDepth)*(1.0f-leafSnow);
+            const float transmission=(saturate(-sunFacing)*.28f+
+                sunBehind*sunBehind*(.18f+.16f*(1.0f-front)))*
+                thinLeaf*(1.0f-.38f*crownDepth)*(1.0f-leafSnow);
             lit+=albedo*solarLight*(front+wax)*shadow*(1.0f-wetness*.56f);
-            lit+=leafPigment*float3(.90f,1.07f,.52f)*solarLight*transmission*
-                lerp(.34f,1.0f,shadow);
+            lit+=leafPigment*float3(1.06f,1.24f,.44f)*solarLight*transmission*
+                lerp(.42f,1.0f,shadow);
         } else if (cinemaEnabled()) {
             lit+=cinemaDirect(albedo,canopyNormal,-normalize(cameraRow2.xyz),sunDir,.85f,.028f)*
                 solarLight*3.5f*(1-wetness*.68f)*shadow;
@@ -2862,9 +2862,9 @@ float4 shadeSurface(PixelInput input) {
                 lit=lerp(lit,lit*float3(.70f,.80f,.59f),
                     verge*smoothstep(.51f,.76f,damp)*.36f*broadGroundFade);
             } else {
-                const float3 rim=grass ? float3(.17f,.145f,.088f) :
+                const float3 rim=grass ? float3(.21f,.182f,.128f) :
                     lit*float3(.86f,.92f,.68f);
-                lit=lerp(lit,rim,verge*(grass?.46f:.26f)*broadGroundFade);
+                lit=lerp(lit,rim,verge*(grass?.60f:.30f)*broadGroundFade);
             }
         }
         if (encodedGroundTexture==3U) {
@@ -2879,16 +2879,16 @@ float4 shadeSurface(PixelInput input) {
             lit*=1+(panel-.5f)*.065f*(1-smoothstep(.35f,2.0f,groundWorldFootprint));
         }
         if(encodedGroundTexture==41U) {
-            // Sparse urban grass includes dry stalks, lush clover patches, and exposed sandy soil,
+            // Sparse urban grass includes dry stalks, lush clover patches, and exposed sandy soil/gravel,
             // rather than the uniform saturated turf of a broad front lawn.
             const float weeds=cinemaNoise(input.worldPosition.xz/2.1f+17.0f);
             const float clover=cinemaNoise(input.worldPosition.xz/4.4f-7.2f);
             const float soil=cinemaNoise(input.worldPosition.xz/6.3f-11.0f);
             const float luma=dot(lit,float3(.2126f,.7152f,.0722f));
-            lit=lerp(lit,luma*float3(1.12f,1.03f,.70f),.26f);
-            lit=lerp(lit,lit*float3(.76f,.95f,.72f),smoothstep(.45f,.78f,clover)*.34f*broadGroundFade);
-            lit=lerp(lit,float3(.21f,.17f,.115f),smoothstep(.55f,.76f,soil)*.42f*broadGroundFade);
-            lit*=.90f+(weeds-.5f)*.24f*broadGroundFade;
+            lit=lerp(lit,luma*float3(1.10f,1.01f,.74f),.32f);
+            lit=lerp(lit,lit*float3(.76f,.95f,.72f),smoothstep(.45f,.78f,clover)*.32f*broadGroundFade);
+            lit=lerp(lit,float3(.225f,.190f,.138f),smoothstep(.48f,.74f,soil)*.52f*broadGroundFade);
+            lit*=.88f+(weeds-.5f)*.26f*broadGroundFade;
         }
     }
     const bool waterSurface = input.traffic == 20 || input.traffic == 22 || input.traffic == 23;
@@ -3046,8 +3046,11 @@ float4 shadeSurface(PixelInput input) {
         const bool roomAtlas=explicitTexture&&encodedTexture==1451U&&buildingClass==7U;
         if(encodedTexture==0U && !parcelGroundSurface && !clearAssetGlass &&
             emission<.001f && input.color.a>=.999f &&
-            ((buildingClass>=1U && buildingClass<=5U) || buildingClass==9U || buildingClass==11U))
+            ((buildingClass>=1U && buildingClass<=5U) || buildingClass==9U || buildingClass==11U)) {
+            if(buildingClass==9U || buildingClass==11U)
+                assetAlbedo=lerp(float3(.17f,.18f,.19f),assetAlbedo,.46f);
             assetAlbedo*=buildingPaintMultiplier(buildingClass,input.authoredTextureId>>26U);
+        }
         const bool semanticPane=buildingGlassEnabled() && (buildingClass==7U || buildingClass==8U);
         const bool analyticPane = (encodedTexture == 0U || roomAtlas) && !parcelGroundSurface &&
             !clearAssetGlass && (semanticPane ||
@@ -3240,6 +3243,16 @@ float4 shadeSurface(PixelInput input) {
                 // Do not lift windows, asphalt, masks or arbitrary dark paint.
                 const float reference=dot(broadTexture.rgb,float3(.2126f,.7152f,.0722f));
                 assetAlbedo=saturate(assetAlbedo*(.28f/max(reference,.005f)));
+            }
+            if (!parcelGroundSurface && !clearAssetGlass &&
+                !windowGraphic && !signGraphic && !propImpostor &&
+                emission < 0.001f && input.color.a >= 0.999f &&
+                (buildingClass == 9U || buildingClass == 11U)) {
+                const float roofLuma = dot(assetAlbedo, float3(0.2126f, 0.7152f, 0.0722f));
+                const float targetLuma = max(roofLuma, 0.16f);
+                assetAlbedo *= targetLuma / max(roofLuma, 0.005f);
+                assetAlbedo = lerp(float3(0.18f, 0.19f, 0.20f), assetAlbedo, 0.55f);
+                assetAlbedo *= buildingPaintMultiplier(buildingClass, input.authoredTextureId >> 26U);
             }
         }
         if(groceryProduce) {
