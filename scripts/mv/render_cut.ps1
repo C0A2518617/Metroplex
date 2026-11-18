@@ -8,7 +8,8 @@ param(
     [ValidateSet('hachiyo', 'blank', 'empty', 'keyart')][string]$World = 'hachiyo',
     [switch]$Overwrite,
     [Nullable[uint32]]$StartFrame,
-    [ValidateSet('off', 'fast')][string]$Preview
+    [ValidateSet('off', 'fast')][string]$Preview,
+    [string[]]$ExtraArgs = @()
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
@@ -82,6 +83,7 @@ try {
         if ($World -eq 'keyart') { $launchArgs += @('--keyart-world', '--flat-terrain') }
     }
     $launchArgs += @(('--mv-path="' + $jsonPath + '"'), ('--perf-profile="' + $profile + '"'))
+    if ($ExtraArgs) { $launchArgs += $ExtraArgs }
     if ($Preview) { $launchArgs += "--mv-preview=$Preview" }
     if ($Overwrite) { $launchArgs += '--mv-overwrite' }
     if ($null -ne $StartFrame) { $launchArgs += "--mv-start-frame=$StartFrame" }
