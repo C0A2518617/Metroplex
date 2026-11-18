@@ -2,7 +2,7 @@
    player's UI scale (#frame zoom) applies to everything here. */
 body {
   --mp-hud-gap: 12px;
-  --mp-hud-cluster: 372px;
+  --mp-hud-cluster: 396px;
   --mp-hud-bar: 46px;
   --mp-hud-sev-crit: #ff6a72;
   --mp-hud-sev-warn: #f2b23c;
@@ -46,12 +46,16 @@ body[data-ui-density] { --hud-height: 142px; }
   background: var(--material-panel, rgba(18, 26, 36, .88));
   border: 1px solid var(--material-rim, rgba(255, 255, 255, .14));
   border-radius: 14px;
-  box-shadow: var(--material-shadow, 0 12px 30px rgba(0, 0, 0, .34));
+  backdrop-filter: blur(10px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), var(--material-shadow, 0 12px 30px rgba(0, 0, 0, .34));
   font-size: var(--mp-type-caption);
 }
 #frame .mp-hud-cluster button,
 #frame .mp-hud-bar button,
-#frame .mp-hud-report button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+#frame .mp-hud-report button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 120ms ease; }
+body[data-reduce-motion="true"] #frame .mp-hud-cluster button,
+body[data-reduce-motion="true"] #frame .mp-hud-bar button,
+body[data-reduce-motion="true"] #frame .mp-hud-report button { transition: none; }
 #frame .mp-hud-cluster :focus-visible,
 #frame .mp-hud-bar :focus-visible,
 #frame .mp-hud-report :focus-visible { outline: 2px solid var(--mp-ui-accent, #9bcddd); outline-offset: 2px; border-radius: 6px; }
@@ -69,9 +73,9 @@ body[data-ui-density] { --hud-height: 142px; }
 #frame .mp-hud-camera button { flex: none; height: 28px; max-width: 160px; padding: 0 6px; border-radius: 7px; font-size: var(--mp-type-caption); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #frame .mp-hud-camera button:hover, #frame .mp-hud-camera button.active, #frame .mp-hud-camera button[aria-pressed="true"] { background: rgba(255, 255, 255, .12); }
 #frame .mp-hud-speed { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: rgba(0, 0, 0, .24); }
-#frame .mp-hud-speed button { width: 32px; height: 28px; border-radius: 7px; display: grid; place-items: center; font-size: var(--mp-type-caption); font-weight: 700; color: var(--mp-ui-muted, #a6b5c3); }
+#frame .mp-hud-speed button { min-width: 30px; width: auto; height: 28px; padding: 0 7px; border-radius: 7px; display: grid; place-items: center; font-size: var(--mp-type-caption); font-weight: 700; color: var(--mp-ui-muted, #a6b5c3); }
 #frame .mp-hud-speed button:hover { color: var(--text, #fff); background: rgba(255, 255, 255, .08); }
-#frame .mp-hud-speed button[aria-pressed="true"] { background: var(--mp-ui-accent, #9bcddd); color: #0d1a22; }
+#frame .mp-hud-speed button[aria-pressed="true"] { background: var(--mp-ui-accent, #9bcddd); color: #0d1a22; box-shadow: 0 1px 6px rgba(155, 205, 221, .28); }
 #frame .mp-hud-rate { font-size: var(--mp-type-caption); color: var(--mp-ui-accent, #9bcddd); }
 #frame .mp-hud-date { grid-column: 1 / -1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 3px 8px; line-height: 1.2; }
 #frame .mp-hud-date b { font-size: var(--mp-type-caption); white-space: nowrap; }
