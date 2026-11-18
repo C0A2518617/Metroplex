@@ -508,12 +508,19 @@ bool far_massing_enabled() {
 // Walls, roofs, floor bands and opening closures keep the shell watertight;
 // exposed glazing is Plane kind and survives the Box filter below with them.
 bool far_massing_keeps_silhouette(const assets::AssetObject& object) {
-    const auto& name = object.name;
     if (object.kind != assets::AssetObjectKind::Box) return true;
-    return name.find("wall") != std::string::npos || name.find("roof") != std::string::npos ||
-        name.find("ridge") != std::string::npos || name.find("soffit") != std::string::npos ||
-        name.find("fascia") != std::string::npos || name.find("opening") != std::string::npos ||
-        name.find("shutter") != std::string::npos;
+    std::string lower;
+    lower.reserve(object.name.size());
+    for (const unsigned char ch : object.name) {
+        lower.push_back(ch >= 'A' && ch <= 'Z'
+            ? static_cast<char>(ch + ('a' - 'A'))
+            : static_cast<char>(ch));
+    }
+    for (const char* token : {"wall", "roof", "ridge", "soffit", "fascia",
+             "opening", "shutter", "parapet", "gable", "block", "body", "facade"}) {
+        if (lower.find(token) != std::string::npos) return true;
+    }
+    return false;
 }
 
 // Mirrors rotate_xyz() in asset_preview.cpp so merged roof strips land exactly

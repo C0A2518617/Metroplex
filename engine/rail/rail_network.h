@@ -1226,6 +1226,8 @@ public:
     [[nodiscard]] std::span<const RailDepot> depots() const noexcept { return depots_; }
     [[nodiscard]] std::span<const RailService> services() const noexcept { return services_; }
     [[nodiscard]] bool depot_has_physical_connection(RailDepotId depot) const noexcept;
+    [[nodiscard]] bool depot_reaches_route(RailDepotId depot,
+        std::span<const RailEdgeId> route_edges) const;
     [[nodiscard]] const RailOperationsMetrics& metrics() const noexcept { return metrics_; }
     [[nodiscard]] std::uint64_t state_hash() const noexcept { return metrics_.state_hash; }
     [[nodiscard]] bool validate_invariants() const noexcept;

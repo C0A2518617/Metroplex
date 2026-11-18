@@ -139,6 +139,17 @@ bool test_close_requests_cancel_without_destroying() {
 }
 
 bool test_repeated_start_finish_and_gdi_resources() {
+    // Prime process-wide GDI font/theme caches at the target window scale before
+    // measuring per-iteration handle growth.
+    {
+        metroplex::platform::windows::StartupLoadingWindow warmup;
+        if (!check(warmup.start(720, 420, L"Metroplex repeat test", L"Warmup", false),
+                "warmup start should succeed")) return false;
+        warmup.set_progress(1.0F, L"Ready", L"");
+        std::this_thread::sleep_for(std::chrono::milliseconds(45));
+        warmup.finish();
+        if (!check(wait_until_gone(), "warmup finish should remove HWND")) return false;
+    }
     const DWORD before = GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS);
     bool passed = true;
     for (int iteration = 0; iteration < 6; ++iteration) {

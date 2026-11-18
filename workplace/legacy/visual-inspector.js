@@ -21,7 +21,7 @@
   let latestSnapshot;
   let latestInspection;
   let photoRestore = null;
-  const language = () => window.MetroplexI18n?.locale?.startsWith('en') ? 'en' : 'ja';
+  const language = () => (window.MetroplexI18n?.locale || 'ja-JP').toLowerCase().startsWith('ja') ? 'ja' : 'en';
   const send = message => {
     const requestId = ++sequence;
     window.chrome?.webview?.postMessage({ ...message, requestId });

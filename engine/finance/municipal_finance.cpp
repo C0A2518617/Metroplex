@@ -900,8 +900,9 @@ void MunicipalFinanceSystem::update_credit() noexcept {
         0.0, 1.0);
     if (credit_.phase != MunicipalCreditPhase::Restructuring &&
         (metrics_.unfunded_expenditure > 1.0e-6 ||
-        (credit_.annual_refinancing_need > borrowing_capacity(10U) + 1.0e-6 &&
-            credit_.maturity_due_next_year > 0.0))) {
+        (credit_.phase != MunicipalCreditPhase::Recovery &&
+         credit_.annual_refinancing_need > borrowing_capacity(10U) + 1.0e-6 &&
+         credit_.maturity_due_next_year > 0.0))) {
         credit_.phase = MunicipalCreditPhase::Default;
         credit_.on_time_periods = 0;
         credit_.recovery_periods = 0;

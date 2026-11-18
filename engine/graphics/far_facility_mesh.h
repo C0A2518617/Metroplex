@@ -136,7 +136,10 @@ struct FarPart {
         for (std::size_t i = 0; i < vertex_count; ++i) {
             const auto& position = mesh.vertices[i].position;
             if (!std::isfinite(position[0]) || !std::isfinite(position[1]) ||
-                !std::isfinite(position[2]))
+                !std::isfinite(position[2]) ||
+                std::abs(static_cast<double>(position[0]) / weld_cell_size) > 1.0e15 ||
+                std::abs(static_cast<double>(position[1]) / weld_cell_size) > 1.0e15 ||
+                std::abs(static_cast<double>(position[2]) / weld_cell_size) > 1.0e15)
                 continue;
             const WeldKey key{static_cast<std::int64_t>(std::llround(position[0] / weld_cell_size)),
                 static_cast<std::int64_t>(std::llround(position[1] / weld_cell_size)),

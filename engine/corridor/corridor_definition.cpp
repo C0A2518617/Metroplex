@@ -48,7 +48,12 @@ CorridorCompileResult compile_corridor_definition(const CorridorDefinition& defi
         return result;
     };
     if (!definition.asset_id.valid() || definition.revision == 0U || definition.name.empty() ||
-        definition.elements.empty()) return fail("corridor identity or cross section is empty");
+        definition.elements.empty() || definition.elements.size() > 64U)
+        return fail("corridor identity or cross section is empty or too large");
+    if (static_cast<std::uint8_t>(definition.domain) > static_cast<std::uint8_t>(CorridorDomain::Rail))
+        return fail("corridor domain is invalid");
+    if (static_cast<std::uint8_t>(definition.visual_style.surface) > static_cast<std::uint8_t>(CorridorSurface::Platform))
+        return fail("corridor surface is invalid");
     if (static_cast<std::uint8_t>(definition.ownership) > static_cast<std::uint8_t>(CorridorOwnership::Private))
         return fail("corridor ownership is invalid");
     if (definition.visual_style.road_appearance > RoadAppearance::Arterial)
@@ -73,6 +78,9 @@ CorridorCompileResult compile_corridor_definition(const CorridorDefinition& defi
     double total_width = 0.0;
     for (const auto& element : definition.elements) {
         if (element.id == 0U || !element_ids.insert(element.id).second ||
+            static_cast<std::uint8_t>(element.type) > static_cast<std::uint8_t>(CorridorElementType::Platform) ||
+            static_cast<std::uint8_t>(element.direction) > static_cast<std::uint8_t>(CorridorDirection::Bidirectional) ||
+            static_cast<std::uint8_t>(element.surface) > static_cast<std::uint8_t>(CorridorSurface::Platform) ||
             !std::isfinite(element.width) || element.width <= 0.0 || element.width > 100.0 ||
             !finite_nonnegative(element.maximum_speed_kmh) || !finite_nonnegative(element.capacity)) {
             return fail("corridor element is invalid or duplicated");

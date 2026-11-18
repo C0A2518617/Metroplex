@@ -12,6 +12,8 @@ declare global {
     MetroplexI18n?: {
       locale?: string;
       text?(value: string): string;
+      source?(value: unknown): string;
+      pair?(ja: string, en: string): string;
     };
     MetroplexUI?: {
       openFeature(id: string): boolean;

@@ -66,10 +66,26 @@ void PrivateDevelopmentLedger::compact_settled_records(){
    active_or_current_epoch_orders.insert(o.id);
   }
  }
+ // Prioritize pruning settled cancelled orders with zero delivered units if
+ // current-epoch reservations alone would keep orders at the capacity limit.
+ if(active_or_current_epoch_orders.size()>=max_private_development_orders){
+  for(const auto& o:state_.orders){
+   if(o.cancelled&&settled_order(o)&&o.delivered_units==0.0){
+    active_or_current_epoch_orders.erase(o.id);
+   }
+  }
+ }
  for(const auto& r:state_.receipts){
   if((r.kind==K::Reservation||r.kind==K::Cancellation||r.kind==K::Delivery||r.kind==K::Consumption)&&
      r.epoch>=current_epoch){
-   active_or_current_epoch_orders.insert(r.order_id);
+   const auto order_it=order_index_.find(r.order_id);
+   if(order_it!=order_index_.end()&&!active_or_current_epoch_orders.contains(r.order_id)){
+    const auto& ord=state_.orders[order_it->second];
+    if(!(ord.cancelled&&settled_order(ord)&&ord.delivered_units==0.0))
+     active_or_current_epoch_orders.insert(r.order_id);
+   }else{
+    active_or_current_epoch_orders.insert(r.order_id);
+   }
   }
  }
  std::unordered_set<std::uint64_t> settled_ids;

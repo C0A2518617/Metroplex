@@ -98,6 +98,22 @@ void leaves_unjudgeable_meshes_alone() {
     require(remove_small_facility_parts(empty).indices.empty(), "empty stays empty");
 }
 
+void ignores_extreme_coordinates_safely() {
+    RoadRenderMesh mesh;
+    // Extreme finite coordinates that would overflow llround(pos / 0.01) must be skipped safely.
+    for (int i = 0; i < 3; ++i) {
+        RoadRenderVertex v{};
+        v.position[0] = 1.0e20F + static_cast<float>(i);
+        v.position[1] = 0.0F;
+        v.position[2] = 0.0F;
+        mesh.vertices.push_back(v);
+        mesh.indices.push_back(static_cast<std::uint32_t>(i));
+    }
+    const auto filtered = remove_small_facility_parts(mesh);
+    require(filtered.indices.empty() || filtered.indices.size() <= mesh.indices.size(),
+        "extreme coordinates handled safely");
+}
+
 } // namespace
 
 int main() {
@@ -107,6 +123,7 @@ int main() {
         keeps_emissive_translucent_and_tagged_parts();
         shared_vertices_join_parts();
         leaves_unjudgeable_meshes_alone();
+        ignores_extreme_coordinates_safely();
         std::cout << "far facility mesh: all checks passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

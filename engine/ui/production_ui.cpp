@@ -199,21 +199,26 @@ std::string_view tool_mode_name(ToolMode mode) noexcept {
 }
 
 std::string_view localize(std::string_view key, std::string_view locale) noexcept {
-    struct Text { std::string_view key; std::string_view en; };
+    struct Text { std::string_view key; std::string_view ja; std::string_view en; };
     static constexpr std::array values{
-        Text{"ui.status", "City Status"}, Text{"ui.tools", "Build Tools"}, Text{"ui.options", "Tool Options"},
-        Text{"ui.time", "Simulation Time"}, Text{"ui.notifications", "Notifications"}, Text{"ui.inspector", "Inspector"},
-        Text{"ui.management", "City Management"}, Text{"ui.tool", "Tool"}, Text{"ui.screen", "Screen"},
-        Text{"reason.insufficient_funds", "Insufficient funds"}, Text{"reason.invalid_location", "Invalid location"},
-        Text{"reason.not_connected", "Not connected"}, Text{"reason.capacity", "Capacity constraint"}
+        Text{"ui.status", "都市状態", "City Status"}, Text{"ui.tools", "建設ツール", "Build Tools"},
+        Text{"ui.options", "ツール設定", "Tool Options"}, Text{"ui.time", "シミュレーション時刻", "Simulation Time"},
+        Text{"ui.notifications", "通知", "Notifications"}, Text{"ui.inspector", "インスペクター", "Inspector"},
+        Text{"ui.management", "都市運営", "City Management"}, Text{"ui.tool", "ツール", "Tool"},
+        Text{"ui.screen", "画面", "Screen"},
+        Text{"reason.insufficient_funds", "資金が不足しています", "Insufficient funds"},
+        Text{"reason.invalid_location", "建設できない場所です", "Invalid location"},
+        Text{"reason.not_connected", "未接続です", "Not connected"},
+        Text{"reason.capacity", "容量の上限に達しています", "Capacity constraint"}
     };
-    (void)locale; // English is the baseline; unknown locales deliberately fall back to it.
+    const bool ja = locale.empty() || locale == "ja" || locale.starts_with("ja-");
     const auto found = std::find_if(values.begin(), values.end(), [key](const Text& value) { return value.key == key; });
-    return found == values.end() ? key : found->en;
+    return found == values.end() ? key : (ja ? found->ja : found->en);
 }
 
 std::string format_compact_number(double value) { return format_scaled(value, false); }
 std::string format_money(double value) { return format_yen(value, false); }
+std::string format_money(double value, bool english) { return format_yen(value, english); }
 std::string format_precise_number(double value, unsigned decimals) {
     decimals = std::min(decimals, 6U);
     return std::vformat("{:.{}f}", std::make_format_args(value, decimals));

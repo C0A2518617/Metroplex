@@ -10,8 +10,8 @@ struct SteamLaunchPolicy {
     bool requested = false;
     bool probe = false;
     bool diagnostic_city_keys = false;
-    // Unknown/test/fixture switches cannot submit remote achievements.
-    bool achievement_gameplay = true;
+    // Unknown/test/fixture switches and non-Steam launches fail closed for remote achievements.
+    bool achievement_gameplay = false;
 };
 
 struct WindHdrLaunchOptions {

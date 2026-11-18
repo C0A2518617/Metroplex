@@ -80,6 +80,8 @@
                     train_cab_view = false;
                     train_cab_previous_pose.reset(); train_cab_identity.reset();
                     train_cab_current_pose.reset();
+                    train_cab_previous_eye_pose.reset();
+                    train_cab_current_eye_pose.reset();
                     train_cab_speed_kmh = 0.0;
                     notification_feed.push("前面展望を終了しました", ui::NotificationSeverity::Info,
                         utility_tick);
@@ -101,8 +103,11 @@
                     *pose, authored);
                 managed_rail_service = pose->service_id;
                 train_cab_view = true;
+                train_cab_previous_eye_pose = select_leading_cab_pose(*pose);
+                train_cab_current_eye_pose = train_cab_previous_eye_pose;
                 player_ui.overview_active = false;
-                if (const auto view = graphics::build_rail_cab_view(*pose, *pose, 1.0,
+                if (const auto view = graphics::build_rail_cab_view(
+                        *train_cab_previous_eye_pose, *train_cab_current_eye_pose, 1.0,
                         train_visual_length(pose->service_id))) {
                     camera = view->camera;
                     train_cab_speed_kmh = view->speed_kmh;

@@ -39,6 +39,10 @@ int main() {
         require(LaunchArguments(L"--diagnostic-city-keys").steam_policy().diagnostic_city_keys, "city diagnostic flag lost");
         require(LaunchArguments(L"--play-city=shinkyo").city_options().playable == L"shinkyo", "city selection changed");
         rejects([] { (void)LaunchArguments(L"--play-city=shinkyo --benchmark-city=100000").city_options(); });
+        require(!metroplex::app::SteamLaunchPolicy{}.achievement_gameplay,
+            "default Steam policy must fail closed");
+        require(!LaunchArguments(L"").steam_policy().achievement_gameplay,
+            "non-Steam launch could submit achievements");
         std::cout << "launch option contracts passed\n";
         return 0;
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }

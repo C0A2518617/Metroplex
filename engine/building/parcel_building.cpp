@@ -473,11 +473,14 @@ bool ParcelBuildingSystem::construction_is_externally_procured(BuildingId id) co
 
 std::vector<BuildingId> ParcelBuildingSystem::private_development_owned_building_ids() const {
     std::vector<BuildingId> result;
-    for (const auto& order : private_development_ledger_.state().orders) {
-        const auto* building = find(BuildingReference{order.owner.building_id,
-            order.owner.building_generation});
-        if (building && building->lifecycle != BuildingLifecycleState::Demolished)
-            result.push_back(building->id);
+    result.reserve(private_development_ledger_.state().orders.size());
+    for (const auto& building : buildings_) {
+        if (building.lifecycle == BuildingLifecycleState::Demolished) continue;
+        const auto* order = private_development_ledger_.find_order(building.id);
+        if (building.private_ledger_owned ||
+            (order && order->owner.building_generation == building.generation)) {
+            result.push_back(building.id);
+        }
     }
     return result;
 }
@@ -1264,36 +1267,37 @@ BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, 
     // is not an inventory already delivered to this particular parcel.
     if (private_development_parcel_access_required_ && !private_development_reachable(parcel)) return {};
     BuildingEntity building{}; building.asset_id = 1U + static_cast<std::uint64_t>(use) * 10U;
+    building.variation_seed = splitmix64(config_.seed ^ next_building_id_);
     const double intensity = development_intensity(input, use);
-    building.development_level = intensity >= 0.72 ? DevelopmentDensity::High : intensity >= 0.45 ? DevelopmentDensity::Medium : DevelopmentDensity::Low;
-    building.development_level = std::min(building.development_level, parcel.maximum_density);
+    auto target_density = intensity >= 0.72 ? DevelopmentDensity::High : intensity >= 0.45 ? DevelopmentDensity::Medium : DevelopmentDensity::Low;
+    target_density = std::min(target_density, parcel.maximum_density);
     const bool first_starter_home = input.starter_bootstrap &&
         next_building_id_ == 1U && buildings_.empty() &&
         (use == BuildingUse::Residential || use == BuildingUse::Mixed);
     if (first_starter_home)
-        building.development_level = DevelopmentDensity::Low;
-    // Resolve the actual fallback archetype before persistence. The same seed
-    // survives redevelopment; only the use/density-compatible candidate set
-    // changes.
-    building.variation_seed = splitmix64(config_.seed ^ next_building_id_);
-    building.asset_id = fallback_asset_for(use, building.development_level,
-        building.variation_seed);
-    const std::uint16_t floors = floors_for(building.development_level);
-    building.floor_count = floors; building.floor_area = parcel.area * 0.55 * static_cast<double>(floors); building.land_use = use;
-    building.use_shares = {};
-    if (use == BuildingUse::Mixed) building.use_shares = mixed_tenant_shares(input);
-    else building.use_shares[static_cast<std::size_t>(use)] = 1.0;
-    building.residential_capacity = static_cast<double>(physical_residential_dwelling_units(
-        parcel.footprint, building.floor_count, building.use_shares[0]));
-    building.commercial_capacity = building.floor_area * building.use_shares[1] / 20.0;
-    building.industrial_capacity = building.floor_area * building.use_shares[2] / 28.0;
-    building.office_capacity = building.floor_area * building.use_shares[static_cast<std::size_t>(BuildingUse::Office)] / 22.0;
-    building.employment_capacity = building.commercial_capacity + building.industrial_capacity + building.office_capacity;
+        target_density = DevelopmentDensity::Low;
+    const auto apply_density = [&](DevelopmentDensity level) {
+        building.development_level = level;
+        building.asset_id = fallback_asset_for(use, building.development_level,
+            building.variation_seed);
+        const std::uint16_t floors = floors_for(building.development_level);
+        building.floor_count = floors; building.floor_area = parcel.area * 0.55 * static_cast<double>(floors); building.land_use = use;
+        building.use_shares = {};
+        if (use == BuildingUse::Mixed) building.use_shares = mixed_tenant_shares(input);
+        else building.use_shares[static_cast<std::size_t>(use)] = 1.0;
+        building.residential_capacity = static_cast<double>(physical_residential_dwelling_units(
+            parcel.footprint, building.floor_count, building.use_shares[0]));
+        building.commercial_capacity = building.floor_area * building.use_shares[1] / 20.0;
+        building.industrial_capacity = building.floor_area * building.use_shares[2] / 28.0;
+        building.office_capacity = building.floor_area * building.use_shares[static_cast<std::size_t>(BuildingUse::Office)] / 22.0;
+        building.employment_capacity = building.commercial_capacity + building.industrial_capacity + building.office_capacity;
+        building.construction_duration = building.development_level == DevelopmentDensity::High ? config_.construction_duration_high : building.development_level == DevelopmentDensity::Medium ? config_.construction_duration_medium : config_.construction_duration_low;
+        building.construction_cost = private_building_cost_scale * building.floor_area * (1.0 + static_cast<double>(building.development_level) * 0.35) / std::max(0.25, input.construction_material_availability);
+    };
     building.lifecycle = BuildingLifecycleState::UnderConstruction; building.condition = 1.0; building.construction_started_tick = tick_value;
     building.construction_year = current_calendar_year_;
     building.last_tenant_conversion_tick = tick_value;
-    building.construction_duration = building.development_level == DevelopmentDensity::High ? config_.construction_duration_high : building.development_level == DevelopmentDensity::Medium ? config_.construction_duration_medium : config_.construction_duration_low;
-    building.construction_cost = private_building_cost_scale * building.floor_area * (1.0 + static_cast<double>(building.development_level) * 0.35) / std::max(0.25, input.construction_material_availability);
+    apply_density(target_density);
     const bool needs_external_bootstrap = private_construction_budget_enabled_ &&
         building.construction_cost > private_construction_budget_remaining_ + 1.0e-6;
     const bool mortgage_home = input.mortgage_available &&
@@ -1309,7 +1313,7 @@ BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, 
             0.0, 1.0);
         const auto imports = std::clamp(input.external_bootstrap_import_index,
             0.0, 1.0);
-        const auto credit = config_.maximum_frontage * config_.usable_depth *
+        const auto credit = private_building_cost_scale * config_.maximum_frontage * config_.usable_depth *
             0.55 * static_cast<double>(floors_for(DevelopmentDensity::Low)) *
             1.25 * std::min(capital, imports);
         const auto imported_cost = private_building_cost_scale * building.floor_area;
@@ -1318,14 +1322,19 @@ BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, 
             building.external_bootstrap_financed = true;
         }
     }
-    auto staged_ledger = private_development_ledger_;
+    std::optional<PrivateDevelopmentLedger> staged_ledger;
     bool privately_procured = false;
     if (needs_external_bootstrap && !building.external_bootstrap_financed) {
+        if (building.development_level != DevelopmentDensity::Low) {
+            // Finite external credit finances starter low-density builds first;
+            // later density upgrades use the local contractor pool once funded.
+            apply_density(DevelopmentDensity::Low);
+        }
         const auto& market = private_development_market_;
         const auto units = building.floor_area *
             (1.0 + static_cast<double>(building.development_level) * 0.35);
         const auto price = building.construction_cost / units * market.package_price_index;
-        const auto credit = config_.maximum_frontage * config_.usable_depth * 0.55 *
+        const auto credit = private_building_cost_scale * config_.maximum_frontage * config_.usable_depth * 0.55 *
             static_cast<double>(floors_for(DevelopmentDensity::Low)) * 1.25 *
             std::min(market.external_capital_index, market.external_import_index);
         const bool housing_project = use == BuildingUse::Residential || use == BuildingUse::Mixed;
@@ -1336,21 +1345,23 @@ BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, 
             !std::isfinite(units) || units <= 0.0 || !std::isfinite(price) || price <= 0.0 ||
             !std::isfinite(credit) || credit <= 0.0 || units * price > credit ||
             tick_value == std::numeric_limits<std::uint64_t>::max()) return {};
-        if (!staged_ledger.state().initialized &&
-            !staged_ledger.configure({credit, market.annual_interest_rate}, tick_value / 2400U)) return {};
+        staged_ledger = private_development_ledger_;
+        if (!staged_ledger->state().initialized &&
+            !staged_ledger->configure({credit, market.annual_interest_rate}, tick_value / 2400U)) return {};
         // A falling current external credit index blocks new exposure without
         // rewriting the contract or deleting old principal/reservations.
-        if (staged_ledger.state().principal + staged_ledger.state().reserved + units * price > credit) return {};
+        if (staged_ledger->state().principal + staged_ledger->state().reserved + units * price > credit) return {};
         const auto allocation_credit = std::min(credit,
-            staged_ledger.state().terms.principal_limit);
-        if (!housing_project && staged_ledger.state().principal +
-            staged_ledger.state().reserved + units * price +
+            staged_ledger->state().terms.principal_limit);
+        if (!housing_project && staged_ledger->state().principal +
+            staged_ledger->state().reserved + units * price +
             residential_credit_floor > allocation_credit) return {};
         const PrivateDevelopmentOwner owner{parcel.id, parcel.generation,
             next_building_id_, 1U, tick_value + 1U};
-        const auto reserved = staged_ledger.reserve(next_building_id_, owner, units, price, tick_value / 2400U);
+        const auto reserved = staged_ledger->reserve(next_building_id_, owner, units, price, tick_value / 2400U);
         if (!reserved || !reserved.applied) return {};
         privately_procured = true;
+        building.private_ledger_owned = true;
         building.construction_cost = units * price;
         // Existing visual progress guards future starts. Completion below also
         // explicitly checks delivery; no free elapsed work accrues while waiting.
@@ -1359,7 +1370,7 @@ BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, 
     building.tax_base_contribution = building.floor_area * input.land_value_for(use); parcel.land_use = use;
     const auto result = create_building({parcel.id, parcel.generation}, building);
     if (result.id != 0U) {
-        if (privately_procured) private_development_ledger_ = std::move(staged_ledger);
+        if (privately_procured && staged_ledger) private_development_ledger_ = std::move(*staged_ledger);
         if (private_construction_budget_enabled_ &&
             !building.external_bootstrap_financed && !privately_procured)
             private_construction_budget_remaining_ = std::max(0.0,
@@ -1388,7 +1399,7 @@ bool ParcelBuildingSystem::start_redevelopment(BuildingEntity& building,
     if (building.development_level >= parcel->maximum_density) return false;
     const auto next_density = building.development_level == DevelopmentDensity::Low ?
         DevelopmentDensity::Medium : DevelopmentDensity::High;
-    const auto next_cost = parcel->area * 0.55 *
+    const auto next_cost = private_building_cost_scale * parcel->area * 0.55 *
         static_cast<double>(floors_for(next_density)) *
         (1.0 + static_cast<double>(next_density) * 0.35) /
         std::max(0.25, input.construction_material_availability);
@@ -1760,8 +1771,17 @@ bool ParcelBuildingSystem::demolish(BuildingReference reference) {
         order && !order->cancelled) {
         const auto month = std::max(private_development_ledger_.state().interest_epoch,
             std::max(last_update_tick_, private_development_market_.goods_update_tick) / 2400U);
+        if (order->delivered_units > order->consumed_units) {
+            std::uint64_t next_receipt_id = 1U;
+            for (const auto& receipt : private_development_ledger_.state().receipts)
+                if (receipt.id >= next_receipt_id) next_receipt_id = receipt.id + 1U;
+            if (!private_development_ledger_.consume(order->id, next_receipt_id,
+                    order->delivered_units - order->consumed_units, month))
+                return false;
+        }
         if (!private_development_ledger_.cancel(order->id, month)) return false;
     }
+    building->private_ledger_owned = false;
     building->lifecycle = BuildingLifecycleState::Demolished; building->residential_occupancy = 0.0; building->commercial_occupancy = 0.0;
     building->industrial_occupancy = 0.0; building->office_occupancy = 0.0; building->employment_occupancy = 0.0; ++building->generation;
     parcel->building = {}; parcel->development_state = ParcelDevelopmentState::Vacant; ++parcel->generation;
@@ -2169,6 +2189,10 @@ void ParcelBuildingSystem::refresh_metrics(bool update_aggregates) {
     for (const auto& building : buildings_)
         if (building.external_bootstrap_financed)
             hash = mix(hash, 0x4558544253545250ULL);
+    for (const auto& building : buildings_)
+        if (building.private_ledger_owned &&
+            private_development_ledger_.find_order(building.id) == nullptr)
+            hash = mix(hash, 0x50564C44474F574EULL);
     for (const auto& holding : municipal_land_holdings_) {
         hash = mix(hash, holding.parcel_id);
         hash = mix(hash, holding.parcel_generation);
@@ -2200,6 +2224,14 @@ void ParcelBuildingSystem::refresh_metrics(bool update_aggregates) {
         hash = mix(hash, std::bit_cast<std::uint32_t>(binding.offset_z));
         hash = mix(hash, static_cast<std::uint8_t>(binding.surface_override));
         if (binding.player_placed) hash = mix(hash, 0x504C41594552ULL);
+    }
+    for (const auto& fire : fires_) {
+        hash = mix(hash, fire.building.id);
+        hash = mix(hash, fire.building.generation);
+        hash = mix(hash, static_cast<std::uint8_t>(fire.phase));
+        hash = mix(hash, std::bit_cast<std::uint32_t>(fire.intensity));
+        hash = mix(hash, fire.phase_ticks);
+        hash = mix(hash, fire.last_tick);
     }
     metrics_.state_hash = private_development_hash(hash);
     const auto validation_start = std::chrono::steady_clock::now();
@@ -2450,6 +2482,11 @@ bool ParcelBuildingSystem::restore_persistent_state(const ParcelBuildingPersiste
     candidate.private_development_last_dispatch_tick_ = state.private_development_last_dispatch_tick;
     for (const auto& entry : candidate.names_) if (entry.text.back() != 0) return fail("invalid building name");
     for (auto& building : candidate.buildings_) {
+        if (!building.private_ledger_owned) {
+            if (const auto* order = candidate.private_development_ledger_.find_order(building.id);
+                order && !order->cancelled && order->owner.building_generation == building.generation)
+                building.private_ledger_owned = true;
+        }
         if (building.lifecycle != BuildingLifecycleState::UnderConstruction ||
             building.construction_duration > 96U) continue;
         building.construction_duration = building.development_level == DevelopmentDensity::High ?
@@ -2476,6 +2513,10 @@ void ParcelBuildingSystem::recompute_hash() noexcept {
     for (const auto& building : buildings_)
         if (building.external_bootstrap_financed)
             hash = mix(hash, 0x4558544253545250ULL);
+    for (const auto& building : buildings_)
+        if (building.private_ledger_owned &&
+            private_development_ledger_.find_order(building.id) == nullptr)
+            hash = mix(hash, 0x50564C44474F574EULL);
     for (const auto& holding : municipal_land_holdings_) {
         hash = mix(hash, holding.parcel_id);
         hash = mix(hash, holding.parcel_generation);

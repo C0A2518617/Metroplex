@@ -43,7 +43,7 @@
             const auto delta_of=[&](regional::MunicipalityId id) -> std::optional<std::array<double,3>> {
                 const auto* municipality=city_systems->regional.find_municipality(id);
                 if (!municipality) return {};
-                return std::array<double,3>{municipality->property_tax_rate-.010,municipality->income_tax_rate-.006,municipality->sales_tax_rate-.004};
+                return std::array<double,3>{municipality->property_tax_rate-.014,municipality->income_tax_rate-.06,municipality->sales_tax_rate-.01};
             };
             for (const auto& parcel:parcel_buildings.parcels()) {
                 const auto area=parcel.footprint.width*parcel.footprint.depth;

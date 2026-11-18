@@ -265,6 +265,14 @@ bool RoadBuilderEditor::save(CorridorRuntimeState& runtime, const transport::Roa
     }
     const auto compiled = compile_corridor_definition(definition);
     if (!compiled.success()) return fail(error, compiled.error);
+    if (definition.domain == CorridorDomain::Road &&
+        std::none_of(compiled.runtime.bands.begin(), compiled.runtime.bands.end(), [](const auto& band) {
+            return band.type == CorridorElementType::VehicleLane &&
+                (band.direction == CorridorDirection::Forward || band.direction == CorridorDirection::Bidirectional) &&
+                band.capacity > 0.0 && band.maximum_speed_kmh > 0.0 && band.allowed_modes != 0U;
+        })) {
+        return fail(error, "road requires a forward or bidirectional vehicle lane");
+    }
     CorridorAssetReference reference{};
     if (!runtime.save_asset(roads, definition, &reference, error)) return false;
     draft_ = std::move(definition);

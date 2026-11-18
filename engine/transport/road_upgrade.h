@@ -31,6 +31,7 @@ inline double cross(Point a, Point b, Point p) noexcept {
 
 inline std::array<Point, 4> strip(Point a, Point b, double left, double right) {
     const auto length = std::hypot(b.x - a.x, b.y - a.y);
+    if (length <= 1.0e-12) return {{a, a, a, a}};
     const auto nx = -(b.y - a.y) / length;
     const auto nz = (b.x - a.x) / length;
     return {{{a.x + nx * left, a.y + nz * left}, {b.x + nx * left, b.y + nz * left},
@@ -49,7 +50,8 @@ inline std::vector<Point> intersection(std::span<const Point> subject,
         for (const auto current : polygon) {
             const auto current_side = orientation * cross(a, b, current);
             if ((previous_side >= 0.0) != (current_side >= 0.0)) {
-                const auto t = previous_side / (previous_side - current_side);
+                const auto denom = previous_side - current_side;
+                const auto t = std::abs(denom) > 1.0e-12 ? previous_side / denom : 0.5;
                 output.push_back({std::lerp(previous.x, current.x, t), std::lerp(previous.y, current.y, t)});
             }
             if (current_side >= 0.0) output.push_back(current);

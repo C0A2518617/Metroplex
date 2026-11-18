@@ -60,6 +60,7 @@ public:
     bool register_builtin_clip(AudioClipDefinition clip, std::string* error = nullptr);
     bool load_clip(AudioClipId id, std::string* error = nullptr);
     AudioEmitterId play(AudioClipId clip, float x = 0.0F, float y = 0.0F, float z = 0.0F, float gain = 1.0F, std::string* error = nullptr);
+    bool set_emitter_gain(AudioEmitterId id, float gain) noexcept;
     bool stop(AudioEmitterId id) noexcept;
     void stop_category(AudioCategory category) noexcept;
     void update_listener(float x, float y, float z) noexcept;

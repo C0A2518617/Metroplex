@@ -854,6 +854,12 @@ RailVehicleBindResult RailVehicleRuntime::make_plan(const RailNetwork& network,
     // not even retain one full formation plus the contractual clearance.
     // A circular plan runs every trainset in the same direction.
     const std::uint32_t busiest_direction = candidate.circular ? trainsets : (trainsets + 1U) / 2U;
+    if (!candidate.public_edges_are_double_track_centrelines && candidate.circular &&
+        candidate.total_length_metres + position_epsilon <
+            motion.train_length_metres + config_.minimum_train_separation_metres) {
+        result.status = RailVehicleBindStatus::InsufficientBlockCapacity;
+        return result;
+    }
     if (busiest_direction > 1U) {
         const double centre_interval = candidate.total_length_metres /
             static_cast<double>(busiest_direction);
@@ -1547,6 +1553,105 @@ void RailVehicleRuntime::compute_movement_authorities() noexcept {
             }
         }
     }
+
+    // Enforce physical edge occupancy across different services, suspended
+    // consists blocking shared tracks, and single-track opposing approaches.
+    for (std::size_t vehicle = 0U; vehicle < states_.size(); ++vehicle) {
+        if (vehicle >= vehicle_plan_indices_.size() ||
+            vehicle_plan_indices_[vehicle] >= plans_.size()) continue;
+        const auto plan_index = vehicle_plan_indices_[vehicle];
+        const auto& plan = plans_[plan_index];
+        const auto& follower = states_[vehicle];
+        if (follower.status == RailVehicleStatus::RouteInvalid ||
+            follower.status == RailVehicleStatus::ServiceInactive ||
+            follower.route_index >= plan.segments.size()) continue;
+
+        const double lookahead = std::max(400.0,
+            plan.motion.train_length_metres * 2.0 + config_.minimum_train_separation_metres * 2.0);
+        const auto& first_seg = plan.segments[follower.route_index];
+        const double follower_offset = follower.travelling_forward ?
+            follower.metres_along_route_edge :
+            (first_seg.length - follower.metres_along_route_edge);
+        double dist_to_seg_entry = -follower_offset;
+        std::size_t seg_idx = follower.route_index;
+        const std::size_t last_idx = plan.segments.size() - 1U;
+        for (std::size_t step = 0U; step < plan.segments.size(); ++step) {
+            const auto& seg = plan.segments[seg_idx];
+            if (!seg.legacy_station_access) {
+                const bool seg_from_edge_origin =
+                    (follower.travelling_forward == seg.starts_at_edge_from);
+                for (std::size_t other = 0U; other < states_.size(); ++other) {
+                    if (other == vehicle || other >= vehicle_plan_indices_.size() ||
+                        other >= poses_.size() || !poses_[other].valid ||
+                        states_[other].status == RailVehicleStatus::RouteInvalid) continue;
+                    const auto other_plan_index = vehicle_plan_indices_[other];
+                    if (other_plan_index >= plans_.size()) continue;
+                    const auto& other_plan = plans_[other_plan_index];
+                    const auto& other_state = states_[other];
+                    const bool other_inactive =
+                        other_state.status == RailVehicleStatus::ServiceInactive;
+                    if (other_plan_index == plan_index && !other_inactive) continue;
+                    if (other_state.route_index >= other_plan.segments.size()) continue;
+                    const auto& other_seg = other_plan.segments[other_state.route_index];
+                    if (other_seg.legacy_station_access || other_seg.edge_id != seg.edge_id)
+                        continue;
+
+                    if (plan.public_edges_are_double_track_centrelines &&
+                        other_plan.public_edges_are_double_track_centrelines &&
+                        ((follower.trainset_index & 1U) != (other_state.trainset_index & 1U))) {
+                        continue;
+                    }
+
+                    const bool other_from_edge_origin =
+                        (other_state.travelling_forward == other_seg.starts_at_edge_from);
+                    const double other_edge_u = other_seg.starts_at_edge_from ?
+                        other_state.metres_along_route_edge :
+                        (other_seg.length - other_state.metres_along_route_edge);
+                    const double other_s_in_seg = seg_from_edge_origin ?
+                        other_edge_u : (seg.length - other_edge_u);
+                    const double center_ahead = dist_to_seg_entry + other_s_in_seg;
+                    const double combined_half_lengths =
+                        (plan.motion.train_length_metres + other_plan.motion.train_length_metres) * 0.5;
+
+                    const bool opposing = !other_inactive &&
+                        (seg_from_edge_origin != other_from_edge_origin);
+                    if (!opposing || other_inactive) {
+                        if (center_ahead > position_epsilon) {
+                            const double authority = center_ahead - combined_half_lengths -
+                                config_.minimum_train_separation_metres;
+                            movement_authorities_[vehicle] = std::min(
+                                movement_authorities_[vehicle], std::max(0.0, authority));
+                        }
+                    } else if (!plan.public_edges_are_double_track_centrelines) {
+                        if (step > 0U) {
+                            const double dist_front_to_entry = dist_to_seg_entry -
+                                plan.motion.train_length_metres * 0.5;
+                            const double authority = dist_front_to_entry -
+                                config_.minimum_train_separation_metres * 0.5;
+                            movement_authorities_[vehicle] = std::min(
+                                movement_authorities_[vehicle], std::max(0.0, authority));
+                        } else if (center_ahead > -position_epsilon && vehicle > other) {
+                            const double authority = center_ahead - combined_half_lengths -
+                                config_.minimum_train_separation_metres * 0.5;
+                            movement_authorities_[vehicle] = std::min(
+                                movement_authorities_[vehicle], std::max(0.0, authority));
+                        }
+                    }
+                }
+            }
+            dist_to_seg_entry += seg.length;
+            if (dist_to_seg_entry - plan.motion.train_length_metres * 0.5 > lookahead) break;
+            if (follower.travelling_forward) {
+                if (seg_idx < last_idx) ++seg_idx;
+                else if (plan.circular) seg_idx = 0U;
+                else break;
+            } else {
+                if (seg_idx > 0U) --seg_idx;
+                else if (plan.circular) seg_idx = last_idx;
+                else break;
+            }
+        }
+    }
 }
 
 void RailVehicleRuntime::advance_vehicle(const RailNetwork& network,
@@ -1593,6 +1698,23 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork& network,
         const auto& candidate = plan.segments[index];
         return station_is_scheduled_stop(plan, forward ? candidate.end_station : candidate.start_station) ||
             boundary_reverses(index, forward);
+    };
+    const auto set_dwell_location = [&](const StationAnchor& anchor,
+        const RouteSegment& arrival_segment, bool forward_arrival) noexcept {
+        if (anchor.present) {
+            state.dwelling_station_id = anchor.station_id;
+            state.dwelling_x = anchor.stop_x;
+            state.dwelling_z = anchor.stop_z;
+            state.dwelling_elevation = anchor.stop_elevation;
+            return;
+        }
+        state.dwelling_station_id = 0U;
+        if (const auto* node = find_node(network,
+                forward_arrival ? arrival_segment.end_node : arrival_segment.start_node)) {
+            state.dwelling_x = node->x;
+            state.dwelling_z = node->z;
+            state.dwelling_elevation = node->elevation;
+        }
     };
     double seconds_remaining = config_.fixed_tick_seconds;
     double authority_remaining = movement_authority_metres;
@@ -1644,10 +1766,7 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork& network,
                     config_.station_dwell_seconds > position_epsilon) {
                     state.status = RailVehicleStatus::Dwelling;
                     state.dwell_remaining_seconds = config_.station_dwell_seconds;
-                    state.dwelling_station_id = arrival_anchor.station_id;
-                    state.dwelling_x = arrival_anchor.stop_x;
-                    state.dwelling_z = arrival_anchor.stop_z;
-                    state.dwelling_elevation = arrival_anchor.stop_elevation;
+                    set_dwell_location(arrival_anchor, segment, state.travelling_forward);
                     state.terminal_stop_serviced = true;
                 } else {
                     state.status = RailVehicleStatus::SignalHeld;
@@ -1655,6 +1774,7 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork& network,
                 return;
             }
             const bool dwell_required = stopping_here && !state.terminal_stop_serviced;
+            const bool forward_arrival = state.travelling_forward;
             bool direction_reversed = false;
             bool cycle_end = false;
             if (state.travelling_forward) {
@@ -1689,10 +1809,7 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork& network,
                 state.status = RailVehicleStatus::Dwelling;
                 state.dwell_remaining_seconds = at_terminal || cycle_end ? terminal_dwell :
                     config_.station_dwell_seconds;
-                state.dwelling_station_id = arrival_anchor.station_id;
-                state.dwelling_x = arrival_anchor.stop_x;
-                state.dwelling_z = arrival_anchor.stop_z;
-                state.dwelling_elevation = arrival_anchor.stop_elevation;
+                set_dwell_location(arrival_anchor, segment, forward_arrival);
                 return;
             }
             // A terminal reversal changes directional track and invalidates
@@ -1806,10 +1923,7 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork& network,
                 config_.station_dwell_seconds > position_epsilon) {
                 state.status = RailVehicleStatus::Dwelling;
                 state.dwell_remaining_seconds = at_terminal ? terminal_dwell : config_.station_dwell_seconds;
-                state.dwelling_station_id = arrival_anchor.station_id;
-                state.dwelling_x = arrival_anchor.stop_x;
-                state.dwelling_z = arrival_anchor.stop_z;
-                state.dwelling_elevation = arrival_anchor.stop_elevation;
+                set_dwell_location(arrival_anchor, segment, state.travelling_forward);
                 state.terminal_stop_serviced = true;
             } else {
                 state.status = RailVehicleStatus::SignalHeld;
@@ -1817,6 +1931,7 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork& network,
             return;
         }
         const bool dwell_required = stopping_here && !state.terminal_stop_serviced;
+        const bool forward_arrival = state.travelling_forward;
         bool direction_reversed = false;
         bool cycle_end = false;
         if (state.travelling_forward) {
@@ -1847,10 +1962,7 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork& network,
         if (dwell_required && config_.station_dwell_seconds > position_epsilon) {
             state.status = RailVehicleStatus::Dwelling;
             state.dwell_remaining_seconds = cycle_end ? terminal_dwell : config_.station_dwell_seconds;
-            state.dwelling_station_id = arrival_anchor.station_id;
-            state.dwelling_x = arrival_anchor.stop_x;
-            state.dwelling_z = arrival_anchor.stop_z;
-            state.dwelling_elevation = arrival_anchor.stop_elevation;
+            set_dwell_location(arrival_anchor, segment, forward_arrival);
             return;
         }
         if (direction_reversed) return;
@@ -2159,6 +2271,39 @@ std::optional<RailVehiclePose> RailVehicleRuntime::pose_at_formation_offset(
         pose.z += std::sin(pose.heading_radians) * signed_excess;
     }
     return pose;
+}
+
+std::optional<RailVehiclePose> RailVehicleRuntime::leading_cab_pose(
+    const RailNetwork& network, std::size_t vehicle_index,
+    double train_length_metres) const noexcept {
+    if (vehicle_index >= states_.size() || vehicle_index >= poses_.size() ||
+        vehicle_index >= vehicle_plan_indices_.size() || !poses_[vehicle_index].valid)
+        return std::nullopt;
+    const auto plan_index = vehicle_plan_indices_[vehicle_index];
+    if (plan_index >= plans_.size()) return std::nullopt;
+    const auto& reference = poses_[vehicle_index];
+    const double length = train_length_metres > 0.0 && std::isfinite(train_length_metres) ?
+        train_length_metres : plans_[plan_index].motion.train_length_metres;
+    const double cab_offset = std::max(0.0, length * 0.5 - 2.2);
+    if (reference.dwelling || cab_offset <= position_epsilon) {
+        auto cab = reference;
+        cab.x += std::cos(cab.heading_radians) * cab_offset;
+        cab.z += std::sin(cab.heading_radians) * cab_offset;
+        return cab;
+    }
+    auto cab = pose_at_formation_offset(network, vehicle_index, cab_offset);
+    if (!cab) return reference;
+    cab->service_id = reference.service_id;
+    cab->trainset_index = reference.trainset_index;
+    cab->speed_metres_per_second = reference.speed_metres_per_second;
+    cab->speed_limit_kmh = reference.speed_limit_kmh;
+    cab->dwelling = reference.dwelling;
+    cab->signal_held = reference.signal_held;
+    cab->movement_authority_metres = reference.movement_authority_metres;
+    cab->station_stop_error_metres = reference.station_stop_error_metres;
+    cab->next_station_id = reference.next_station_id;
+    cab->distance_to_next_station_metres = reference.distance_to_next_station_metres;
+    return cab;
 }
 
 double rail_visual_interpolation_offset(const RailVisualPosition& previous,

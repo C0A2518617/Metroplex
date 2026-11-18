@@ -1,4 +1,5 @@
 #include "engine/ui/web_message_contract.h"
+#include "engine/ui/locale_catalog.h"
 #include "engine/game/new_world_request_contract.h"
 #include "engine/graphics/visual_tuning_schema.h"
 
@@ -696,7 +697,11 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "deleteAllSaves") valid = true;
     else if (type == "focusRoad") valid = number_is("segmentId",1.0,9007199254740991.0,true);
     else if (type == "audioTest") valid = true;
-    else if (type == "uiLocale") valid = string_is("language", {"ja", "en"});
+    else if (type == "uiLocale") {
+        const auto* language_field = find_field(fields, "language");
+        valid = language_field != nullptr && language_field->kind == ValueKind::String &&
+            is_supported_language(language_field->string_value);
+    }
     else if (type == "utilityImport") valid = bool_is("enabled");
     else if (type == "utilityReport") valid = bool_is("enabled");
     else if (type == "focusUtility") valid = string_is("target", {"district","facility"}) &&

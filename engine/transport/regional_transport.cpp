@@ -386,6 +386,47 @@ bool RegionalTransport::rebind_bus_stops(const RoadNetworkSource& roads,
     if(changed)++revision_;
     return changed;
 }
+bool RegionalTransport::on_road_split(const RoadNetworkSource& roads,RoadSegmentId old_segment,
+    std::span<const RoadSegmentId> replacements,std::span<const RoadSegmentCorridorBinding> bindings) {
+    if(old_segment==0 || replacements.empty())return false;
+    RoadPathCache cache(roads,bindings);
+    bool changed=false;
+    for(auto& stop:state_.facilities) {
+        if(stop.kind!=RegionalTransportKind::BusStop || stop.bus_curb.segment!=old_segment)continue;
+        const TransportPoint curb_point{stop.bus_curb.center_x,0.0,stop.bus_curb.center_z};
+        bool rebound=false;
+        double best_offset=std::numeric_limits<double>::infinity();
+        RegionalTransportFacility best_next=stop;
+        for(const auto rep_id:replacements) {
+            if(rep_id==0 || roads.find_segment(rep_id)==nullptr)continue;
+            const auto hit=anchor(roads,cache,curb_point,24.0,true,false,stop.rotation,rep_id);
+            if(!hit.segment || hit.segment->id!=rep_id)continue;
+            auto candidate=stop;
+            if(!fit_bus_stop(roads,cache,hit,candidate,false))continue;
+            if(hit.offset<best_offset) {
+                best_offset=hit.offset;
+                best_next=std::move(candidate);
+                rebound=true;
+            }
+        }
+        if(rebound) {
+            stop=std::move(best_next);
+            changed=true;
+        }
+    }
+    if(changed)++revision_;
+    return changed;
+}
+std::size_t RegionalTransport::on_road_removed(RoadSegmentId segment_id) {
+    if(segment_id==0)return 0U;
+    std::vector<std::uint64_t> orphaned;
+    for(const auto& f:state_.facilities) {
+        if(f.kind==RegionalTransportKind::BusStop && f.bus_curb.segment==segment_id)
+            orphaned.push_back(f.id);
+    }
+    for(const auto id:orphaned)(void)remove_facility(id);
+    return orphaned.size();
+}
 double RegionalTransport::construction_cost(RegionalTransportKind kind) {
     switch (kind) {
     case RegionalTransportKind::BusStop: return 20.0;

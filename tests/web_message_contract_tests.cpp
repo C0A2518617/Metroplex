@@ -61,7 +61,9 @@ int run_glass_v2_contract_tests() {
     check(begin.substr(0,begin.size()-1)+",\"requestId\":"+std::string(2200,'1')+"}",false);
     // Existing command schemas retain their original boundary.
     check(R"({"type":"uiLocale","language":"ja"})",true);
-    check(R"({"type":"uiLocale","language":"fr"})",false);
+    check(R"({"type":"uiLocale","language":"fr"})",true);
+    check(R"({"type":"uiLocale","language":"zh-CN"})",true);
+    check(R"({"type":"uiLocale","language":"ar"})",false);
     check(R"({"type":"uiLocale","language":"ja","surfaces":[]})",false);
     std::cout<<"{\"checksPassed\":"<<checks-contractFailures<<",\"checksFailed\":"<<contractFailures<<"}\n";
     return contractFailures?1:0;
@@ -199,7 +201,10 @@ int main() {
     CHECK(metroplex::ui::validate_web_message(R"({"type":"audioTest"})").accepted);
     CHECK(metroplex::ui::validate_web_message(R"({"type":"uiLocale","language":"ja"})").accepted);
     CHECK(metroplex::ui::validate_web_message(R"({"type":"uiLocale","language":"en"})").accepted);
-    CHECK(!metroplex::ui::validate_web_message(R"({"type":"uiLocale","language":"fr"})").accepted);
+    CHECK(metroplex::ui::validate_web_message(R"({"type":"uiLocale","language":"fr"})").accepted);
+    CHECK(metroplex::ui::validate_web_message(R"({"type":"uiLocale","language":"zh-CN"})").accepted);
+    CHECK(metroplex::ui::validate_web_message(R"({"type":"uiLocale","language":"es-419"})").accepted);
+    CHECK(!metroplex::ui::validate_web_message(R"({"type":"uiLocale","language":"ar"})").accepted);
     CHECK(!metroplex::ui::validate_web_message(R"({"type":"uiLocale","language":"en-US"})").accepted);
     CHECK(metroplex::ui::validate_web_message(R"({"type":"focusBuilding","id":1,"generation":1})").accepted);
     CHECK(!metroplex::ui::validate_web_message(R"({"type":"focusBuilding","id":1,"generation":0})").accepted);

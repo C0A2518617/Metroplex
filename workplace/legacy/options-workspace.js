@@ -1,7 +1,9 @@
 (() => {
   'use strict';
   const byId = id => document.getElementById(id);
-  const text = (ja,en) => window.MetroplexI18n?.locale?.startsWith('en') ? en : ja;
+  const text = (ja,en) => window.MetroplexI18n?.pair ?
+    window.MetroplexI18n.pair(ja, en) :
+    ((window.MetroplexI18n?.locale || 'ja-JP').toLowerCase().startsWith('ja') ? ja : en);
   const post = message => window.chrome?.webview?.postMessage(message);
   const element = (tag, className, content) => {
     const node=document.createElement(tag); node.className=className;

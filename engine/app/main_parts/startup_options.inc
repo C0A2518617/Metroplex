@@ -55,7 +55,7 @@
         };
         (void)apply_city_detail_tuning();
         const auto localized_wide = [&](const wchar_t* japanese, const wchar_t* english) {
-            return shipping_settings.language == "en" ? english : japanese;
+            return ui::is_japanese_language(shipping_settings.language) ? japanese : english;
         };
         const app::LaunchArguments launch_arguments(command_line ? command_line : L"");
         const auto& arguments = launch_arguments.raw();
@@ -1196,7 +1196,7 @@
         if (startup_loading_active && !startup_loading.start(shipping_settings.width,
                 shipping_settings.height, L"Metroplex", hachiyo_city_fixture ? L"八葉 / HACHIYO · 80M" :
                     shinkyo_city_fixture ? L"新京 / SHINKYO" : localized_wide(L"都市をつくる、その前に。", L"YOUR NEXT CITY STARTS HERE"),
-                shipping_settings.language != "en", startup_fullscreen,window.native_handle()))
+                ui::is_japanese_language(shipping_settings.language), startup_fullscreen,window.native_handle()))
             throw std::runtime_error("Could not create the startup loading window");
         const auto startup_stage = [&](float progress, const wchar_t* ja, const wchar_t* en) {
             startup_loading_progress = progress;

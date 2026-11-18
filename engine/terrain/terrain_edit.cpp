@@ -390,6 +390,7 @@ TerrainEditResult apply_terrain_brush(TerrainHeightfield& terrain, const Terrain
         entry.delta.after_version = page.version;
         entry.delta.after_dirty = page.dirty;
         entry.delta.after_edited = page.edited;
+        page.invalidate_state_hash();
     }
     const auto mutation_end = std::chrono::steady_clock::now();
     result.mutation_ms = std::chrono::duration<double, std::milli>(mutation_end - mutation_start).count();
@@ -429,6 +430,7 @@ TerrainEditResult apply_terrain_brush(TerrainHeightfield& terrain, const Terrain
             page.version = entry.delta.before_version;
             page.dirty = entry.delta.before_dirty;
             page.edited = entry.delta.before_edited;
+            page.invalidate_state_hash();
         }
         for (const auto coord : newly_resident) terrain.release(coord);
         result.error = changed_samples == 0U ? "terrain brush changed no samples" : "terrain edit validation failed and was rolled back";
@@ -508,6 +510,7 @@ TerrainEditResult apply_terrain_delta(
         page.version = forward ? change.after_version : change.before_version;
         page.dirty = forward ? change.after_dirty : change.before_dirty;
         page.edited = forward ? change.after_edited : change.before_edited;
+        page.invalidate_state_hash();
         result.changed_samples += change.samples.size();
         result.changed_pages.push_back(change.coord);
     }
@@ -526,6 +529,7 @@ TerrainEditResult apply_terrain_delta(
             saved.page->version = saved.version;
             saved.page->dirty = saved.dirty;
             saved.page->edited = saved.edited;
+            saved.page->invalidate_state_hash();
         }
         release_new_pages();
         result.changed_pages.clear();

@@ -9898,7 +9898,7 @@ void Dx12Renderer::render_frame() {
     const bool building_light_shader=building_light_shader_override_>=0 ? building_light_shader_override_==1 :
         (building_budget.tier>=2U || building_budget.material_scale<.5F ||
          (camera_.world_height >= 160.F && !presentation_photo_ && !deterministic_capture_ &&
-          photo_effects_[1] <= 0.F && terrain_debug_mode_ == terrain::TerrainMaterialDebugMode::None &&
+          (gameplay_dof_ || photo_effects_[1] <= 0.F) && terrain_debug_mode_ == terrain::TerrainMaterialDebugMode::None &&
           disaster_shake_[3] <= 0.F && adaptive_resolution_target_ms() > 0.F));
     // In a wide overview, sending all opaque building geometry twice can cost
     // more than it saves on pixel shading. Keep the existing path outside the
@@ -9908,7 +9908,7 @@ void Dx12Renderer::render_frame() {
     building_depth_prepass_skipped_ = building_depth_prepass_enabled_ &&
         !building_depth_prepass_forced_ && opaque_buildings_first_ && building_budget.tier >= 2U &&
         !cinematic_ && !presentation_photo_ && !deterministic_capture_ && !underground_view_ &&
-        photo_effects_[1] <= 0.F && disaster_shake_[3] <= 0.F &&
+        (gameplay_dof_ || photo_effects_[1] <= 0.F) && disaster_shake_[3] <= 0.F &&
         terrain_debug_mode_ == terrain::TerrainMaterialDebugMode::None &&
         visual_tuning_.get(VisualTuningId::RenderPurpose) < 3.F &&
         camera_.projection == CameraProjection::Perspective && camera_.world_height >=
@@ -9935,7 +9935,7 @@ void Dx12Renderer::render_frame() {
         facade_feature_pixels>0.F &&
         terrain_debug_mode_==terrain::TerrainMaterialDebugMode::None && disaster_shake_[3]<=0.F;
     const bool max_aerial_building_materials = visual_tuning_.get(VisualTuningId::RenderPurpose)==5.F &&
-        !presentation_photo_ && !deterministic_capture_ && photo_effects_[1]<=0.F &&
+        !presentation_photo_ && !deterministic_capture_ && (gameplay_dof_ || photo_effects_[1] <= 0.F) &&
         terrain_debug_mode_==terrain::TerrainMaterialDebugMode::None && disaster_shake_[3]<=0.F &&
         output_facade_feature_pixels>0.F && output_facade_feature_pixels<=1.35F;
     const bool aerial_materials=(use_overview_materials && building_budget.material_scale<.5F &&
@@ -9946,14 +9946,14 @@ void Dx12Renderer::render_frame() {
     const bool aerial_vehicle_coverage=aerial_vehicle_coverage_enabled() &&
         (use_overview_materials || distant_vehicle_detail) &&
         visual_tuning_.get(VisualTuningId::RenderPurpose)!=3.F && !presentation_photo_ &&
-        photo_effects_[1]<=0.F && !deterministic_capture_ &&
+        (gameplay_dof_ || photo_effects_[1] <= 0.F) && !deterministic_capture_ &&
         camera_.world_height > road_activity_individual_fade_start_height;
     const bool aerial_building_materials=building_light_shader_override_!=0 &&
         ((use_overview_materials && facade_feature_pixels<=(building_light_shader ? 3.4F : 1.0F)) ||
             max_aerial_building_materials);
     const bool overview_road_materials=((use_overview_materials && (building_budget.material_scale<=.5F || building_budget.tier>=2U)) ||
         building_light_shader) && !presentation_photo_ && !deterministic_capture_ &&
-        photo_effects_[1]<=0.F && terrain_debug_mode_==terrain::TerrainMaterialDebugMode::None &&
+        (gameplay_dof_ || photo_effects_[1] <= 0.F) && terrain_debug_mode_==terrain::TerrainMaterialDebugMode::None &&
         disaster_shake_[3]<=0.F && facade_feature_pixels<=3.4F;
     const auto allocate_authored_tile_indirect_upload = [&](std::size_t bytes) -> Dx12Buffer* {
         if (!authored_tile_draw_signature_) {

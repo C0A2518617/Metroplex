@@ -1,14 +1,15 @@
 // The React sender's flat wire shape. Native validate_web_message remains the
 // authority for ranges, action-specific fields, enums and gameplay admission.
 // A parity test checks these field names against the native allowlist.
-type Field = "string" | "number" | "boolean" | "string?" | "number?" | "boolean?";
+type Field = "string" | "number" | "boolean" | "string?" | "number?" | "boolean?" | "string|number?";
 export const UI_COMMAND_FIELDS = {
   ready: {}, hudReady: {},
   control: { name:"string" }, assist: { name:"string" }, speed: { value:"number" },
   roadElevation: { height:"number" }, roadGridSpacing: { spacing:"number" },
   roadHeightMode: { mode:"string" }, infoOverlayOpacity: { value:"number", commit:"boolean" },
   networkUpgrade: { kind:"string", enabled:"boolean" },
-  roadBuilder: { action:"string", preset:"string?", assetKey:"string?" },
+  roadBuilder: { action:"string", preset:"string?", assetKey:"string?", elementId:"number?",
+    value:"string|number?", direction:"number?", mode:"number?", enabled:"boolean?", elementType:"string?" },
   railStationPlatformCars: { cars:"number" },
   railTrackConfig: { tracks:"number?", elevation:"string?", height:"number?" },
   railLine: { action:"string" },
@@ -34,7 +35,8 @@ export const UI_COMMAND_FIELDS = {
 
 export type UiCommandType = keyof typeof UI_COMMAND_FIELDS;
 type Shape<K extends UiCommandType> = typeof UI_COMMAND_FIELDS[K];
-type Value<T> = T extends "string" | "string?" ? string : T extends "number" | "number?" ? number : boolean;
+type Value<T> = T extends "string" | "string?" ? string : T extends "number" | "number?" ? number :
+  T extends "string|number?" ? (string | number) : boolean;
 type RequiredKeys<S> = { [P in keyof S]: S[P] extends `${string}?` ? never : P }[keyof S];
 export type UiCommandPayload<K extends UiCommandType> = keyof Shape<K> extends never ? Record<string, never> :
   K extends "railTrackConfig" ? { tracks?: 1 | 2 | 4; elevation?: string; height?: number } :
@@ -53,7 +55,8 @@ export function assertCommandPayload(type: string, payload: unknown): void {
   const fields: Readonly<Record<string, Field>> = UI_COMMAND_FIELDS[type as UiCommandType];
   for (const [key,value] of Object.entries(payload)) {
     if (!Object.hasOwn(fields,key)) throw new TypeError(`Unexpected ${type} field: ${key}`);
-    if (typeof value !== fields[key].replace("?", "") || typeof value === "number" && !Number.isFinite(value))
+    const allowed = fields[key].replace("?", "").split("|");
+    if (!allowed.includes(typeof value) || typeof value === "number" && !Number.isFinite(value))
       throw new TypeError(`Invalid ${type} field: ${key}`);
   }
   for (const [key,kind] of Object.entries(fields))

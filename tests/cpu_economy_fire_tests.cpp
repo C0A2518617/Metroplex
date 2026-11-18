@@ -320,6 +320,19 @@ void economy_regressions(bool dump) {
     require(!system.tick(18U, economy::EconomyMode::Lod).stable, "tick skipped mutable dynamic sector validation");
     require(system.restore_persistent_state(saved), "economy reset by restore");
 
+    // Active building fires must hash identically across refresh_metrics() and restore_persistent_state().
+    auto fire_state = fire_fixture();
+    building::ParcelBuildingSystem fire_sys(2U);
+    require(fire_sys.restore_persistent_state(fire_state), "fire hash test restore");
+    const auto initial_fire_hash = fire_sys.metrics().state_hash;
+    require(fire_sys.extinguish({8U, 1U}), "extinguish triggers refresh/hash update");
+    const auto updated_fire_hash = fire_sys.metrics().state_hash;
+    require(updated_fire_hash != initial_fire_hash, "fire extinguish changes state_hash");
+    auto saved_fires = fire_sys.capture_persistent_state();
+    building::ParcelBuildingSystem reloaded_fires(2U);
+    require(reloaded_fires.restore_persistent_state(saved_fires), "reloaded fire state accepted");
+    require(reloaded_fires.metrics().state_hash == updated_fire_hash, "fire state hash matches across capture/restore");
+
     // Live world replacement can resize districts before economy restore.
     // Keep a tenant pointing at the former last district to detect stale checks.
     world::ChunkWorld smaller({10'000U, 2U, 0x51A11U});

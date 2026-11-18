@@ -29,7 +29,7 @@
   `;
   document.head.appendChild(style);
 
-  const english = () => window.MetroplexI18n?.locale === 'en-US';
+  const english = () => !(window.MetroplexI18n?.locale || 'ja-JP').toLowerCase().startsWith('ja');
   const entries = new Map();
   let camera = null;
   let active = false;

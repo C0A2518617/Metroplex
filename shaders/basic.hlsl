@@ -1707,7 +1707,7 @@ float3 farFacadeWindows(PixelInput input, float3 normal, inout float3 albedo) {
     // occupation pattern as the camera moves across a readable facade.
     const float3 roomLight=lerp(nightRoomMeanTint(use)*chance,
         nightRoomTint(use,room)*selected,detail);
-    const float lowRise = (input.assetMaterial & 0xff00U) == 0x5b00U ? .33f : 1.0f;
+    const float lowRise = (input.assetMaterial & 0xff00U) == 0x5b00U ? .55f : 1.0f;
     return roomLight*opening*1.35f*nightFactor*disasterTuning.w*nightWindowEmissionScale()*lowRise;
 }
 

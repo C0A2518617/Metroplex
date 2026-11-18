@@ -751,6 +751,14 @@ bool XAudio2Backend::transition_music(AudioAssetId asset,
         set_error(error, "XAudio2 backend allocation failed");
         return false;
     }
+    const auto* clip = impl_->runtime.find(static_cast<AudioClipId>(asset));
+    const bool silent_asset = clip != nullptr && clip->source_path.empty();
+    if (impl_->current_music == asset && !impl_->music_fade.active &&
+        (silent_asset || impl_->loop_voice(asset) != nullptr)) {
+        set_music_gain(transition.gain);
+        set_ambient_mix(impl_->ambient);
+        return true;
+    }
     if (impl_->music_fade.active && impl_->music_fade.previous != nullptr) {
         auto* superseded = impl_->music_fade.previous;
         impl_->voices.erase(std::remove_if(impl_->voices.begin(), impl_->voices.end(),
@@ -759,8 +767,6 @@ bool XAudio2Backend::transition_music(AudioAssetId asset,
     }
     impl_->music_fade = {};
     auto* previous = impl_->loop_voice(impl_->current_music);
-    const auto* clip = impl_->runtime.find(static_cast<AudioClipId>(asset));
-    const bool silent_asset = clip != nullptr && clip->source_path.empty();
     auto* current = silent_asset ? nullptr :
         impl_->create_asset_voice(asset, 0.0F, true, nullptr, error);
     if (!silent_asset && current == nullptr) return false;
@@ -772,6 +778,7 @@ bool XAudio2Backend::transition_music(AudioAssetId asset,
         static_cast<float>(transition.fade_in_ms) / 1000.0F,
         transition.crossfade, true};
     impl_->advance_music_fade(0.0F);
+    set_ambient_mix(impl_->ambient);
     return true;
 }
 
@@ -780,19 +787,37 @@ void XAudio2Backend::set_ambient_mix(const AmbientMix& mix) noexcept {
     impl_->ambient = mix;
     const float bus = impl_->settings.muted ? 0.0F :
         impl_->settings.master * impl_->settings.ambient;
+    const auto* music_clip = (!impl_->settings.muted && !impl_->music_paused &&
+        impl_->settings.music > 0.001F)
+        ? impl_->runtime.find(static_cast<AudioClipId>(impl_->current_music))
+        : nullptr;
+    const auto ambient_gain = [&](AudioAssetId ambient_asset, float raw_gain) noexcept {
+        if (music_clip != nullptr && !music_clip->source_path.empty()) {
+            const auto* amb_clip = impl_->runtime.find(static_cast<AudioClipId>(ambient_asset));
+            if (amb_clip != nullptr && amb_clip->source_path == music_clip->source_path)
+                return 0.0F;
+        }
+        return raw_gain;
+    };
     const float density = std::clamp(mix.density, 0.0F, 1.0F);
     const float quiet = std::clamp(1.0F - density * 2.0F, 0.0F, 1.0F);
     const float road = std::clamp(1.0F - std::abs(density - 0.5F) * 2.0F, 0.0F, 1.0F);
     const float metropolis = std::clamp((density - 0.45F) / 0.55F, 0.0F, 1.0F);
-    impl_->set_loop_gain(AudioAssetId::AmbientResidential, bus * quiet * 0.72F);
-    impl_->set_loop_gain(AudioAssetId::AmbientCityRoad, bus * road * 0.68F);
-    impl_->set_loop_gain(AudioAssetId::AmbientMetropolis, bus * metropolis * 0.64F);
+    impl_->set_loop_gain(AudioAssetId::AmbientResidential,
+        ambient_gain(AudioAssetId::AmbientResidential, bus * quiet * 0.72F));
+    impl_->set_loop_gain(AudioAssetId::AmbientCityRoad,
+        ambient_gain(AudioAssetId::AmbientCityRoad, bus * road * 0.68F));
+    impl_->set_loop_gain(AudioAssetId::AmbientMetropolis,
+        ambient_gain(AudioAssetId::AmbientMetropolis, bus * metropolis * 0.64F));
     impl_->set_loop_gain(AudioAssetId::AmbientIndustrial,
-        bus * std::clamp(mix.industrial, 0.0F, 1.0F) * 0.45F);
+        ambient_gain(AudioAssetId::AmbientIndustrial,
+            bus * std::clamp(mix.industrial, 0.0F, 1.0F) * 0.45F));
     impl_->set_loop_gain(AudioAssetId::AmbientWaterfront,
-        bus * std::clamp(mix.waterfront, 0.0F, 1.0F) * 0.48F);
+        ambient_gain(AudioAssetId::AmbientWaterfront,
+            bus * std::clamp(mix.waterfront, 0.0F, 1.0F) * 0.48F));
     impl_->set_loop_gain(AudioAssetId::AmbientRailStation,
-        bus * std::clamp(mix.rail, 0.0F, 1.0F) * 0.40F);
+        ambient_gain(AudioAssetId::AmbientRailStation,
+            bus * std::clamp(mix.rail, 0.0F, 1.0F) * 0.40F));
 }
 
 void XAudio2Backend::set_settings(const AudioSettings& settings) noexcept {
@@ -812,6 +837,7 @@ void XAudio2Backend::set_music_paused(bool paused) noexcept {
         if (paused) (void)voice->source->Stop();
         else (void)voice->source->Start();
     }
+    set_ambient_mix(impl_->ambient);
 }
 
 void XAudio2Backend::set_music_gain(float gain) noexcept {

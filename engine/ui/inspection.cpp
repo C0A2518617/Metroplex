@@ -1,4 +1,5 @@
 #include "engine/ui/inspection.h"
+#include "engine/ui/locale_catalog.h"
 #include "engine/assets/business_identity.h"
 #include "engine/rail/station_island_concourse.h"
 
@@ -211,7 +212,9 @@ bool SelectionState::validate(const building::ParcelBuildingSystem& buildings,
 }
 
 InspectionModel inspect_building(const building::BuildingEntity& entity, const building::ParcelRecord* parcel,
-    const building::ParcelDevelopmentInput* environment, std::uint8_t utility_access, std::array<double,3> utility_rates) {
+    const building::ParcelDevelopmentInput* environment, std::uint8_t utility_access, std::array<double,3> utility_rates,
+    std::string_view language) {
+    const bool english = !is_japanese_language(language);
     building::ParcelDevelopmentInput connected_environment{};
     if (environment && (utility_access != 7 || utility_rates[0]>=0)) {
         connected_environment = *environment;
@@ -229,7 +232,7 @@ InspectionModel inspect_building(const building::BuildingEntity& entity, const b
     row(result, "Residential", format_compact_number(entity.residential_occupancy) + " / " + format_compact_number(entity.residential_capacity));
     row(result, "Employment", format_compact_number(entity.employment_occupancy) + " / " + format_compact_number(entity.employment_capacity));
     row(result, "Condition", percent(entity.condition));
-    row(result, "Tax base", format_money(entity.tax_base_contribution));
+    row(result, "Tax base", format_money(entity.tax_base_contribution, english));
     row(result, "Age", format_compact_number(static_cast<double>(entity.age_ticks)) + " ticks");
     if (parcel != nullptr) {
         row(result, "Parcel", std::to_string(parcel->id));
@@ -273,35 +276,41 @@ InspectionModel inspect_building(const building::BuildingEntity& entity, const b
     }
     // A drawn utility line is not proof of service at the selected road.
     // Use the same road mask/rates as development; report unknown data honestly.
-    constexpr std::array<std::string_view,3> utility_names{"電気", "上水", "下水"};
+    constexpr std::array<std::pair<std::string_view, std::string_view>, 3> utility_names{
+        {{"電気", "Power"}, {"上水", "Water"}, {"下水", "Sewage"}}
+    };
     for (unsigned kind = 0; kind < utility_names.size(); ++kind) {
-        const std::string name{utility_names[kind]};
+        const std::string name{english ? utility_names[kind].second : utility_names[kind].first};
         if (parcel == nullptr) {
-            row(result, name, "接続・供給率未確認（道路情報なし）");
+            row(result, name, english ? "Connection & supply unverified (no road data)" : "接続・供給率未確認（道路情報なし）");
         } else if (!(utility_access & (1U << kind))) {
-            row(result, name, "未接続 / 地区供給率 0%");
-            result.reasons.push_back({name + "が未接続です",
-                "この道路地区へ有効な供給経路が届いていません",
-                "供給済みの道路地区につなぐか、稼働中の供給源から幹線の端点をこの道路につないでください。下水も別途必要です",
+            row(result, name, english ? "Disconnected / District supply 0%" : "未接続 / 地区供給率 0%");
+            result.reasons.push_back({english ? name + " is disconnected" : name + "が未接続です",
+                english ? "No valid utility path reaches this road district" : "この道路地区へ有効な供給経路が届いていません",
+                english ? "Connect to a serviced road district or run a trunk from an active producer to this road. Sewage also requires a collection path."
+                    : "供給済みの道路地区につなぐか、稼働中の供給源から幹線の端点をこの道路につないでください。下水も別途必要です",
                 NotificationSeverity::Critical});
         } else if (environment == nullptr ||
             !std::isfinite(environment->utility_service[kind]) ||
             environment->utility_service[kind] < 0.0 || environment->utility_service[kind] > 1.0) {
-            row(result, name, "接続経路あり / 地区供給率未確認");
+            row(result, name, english ? "Connected / District supply unverified" : "接続経路あり / 地区供給率未確認");
         } else {
             const double service = environment->utility_service[kind];
-            row(result, name, "接続済み / 地区供給率 " + percent(service));
+            row(result, name, (english ? "Connected / District supply " : "接続済み / 地区供給率 ") + percent(service));
             if (service < 0.99999) {
-                result.reasons.push_back({name + "の供給が不足しています",
-                    "接続経路はありますが、地区への供給率は " + percent(service) + " です",
-                    "供給源の稼働と容量、幹線の容量を確認してください。上水は浄水能力、下水は処理能力も必要です",
+                result.reasons.push_back({english ? name + " supply is insufficient" : name + "の供給が不足しています",
+                    english ? "Connected, but district supply coverage is " + percent(service)
+                        : "接続経路はありますが、地区への供給率は " + percent(service) + " です",
+                    english ? "Check producer capacity and trunk bottlenecks. Water requires treatment capacity; sewage requires treatment plants."
+                        : "供給源の稼働と容量、幹線の容量を確認してください。上水は浄水能力、下水は処理能力も必要です",
                     service < 0.35 ? NotificationSeverity::Critical : NotificationSeverity::Warning});
             }
         }
     }
     if (parcel != nullptr && (utility_access & 7U) != 7U)
-        row(result, "発展に必要な供給", "電気・上水・下水の3系統すべてが必要です");
-    advanced_row(result, "Construction cost", format_money(entity.construction_cost));
+        row(result, english ? "Utilities required for growth" : "発展に必要な供給",
+            english ? "Power, water, and sewage are all required" : "電気・上水・下水の3系統すべてが必要です");
+    advanced_row(result, "Construction cost", format_money(entity.construction_cost, english));
     advanced_row(result, "Asset ID", std::to_string(entity.asset_id));
     advanced_row(result, "Building generation", std::to_string(entity.generation));
     advanced_row(result, "Variation seed", std::to_string(entity.variation_seed));

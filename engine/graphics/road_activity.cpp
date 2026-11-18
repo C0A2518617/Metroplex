@@ -160,9 +160,12 @@ struct ActivityTerrainCache {
                 // A wide shot can exceed the persistent budget. Do not let a
                 // sequential scan evict every useful tile on every update.
                 // Remaining samples still share this job's canonical cache.
-                if (tiles.at(recency.back()).generation == generation)
-                    return fallback.sample(x, z);
-                tiles.erase(recency.back());
+                auto oldest = tiles.find(recency.back());
+                if (oldest != tiles.end()) {
+                    if (oldest->second.generation == generation)
+                        return fallback.sample(x, z);
+                    tiles.erase(oldest);
+                }
                 recency.pop_back();
             }
             recency.push_front(key);
@@ -1353,15 +1356,18 @@ RoadRenderMesh build_representative_road_activity(
                         candidate.steering=std::clamp(std::atan(curvature*vehicle_dimensions(candidate).wheelbase),-.48,.48);
                     }
                     if(route_cache && config.smooth_vehicle_steering) {
-                        auto& accepted=route_cache->actor_motion.at(stable_id);
-                        if(visual_time_seconds>=accepted.steering_time_seconds) {
-                            if(std::isfinite(accepted.steering_time_seconds))
-                                accepted.steering+=std::clamp(candidate.steering-accepted.steering,
-                                    -.8*(visual_time_seconds-accepted.steering_time_seconds),
-                                    .8*(visual_time_seconds-accepted.steering_time_seconds));
-                            else accepted.steering=candidate.steering;
-                            accepted.steering_time_seconds=visual_time_seconds;
-                            candidate.steering=accepted.steering;
+                        if (const auto motion_it = route_cache->actor_motion.find(stable_id);
+                            motion_it != route_cache->actor_motion.end()) {
+                            auto& accepted = motion_it->second;
+                            if(visual_time_seconds>=accepted.steering_time_seconds) {
+                                if(std::isfinite(accepted.steering_time_seconds))
+                                    accepted.steering+=std::clamp(candidate.steering-accepted.steering,
+                                        -.8*(visual_time_seconds-accepted.steering_time_seconds),
+                                        .8*(visual_time_seconds-accepted.steering_time_seconds));
+                                else accepted.steering=candidate.steering;
+                                accepted.steering_time_seconds=visual_time_seconds;
+                                candidate.steering=accepted.steering;
+                            }
                         }
                         // A historical request is a deterministic sample,
                         // never the front-axle pose accepted in its future.

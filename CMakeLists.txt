@@ -6,6 +6,7 @@ if(NOT METROPLEX_PRODUCT_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
     message(FATAL_ERROR "VERSION must contain one semantic version such as 0.1.0")
 endif()
 project(Metroplex VERSION "${METROPLEX_PRODUCT_VERSION}" LANGUAGES CXX)
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
 if(MSVC)
     # Apply before vendor subdirectories too: /showIncludes uses UTF-8 with
@@ -814,7 +815,7 @@ target_include_directories(metroplex_lod_quality_tests PRIVATE "${CMAKE_SOURCE_D
 add_executable(metroplex_index_storage_tests tests/index_storage_tests.cpp)
 target_include_directories(metroplex_index_storage_tests PRIVATE "${CMAKE_SOURCE_DIR}")
 if(BUILD_TESTING)
-    add_test(NAME metroplex_runtime_asset_pipeline_tests COMMAND python3 "${CMAKE_SOURCE_DIR}/tests/runtime_asset_pipeline_tests.py")
+    add_test(NAME metroplex_runtime_asset_pipeline_tests COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/runtime_asset_pipeline_tests.py")
     set_tests_properties(metroplex_runtime_asset_pipeline_tests PROPERTIES ENVIRONMENT "CMAKE_COMMAND=${CMAKE_COMMAND}")
 endif()
 
@@ -911,7 +912,7 @@ if(WIN32)
     endforeach()
     add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/bc7-compiled.stamp"
         BYPRODUCTS ${METROPLEX_BC7_OUTPUTS}
-        COMMAND python3 "${CMAKE_SOURCE_DIR}/scripts/compile_bc7_textures.py"
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/compile_bc7_textures.py"
             --root "${CMAKE_SOURCE_DIR}"
             --output "${METROPLEX_STAGED_ASSET_ROOT}/textures/bc7"
             --texconv "${CMAKE_SOURCE_DIR}/build/tools/DirectXTex/texconv.exe"
@@ -1134,7 +1135,7 @@ if(BUILD_TESTING)
             ENVIRONMENT "LOCALAPPDATA=${CMAKE_CURRENT_BINARY_DIR}/placed_asset_live_restore_profile"
             LABELS "save;asset-builder;regression;dx12;live-restore")
         add_test(NAME metroplex_fatal_diagnostic
-            COMMAND python3 "${CMAKE_SOURCE_DIR}/scripts/verify_fatal_diagnostic.py"
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/verify_fatal_diagnostic.py"
                 --executable $<TARGET_FILE:metroplex>
                 --profile "${CMAKE_CURRENT_BINARY_DIR}/fatal_diagnostic_profile")
         set_tests_properties(metroplex_fatal_diagnostic PROPERTIES

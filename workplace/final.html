@@ -1283,7 +1283,7 @@
       <div class="system-window-head"><span>Metroplex Control Panel</span><span>設定</span></div>
       <div class="system-window-body">
         <div class="system-kicker">表示・操作・保存 / SYSTEM SETTINGS</div>
-        <div class="system-row"><span class="system-label">表示言語</span><div class="system-controls"><select class="system-select" id="systemLanguage"><option value="ja-JP">日本語</option><option value="en-US">English</option></select></div></div>
+        <div class="system-row"><span class="system-label">表示言語</span><div class="system-controls"><select class="system-select" id="systemLanguage"><option value="ja-JP">日本語</option><option value="en-US">English</option><option value="zh-CN">简体中文</option><option value="zh-TW">繁體中文</option><option value="ko-KR">한국어</option><option value="de-DE">Deutsch</option><option value="fr-FR">Français</option><option value="es-ES">Español (España)</option><option value="es-419">Español (Latinoamérica)</option><option value="pt-BR">Português (Brasil)</option><option value="pt-PT">Português</option><option value="ru-RU">Русский</option><option value="pl-PL">Polski</option><option value="it-IT">Italiano</option><option value="nl-NL">Nederlands</option><option value="tr-TR">Türkçe</option><option value="uk-UA">Українська</option><option value="cs-CZ">Čeština</option><option value="hu-HU">Magyar</option><option value="ro-RO">Română</option><option value="bg-BG">Български</option><option value="el-GR">Ελληνικά</option><option value="sv-SE">Svenska</option><option value="da-DK">Dansk</option><option value="fi-FI">Suomi</option><option value="nb-NO">Norsk</option><option value="th-TH">ไทย</option><option value="vi-VN">Tiếng Việt</option><option value="id-ID">Bahasa Indonesia</option></select></div></div>
         <div class="system-row"><span class="system-label">表示モード</span><div class="system-controls"><button class="system-btn" id="settingsFullscreen" data-system-control="SettingsFullscreen">フルスクリーン —</button><strong class="system-value" id="settingsResolution">—</strong></div></div>
         <div class="system-row"><span class="system-label" id="materialThemeLabel">UI Theme / テーマ</span><div class="system-controls material-theme-options" role="group" aria-labelledby="materialThemeLabel"><button type="button" class="system-btn" data-material-choice="glass" aria-pressed="true">Glass</button><button type="button" class="system-btn" data-material-choice="glass-low" aria-pressed="false">Glass(Low)</button><button type="button" class="system-btn" data-material-choice="modern" aria-pressed="false">Modern</button></div></div>
         <div class="system-row"><span class="system-label" id="themeColorsLabel">3Dの選択・プレビュー色</span><div class="system-controls"><label><span id="themeColorLabel">塗り</span> <input id="themeColor" type="color" value="#38cfff"></label><label><span id="themeAccentColorLabel">縁取り</span> <input id="themeAccentColor" type="color" value="#d4f8ff"></label></div></div>
@@ -1357,12 +1357,14 @@
         <div class="system-row"><span class="system-label">ゲーム・エンジン</span><strong>Metroplex project contributors</strong></div>
         <div class="system-row"><span class="system-label">UIアイコン</span><strong>Tabler Icons — MIT License</strong></div>
         <div class="system-row"><span class="system-label">Web UI</span><strong>Microsoft Edge WebView2 / React</strong></div>
+        <div class="system-row"><span class="system-label">ネイティブUI / 文字描画</span><strong>RmlUi — MIT License / FreeType Project — FreeType License</strong></div>
+        <div class="system-row"><span class="system-label">フォント</span><strong>Inter / Noto Sans JP — SIL Open Font License 1.1</strong></div>
         <div class="system-row"><span class="system-label">日本の標高</span><strong>地理院タイル（標高タイル）を加工して作成</strong></div>
+        <div class="system-row"><span class="system-label">地理データ</span><strong>OpenStreetMap contributors — Open Database License (ODbL)</strong></div>
         <div class="system-row"><span class="system-label">音響</span><strong>Metroplex procedural SFX / credited source material</strong></div>
-        <div class="system-row"><span class="system-label">鉄道メロディ</span><strong>GPT制作（01～09、接近チャイム）</strong></div>
-        <div class="system-row"><span class="system-label">ドア音</span><strong>提供された家庭のドア録音</strong></div>
+        <div class="system-row"><span class="system-label">鉄道メロディ</span><strong>Metroplex オリジナル発車メロディ（01～09、接近チャイム）</strong></div>
+        <div class="system-row"><span class="system-label">車両・環境収録音</span><strong>ドア開閉音・走行継目音：開発者独自収録素材</strong></div>
         <div class="system-row"><span class="system-label">接近効果音</span><strong>効果音ラボ（notice_train.wav）</strong></div>
-        <div class="system-row"><span class="system-label">走行継目音</span><strong>ユーザー本人の電車録音</strong></div>
         <div class="system-row"><span class="system-label">鉄道放送</span><strong>VOICEVOX:冥鳴ひまり</strong></div>
         <div class="system-row"><span class="system-label">バージョン</span><strong id="creditsVersion">—</strong></div>
         <div class="system-row"><span class="system-label">ビルド</span><strong id="creditsCommit">—</strong></div>
@@ -1446,6 +1448,7 @@
 </section>
 <script src="legacy/asset-builder.js"></script>
 <script src="localization.js"></script>
+<script src="locales_bundle.js"></script>
 <script src="icons/metroplex_ui_icons.js"></script>
 <script src="web_icons.js"></script>
 <script src="legacy/pro-camera.js"></script>

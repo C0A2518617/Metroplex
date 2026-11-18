@@ -2,6 +2,7 @@
 
 #include "engine/terrain/terrain_blueprint.h"
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -151,9 +152,31 @@ struct TerrainPage {
     // render_content_hash() runs several times per frame, and hashing every height of every edited page made
     // it cost milliseconds that grew with the amount of terrain the player had edited. The page hash is kept
     // until the page is handed out mutably (TerrainHeightfield::ensure_resident invalidates it).
-    mutable std::uint64_t cached_state_hash_value = 0;
-    mutable bool cached_state_hash_valid = false;
-    void invalidate_state_hash() const noexcept { cached_state_hash_valid = false; }
+    struct CachedStateHash {
+        mutable std::atomic<std::uint64_t> value{0U};
+        mutable std::atomic<bool> valid{false};
+        CachedStateHash() noexcept = default;
+        CachedStateHash(const CachedStateHash& other) noexcept
+            : value(other.value.load(std::memory_order_relaxed)),
+              valid(other.valid.load(std::memory_order_acquire)) {}
+        CachedStateHash(CachedStateHash&& other) noexcept
+            : value(other.value.load(std::memory_order_relaxed)),
+              valid(other.valid.load(std::memory_order_acquire)) {}
+        CachedStateHash& operator=(const CachedStateHash& other) noexcept {
+            value.store(other.value.load(std::memory_order_relaxed), std::memory_order_relaxed);
+            valid.store(other.valid.load(std::memory_order_acquire), std::memory_order_release);
+            return *this;
+        }
+        CachedStateHash& operator=(CachedStateHash&& other) noexcept {
+            value.store(other.value.load(std::memory_order_relaxed), std::memory_order_relaxed);
+            valid.store(other.valid.load(std::memory_order_acquire), std::memory_order_release);
+            return *this;
+        }
+    };
+    CachedStateHash cached_state_hash_{};
+    void invalidate_state_hash() const noexcept {
+        cached_state_hash_.valid.store(false, std::memory_order_release);
+    }
     [[nodiscard]] std::uint64_t cached_state_hash() const noexcept;
 
     [[nodiscard]] bool validate() const noexcept;

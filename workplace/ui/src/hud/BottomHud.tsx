@@ -323,14 +323,23 @@ function NewsBar({ snapshot, feed, english, t, onAdviser }: {
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [hover, setHover] = useState(false);
   // Keep the item being read in place when new items arrive.
+  const newsRef = useRef(news);
+  newsRef.current = news;
   const index = Math.max(0, news.findIndex(item => item.id === currentId));
   const item = news[index];
   const step = (delta: number) => news.length && setCurrentId(news[(index + delta + news.length) % news.length].id);
   useEffect(() => {
     if (hover || news.length < 2) return;
-    const timer = window.setInterval(() => step(1), 7000);
+    const timer = window.setInterval(() => {
+      const items = newsRef.current;
+      if (items.length < 2) return;
+      setCurrentId(prev => {
+        const current = Math.max(0, items.findIndex(entry => entry.id === prev));
+        return items[(current + 1) % items.length].id;
+      });
+    }, 7000);
     return () => window.clearInterval(timer);
-  });
+  }, [hover, news.length]);
   const demand = snapshot.demand?.values ?? [];
   const balance = (snapshot.revenue ?? 0) - (snapshot.expenses ?? 0);
   const history = snapshot.history;

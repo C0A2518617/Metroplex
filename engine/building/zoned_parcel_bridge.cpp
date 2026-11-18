@@ -78,7 +78,8 @@ public:
             for (const auto* designation : found->second) consider(designation);
         for (const auto* designation : oversized_) consider(designation);
         return winner != nullptr && winner->priority >= 3 &&
-            building_use(winner->type) == use;
+            building_use(winner->type == land_use::ZoningDesignationType::Auto ?
+                winner->resolved_type : winner->type) == use;
     }
 private:
     std::unordered_map<ZoningBinKey,
@@ -332,7 +333,9 @@ std::vector<ParcelFormationInput> build_zoned_parcel_formation(
 
     std::map<GroupKey, std::vector<FrontageCell>> groups;
     for (const auto& designation : zoning.designations()) {
-        const auto use = building_use(designation.type);
+        const auto effective_type = designation.type == land_use::ZoningDesignationType::Auto ?
+            designation.resolved_type : designation.type;
+        const auto use = building_use(effective_type);
         if (static_cast<std::size_t>(use) >= BuildingUseCount) continue;
         ++result_metrics.zoning_cells;
         const auto center = land_use::zoning_rect_center(designation.area);

@@ -21,6 +21,10 @@ assets listed below.
 | Node.js / npm | https://nodejs.org/ | Build toolchain | Various | Locked Web UI dependency installation |
 | TypeScript / Vite / Vitest | Project lockfile | Locked by `workplace/ui/package-lock.json` | Various permissive licenses | Web UI compilation and tests; not shipped as build tools |
 | Sound Effect Lab | https://soundeffect-lab.info/ | Source files listed in `assets_source/audio_sources/PROVENANCE.md` | Site terms | Identified ambient audio in the commercial game; not exposed as a reusable sound library |
+| FreeType | https://freetype.org/ | Pinned archive (`534ad3456055ee1f65ecde3bcf22a656a31514d1`) | FreeType License (FTL) | Font rasterization for RmlUi construction UI |
+| RmlUi | https://github.com/mikke89/RmlUi | Pinned archive (`ba95ffe8bfb6370efb2cdcca927eaad4710c5413`) | MIT | Native retained construction HUD / prototype UI (`METROPLEX_ENABLE_RMLUI_CONSTRUCTION` / `METROPLEX_ENABLE_RMLUI_PROTOTYPE`) |
+| OpenStreetMap contributors | https://www.openstreetmap.org/copyright | Offline cached extracts (`assets_source/geodata/pv_*.json`) | ODbL 1.0 | Offline promotional/benchmark city map inputs (`scripts/build_pv_city_maps.py`); no runtime Overpass requests |
+| Geospatial Information Authority of Japan (GSI Tiles) | https://maps.gsi.go.jp/development/ | DEM10B / Global Map DEM (`assets_source/geodata/README.md`) | GSI Terms of Use | Offline Japanese national terrain elevation geodata baking (`assets/geodata/japan_national.mjp`) |
 
 Release effects are generated from code in `scripts/generate_project_sfx.py`.
 They do not derive from imported audio; the generated SHA-256 manifest ships
@@ -129,3 +133,20 @@ Component origins, pinned versions and checksums are recorded in
 `assets_source/voicevox/README.md`. Preserve the component-specific LICENSE,
 TERMS, third-party notices and dictionary COPYING files and the voice credit;
 check the included model/character conditions before public distribution.
+
+## FreeType
+
+- Purpose: font rasterization for the native RmlUi construction controls and RmlUi prototype (`tools/rmlui_probe/CMakeLists.txt`).
+- Upstream: https://freetype.org/ (pinned SHA-256 `FA3BE35DCD192C98C29531ECEA16AD4CBC24B4D24694F52DB905C83FCC0E3FA5` from commit `534ad3456055ee1f65ecde3bcf22a656a31514d1`).
+- License: FreeType License (FTL), `docs/FTL.TXT` in the fetched archive (`rmlui_probe/FreeType-LICENSE.txt` when staged for probe).
+
+## RmlUi
+
+- Purpose: native HTML/CSS-style construction UI and probe (`METROPLEX_ENABLE_RMLUI_CONSTRUCTION` / `METROPLEX_ENABLE_RMLUI_PROTOTYPE`).
+- Upstream: https://github.com/mikke89/RmlUi (pinned SHA-256 `ED3162EF67D24B7D91557D710B3734433CFC2A8659C55B4D68A11DE38B178487` from commit `ba95ffe8bfb6370efb2cdcca927eaad4710c5413`).
+- License: MIT License (`LICENSE.txt` and `Backends/RmlUi_DirectX/LICENSE.txt`).
+
+## OpenStreetMap and GSI Tiles (offline geodata sources)
+
+- **OpenStreetMap contributors** (ODbL 1.0, https://www.openstreetmap.org/copyright): offline cached extracts (`assets_source/geodata/pv_tokyo.json`, `assets_source/geodata/pv_new_york.json`) converted offline by `scripts/build_pv_city_maps.py`. The runtime makes no live OpenStreetMap or Overpass network requests.
+- **Geospatial Information Authority of Japan (GSI Tiles)**: offline terrain elevation tiles (DEM10B / Global Map DEM, `assets_source/geodata/README.md`) used during build-time geodata generation (`assets/geodata/japan_national.mjp`), subject to GSI Terms of Use (https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html).

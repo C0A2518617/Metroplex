@@ -98,10 +98,19 @@ void settings_restart_and_schema_tests(const std::filesystem::path& root) {
         rejected.language == "ja" && rejected.width == 1280U,
         "unsupported settings recover to defaults");
 
+    const auto french_language = root / "settings" / "french-language.ini";
+    {
+        std::ofstream out(french_language, std::ios::trunc);
+        out << "version=2\nlanguage=fr\n";
+    }
+    SettingsState loaded_fr = settings;
+    require(load_settings(french_language, loaded_fr, &error) && loaded_fr.language == "fr",
+        "supported non-ja/en Steam language loads");
+
     const auto invalid_language = root / "settings" / "invalid-language.ini";
     {
         std::ofstream out(invalid_language, std::ios::trunc);
-        out << "version=2\nlanguage=fr\n";
+        out << "version=2\nlanguage=ar\n";
     }
     rejected = settings;
     require(!load_settings(invalid_language, rejected, &error),

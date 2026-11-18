@@ -21,7 +21,7 @@
     urgent:['緊急','Urgent','#ed9b8b','#562f2d'],
     pleased:['良い知らせ','Good news','#b9d795','#3b4e30']
   };
-  const english = () => (window.MetroplexI18n?.locale || 'ja-JP').startsWith('en');
+  const english = () => !(window.MetroplexI18n?.locale || 'ja-JP').toLowerCase().startsWith('ja');
   const profiles = {
     utilities:{id:'takumi-arai',ja:'新井 匠',en:'Takumi Arai'},
     fire:{id:'daichi-kuroda',ja:'黒田 大地',en:'Daichi Kuroda'},

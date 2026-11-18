@@ -23,9 +23,9 @@ enum class SharedServiceKind : std::uint8_t { Civic, Utilities, Transit };
 struct MunicipalityDefinition {
     MunicipalityId id = 0;
     std::array<char, 48> name{};
-    double property_tax_rate = 0.010;
-    double income_tax_rate = 0.006;
-    double sales_tax_rate = 0.004;
+    double property_tax_rate = 0.014;
+    double income_tax_rate = 0.06;
+    double sales_tax_rate = 0.01;
 };
 
 struct IntermunicipalAgreement {

@@ -83,6 +83,7 @@ $required = @(
     'web_ui\legacy\city-networks.js',
     'web_ui\legacy\regional-network.js',
     'web_ui\localization.js',
+    'web_ui\locales_bundle.js',
     'web_ui\app\metroplex-ui.js',
     'web_ui\app\metroplex-ui.css',
     'web_ui\REACT-LICENSE.txt',
@@ -114,6 +115,10 @@ $required = @(
     'assets\ui\icons\metroplex_ui_icons.masset'
 )
 foreach ($file in $required) { if (-not (Test-Path -LiteralPath (Join-Path $root $file) -PathType Leaf)) { throw "Missing package file: $file" } }
+$thirdPartyNotices = Get-Content -LiteralPath (Join-Path $root 'licenses\Third-Party-Notices.md') -Raw
+if ($thirdPartyNotices -notmatch 'FreeType' -or $thirdPartyNotices -notmatch 'RmlUi') {
+    throw 'Third-Party-Notices.md is missing required FreeType or RmlUi attributions'
+}
 & python3 (Join-Path $PSScriptRoot 'runtime_assets.py') --runtime $root
 if ($LASTEXITCODE -ne 0) { throw 'Runtime asset inventory validation failed' }
 & python3 (Join-Path $PSScriptRoot 'verify_bc7_textures.py') --runtime $root

@@ -76,7 +76,8 @@ private:
 
 [[nodiscard]] InspectionModel inspect_building(const building::BuildingEntity& entity,
     const building::ParcelRecord* parcel = nullptr, const building::ParcelDevelopmentInput* environment = nullptr,
-    std::uint8_t utility_access = 7, std::array<double,3> utility_rates = {-1,-1,-1});
+    std::uint8_t utility_access = 7, std::array<double,3> utility_rates = {-1,-1,-1},
+    std::string_view language = "ja");
 [[nodiscard]] InspectionModel inspect_parcel(const building::ParcelRecord& parcel);
 [[nodiscard]] InspectionModel inspect_road(const transport::RoadSourceSegment& segment,
     double length, double passenger_flow, double freight_flow, double volume_capacity);

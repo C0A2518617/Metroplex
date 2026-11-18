@@ -3,7 +3,30 @@
 
   const STORAGE_KEY = 'metroplex.ui.locale';
   const DEFAULT_LOCALE = 'ja-JP';
-  const SUPPORTED = new Set(['ja-JP', 'en-US']);
+  const LANGUAGE_TO_BCP47 = {
+    ja: 'ja-JP', en: 'en-US', 'zh-CN': 'zh-CN', 'zh-TW': 'zh-TW', ko: 'ko-KR',
+    de: 'de-DE', fr: 'fr-FR', es: 'es-ES', 'es-419': 'es-419',
+    'pt-BR': 'pt-BR', pt: 'pt-PT', ru: 'ru-RU', pl: 'pl-PL', it: 'it-IT',
+    nl: 'nl-NL', tr: 'tr-TR', uk: 'uk-UA', cs: 'cs-CZ', hu: 'hu-HU',
+    ro: 'ro-RO', bg: 'bg-BG', el: 'el-GR', sv: 'sv-SE', da: 'da-DK',
+    fi: 'fi-FI', no: 'nb-NO', th: 'th-TH', vi: 'vi-VN', id: 'id-ID'
+  };
+  const BCP47_TO_LANGUAGE = Object.fromEntries(
+    Object.entries(LANGUAGE_TO_BCP47).map(([lang, bcp]) => [bcp, lang])
+  );
+  const SUPPORTED = new Set(Object.values(LANGUAGE_TO_BCP47));
+  const languageToBcp47 = value => {
+    const raw = String(value || '').trim();
+    if (!raw) return '';
+    if (LANGUAGE_TO_BCP47[raw]) return LANGUAGE_TO_BCP47[raw];
+    return SUPPORTED.has(raw) ? raw : '';
+  };
+  const bcp47ToLanguage = value => {
+    const raw = String(value || '').trim();
+    if (!raw) return '';
+    if (BCP47_TO_LANGUAGE[raw]) return BCP47_TO_LANGUAGE[raw];
+    return LANGUAGE_TO_BCP47[raw] ? raw : '';
+  };
 
   // Japanese remains the source language of the current Web UI. Keeping the
   // source phrase beside its translation lets legacy UI handlers recover the
@@ -983,7 +1006,23 @@
     '樹木':'Tree', '標高':'Elevation', '植えられた木':'Planted tree', '街の緑':'Urban greenery',
     '駅を利用する人':'Station passenger', 'お店を訪れる人':'Shop visitor', '歩行者':'Pedestrian', '駅':'Station',
     'プリセットを選んで編集してください':'Select a preset to edit.',
-    'Reduce motion / 動きを抑える':'Reduce motion'
+    'Reduce motion / 動きを抑える':'Reduce motion',
+    '简体中文':'简体中文',
+    '繁體中文':'繁體中文',
+    'ネイティブUI / 文字描画':'Native UI / Text Rendering',
+    'フォント':'Fonts',
+    '地理データ':'Geographic Data',
+    '車両・環境収録音':'Vehicle & Field Recordings',
+    'Metroplex オリジナル発車メロディ（01～09、接近チャイム）':'Metroplex original departure melodies (01–09, approach chimes)',
+    'ドア開閉音・走行継目音：開発者独自収録素材':'Door and rail-joint audio: original developer field recordings',
+    '電気':'Power',
+    '上水':'Water',
+    '下水':'Sewage',
+    '発展に必要な供給':'Utilities required for growth',
+    '未接続 / 地区供給率 0%':'Disconnected / District supply 0%',
+    '接続経路あり / 地区供給率未確認':'Connected / District supply unverified',
+    '接続・供給率未確認（道路情報なし）':'Connection & supply unverified (no road data)',
+    '電気・上水・下水の3系統すべてが必要です':'Power, water, and sewage are all required'
   }));
 
   // Exact translations take precedence. These fragments cover composed live
@@ -1029,9 +1068,12 @@
     '都市統計':'CITY ANALYTICS'
   }));
 
+  const sortedEnglishFragments = [...fragments.entries()].sort((a, b) => b[0].length - a[0].length);
   const reverseEnglish = new Map();
   for (const [ja, en] of english) if (!reverseEnglish.has(en)) reverseEnglish.set(en, ja);
   const localeTables = new Map([['en-US', english]]);
+  const localeFragments = new Map([['en-US', sortedEnglishFragments]]);
+  const localeUnits = new Map();
   const keyTables = new Map();
   const textSources = new WeakMap();
   const attributeSources = new WeakMap();
@@ -1042,30 +1084,69 @@
   const storedLocale = () => {
     try {
       const value = localStorage.getItem(STORAGE_KEY);
-      return SUPPORTED.has(value) ? value : DEFAULT_LOCALE;
+      return languageToBcp47(value) || DEFAULT_LOCALE;
     } catch (_) { return DEFAULT_LOCALE; }
   };
   let locale = storedLocale();
 
+  const applyUnits = (text, targetLocale) => {
+    const units = localeUnits.get(targetLocale) || {};
+    const repl = (key, enFallback) => units[key] || enFallback;
+    return text
+      .replace(/([0-9,.]+)棟/g, repl('buildings', '$1 buildings'))
+      .replace(/([0-9,.]+)人/g, repl('people', '$1 people'))
+      .replace(/([0-9,.]+)駅/g, repl('stations', '$1 stations'))
+      .replace(/([0-9,.]+)本/g, repl('roads', '$1 roads'))
+      .replace(/([0-9,.]+)点/g, repl('points', '$1 points'))
+      .replace(/([0-9,.]+)セル/g, repl('cells', '$1 cells'))
+      .replace(/([0-9,.]+)区画/g, repl('parcels', '$1 parcels'))
+      .replace(/([0-9,.]+)両/g, repl('cars', '$1 cars'))
+      .replace(/([0-9,.]+)件/g, repl('items', '$1'))
+      .replace(/([0-9,.]+)分/g, repl('minutes', '$1 min'))
+      .replace(/([0-9,.]+)年後/g, repl('yearsLater', '$1y'))
+      .replace(/([0-9,.]+)年/g, repl('years', '$1y'))
+      .replace(/\/月/g, repl('perMonth', '/month'))
+      .replace(/\/時/g, repl('perHour', '/hr'));
+  };
+
   const translateString = (source, targetLocale = locale) => {
     const value = String(source ?? '');
     if (targetLocale === 'ja-JP') return reverseEnglish.get(value) || value;
-    const table = localeTables.get(targetLocale) || english;
-    const exact = table.get(value) ?? english.get(value);
-    if (exact) return exact;
-    let translated = value;
-    [...fragments.entries()].sort((a, b) => b[0].length - a[0].length)
-      .forEach(([ja, en]) => { translated = translated.split(ja).join(en); });
-    translated = translated
-      .replace(/([0-9,.]+)棟/g, '$1 buildings')
-      .replace(/([0-9,.]+)人/g, '$1 people')
-      .replace(/([0-9,.]+)駅/g, '$1 stations')
-      .replace(/([0-9,.]+)本/g, '$1 roads')
-      .replace(/([0-9,.]+)点/g, '$1 points')
-      .replace(/([0-9,.]+)セル/g, '$1 cells')
-      .replace(/([0-9,.]+)区画/g, '$1 parcels')
-      .replace(/\/月/g, '/month');
-    return translated;
+    const table = localeTables.get(targetLocale);
+    const jaKey = reverseEnglish.get(value);
+    if (table) {
+      const hit = table.get(value) ?? (jaKey ? table.get(jaKey) : undefined);
+      if (hit !== undefined) return hit;
+    }
+    const enFallback = english.get(value);
+    if (enFallback !== undefined) {
+      if (table) {
+        const viaEn = table.get(enFallback);
+        if (viaEn !== undefined) return viaEn;
+      }
+      return enFallback;
+    }
+    let translated = jaKey || value;
+    const targetFrags = localeFragments.get(targetLocale);
+    if (targetFrags) {
+      targetFrags.forEach(([k, v]) => { translated = translated.split(k).join(v); });
+    }
+    sortedEnglishFragments.forEach(([ja, en]) => { translated = translated.split(ja).join(en); });
+    return applyUnits(translated, targetLocale);
+  };
+
+  const pairString = (ja, en, targetLocale = locale) => {
+    const loc = String(targetLocale || DEFAULT_LOCALE);
+    if (loc.toLowerCase().startsWith('ja')) return String(ja ?? '');
+    if (loc === 'en-US') return String(en ?? '');
+    const table = localeTables.get(loc);
+    const jaStr = String(ja ?? '');
+    const enStr = String(en ?? '');
+    const hit = table?.get(jaStr) ?? table?.get(enStr);
+    if (hit !== undefined) return hit;
+    const fragHit = translateString(jaStr, loc);
+    if (fragHit && fragHit !== jaStr && !/[\u3040-\u309f\u30a0-\u30ff]/.test(fragHit)) return fragHit;
+    return enStr;
   };
 
   const sourceString = value => reverseEnglish.get(String(value ?? '')) || String(value ?? '');
@@ -1125,7 +1206,8 @@
   };
 
   const setLocale = (nextLocale, options = {}) => {
-    const normalized = SUPPORTED.has(nextLocale) ? nextLocale : DEFAULT_LOCALE;
+    const candidate = languageToBcp47(nextLocale) || nextLocale;
+    const normalized = SUPPORTED.has(candidate) ? candidate : DEFAULT_LOCALE;
     if (normalized === locale) { translate(document, true); return; }
     locale = normalized;
     if (options.persist !== false) {
@@ -1137,15 +1219,28 @@
     }));
   };
 
-  const registerLocale = (code, entries = {}, keyEntries = {}) => {
+  const registerLocale = (code, entries = {}, optionsOrKeys = {}) => {
     if (typeof code !== 'string' || !code.trim()) return;
     const normalized = code.trim();
     SUPPORTED.add(normalized);
     const phraseTable = localeTables.get(normalized) || new Map();
     for (const [k, v] of Object.entries(entries)) phraseTable.set(k, String(v));
     localeTables.set(normalized, phraseTable);
+    const hasRichOptions = optionsOrKeys && typeof optionsOrKeys === 'object' &&
+      ('fragments' in optionsOrKeys || 'units' in optionsOrKeys || 'keys' in optionsOrKeys);
+    if (hasRichOptions) {
+      if (optionsOrKeys.fragments && typeof optionsOrKeys.fragments === 'object') {
+        const combined = new Map(localeFragments.get(normalized) || []);
+        for (const [k, v] of Object.entries(optionsOrKeys.fragments)) combined.set(k, String(v));
+        localeFragments.set(normalized, [...combined.entries()].sort((a, b) => b[0].length - a[0].length));
+      }
+      if (optionsOrKeys.units && typeof optionsOrKeys.units === 'object') {
+        localeUnits.set(normalized, { ...(localeUnits.get(normalized) || {}), ...optionsOrKeys.units });
+      }
+    }
+    const rawKeys = hasRichOptions ? (optionsOrKeys.keys || {}) : (optionsOrKeys || {});
     const keyTable = keyTables.get(normalized) || new Map();
-    for (const [k, v] of Object.entries(keyEntries)) keyTable.set(k, String(v));
+    for (const [k, v] of Object.entries(rawKeys)) keyTable.set(k, String(v));
     keyTables.set(normalized, keyTable);
   };
 
@@ -1165,8 +1260,11 @@
     registerLocale,
     translate,
     text: translateString,
+    pair: pairString,
     key: translateKey,
     source: sourceString,
+    languageToBcp47,
+    bcp47ToLanguage,
     number: value => Number(value || 0).toLocaleString(locale),
     formatDate: value => new Intl.DateTimeFormat(locale).format(value)
   };

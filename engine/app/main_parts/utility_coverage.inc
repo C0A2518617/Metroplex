@@ -1139,7 +1139,7 @@
         };
         const auto confirm_leave_active_city = [&](bool exit_to_desktop) {
             if (!interactive_window_mode || !game_active) return true;
-            const std::wstring prompt = shipping_settings.language == "en" ?
+            const std::wstring prompt = !ui::is_japanese_language(shipping_settings.language) ?
                 std::wstring{L"Save the current city before "} +
                     (exit_to_desktop ? L"exiting to the desktop" :
                         L"returning to the title screen") +

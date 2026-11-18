@@ -731,7 +731,7 @@ window.applySystemScreens = state => {
   document.getElementById('newWorldWaterDown').disabled = !newWorld.waterAdjustable;
   document.getElementById('newWorldWaterUp').disabled = !newWorld.waterAdjustable;
   const tutorialCourse = localized(newWorld.tutorialCourse || 'はじめての都市');
-  const english = (window.MetroplexI18n?.locale || 'ja-JP').toLowerCase().startsWith('en');
+  const english = !(window.MetroplexI18n?.locale || 'ja-JP').toLowerCase().startsWith('ja');
   document.getElementById('newWorldKicker').textContent = newWorld.tutorialEnabled
     ? uiString('都市生成設定 / ガイド付き', 'NEW CITY / GUIDED')
     : localized('都市生成設定 / WORLD GENERATION');
@@ -803,7 +803,8 @@ document.querySelectorAll('[data-title-control]').forEach(button => {
 });
 const uiSource = value => window.MetroplexI18n?.source(value) || String(value ?? '');
 const uiLocale = () => window.MetroplexI18n?.locale || 'ja-JP';
-const uiString = (ja, en) => uiLocale().toLowerCase().startsWith('ja') ? ja : en;
+const uiString = (ja, en) => window.MetroplexI18n?.pair ?
+  window.MetroplexI18n.pair(ja, en) : (uiLocale().toLowerCase().startsWith('ja') ? ja : en);
 const uiText = value => window.MetroplexI18n?.text(value) || String(value ?? '');
 let pendingDataHoverEvent = null;
 let dataHoverAnimationFrame = 0;
@@ -2791,8 +2792,12 @@ window.applyUtilityManagement=value=>{
 function renderUtilityManagement() {
   const report=document.getElementById('utilityManagementReport');if(!report)return;
   if(!utilityManagement){report.textContent=uiText('診断を取得中…');report.utilityMarkup=null;return;}
-  const state=utilityManagement, en=uiLocale().startsWith('en');
-  const text=(ja,english)=>en?english:ja;
+  const state=utilityManagement;
+  const text=(ja,english)=>(typeof uiString === 'function'
+    ? uiString(ja, english)
+    : (typeof window !== 'undefined' && window.MetroplexI18n?.pair
+      ? window.MetroplexI18n.pair(ja, english)
+      : (uiLocale().toLowerCase().startsWith('ja') ? ja : english)));
   const number=v=>Number(v||0).toLocaleString(uiLocale(),{maximumFractionDigits:1});
   const kinds=[text('電力','Power'),text('上水','Water'),text('下水','Sewage')];
   const costs=[...kinds,text('ごみ','Waste'),text('公園・広場','Parks'),text('外部契約','Import contract')];
@@ -3121,7 +3126,7 @@ function formatVal(v, unit, locale = uiLocale()) {
   if (unit === '%') return formatPercent(v);
   if (unit === 'index') return String(Math.round(v));
   if (unit === '°C') return Math.round(v) + '°C';
-  if (unit === '$') return (v < 0 ? '−$' : '$') + Math.abs(Math.round(v)).toLocaleString(locale);
+  if (unit === '$') return formatYen(v);
   return Math.round(v).toLocaleString(locale);
 }
 function formatDelta(current, baseline, unit, locale = uiLocale()) {
@@ -3285,12 +3290,16 @@ function drawChart(key) {
       const group=utilityChartGroups[key].series;
       const capacity=key==='sewage'?Math.min(group.sewageCollectionCapacity.values.at(-1),group[capacityKey].values.at(-1)):group[capacityKey].values.at(-1);
       const forecast=forecastUtilityCapacity(group[demandKey].values,chartMonths,capacity);
-      const en=uiLocale().startsWith('en');
-      const forecastText=forecast.state==='shortage'?(en?'Demand already exceeds capacity.':'現在、需要が能力を超えています。'):
-        forecast.state==='growing'?(en?'Capacity reached in about '+forecast.months+' months at this trend.':'この増加ペースでは約'+forecast.months+'か月後に能力へ到達。'):
-        forecast.state==='stable'?(en?'No increasing demand trend.':'直近の需要は増加傾向ではありません。'):
-        (en?'Forecast needs 3 completed months of recorded demand.':'予測には記録済みの完了月が3か月必要です。');
-      utilityNote.textContent+=' '+forecastText+' '+(en?'Constant-capacity trend only; network bottlenecks are not predicted.':'能力一定の傾向試算です。断線・幹線の制約は予測に含みません。');
+      const pairChartText = (ja, en) => (typeof uiString === 'function'
+        ? uiString(ja, en)
+        : (typeof window !== 'undefined' && window.MetroplexI18n?.pair
+          ? window.MetroplexI18n.pair(ja, en)
+          : (uiLocale().toLowerCase().startsWith('ja') ? ja : en)));
+      const forecastText=forecast.state==='shortage'?pairChartText('現在、需要が能力を超えています。','Demand already exceeds capacity.'):
+        forecast.state==='growing'?pairChartText('この増加ペースでは約'+forecast.months+'か月後に能力へ到達。','Capacity reached in about '+forecast.months+' months at this trend.'):
+        forecast.state==='stable'?pairChartText('直近の需要は増加傾向ではありません。','No increasing demand trend.'):
+        pairChartText('予測には記録済みの完了月が3か月必要です。','Forecast needs 3 completed months of recorded demand.');
+      utilityNote.textContent+=' '+forecastText+' '+pairChartText('能力一定の傾向試算です。断線・幹線の制約は予測に含みません。','Constant-capacity trend only; network bottlenecks are not predicted.');
     }
   }
   const requestedSeries = seriesFor(key);
@@ -4329,7 +4338,11 @@ window.applyChallengeSnapshot = (challenges, progression = {}, crisis = {}, even
   // stable enum keys and numbers, so it never depends on stale translated text
   // from a save or on entries for features that do not exist in the catalog.
   const english = (window.MetroplexI18n?.locale || 'ja').toLowerCase().startsWith('en');
-  const pick = (ja, en) => english ? en : ja;
+  const pick = (ja, en) => (typeof uiString === 'function'
+    ? uiString(ja, en)
+    : (typeof window !== 'undefined' && window.MetroplexI18n?.pair
+      ? window.MetroplexI18n.pair(ja, en)
+      : (english ? en : ja)));
   lastProgressionExperience = { challenges, progression, crisis, events };
   const list = document.getElementById('challengeList');
   const state = document.getElementById('challengeState');
@@ -4767,7 +4780,7 @@ function renderSaveCatalog() {
   const sortMode = loadSort?.value || 'newest';
   const available = allEntries.length > 0;
   const locale = uiLocale();
-  const englishUi = locale.toLowerCase().startsWith('en');
+  const englishUi = !locale.toLowerCase().startsWith('ja');
   if (loadFilter) {
     loadFilter.placeholder = englishUi ? 'Search city name' : '都市名を検索';
     loadFilter.setAttribute('aria-label', englishUi ? 'Filter saved cities' : 'セーブデータを検索');

@@ -23,6 +23,42 @@
                         break;
                     }
                     ++utility_tick;
+                    if (utility_tick % 20U == 1U) {
+                        const double lod_chunk_size = zoning.config().chunk_world_size;
+                        const auto* focus_chunk = (std::isfinite(lod_chunk_size) && lod_chunk_size > 0.0 &&
+                            std::isfinite(camera.center_x) && std::isfinite(camera.center_y))
+                            ? utility_world.find_nearest_world_chunk(camera.center_x, camera.center_y, lod_chunk_size)
+                            : nullptr;
+                        if (focus_chunk != nullptr) {
+                            const auto focus_coord = focus_chunk->coord();
+                            const auto chunk_count = utility_world.chunks().size();
+                            std::vector<std::uint8_t> chunk_developed(chunk_count, 0U);
+                            for (const auto& building : parcel_buildings.buildings()) {
+                                if (building.lifecycle == building::BuildingLifecycleState::Demolished ||
+                                    building.lifecycle == building::BuildingLifecycleState::Vacant) continue;
+                                if (const auto* parcel = std::as_const(parcel_buildings).find(building.parcel);
+                                    parcel != nullptr && parcel->chunk_index < chunk_count)
+                                    chunk_developed[parcel->chunk_index] = 1U;
+                            }
+                            for (std::size_t chunk_index = 0; chunk_index < chunk_count; ++chunk_index) {
+                                const auto& chunk = utility_world.chunks()[chunk_index];
+                                const auto coord = chunk.coord();
+                                const auto current_state = chunk.state();
+                                const auto& aggregate = chunk.aggregate();
+                                const bool has_activity = aggregate.population > 0ULL ||
+                                    aggregate.households > 0ULL || chunk_developed[chunk_index] != 0U;
+                                const bool near_camera = std::abs(coord.x - focus_coord.x) <= 1 &&
+                                    std::abs(coord.y - focus_coord.y) <= 1;
+                                const bool allow_hot = aggregate.population <= 16'384ULL;
+                                const auto desired = !has_activity ? world::ChunkState::Cold :
+                                    (near_camera && allow_hot ? world::ChunkState::Hot : world::ChunkState::Warm);
+                                if (desired != current_state)
+                                    (void)utility_world.set_state(coord, desired);
+                                if (desired == world::ChunkState::Hot && chunk.resident())
+                                    (void)utility_world.set_resident(coord, false);
+                            }
+                        }
+                    }
                     refresh_regional_transport();
                     invalidate_stale_regional_construction_access();
                     regional_transport.advance(simulation_tick_period,
@@ -55,6 +91,8 @@
                     measure_simulation_phase(frame_simulation_diagnostics.rail_ms, [&] {
                         if (train_cab_view && train_cab_current_pose)
                             train_cab_previous_pose = train_cab_current_pose;
+                        if (train_cab_view && train_cab_current_eye_pose)
+                            train_cab_previous_eye_pose = train_cab_current_eye_pose;
                         rail_network.tick(utility_tick);
                         if (utility_tick % 20U == 0U) refresh_rail_demand();
                         rail_vertical_slice.tick(rail_network);
@@ -90,9 +128,14 @@
                                 if (!train_cab_previous_pose)
                                     train_cab_previous_pose = *pose;
                                 train_cab_current_pose = *pose;
+                                const auto eye_pose = select_leading_cab_pose(*pose);
+                                if (!train_cab_previous_eye_pose)
+                                    train_cab_previous_eye_pose = eye_pose;
+                                train_cab_current_eye_pose = eye_pose;
                                 ++cab_soak_diagnostics.pose_updates;
                             } else {
                                 train_cab_current_pose.reset();
+                                train_cab_current_eye_pose.reset();
                                 if (!perf_capture_path.empty())
                                     ++cab_soak_diagnostics.lost_pose_ticks;
                             }
@@ -138,6 +181,19 @@
                                 simulation::waste_tonnes_per_resident_day;
                             const auto city_population = std::max(1.0,
                                 static_cast<double>(utility_world.total_population()));
+                            std::array<double, economy::EssentialServiceCount> city_service_demand{};
+                            for (std::size_t j = 0; j < chunk_count; ++j) {
+                                const auto& cj = visual_civic.chunks()[j];
+                                city_service_demand[static_cast<std::size_t>(economy::EssentialService::Healthcare)] +=
+                                    cj.demand[static_cast<std::size_t>(civic::CivicServiceType::Healthcare)];
+                                city_service_demand[static_cast<std::size_t>(economy::EssentialService::Safety)] +=
+                                    cj.demand[static_cast<std::size_t>(civic::CivicServiceType::Police)] +
+                                    cj.demand[static_cast<std::size_t>(civic::CivicServiceType::Fire)];
+                                city_service_demand[static_cast<std::size_t>(economy::EssentialService::Education)] +=
+                                    cj.demand[static_cast<std::size_t>(civic::CivicServiceType::Education)];
+                                city_service_demand[static_cast<std::size_t>(economy::EssentialService::Waste)] +=
+                                    static_cast<double>(utility_world.chunks()[j].aggregate().population);
+                            }
                             for (std::size_t i = 0; i < chunk_count; ++i) {
                                 const auto& water = utility_loop.services()[i];
                                 const auto& power = power_loop.services()[i];
@@ -202,7 +258,8 @@
                                 const auto& firms = visual_economy.chunks()[i].firms;
                                 const auto demand_per_resident = [&](economy::EssentialService kind) {
                                     const auto slot = static_cast<std::size_t>(kind);
-                                    return service.demand[slot] / std::max(1.0, population);
+                                    if (population > 0.0) return service.demand[slot] / population;
+                                    return city_service_demand[slot] / city_population;
                                 };
                                 service.private_capacity[static_cast<std::size_t>(
                                     economy::EssentialService::Healthcare)] =
@@ -734,8 +791,18 @@
                         };
                         // Neither value changes while the per-chunk inputs are assembled.
                         const auto batch_economy_totals = visual_economy.totals();
-                        const bool batch_business_loan_available = batch_economy_totals.unemployed >
-                            0.10 * std::max(1.0, batch_economy_totals.labor_force);
+                        const auto& land_chunks = visual_land_use.chunks();
+                        const bool strong_business_demand = std::any_of(
+                            land_chunks.begin(), land_chunks.end(),
+                            [](const auto& chunk) {
+                                return chunk.commercial.potential_development_pressure > 0.50 ||
+                                    chunk.industrial.potential_development_pressure > 0.50 ||
+                                    chunk.office.potential_development_pressure > 0.50;
+                            });
+                        const bool batch_business_loan_available =
+                            batch_economy_totals.unemployed >
+                                0.10 * std::max(1.0, batch_economy_totals.labor_force) ||
+                            (utility_world.total_population() > 0U && strong_business_demand);
                         const bool batch_mortgage_available = std::any_of(
                             visual_migration.last_destination_housing_blocked().begin(),
                             visual_migration.last_destination_housing_blocked().end(),
@@ -993,8 +1060,10 @@
                         if (cached_zone_revision != zoning.designation_revision()) {
                             cached_residential_zones = static_cast<std::uint64_t>(std::count_if(
                                 zoning.designations().begin(), zoning.designations().end(), [](const auto& d) {
-                                    return d.type == land_use::ZoningDesignationType::Residential ||
-                                        d.type == land_use::ZoningDesignationType::Mixed;
+                                    const auto effective = d.type == land_use::ZoningDesignationType::Auto ?
+                                        d.resolved_type : d.type;
+                                    return effective == land_use::ZoningDesignationType::Residential ||
+                                        effective == land_use::ZoningDesignationType::Mixed;
                                 }));
                             cached_zone_revision = zoning.designation_revision();
                         }
@@ -1106,9 +1175,10 @@
                         if (game_active) game_session.tick(utility_tick, session_metrics);
                         if (const double milestone_grant = game_session.consume_milestone_grant();
                             milestone_grant > 0.0 && visual_finance.receive_grant(milestone_grant, "都市発展交付金")) {
+                            const bool en_ui = !ui::is_japanese_language(shipping_settings.language);
                             notification_feed.push(
-                                "都市発展マイルストーン達成：交付金 +¥" +
-                                    std::to_string(static_cast<std::uint64_t>(milestone_grant)),
+                                (en_ui ? "Milestone grant received: +" : "都市発展マイルストーン達成：交付金 +") +
+                                    ui::format_yen(milestone_grant, en_ui),
                                 ui::NotificationSeverity::Info, utility_tick);
                         }
                         const auto new_achievements=game_session.achievements_earned() & ~previous_achievements;

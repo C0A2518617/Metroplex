@@ -14155,7 +14155,7 @@ void game_session_tests() {
         milestone_session.tick(step, big_city);
     }
     const double grant = milestone_session.consume_milestone_grant();
-    CHECK(std::abs(grant - (250'000.0 + 600'000.0 + 1'500'000.0)) < 1.0e-6);
+    CHECK(std::abs(grant - (2'500.0 + 6'000.0 + 15'000.0)) < 1.0e-6);
     CHECK(milestone_session.consume_milestone_grant() == 0.0);
     metroplex::finance::MunicipalFinanceSystem grant_finance(1U);
     const double cash_before = grant_finance.cash_balance();

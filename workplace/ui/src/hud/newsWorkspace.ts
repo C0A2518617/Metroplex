@@ -23,7 +23,7 @@ export function installNewsWorkspace(): void {
   const article = document.getElementById("articleLayer");
   const feed = document.getElementById("feedPanel");
   if (!article || !feed) return;
-  const english = () => ((window as unknown as { MetroplexI18n?: { locale: string } }).MetroplexI18n?.locale ?? document.documentElement.lang).startsWith("en");
+  const english = () => !(((window as unknown as { MetroplexI18n?: { locale: string } }).MetroplexI18n?.locale ?? document.documentElement.lang) || "ja").toLowerCase().startsWith("ja");
   let wasFeedOpen = false;
   let frame = 0;
   const closeReport = () => window.dispatchEvent(new Event("metroplex:news-close-report"));

@@ -11,7 +11,7 @@
   let lastKey = '';
   window.MetroplexInfrastructurePlans = {update(state) {
     if (!state) return;
-    const en = window.MetroplexI18n?.locale === 'en-US';
+    const en = !(window.MetroplexI18n?.locale || 'ja-JP').toLowerCase().startsWith('ja');
     const key = `${en}:${JSON.stringify(state)}`;
     if (key === lastKey) return;
     lastKey = key;

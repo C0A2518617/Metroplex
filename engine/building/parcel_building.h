@@ -147,6 +147,7 @@ struct BuildingEntity {
     // One-time first-home construction paid for with external private capital
     // and imported contractor resources, not the local monthly permit pool.
     bool external_bootstrap_financed = false;
+    bool private_ledger_owned = false;
 };
 
 struct MunicipalLandHolding {

@@ -2140,6 +2140,7 @@ float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
         // (day contrast 1.25 otherwise zeroes everything below ~0.036).
         graded+=lookGamma.rgb*4.0f*graded*(1.0f-graded)*smoothstep(.0f,.12f,graded);
         graded=(graded-.18f)*lerp(1.0f,lookGamma.w,smoothstep(.02f,.18f,graded))+.18f;
+        graded = max(graded, 0.0f);
         graded*=lookGain.rgb;
         const float gradeLuma=dot(graded,float3(.2126f,.7152f,.0722f));
         graded=lerp(gradeLuma.xxx,graded,lookGain.w);

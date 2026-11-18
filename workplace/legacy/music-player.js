@@ -24,7 +24,7 @@
       if (album.value !== tracks[state.track][0]) { album.value = tracks[state.track][0]; fill(); }
       track.value = String(state.track);
     }
-    const english = window.MetroplexI18n?.locale === 'en-US';
+    const english = !(window.MetroplexI18n?.locale || 'ja-JP').toLowerCase().startsWith('ja');
     pause.dataset.musicAction = state.paused ? 'resume' : 'pause';
     pause.textContent = state.paused ? (english ? 'Resume' : '再開') : (english ? 'Pause' : '一時停止');
     status.textContent = `${state.automatic ? (english ? 'Automatic' : '自動選曲') : (english ? 'Manual' : '手動選曲')} · ${tracks[state.track][1]}`;

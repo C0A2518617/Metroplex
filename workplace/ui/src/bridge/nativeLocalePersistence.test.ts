@@ -18,10 +18,15 @@ describe("native locale persistence bridge", () => {
     expect(localization).toContain("source:options.source === 'native' ? 'native' : 'ui'");
   });
 
-  it("sends and validates only the stable ja/en protocol values", () => {
+  it("sends and validates all 29 supported non-Arabic Steam language codes", () => {
     expect(runtime).toContain("send({ type:'uiLocale', language })");
     expect(contract).toContain('if (type == "uiLocale") return "type language"');
-    expect(contract).toContain('string_is("language", {"ja", "en"})');
+    expect(contract).toContain("is_supported_language(language_field->string_value)");
+    const catalog = readFileSync(resolve(workplaceRoot, "../engine/ui/locale_catalog.h"), "utf8");
+    expect(catalog).toContain('std::array<LocaleCatalogEntry, 29> supported_locales');
+    expect(catalog).toContain('"zh-CN"');
+    expect(catalog).toContain('"fr"');
+    expect(catalog).not.toContain('{"ar"');
   });
 
   it("persists accepted changes and returns them in every settings snapshot", () => {

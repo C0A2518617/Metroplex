@@ -228,6 +228,7 @@
 #include "engine/platform/windows/xaudio2_backend.h"
 #include "engine/shipping/runtime_paths.h"
 #include "engine/shipping/settings.h"
+#include "engine/ui/locale_catalog.h"
 #include "engine/shipping/leave_guard.h"
 #include "engine/shipping/save_manager.h"
 #include "engine/shipping/demo_migration.h"

@@ -83,8 +83,15 @@ bool AudioRuntimeBackend::play(const AudioPlaybackRequest& request, std::string*
 }
 
 bool AudioRuntimeBackend::transition_music(AudioAssetId asset, const MusicTransition& transition, std::string* error) {
-    if (music_emitter_ != 0U) (void)runtime_.stop(music_emitter_);
-    music_emitter_ = runtime_.play(static_cast<AudioClipId>(asset), 0.0F, 0.0F, 0.0F, transition.gain, error);
+    const auto clip_id = static_cast<AudioClipId>(asset);
+    if (music_emitter_ != 0U) {
+        for (const auto& emitter : runtime_.emitters()) {
+            if (emitter.id == music_emitter_ && emitter.clip == clip_id && emitter.playing)
+                return runtime_.set_emitter_gain(music_emitter_, transition.gain);
+        }
+        (void)runtime_.stop(music_emitter_);
+    }
+    music_emitter_ = runtime_.play(clip_id, 0.0F, 0.0F, 0.0F, transition.gain, error);
     return music_emitter_ != 0U;
 }
 
