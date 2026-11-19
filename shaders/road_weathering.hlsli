@@ -120,7 +120,7 @@ float3 roadWeatheringAlbedo(PixelInput input,float3 asphalt,float detailFade) {
     const bool lane=(input.materialTint.b>=1.f && (input.roadFlags&1U)==0U);
     const float laneWeight=lane ? roadMouthWeight(input.assetMaterial,input.roadCoordinates.y) : 0.0f;
     const float laneCentre=(1-smoothstep(.12f,.48f,abs(input.materialTint.r)))*laneWeight;
-    asphalt*=1-fade*(wheel*.035f+laneCentre*smoothstep(.58f,.84f,oilNoise)*.12f*age);
+    asphalt*=1-fade*(wheel*.052f+laneCentre*smoothstep(.56f,.82f,oilNoise)*.145f*age);
 #if METROPLEX_AUTHORED_LIGHT
     return asphalt;
 #else

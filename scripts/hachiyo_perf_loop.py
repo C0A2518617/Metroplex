@@ -66,7 +66,7 @@ def main():
         if baseline.get('config') != config or baseline.get('result', {}).get('status') != 'completed':
             parser.error('baseline must be completed with identical benchmark settings')
     output.parent.mkdir(parents=True, exist_ok=True)
-    chapter = next(c for c in benchmark.CHAPTERS if c['id'] == '04_hachiyo')
+    chapter = next(c for c in benchmark.CHAPTERS if c['id'] == '06_hachiyo')
     digest = hashlib.sha256(benchmark.EXE.read_bytes()).hexdigest()
     started = time.time()
     try:

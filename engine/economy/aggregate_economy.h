@@ -744,6 +744,8 @@ private:
     std::vector<FirmInput> firm_inputs_;
     std::vector<JobCapacityInput> job_capacity_inputs_;
     bool job_capacity_inputs_enabled_ = false;
+    std::array<double, EmploymentCategoryCount> cached_job_skill_required_{};
+    bool job_skill_required_dirty_ = true;
     ExternalEconomyState external_economy_{};
     std::uint64_t outcome_input_generation_ = 0;
     std::uint64_t outcome_state_age_ = 0;

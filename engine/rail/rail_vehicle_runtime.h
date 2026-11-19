@@ -279,6 +279,9 @@ public:
     // Renderers use this to centre every car on the authoritative route.
     [[nodiscard]] std::optional<RailVehiclePose> pose_at_formation_offset(
         const RailNetwork&, std::size_t vehicle_index, double metres_ahead) const noexcept;
+    [[nodiscard]] std::optional<RailVehiclePose> leading_cab_pose(
+        const RailNetwork&, std::size_t vehicle_index,
+        double train_length_metres = -1.0) const noexcept;
     [[nodiscard]] std::size_t bound_service_count() const noexcept;
     [[nodiscard]] RailVehicleRuntimePersistentState capture_persistent_state() const;
     // Rebuilds every route from `network`, then restores vehicle positions and

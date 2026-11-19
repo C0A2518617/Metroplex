@@ -41,11 +41,9 @@ enum class SimulationSpeed : std::uint8_t {
     Hundred = 100
 };
 
-inline constexpr std::array<SimulationSpeed, 10> simulation_speed_digit_presets{{
+inline constexpr std::array<SimulationSpeed, 5> simulation_speed_digit_presets{{
     SimulationSpeed::Paused, SimulationSpeed::One, SimulationSpeed::Two,
-    SimulationSpeed::Ten, SimulationSpeed::Twenty, SimulationSpeed::Thirty,
-    SimulationSpeed::Forty, SimulationSpeed::Fifty,
-    SimulationSpeed::SeventyFive, SimulationSpeed::Hundred
+    SimulationSpeed::Ten, SimulationSpeed::Twenty
 }};
 
 [[nodiscard]] constexpr SimulationSpeed simulation_speed_for_digit(std::size_t digit) noexcept {

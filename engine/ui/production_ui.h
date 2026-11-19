@@ -146,6 +146,7 @@ struct ToolSession {
 [[nodiscard]] std::string_view localize(std::string_view key, std::string_view locale = "en-US") noexcept;
 [[nodiscard]] std::string format_compact_number(double value);
 [[nodiscard]] std::string format_money(double value);
+[[nodiscard]] std::string format_money(double value, bool english);
 [[nodiscard]] std::string format_precise_number(double value, unsigned decimals = 2U);
 
 } // namespace metroplex::ui

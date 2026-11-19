@@ -20,6 +20,7 @@ struct ParcelDressingFallback {
 struct ParcelDressingOptions {
     GrowableDetailFocus focus;
     bool surface_only_far = false;
+    bool far_coarse_ground = false;
     float detail_density = 1.F;
     bool mid_cards = false;
     bool authored_surface_override = false;

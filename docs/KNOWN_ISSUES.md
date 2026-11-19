@@ -12,8 +12,8 @@ Metroplex `0.1.0`。コードまたは出荷契約で今も正しいものだけ
 - カメラ範囲なし・個体数上限なしの大量LOD0道路活動メッシュで、packed normalの必須フラグ欠落を断続的に検出する。原因は未確定。無制限の独立試験は `metroplex_async_road_activity_tests.exe --terrain-parity-stress-only`、前段試験を含む同一プロセスの試行は環境変数 `METROPLEX_ACTOR_PARITY_STRESS=1` を設定して同exeを引数なしで実行できる。通常回帰の個体数を絞ったことを、この破損の修正とは扱わない。
   通常プレイでは新規CPU形状の検査と最大1,024頂点/フレームの巡回検査を既定で行い、検知時に`%LOCALAPPDATA%\Metroplex\logs\actor_geometry`へJSONを自動保存する（1起動8件、保持32件）。GPUメモリは検査せず、サンプリングのため即時・全件検知や原因の特定を保証しない。
 - バス停・バス路線・簡易港・簡易飛行場は交通トレイと操作経路がある。配置、接続、運行、保存復元の一連の実機受入は別途確認する。路面電車の建設ツールは未確認。
-- 自治体は実在するチャンクを単位に管理する。自治体を作るだけでは新しい土地・住民・外部都市を生成しない。通信・地域・物流の診断更新は原則6シミュレーション秒ごと。保存形式28で保存した都市は以前の実行ファイルでは開けない。
-- 高倍率シミュレーションは指定倍率より実効が落ちることがある。x100 を仕様として保証しない。
+- 自治体は実在するチャンクを単位に管理する。自治体を作るだけでは新しい土地・住民・外部都市を生成しない。通信・地域・物流の診断更新は原則6シミュレーション秒ごと。保存形式32で保存した都市は以前の実行ファイルでは開けない。
+- 高倍率シミュレーション（最大 x20）は指定倍率より実効が落ちることがある。x10 までは確認済み、x20 の実効速度は仕様として保証しない。
 - パッケージは `docs/SUPPORT.md` と本ファイルを同梱する（`scripts/package_release.ps1`、CMake POST_BUILD）。
 
 ## 出荷前に残っている外部ゲート（自動テストでは代替しない）
@@ -33,6 +33,6 @@ Metroplex `0.1.0`。コードまたは出荷契約で今も正しいものだけ
 - Road cars/peds are presentation samples, not agents.
 - Unbounded, no-camera LOD0 road activity stress runs intermittently detect a missing packed-normal flag. The cause remains unresolved. The isolated unbounded check is `metroplex_async_road_activity_tests.exe --terrain-parity-stress-only`; set `METROPLEX_ACTOR_PARITY_STRESS=1` and run it without arguments to include preceding tests in the same process. Reducing ordinary regression size does not establish a corruption fix.
   Normal play now checks newly produced CPU geometry and patrols at most 1,024 retained vertices per frame by default. Detected anomalies automatically produce JSON in `%LOCALAPPDATA%\Metroplex\logs\actor_geometry` (eight attempts/session; 32 retained reports). GPU memory is not inspected; sampling does not guarantee immediate detection, complete coverage or identification of the cause.
-- The transport tray exposes bus stops, bus routes, small harbors and regional airfields; placement, connections, operation and save/restore still need end-to-end verification. A tram construction tool has not been verified. Municipal territories use existing world chunks; creating a municipality does not create land or residents. Format28 saves require the updated executable.
-- High sim-speed multipliers are not guaranteed.
+- The transport tray exposes bus stops, bus routes, small harbors and regional airfields; placement, connections, operation and save/restore still need end-to-end verification. A tram construction tool has not been verified. Municipal territories use existing world chunks; creating a municipality does not create land or residents. Format32 saves require the updated executable.
+- High sim-speed multipliers (up to 20x) may run slower under load; 10x is verified, and effective speed at 20x is not guaranteed.
 - External release gates: min-spec soak, 150% DPI, first-play. CTest does not replace them.

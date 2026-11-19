@@ -9,7 +9,7 @@
   if (!frame) return;
   let latest = null, open = false, detailMode = '', selectedId = null, pendingSelection = null, pendingCreate = null;
   let listKey = '', agreementKey = '', partnerKey = '', nativeRateKey = '';
-  const en = () => window.MetroplexI18n?.locale === 'en-US';
+  const en = () => !(window.MetroplexI18n?.locale || 'ja-JP').toLowerCase().startsWith('ja');
   const text = (ja, english) => en() ? english : ja;
   const make = (tag, content, parent, className) => {
     const element = document.createElement(tag);
@@ -167,8 +167,8 @@
     send(payload);
   });
   localized(make('p', '', settings, 'regional-note'),
-    '標準値（資産税1%・所得税0.6%・売上税0.4%）からの差が全市の税率に加減されます。',
-    'The difference from the standard rates (property 1%, income 0.6%, sales 0.4%) is added to the citywide rates.');
+    '標準値（資産税1.4%・所得税6%・売上税1%）からの差が全市の税率に加減されます。',
+    'The difference from the standard rates (property 1.4%, income 6%, sales 1%) is added to the citywide rates.');
   const rateKey = item => item ? JSON.stringify([item.id, ...rates.map(({key}) => Number(item[key]) || 0)]) : '';
   const loadRates = () => {
     const item = selected(); nativeRateKey = rateKey(item);

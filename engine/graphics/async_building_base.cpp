@@ -25,6 +25,7 @@
 #include <thread>
 #include <unordered_set>
 #include <cstring>
+#include <cstdlib>
 #include <limits>
 #if defined(_WIN32)
 #ifndef NOMINMAX
@@ -525,6 +526,27 @@ struct AsyncBuildingBase::State {
                 const CityDetailTuningScope coordinator_tuning(tuning_revision);
                 auto package_path=input->package_path;
                 std::uint64_t package_fingerprint=combine(input->terrain->render_content_hash(),tuning_revision);
+#if defined(_WIN32)
+                wchar_t experiment[2]{};
+                const bool shell_enabled = GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_FAR_HOUSE_SHELL", experiment, 2U) == 1U &&
+                    experiment[0] == L'1';
+                // Overview massing is on by default; "0" opts out.
+                const bool massing_enabled = !(GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_FAR_MASSING", experiment, 2U) == 1U &&
+                    experiment[0] == L'0');
+                const bool hidden_faces = GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_HIDDEN_BOX_FACES", experiment, 2U) == 1U &&
+                    experiment[0] == L'1';
+#else
+                const auto* experiment = std::getenv("METROPLEX_EXPERIMENTAL_FAR_HOUSE_SHELL");
+                const bool shell_enabled = experiment && std::string_view(experiment) == "1";
+                const auto* massing = std::getenv("METROPLEX_EXPERIMENTAL_FAR_MASSING");
+                const bool massing_enabled = !(massing && std::string_view(massing) == "0");
+                const auto* hidden = std::getenv("METROPLEX_EXPERIMENTAL_HIDDEN_BOX_FACES");
+                const bool hidden_faces = hidden && std::string_view(hidden) == "1";
+#endif
+                const bool house_shell = (shell_enabled || massing_enabled) && input->view.enabled &&
+                    input->view.camera.world_height >= 800.0;
+                if (hidden_faces) package_fingerprint = combine(package_fingerprint, 1U);
+                if (massing_enabled) package_fingerprint = combine(package_fingerprint, 2U);
 #ifdef METROPLEX_WORLD_PACKAGE_SOURCE_HASH
                 package_fingerprint=combine(package_fingerprint,METROPLEX_WORLD_PACKAGE_SOURCE_HASH);
 #else
@@ -628,7 +650,7 @@ struct AsyncBuildingBase::State {
                             input->tick, region, tile_members, tile->mesh, tile->metrics, built.error) :
                         build_growable_building_mesh(*input->buildings, input->catalog, input->root, input->terrain.get(),
                             input->tick, tile->mesh, &tile->metrics, &built.error, {true,0,0,260},
-                            tile_layer, &region, 0, false, tile_members);
+                            tile_layer, &region, 0, false, tile_members, nullptr, house_shell);
                     if (!ok) {
                         if (built.error.empty()) built.error = "building base tile build failed";
                         return built;
@@ -727,8 +749,9 @@ struct AsyncBuildingBase::State {
                     const auto& tile_members = members.at(coordinate.key());
                     const auto lod=tile_lod(input->view,coordinate,tile_members,
                         *input->buildings,input->catalog,*input->terrain,previous,asset_heights);
-                    const auto revision=combine(combine(item.revision,identity),static_cast<unsigned>(lod));
-                    const auto semantic_revision=combine(item.revision,static_cast<unsigned>(lod));
+                    const auto tier_key = static_cast<unsigned>(lod) + (house_shell ? 3U : 0U);
+                    const auto revision=combine(combine(item.revision,identity),tier_key);
+                    const auto semantic_revision=combine(item.revision,tier_key);
                     package_revisions.emplace(coordinate.key(),semantic_revision);
                     auto packaged=package.find(coordinate.key());
                     if(found==cache.end() && packaged!=package.end() && packaged->second.semantic_revision==semantic_revision) {

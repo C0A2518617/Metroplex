@@ -213,6 +213,7 @@ bool read_buildings(Reader& reader, std::uint32_t version,
         std::memcpy(&item, reader.bytes.data() + reader.offset, legacy_size);
         reader.offset += legacy_size;
         item.external_bootstrap_financed = false;
+        item.private_ledger_owned = false;
     }
     return true;
 }

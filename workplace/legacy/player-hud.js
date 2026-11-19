@@ -3,7 +3,7 @@
   'use strict';
   const scaleKey = 'metroplex.ui.scale';
   const root = document.documentElement;
-  const english = () => (window.MetroplexI18n?.locale || 'ja-JP').startsWith('en');
+  const english = () => !(window.MetroplexI18n?.locale || 'ja-JP').toLowerCase().startsWith('ja');
   const text = (ja, en) => english() ? en : ja;
   const send = message => window.chrome?.webview?.postMessage(message);
   let savedScale;

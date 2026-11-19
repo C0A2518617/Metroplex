@@ -310,9 +310,9 @@ public:
         switch (id) {
         case MilestoneId::Settlement: return 0.0;
         case MilestoneId::Town: return 0.0;
-        case MilestoneId::City: return 250'000.0;
-        case MilestoneId::RegionalCenter: return 600'000.0;
-        case MilestoneId::Metropolis: return 1'500'000.0;
+        case MilestoneId::City: return 2'500.0;
+        case MilestoneId::RegionalCenter: return 6'000.0;
+        case MilestoneId::Metropolis: return 15'000.0;
         }
         return 0.0;
     }

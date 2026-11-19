@@ -35,13 +35,15 @@ SteamLaunchPolicy LaunchArguments::steam_policy() const {
     SteamLaunchPolicy result;
     // Retain the shipping allowlist: quoted or unknown launch tokens fail
     // closed for remote achievements, independently of diagnostic parsing.
+    bool unsafe = false;
     std::wistringstream stream(arguments_);
     for (std::wstring token; stream >> token;) {
         result.requested = result.requested || token == L"--steam";
         result.probe = result.probe || token == L"--steam-probe";
         result.diagnostic_city_keys = result.diagnostic_city_keys || token == L"--diagnostic-city-keys";
-        if (token != L"--steam" && token != L"--borderless") result.achievement_gameplay = false;
+        if (token != L"--steam" && token != L"--borderless") unsafe = true;
     }
+    result.achievement_gameplay = result.requested && !unsafe;
     return result;
 }
 

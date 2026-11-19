@@ -135,7 +135,7 @@ public:
     // Async publication is a one-tick pulse; consumers still have the last
     // committed result between pulses. Retain synchronous availability behavior.
     [[nodiscard]] bool feedback_available() const noexcept {
-        return metrics_.updated || (async_enabled_ && has_update_tick_);
+        return metrics_.updated || (has_update_tick_ && metrics_.stable);
     }
     [[nodiscard]] const CongestionMetrics& congestion_metrics() const noexcept {
         return async_congestion_valid_ ? async_congestion_metrics_ : congestion_assignment_.metrics();

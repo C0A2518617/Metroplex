@@ -78,6 +78,24 @@ describe("React command wire schema", () => {
     expect(()=>assertCommandPayload("railService",{ action:"setVehicle", serviceId:4, vehicleType:6 })).toThrow(TypeError);
   });
 
+  it("accepts typed roadBuilder payloads including string-or-number value fields", () => {
+    for (const payload of [
+      { action:"openPreset", preset:"Local" },
+      { action:"selectAsset", assetKey:"builtin:local:1" },
+      { action:"selectElement", elementId:2 },
+      { action:"setName", value:"Station Ave" },
+      { action:"setWidth", value:3.5 },
+      { action:"setDirection", value:"Bidirectional" },
+      { action:"setSpeed", value:60 },
+      { action:"moveElement", direction:-1 },
+      { action:"toggleMode", mode:2 },
+      { action:"setAccess", enabled:true },
+      { action:"addElement", elementType:"Sidewalk" },
+    ]) expect(()=>assertCommandPayload("roadBuilder",payload),payload.action).not.toThrow();
+    expect(()=>assertCommandPayload("roadBuilder",{ action:"setAccess", enabled:"yes" })).toThrow(TypeError);
+    expect(()=>assertCommandPayload("roadBuilder",{ action:"setWidth", value:true })).toThrow(TypeError);
+  });
+
   it.each(["type","protocolVersion","requestId","payload"])("rejects reserved/nested envelope override %s", key => {
     expect(()=>assertCommandPayload("roadElevation",{height:6,[key]:"override"})).toThrow(TypeError);
   });

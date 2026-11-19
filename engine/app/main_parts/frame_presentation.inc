@@ -801,6 +801,8 @@
                     road_activity_visibility.flow * 16.0) / 16.0;
                 graphics::RoadActivityConfig road_activity_config;
                 road_activity_config.persistent_local_traffic = new200k_city_fixture;
+                road_activity_config.minimum_vehicles_per_origin = new200k_city_fixture ? 3U : 2U;
+                road_activity_config.minimum_pedestrians_per_origin = new200k_city_fixture ? 3U : 2U;
                 road_activity_config.authored_pedestrians = reference_npc_models;
                 if (reference_npc_models) {
                     road_activity_config.maximum_authored_near_pedestrians = 32U;
@@ -886,8 +888,11 @@
                     road_activity_config.camera_lod_eye_height = std::max(0.0, activity_eye[1]);
                     road_activity_config.camera_lod_vertical_fov = camera.vertical_fov;
                     road_activity_config.camera_lod_viewport_height = static_cast<unsigned>(window.height());
-                    road_activity_config.detail_pixel_threshold = effective_visual_tuning.get(graphics::VisualTuningId::DetailPixelThreshold);
-                    road_activity_config.detail_radius = effective_visual_tuning.get(graphics::VisualTuningId::DetailRadius);
+                    const auto activity_budget_tier = renderer.gpu_budget_status().tier;
+                    road_activity_config.detail_pixel_threshold = effective_visual_tuning.get(graphics::VisualTuningId::DetailPixelThreshold) *
+                        (activity_budget_tier >= 2U ? 1.85 : 1.0);
+                    road_activity_config.detail_radius = effective_visual_tuning.get(graphics::VisualTuningId::DetailRadius) *
+                        (activity_budget_tier >= 2U ? 0.78 : 1.0);
                     road_activity_config.camera_lod_reference_valid = true;
                     // Quantization lets a paused pitch/pan refresh the shared
                     // actor templates without submitting every sub-metre move.
@@ -2380,7 +2385,15 @@
                         const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(6);
                         while (initial_detail_cursor < baked_initial_details.size()) {
                             auto& tile = baked_initial_details[initial_detail_cursor];
-                            if (!renderer.stage_building_detail(tile, true)) break;
+                            if (!renderer.stage_building_detail(tile, true)) {
+                                if (renderer.building_detail_capacity_rejected(tile.tile.key())) {
+                                    failed_building_detail_tiles.insert(tile.tile.key());
+                                    tile = {};
+                                    ++initial_detail_cursor;
+                                    continue;
+                                }
+                                break;
+                            }
                             tile = {};
                             ++initial_detail_cursor;
                             if (std::chrono::steady_clock::now() >= deadline) break;
@@ -2413,6 +2426,10 @@
                                 failed_building_detail_tiles.insert(ready.tile.key());
                                 pending_building_detail.reset();
                             } else if (renderer.stage_building_detail(ready, prewarm_initial_details)) {
+                                pending_building_detail.reset();
+                                if (!detail_view_complete) (void)select_detail_view();
+                            } else if (renderer.building_detail_capacity_rejected(ready.tile.key())) {
+                                failed_building_detail_tiles.insert(ready.tile.key());
                                 pending_building_detail.reset();
                                 if (!detail_view_complete) (void)select_detail_view();
                             }

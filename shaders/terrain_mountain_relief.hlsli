@@ -73,11 +73,16 @@ void applyMountainMaterial(float3 world, float3 macroNormal, float footprint,
     const float mineral = mountainValueGradient(world.xz / 310.0f + 17.0f, seed ^ 0x524f434bU).x;
     const float3 rock = lerp(float3(.105f, .135f, .175f),
         float3(.205f, .178f, .148f), mineral);
+    const float talus = saturate((1.0f - ridge) * smoothstep(.16f, .54f, macroNormal.y) *
+        smoothstep(.10f, .38f, length(macroNormal.xz)));
+    const float3 rockWithTalus = lerp(rock, float3(.245f, .222f, .188f), talus * .58f);
+    const float crestLichen = smoothstep(.62f, .92f, ridge) * smoothstep(.20f, .70f, normal.y);
+    const float3 weatheredRock = lerp(rockWithTalus, float3(.265f, .275f, .250f), crestLichen * .34f);
     // Thin high-altitude deposits break up exposed rock. The seasonal snow
     // system runs afterwards and retains control over regional winter cover.
     const float snow = smoothstep(650.0f, 1450.0f, world.y - waterLevel) *
         smoothstep(.38f, .75f, ridge) * smoothstep(.25f, .78f, normal.y);
-    const float3 alpine = lerp(rock, float3(.52f, .59f, .66f), snow * .72f);
-    color = lerp(color, alpine * lerp(.38f, 1.12f, ridge), weight * .88f);
-    roughness = lerp(roughness, .87f, weight);
+    const float3 alpine = lerp(weatheredRock, float3(.52f, .59f, .66f), snow * .72f);
+    color = lerp(color, alpine * lerp(.32f, 1.16f, ridge), weight * .88f);
+    roughness = lerp(roughness, lerp(.96f, .78f, smoothstep(.25f, .82f, ridge)), weight);
 }

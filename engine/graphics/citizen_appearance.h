@@ -136,14 +136,16 @@ inline void cloth(Builder& b, std::span<const BodyRing> rings, Color color, unsi
 // plane. Model identity is a function only of appearance; actor ID, camera and
 // insertion order cannot alter a cached face, body proportion or accessory.
 inline void append_citizen(Builder& b, double metres, unsigned appearance,
-                           std::uint32_t lod=0U, float alpha=1.0F, bool walking=true) {
+                           std::uint32_t lod=0U, float alpha=1.0F, bool walking=true,
+                           bool seated=false) {
     if(!std::isfinite(metres))return;
     // A long-lived actor and public preview may supply any finite distance.
     // Reduce it before multiplying by tau, which could otherwise overflow.
     metres=std::fmod(metres,pedestrian_stride);
     if(metres<0)metres+=pedestrian_stride;
     appearance%=citizen_appearance_count;lod=std::min(lod,2U);
-    if(lod>0U && walking) metres=citizen_gait_metres(citizen_gait_phase(metres,lod),lod);
+    const bool active_walk=walking && !seated;
+    if(lod>0U && active_walk) metres=citizen_gait_metres(citizen_gait_phase(metres,lod),lod);
     auto palette=citizen_palettes[appearance];
     for (auto* color:{&palette.clothes,&palette.lower,&palette.skin,&palette.hair,&palette.accent})
         (*color)[3]=alpha;
@@ -152,11 +154,11 @@ inline void append_citizen(Builder& b, double metres, unsigned appearance,
     const Color shoes{.035F,.041F,.048F,alpha},light{.84F,.82F,.74F,alpha};
     Color trim=clothes;for(unsigned k=0;k<3;++k)trim[k]*=.70F;
     const double w=palette.width;
-    const unsigned sides=lod==0U?8U:lod==1U?6U:4U;
-    const unsigned volume_sides=lod==0U?8U:4U;
-    const unsigned rings=lod==0U?4U:2U;
+    const unsigned sides=lod==0U?14U:lod==1U?8U:4U;
+    const unsigned volume_sides=lod==0U?12U:lod==1U?8U:4U;
+    const unsigned rings=lod==0U?7U:lod==1U?4U:2U;
     const double gait=metres*6.283185307179586/pedestrian_stride;
-    const double bob=walking?.009*(1-std::cos(gait*2)):.02;
+    const double bob=seated?-.34:(active_walk?.009*(1-std::cos(gait*2)):.02);
     const auto volume=[&](Point center,Point radii,Color tint,Point axis=Point{0,1,0}) {
         person_volume(b,center,radii,tint,axis,volume_sides,rings);
     };
@@ -172,12 +174,13 @@ inline void append_citizen(Builder& b, double metres, unsigned appearance,
     std::array<Point,2> wrists{};
     for (unsigned side_index=0;side_index<2;++side_index) {
         const bool right=side_index!=0;const double sign=right?1.:-1.;
-        const auto foot=walking?walking_foot(metres,right):WalkingFoot{0,0};
+        const auto foot=active_walk?walking_foot(metres,right):WalkingFoot{seated?.36:0.,0};
         const double z=sign*.09*w;
         const Point hip{0,.79+bob,z},ankle{foot.x,.085+foot.lift,z};
         const double dx=ankle[0]-hip[0],dy=ankle[1]-hip[1],d=std::max(.001,std::hypot(dx,dy));
         const double bend=std::sqrt(std::max(0.,.40*.40-d*d*.25));
-        const Point knee{(hip[0]+ankle[0])*.5-dy/d*bend,(hip[1]+ankle[1])*.5+dx/d*bend,z};
+        const Point knee=seated?Point{.34,.44,z}:
+            Point{(hip[0]+ankle[0])*.5-dy/d*bend,(hip[1]+ankle[1])*.5+dx/d*bend,z};
         if(lod<2U) {
             limb(hip,knee,(sports?.079:.072)*w,skirt?skin:lower);
             limb(knee,ankle,.055*w,(skirt||sports)?skin:lower);
@@ -185,21 +188,24 @@ inline void append_citizen(Builder& b, double metres, unsigned appearance,
         if(sports && lod==2U) limb(hip,knee,.079*w,lower);
         volume({foot.x+.045,.050+foot.lift,z},{.142,.050,.065},sports?light:shoes);
         const Point shoulder{0,1.30+bob,sign*.19*w};
-        const double swing=walking?-foot.x*.55:0.;
-        Point elbow{swing*.55+.020,1.08+bob,sign*.225*w},wrist{swing+.045,.88+bob,sign*.238*w};
-        if(right && (appearance==0U||appearance==1U)) {
+        const double swing=active_walk?-foot.x*.55:0.;
+        Point elbow=seated?Point{.05,1.08+bob,sign*.220*w}:Point{swing*.55+.020,1.08+bob,sign*.225*w};
+        Point wrist=seated?Point{.23,.96+bob,sign*.175*w}:Point{swing+.045,.88+bob,sign*.238*w};
+        if(!seated && right && (appearance==0U||appearance==1U)) {
             elbow={.015,1.08+bob,.235*w};wrist={.025,.87+bob,.285*w};
         }
         wrists[side_index]=wrist;
         const double sleeve=appearance==7U?.077:appearance==3U?.069:.058;
         const Color sleeve_color=appearance==6U?lower:clothes;
         if(lod==0U) {
+            volume(shoulder,{.056*w,.056,.056*w},sleeve_color);
             limb(shoulder,elbow,sleeve*w,sleeve_color);
             limb(elbow,wrist,.047*w,(sports||appearance==8U)?skin:sleeve_color);
         } else limb(shoulder,wrist,sleeve*w,sleeve_color);
         if(lod<2U) volume({wrist[0],wrist[1]-.030,wrist[2]},{.035,.057,.038},skin);
     }
-    const double hem=long_coat?.53:appearance==4U?.73:lod==2U?.76:.86;
+    const double raw_hem=long_coat?.53:appearance==4U?.73:lod==2U?.76:.86;
+    const double hem=seated?std::max(raw_hem,.46):raw_hem;
     const double depth=appearance==7U?.178:appearance==3U?.155:.134;
     if(lod<2U) volume({0,.83+bob,0},{.125,.13,.159*w},lower);
     const std::array<BodyRing,5> torso{{{hem,depth*.92,(long_coat?.245:.164)*w},
@@ -215,33 +221,33 @@ inline void append_citizen(Builder& b, double metres, unsigned appearance,
             {.70,.162,.195*w},{.93,.129,.155*w}}};
         citizen_detail::cloth(b,skirt_rings,lower,sides);
     }
-    if(lod<2U) volume({.005,1.454+bob,0},{.062,.055,.064},skin);
-    volume({.012,(lod==2U?1.565:1.592)+bob,0},{.108,lod==2U?.180:.154,.100},skin);
+    if(lod<2U) volume({.005,1.454+bob,0},{.056,.055,.058},skin);
+    volume({.012,(lod==2U?1.580:1.600)+bob,0},{.096,lod==2U?.165:.128,.090},skin);
     // Fitted short cap forms the hairline, with independent masses for longer
     // cuts. Head coverings and large hair masses survive every LOD.
-    volume({-.018,1.698+bob,0},{.105,.060,.106},hair);
+    volume({-.010,1.682+bob,0},{.102,.062,.099},hair);
     if(appearance==1U) {
-        volume({-.052,1.59+bob,0},{.089,.13,lod==2U?.125:.112},hair);
-        if(lod<2U) for(double sign:{-1.,1.})volume({.012,1.59+bob,sign*.096},{.06,.125,.032},hair);
+        volume({-.048,1.590+bob,0},{.082,.115,lod==2U?.112:.102},hair);
+        if(lod<2U) for(double sign:{-1.,1.})volume({.012,1.590+bob,sign*.088},{.055,.110,.028},hair);
     } else if(appearance==4U) {
-        volume({-.084,1.445+bob,0},{.064,.235,.108},hair);
-    } else if(appearance==8U) volume({-.122,1.664+bob,0},{.065,.066,.060},hair);
-    else if(sports) volume({-.137,1.573+bob,0},{.048,.155,.048},hair,{-.45,1,0});
+        volume({-.078,1.455+bob,0},{.060,.210,.098},hair);
+    } else if(appearance==8U) volume({-.110,1.654+bob,0},{.058,.058,.054},hair);
+    else if(sports) volume({-.125,1.575+bob,0},{.044,.140,.044},hair,{-.45,1,0});
     if(lod==0U) {
-        volume({.117,1.59+bob,0},{.025,.032,.022},skin);
-        for(double sign:{-1.,1.})volume({.009,1.589+bob,sign*.099},{.021,.034,.014},skin);
+        volume({.105,1.596+bob,0},{.020,.026,.018},skin);
+        for(double sign:{-1.,1.})volume({.009,1.596+bob,sign*.090},{.018,.028,.012},skin);
         // Small matte facial planes follow the head surface. At street zoom
         // brows/eyes and the mouth provide expression without bright eye dots.
         const auto face_patch=[&](double y,double z,double half_y,double half_z,Color tint) {
-            const double forward=.012+.108*std::sqrt(std::max(0.,1-
-                std::pow((y-1.592)/.154,2)-std::pow(z/.100,2)))+.0015;
+            const double forward=.012+.096*std::sqrt(std::max(0.,1-
+                std::pow((y-1.600)/.128,2)-std::pow(z/.090,2)))+.0015;
             person_volume(b,{forward,y+bob,z},{.003,half_y,half_z},tint,{0,1,0},4,2);
         };
         Color detail=skin;for(unsigned channel=0;channel<3;++channel)detail[channel]*=.38F;
-        face_patch(1.620,-.037,.006,.013,detail);
-        face_patch(1.620,.037,.006,.013,detail);
+        face_patch(1.622,-.033,.005,.011,detail);
+        face_patch(1.622,.033,.005,.011,detail);
         for(unsigned channel=0;channel<3;++channel)detail[channel]=skin[channel]*.59F;
-        face_patch(1.548,0,.0035,.023,detail);
+        face_patch(1.560,0,.0032,.020,detail);
     }
     if(appearance==0U) {
         // Shirt front, narrow tie, and briefcase joined to the carrying wrist.
@@ -270,14 +276,16 @@ inline void append_citizen(Builder& b, double metres, unsigned appearance,
             front_panel({.143,1.25+bob,0},{.012,.11,.018},accent,.008);
         }
         const auto& hand=wrists[1];
-        citizen_detail::box(b,{hand[0],hand[1]-.25,hand[2]},{.158,.145,.044},lower);
-        limb({hand[0]-.055,hand[1]-.115,hand[2]},hand,.014,lower);
-        limb(hand,{hand[0]+.055,hand[1]-.115,hand[2]},.014,lower);
+        const Point bag_pos=seated?Point{.24,.145,.26*w}:Point{hand[0],hand[1]-.25,hand[2]};
+        citizen_detail::box(b,bag_pos,{.158,.145,.044},lower);
+        limb({bag_pos[0]-.055,bag_pos[1]+.135,bag_pos[2]},seated?Point{bag_pos[0],bag_pos[1]+.20,bag_pos[2]}:hand,.014,lower);
+        limb(seated?Point{bag_pos[0],bag_pos[1]+.20,bag_pos[2]}:hand,{bag_pos[0]+.055,bag_pos[1]+.135,bag_pos[2]},.014,lower);
     } else if(appearance==1U) {
         const auto& hand=wrists[1];
-        volume({hand[0],hand[1]-.25,hand[2]},{.136,.19,.076},accent);
-        limb({hand[0]-.067,hand[1]-.125,hand[2]},hand,.015,accent);
-        limb(hand,{hand[0]+.067,hand[1]-.125,hand[2]},.015,accent);
+        const Point bag_pos=seated?Point{.24,.19,.26*w}:Point{hand[0],hand[1]-.25,hand[2]};
+        volume(bag_pos,{.136,.19,.076},accent);
+        limb({bag_pos[0]-.067,bag_pos[1]+.125,bag_pos[2]},seated?Point{bag_pos[0],bag_pos[1]+.20,bag_pos[2]}:hand,.015,accent);
+        limb(seated?Point{bag_pos[0],bag_pos[1]+.20,bag_pos[2]}:hand,{bag_pos[0]+.067,bag_pos[1]+.125,bag_pos[2]},.015,accent);
     } else if(appearance==2U) {
         volume({-.005,1.744+bob,0},{.130,.085,.129},accent);
         volume({.025,1.701+bob,0},{.170,.017,.148},accent);

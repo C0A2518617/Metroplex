@@ -5,7 +5,7 @@
     const frame = document.getElementById('frame') || document.body;
     if (!frame) return;
     let latest = null, opener = null, dirty = false, pending = null;
-    const en = () => window.MetroplexI18n?.locale === 'en-US';
+    const en = () => !(window.MetroplexI18n?.locale || 'ja-JP').toLowerCase().startsWith('ja');
     const text = (ja, english) => en() ? english : ja;
     const make = (tag, parent, id) => {
       const node = document.createElement(tag);

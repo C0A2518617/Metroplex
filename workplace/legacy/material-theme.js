@@ -144,7 +144,7 @@
     syncMaterialStructure();
   };
   apply(); // Script is immediately after <body>, before the first UI surface.
-  const english = () => window.MetroplexI18n?.locale === 'en-US';
+  const english = () => !(window.MetroplexI18n?.locale || 'ja-JP').toLowerCase().startsWith('ja');
   function updateControls() {
     document.querySelectorAll('[data-material-choice]').forEach(button => {
       const selected = button.dataset.materialChoice === theme;

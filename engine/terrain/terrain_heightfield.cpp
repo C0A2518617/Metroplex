@@ -430,11 +430,12 @@ std::uint64_t TerrainPage::state_hash() const noexcept {
 }
 
 std::uint64_t TerrainPage::cached_state_hash() const noexcept {
-    if (!cached_state_hash_valid) {
-        cached_state_hash_value = state_hash();
-        cached_state_hash_valid = true;
-    }
-    return cached_state_hash_value;
+    if (cached_state_hash_.valid.load(std::memory_order_acquire))
+        return cached_state_hash_.value.load(std::memory_order_relaxed);
+    const auto computed = state_hash();
+    cached_state_hash_.value.store(computed, std::memory_order_relaxed);
+    cached_state_hash_.valid.store(true, std::memory_order_release);
+    return computed;
 }
 
 struct TerrainHeightfield::FixedWaterConnectivity {

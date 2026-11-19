@@ -68,6 +68,22 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
                 windowOpening=lerp(.70f,pane,nightRoomDetail(input.roadCoordinates,input.worldPosition));
         }
     }
+    if(authored && !ground && !clearPane && !analyticPane && textureId==0U &&
+        emission<.001f && input.color.a>=.999f &&
+        ((facadeClass>=1U && facadeClass<=5U) || facadeClass==9U || facadeClass==11U)) {
+        if(facadeClass==9U || facadeClass==11U)
+            albedo=lerp(float3(.17f,.18f,.19f),albedo,.46f);
+        albedo*=buildingPaintMultiplier(facadeClass,input.authoredTextureId>>26U);
+    }
+    if(authored && !ground && !clearPane && !analyticPane && !window && textureId!=0U &&
+        emission<.001f && input.color.a>=.999f &&
+        (facadeClass==9U || facadeClass==11U)) {
+        const float roofLuma=dot(albedo,float3(.2126f,.7152f,.0722f));
+        const float targetLuma=max(roofLuma,.16f);
+        albedo*=targetLuma/max(roofLuma,.005f);
+        albedo=lerp(float3(.18f,.19f,.20f),albedo,.55f);
+        albedo*=buildingPaintMultiplier(facadeClass,input.authoredTextureId>>26U);
+    }
     if(analyticPane) albedo=lerp(float3(.042f,.052f,.061f),albedo*.38f,.55f);
     const float3 farWindowLight=!clearPane&&authored&&!ground&&!window&&!analyticPane&&
         hasFarFacadeWindows(input,normal) ? farFacadeWindows(input,normal,albedo) : 0.0f.xxx;
@@ -97,6 +113,13 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
         sunVisibility=shadow*cinemaCloudShadow(input.worldPosition,sun,
             waterTuning.w,vegetationTuning.w,weatherWetness());
     }
+    if(authored&&!ground&&!clearPane&&!window&&!analyticPane &&
+        (roof || (facadeClass>=1U&&facadeClass<=6U))) {
+        const float albedoLuma=dot(albedo,float3(.2126f,.7152f,.0722f));
+        albedo=saturate(lerp(albedoLuma.xxx,albedo,1.10f));
+    }
+    const float heightAo=(authored&&!ground&&!roof&&!clearPane)?
+        lerp(.78f,1.04f,saturate(input.worldPosition.y*.045f)):1.0f;
     float3 lit=0.0f.xxx;
     if(!clearPane) {
         const float hemi=saturate(normal.y*.5f+.5f);
@@ -105,7 +128,7 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
             sceneMoonIrradiance()*saturate(dot(normal,moon))*.36f+
             sunColor*(saturate(facingSun)*1.10f+.30f*saturate(normal.y)*eveningLightWeight())*
                 daylight*sunVisibility;
-        lit=saturate(albedo*lighting);
+        lit=saturate(albedo*lighting*heightAo);
     }
     const float cosine=saturate(abs(dot(normal,view)));
     const float fresnel=.04f+.96f*pow(1-cosine,5);

@@ -228,6 +228,10 @@ public:
     // Refit facilities to edited cross sections without reallocating their IDs.
     bool rebind_bus_stops(const RoadNetworkSource&, std::span<const RoadSegmentCorridorBinding>,
         const BusStopElevation&);
+    bool on_road_split(const RoadNetworkSource&, RoadSegmentId old_segment,
+        std::span<const RoadSegmentId> replacements,
+        std::span<const RoadSegmentCorridorBinding> bindings = {});
+    std::size_t on_road_removed(RoadSegmentId segment_id);
 private:
     RegionalTransportState state_;
     std::vector<BusRoute> routes_;

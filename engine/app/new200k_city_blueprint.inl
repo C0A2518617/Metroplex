@@ -1,5 +1,11 @@
 // Included in population_city_fixture.cpp: reuse the authoritative clearance
 // predicates, never its road lattice or block-to-parcel authoring.
+PopulationCityConfig new50k_city_config() {
+    auto config = new200k_city_config();
+    config.target_population = 50'000U;
+    return config;
+}
+
 PopulationCityConfig new200k_city_config() {
     auto config = population_city_config_for_target(200'000U);
     config.seed = 0x4E45573230304BULL;

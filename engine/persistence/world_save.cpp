@@ -1786,7 +1786,7 @@ bool read_building_development(Reader& r, building::BuildingDevelopmentPersisten
     if (!r.u64(m.state_hash) || !r.u64(s.background_cursor) || !r.u64(s.last_update_tick) || !r.boolean(s.has_update_tick)) return false;
     if (section_version < 2U) {
         std::vector<building::BuildingRecord> expanded;
-        if (s.units.size() * 4U != s.buildings.size()) return false;
+        if (s.units.size() > 10'000'000ULL || s.units.size() * 4U != s.buildings.size()) return false;
         r.reserve_records<building::BuildingRecord>(s.units.size() * building::BuildingUseCount);
         expanded.reserve(s.units.size() * building::BuildingUseCount);
         for (std::size_t chunk = 0; chunk < s.units.size(); ++chunk) {

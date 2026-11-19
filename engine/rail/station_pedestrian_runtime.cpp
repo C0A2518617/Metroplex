@@ -2,6 +2,7 @@
 #include "engine/rail/station_pedestrian_routes.h"
 #include "engine/rail/station_boarding_marks.h"
 #include "engine/rail/station_physical_contracts.h"
+#include "engine/rail/rail_vehicle_catalog.h"
 #include "engine/pedestrian/gait.h"
 #include <stdexcept>
 
@@ -95,13 +96,102 @@ std::uint64_t station_service_key(const RailNetwork& network,RailStationId stati
     }
     return key;
 }
-bool generic_motion(const RailVehicleMotionSpec& motion) {
-    const auto& expected=default_rail_service_motion_spec;
-    const auto equal=[](double a,double b){return std::isfinite(a)&&std::abs(a-b)<1.e-8;};
-    return equal(motion.train_length_metres,expected.train_length_metres)&&
-        equal(motion.maximum_speed_kmh,expected.maximum_speed_kmh)&&
-        equal(motion.acceleration_metres_per_second_squared,expected.acceleration_metres_per_second_squared)&&
-        equal(motion.deceleration_metres_per_second_squared,expected.deceleration_metres_per_second_squared);
+bool same_motion_spec(const RailVehicleMotionSpec& lhs, const RailVehicleMotionSpec& rhs) noexcept {
+    const auto equal = [](double a, double b) noexcept {
+        return std::isfinite(a) && std::isfinite(b) && std::abs(a - b) < 1.0e-6;
+    };
+    return equal(lhs.train_length_metres, rhs.train_length_metres) &&
+        equal(lhs.maximum_speed_kmh, rhs.maximum_speed_kmh) &&
+        equal(lhs.acceleration_metres_per_second_squared, rhs.acceleration_metres_per_second_squared) &&
+        equal(lhs.deceleration_metres_per_second_squared, rhs.deceleration_metres_per_second_squared);
+}
+bool known_catalog_passenger_motion(const RailVehicleMotionSpec& motion) noexcept {
+    if (same_motion_spec(motion, default_rail_service_motion_spec)) return true;
+    for (const auto& spec : rail_vehicle_types()) {
+        if (spec.freight) continue;
+        for (const auto cars : spec.car_counts) {
+            if (same_motion_spec(motion, rail_vehicle_motion(spec, cars))) return true;
+        }
+    }
+    return false;
+}
+bool passenger_exchange_supported(const RailNetwork& network, const RailVehicleRuntimeBindingState& binding) {
+    if (!known_catalog_passenger_motion(binding.motion)) return false;
+    const auto service = std::find_if(network.services().begin(), network.services().end(),
+        [&](const RailService& item) { return item.id == binding.service_id; });
+    return service != network.services().end() && service->type != RailServiceType::Freight &&
+        service->vehicle_asset == assets::AssetRevision{};
+}
+StationBoardingMarks fallback_pedestrian_boarding_marks(
+    const RailNetwork& network, const RailStation& station, unsigned track_index) {
+    StationBoardingMarks result;
+    const bool central = station.layout == RailStationLayout::CentralTenCar;
+    if ((!central && station.layout != RailStationLayout::LocalThreeCar) ||
+        station.document_revision.bound() || station.elevation_mode != RailElevationMode::Surface ||
+        (!central && rail_station_has_civic_concourse(station)) || track_index >= (central ? 4U : 2U))
+        return result;
+    const auto stop = network.station_stop(station.id, track_index);
+    const auto a = network.station_port(station.id, track_index, 0U);
+    const auto b = network.station_port(station.id, track_index, 1U);
+    if (!stop || !a || !b) return result;
+    const double platform_length = rail_station_spec(station).platform_length;
+    double longest_train = -1.0;
+    for (const auto& service : network.services()) {
+        if (service.state != RailOperatingState::Active || service.assigned_trainsets == 0U ||
+            service.type == RailServiceType::Freight || service.stop_points.empty())
+            continue;
+        bool serves = false;
+        for (std::size_t i = 0U; i < service.stop_points.size(); ++i) {
+            const auto& point = service.stop_points[i];
+            if (point.station_id != station.id || point.track_index != track_index ||
+                (i < service.stopping_pattern.size() && !service.stopping_pattern[i]))
+                continue;
+            if (point.stop_node_id != stop->node_id) return {};
+            serves = true;
+        }
+        if (!serves) continue;
+        if (service.vehicle_asset != assets::AssetRevision{} ||
+            !known_catalog_passenger_motion(service.motion) ||
+            service.motion.train_length_metres > platform_length + 1.0e-6) {
+            return {};
+        }
+        bool physical_approach = false;
+        for (const auto edge_id : station.connected_edges) {
+            if (std::find(service.route_edges.begin(), service.route_edges.end(), edge_id) ==
+                service.route_edges.end())
+                continue;
+            const auto edge = std::find_if(network.edges().begin(), network.edges().end(),
+                [edge_id](const RailEdge& value) { return value.id == edge_id; });
+            if (edge != network.edges().end() && edge->enabled && !edge->station_internal &&
+                (edge->from == a->node_id || edge->to == a->node_id ||
+                    edge->from == b->node_id || edge->to == b->node_id)) {
+                physical_approach = true;
+                break;
+            }
+        }
+        if (!physical_approach) return {};
+        longest_train = std::max(longest_train, service.motion.train_length_metres);
+    }
+    if (longest_train <= 0.0) return result;
+    const double heading = network.station_heading_radians(station.id);
+    const double center_offset = (stop->x - station.x) * std::cos(heading) +
+        (stop->z - station.z) * std::sin(heading);
+    const double front_stop_offset = longest_train * 0.5;
+    if (std::abs(center_offset) + front_stop_offset > platform_length * 0.5 + 1.0e-6)
+        return {};
+    result.valid = true;
+    result.car_count = rail::default_rail_car_count;
+    result.center_offset = center_offset;
+    result.front_stop_offset = front_stop_offset;
+    for (unsigned door_index = 0U; door_index < 12U; ++door_index) {
+        const double fraction = -0.82 + 1.64 * (static_cast<double>(door_index) / 11.0);
+        const double offset = center_offset + fraction * front_stop_offset;
+        result.door_offsets[door_index] = offset;
+        const unsigned car = door_index / 4U;
+        const unsigned door = door_index % 4U;
+        result.doors[door_index] = {offset, 3U - car, 4U - door, car + 1U, door + 1U};
+    }
+    return result;
 }
 void append(StationPedestrianPath& path, StationPedestrianPoint p,
     StationPedestrianEdgeKind kind=StationPedestrianEdgeKind::Walk) {
@@ -391,7 +481,7 @@ struct StationPedestrianRuntime::Impl {
             if(found==bindings.end()) { bindings.push_back({runtime,std::numeric_limits<std::uint64_t>::max(),{}});found=bindings.end()-1; }
             if(found->revision!=runtime->binding_revision()) {
                 found->revision=runtime->binding_revision();found->generic_services.clear();
-                for(const auto& b:runtime->capture_persistent_state().bindings)if(generic_motion(b.motion))found->generic_services.push_back(b.service_id);
+                for(const auto& b:runtime->capture_persistent_state().bindings)if(passenger_exchange_supported(network,b))found->generic_services.push_back(b.service_id);
             }
             const auto states=runtime->states();const auto poses=runtime->poses();
             for(std::size_t index=0;index<std::min(states.size(),poses.size())&&examined<maximum_vehicle_inputs;++index,++examined) {
@@ -471,6 +561,8 @@ void StationPedestrianRuntime::synchronize(const RailNetwork& network,const tran
         bool known=false;
         for(unsigned track=0;track<s.tracks;++track) {
             s.marks[track]=rail::station_boarding_marks(network,station,track);
+            if(!s.marks[track].valid)
+                s.marks[track]=fallback_pedestrian_boarding_marks(network,station,track);
             mix(s.authority_signature,s.marks[track].valid);
             number(s.authority_signature,s.marks[track].center_offset);
             number(s.authority_signature,s.marks[track].front_stop_offset);

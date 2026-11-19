@@ -1,7 +1,9 @@
 (() => {
   'use strict';
   window.MetroplexProCamera = { create({ send, currentLocale }) {
-    const text = (ja, en) => currentLocale().startsWith('en') ? en : ja;
+    const text = (ja, en) => window.MetroplexI18n?.pair ?
+      window.MetroplexI18n.pair(ja, en) :
+      (!String(currentLocale() || 'ja').toLowerCase().startsWith('ja') ? en : ja);
     const caption = (ja, en) => `<span data-pro-ja="${ja}" data-pro-en="${en}">${text(ja,en)}</span>`;
     const range = (id, ja, en, min, max, step, value, attributes = '') =>
       `<label class="pro-row">${caption(ja,en)}<output for="${id}" id="${id}Value">${value}</output><input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${value}" ${attributes}></label>`;

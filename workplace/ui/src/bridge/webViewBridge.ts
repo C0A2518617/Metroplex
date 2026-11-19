@@ -126,14 +126,23 @@ export function sendCommand<K extends UiCommandType>(
 export function sendRawCommand(rawMessage: unknown): void {
   if (!rawMessage || typeof rawMessage !== "object" || Array.isArray(rawMessage))
     throw new TypeError("UI command must be a flat object");
-  const { type, protocolVersion: _pv, requestId: _rid, ...payload } = rawMessage as Record<string, unknown>;
+  const { type, protocolVersion: _pv, requestId: rawRequestId, ...payload } = rawMessage as Record<string, unknown>;
   if (typeof type !== "string" || !type) throw new TypeError("UI command must have a string type");
   if (Object.hasOwn(UI_COMMAND_FIELDS, type)) {
     assertCommandPayload(type, payload);
   }
+  let resolvedRequestId: number | string;
+  if (typeof rawRequestId === "string" && rawRequestId.length > 0) {
+    resolvedRequestId = rawRequestId;
+  } else if (typeof rawRequestId === "number" && Number.isInteger(rawRequestId) && rawRequestId > 0) {
+    resolvedRequestId = rawRequestId;
+    if (rawRequestId > requestId) requestId = rawRequestId;
+  } else {
+    resolvedRequestId = ++requestId;
+  }
   const command = {
     protocolVersion: UI_PROTOCOL_VERSION,
-    requestId: ++requestId,
+    requestId: resolvedRequestId,
     type,
     ...payload,
   };

@@ -14,7 +14,7 @@
     !reactor.failed && !reactor.blocked;
   const selectedReactor = () => nuclearReactors.find(reactor => String(reactor.id) === reactorSelect?.value);
   const renderReactorSelection = () => {
-    const en = window.MetroplexI18n?.locale === 'en-US';
+    const en = !(window.MetroplexI18n?.locale || 'ja-JP').toLowerCase().startsWith('ja');
     const reactor = selectedReactor();
     if (meltdownTrigger) meltdownTrigger.disabled = pendingMeltdown || !reactorReady(reactor);
     const condition = document.getElementById('meltdownReactorCondition');
@@ -46,7 +46,7 @@
     nuclearReactors = (Array.isArray(state?.nuclearReactors) ? state.nuclearReactors : [])
       .filter(reactor => Number.isSafeInteger(reactor?.id) && reactor.id > 0);
     pendingMeltdown = false;
-    const en = window.MetroplexI18n?.locale === 'en-US';
+    const en = !(window.MetroplexI18n?.locale || 'ja-JP').toLowerCase().startsWith('ja');
     if (reactorSelect) {
       const selected = reactorSelect.value;
       const options = nuclearReactors.map(reactor => `<option value="${reactor.id}">${en ? 'Reactor' : '原子炉'} #${reactor.id}</option>`).join('') ||
@@ -80,7 +80,7 @@
     latestState = state || null;
     updateReactors(state);
     if (!state) return;
-    const en = window.MetroplexI18n?.locale === 'en-US';
+    const en = !(window.MetroplexI18n?.locale || 'ja-JP').toLowerCase().startsWith('ja');
     const labels = en ? english : japanese;
     const epidemic = document.getElementById('epidemicCondition');
     if (epidemic) {

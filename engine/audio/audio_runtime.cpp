@@ -70,6 +70,17 @@ AudioEmitterId AudioRuntime::play(AudioClipId clip_id, float x, float y, float z
     emitters_.push_back({next_emitter_id_++, clip_id, x, y, z, gain, true}); refresh_metrics(); return emitters_.back().id;
 }
 
+bool AudioRuntime::set_emitter_gain(AudioEmitterId id, float gain) noexcept {
+    if (!finite(gain) || gain < 0.0F) return false;
+    for (auto& emitter : emitters_) {
+        if (emitter.id == id && emitter.playing) {
+            emitter.gain = std::clamp(gain, 0.0F, 1.0F);
+            return true;
+        }
+    }
+    return false;
+}
+
 bool AudioRuntime::stop(AudioEmitterId id) noexcept {
     const auto old_size = emitters_.size(); emitters_.erase(std::remove_if(emitters_.begin(), emitters_.end(), [id](const auto& emitter) { return emitter.id == id; }), emitters_.end()); refresh_metrics(); return old_size != emitters_.size();
 }

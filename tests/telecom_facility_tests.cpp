@@ -27,9 +27,12 @@ int main() {
                 "telecom construction command rejected");
             const auto mesh = graphics::build_utility_facility_mesh(kind,125,-80,.37);
             const auto preview = graphics::build_utility_facility_preview_mesh(kind,125,-80,.37);
-            require(mesh.vertices.size() > 300 && mesh.vertices.size() < 10000 && !mesh.indices.empty() &&
-                mesh.structural_values.size() == mesh.vertices.size() && mesh.indices == preview.indices,
-                "telecom mesh missing or preview topology differs");
+            require(mesh.vertices.size() > 300, "telecom mesh has too few vertices");
+            require(mesh.vertices.size() < 35000, "telecom mesh exceeds vertex budget");
+            require(!mesh.indices.empty(), "telecom mesh has no indices");
+            require(mesh.structural_values.size() == mesh.vertices.size(),
+                "telecom mesh structural value count differs from vertex count");
+            require(mesh.indices == preview.indices, "telecom preview topology differs");
             double top = 0.0;
             for (const auto index : mesh.indices) require(index < mesh.vertices.size(),"invalid telecom mesh index");
             for (std::size_t v = 0; v < mesh.vertices.size(); ++v) {

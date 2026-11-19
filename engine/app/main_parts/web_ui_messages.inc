@@ -285,7 +285,7 @@
 #endif
                 if (*type == "uiLocale") {
                     const auto language = message.string("language").value_or("");
-                    if (language != "ja" && language != "en") continue;
+                    if (!ui::is_supported_language(language)) continue;
                     auto updated_settings = shipping_settings;
                     updated_settings.language = language;
                     std::string save_error;
@@ -295,7 +295,7 @@
                     } else {
                         core::log_format(core::LogLevel::Warning,
                             "Language settings save failed: {}", save_error);
-                        notification_feed.push(language == "en" ?
+                        notification_feed.push(!ui::is_japanese_language(language) ?
                             "Unable to save language setting" :
                             "言語設定を保存できませんでした",
                             ui::NotificationSeverity::Warning, utility_tick);
@@ -757,7 +757,7 @@
                         }
                     }
                     if(!found) { notification_feed.push("対象が変更されました。診断を更新してください",ui::NotificationSeverity::Info,utility_tick);continue; }
-                    if(train_cab_view){camera=train_cab_return_camera;train_cab_view=false;train_cab_previous_pose.reset(); train_cab_identity.reset();}
+                    if(train_cab_view){camera=train_cab_return_camera;train_cab_view=false;train_cab_previous_pose.reset(); train_cab_identity.reset(); train_cab_previous_eye_pose.reset(); train_cab_current_eye_pose.reset();}
                     if(network<3)apply_ui_control(network==0?ui::UiControlId::DataPower:network==1?ui::UiControlId::DataWater:ui::UiControlId::DataSewage);
                     else apply_ui_control(ui::UiControlId::InspectTool);
                     camera.center_x=x;camera.center_y=z;camera.world_height=150;camera.pitch=1.05;
@@ -1335,6 +1335,7 @@
                     continue;
                 }
                 if (*type == "assetBuilder") {
+                    if (!asset_builder_mode) continue;
                     const auto action = message.string("action").value_or("");
                     const auto previous = asset_builder;
                     std::string builder_error;
@@ -1921,6 +1922,7 @@
                                 train_cab_view = false;
                                 train_cab_previous_pose.reset(); train_cab_identity.reset();
                                 train_cab_current_pose.reset(); train_cab_speed_kmh = 0.0;
+                                train_cab_previous_eye_pose.reset(); train_cab_current_eye_pose.reset();
                             }
                             train_selection.clear();
                             rail_network.tick(utility_tick);
@@ -2385,7 +2387,7 @@
                         notification_feed.push("This road no longer exists. Open the latest traffic report.",ui::NotificationSeverity::Info,utility_tick);
                         continue;
                     }
-                    if(train_cab_view){camera=train_cab_return_camera;train_cab_view=false;train_cab_previous_pose.reset(); train_cab_identity.reset();}
+                    if(train_cab_view){camera=train_cab_return_camera;train_cab_view=false;train_cab_previous_pose.reset(); train_cab_identity.reset(); train_cab_previous_eye_pose.reset(); train_cab_current_eye_pose.reset();}
                     apply_ui_control(ui::UiControlId::DataTransportation);
                     player_ui.tool=ui::PlayerTool::Inspect;
                     world_selection.select({ui::SelectionKind::Road,id,0U});

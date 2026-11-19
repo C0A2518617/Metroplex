@@ -160,9 +160,12 @@ struct ActivityTerrainCache {
                 // A wide shot can exceed the persistent budget. Do not let a
                 // sequential scan evict every useful tile on every update.
                 // Remaining samples still share this job's canonical cache.
-                if (tiles.at(recency.back()).generation == generation)
-                    return fallback.sample(x, z);
-                tiles.erase(recency.back());
+                auto oldest = tiles.find(recency.back());
+                if (oldest != tiles.end()) {
+                    if (oldest->second.generation == generation)
+                        return fallback.sample(x, z);
+                    tiles.erase(oldest);
+                }
                 recency.pop_back();
             }
             recency.push_front(key);
@@ -1152,7 +1155,7 @@ RoadRenderMesh build_representative_road_activity(
     config.minimum_vehicles_per_origin = std::min<std::size_t>(
         config.minimum_vehicles_per_origin, 6U);
     config.minimum_pedestrians_per_origin = std::min<std::size_t>(
-        config.minimum_pedestrians_per_origin, 3U);
+        config.minimum_pedestrians_per_origin, 6U);
     config.minimum_visible_flow = std::max(0.0, config.minimum_visible_flow);
     config.origin_query_margin = std::max(0.0, config.origin_query_margin);
     config.boundary_fade_distance = std::max(0.0, config.boundary_fade_distance);
@@ -1257,7 +1260,7 @@ RoadRenderMesh build_representative_road_activity(
         candidate_bounds=&local_seed_bounds;
     }
     vehicle_candidates.reserve(origins.size() * 6U);
-    pedestrian_candidates.reserve(origins.size() * 3U);
+    pedestrian_candidates.reserve(origins.size() * 6U);
     if (config.individual_visibility > 0.001) {
         for (const auto& origin : origins) {
             const auto segment_id = origin.id;
@@ -1272,8 +1275,8 @@ RoadRenderMesh build_representative_road_activity(
                 std::clamp(std::floor(flow_score),
                     static_cast<double>(config.minimum_vehicles_per_origin), 6.0));
             const auto pedestrians = segment->profile == transport::RoadProfile::HighCapacity ? 0U :
-                static_cast<std::size_t>(std::clamp(std::floor(flow_score * 0.42),
-                    static_cast<double>(config.minimum_pedestrians_per_origin), 3.0));
+                static_cast<std::size_t>(std::clamp(std::floor(flow_score * 0.65),
+                    static_cast<double>(config.minimum_pedestrians_per_origin), 6.0));
             const auto reverse_share = segment->directionality == transport::RoadDirectionality::TwoWay &&
                 traffic.combined_flow > 1.0e-9 ?
                 std::clamp(traffic.direction_b_flow / traffic.combined_flow, 0.0, 1.0) : 0.0;
@@ -1353,15 +1356,18 @@ RoadRenderMesh build_representative_road_activity(
                         candidate.steering=std::clamp(std::atan(curvature*vehicle_dimensions(candidate).wheelbase),-.48,.48);
                     }
                     if(route_cache && config.smooth_vehicle_steering) {
-                        auto& accepted=route_cache->actor_motion.at(stable_id);
-                        if(visual_time_seconds>=accepted.steering_time_seconds) {
-                            if(std::isfinite(accepted.steering_time_seconds))
-                                accepted.steering+=std::clamp(candidate.steering-accepted.steering,
-                                    -.8*(visual_time_seconds-accepted.steering_time_seconds),
-                                    .8*(visual_time_seconds-accepted.steering_time_seconds));
-                            else accepted.steering=candidate.steering;
-                            accepted.steering_time_seconds=visual_time_seconds;
-                            candidate.steering=accepted.steering;
+                        if (const auto motion_it = route_cache->actor_motion.find(stable_id);
+                            motion_it != route_cache->actor_motion.end()) {
+                            auto& accepted = motion_it->second;
+                            if(visual_time_seconds>=accepted.steering_time_seconds) {
+                                if(std::isfinite(accepted.steering_time_seconds))
+                                    accepted.steering+=std::clamp(candidate.steering-accepted.steering,
+                                        -.8*(visual_time_seconds-accepted.steering_time_seconds),
+                                        .8*(visual_time_seconds-accepted.steering_time_seconds));
+                                else accepted.steering=candidate.steering;
+                                accepted.steering_time_seconds=visual_time_seconds;
+                                candidate.steering=accepted.steering;
+                            }
                         }
                         // A historical request is a deterministic sample,
                         // never the front-axle pose accepted in its future.

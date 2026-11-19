@@ -3164,10 +3164,14 @@
                     if (train_cab_identity && !resolve_train_identity(*train_cab_identity)) {
                         train_cab_previous_pose.reset();
                         train_cab_current_pose.reset();
+                        train_cab_previous_eye_pose.reset();
+                        train_cab_current_eye_pose.reset();
                     }
                     const auto view = train_cab_previous_pose && train_cab_current_pose ?
-                        graphics::build_rail_cab_view(*train_cab_previous_pose,
-                            *train_cab_current_pose, rail_visual_interpolation,
+                        graphics::build_rail_cab_view(
+                            train_cab_previous_eye_pose ? *train_cab_previous_eye_pose : *train_cab_previous_pose,
+                            train_cab_current_eye_pose ? *train_cab_current_eye_pose : *train_cab_current_pose,
+                            rail_visual_interpolation,
                             train_visual_length(train_cab_current_pose->service_id)) :
                         std::optional<graphics::RailCabView>{};
                     if (view) {
@@ -3178,6 +3182,8 @@
                         train_cab_view = false;
                         train_cab_previous_pose.reset(); train_cab_identity.reset();
                         train_cab_current_pose.reset();
+                        train_cab_previous_eye_pose.reset();
+                        train_cab_current_eye_pose.reset();
                         train_cab_speed_kmh = 0.0;
                         notification_feed.push("前面展望を終了しました · 実車を追跡できません",
                             ui::NotificationSeverity::Warning, utility_tick);

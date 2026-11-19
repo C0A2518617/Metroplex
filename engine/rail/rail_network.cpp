@@ -20,6 +20,17 @@
 namespace metroplex::rail {
 namespace {
 
+double station_effective_capacity(const RailStation& station) noexcept {
+    return station.passenger_capacity *
+        (rail_station_has_module(station, RailStationModuleKind::ElevatorSet) ? 1.15 : 1.0);
+}
+
+double station_shop_concession_revenue(const RailStation& station, const RailStationDemand& station_demand) noexcept {
+    return rail_station_has_module(station, RailStationModuleKind::Shop)
+        ? (station_demand.boardings + station_demand.alightings) * 0.35
+        : 0.0;
+}
+
 template <typename T>
 T* find_by_id(std::vector<T>& values, std::uint64_t id) noexcept {
     const auto iterator = std::find_if(values.begin(), values.end(), [id](const T& value) { return value.id == id; });
@@ -3243,9 +3254,14 @@ RailServiceOpeningResult RailNetwork::service_opening_status(
     // A route-sheet probe (trainsets_override) of a type that has no depot yet
     // uses any connected depot: commissioning assigns one automatically.
     if (depot == nullptr && service->depot_id == 0U && trainsets_override != 0U) {
-        const auto usable = std::find_if(depots_.begin(), depots_.end(), [this](const RailDepot& candidate) {
-            return candidate.enabled && depot_has_physical_connection(candidate.id);
+        auto usable = std::find_if(depots_.begin(), depots_.end(), [this, service](const RailDepot& candidate) {
+            return candidate.enabled && depot_reaches_route(candidate.id, service->route_edges);
         });
+        if (usable == depots_.end()) {
+            usable = std::find_if(depots_.begin(), depots_.end(), [this](const RailDepot& candidate) {
+                return candidate.enabled && depot_has_physical_connection(candidate.id);
+            });
+        }
         if (usable != depots_.end()) depot = &*usable;
     }
     if (depot == nullptr) {
@@ -3256,7 +3272,7 @@ RailServiceOpeningResult RailNetwork::service_opening_status(
         result.status = RailServiceOpeningStatus::DepotDisabled;
         return result;
     }
-    if (!depot_has_physical_connection(depot->id)) {
+    if (!depot_reaches_route(depot->id, service->route_edges)) {
         result.status = RailServiceOpeningStatus::DepotDisconnected;
         return result;
     }
@@ -3360,7 +3376,7 @@ bool RailNetwork::set_service_state(RailServiceId id, RailOperatingState state) 
     if (service == nullptr) return false;
     if (state == RailOperatingState::Active &&
         (service->depot_id == 0U || service->assigned_trainsets == 0U ||
-         !depot_has_physical_connection(service->depot_id))) return false;
+         !depot_reaches_route(service->depot_id, service->route_edges))) return false;
     service->state = state;
     recompute_hash();
     return true;
@@ -3419,7 +3435,7 @@ void RailNetwork::tick(std::uint64_t tick) {
             depot_has_physical_connection(service.depot_id) && !service.route_edges.empty() &&
             std::all_of(service.route_edges.begin(), service.route_edges.end(), [this](RailEdgeId id) {
                 const auto* edge = find_edge(id); return edge != nullptr && edge->enabled;
-            });
+            }) && depot_reaches_route(service.depot_id, service.route_edges);
         if (!connected) { service.frequency_per_hour = service.capacity_per_hour = service.ridership_per_hour = service.load_factor = service.operating_cost_per_hour = service.headway_minutes = service.waiting_time_minutes = 0.0; service.state = depot == nullptr || !depot->enabled ? RailOperatingState::DepotUnavailable : RailOperatingState::Disconnected; continue; }
         double capacity = std::numeric_limits<double>::max();
         for (const auto edge_id : service.route_edges) {
@@ -3465,8 +3481,30 @@ void RailNetwork::tick(std::uint64_t tick) {
     std::unordered_map<RailEdgeId, std::vector<std::size_t>> edge_users;
     for (std::size_t index = 0U; index < services_.size(); ++index) {
         if (timed[index] == 0U || services_[index].assigned_trainsets == 0U) continue;
+        bool legacy_compact_zero = false;
+        for (const auto stop_id : services_[index].stops) {
+            const auto* st = find_station(stop_id);
+            if (st != nullptr && st->layout == RailStationLayout::LegacyCompact &&
+                st->platform_length_metres == 0.0) {
+                legacy_compact_zero = true;
+                break;
+            }
+        }
+        double route_length = 0.0;
+        for (const auto edge_id : services_[index].route_edges) {
+            if (const auto* edge = find_edge(edge_id)) route_length += edge->length;
+        }
+        const double req_interval = std::max(1.0,
+            services_[index].motion.train_length_metres +
+            RailVehicleRuntimeConfig{}.minimum_train_separation_metres);
+        const std::uint32_t max_per_dir = std::max<std::uint32_t>(1U,
+            static_cast<std::uint32_t>(std::floor((route_length + 1.0e-6) / req_interval)));
+        const std::uint32_t max_bindable = services_[index].circular ? max_per_dir : max_per_dir * 2U;
+        const std::uint32_t effective_trainsets = legacy_compact_zero ?
+            services_[index].assigned_trainsets :
+            std::min(services_[index].assigned_trainsets, max_bindable);
         desired_frequency[index] = std::min(route_capacity[index],
-            60.0 / services_[index].cycle_time_minutes * services_[index].assigned_trainsets);
+            60.0 / services_[index].cycle_time_minutes * effective_trainsets);
         auto unique_edges = services_[index].route_edges;
         std::sort(unique_edges.begin(), unique_edges.end());
         unique_edges.erase(std::unique(unique_edges.begin(), unique_edges.end()), unique_edges.end());
@@ -3719,6 +3757,73 @@ bool RailNetwork::depot_has_physical_connection(RailDepotId depot_id) const noex
     });
 }
 
+bool RailNetwork::depot_reaches_route(RailDepotId depot_id,
+    std::span<const RailEdgeId> route_edges) const {
+    if (!depot_has_physical_connection(depot_id) || route_edges.empty()) return false;
+    const auto* depot = find_depot(depot_id);
+    if (depot == nullptr) return false;
+    const auto throat = topology_node_at(nodes_, depot->x, depot->z, depot->elevation);
+    if (throat == 0U) return false;
+
+    std::unordered_set<RailNodeId> targets;
+    targets.reserve(route_edges.size() * 2U);
+    for (const auto edge_id : route_edges) {
+        const auto* edge = find_edge(edge_id);
+        if (edge == nullptr || !edge->enabled) continue;
+        targets.insert(edge->from);
+        targets.insert(edge->to);
+    }
+    if (targets.empty()) return false;
+    if (targets.contains(throat)) return true;
+
+    std::unordered_map<RailNodeId, std::vector<RailNodeId>> adjacency;
+    adjacency.reserve(edges_.size());
+    for (const auto& edge : edges_) {
+        if (!edge.enabled) continue;
+        adjacency[edge.from].push_back(edge.to);
+        adjacency[edge.to].push_back(edge.from);
+    }
+    for (const auto& station : stations_) {
+        const auto topology = station_topology_nodes(nodes_, edges_, station);
+        std::vector<RailNodeId> nodes_in_station;
+        nodes_in_station.reserve(topology.ports.size() + topology.stops.size() +
+            topology.ramp_nodes.size() + station.connected_edges.size() * 2U);
+        const auto append_node = [&](RailNodeId node_id) {
+            if (node_id != 0U) nodes_in_station.push_back(node_id);
+        };
+        for (const auto node_id : topology.ports) append_node(node_id);
+        for (const auto node_id : topology.stops) append_node(node_id);
+        for (const auto node_id : topology.ramp_nodes) append_node(node_id);
+        for (const auto edge_id : station.connected_edges) {
+            const auto* edge = find_edge(edge_id);
+            if (edge == nullptr || !edge->enabled) continue;
+            append_node(edge->from);
+            append_node(edge->to);
+        }
+        for (std::size_t i = 1U; i < nodes_in_station.size(); ++i) {
+            adjacency[nodes_in_station[0]].push_back(nodes_in_station[i]);
+            adjacency[nodes_in_station[i]].push_back(nodes_in_station[0]);
+        }
+    }
+
+    std::unordered_set<RailNodeId> visited;
+    visited.reserve(adjacency.size());
+    std::queue<RailNodeId> pending;
+    visited.insert(throat);
+    pending.push(throat);
+    while (!pending.empty()) {
+        const auto current = pending.front();
+        pending.pop();
+        const auto it = adjacency.find(current);
+        if (it == adjacency.end()) continue;
+        for (const auto next : it->second) {
+            if (targets.contains(next)) return true;
+            if (visited.insert(next).second) pending.push(next);
+        }
+    }
+    return false;
+}
+
 void RailNetwork::recompute_connectivity() {
     for (auto& station : stations_) {
         station.connected_edges.clear();
@@ -3965,6 +4070,16 @@ void RailNetwork::update_passenger_demand(std::span<const RailDemandLocation> lo
         stations_[i].usage = stations_[i].waiting_passengers = 0.0;
         demand_.stations.push_back({stations_[i].id});
     }
+    std::vector<double> effective_station_capacity(count, 0.0);
+    for (std::size_t i = 0; i < count; ++i) {
+        effective_station_capacity[i] = station_effective_capacity(stations_[i]);
+        if (rail_station_has_module(stations_[i], RailStationModuleKind::ElevatorSet)) {
+            walk[i] *= 0.85;
+        }
+        if (rail_station_has_module(stations_[i], RailStationModuleKind::Shop)) {
+            destinations[i] += 18.0 + destinations[i] * 0.08;
+        }
+    }
     using Link = DemandLink;
     std::vector<std::vector<Link>> graph(count);
     for (std::size_t k = 0; k < services_.size(); ++k) {
@@ -4113,8 +4228,8 @@ void RailNetwork::update_passenger_demand(std::span<const RailDemandLocation> lo
         auto station = journey.from;
         for (const auto& leg : journey.legs) {
             fraction = std::min(fraction, services_[leg.service].capacity_per_hour / std::max(1.0e-9, wanted[leg.service]));
-            fraction = std::min(fraction, stations_[station].passenger_capacity / std::max(1.0e-9, station_wanted[station]));
-            fraction = std::min(fraction, stations_[leg.to].passenger_capacity / std::max(1.0e-9, station_wanted[leg.to]));
+            fraction = std::min(fraction, effective_station_capacity[station] / std::max(1.0e-9, station_wanted[station]));
+            fraction = std::min(fraction, effective_station_capacity[leg.to] / std::max(1.0e-9, station_wanted[leg.to]));
             station = leg.to;
         }
         const double served = journey.wanted * std::clamp(fraction, 0.0, 1.0);
@@ -4134,6 +4249,8 @@ void RailNetwork::update_passenger_demand(std::span<const RailDemandLocation> lo
         }
         demand_.stations[journey.from].denied_per_hour += denied;
     }
+    for (std::size_t i = 0; i < count; ++i)
+        demand_.fare_per_hour += station_shop_concession_revenue(stations_[i], demand_.stations[i]);
     metrics_.passenger_trips = static_cast<std::uint64_t>(demand_.served);
     metrics_.unserved_passengers = static_cast<std::uint64_t>(demand_.denied);
     metrics_.rail_mode_share = demand_.trips > 0.0 ? demand_.served / demand_.trips : 0.0;
@@ -4154,7 +4271,7 @@ void RailNetwork::update_passenger_demand(std::span<const RailDemandLocation> lo
     for (std::size_t i = 0; i < count; ++i) {
         stations_[i].usage = demand_.stations[i].boardings + demand_.stations[i].alightings;
         stations_[i].waiting_passengers = demand_.stations[i].waiting;
-        if (station_wanted[i] > stations_[i].passenger_capacity) ++metrics_.overloaded_stations;
+        if (station_wanted[i] > effective_station_capacity[i]) ++metrics_.overloaded_stations;
     }
     for (std::size_t i = 0; i < locations.size(); ++i) if (nearest[i] < count) {
         if (!graph[nearest[i]].empty()) demand_.accessible_trips += trips[i];
@@ -4223,6 +4340,8 @@ bool RailNetwork::apply_modal_demand_limits(std::span<const double> max_chunk_sh
     }
     // All validation precedes mutation. The journey ledger preserves original
     // routes and transfer fares; only actual riders and their income change.
+    for (std::size_t i = 0; i < stations_.size(); ++i)
+        next.fare_per_hour += station_shop_concession_revenue(stations_[i], next.stations[i]);
     demand_ = std::move(next);
     metrics_.passenger_trips = static_cast<std::uint64_t>(demand_.served);
     metrics_.unserved_passengers = static_cast<std::uint64_t>(demand_.denied);
@@ -4243,7 +4362,7 @@ bool RailNetwork::apply_modal_demand_limits(std::span<const double> max_chunk_sh
     for (std::size_t i = 0; i < stations_.size(); ++i) {
         stations_[i].usage = demand_.stations[i].boardings + demand_.stations[i].alightings;
         stations_[i].waiting_passengers = demand_.stations[i].waiting;
-        if (station_wanted[i] > stations_[i].passenger_capacity) ++metrics_.overloaded_stations;
+        if (station_wanted[i] > station_effective_capacity(stations_[i])) ++metrics_.overloaded_stations;
     }
     recompute_hash(); return true;
 }

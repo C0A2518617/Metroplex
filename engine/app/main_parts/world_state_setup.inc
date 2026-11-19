@@ -1504,6 +1504,8 @@
         graphics::RoadCamera train_cab_return_camera = camera;
         std::optional<rail::RailVehiclePose> train_cab_previous_pose;
         std::optional<rail::RailVehiclePose> train_cab_current_pose;
+        std::optional<rail::RailVehiclePose> train_cab_previous_eye_pose;
+        std::optional<rail::RailVehiclePose> train_cab_current_eye_pose;
         double train_cab_speed_kmh = 0.0;
         const auto train_visual_length = [&](rail::RailServiceId service_id) {
             const auto& cars = rail_vertical_slice.train_document().cars;
@@ -1550,6 +1552,21 @@
             const auto any_generic = find_pose(generic, 0U);
             return any_generic == generic.end() ? std::optional<rail::RailVehiclePose>{} :
                 std::optional<rail::RailVehiclePose>{*any_generic};
+        };
+        const auto select_leading_cab_pose = [&](const rail::RailVehiclePose& base) -> rail::RailVehiclePose {
+            const auto* authored_runtime = rail_vertical_slice.train_vehicle_runtime();
+            const bool authored = authored_runtime != nullptr && rail_vertical_slice.train_visible() &&
+                rail_vertical_slice.visible_train_service_id() == base.service_id;
+            const auto identity = train_cab_view && train_cab_identity ? train_cab_identity :
+                identity_for_train(authored ? *authored_runtime : generic_rail_vehicle_runtime, base, authored);
+            if (identity) {
+                if (const auto train = resolve_train_identity(*identity)) {
+                    if (const auto cab = train->runtime->leading_cab_pose(
+                            rail_network, train->index, train_visual_length(base.service_id)))
+                        return *cab;
+                }
+            }
+            return base;
         };
         auto effective_visual_tuning = visual_tuning;
         auto visual_road_band = graphics::VisualDetailBand::Near;
@@ -2576,9 +2593,12 @@
                         rail_vertical_slice.train_poses().size(), rail_vertical_slice.status()));
                 train_cab_previous_pose = *pose;
                 train_cab_current_pose = *pose;
+                train_cab_previous_eye_pose = select_leading_cab_pose(*pose);
+                train_cab_current_eye_pose = train_cab_previous_eye_pose;
                 train_cab_view = true;
                 const auto view = graphics::build_rail_cab_view(
-                    *pose, *pose, 1.0, train_visual_length(pose->service_id));
+                    *train_cab_previous_eye_pose, *train_cab_current_eye_pose,
+                    1.0, train_visual_length(pose->service_id));
                 if (!view)
                     throw std::runtime_error("cab capture could not build the rail camera");
                 camera = view->camera;
@@ -2866,6 +2886,10 @@
             std::uint64_t revision = 0;
             bool valid = false;
             graphics::RoadRenderMesh mesh;
+            // METROPLEX_EXPERIMENTAL_FAR_FACILITY keeps the overview twin alive
+            // so a near/far switch rebuilds tiles, not facility meshes.
+            bool far_valid = false;
+            graphics::RoadRenderMesh far_mesh;
         };
         std::vector<CachedFacilityMesh> utility_mesh_cache, civic_mesh_cache;
         const auto landfill_visual_stage = [&](const auto& facility) -> unsigned {

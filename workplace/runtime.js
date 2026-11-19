@@ -3,9 +3,19 @@
 // instances on every live snapshot.
 const cityNewsFormats=new Map();
 window.formatCityNewsNumber=(v,locale,d=0)=>{
-  const language=locale==='en-US'?'en-US':'ja-JP',digits=Math.max(0,Math.min(2,d)),key=`${language}:${digits}`;
+  let language=String(locale||'ja-JP');
+  try{if(!Intl.NumberFormat.supportedLocalesOf([language]).length)language='en-US';}catch(_){language='en-US';}
+  const digits=Math.max(0,Math.min(2,d)),key=`${language}:${digits}`;
   if(!cityNewsFormats.has(key))cityNewsFormats.set(key,new Intl.NumberFormat(language,{minimumFractionDigits:digits,maximumFractionDigits:digits}));
   return cityNewsFormats.get(key).format(v);
+};
+const chooseCityFeedCopy=(ja,eng,locale)=>{
+  const loc=String(locale||'ja-JP');
+  if(loc.toLowerCase().startsWith('ja'))return ja;
+  if(loc==='en-US')return eng;
+  const paired=typeof window!=='undefined'&&typeof window.MetroplexI18n?.pair==='function'
+    ?window.MetroplexI18n.pair(ja,eng,loc):eng;
+  return paired||eng;
 };
 window.isPositiveCityNews = item => {
   if (!String(item.id).startsWith('news-') || item.tier === 'crucial' || Number(item.tone) > 1) return false;
@@ -66,9 +76,9 @@ window.reconcileFeedCards = (parent, items, create, update) => {
   Array.from(parent.children).forEach(card=>{if(!retained.has(card)&&!card.dataset.feedAux)card.remove();});
 };
 window.enrichCityDeskArticle = (source, locale) => {
-  const f=source.facts,key=String(source.sourceKey||''),en=locale==='en-US';
+  const f=source.facts,key=String(source.sourceKey||'');
   if(!f)return source;
-  const choose=(ja,eng)=>en?eng:ja;
+  const choose=(ja,eng)=>chooseCityFeedCopy(ja,eng,locale);
   const n=(v,d=0)=>window.formatCityNewsNumber(v,locale,d);
   const item={...source,metrics:[],evidence:[],routes:[],cause:''};
   const specs={
@@ -147,11 +157,11 @@ window.enrichCityArticle = (source, locale) => {
   const f=source.facts, key=String(source.sourceKey||'');
   if(!f)return source;
   if(key.startsWith('journal.')||key.startsWith('desk.')||key.startsWith('column.'))return window.enrichCityDeskArticle(source,locale);
-  const item={...source}, en=locale==='en-US';
+  const item={...source};
   const n=(v,d=0)=>window.formatCityNewsNumber(Number(v),locale,d);
   const p=v=>`${n(v*100,1)}%`;
   const has=(...keys)=>keys.every(k=>Number.isFinite(f[k]));
-  const choose=(ja,eng)=>en?eng:ja;
+  const choose=(ja,eng)=>chooseCityFeedCopy(ja,eng,locale);
   if(key.includes('labor_shortage') && has('jobs','labor','employed','unemployment')) {
     const gap=Math.max(0,f.jobs-f.labor), shortage=f.jobs>0?gap/f.jobs:0;
     item.title=choose('働く場所はある。働ける人は足りない。','Plenty of jobs. Not enough people to fill them.');
@@ -236,30 +246,46 @@ window.enrichCityArticle = (source, locale) => {
       !window.chrome?.webview) return;
 
   document.documentElement.classList.add('native-runtime');
-  const sourceText = value => window.MetroplexI18n?.source(value) || String(value ?? '');
-  const currentLocale = () => window.MetroplexI18n?.locale || 'ja-JP';
-  const localizedText = value => window.MetroplexI18n?.text(value) || String(value ?? '');
+  const sourceText = value => (typeof window !== 'undefined' && typeof window.MetroplexI18n?.source === 'function')
+    ? window.MetroplexI18n.source(value) : String(value ?? '');
+  const currentLocale = () => (typeof window !== 'undefined' ? window.MetroplexI18n?.locale : undefined) || 'ja-JP';
+  const localizedText = value => (typeof window !== 'undefined' && typeof window.MetroplexI18n?.text === 'function')
+    ? window.MetroplexI18n.text(value) : String(value ?? '');
   // BEGIN OUTSIDE CONNECTION PRESENTATION
+  const isJapaneseLocale = (loc = (typeof window !== 'undefined' ? window.MetroplexI18n?.locale : undefined) || 'ja-JP') =>
+    String(loc || 'ja-JP').toLowerCase().startsWith('ja');
+  const pairText = (ja, en, loc = (typeof window !== 'undefined' ? window.MetroplexI18n?.locale : undefined) || 'ja-JP') => {
+    if (isJapaneseLocale(loc)) return String(ja ?? '');
+    if (loc === 'en-US') return String(en ?? '');
+    const textFn = typeof window !== 'undefined' && typeof window.MetroplexI18n?.text === 'function'
+      ? window.MetroplexI18n.text : null;
+    const translated = textFn ? textFn(ja, loc) : null;
+    if (translated && translated !== ja && !/[\u3040-\u309f\u30a0-\u30ff]/.test(translated)) return translated;
+    const viaEn = textFn ? textFn(en, loc) : null;
+    return (viaEn && viaEn !== en && !/[\u3040-\u309f\u30a0-\u30ff]/.test(viaEn)) ? viaEn : String(en ?? '');
+  };
   const outsideConnectionPresentation = (state, locale) => {
-    const english = String(locale || '').toLowerCase().startsWith('en');
     const regional = Array.isArray(state?.regionalTransport?.connections) &&
       state.regionalTransport.connections.length > 0;
     return {
       regional,
-      label: state?.externalConnected ? (english ? 'City connected' : '外部接続あり') :
-        regional ? (english ? 'No outside link · Connect to region' : '外部接続待ち · 接続を整備') :
-          (english ? 'No outside link · Build a road' : '外部接続待ち · 道路を建設'),
-      title: regional ? (english ?
-        'Connect roads or rail to outside points, or build a road-connected harbor or airfield. New residents also need homes, jobs and services. Click to inspect transport.' :
-        '道路・線路を外部接続点へつなぐか、道路につながる港・飛行場を整備します。移住には住宅・雇用・サービスも必要です。クリックで交通網を確認します。') :
-        (english ? 'The first active road enables the starter outside connection. Provide vacant homes, jobs and services for new residents. Click to inspect transport.' :
-          '最初の道路を建設すると初期の外部接続が有効になります。移住には空き住宅・雇用・サービスが必要です。クリックで交通網を確認します。'),
-      utilityPending: regional ? (english ? 'awaiting a road connection to the region' : '外部道路への接続を待機') :
-        (english ? 'awaiting first road' : '最初の道路を待機'),
-      advisorAction: english ? 'Connect roads or rail to an outside point, or build a road-connected harbor or airfield.' :
+      label: state?.externalConnected ? pairText('外部接続あり', 'City connected', locale) :
+        regional ? pairText('外部接続待ち · 接続を整備', 'No outside link · Connect to region', locale) :
+          pairText('外部接続待ち · 道路を建設', 'No outside link · Build a road', locale),
+      title: regional ? pairText(
+        '道路・線路を外部接続点へつなぐか、道路につながる港・飛行場を整備します。移住には住宅・雇用・サービスも必要です。クリックで交通網を確認します。',
+        'Connect roads or rail to outside points, or build a road-connected harbor or airfield. New residents also need homes, jobs and services. Click to inspect transport.', locale) :
+        pairText(
+          '最初の道路を建設すると初期の外部接続が有効になります。移住には空き住宅・雇用・サービスが必要です。クリックで交通網を確認します。',
+          'The first active road enables the starter outside connection. Provide vacant homes, jobs and services for new residents. Click to inspect transport.', locale),
+      utilityPending: regional ? pairText('外部道路への接続を待機', 'awaiting a road connection to the region', locale) :
+        pairText('最初の道路を待機', 'awaiting first road', locale),
+      advisorAction: pairText(
         '道路・線路を外部接続点へつなぐか、道路につながる港・飛行場を整備してください。',
-      tutorialHint: english ? 'External utilities require a road connection to the region and an active contract.' :
-        '外部供給には地域の外部道路への接続と有効な契約が必要です。'
+        'Connect roads or rail to an outside point, or build a road-connected harbor or airfield.', locale),
+      tutorialHint: pairText(
+        '外部供給には地域の外部道路への接続と有効な契約が必要です。',
+        'External utilities require a road connection to the region and an active contract.', locale)
     };
   };
   const regionalAdvisorCopy = (item, state, locale) =>
@@ -319,8 +345,13 @@ window.enrichCityArticle = (source, locale) => {
 
   const help = document.createElement('div');
   help.className = 'native-help';
-  help.textContent = currentLocale().startsWith('en') ? 'Press Esc to finish construction, then click a building, road, facility, or utility to inspect it. Use the bottom bar to build your city.' :
-    'Escで建設を終了し、建物・道路・施設・インフラを直接クリックして調査できます。下端バーから都市を整備しましょう。';
+  const labelNativeHelp = () => {
+    help.textContent = pairText(
+      'Escで建設を終了し、建物・道路・施設・インフラを直接クリックして調査できます。下端バーから都市を整備しましょう。',
+      'Press Esc to finish construction, then click a building, road, facility, or utility to inspect it. Use the bottom bar to build your city.');
+  };
+  labelNativeHelp();
+  document.addEventListener('metroplex:localechange', labelNativeHelp);
   document.getElementById('frame').appendChild(help);
   setTimeout(() => { help.style.opacity = '0'; }, 6500);
 
@@ -343,9 +374,11 @@ window.enrichCityArticle = (source, locale) => {
     send({type:'setThemeColors', themeColor, themeAccentColor});
   };
   const labelThemeColors = () => {
-    const en = currentLocale().startsWith('en');
-    for (const [id, value] of [['themeColorsLabel', en ? '3D selection and preview colors' : '3Dの選択・プレビュー色'],
-      ['themeColorLabel', en ? 'Fill' : '塗り'], ['themeAccentColorLabel', en ? 'Outline' : '縁取り']]) {
+    for (const [id, value] of [
+      ['themeColorsLabel', pairText('3Dの選択・プレビュー色', '3D selection and preview colors')],
+      ['themeColorLabel', pairText('塗り', 'Fill')],
+      ['themeAccentColorLabel', pairText('縁取り', 'Outline')]
+    ]) {
       const label = document.getElementById(id); if (label) label.textContent = value;
     }
   };
@@ -361,10 +394,9 @@ window.enrichCityArticle = (source, locale) => {
   priorityButton.onclick=()=>{send({type:'key',phase:'down',key:116});send({type:'key',phase:'up',key:116});};
   const updatePriorityScreen=enabled=>{
     priorityScreen.classList.toggle('active',!!enabled);
-    const en=currentLocale()==='en-US';
-    priorityScreen.querySelector('h1').textContent=en?'Simulation priority':'シミュレーション優先モード';
-    priorityScreen.querySelector('p').textContent=en?'3D rendering is off. Speed, pause, finances and graphs remain available.':'3D描画を停止中。速度・一時停止・財政・グラフは引き続き操作できます。';
-    priorityButton.textContent=en?'F5 · Return to the city':'F5 · 街の表示に戻る';
+    priorityScreen.querySelector('h1').textContent=pairText('シミュレーション優先モード','Simulation priority');
+    priorityScreen.querySelector('p').textContent=pairText('3D描画を停止中。速度・一時停止・財政・グラフは引き続き操作できます。','3D rendering is off. Speed, pause, finances and graphs remain available.');
+    priorityButton.textContent=pairText('F5 · 街の表示に戻る','F5 · Return to the city');
   };
   const proCamera = window.MetroplexProCamera.create({send,currentLocale});
   const photoPanel = proCamera.panel;
@@ -377,9 +409,9 @@ window.enrichCityArticle = (source, locale) => {
   let diagnosticsExpanded = false;
   let diagnosticsVisible = false;
   try { diagnosticsVisible = localStorage.getItem('metroplex.hud.fpsVisible') === '1'; } catch {}
-  const diagnosticsToggleLabel = () => currentLocale().startsWith('en') ?
-    (diagnosticsExpanded ? 'City diagnostics · Click to collapse' : 'City diagnostics · Click to show details') :
-    (diagnosticsExpanded ? '都市デバッグ情報・クリックで1行表示' : '都市デバッグ情報・クリックで詳細を表示');
+  const diagnosticsToggleLabel = () => diagnosticsExpanded ?
+    pairText('都市デバッグ情報・クリックで1行表示', 'City diagnostics · Click to collapse') :
+    pairText('都市デバッグ情報・クリックで詳細を表示', 'City diagnostics · Click to show details');
   const syncDiagnosticsDisplay = () => {
     if (!diagnosticsButton) return;
     diagnosticsButton.hidden = !diagnosticsVisible;
@@ -467,7 +499,7 @@ window.enrichCityArticle = (source, locale) => {
   const inspectionText = value => {
     const raw = String(value ?? '');
     const exact = localizedText(raw);
-    if (!currentLocale().toLowerCase().startsWith('ja')) return exact;
+    if (!isJapaneseLocale()) return exact;
     const inspectionExact = inspectionJapanese.get(raw);
     if (inspectionExact) return inspectionExact;
     return exact
@@ -492,8 +524,7 @@ window.enrichCityArticle = (source, locale) => {
       .replace(/^Utility Node (\d+)$/, 'インフラ接続点 $1')
       .replace(/^Municipality (\d+)$/, '自治体 $1');
   };
-  const inspectionCopy = (ja, en) =>
-    currentLocale().toLowerCase().startsWith('ja') ? ja : en;
+  const inspectionCopy = (ja, en) => pairText(ja, en);
   const inspectionLabels = {
     '現在地':['現在地','Current road'], '出発地':['出発地','Origin'], '目的地':['目的地','Destination'],
     '移動速度':['移動速度','Speed'], '移動状態':['移動状態','Movement'],
@@ -586,7 +617,7 @@ window.enrichCityArticle = (source, locale) => {
   };
   const friendlyInspectionValue = row => {
     const label = String(row?.label || '');
-    const fieldJapanese = currentLocale().toLowerCase().startsWith('ja') ?
+    const fieldJapanese = isJapaneseLocale() ?
       inspectionFieldJapanese[label]?.[String(row?.value ?? '')] : undefined;
     const value = fieldJapanese || inspectionText(row?.value || '');
     if (label === 'Floor area' || label === 'Area') return `${value} m²`;
@@ -822,8 +853,8 @@ window.enrichCityArticle = (source, locale) => {
         byline.append(face, name);
         item.append(byline);
       }
-      cause.textContent = `${currentLocale().startsWith('en') ? 'Cause' : '原因'}: ${inspectionText(reason?.cause || '')}`;
-      action.textContent = `${currentLocale().startsWith('en') ? 'Action' : '対策'}: ${inspectionText(reason?.action || '')}`;
+      cause.textContent = `${pairText('原因', 'Cause')}: ${inspectionText(reason?.cause || '')}`;
+      action.textContent = `${pairText('対策', 'Action')}: ${inspectionText(reason?.action || '')}`;
       item.append(problem, cause, action);
       return item;
     });
@@ -1613,10 +1644,11 @@ window.enrichCityArticle = (source, locale) => {
   let cityFeedLimit = 24;
   const knownCityFeedIds = new Set();
   const unreadCityFeedIds = new Set();
-  const tierLabel = tier => (currentLocale() === 'en-US' ?
-    { crucial:'▲ Critical', important:'● Important', daily:'· Update' } :
-    { crucial:'▲ 緊急', important:'● 重要', daily:'・日常' })[tier] ||
-    (currentLocale() === 'en-US' ? '· Update' : '・日常');
+  const tierLabel = tier => ({
+    crucial: pairText('▲ 緊急', '▲ Critical'),
+    important: pairText('● 重要', '● Important'),
+    daily: pairText('・日常', '· Update')
+  })[tier] || pairText('・日常', '· Update');
   const utilityLabels = {
     electricity:'電力', water:'上水', sewage:'下水', waste:'ごみ処理', telecommunications:'通信'
   };
@@ -1776,11 +1808,22 @@ window.enrichCityArticle = (source, locale) => {
   const localizeFeedBase = source => {
     const item = { ...source };
     if (item.publishedTick != null)
-      item.time = `${currentLocale() === 'en-US' ? 'Article' : '記事'} #${String(item.id).replace('news-', '')}`;
+      item.time = `${pairText('記事', 'Article')} #${String(item.id).replace('news-', '')}`;
     // Native feed payloads use English source copy. Japanese remains the
     // localized presentation; English can therefore use the authoritative
     // payload without translating it to Japanese and back again.
     if (currentLocale() === 'en-US') return item;
+    if (!isJapaneseLocale()) {
+      return {
+        ...item,
+        title: localizedText(item.title),
+        summary: localizedText(item.summary),
+        detailSummary: item.detailSummary ? localizedText(item.detailSummary) : item.detailSummary,
+        category: item.category ? localizedText(item.category) : item.category,
+        cause: item.cause ? localizedText(item.cause) : item.cause,
+        action: item.action ? localizedText(item.action) : item.action
+      };
+    }
     if (item.titleJa) {
       item.title = item.titleJa;
       item.summary = item.summaryJa || item.summary;
@@ -1908,11 +1951,11 @@ window.enrichCityArticle = (source, locale) => {
     const tray = document.getElementById('topStatus');
     const alert = document.getElementById('cityStatusAlert');
     if (!hud || !button || !tray || !alert) return;
-    const english = currentLocale().startsWith('en');
+    const english = !isJapaneseLocale();
     const danger = tray.querySelectorAll('.status.danger').length;
     const warn = tray.querySelectorAll('.status.warn').length;
     const cityStatusOpen = cityStatusMode !== 'hidden';
-    const signature = `${english}:${danger}:${warn}:${cityStatusMode}`;
+    const signature = `${currentLocale()}:${danger}:${warn}:${cityStatusMode}`;
     if (signature === cityStatusSignature) return;
     cityStatusSignature = signature;
     hud.dataset.statusOpen = String(cityStatusOpen);
@@ -1920,13 +1963,20 @@ window.enrichCityArticle = (source, locale) => {
     button.setAttribute('aria-expanded', String(cityStatusOpen));
     alert.hidden = !(danger + warn);
     alert.dataset.severity = danger ? 'danger' : 'warn';
-    const labels = english ? ['Hidden', 'Critical only', 'All indicators'] : ['非表示', '重大表示', '全表示'];
+    const labels = [
+      pairText('非表示', 'Hidden'),
+      pairText('重大表示', 'Critical only'),
+      pairText('全表示', 'All indicators')
+    ];
     const index = cityStatusModes.indexOf(cityStatusMode);
     const action = `${labels[index]} → ${labels[(index + 1) % labels.length]}`;
     button.dataset.statusMode = cityStatusMode;
     const icon = button.querySelector('[data-ui-icon]');
     if (icon) icon.dataset.uiIcon = cityStatusMode === 'critical' ? 'Warning' : cityStatusMode === 'all' ? 'Statistics' : 'Statistics';
-    button.title = english ? `${action} · ${danger} critical, ${warn} warnings` : `${action}・重大${danger}件、注意${warn}件`;
+    button.title = pairText(
+      `${action}・重大${danger}件、注意${warn}件`,
+      `${action} · ${danger} critical, ${warn} warnings`
+    );
     button.setAttribute('aria-label', button.title);
     document.dispatchEvent(new Event('metroplex:hudlayoutchange'));
   };
@@ -1951,7 +2001,7 @@ window.enrichCityArticle = (source, locale) => {
       road:'DataTransportation', housing:'DataDevelopment', employment:'DataEconomy',
       finance:'DataEconomy', rail:'DataRail'
     };
-    const english = currentLocale().toLowerCase().startsWith('en');
+    const english = !isJapaneseLocale();
     const japaneseLabels = { power:'電力', water:'上水', sewage:'下水', fire:'消防', police:'警察',
       health:'医療', education:'教育', road:'道路', housing:'住宅', employment:'雇用', finance:'財政', rail:'鉄道' };
     const englishLabels = {
@@ -1972,7 +2022,7 @@ window.enrichCityArticle = (source, locale) => {
       if (ratio >= 2) return `${ratio.toFixed(1)}×`;
       return `${Math.round(ratio * 100)}%`;
     };
-    const detailedRatio = ratio => `${Math.round(Math.max(0, ratio) * 100).toLocaleString(english ? 'en-US' : 'ja-JP')}%`;
+    const detailedRatio = ratio => `${Math.round(Math.max(0, ratio) * 100).toLocaleString(currentLocale())}%`;
     statuses.slice(0, 12).forEach((status, index) => {
       const quality = Math.max(0, Math.min(1, Number(status.quality) || 0));
       const idle = Boolean(status.idle);
@@ -1981,16 +2031,17 @@ window.enrichCityArticle = (source, locale) => {
       const hasCapacity = ['power', 'water', 'sewage'].includes(status.key) &&
         Number.isFinite(capacityRatio) && capacityRatio >= 0;
       const percent = compactRatio(hasCapacity ? capacityRatio : quality);
-      const labelText = english ? (englishLabels[status.key] || status.label || 'City status') :
-        (japaneseLabels[status.key] || status.label || '都市状態');
+      const labelJa = japaneseLabels[status.key] || status.label || '都市状態';
+      const labelEn = englishLabels[status.key] || status.label || 'City status';
+      const labelText = pairText(labelJa, labelEn);
       const servicePercent = `${Math.round(quality * 100)}%`;
       let displayPercent = servicePercent;
       const raw = Number(status.displayRatio);
       const metricNames = {
-        road: english ? 'Maximum road volume / capacity' : '最大道路混雑率（交通量 / 容量）',
-        housing: english ? 'Residential development pressure' : '住宅の開発圧力',
-        employment: english ? 'Unemployment rate' : '失業率',
-        finance: english ? 'Fiscal stress index' : '財政ストレス指数'
+        road: pairText('最大道路混雑率（交通量 / 容量）', 'Maximum road volume / capacity'),
+        housing: pairText('住宅の開発圧力', 'Residential development pressure'),
+        employment: pairText('失業率', 'Unemployment rate'),
+        finance: pairText('財政ストレス指数', 'Fiscal stress index')
       };
       let metricDetail = '';
       if (metricNames[status.key]) {
@@ -2003,19 +2054,25 @@ window.enrichCityArticle = (source, locale) => {
         const active = Math.max(0, Number(status.activeServices) || 0);
         const total = Math.max(0, Number(status.serviceCount) || 0);
         displayPercent = `${active}/${total}`;
-        metricDetail = english ? `Operating services ${active} / ${total}. This is not occupancy.` :
-          `運行中 ${active} / 全${total}路線。乗車率ではありません。`;
+        metricDetail = pairText(
+          `運行中 ${active} / 全${total}路線。乗車率ではありません。`,
+          `Operating services ${active} / ${total}. This is not occupancy.`
+        );
         state = total === 0 ? 'idle' : active === total ? 'ok' : active > 0 ? 'warn' : 'danger';
       }
       const disconnected = hasCapacity && capacityRatio >= 1 && quality < 0.8;
       const measurement = idle ? (status.locked ?
-        (english ? 'Not unlocked' : '未解禁') : status.key === 'rail' ?
-          (english ? 'No services' : '運行路線なし') : (english ? 'No demand' : '需要なし')) :
+        pairText('未解禁', 'Not unlocked') : status.key === 'rail' ?
+          pairText('運行路線なし', 'No services') : pairText('需要なし', 'No demand')) :
         hasCapacity ? (status.key === 'sewage' ?
-          (english ? `Actually treated ${servicePercent} · Treatment capacity / generation ${percent}${disconnected ? ' · Collection network disconnected' : ''}` :
-            `実処理率 ${servicePercent} · 処理能力 / 発生量 ${percent}${disconnected ? ' · 下水網の接続不足' : ''}`) :
-          (english ? `Actually supplied ${servicePercent} · Available capacity / demand ${percent}${disconnected ? ' · Distribution network disconnected' : ''}` :
-            `実供給率 ${servicePercent} · 供給能力 / 需要 ${percent}${disconnected ? ' · 配電・配水網の接続不足' : ''}`)) : percent;
+          pairText(
+            `実処理率 ${servicePercent} · 処理能力 / 発生量 ${percent}${disconnected ? ' · 下水網の接続不足' : ''}`,
+            `Actually treated ${servicePercent} · Treatment capacity / generation ${percent}${disconnected ? ' · Collection network disconnected' : ''}`
+          ) :
+          pairText(
+            `実供給率 ${servicePercent} · 供給能力 / 需要 ${percent}${disconnected ? ' · 配電・配水網の接続不足' : ''}`,
+            `Actually supplied ${servicePercent} · Available capacity / demand ${percent}${disconnected ? ' · Distribution network disconnected' : ''}`
+          )) : percent;
       // Keep the same button across snapshots so keyboard focus and hover survive.
       const item = previous[index] || document.createElement('button');
       item.type = 'button';
@@ -2024,15 +2081,15 @@ window.enrichCityArticle = (source, locale) => {
       item.dataset.statusKey = status.key || '';
       item.dataset.viewControl = statusViews[status.key] || 'DataDevelopment';
       const tooltipValue = metricDetail || (hasCapacity || idle ? measurement : status.key === 'rail' ? metricDetail :
-        `${english ? 'Service fulfillment' : 'サービス充足率'} ${servicePercent}`);
+        `${pairText('サービス充足率', 'Service fulfillment')} ${servicePercent}`);
       const fullLabel = `${labelText} · ${tooltipValue}`;
       item.removeAttribute('title');
       item.dataset.tooltipTitle = labelText;
       item.dataset.tooltipValue = tooltipValue;
-      item.dataset.tooltipHint = disconnected ? (english ? 'Check distribution connections' : '配電・配水網の接続を確認') :
-        state === 'danger' ? (english ? 'Needs attention' : '対応が必要な状態です') :
-        state === 'warn' ? (english ? 'Watch this service' : '不足や混雑に注意してください') :
-        state === 'idle' ? (english ? 'Not currently in service' : '需要・運行状況の指標です') : (english ? 'Operating normally' : '現在は安定しています');
+      item.dataset.tooltipHint = disconnected ? pairText('配電・配水網の接続を確認', 'Check distribution connections') :
+        state === 'danger' ? pairText('対応が必要な状態です', 'Needs attention') :
+        state === 'warn' ? pairText('不足や混雑に注意してください', 'Watch this service') :
+        state === 'idle' ? pairText('需要・運行状況の指標です', 'Not currently in service') : pairText('現在は安定しています', 'Operating normally');
       item.setAttribute('aria-label', fullLabel);
       const icon = item.children[0] || document.createElement('span');
       if (!icon.className) icon.className = 'sicon';
@@ -2065,9 +2122,9 @@ window.enrichCityArticle = (source, locale) => {
     if (!layer) return;
     const time = item.time || '';
     document.getElementById('articleKicker').textContent =
-      `${tierLabel(item.tier)} · ${item.category || (currentLocale() === 'en-US' ? 'City' : '都市')}${time ? ` · ${time}` : ''}`;
+      `${tierLabel(item.tier)} · ${item.category || pairText('都市', 'City')}${time ? ` · ${time}` : ''}`;
     document.getElementById('articleTitle').textContent = item.title ||
-      (currentLocale() === 'en-US' ? 'City update' : '都市の変化');
+      pairText('都市の変化', 'City update');
     const body=document.getElementById('articleBody');
     body.textContent = '';
     if(item.metrics?.length) {
@@ -2086,7 +2143,7 @@ window.enrichCityArticle = (source, locale) => {
     if(item.technicalMetrics?.length) {
       const details=document.createElement('details');details.className='article-technical';
       const summary=document.createElement('summary');
-      summary.textContent=currentLocale()==='en-US'?'Detailed calculations':'詳しい計算値';details.appendChild(summary);
+      summary.textContent=pairText('詳しい計算値','Detailed calculations');details.appendChild(summary);
       for(const metric of item.technicalMetrics) {
         const row=document.createElement('div');row.textContent=`${metric.label}: ${metric.value}`;details.appendChild(row);
       }
@@ -2154,11 +2211,11 @@ window.enrichCityArticle = (source, locale) => {
       const body = document.createElement('div');
       const who = document.createElement('div');
       who.className = 'adv-who';
-      who.textContent = `${currentLocale() === 'en-US' ? 'City Advisor' : '都市アドバイザー'} · ${tierLabel(item.tier)}`;
+      who.textContent = `${pairText('都市アドバイザー', 'City Advisor')} · ${tierLabel(item.tier)}`;
       const title = document.createElement('div');
       title.className = 'adv-ttl';
       title.textContent = item.title ||
-        (currentLocale() === 'en-US' ? 'Review city conditions' : '都市状況を確認してください');
+        pairText('都市状況を確認してください', 'Review city conditions');
       const detail = document.createElement('div');
       detail.className = 'adv-txt';
       detail.textContent = item.summary || '';
@@ -2210,7 +2267,7 @@ window.enrichCityArticle = (source, locale) => {
       button.hidden = false;
       const title = document.createElement('div');
       title.className = 'feed-title';
-      title.textContent = item.title || (currentLocale() === 'en-US' ? 'City update' : '都市の変化');
+      title.textContent = item.title || pairText('都市の変化', 'City update');
       button.append(title);
       const id = String(item.id || `${tier}:${item.title}`);
       button.dataset.feedId = id;
@@ -2236,7 +2293,7 @@ window.enrichCityArticle = (source, locale) => {
       button.classList.toggle('unread',(item.relatedItems || [item]).some(member => unreadCityFeedIds.has(String(member.id))));
       const isNewWarning=cityFeedInitialized&&!knownCityFeedIds.has(id)&&tier!=='daily';
       if (!emittedToast && isNewWarning && !feedIsOpen && tier === 'crucial') {
-        pushToast({ title: item.title || (currentLocale() === 'en-US' ? 'City update' : '都市の変化'), tag: tierLabel(tier), tier,
+        pushToast({ title: item.title || pairText('都市の変化', 'City update'), tag: tierLabel(tier), tier,
           liveItem: item, linger: 8000 });
         emittedToast = true;
       }
@@ -2247,16 +2304,16 @@ window.enrichCityArticle = (source, locale) => {
       const empty = list.querySelector('[data-feed-aux="empty"]')||document.createElement('div');
       empty.dataset.feedAux='empty';
       empty.className = 'feed-empty';
-      empty.textContent = currentLocale() === 'en-US' ?
-        (cityFeedArchive ? 'No articles match this filter. Archive keeps the last 256 articles for this play session.' : 'No recent updates. Earlier stories are in the archive.') :
-        (cityFeedArchive ? 'この条件の記事はありません。記事一覧には、このプレイ中の最新256記事を残します。' : '最近の通知はありません。過去の記事は「記事一覧」から読めます。');
+      empty.textContent = cityFeedArchive ?
+        pairText('この条件の記事はありません。記事一覧には、このプレイ中の最新256記事を残します。', 'No articles match this filter. Archive keeps the last 256 articles for this play session.') :
+        pairText('最近の通知はありません。過去の記事は「記事一覧」から読めます。', 'No recent updates. Earlier stories are in the archive.');
       if(!empty.parentElement)list.appendChild(empty);
     } else list.querySelector('[data-feed-aux="empty"]')?.remove();
     if (grouped.length > visibleItems.length) {
       const more = list.querySelector('[data-feed-aux="more"]')||document.createElement('button');
       more.dataset.feedAux='more';
       more.className = 'feed-item';
-      more.textContent = currentLocale() === 'en-US' ? 'Show 24 more articles' : '次の24件を読む';
+      more.textContent = pairText('次の24件を読む', 'Show 24 more articles');
       more.onclick = () => { cityFeedLimit += 24; updateCityFeed(latestCityFeed); };
       if(!more.parentElement)list.appendChild(more);
     } else list.querySelector('[data-feed-aux="more"]')?.remove();
@@ -2273,9 +2330,9 @@ window.enrichCityArticle = (source, locale) => {
   const feedArchiveToggle = document.getElementById('feedArchiveToggle');
   const refreshArchiveLabel = () => {
     if (!feedArchiveToggle) return;
-    feedArchiveToggle.textContent = currentLocale() === 'en-US' ?
-      (cityFeedArchive ? 'Show recent notifications' : 'Article archive · this session') :
-      (cityFeedArchive ? '最近の通知へ戻る' : '記事一覧 · このプレイの記録');
+    feedArchiveToggle.textContent = cityFeedArchive ?
+      pairText('最近の通知へ戻る', 'Show recent notifications') :
+      pairText('記事一覧 · このプレイの記録', 'Article archive · this session');
     feedArchiveToggle.setAttribute('aria-pressed', String(cityFeedArchive));
   };
   if (feedArchiveToggle) feedArchiveToggle.onclick = () => {
@@ -2290,10 +2347,9 @@ window.enrichCityArticle = (source, locale) => {
     badge.textContent = String(unread);
     badge.hidden = unread === 0;
     const button = document.getElementById('feedBtn');
-    const english = currentLocale() === 'en-US';
     if (button) button.setAttribute('aria-label', unread > 0 ?
-      (english ? `City Feed, ${unread} unread` : `都市フィード、未読${unread}件`) :
-      (english ? 'City Feed' : '都市フィード'));
+      pairText(`都市フィード、未読${unread}件`, `City Feed, ${unread} unread`) :
+      pairText('都市フィード', 'City Feed'));
   };
   window.markCityFeedRead = () => {
     unreadCityFeedIds.clear();
@@ -2306,7 +2362,8 @@ window.enrichCityArticle = (source, locale) => {
     if (latestCityFeed.length) updateCityFeed(latestCityFeed);
     if (latestTutorial) updateTutorial(latestTutorial);
     if (event.detail?.source !== 'native') {
-      const language = event.detail?.locale === 'en-US' ? 'en' : 'ja';
+      const language = window.MetroplexI18n?.bcp47ToLanguage?.(event.detail?.locale) ||
+        (event.detail?.locale === 'en-US' ? 'en' : 'ja');
       send({ type:'uiLocale', language });
     }
   });
@@ -2323,7 +2380,7 @@ window.enrichCityArticle = (source, locale) => {
     card.hidden = false;
     card.classList.toggle('window-open', Boolean(document.querySelector(
       '.modal-layer.open, .article-layer.open, .data-layer.open, .side-panel.open')));
-    const english = currentLocale().toLowerCase().startsWith('en');
+    const english = !isJapaneseLocale();
     const step = Number(tutorial.step);
     const stepCount = Math.max(1, Number(tutorial.stepCount) || 12);
     document.getElementById('tutorialStep').textContent =
@@ -3091,8 +3148,8 @@ window.enrichCityArticle = (source, locale) => {
     window.MetroplexHud?.updateSnapshot(state);
     document.body.classList.toggle('store-capture', state.capturePresentation === true);
     const nativeLanguage = state.settings?.language;
-    const nativeLocale = nativeLanguage === 'en' ? 'en-US' :
-      nativeLanguage === 'ja' ? 'ja-JP' : '';
+    const nativeLocale = window.MetroplexI18n?.languageToBcp47?.(nativeLanguage) ||
+      (nativeLanguage === 'en' ? 'en-US' : nativeLanguage === 'ja' ? 'ja-JP' : '');
     if (nativeLocale && window.MetroplexI18n?.locale !== nativeLocale)
     { localeChanged = true; window.MetroplexI18n?.setLocale(nativeLocale, { source:'native' }); }
     updateBuildingProblems(state);
@@ -3216,11 +3273,11 @@ window.enrichCityArticle = (source, locale) => {
         '経済活動':'Economic Activity', '貨物流動':'Freight Flow',
         '道路混雑度':'Road Congestion', '駅利用者':'Station Ridership', '標高':'Elevation'
       };
-      const hoverLabel = currentLocale().toLowerCase().startsWith('en')
-        ? (hoverLabels[hover.label] || hover.label) : hover.label;
+      const hoverLabel = pairText(hover.label || '', hoverLabels[hover.label] || hover.label || '');
+      const hoverVal = localizedText(hover.value ?? '');
       dataHoverTooltip.dataset.available = hover.visible ? 'true' : 'false';
       dataHoverTooltip.hidden = !hover.visible;
-      dataHoverTooltip.textContent = hover.visible ? `${hoverLabel}: ${hover.value}` : '';
+      dataHoverTooltip.textContent = hover.visible ? `${hoverLabel}: ${hoverVal}` : '';
       if (!hover.visible) dataHoverTooltip.classList.remove('visible');
     }
     const utilityView = ['UtilityData','PowerData','WaterData','SewageData'].includes(state.activeDataView);
@@ -3245,16 +3302,23 @@ window.enrichCityArticle = (source, locale) => {
       utilityContract.style.top = '';
     }
     if (!utilityContract.hidden) {
-      const en = currentLocale().toLowerCase().startsWith('en');
       const enabled = Boolean(state.utilityImportEnabled);
       const ready = Boolean(state.utilityImportReady);
       const fee = Math.round(Number(state.utilityImportFee) || 0);
       const cap = Number(state.utilityImportCapacity) || 0;
       const currentFee=enabled && ready ? fee : 0;
       const waiting = outsideConnectionPresentation(state, currentLocale()).utilityPending;
-      utilityContractStatus.textContent = en ? `External utilities: ${enabled ? (ready ? 'active' : waiting) : 'suspended'} · ${formatYen(currentFee)}/month` : `外部供給：${enabled ? (ready ? '契約中' : waiting) : '停止中'}・${formatYen(currentFee)}/月`;
-      utilityContractHelp.textContent = en ? `Capacity: ${cap} each. Blue outline: district. Buildings: cyan supplied / red shortage or disconnected. Connect districts with dark-blue trunks ending within 12m of local surface roads. No fee before the hub exists or while suspended.` : `電気・上水・下水 各${cap}。青い輪郭：供給地区。建物：水色＝供給中／赤＝不足・未接続。地区間は濃青の幹線で接続（端点を地上道路から12m以内へ）。接続点設置前・停止中は契約料なし。`;
-      utilityContractToggle.textContent = en ? (enabled ? 'Suspend contract (may interrupt supply)' : 'Resume external contract') : (enabled ? '外部契約を停止（供給停止に注意）' : '外部契約を再開');
+      utilityContractStatus.textContent = pairText(
+        `外部供給：${enabled ? (ready ? '契約中' : waiting) : '停止中'}・${formatYen(currentFee)}/月`,
+        `External utilities: ${enabled ? (ready ? 'active' : waiting) : 'suspended'} · ${formatYen(currentFee)}/month`
+      );
+      utilityContractHelp.textContent = pairText(
+        `電気・上水・下水 各${cap}。青い輪郭：供給地区。建物：水色＝供給中／赤＝不足・未接続。地区間は濃青の幹線で接続（端点を地上道路から12m以内へ）。接続点設置前・停止中は契約料なし。`,
+        `Capacity: ${cap} each. Blue outline: district. Buildings: cyan supplied / red shortage or disconnected. Connect districts with dark-blue trunks ending within 12m of local surface roads. No fee before the hub exists or while suspended.`
+      );
+      utilityContractToggle.textContent = enabled ?
+        pairText('外部契約を停止（供給停止に注意）', 'Suspend contract (may interrupt supply)') :
+        pairText('外部契約を再開', 'Resume external contract');
       utilityContractToggle.onclick = () => window.chrome.webview.postMessage({type:'utilityImport', enabled:!enabled});
     }
     const cabHud = document.getElementById('cabViewHud');
@@ -3421,10 +3485,9 @@ window.enrichCityArticle = (source, locale) => {
     const receiptRevision = Math.max(0, Number(receipt.revision) || 0);
     if (receiptRevision > lastConstructionReceiptRevision) {
       lastConstructionReceiptRevision = receiptRevision;
-      const english = currentLocale() === 'en-US';
       pushToast({
-        title:`${receipt.label || (english ? 'Construction' : '建設')} −${formatYen(Math.round(Number(receipt.cost) || 0))}`,
-        tag:`${english ? 'Balance' : '残高'} ${formatYen(Math.round(Number(receipt.cashAfter) || 0))}`,
+        title:`${localizedText(receipt.label || pairText('建設', 'Construction'))} −${formatYen(Math.round(Number(receipt.cost) || 0))}`,
+        tag:`${pairText('残高', 'Balance')} ${formatYen(Math.round(Number(receipt.cashAfter) || 0))}`,
         tier:'ok', linger:7000
       });
     }

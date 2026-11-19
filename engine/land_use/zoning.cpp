@@ -492,7 +492,27 @@ bool ZoningSystem::set_auto_allowed_mask(std::uint64_t id,
         [id](const auto& designation) { return designation.id == id; });
     if (found == designations_.end() ||
         found->type != ZoningDesignationType::Auto) return false;
+    if (found->auto_allowed_mask == allowed_mask) return true;
     found->auto_allowed_mask = allowed_mask;
+    constexpr std::array types{ZoningDesignationType::Residential,
+        ZoningDesignationType::Commercial, ZoningDesignationType::Industrial,
+        ZoningDesignationType::Office, ZoningDesignationType::Mixed};
+    std::size_t resolved_bit = 0U;
+    for (std::size_t i = 0; i < types.size(); ++i) {
+        if (types[i] == found->resolved_type) { resolved_bit = i; break; }
+    }
+    if ((allowed_mask & (1U << resolved_bit)) == 0U) {
+        for (std::size_t i = 0; i < types.size(); ++i) {
+            if ((allowed_mask & (1U << i)) != 0U) {
+                found->resolved_type = types[i];
+                found->auto_candidate = types[i];
+                break;
+            }
+        }
+    }
+    found->auto_next_review_tick = 0U;
+    designation_revision_ = next_designation_revision();
+    refresh_chunks(affected_chunks(found->area));
     return true;
 }
 
@@ -565,6 +585,7 @@ std::uint64_t ZoningSystem::update_auto(std::uint64_t tick,
     }
     std::sort(affected.begin(), affected.end());
     affected.erase(std::unique(affected.begin(), affected.end()), affected.end());
+    if (changed > 0U) designation_revision_ = next_designation_revision();
     if (!affected.empty()) refresh_chunks(affected);
     return changed;
 }

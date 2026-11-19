@@ -203,5 +203,19 @@ describe("WebView command bridge", () => {
       type: "deleteSave",
       id: "slot-1",
     }));
+    sendRawCommand({ type: "newWorldCreate", requestId: "world-req-1", preset: "archipelago" });
+    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({
+      protocolVersion: 1,
+      type: "newWorldCreate",
+      requestId: "world-req-1",
+      preset: "archipelago",
+    }));
+    sendRawCommand({ type: "financeCitizenPolicyPreview", requestId: 4200, taxRate: 9 });
+    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({
+      protocolVersion: 1,
+      type: "financeCitizenPolicyPreview",
+      requestId: 4200,
+      taxRate: 9,
+    }));
   });
 });

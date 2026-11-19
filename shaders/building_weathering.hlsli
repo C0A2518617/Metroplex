@@ -64,8 +64,12 @@ float3 buildingRoofWeather(float3 color, float2 position, float3 normal,
     const float damp = upward*patch*exposure*(.35f+.65f*shade)*
         lerp(.60f,1.0f,saturate(seasonalGround.z));
     // Tile supports more visible moss. Slate, flat roofs and coated metal
-    // share a roof tag, so give them a softer damp and soot response.
+    // share a roof tag, so give them a softer damp and soot response,
+    // plus subtle ridge/eave modulation to separate neighbouring roofs.
     const float3 stain = cls==9U ? float3(.59f,.71f,.51f) : float3(.69f,.74f,.68f);
+    const float eaveWave = frac(dot(position, float2(.18f, .23f)));
+    const float slopeEdge = smoothstep(.15f, .85f, abs(eaveWave - .5f) * 2.0f);
+    color *= lerp(.91f, 1.07f, slopeEdge * upward * .65f);
     return lerp(color,color*stain,damp);
 }
 

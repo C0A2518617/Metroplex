@@ -30,8 +30,10 @@ float3 buildingInterior(float2 uv, float3 position, float3 eye, float3 normal,
     bool horizontal=ty<tx && ty<tz;
     bool floorHit=horizontal && direction.y<0;
     float variation=float((room>>16U)&255U)/255.0f;
-    float3 wall=lerp(float3(.44f,.42f,.36f),float3(.61f,.61f,.56f),variation);
-    float3 interior=rear ? wall : floorHit ? wall*.53f : horizontal ? wall*.92f : wall*.73f;
+    float3 warmWall=lerp(float3(.48f,.43f,.34f),float3(.64f,.58f,.48f),variation);
+    float3 coolWall=lerp(float3(.40f,.44f,.45f),float3(.56f,.61f,.62f),variation);
+    float3 wall=use==0U ? warmWall : lerp(coolWall,warmWall,.35f);
+    float3 interior=rear ? wall : floorHit ? wall*.46f : horizontal ? wall*.94f : wall*.68f;
     if (rear || (!horizontal && !rear)) {
         float skirting=1-smoothstep(.035f,.065f,hit.y);
         interior=lerp(interior,wall*.54f,skirting);

@@ -13,8 +13,7 @@ const auto add_expansion_road = [&](Point a, Point b) {
 };
 // The railway remains in its inherited location. Both sides connect via the
 // four original public crossings; no unmarked fifth crossing is introduced.
-const auto expansion_district = [&](double first_z, unsigned rows) {
-    constexpr unsigned horizontal_blocks = 23U;
+const auto expansion_district = [&](double first_z, unsigned rows, unsigned horizontal_blocks = 23U) {
     constexpr double first_x = 1360.0, spacing = 160.0;
     std::vector<transport::RoadSegmentId> frontages(horizontal_blocks * (rows + 1U));
     for (unsigned row = 0; row <= rows; ++row)
@@ -74,8 +73,13 @@ const auto expansion_district = [&](double first_z, unsigned rows) {
         }
     }
 };
-expansion_district(80.0, 3U);
-expansion_district(800.0, 10U);
+if (region_config.target_population <= 50'000U) {
+    expansion_district(80.0, 2U, 10U);
+    expansion_district(800.0, 2U, 10U);
+} else {
+    expansion_district(80.0, 3U);
+    expansion_district(800.0, 10U);
+}
 // Simulation chunks cover the expanded region. Rebuild the candidate index
 // after moving the boundaries so the old centre and new flats share one truth.
 for (auto& input : result.parcel_formation) input.candidates.clear();

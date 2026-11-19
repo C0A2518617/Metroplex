@@ -4,6 +4,7 @@
 #include "engine/graphics/asset_sky_visibility.h"
 #include "engine/graphics/broadleaf_tree.h"
 #include "engine/graphics/parcel_life_dressing.h"
+#include "engine/core/log.h"
 
 #include "engine/assets/material_runtime.h"
 #include "engine/assets/procgen/night_signage.h"
@@ -22,6 +23,7 @@
 #include <bit>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <map>
 #include <limits>
@@ -494,7 +496,7 @@ bool cafe_life_detail_part(const assets::AssetDocument& d,std::string_view n) no
 
 bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const assets::AssetObject& object, Point offset, const std::vector<std::uint32_t>& texture_slots,
-    AssetPreviewLimits limits, std::string* error) {
+    AssetPreviewLimits limits, std::string* error, unsigned buried_faces = 0U) {
     const float x=object.dimensions[0]*0.5F,y=object.dimensions[1]*0.5F,z=object.dimensions[2]*0.5F;
     std::array<std::array<Point,4>,6> faces{{
         {{{-x,-y,z},{x,-y,z},{x,y,z},{-x,y,z}}},
@@ -632,7 +634,7 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const bool flat_medium=assets::high_commercial::flat_compact_window(document,object.name) || assets::medium_commercial::flat_compact_window(document,object.name);
     const auto rigid_first=mesh.vertices.size();
     for (std::size_t face=0;face<faces.size();++face) {
-        if((visible_faces&(1U<<face))==0U) continue;
+        if(((visible_faces & ~buried_faces)&(1U<<face))==0U) continue;
         if(flat_medium && ((limits.compact_facade_panels && face!=0U) || (limits.facade_detail_only && face==0U)))continue;
         if ((limits.compact_facade_panels || limits.facade_detail_only) && object.name.find("[lod:")==std::string::npos && !flat_medium && !assets::medium_commercial::near_only(document,object.name) && !assets::high_commercial::near_only(document,object.name) &&
             !metropolitan_letter_volume(object.name) && !authored_life_detail_part(object.name) && !cafe_life_detail_part(document,object.name) && !((assets::daily_shops::owns_lot(document) || assets::medium_commercial::owns_lot(document) || assets::high_commercial::owns_lot(document)) && object.name.starts_with("Detail "))) {
@@ -853,6 +855,74 @@ unsigned retail_object_role(std::string_view name) noexcept {
     return 0U;
 }
 
+bool hidden_box_faces_enabled() {
+    static const bool enabled = [] {
+#ifdef _WIN32
+        char value[2]{};
+        std::size_t size = 0;
+        return getenv_s(&size, value, sizeof(value), "METROPLEX_EXPERIMENTAL_HIDDEN_BOX_FACES") == 0 &&
+            size == 2U && value[0] == '1';
+#else
+        const auto* value = std::getenv("METROPLEX_EXPERIMENTAL_HIDDEN_BOX_FACES");
+        return value && std::string_view(value) == "1";
+#endif
+    }();
+    return enabled;
+}
+
+struct SolidBox {
+    const assets::AssetObject* object;
+    Point offset;
+    std::array<float, 3> low, high;
+};
+
+bool is_solid_body_box(const assets::AssetDocument& document, const assets::AssetObject& object) {
+    const std::string_view name = object.name;
+    if (object.kind != assets::AssetObjectKind::Box || !name.starts_with("[lod:body] ") ||
+        name.find('[', assets::procgen::kLodBody.size()) != name.npos ||
+        object.rotation_degrees != std::array<float, 3>{}) return false;
+    return std::all_of(object.face_materials.begin(), object.face_materials.end(), [&](auto index) {
+        if (index >= document.materials.size()) return false;
+        const auto& material = document.materials[index];
+        const std::string_view name = material.name;
+        return material.alpha_mode == assets::AssetAlphaMode::Opaque && material.base_color[3] == 1.F &&
+            material.emission == 0.F && !material.double_sided &&
+            (name.starts_with("[pg:wall-") || name.starts_with("[pg:trim]") ||
+             name.starts_with("[pg:roof-") || name.starts_with("[pg:ground]") || name.starts_with("[pg:metal]"));
+    });
+}
+
+SolidBox solid_box(const assets::AssetObject& object, Point offset) {
+    const Point half{object.dimensions[0] * .5F, object.dimensions[1] * .5F, object.dimensions[2] * .5F};
+    const auto low = object_point({-half.x, -half.y, -half.z}, object, offset);
+    const auto high = object_point(half, object, offset);
+    return {&object, offset, {low.x, low.y, low.z}, {high.x, high.y, high.z}};
+}
+
+unsigned covered_box_faces(const SolidBox& box, std::span<const SolidBox> solids) {
+    // Same face order as append_box. Require a single box to cover the entire
+    // face and extend outward from it. Do not bridge gaps with an epsilon.
+    constexpr unsigned axes[]{2, 2, 0, 0, 1, 1};
+    constexpr bool positive[]{true, false, false, true, true, false};
+    unsigned covered = 0U;
+    for (unsigned face = 0; face < 6U; ++face) {
+        const unsigned axis = axes[face], u = (axis + 1U) % 3U, v = (axis + 2U) % 3U;
+        const float plane = positive[face] ? box.high[axis] : box.low[axis];
+        for (const auto& other : solids) {
+            if (other.object == box.object && other.offset.x == box.offset.x &&
+                other.offset.y == box.offset.y && other.offset.z == box.offset.z) continue;
+            const bool beyond = positive[face] ? other.low[axis] <= plane && plane < other.high[axis] :
+                other.low[axis] < plane && plane <= other.high[axis];
+            if (beyond && other.low[u] <= box.low[u] && other.high[u] >= box.high[u] &&
+                other.low[v] <= box.low[v] && other.high[v] >= box.high[v]) {
+                covered |= 1U << face;
+                break;
+            }
+        }
+    }
+    return covered;
+}
+
 bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const std::vector<std::uint32_t>& texture_slots, AssetPreviewLimits limits,
     std::string* error) {
@@ -862,6 +932,23 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const bool daily=assets::daily_shops::owns_lot(document);
     const bool retail=grocery_operational_document(document)||cafe||daily||medium||high;
     const bool automatic_signs=assets::procgen::automatic_building_signage_enabled();
+    std::vector<SolidBox> solids;
+    if (limits.compact_facade_panels && hidden_box_faces_enabled() &&
+        document.provenance.starts_with("Metroplex procedural building: ")) {
+        constexpr std::size_t max_solids = 1024U;
+        for (const auto& object : document.objects) {
+            if (!is_solid_body_box(document, object)) continue;
+            const auto& count = object.array_count;
+            const auto copies = std::uint64_t{count[0]} * count[1] * count[2];
+            if (copies > max_solids - solids.size()) { solids.clear(); break; }
+            for (unsigned x = 0; x < count[0]; ++x)
+                for (unsigned y = 0; y < count[1]; ++y)
+                    for (unsigned z = 0; z < count[2]; ++z)
+                        solids.push_back(solid_box(object, {x * object.array_spacing[0],
+                            y * object.array_spacing[1], z * object.array_spacing[2]}));
+        }
+    }
+    unsigned removed_faces = 0U;
     for (const auto& object:document.objects) {
         // Keep the parts in revisioned documents and omit them from presentation.
         if (!automatic_signs &&
@@ -952,8 +1039,12 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
                         }
                         for(const auto index:plant.indices)mesh.indices.push_back(base+index);
                         success=true;
-                    }else if (object.kind==assets::AssetObjectKind::Box)
-                        success=append_box(mesh,document,object,offset,texture_slots,limits,error);
+                    }else if (object.kind==assets::AssetObjectKind::Box) {
+                        const unsigned buried = !solids.empty() && is_solid_body_box(document, object) ?
+                            covered_box_faces(solid_box(object, offset), solids) : 0U;
+                        removed_faces += static_cast<unsigned>(std::popcount(buried));
+                        success=append_box(mesh,document,object,offset,texture_slots,limits,error,buried);
+                    }
                     else if (object.kind==assets::AssetObjectKind::Plane)
                         success=append_plane(mesh,document,object,offset,texture_slots,limits,error);
                     else if (object.kind==assets::AssetObjectKind::Cylinder)
@@ -1014,6 +1105,8 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
             }
         }
     }
+    if (removed_faces) core::log_format(core::LogLevel::Info,
+        "Hidden box faces: {} removed={} retained_triangles={}", document.name, removed_faces, mesh.indices.size() / 3U);
     return true;
 }
 

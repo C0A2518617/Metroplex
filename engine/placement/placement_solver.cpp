@@ -84,9 +84,12 @@ PlacementResult solve(const PlacementRequest& request, const transport::RoadNetw
     PlacementResult result{};
     result.footprint = {request.x, request.z, request.width, request.depth, request.rotation};
     if (!std::isfinite(request.x) || !std::isfinite(request.z) ||
+        !std::isfinite(request.rotation) ||
         !std::isfinite(request.width) || !std::isfinite(request.depth) ||
         !std::isfinite(request.road_connection_radius) || !std::isfinite(request.road_setback) ||
         !std::isfinite(request.road_snap_radius) || request.road_connection_radius < 0.0 ||
+        !std::isfinite(request.construction_cost) || !std::isfinite(request.capacity) ||
+        !std::isfinite(request.service_coverage) ||
         request.road_setback < 0.0 || request.road_snap_radius < 0.0 ||
         request.width <= 0.0 || request.depth <= 0.0 || request.construction_cost < 0.0 ||
         request.capacity < 0.0) {

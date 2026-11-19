@@ -250,6 +250,8 @@
             train_cab_view = false;
             train_cab_previous_pose.reset(); train_cab_identity.reset();
             train_cab_current_pose.reset();
+            train_cab_previous_eye_pose.reset();
+            train_cab_current_eye_pose.reset();
             train_cab_speed_kmh = 0.0;
             city_history.clear();
             solar_clock.hour = graphics::simulation_start_hour;

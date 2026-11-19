@@ -93,6 +93,12 @@
     },
     {
       "group": "web",
+      "source": "workplace/locales_bundle.js",
+      "destination": "web_ui/locales_bundle.js",
+      "kind": "file"
+    },
+    {
+      "group": "web",
       "source": "workplace/web_icons.js",
       "destination": "web_ui/web_icons.js",
       "kind": "file"

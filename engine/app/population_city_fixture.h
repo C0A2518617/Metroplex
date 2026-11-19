@@ -189,6 +189,7 @@ struct PopulationCityBlueprint {
 
 // A named playable region, separate from the exact-population benchmark fixtures.
 [[nodiscard]] PopulationCityConfig shinkyo_city_config();
+[[nodiscard]] PopulationCityConfig new50k_city_config();
 [[nodiscard]] PopulationCityConfig new200k_city_config();
 [[nodiscard]] PopulationCityConfig frontage_city_config(bool sample = false);
 struct MegaregionCityCenter {

@@ -61,7 +61,7 @@ interface CompactConstructionTrayProps {
 }
 
 const english = () => typeof window !== "undefined" &&
-  (window.MetroplexI18n?.locale?.toLowerCase().startsWith("en") ?? false);
+  !(window.MetroplexI18n?.locale || "ja-JP").toLowerCase().startsWith("ja");
 const descriptionId = (id: string) => `mp-tile-desc-${id.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
 
 function tipHandlers(tip: Omit<TrayTip, "x" | "y">) {

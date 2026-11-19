@@ -483,8 +483,8 @@ def main() -> int:
                       "uiString('\u4f4f\u5b85\u7a0e', 'Residential Tax')",
                       "uiString('\u5229\u606f', 'Interest')")),
                   "live finance labels can still mix Japanese into the English UI")
-    check.require('"speed"' in modular_app and '10倍速以上' in modular_app and
-                  '2倍速' in modular_app,
+    check.require('"speed"' in modular_app and '10倍速' in modular_app and
+                  '20倍速' in modular_app and '2倍速' in modular_app,
                   "simulation speed controls do not expose the expected staged values")
     check.require('finance_config_for_difficulty(' in native_app and
                   'config.accounting_period_ticks = metroplex::game::realtime_ticks_per_city_month' in native_app and

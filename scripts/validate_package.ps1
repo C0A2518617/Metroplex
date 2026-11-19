@@ -83,6 +83,7 @@ $required = @(
     'web_ui\legacy\city-networks.js',
     'web_ui\legacy\regional-network.js',
     'web_ui\localization.js',
+    'web_ui\locales_bundle.js',
     'web_ui\app\metroplex-ui.js',
     'web_ui\app\metroplex-ui.css',
     'web_ui\REACT-LICENSE.txt',
@@ -114,6 +115,10 @@ $required = @(
     'assets\ui\icons\metroplex_ui_icons.masset'
 )
 foreach ($file in $required) { if (-not (Test-Path -LiteralPath (Join-Path $root $file) -PathType Leaf)) { throw "Missing package file: $file" } }
+$thirdPartyNotices = Get-Content -LiteralPath (Join-Path $root 'licenses\Third-Party-Notices.md') -Raw
+if ($thirdPartyNotices -notmatch 'FreeType' -or $thirdPartyNotices -notmatch 'RmlUi') {
+    throw 'Third-Party-Notices.md is missing required FreeType or RmlUi attributions'
+}
 & python3 (Join-Path $PSScriptRoot 'runtime_assets.py') --runtime $root
 if ($LASTEXITCODE -ne 0) { throw 'Runtime asset inventory validation failed' }
 & python3 (Join-Path $PSScriptRoot 'verify_bc7_textures.py') --runtime $root
@@ -130,7 +135,10 @@ $manifest = Get-Content -LiteralPath (Join-Path $root 'assets\textures\buildings
 foreach ($line in $manifest) {
     if ($line -like 'texture|*') {
         $fields = $line.Split('|')
-        if ($fields.Count -ne 8) { throw "Invalid texture provenance record: $line" }
+        if (($fields.Count -ne 8 -and $fields.Count -ne 9) -or
+            ($fields.Count -eq 9 -and $fields[8] -notmatch '^(512|1024|2048)$')) {
+            throw "Invalid texture provenance record: $line"
+        }
         if ($fields[5] -match '^(unknown|unspecified)$' -or
             $fields[6] -match '^(unknown|unspecified)$' -or
             $fields[7] -match '^(unknown|unspecified)$') {

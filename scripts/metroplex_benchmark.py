@@ -28,10 +28,12 @@ PURPOSE = {'Low': 1, 'Mid': 0, 'High': 2, 'XHigh': 4, 'Max': 5}
 # Scores use explicit provisional targets, not measurements from a reference PC.
 TARGET_FPS, TARGET_LOW = 60.0, 45.0
 CHAPTERS = (
-    dict(id='01_overview', title='街の全景', city='50000', x=0, z=0, height=700, pitch=1.05, yaw=0.4),
-    dict(id='02_district', title='街の中へ', city='50000', x=0, z=0, height=120, pitch=1.05, yaw=0.4),
-    dict(id='03_construction', title='街をつくる', city='1000', x=-300, z=300, height=300, pitch=1.0, yaw=0.0, construction=True),
-    dict(id='04_hachiyo', title='Hachiyo', city='hachiyo', x=3800, z=3072, height=450, pitch=0.96, yaw=0.5),
+    dict(id='01_overview', title='街の全景 (50k)', city='50000', x=0, z=0, height=700, pitch=1.05, yaw=0.4),
+    dict(id='02_district', title='街の中へ (50k)', city='50000', x=0, z=0, height=120, pitch=1.05, yaw=0.4),
+    dict(id='03_construction', title='街をつくる (1k)', city='1000', x=-300, z=300, height=300, pitch=1.0, yaw=0.0, construction=True),
+    dict(id='04_1m', title='百万都市 (1M)', city='1000000', x=0, z=0, height=320, pitch=1.0, yaw=0.3),
+    dict(id='05_shinkyo', title='新京 (11.8M)', city='shinkyo', x=0, z=0, height=380, pitch=1.0, yaw=0.4),
+    dict(id='06_hachiyo', title='Hachiyo (80M)', city='hachiyo', x=3800, z=3072, height=450, pitch=0.96, yaw=0.5),
 )
 
 
@@ -57,7 +59,7 @@ def parse_results(directory, chapter, quality, width, height):
         for i in range(1, 4):
             if report.get(f'build_script_step_{i}_result') != 'success':
                 raise ValueError(f'建設操作{i}が失敗: {report.get(f"build_script_step_{i}_reason", "記録なし")}')
-    if chapter['id'] == '04_hachiyo':
+    if chapter['id'] == '06_hachiyo':
         buildings = int(report['fixture_buildings'])
         instance_counts = (float(report['resident_instances']), float(report.get(
             'authored_building_instances_sample_mean', report['authored_building_instances'])))
@@ -155,7 +157,8 @@ def write_report(output, state):
     for result in state['chapters']:
         title = html.escape(result['title'])
         if result['status'] != 'completed':
-            cards.append(f"<section><h2>{title}</h2><p>{html.escape(result['status'])}: {html.escape(result.get('reason', ''))}</p></section>")
+            status_label = {'failed': '失敗', 'timeout': 'タイムアウト', 'skipped': 'スキップ'}.get(result['status'], result['status'])
+            cards.append(f"<section><h2>{title}</h2><p class='warning'><strong>{html.escape(status_label)}</strong>: {html.escape(result.get('reason', '不明なエラー'))}</p></section>")
             continue
         with (output / result['id'] / 'perf.txt.frames.csv').open(encoding='utf-8-sig', newline='') as f:
             frames = [float(row['frame_ms']) for row in csv.DictReader(f)]
@@ -171,7 +174,7 @@ def write_report(output, state):
         details = html.escape(detail_text).replace('\n', '<br>')
         warning_html = f'<p class="warning" role="alert">{html.escape(warning)}</p>' if warning else ''
         cards.append(f'<section><h2>{title}</h2><p>{details}</p>{warning_html}<svg viewBox="0 0 700 105" preserveAspectRatio="none" role="img" aria-label="フレーム時間のグラフ"><polyline fill="none" stroke="#46d5be" stroke-width="1.5" points="{polyline}"/></svg><small>各区間の最大フレーム時間（縦軸 0〜{top:.1f} ms、横軸 フレーム順）</small></section>')
-    total = f"{state['total_score']}点" if state['total_score'] is not None else '未完了'
+    total = f"{state['total_score']}点" if state['total_score'] is not None else f"未完了（完了章合計: {state.get('completed_chapter_points', 0)}点）"
     page = f'''<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Metroplex Benchmark</title>
 <style>body{{background:#101a22;color:#e7f0f2;font:16px "Yu Gothic UI",sans-serif;max-width:900px;margin:40px auto;padding:0 20px}}h1{{font-size:32px}}h2{{font-size:19px}}section{{background:#1b2a33;border:1px solid #30464e;border-radius:12px;padding:16px;margin:16px 0}}svg{{background:#101a22;width:100%;height:120px}}small{{color:#afc5ca}}.score{{font-size:28px;color:#63e2c9}}.warning{{background:#4a2c12;color:#fff1d6;border-left:4px solid #ffb347;padding:12px;font-weight:bold}}p{{line-height:1.7}}</style>
 <h1>Metroplex Benchmark</h1><p class="score">総合スコア：{total}</p><p>{html.escape(state['quality'])} / {state['width']}×{state['height']} / 内部解像度100%固定<br>試作版スコア・{html.escape(state['version'])} / 1章 {state['seconds_per_chapter']}秒</p>{''.join(cards)}
@@ -187,7 +190,7 @@ def run_chapter(exe, chapter, directory, quality, width, height, seconds, warmup
     profile = directory / 'profile'
     profile.mkdir()
     command = command_for(exe, chapter, directory, quality, width, height, seconds, warmup)
-    if require_hachiyo_ready and chapter['id'] == '04_hachiyo':
+    if require_hachiyo_ready and chapter['id'] == '06_hachiyo':
         command.extend(('--perf-require-ready-scene', '--perf-require-ready-building-details'))
     (directory / 'command.json').write_text(json.dumps(command, ensure_ascii=False, indent=2), encoding='utf-8')
     env = dict(os.environ, LOCALAPPDATA=str(profile))
@@ -201,11 +204,11 @@ def run_chapter(exe, chapter, directory, quality, width, height, seconds, warmup
         process = subprocess.Popen(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
         try:
             while process.poll() is None:
-                if cancel.is_set() or (chapter['id'] == '04_hachiyo' and skip.is_set()):
+                if cancel.is_set() or (chapter['id'] == '06_hachiyo' and skip.is_set()):
                     return {'id':chapter['id'], 'title':chapter['title'], 'status':'skipped', 'reason':'ユーザーが中断'}
                 if time.monotonic() - started > timeout:
                     return {'id':chapter['id'], 'title':chapter['title'], 'status':'timeout', 'reason':'制限時間を超過'}
-                if chapter['id'] == '04_hachiyo' and not (directory / 'perf.txt').is_file():
+                if chapter['id'] == '06_hachiyo' and not (directory / 'perf.txt').is_file():
                     # Telemetry uses measured elapsed time, which remains zero
                     # until readiness. Main-loop readiness logs are also real
                     # preparation progress; do not mislabel that wait as a hang.
@@ -247,7 +250,7 @@ def run_chapter(exe, chapter, directory, quality, width, height, seconds, warmup
     if not post_capture_forced_termination and process.returncode != 0:
         raise RuntimeError(f'Process exit code {process.returncode}')
     result = parse_results(directory, chapter, quality, width, height)
-    if require_hachiyo_ready and chapter['id'] == '04_hachiyo':
+    if require_hachiyo_ready and chapter['id'] == '06_hachiyo':
         report = read_pairs(directory / 'perf.txt')
         try:
             ready = int(report['perf_ready_building_detail_ready'])
@@ -292,7 +295,7 @@ def run_benchmark(quality, width, height, output, seconds=30, warmup=120, timeou
         if cancel.is_set():
             break
         slow_previous_chapter = bool(results and min(r.get('fps', math.inf) for r in results) < 5)
-        if chapter['id'] == '04_hachiyo' and (skip_hachiyo.is_set() or slow_previous_chapter):
+        if chapter['id'] == '06_hachiyo' and (skip_hachiyo.is_set() or slow_previous_chapter):
             result = {'id':chapter['id'], 'title':chapter['title'], 'status':'skipped',
                       'reason':'手動スキップ' if skip_hachiyo.is_set() else '前の章の平均が5 FPS未満'}
         else:
@@ -305,8 +308,6 @@ def run_benchmark(quality, width, height, output, seconds=30, warmup=120, timeou
         results.append(result)
         save()
         notify('result', result)
-        if result['status'] != 'completed' and chapter['id'] != '04_hachiyo':
-            break
     complete = len(results) == len(CHAPTERS) and all(r['status'] == 'completed' for r in results)
     state['status'] = 'completed' if complete else 'incomplete'
     state['total_score'] = sum(r['score'] for r in results) if complete else None
@@ -332,7 +333,7 @@ def format_result(result):
     memory = result['memory']
     def gb(key):
         return f"{memory[key]['max_sampled_bytes'] / 1e9:.2f} GB" if memory[key] else '取得不可'
-    note = '\n  Hachiyo：建物数を検証。詳細の読み込みが計測中も続く場合があります。' if result['id'] == '04_hachiyo' else ''
+    note = '\n  Hachiyo：建物数を検証。詳細の読み込みが計測中も続く場合があります。' if result['id'] == '06_hachiyo' else ''
     warning = forced_termination_warning(result)
     if warning:
         note += f'\n  {warning}'
@@ -354,7 +355,7 @@ def gui():
     panel = ttk.Frame(root, padding=18)
     panel.pack(fill='both', expand=True)
     ttk.Label(panel, text='Metroplex Benchmark', font=('Yu Gothic UI', 20, 'bold')).pack(anchor='w')
-    ttk.Label(panel, text='4つの章で街を巡り、描画・建設・都市の進行を測定します。').pack(anchor='w', pady=(2, 12))
+    ttk.Label(panel, text='6つの章（50k〜80M）で街を巡り、描画・建設・都市の進行を測定します。').pack(anchor='w', pady=(2, 12))
     settings = ttk.Frame(panel); settings.pack(fill='x')
     ttk.Label(settings, text='画質').pack(side='left')
     quality = tk.StringVar(value='Mid')

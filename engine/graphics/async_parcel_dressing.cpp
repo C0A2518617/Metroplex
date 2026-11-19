@@ -11,6 +11,7 @@
 #include "engine/graphics/authored_surface_tags.h"
 #include "engine/graphics/industrial_smoke.h"
 #include "engine/jobs/job_system.h"
+#include "engine/core/log.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include <atomic>
 #include <bit>
@@ -83,6 +84,7 @@ ParcelLifeDressingContext context_for(const building::ParcelRecord& parcel,
     float ground_y, TerrainSamples* samples) {
     ParcelLifeDressingContext context;
     context.surface_only=surface_only(parcel,options);
+    context.far_coarse_ground=options.far_coarse_ground;
     context.detail_density=options.detail_density;
     context.authored_surface_override=options.authored_surface_override;
     context.landscaped_backland=terrain.config().generator_version==terrain::terrain_generator_new200k_version;
@@ -165,6 +167,7 @@ ParcelDressingTileResult build_tile(const building::ParcelBuildingSystem& system
     const auto bounds=tile.bounds();
     constexpr auto maximum=std::numeric_limits<std::uint32_t>::max();
     const auto count=candidates.empty()?system.buildings().size():candidates.size();
+    std::size_t far_lots=0U;
     for(std::size_t i=0;i<count;++i) {
         const auto& building=candidates.empty()?system.buildings()[i]:*candidates[i];
         const auto* parcel=system.find(building.parcel);
@@ -178,7 +181,11 @@ ParcelDressingTileResult build_tile(const building::ParcelBuildingSystem& system
         const auto added=append_parcel_life_dressing(result.mesh,*parcel,building,
             building.variation_seed,budget,ground_y,context,&result.individuals);
         accumulate(result.metrics,added);
+        if(options.far_coarse_ground && added.vertices>0U) ++far_lots;
     }
+    if(options.far_coarse_ground)
+        core::log_format(core::LogLevel::Info,"Far lot: lots {} triangles {}",
+            far_lots,result.mesh.indices.size()/3U);
     if(options.mid_cards) {
         flatten_optional_props(result.mesh);
         result.metrics.vertices=result.mesh.vertices.size();
@@ -291,7 +298,10 @@ struct AsyncParcelDressing::State {
                 }
                 // The global identity is retained for scene publication; only
                 // local dependencies belong in each reusable tile revision.
-                const auto identity=mix(mix(support_hash,input->terrain->render_content_hash()),mix(input->epoch,input->reset));
+                auto identity=mix(mix(support_hash,input->terrain->render_content_hash()),mix(input->epoch,input->reset));
+                // The far coarse-ground prototype republishes the lot scene;
+                // it must never alias the resident near-view revision.
+                identity=mix(identity,input->options.far_coarse_ground);
                 const auto tile_identity=mix(offset_basis,mix(input->epoch,input->reset));
                 std::map<std::uint64_t,std::pair<BuildingDetailTile,std::uint64_t>> revisions;
                 for (const auto& building:input->buildings->buildings()) {
@@ -306,6 +316,9 @@ struct AsyncParcelDressing::State {
                     hash=mix(hash,membership.authored.contains(building.id));
                     const bool only_surfaces=surface_only(*parcel,input->options);
                     hash=mix(hash,only_surfaces);
+                    // Far coarse lots change both the ground and the omitted
+                    // detail; near and far tiles must never share a revision.
+                    hash=mix(hash,input->options.far_coarse_ground);
                     // Density and cards affect optional props only; distant
                     // durable ground contains no optional vertices to flatten.
                     hash=mix(hash,input->options.authored_surface_override?1U:0U);

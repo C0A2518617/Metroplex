@@ -1,4 +1,5 @@
 #include "engine/shipping/settings.h"
+#include "engine/ui/locale_catalog.h"
 #include "engine/core/atomic_file.h"
 #include "engine/core/path_suffix.h"
 
@@ -50,7 +51,7 @@ bool SettingsState::valid() const noexcept {
         master_volume >= 0.0F && master_volume <= 1.0F && ui_volume >= 0.0F && ui_volume <= 1.0F && effects_volume >= 0.0F && effects_volume <= 1.0F && ambient_volume >= 0.0F && ambient_volume <= 1.0F && music_volume >= 0.0F && music_volume <= 1.0F &&
         (autosave_interval_seconds == 0U ||
             (autosave_interval_seconds >= 15U && autosave_interval_seconds <= 3600U)) &&
-        music_track < 6U && (language == "ja" || language == "en") &&
+        music_track < 6U && metroplex::ui::is_supported_language(language) &&
         key_bindings.valid();
 }
 

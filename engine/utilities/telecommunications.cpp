@@ -81,6 +81,7 @@ TelecomNetworkState evaluate_telecommunications(std::span<const TelecomFacility>
             result.facilities[i].capacity *= 1.0 + result.server_capacity_boost;
 
     std::vector<double> weights(facilities.size(), 0.0);
+    std::vector<double> signal_cache(facilities.size() * demand_points.size(), 0.0);
     // Pass one distributes demand among reachable transmitters proportionally to
     // strength and bandwidth. Identical overlapping masts therefore share load.
     for (std::size_t p = 0; p < demand_points.size(); ++p) {
@@ -92,7 +93,15 @@ TelecomNetworkState evaluate_telecommunications(std::span<const TelecomFacility>
         result.total_demand += chunk.demand;
         double weight_sum = 0.0;
         for (std::size_t i = 0; i < facilities.size(); ++i) {
-            const double signal = valid[i] ? signal_at(facilities[i], point, terrain_height, result.stable) : 0.0;
+            double signal = 0.0;
+            if (valid[i] && facilities[i].active) {
+                const auto spec = telecom_facility_spec(facilities[i].kind);
+                if (std::abs(point.x - facilities[i].x) < spec.radius_metres &&
+                    std::abs(point.z - facilities[i].z) < spec.radius_metres) {
+                    signal = signal_at(facilities[i], point, terrain_height, result.stable);
+                }
+            }
+            signal_cache[p * facilities.size() + i] = signal;
             chunk.signal_strength = std::max(chunk.signal_strength, signal);
             weights[i] = signal * result.facilities[i].capacity;
             weight_sum += weights[i];
@@ -116,7 +125,7 @@ TelecomNetworkState evaluate_telecommunications(std::span<const TelecomFacility>
         double weight_sum = 0.0;
         double supplied_quality = 0.0;
         for (std::size_t i = 0; i < facilities.size(); ++i) {
-            const double signal = valid[i] ? signal_at(facilities[i], point, terrain_height, result.stable) : 0.0;
+            const double signal = signal_cache[p * facilities.size() + i];
             weights[i] = signal * result.facilities[i].capacity;
             weight_sum += weights[i];
         }

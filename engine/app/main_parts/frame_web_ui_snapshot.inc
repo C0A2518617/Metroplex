@@ -259,7 +259,8 @@
                                         parcel->chunk_index < parcel_development_inputs.size() ?
                                     &parcel_development_inputs[parcel->chunk_index] : nullptr;
                                 web_inspection = ui::inspect_building(*entity, parcel,
-                                    environment, parcel ? parcel_buildings.road_utility_access(parcel->road_id) : 7,inspection_utility_rates(parcel,environment));
+                                    environment, parcel ? parcel_buildings.road_utility_access(parcel->road_id) : 7,
+                                    inspection_utility_rates(parcel,environment), shipping_settings.language);
                                 const auto district = parcel != nullptr ?
                                     ui::display_district_name(parcel->footprint.center_x,
                                         parcel->footprint.center_z, parcel->municipality) :

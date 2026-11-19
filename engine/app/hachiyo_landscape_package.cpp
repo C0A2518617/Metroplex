@@ -349,7 +349,12 @@ bool write_hachiyo_initial_details(const std::filesystem::path& path, std::uint6
     std::span<const graphics::BuildingDetailResult> details) {
     std::error_code error;
     std::filesystem::create_directories(path.parent_path(), error);
-    if (error || !key || details.empty()) return false;
+    if (error || !key || details.empty()) {
+        core::log_format(core::LogLevel::Error,
+            "write_hachiyo_initial_details failed precheck: error={} key={} details={}",
+            error.value(), key, details.size());
+        return false;
+    }
     auto staging = path; staging += ".tmp";
     std::ofstream stream(staging, std::ios::binary | std::ios::trunc);
     const std::array<std::uint64_t, 3> header{initial_detail_format, key, details.size()};
@@ -375,9 +380,18 @@ bool write_hachiyo_initial_details(const std::filesystem::path& path, std::uint6
                 write_vector(stream, data.surface_tags) && write_vector(stream, data.overlay_bins.upload_indices);
         }
     }
-    if (stream.tellp() > static_cast<std::streamoff>(maximum_initial_detail_bytes)) ok = false;
+    const auto written_bytes = stream.tellp();
+    if (written_bytes > static_cast<std::streamoff>(maximum_initial_detail_bytes)) {
+        core::log_format(core::LogLevel::Error,
+            "write_hachiyo_initial_details exceeded limit: bytes={} limit={}",
+            static_cast<long long>(written_bytes), maximum_initial_detail_bytes);
+        ok = false;
+    }
     stream.close();
     if (ok && stream) return core::replace_file_atomically(staging, path);
+    core::log_format(core::LogLevel::Error,
+        "write_hachiyo_initial_details failed write: ok={} stream_good={} bytes={}",
+        ok, static_cast<bool>(stream), static_cast<long long>(written_bytes));
     std::filesystem::remove(staging, error);
     return false;
 }

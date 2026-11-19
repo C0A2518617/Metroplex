@@ -13,7 +13,7 @@ float opticsHash(float n) { return frac(sin(n * 12.9898f) * 43758.5453f); }
 // textures/neighbour searches. Stereographic projection has no azimuth seam
 // or polar singularity. Coverage alone hides stars; city light never does.
 float3 denseNightStars(float3 ray, float night, float coverage, float seconds) {
-    [branch] if (night < .01f || ray.y < 0.0f) return 0.0f;
+    [branch] if (night < .38f || ray.y < 0.0f) return 0.0f;
     const float2 uv = ray.xz / (1.0f + ray.y) * 230.0f;
     float3 h = frac(float3(floor(uv).xy, floor(uv).x) * float3(.1031f,.1030f,.0973f));
     h += dot(h, h.yxz + 33.33f);
@@ -40,7 +40,7 @@ float3 denseNightStars(float3 ray, float night, float coverage, float seconds) {
     const float transmission=clearSky*clearSky*clearSky;
     return (tint*stars + float3(.010f,.019f,.042f)*milkyWay +
         lerp(float3(.002f,.006f,.018f),float3(.003f,.013f,.036f),saturate(ray.y))) *
-        smoothstep(.05f,.85f,night) * transmission;
+        smoothstep(.48f,.92f,night) * smoothstep(.02f,.18f,ray.y) * transmission;
 }
 
 // Visible spectrum ramp: 0 = violet ... 1 = red.

@@ -16,8 +16,8 @@
     "lookGradeStrength": 0.75,
     "tiltShift": false,
     "tiltShiftStrength": 0.55,
-    "tiltShiftCenter": 0.7,
-    "tiltShiftWidth": 0.9
+    "tiltShiftCenter": 0.55,
+    "tiltShiftWidth": 0.38
   },
   "shots": [
     {

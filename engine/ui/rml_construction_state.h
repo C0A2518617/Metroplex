@@ -122,7 +122,7 @@ public:
         while(valid && pos<input.size()) {
             ws();if(input[pos]=='}'){++pos;break;}
             const auto key=string();ws();if(take()!=':')return false;
-            const bool keep=key=="construction" || key=="zoning" || key=="terrain" || key=="rail" || key=="unlocks" || key=="upgrade" ||
+            const bool keep=key=="language" || key=="construction" || key=="zoning" || key=="terrain" || key=="rail" || key=="unlocks" || key=="upgrade" ||
                 key=="directConstruction" || key=="regionalNetwork" || key=="regionalTransport" || key=="development" ||
                 key=="roadElevation" || key=="roadHeightMode" || key.starts_with("prop");
             if(keep && raw_slices) {

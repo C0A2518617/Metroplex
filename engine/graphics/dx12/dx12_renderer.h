@@ -479,6 +479,9 @@ public:
         const RoadCamera& camera, std::uint32_t width, std::uint32_t height) const noexcept;
     [[nodiscard]] bool has_building_detail(std::uint64_t key) const;
     [[nodiscard]] bool has_building_detail(std::uint64_t key, GrowableMeshLayer layer) const;
+    [[nodiscard]] bool building_detail_capacity_rejected(std::uint64_t key) const noexcept {
+        return building_detail_capacity_rejections_.contains(key);
+    }
     [[nodiscard]] std::array<std::size_t, 4> building_detail_residency() const;
     [[nodiscard]] std::array<std::uint64_t, 2> building_detail_transfers() const noexcept {
         return {building_detail_uploaded_bytes_, building_detail_publications_};

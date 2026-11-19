@@ -226,12 +226,51 @@
         std::uint64_t committed_base_scene_revision = 0, committed_lot_scene_revision = 0;
         std::uint64_t committed_body_source = 0;
         std::shared_ptr<const graphics::BuildingBaseScene> committed_base_scene;
-        const bool zoom_preparation_optimization = [] {
-            wchar_t value[3]{};
-            return GetEnvironmentVariableW(L"METROPLEX_ZOOM_PREPARATION_OPTIMIZATION", value, 3) != 1U ||
-                value[0] != L'0';
-        }();
+        const auto env_flag_enabled_by_default = [](const wchar_t* name) {
+            wchar_t value[8]{};
+            const DWORD count = GetEnvironmentVariableW(name, value, 8U);
+            if (count == 0U || count >= 8U) return true;
+            std::wstring lower;
+            lower.reserve(count);
+            for (DWORD i = 0U; i < count; ++i) {
+                const wchar_t ch = value[i];
+                lower.push_back(ch >= L'A' && ch <= L'Z'
+                    ? static_cast<wchar_t>(ch + (L'a' - L'A'))
+                    : ch);
+            }
+            return lower != L"0" && lower != L"off" && lower != L"false";
+        };
+        const bool zoom_preparation_optimization =
+            env_flag_enabled_by_default(L"METROPLEX_ZOOM_PREPARATION_OPTIMIZATION");
         std::array<std::unordered_map<std::uint64_t,std::shared_ptr<const graphics::BuildingBaseTile>>,2> construction_facility_tiles;
+        // METROPLEX_EXPERIMENTAL_FAR_FACILITY: drop sub-pixel facility parts at
+        // overview distances. Enabled by default; set to 0/off/false to keep near tiles.
+        const bool far_facility_experiment =
+            env_flag_enabled_by_default(L"METROPLEX_EXPERIMENTAL_FAR_FACILITY");
+        // Far engages at 800 m and releases below 720 m; the hysteresis keeps a
+        // camera parked at the boundary from thrashing the tile revision.
+        bool far_facility_far_view = false;
+        const auto far_facility_view = [&]() -> bool {
+            if (!far_facility_experiment) return false;
+            if (!far_facility_far_view && camera.world_height >= 800.0) far_facility_far_view = true;
+            else if (far_facility_far_view && camera.world_height < 720.0) far_facility_far_view = false;
+            return far_facility_far_view;
+        };
+        // Near and far tiles must never share one facility tile revision.
+        constexpr std::uint64_t far_facility_revision_flag = 0xFA2FAC17ULL;
+        // METROPLEX_EXPERIMENTAL_FAR_LOT: replace every lot's site detail with
+        // one coarse terrain-following ground fan at overview distances. Enabled
+        // by default; set to 0/off/false to keep the living parcel everywhere.
+        const bool far_lot_experiment =
+            env_flag_enabled_by_default(L"METROPLEX_EXPERIMENTAL_FAR_LOT");
+        // Same engage/release hysteresis as the far facility prototype.
+        bool far_lot_far_view = false;
+        const auto far_lot_view = [&]() -> bool {
+            if (!far_lot_experiment) return false;
+            if (!far_lot_far_view && camera.world_height >= 800.0) far_lot_far_view = true;
+            else if (far_lot_far_view && camera.world_height < 720.0) far_lot_far_view = false;
+            return far_lot_far_view;
+        };
         std::shared_ptr<const terrain::TerrainHeightfield> construction_terrain;
         const auto construction_key = [&](std::size_t layer, std::uint64_t semantic) {
             auto [it,inserted] = construction_keys[layer].try_emplace(semantic,0);
@@ -401,7 +440,7 @@
 #endif
             if (!dom_loading && !startup_loading_active && !startup_loading.start(window.width(), window.height(),
                     L"Metroplex", localized_wide(L"都市を準備しています", L"Preparing your city"),
-                    shipping_settings.language != "en", startup_fullscreen,window.native_handle()))
+                    ui::is_japanese_language(shipping_settings.language), startup_fullscreen,window.native_handle()))
                 throw std::runtime_error("Could not create the city loading window");
             startup_loading_active = true;
             city_presentation_gate.begin(std::chrono::steady_clock::now());
@@ -636,6 +675,7 @@
             };
             utility_mesh_cache.resize(utility_facility_placements.size());
             civic_mesh_cache.resize(visual_civic.facilities().size());
+            const bool far_facility = far_facility_view();
             const auto facility_started = std::chrono::steady_clock::now();
             std::size_t utility_rebuilt = 0, civic_rebuilt = 0;
             std::size_t index = 0;
@@ -646,9 +686,20 @@
                     ++utility_rebuilt;
                     cached.mesh = graphics::build_utility_facility_mesh(facility.kind,facility.x,facility.z,
                         facility.rotation,&terrain_heightfield,false,true,authored_utility_model(facility.kind),utility_facility_rendering(facility));
-                    cached.revision = key; cached.valid = true;
+                    cached.revision = key; cached.valid = true; cached.far_valid = false;
                 }
-                facility_tile(2,facility.id,key,cached.mesh);
+                if (!far_facility) {
+                    facility_tile(2,facility.id,key,cached.mesh);
+                    continue;
+                }
+                if (!cached.far_valid) {
+                    cached.far_mesh = graphics::remove_small_facility_parts(cached.mesh);
+                    core::log_format(core::LogLevel::Info,
+                        "Far facility: {} id {} triangles {} -> {}","utility",facility.id,
+                        cached.mesh.indices.size()/3U,cached.far_mesh.indices.size()/3U);
+                    cached.far_valid = true;
+                }
+                facility_tile(2,facility.id,key ^ far_facility_revision_flag,cached.far_mesh);
             }
             const auto utility_finished = std::chrono::steady_clock::now();
             index = 0;
@@ -657,9 +708,20 @@
                 if (!cached.valid || cached.revision != key) {
                     ++civic_rebuilt;
                     cached.mesh = graphics::build_civic_facility_mesh(facility,&terrain_heightfield);
-                    cached.revision = key; cached.valid = true;
+                    cached.revision = key; cached.valid = true; cached.far_valid = false;
                 }
-                facility_tile(3,facility.id,key,cached.mesh);
+                if (!far_facility) {
+                    facility_tile(3,facility.id,key,cached.mesh);
+                    continue;
+                }
+                if (!cached.far_valid) {
+                    cached.far_mesh = graphics::remove_small_facility_parts(cached.mesh);
+                    core::log_format(core::LogLevel::Info,
+                        "Far facility: {} id {} triangles {} -> {}","civic",facility.id,
+                        cached.mesh.indices.size()/3U,cached.far_mesh.indices.size()/3U);
+                    cached.far_valid = true;
+                }
+                facility_tile(3,facility.id,key ^ far_facility_revision_flag,cached.far_mesh);
             }
             const auto facility_finished = std::chrono::steady_clock::now();
             if (perf_ui_soak) core::log_format(core::LogLevel::Info,
@@ -883,6 +945,7 @@
                 options.mid_cards = update.mid_cards;
                 options.authored_surface_override = keyart_world;
                 options.surface_only_far = (playable_city_blueprint && playable_city_blueprint->config.enable_megaregion) || update.model->buildings().size()>=8192U;
+                options.far_coarse_ground = far_lot_view();
                 construction_lot_worker.request_shared(update.model,growable_building_catalog,*update.terrain,
                     update.bodies->metrics.rendered_building_ids,prep.lot_fallbacks,update.support,options,construction_epoch,update.terrain);
                 update.lots_requested = true;
@@ -1373,6 +1436,10 @@
             revision = mix_revision(revision, std::bit_cast<std::uint64_t>(active_body_focus_radius));
             revision = mix_revision(revision, static_cast<std::uint64_t>(active_base_layer));
             revision = mix_revision(revision, graphics::city_detail_tuning_revision());
+            // Far facility / lot tiles follow the camera height, so crossing the
+            // overview threshold must request a construction update by itself.
+            if (far_facility_experiment || far_lot_experiment)
+                revision = mix_revision(revision, (far_facility_view() ? 1ULL : 0ULL) | (far_lot_view() ? 2ULL : 0ULL));
             // Landscape can change outside every building footprint. Include
             // its inputs before the early-out, including same-version save loads.
             const auto terrain_content_revision = [&] {
