@@ -942,7 +942,7 @@
         game_rules.city_id = playable_city_fixture ?
             std::format("fixture-{}-{:016x}", benchmark_city_population,
                 game_rules.seed) : new_game_city_id();
-        game_rules.city_name = frontage_city_fixture ? (frontage_city_sample ? "Azuma / Frontage Sample" : "Azuma / Tokyo-inspired 1M") : new200k_city_fixture ? "New 200K / Kawase" : hachiyo_city_fixture ? "Hachiyo 80M" : shinkyo_city_fixture ? "Shinkyo" : playable_city_fixture ?
+        game_rules.city_name = frontage_city_fixture ? (frontage_city_sample ? "Azuma / Frontage Sample" : "Azuma / Tokyo-inspired 1M") : new50k_city_fixture ? "New 50K / Kawase" : new200k_city_fixture ? "New 200K / Kawase" : hachiyo_city_fixture ? "Hachiyo 80M" : shinkyo_city_fixture ? "Shinkyo" : playable_city_fixture ?
             (benchmark_city_population >= 1'000'000U ?
                 "Metroplex 1M Metropolis" :
                 benchmark_city_population >= 150'000U ?

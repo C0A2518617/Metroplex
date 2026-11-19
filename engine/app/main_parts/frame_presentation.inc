@@ -801,6 +801,8 @@
                     road_activity_visibility.flow * 16.0) / 16.0;
                 graphics::RoadActivityConfig road_activity_config;
                 road_activity_config.persistent_local_traffic = new200k_city_fixture;
+                road_activity_config.minimum_vehicles_per_origin = new200k_city_fixture ? 3U : 2U;
+                road_activity_config.minimum_pedestrians_per_origin = new200k_city_fixture ? 3U : 2U;
                 road_activity_config.authored_pedestrians = reference_npc_models;
                 if (reference_npc_models) {
                     road_activity_config.maximum_authored_near_pedestrians = 32U;

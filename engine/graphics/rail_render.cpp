@@ -1,4 +1,6 @@
 #include "engine/graphics/rail_render.h"
+#include "engine/graphics/citizen_appearance.h"
+#include "engine/graphics/station_pedestrian_render.h"
 #include "engine/graphics/road_wire_animation.h"
 #include "engine/graphics/building_surface_texture.h"
 #include "engine/graphics/night_signage_mesh.h"
@@ -2403,58 +2405,52 @@ void append_rail_depot_visual(RoadRenderMesh& mesh, const rail::RailDepot& depot
 
 void append_station_commuter(RoadRenderMesh& mesh, double x, double z,
     double elevation, double heading, const float body_color[4], double stride = 0.0,
-    bool seated = false) {
-    const float skin[] = {0.80F, 0.61F, 0.48F, 1.0F};
-    const float dark[] = {0.10F, 0.12F, 0.14F, 1.0F};
-    const auto first_vertex = mesh.vertices.size();
-    const double body_lowering = seated ? .08 : 0.0;
-    // Swing around a hip/shoulder joint instead of translating disconnected
-    // limb boxes. Derivative normals follow the transformed geometry.
-    const auto swing_limb=[&](double side,double pivot,double length,double width,double angle,
-        const float* color) {
-        const auto first=mesh.vertices.size();
-        const auto cx=x-std::sin(heading)*side,cz=z+std::cos(heading)*side;
-        oriented_prism(mesh,cx,cz,elevation+pivot-length,heading,width,width,length,
-            color,rail_station_visual_code);
-        for(auto i=first;i<mesh.vertices.size();++i) {
-            auto& p=mesh.vertices[i].position;
-            const double dx=p[0]-cx,dz=p[2]-cz;
-            const double along=dx*std::cos(heading)+dz*std::sin(heading);
-            const double lateral=-dx*std::sin(heading)+dz*std::cos(heading);
-            const double dy=p[1]-elevation-pivot;
-            const double a=along*std::cos(angle)-dy*std::sin(angle);
-            p[0]=static_cast<float>(cx+a*std::cos(heading)-lateral*std::sin(heading));
-            p[2]=static_cast<float>(cz+a*std::sin(heading)+lateral*std::cos(heading));
-            p[1]=static_cast<float>(elevation+pivot+along*std::sin(angle)+dy*std::cos(angle));
-        }
-    };
-    oriented_prism(mesh, x, z, elevation + 0.53 - body_lowering, heading,
-        0.26, 0.34, 0.66, body_color, rail_station_visual_code, 0U);
-    oriented_prism(mesh, x, z, elevation + 1.22 - body_lowering, heading,
-        0.23, 0.23, 0.25, skin, rail_station_visual_code, 0U);
-    oriented_prism(mesh, x, z, elevation + 1.43 - body_lowering, heading,
-        0.25, 0.25, 0.075, dark, rail_station_visual_code);
-    if (seated) {
-        for (double side : {-1.0, 1.0}) {
-            const double sx = x - std::sin(heading)*side*.10;
-            const double sz = z + std::cos(heading)*side*.10;
-            oriented_prism(mesh,sx+std::cos(heading)*.16,sz+std::sin(heading)*.16,
-                elevation+.45,heading,.38,.10,.12,dark,rail_station_visual_code);
-            oriented_prism(mesh,sx+std::cos(heading)*.32,sz+std::sin(heading)*.32,
-                elevation+.01,heading,.10,.10,.45,dark,rail_station_visual_code);
-        }
-    } else {
-        for(double side : {-1.,1.})
-            swing_limb(side*.10,.53,.51,.09,side*stride*3.5,dark);
+    bool seated = false, std::uint32_t lod = 0U) {
+    const auto quantized = static_cast<std::uint64_t>(
+        std::clamp(static_cast<int>(body_color[0] * 255.0F), 0, 255)) * 131ULL +
+        static_cast<std::uint64_t>(
+            std::clamp(static_cast<int>(body_color[1] * 255.0F), 0, 255)) * 17ULL +
+        static_cast<std::uint64_t>(
+            std::clamp(static_cast<int>(body_color[2] * 255.0F), 0, 255));
+    const unsigned appearance = product::citizen_appearance_for_id(quantized ^ 0x9E3779B97F4A7C15ULL);
+    const bool walking = !seated && std::abs(stride) > 1e-4;
+    const double gait_metres = walking ?
+        (0.25 + stride * 1.5) * product::pedestrian_stride : 0.0;
+    RoadRenderMesh local;
+    product::Builder builder{local, 0.0, 0.0, 0.0, 0.0, station_pedestrian_visual_code};
+    product::append_citizen(builder, gait_metres, appearance, lod, 1.0F, walking, seated);
+    const double c = std::cos(heading);
+    const double s = std::sin(heading);
+    const auto first_vertex = static_cast<std::uint32_t>(mesh.vertices.size());
+    mesh.vertices.reserve(mesh.vertices.size() + local.vertices.size());
+    mesh.structural_values.reserve(mesh.structural_values.size() + local.vertices.size());
+    mesh.indices.reserve(mesh.indices.size() + local.indices.size());
+    for (std::size_t i = 0; i < local.vertices.size(); ++i) {
+        auto v = local.vertices[i];
+        const double lx = v.position[0];
+        const double ly = v.position[1];
+        const double lz = v.position[2];
+        v.position[0] = static_cast<float>(x + lx * c - lz * s);
+        v.position[1] = static_cast<float>(elevation + ly);
+        v.position[2] = static_cast<float>(z + lx * s + lz * c);
+        const auto n = v.road_profile;
+        const double nx = static_cast<double>(n & 1023U) / 511.5 - 1.0;
+        const double ny = static_cast<double>((n >> 10U) & 1023U) / 511.5 - 1.0;
+        const double nz = static_cast<double>((n >> 20U) & 1023U) / 511.5 - 1.0;
+        const double rnx = nx * c - nz * s;
+        const double rnz = nx * s + nz * c;
+        const auto pack = [](double val) {
+            return static_cast<std::uint32_t>(std::clamp(std::llround((val * 0.5 + 0.5) * 1023.0), 0LL, 1023LL));
+        };
+        v.road_profile = pack(rnx) | (pack(ny) << 10U) | (pack(rnz) << 20U);
+        v.asset_material |= rail_station_passenger_marker;
+        mesh.vertices.push_back(v);
+        mesh.structural_values.push_back(
+            i < local.structural_values.size() ? local.structural_values[i] : std::uint8_t{0});
     }
-    for (double side : {-1.0, 1.0})
-        swing_limb(side*.23,1.11-body_lowering,.46,.10,
-            seated?0:-side*stride*2.8,body_color);
-    oriented_prism(mesh, x - std::sin(heading) * 0.29,
-        z + std::cos(heading) * 0.29, elevation + 0.46,
-        heading, 0.25, 0.12, 0.28, dark, rail_station_visual_code);
-    for (std::size_t index = first_vertex; index < mesh.vertices.size(); ++index)
-        mesh.vertices[index].asset_material |= rail_station_passenger_marker;
+    for (const auto idx : local.indices) {
+        mesh.indices.push_back(first_vertex + idx);
+    }
 }
 
 std::unordered_set<rail::RailEdgeId> legacy_double_track_centerlines(
@@ -6088,28 +6084,76 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
             station.layout != rail::RailStationLayout::LegacyCompact;
         const bool central = rail::rail_station_has_civic_concourse(station);
         const double passenger_base = modern_platform ? rail::rail_station_boarding_height : .13;
-        for (std::uint32_t index = 0U; index < count; ++index) {
+        const std::uint32_t platform_count_visual = central ?
+            std::min(32U, count * 4U + 8U) : count;
+        for (std::uint32_t index = 0U; index < platform_count_visual; ++index) {
             const auto platform = index % platform_count;
             const double offset = rail::rail_station_platform_offset(
                 station.layout, platform, platform_count);
-            const double occupied_platform_length = std::min(
-                layout_spec.platform_length * 0.72, 72.0);
-            double along = count == 1U ? 0.0 :
-                -occupied_platform_length * 0.5 + occupied_platform_length *
-                    static_cast<double>(index) / static_cast<double>(count - 1U);
-            // Keep the aisle clear of the real bench, support line and access well.
-            if (modern_platform && central && along > -9.4 && along < 3.3)
-                along = 3.4 + (along + 9.4) * .18;
-            const double jitter = modern_platform ?
-                (offset < 0 ? -1.0 : 1.0) * (central ? .50 : -.50) :
-                (static_cast<double>((station.id + index * 3U) % 5U) - 2.0) * .10;
+            const auto h = station_visual_person_id(station.id, 11U, index);
+            double along = 0.0;
+            double jitter = 0.0;
+            double commuter_heading = heading;
+            double commuter_stride = 0.0;
+            if (!central) {
+                const double occupied_platform_length = std::min(
+                    layout_spec.platform_length * 0.72, 72.0);
+                along = platform_count_visual == 1U ? 0.0 :
+                    -occupied_platform_length * 0.5 + occupied_platform_length *
+                        static_cast<double>(index) / static_cast<double>(platform_count_visual - 1U);
+                jitter = modern_platform ?
+                    (offset < 0 ? -1.0 : 1.0) * -.50 :
+                    (static_cast<double>((station.id + index * 3U) % 5U) - 2.0) * .10;
+                const double yaw_jitter = ((static_cast<double>(h & 0xFFU) / 255.0) - 0.5) * 0.28;
+                commuter_heading = heading + yaw_jitter;
+            } else {
+                const double occupied_platform_length = std::min(
+                    layout_spec.platform_length * 0.78, 84.0);
+                constexpr std::array<double, 8> door_anchors{{-23.5, -18.8, -14.4, -10.4, 4.8, 9.8, 15.2, 20.8}};
+                const double anchor_scale = std::min(1.0, (occupied_platform_length * 0.5 - 2.0) / 23.5);
+                const bool platform_walker = (index % 4U) == 0U;
+                const double track_facing = heading + (offset < 0 ? 1.0 : -1.0) * std::numbers::pi_v<double> * 0.5;
+                if (platform_walker) {
+                    const double walk_freq = 0.38 + static_cast<double>(h % 7U) * 0.055;
+                    const double walk_amp = 1.6 + static_cast<double>((h >> 4U) % 5U) * 0.35;
+                    const double stride_freq = 5.8 + static_cast<double>(h % 5U) * 0.45;
+                    const double base_along = platform_count_visual == 1U ? 0.0 :
+                        -occupied_platform_length * 0.5 + occupied_platform_length *
+                            static_cast<double>(index) / static_cast<double>(platform_count_visual - 1U);
+                    const double pace_phase = activity_seconds * walk_freq + index * 1.3;
+                    along = base_along + std::sin(pace_phase) * walk_amp;
+                    // Keep the aisle clear of the real bench, support line and access well.
+                    if (modern_platform && along > -9.4 && along < 3.3)
+                        along = 3.4 + (along + 9.4) * .18;
+                    jitter = (offset < 0 ? -1.0 : 1.0) * .50 +
+                        ((static_cast<double>((h >> 8U) & 0xFFU) / 255.0) - 0.5) * .14;
+                    commuter_heading = heading + (std::cos(pace_phase) >= 0.0 ? 0.0 : std::numbers::pi_v<double>);
+                    commuter_stride = std::sin(activity_seconds * stride_freq + index * 1.9) * 0.105;
+                } else {
+                    const std::uint32_t queue_idx = index - index / 4U;
+                    const std::size_t door_idx = (queue_idx / 2U) % door_anchors.size();
+                    const double col = (queue_idx % 2U == 0U) ? -0.34 : 0.34;
+                    const std::uint32_t rank = (queue_idx / 2U) / static_cast<std::uint32_t>(door_anchors.size());
+                    along = door_anchors[door_idx] * anchor_scale + col +
+                        (rank * 0.58 * (col < 0 ? -1.0 : 1.0)) +
+                        ((static_cast<double>(h & 0xFFU) / 255.0) - 0.5) * 0.14;
+                    if (modern_platform && along > -9.4 && along < 3.3)
+                        along = 3.4 + (along + 9.4) * .18;
+                    jitter = (offset < 0 ? -1.0 : 1.0) * (0.46 + rank * 0.20) +
+                        ((static_cast<double>((h >> 8U) & 0xFFU) / 255.0) - 0.5) * 0.08;
+                    const double yaw_jitter = ((static_cast<double>((h >> 16U) & 0xFFU) / 255.0) - 0.5) * 0.36;
+                    const double pair_bias = rank == 0U ? (col < 0 ? 0.18 : -0.18) : 0.0;
+                    commuter_heading = track_facing + yaw_jitter + pair_bias;
+                }
+            }
             const double x=station.x + tx * along + nx * (offset + jitter);
             const double z=station.z + tz * along + nz * (offset + jitter);
             const auto first_vertex=mesh.vertices.size(),first_index=mesh.indices.size();
             append_station_commuter(mesh,
                 x,z,
-                elevation + passenger_base, heading,
-                commuter_colors[(station.id + index) % commuter_colors.size()].data());
+                elevation + passenger_base, commuter_heading,
+                commuter_colors[(station.id + index) % commuter_colors.size()].data(),
+                commuter_stride);
             if(individuals) individuals->push_back(make_individual_visual_range(mesh,
                 station_visual_person_id(station.id,1U,index),3U,
                 {static_cast<float>(x),static_cast<float>(elevation+passenger_base),static_cast<float>(z)},first_vertex,first_index));
@@ -6134,9 +6178,11 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
                 (plaza.center_z-station.z)*nz;
             const double walk_start=hall_lateral-.5;
             const double walk_end=plaza_lateral+plaza.depth*.5-.55;
-            const unsigned walkers = std::min(maximum_station_forecourt_walkers, count * 2U + 2U);
+            const unsigned walkers = std::min(maximum_station_forecourt_walkers, count * 3U + 6U);
             for (unsigned i = 0; i < walkers; ++i) {
-                const double phase = std::fmod(std::max(0.0, activity_seconds) * 0.065 +
+                const auto h = station_visual_person_id(station.id, 12U, i);
+                const double speed_rate = 0.052 + static_cast<double>(h % 9U) * 0.0042;
+                const double phase = std::fmod(std::max(0.0, activity_seconds) * speed_rate +
                     static_cast<double>(i) * 2.0 / walkers + (station.id % 7U) * 0.03, 2.0);
                 const bool outbound = phase < 1.0;
                 const double travel = outbound ? phase : 2.0 - phase;
@@ -6146,9 +6192,13 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
                 const bool walking = travel > .10 && travel < .90;
                 const double lateral = walk_start+progress*(walk_end-walk_start);
                 // Separate incoming/outgoing lanes, smoothly turn at the
-                // endpoints, and narrow inside the actual central gate lane.
+                // endpoints, and widen across the 2D forecourt beyond the central gate lane.
                 const double lane_width = .25 + 1.0 * std::clamp((progress-.25)/.20,0.0,1.0);
-                const double along = std::sin(phase * std::numbers::pi_v<double>) * lane_width;
+                const double sub_lane = (static_cast<double>((h >> 8U) % 7U) / 3.0 - 1.0) * 0.42;
+                const double weave = std::sin(progress * std::numbers::pi_v<double> * 2.0 +
+                    static_cast<double>(i) * 1.9) * 0.16;
+                const double along = std::sin(phase * std::numbers::pi_v<double>) * lane_width +
+                    (progress > 0.22 ? sub_lane + weave : sub_lane * 0.35);
                 const double x = station.x + tx * along + nx * lateral;
                 const double z = station.z + tz * along + nz * lateral;
                 const double ground = lateral > hall_lateral+site.hall.depth*.5 ?
@@ -6156,10 +6206,10 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
                 const auto first = mesh.vertices.size();
                 const auto first_index=mesh.indices.size();
                 append_station_commuter(mesh, x, z, ground + 0.18,
-                    heading + (outbound ? 1.0 : -1.0) * std::numbers::pi_v<double> * 0.5,
+                    heading + (outbound ? 1.0 : -1.0) * std::numbers::pi_v<double> * 0.5 + weave * 0.35,
                     commuter_colors[(station.id + i) % commuter_colors.size()].data(),
                     walking ? std::sin(activity_seconds * 7.0 + i * 1.7) * 0.105 : 0.0);
-                for (std::size_t v = first; v < mesh.vertices.size(); ++v)
+                for (std::size_t v = first, limit = std::min(mesh.vertices.size(), first + 64U); v < limit; ++v)
                     mesh.vertices[v].asset_material |= rail_station_forecourt_passenger_marker;
                 if(individuals) individuals->push_back(make_individual_visual_range(mesh,
                     station_visual_person_id(station.id,2U,i),3U,
@@ -6167,20 +6217,55 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
             }
             // Waiting groups occupy the shelter's side bays, not the walking
             // spine; seated people match the actual two bench transforms.
-            const unsigned waiting=std::min(6U,count);
-            for (unsigned i=0;i<waiting+std::min(4U,count);++i) {
+            const unsigned waiting=std::min(14U,count*2U+6U);
+            const unsigned seated_count=std::min(4U,count+2U);
+            for (unsigned i=0;i<waiting+seated_count;++i) {
                 const bool seated=i>=waiting;
                 const unsigned seat=seated ? i-waiting : 0U;
-                const double u=seated ? (seat<2 ? -5.0:5.0)+(seat%2 ? .55:-.55) :
-                    -2.40-(i%2)*1.50;
-                const double v=seated ? -2.15 : 3.15+(i/2)*.85;
-                const double x=plaza.center_x+tx*u+nx*v, z=plaza.center_z+tz*u+nz*v;
+                double u = 0.0;
+                double v = 0.0;
+                double x = 0.0;
+                double z = 0.0;
+                double commuter_heading = heading + std::numbers::pi_v<double> * 0.5;
+                if (seated) {
+                    u = (seat < 2 ? -5.0 : 5.0) + (seat % 2 ? .55 : -.55);
+                    v = -2.15;
+                    x = plaza.center_x + tx * u + nx * v;
+                    z = plaza.center_z + tz * u + nz * v;
+                    commuter_heading += (seat % 2 ? -0.10 : 0.10);
+                } else if (i < 8U) {
+                    const auto h = station_visual_person_id(station.id, 13U, i);
+                    const double jitter_u = ((static_cast<double>(h & 0xFFU) / 255.0) - 0.5) * 0.22;
+                    const double jitter_v = ((static_cast<double>((h >> 8U) & 0xFFU) / 255.0) - 0.5) * 0.18;
+                    u = -2.35 - static_cast<double>(i % 4U) * 0.85 + jitter_u;
+                    v = 2.65 + static_cast<double>(i / 4U) * 0.75 + jitter_v;
+                    x = plaza.center_x + tx * u + nx * v;
+                    z = plaza.center_z + tz * u + nz * v;
+                    commuter_heading += ((static_cast<double>((h >> 16U) & 0xFFU) / 255.0) - 0.5) * 0.38;
+                } else {
+                    const unsigned cluster = (i - 8U) / 3U;
+                    const unsigned member = (i - 8U) % 3U;
+                    const double cu = cluster == 0U ? 2.95 : 4.55;
+                    const double cv = cluster == 0U ? 2.65 : 3.15;
+                    const double angle = static_cast<double>(member) * (2.0 * std::numbers::pi_v<double> / 3.0) +
+                        (cluster == 0U ? 0.35 : 0.85);
+                    u = cu + std::cos(angle) * 0.46;
+                    v = cv + std::sin(angle) * 0.46;
+                    x = plaza.center_x + tx * u + nx * v;
+                    z = plaza.center_z + tz * u + nz * v;
+                    const double cx = plaza.center_x + tx * cu + nx * cv;
+                    const double cz = plaza.center_z + tz * cu + nz * cv;
+                    commuter_heading = std::atan2(cz - z, cx - x);
+                }
                 const auto first=mesh.vertices.size();
                 const auto first_index=mesh.indices.size();
-                append_station_commuter(mesh,x,z,plaza_ground+.18,heading+std::numbers::pi_v<double>*.5,
+                append_station_commuter(mesh,x,z,plaza_ground+.18,commuter_heading,
                     commuter_colors[(station.id+i+2)%commuter_colors.size()].data(),0,seated);
-                for (auto j=first;j<mesh.vertices.size();++j)
-                    mesh.vertices[j].asset_material |= seated ? rail_station_seated_marker : rail_station_waiting_marker;
+                if (seated ? seat < 4U : i < 6U) {
+                    const auto marker = seated ? rail_station_seated_marker : rail_station_waiting_marker;
+                    for (auto j = first, limit = std::min(mesh.vertices.size(), first + 32U); j < limit; ++j)
+                        mesh.vertices[j].asset_material |= marker;
+                }
                 if(individuals) individuals->push_back(make_individual_visual_range(mesh,
                     station_visual_person_id(station.id,3U,i),3U,
                     {static_cast<float>(x),static_cast<float>(plaza_ground+.18),static_cast<float>(z)},first,first_index));

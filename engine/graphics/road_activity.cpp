@@ -1155,7 +1155,7 @@ RoadRenderMesh build_representative_road_activity(
     config.minimum_vehicles_per_origin = std::min<std::size_t>(
         config.minimum_vehicles_per_origin, 6U);
     config.minimum_pedestrians_per_origin = std::min<std::size_t>(
-        config.minimum_pedestrians_per_origin, 3U);
+        config.minimum_pedestrians_per_origin, 6U);
     config.minimum_visible_flow = std::max(0.0, config.minimum_visible_flow);
     config.origin_query_margin = std::max(0.0, config.origin_query_margin);
     config.boundary_fade_distance = std::max(0.0, config.boundary_fade_distance);
@@ -1260,7 +1260,7 @@ RoadRenderMesh build_representative_road_activity(
         candidate_bounds=&local_seed_bounds;
     }
     vehicle_candidates.reserve(origins.size() * 6U);
-    pedestrian_candidates.reserve(origins.size() * 3U);
+    pedestrian_candidates.reserve(origins.size() * 6U);
     if (config.individual_visibility > 0.001) {
         for (const auto& origin : origins) {
             const auto segment_id = origin.id;
@@ -1275,8 +1275,8 @@ RoadRenderMesh build_representative_road_activity(
                 std::clamp(std::floor(flow_score),
                     static_cast<double>(config.minimum_vehicles_per_origin), 6.0));
             const auto pedestrians = segment->profile == transport::RoadProfile::HighCapacity ? 0U :
-                static_cast<std::size_t>(std::clamp(std::floor(flow_score * 0.42),
-                    static_cast<double>(config.minimum_pedestrians_per_origin), 3.0));
+                static_cast<std::size_t>(std::clamp(std::floor(flow_score * 0.65),
+                    static_cast<double>(config.minimum_pedestrians_per_origin), 6.0));
             const auto reverse_share = segment->directionality == transport::RoadDirectionality::TwoWay &&
                 traffic.combined_flow > 1.0e-9 ?
                 std::clamp(traffic.direction_b_flow / traffic.combined_flow, 0.0, 1.0) : 0.0;

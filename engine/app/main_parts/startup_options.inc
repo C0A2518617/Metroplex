@@ -129,7 +129,12 @@
         const bool playable_city_fixture = !playable_city_argument.empty();
         const bool shinkyo_city_fixture=playable_city_argument==L"shinkyo";
         const bool hachiyo_city_fixture=playable_city_argument==L"hachiyo";
-        const bool new200k_city_fixture=playable_city_argument==L"new200k";
+        const bool corridor_station_capture_early =
+            arguments.find(L"--corridor-station-capture") != std::wstring::npos;
+        const bool new50k_city_fixture = playable_city_argument == L"new50k" ||
+            (playable_city_argument == L"50000" && !corridor_station_capture_early);
+        const bool new200k_city_fixture = new50k_city_fixture ||
+            playable_city_argument == L"new200k" || playable_city_argument == L"200000";
         const bool frontage_city_sample=playable_city_argument==L"tokyo-sample";
         const bool frontage_city_fixture=frontage_city_sample || playable_city_argument==L"tokyo1m";
         const bool physical_city_fixture=new200k_city_fixture || frontage_city_fixture;
@@ -150,7 +155,7 @@
         const bool regional_city_fixture=shinkyo_city_fixture || hachiyo_city_fixture;
         std::uint64_t benchmark_city_population = 0U;
         if (!benchmark_city_argument.empty() || playable_city_fixture) {
-            benchmark_city_population = frontage_city_fixture ? app::frontage_city_config(frontage_city_sample).target_population : new200k_city_fixture ? 200'000U : hachiyo_city_fixture ? app::hachiyo_city_config().target_population : shinkyo_city_fixture ? app::shinkyo_city_config().target_population : std::stoull(playable_city_fixture ?
+            benchmark_city_population = frontage_city_fixture ? app::frontage_city_config(frontage_city_sample).target_population : new200k_city_fixture ? (new50k_city_fixture ? 50'000U : 200'000U) : hachiyo_city_fixture ? app::hachiyo_city_config().target_population : shinkyo_city_fixture ? app::shinkyo_city_config().target_population : std::stoull(playable_city_fixture ?
                 playable_city_argument : benchmark_city_argument);
             if (benchmark_city_population == 0U)
                 throw std::runtime_error("city fixture population must be greater than zero");
@@ -1523,7 +1528,7 @@
         std::vector<app::CityCivicSite> city_civic_sites;
         if (playable_city_fixture && !road_visual_fixture) {
             const auto blueprint_started = std::chrono::steady_clock::now();
-            auto city_config = frontage_city_fixture ? app::frontage_city_config(frontage_city_sample) : new200k_city_fixture ? app::new200k_city_config() : hachiyo_city_fixture ? app::hachiyo_city_config() : shinkyo_city_fixture ? app::shinkyo_city_config() :
+            auto city_config = frontage_city_fixture ? app::frontage_city_config(frontage_city_sample) : new200k_city_fixture ? (new50k_city_fixture ? app::new50k_city_config() : app::new200k_city_config()) : hachiyo_city_fixture ? app::hachiyo_city_config() : shinkyo_city_fixture ? app::shinkyo_city_config() :
                 app::population_city_config_for_target(benchmark_city_population);
             city_config.enable_corridor_station_capture = corridor_station_capture;
             city_config.enable_station_skyline = arguments.find(L"--station-skyline") != std::wstring::npos;
