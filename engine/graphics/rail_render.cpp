@@ -2403,9 +2403,25 @@ constexpr double depot_shed_center = (depot_shed_front + depot_shed_rear) * .5;
 void append_rail_depot_visual(RoadRenderMesh& mesh, const rail::RailDepot& depot,
     double elevation, double heading, std::span<const rail::RailService* const> parked_services);
 
+// Per-thread eye for the crowd being built: the full-detail citizen is ~10x the
+// vertices of a distant one, and a whole station crowd rebuilt at LOD0 every
+// dynamic update cost hundreds of ms on huge cities.
+struct CrowdLodEye { bool valid = false; double x = 0.0, y = 0.0, z = 0.0; };
+inline thread_local CrowdLodEye crowd_lod_eye{};
+constexpr std::uint32_t crowd_lod_auto = 0xFFFFFFFFU;
+
+std::uint32_t crowd_lod_for(double x, double z, double elevation) {
+    // Without a camera keep the cheap level: nothing can be inspected up close.
+    if (!crowd_lod_eye.valid) return 2U;
+    const double dx = x - crowd_lod_eye.x, dy = elevation - crowd_lod_eye.y, dz = z - crowd_lod_eye.z;
+    const double d2 = dx * dx + dy * dy + dz * dz;
+    return d2 < 30.0 * 30.0 ? 0U : d2 < 90.0 * 90.0 ? 1U : 2U;
+}
+
 void append_station_commuter(RoadRenderMesh& mesh, double x, double z,
     double elevation, double heading, const float body_color[4], double stride = 0.0,
-    bool seated = false, std::uint32_t lod = 0U) {
+    bool seated = false, std::uint32_t lod = crowd_lod_auto) {
+    if (lod == crowd_lod_auto) lod = crowd_lod_for(x, z, elevation);
     const auto quantized = static_cast<std::uint64_t>(
         std::clamp(static_cast<int>(body_color[0] * 255.0F), 0, 255)) * 131ULL +
         static_cast<std::uint64_t>(
@@ -5832,6 +5848,10 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
     std::vector<IndividualVisualRange>* individuals, const RoadCamera* visual_camera,
     bool manage_stations) {
     RoadRenderMesh mesh;
+    if (visual_camera) {
+        const auto crowd_eye = visual_camera->eye_position();
+        crowd_lod_eye = {true, crowd_eye[0], crowd_eye[1], crowd_eye[2]};
+    } else crowd_lod_eye = {};
     // Managed stock stations must not fall back to fabricated old walkers or
     // door exchange when the real access graph is blocked or disconnected.
     const auto managed_station = [&](rail::RailStationId id) {
