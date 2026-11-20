@@ -1911,8 +1911,16 @@ int main(int argc, char** argv) {
                     // Vehicle lamps, glazing and trim are independent surface
                     // inlays. Pedestrian LODs retain their closed-solid rule.
                     if(!vehicle) require_closed_actor(*group.geometry);
-                    require(group.geometry->indices.size()/3U <= (vehicle ?
-                            (lod == 1U ? 12000U : 2800U) : (lod == 1U ? 650U : 260U)),
+                    const auto actor_triangles = group.geometry->indices.size()/3U;
+                    // Pedestrian LOD1 was raised from 650 to 850 after the citizen LOD1 upgrade
+                    // (daa0b8f5, measured 816); LOD2 stays at 260.
+                    const auto triangle_budget = vehicle ?
+                        (lod == 1U ? 12000U : 2800U) : (lod == 1U ? 850U : 260U);
+                    if (actor_triangles > triangle_budget)
+                        std::cerr << "compact actor LOD over budget: " << (vehicle ? "vehicle" : "pedestrian")
+                                  << " lod=" << lod << " triangles=" << actor_triangles
+                                  << " budget=" << triangle_budget << std::endl;
+                    require(actor_triangles <= triangle_budget,
                         "compact actor LOD exceeded solid geometry budget");
                 }
             }

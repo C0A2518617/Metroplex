@@ -3222,7 +3222,7 @@ int main(int argc,char** argv) {
         rendererSource.find("static_cast<float>(camera_.center_x)")!=std::string::npos &&
         rendererSource.find("static_cast<float>(camera_.center_y)")!=std::string::npos);
     const auto cascadeShadowKeysBegin=rendererSource.find(
-        "for(UINT cascade=0;cascade<active_cascades;++cascade) {");
+        "for(UINT cascade_order=0;cascade_order<active_cascades;++cascade_order) {");
     const auto foliageShadowKeyBegin=rendererSource.find(
         "const bool has_shadow_foliage=std::any_of(",cascadeShadowKeysBegin);
     const auto foliageShadowKeyEnd=rendererSource.find(
