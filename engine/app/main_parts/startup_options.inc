@@ -720,6 +720,22 @@
             (void)visual_tuning.set("dynamicResolutionMinimum", 1.F);
             (void)visual_tuning.set("dynamicResolutionTargetMs", 0.F);
             (void)apply_city_detail_tuning();
+            // Diagnostic overrides, e.g. METROPLEX_DIAG_TUNE=playDof=0,dlaa=1
+            wchar_t diag_tune[512]{};
+            if (GetEnvironmentVariableW(L"METROPLEX_DIAG_TUNE", diag_tune, 512) != 0) {
+                std::wstring list = diag_tune;
+                for (std::size_t begin = 0; begin < list.size();) {
+                    const auto end = std::min(list.find(L',', begin), list.size());
+                    const auto item = list.substr(begin, end - begin);
+                    const auto equals = item.find(L'=');
+                    if (equals != std::wstring::npos) {
+                        std::string key;
+                        for (const auto ch : item.substr(0, equals)) key.push_back(static_cast<char>(ch));
+                        (void)visual_tuning.set(key, std::stof(item.substr(equals + 1)));
+                    }
+                    begin = end + 1;
+                }
+            }
         }
         if (arguments.find(L"--hitch-threshold-ms=") != std::wstring::npos) {
             const auto value = launch_arguments.value(L"--hitch-threshold-ms=");

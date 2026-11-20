@@ -119,8 +119,23 @@
                         const double phase = static_cast<double>(perf_lod_sequence_frame) / 119.0;
                         const double scale = std::pow(16.0, .5 - .5 * std::cos(phase * 2.0 * std::numbers::pi_v<double>));
                         camera = soak_camera_origin;
-                        camera.world_height *= scale;
-                        camera.distance *= scale;
+                        // Diagnostic: rotate by a fixed pitch/yaw step per captured frame so temporal-AA
+                        // stability can be measured against a straight edge trajectory.
+                        static const double diag_pitch_step = [] {
+                            wchar_t value[32]{};
+                            return GetEnvironmentVariableW(L"METROPLEX_DIAG_ROTATE_PITCH", value, 32) ? std::wcstod(value, nullptr) : 0.0;
+                        }();
+                        static const double diag_yaw_step = [] {
+                            wchar_t value[32]{};
+                            return GetEnvironmentVariableW(L"METROPLEX_DIAG_ROTATE_YAW", value, 32) ? std::wcstod(value, nullptr) : 0.0;
+                        }();
+                        if (diag_pitch_step != 0.0 || diag_yaw_step != 0.0) {
+                            camera.pitch += diag_pitch_step * static_cast<double>(perf_lod_sequence_frame);
+                            camera.yaw += diag_yaw_step * static_cast<double>(perf_lod_sequence_frame);
+                        } else {
+                            camera.world_height *= scale;
+                            camera.distance *= scale;
+                        }
                     }
                 }
                 // Reproduce a player crossing multiple vegetation tiles and

@@ -15848,7 +15848,8 @@ void Dx12Renderer::render_frame() {
         vehicle_order_v1_metrics_.renderer_serial=rendered_frame_serial;
         vehicle_order_v1_metrics_.submitted_fence=submitted_value;
         vehicle_order_v1_metrics_.enabled=vehicle_order_v1_enabled_;
-        if (!mv_quiet_logs_) {
+        static const bool quiet_capture_logs = GetEnvironmentVariableW(L"METROPLEX_QUIET_CAPTURE_LOGS", nullptr, 0) != 0;
+        if (!mv_quiet_logs_ && !quiet_capture_logs) {
         core::log_format(core::LogLevel::Info,
             "VehicleBatchOrder frame={} fence={} enabled={} batches={} changed={} scope=same_template_only pass=compact_color_transparent purpose={} history={} interpolation={}",
             rendered_frame_serial,submitted_value,vehicle_order_v1_enabled_,vehicle_order_v1_batches_seen_,vehicle_order_v1_batches_changed_,

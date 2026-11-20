@@ -853,7 +853,38 @@ DlaaInputs dlaaInputsPS(FullscreenOutput input) {
     const int2 pixel = int2(input.position.xy);
     result.depth = sceneDepth.Load(int3(pixel, 0));
     const float3 raw = max(0.0f, hdrScene.Load(int3(pixel, 0)).rgb);
-    result.color = float4(applyAmbientOcclusion(input.uv, result.depth, raw), 1.0f);
+    float3 inputColor = applyAmbientOcclusion(input.uv, result.depth, raw);
+    if (result.depth >= .999999f) {
+        // The composite pass used to replace every sky-depth pixel with the sky colour *after*
+        // DLAA, deciding per pixel from the jittered depth. Skyline and horizon contour pixels
+        // flipped between sky and geometry with the 8-phase jitter and crawled. Compose the sky
+        // here instead so DLAA anti-aliases the real contour.
+        const float4 sceneSample = hdrScene.Load(int3(pixel, 0));
+        const float skyCoverage = saturate(sceneSample.a);
+#ifdef METROPLEX_CLOUD_VOLUME_LUT
+        const float3 skyColor = visibleSkyFromCloudLut(skyRayUnjittered(input.uv), input.uv);
+#else
+        const float3 skyColor = atmosphericSky(skyRayUnjittered(input.uv), true);
+#endif
+        inputColor = skyCoverage > .0001f ?
+            max(0.0f, sceneSample.rgb - sceneClearColor.rgb * (1 - skyCoverage)) + skyColor * (1 - skyCoverage) :
+            skyColor;
+    }
+    // Aerial perspective belongs here too: the composite pass decided per pixel from the
+    // jittered depth whether to apply it, so a contour pixel flashed between hazed and raw
+    // colour (a dark horizon line) on every jitter phase.
+    if (result.depth < .999999f && (cinemaEnabled() || atmosphericStrengthValue() > 0.0f || weatherWetness() > 0.0f)) {
+        const float3 hazeViewPosition = reconstructViewPosition(input.uv, result.depth);
+        const float hazePath = cinematicCamera.w >= 2.0f ? linearViewDepth(result.depth) : length(hazeViewPosition);
+        const float4 hazeClip = float4(input.uv.x * 2 - 1, 1 - input.uv.y * 2, result.depth, 1);
+        float4 hazeWorld = float4(dot(currentInverseRow0, hazeClip), dot(currentInverseRow1, hazeClip),
+            dot(currentInverseRow2, hazeClip), dot(currentInverseRow3, hazeClip));
+        hazeWorld /= hazeWorld.w;
+        const float3 hazeRay = skyRay(input.uv);
+        inputColor = sceneAtmosphere(inputColor, input.uv, hazeWorld.xyz, hazeRay, hazePath,
+            hazeWorld.y - hazeRay.y * hazePath);
+    }
+    result.color = float4(inputColor, 1.0f);
     bool valid;
     float2 previous = previousFrameUv(input.uv, result.depth, valid);
     valid = valid && motionTuning.y > 0.5f;
@@ -1799,7 +1830,7 @@ float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
         color=applyOverviewOcclusion(input.uv,loadSceneDepth(input.uv),color);
     color=cinemaScreenLighting(input.uv,sceneDepthValue,color,localOcclusionEnabled);
     color=cinemaLens(input.uv,sceneDepthValue,color);
-    if (sceneDepthValue >= 0.999999f) {
+    if (sceneDepthValue >= 0.999999f && aaTuning.x <= .5f) {
         const float4 scene = hdrScene.SampleLevel(linearClamp,input.uv,0);
         const float coverage = saturate(scene.a);
 #ifdef METROPLEX_CLOUD_VOLUME_LUT
@@ -1855,7 +1886,7 @@ float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
     const float centerDepth = linearViewDepth(sceneDepthValue);
     const float atmosphericStrength = atmosphericStrengthValue();
     const float rainWetness = weatherWetness();
-    if (sceneDepthValue < 0.999999f &&
+    if (sceneDepthValue < 0.999999f && aaTuning.x <= .5f &&
         (cinemaEnabled() || atmosphericStrength > 0.0f || rainWetness > 0.0f)) {
         const float3 viewPosition=reconstructViewPosition(input.uv,sceneDepthValue);
         const float pathLength=cinematicCamera.w>=2.0f ? centerDepth : length(viewPosition);
