@@ -1921,10 +1921,14 @@ void TerrainHeightfield::publish_pages(bool changed) {
     // every frame while the camera moves, sorting every resident page.
     else if (page_views_.size() == pages_.size()) return;
     page_views_.clear(); page_views_.reserve(pages_.size());
-    std::vector<TerrainPageCoord> coords; coords.reserve(pages_.size());
-    for (const auto& [coord, page] : pages_) { (void)page; coords.push_back(coord); }
-    std::sort(coords.begin(), coords.end(), [](auto a, auto b) { return a.z != b.z ? a.z < b.z : a.x < b.x; });
-    for (const auto coord : coords) page_views_.push_back(&pages_.at(coord));
+    // Sort (key, pointer) pairs directly; looking every coordinate up again
+    // after the sort cost as much as the sort while pages stream in.
+    std::vector<std::pair<std::uint64_t, const TerrainPage*>> order; order.reserve(pages_.size());
+    for (const auto& [coord, page] : pages_)
+        order.emplace_back((static_cast<std::uint64_t>(static_cast<std::uint32_t>(coord.z) ^ 0x80000000U) << 32U) |
+            (static_cast<std::uint32_t>(coord.x) ^ 0x80000000U), &page);
+    std::sort(order.begin(), order.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    for (const auto& [key, page] : order) { (void)key; page_views_.push_back(page); }
 }
 
 std::uint64_t TerrainHeightfield::state_hash() const noexcept {
