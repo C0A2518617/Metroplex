@@ -2408,6 +2408,7 @@
                         graphics::visual_detail_feature_pixels(.35, static_cast<unsigned>(window.height()),
                             camera.distance, camera.vertical_fov, camera.world_height,
                             camera.projection == graphics::CameraProjection::Perspective) <= 1.35F;
+                    perf_detail_streaming_skipped = skip_subpixel_detail_streaming;
                     if (!bake_initial_details && !initial_detail_read.valid() &&
                         initial_detail_cursor == baked_initial_details.size() &&
                         (prewarm_initial_details || (!construction_update && !skip_subpixel_detail_streaming)) &&

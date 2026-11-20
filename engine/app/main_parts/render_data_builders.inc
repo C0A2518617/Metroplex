@@ -742,7 +742,7 @@
                 elapsed_ms(landscape_finished,layout_started),elapsed_ms(layout_started,layout_finished),
                 elapsed_ms(layout_finished,snapshot_finished),parcel_buildings.parcels().size(),parcel_buildings.buildings().size());
         };
-        const auto pump_construction_update = [&] {
+        const auto pump_construction_update_impl = [&] {
             if (!construction_update) return;
             auto& update = *construction_update;
             // Edit commands can regenerate procedural pages while the initial
@@ -1361,6 +1361,20 @@
                 dictionary.compact_source_indices_bytes,dictionary.compact_stored_indices_bytes);
             construction_update.reset();
             construction_recheck = true;
+        };
+        const auto pump_construction_update = [&] {
+            const auto pump_started = std::chrono::steady_clock::now();
+            pump_construction_update_impl();
+            static const bool diag_pump = GetEnvironmentVariableW(L"METROPLEX_DIAG_PUMP", nullptr, 0) != 0;
+            if (diag_pump && construction_update) {
+                const auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - pump_started).count();
+                if (ms > 6.0) core::log_format(core::LogLevel::Info,
+                    "ConstructionPumpSlow ms={:.2f} loading={} bodies={} lots={} decodeq={} decode_wait_ms={:.2f} prestage={}/{} body_staged={} decoded_upload={} prepared_upload={}",
+                    ms, construction_update->loading, static_cast<bool>(construction_update->bodies), static_cast<bool>(construction_update->lots),
+                    construction_update->decode_queue.size(), construction_update->decode_wait_ms,
+                    construction_update->body_prestage_cursor, construction_update->body_prestage_order.size(),
+                    construction_update->body_progress_staged, static_cast<bool>(construction_update->decoded_upload), static_cast<bool>(construction_update->prepared_upload));
+            }
         };
         const auto rebuild_authored_buildings = [&] {
             core::HitchScope hitch_scope_1("building-render-refresh", "buildings", parcel_buildings.buildings().size());

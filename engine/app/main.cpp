@@ -372,6 +372,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             arguments.find(L"--perf-uncached-road-activity") == std::wstring::npos;
         PerfAccumulator::FramePhases frame_phases{};
         bool perf_detail_evaluated = false;
+        // Optional building detail that is deliberately not streamed (sub-pixel at
+        // this view and quality) can never reach ready==wanted; readiness gates
+        // must not wait for it.
+        bool perf_detail_streaming_skipped = false;
         double runtime_perf_seconds = 0.0, runtime_perf_worst_ms = 0.0;
         double runtime_perf_gpu_ms = 0.0;
         std::uint64_t runtime_perf_frames = 0U;
@@ -503,7 +507,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const bool optional_detail_requested = perf_require_ready_building_details && growable_detail_focus.enabled && !playable_city_capture &&
                     renderer.preview_building_detail_draw_intent(camera, window.width(), window.height()).may_request_optional();
                 const bool detail_worker_idle = !building_detail_worker.busy() && !pending_building_detail;
-                const bool detail_ready = !perf_require_ready_building_details || !optional_detail_requested ||
+                const bool detail_ready = !perf_require_ready_building_details || !optional_detail_requested || perf_detail_streaming_skipped ||
                     (perf_detail_evaluated && frame_phases.building_detail_ready == frame_phases.building_detail_wanted &&
                         detail_worker_idle && !construction_update && !construction_recheck && !pending_native_body_proof &&
                         !authored_building_upload_required && !building_upload_required);
