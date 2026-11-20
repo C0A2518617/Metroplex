@@ -271,15 +271,35 @@
                 const bool photo_perspective = photo_mode && camera.projection == graphics::CameraProjection::Perspective;
                 const bool gameplay_lens = !photo_mode && capture_accumulation_seconds <= 0.0 &&
                     visual_tuning.get(graphics::VisualTuningId::PlayDof) >= 0.5F;
+                // Gameplay lens follows what the player looks at: focus on the camera target, and
+                // widen the sharp band with distance so street, district and overview views each
+                // keep their subject sharp. A fixed 250 m focus blurred whole districts from above.
+                // PlayFocusRange stays the minimum sharp width; the focus eases over ~0.25 s so
+                // zooming does not pump.
+                static double gameplay_focus_metres = -1.0;
+                {
+                    const auto eye = camera.eye_position();
+                    const double target_focus = std::clamp(std::hypot(eye[0] - camera.center_x,
+                        eye[1] - camera.target_height, eye[2] - camera.center_y), 15.0, 8000.0);
+                    const double ease = 1.0 - std::exp(-std::max(0.0, static_cast<double>(frame_delta)) / .25);
+                    gameplay_focus_metres = gameplay_focus_metres < 0.0 || !std::isfinite(gameplay_focus_metres) ?
+                        target_focus : gameplay_focus_metres + (target_focus - gameplay_focus_metres) * ease;
+                }
+                // "Gameplay autofocus" off restores the fixed focus distance from the settings.
+                const bool gameplay_autofocus = visual_tuning.get(graphics::VisualTuningId::PlayAutoFocus) >= .5F;
+                const float gameplay_focus = gameplay_autofocus ? static_cast<float>(gameplay_focus_metres) :
+                    visual_tuning.get(graphics::VisualTuningId::PlayFocusDepth);
+                const float gameplay_sharp_range = gameplay_autofocus ? std::max(
+                    visual_tuning.get(graphics::VisualTuningId::PlayFocusRange) * .5F, gameplay_focus * .6F) :
+                    visual_tuning.get(graphics::VisualTuningId::PlayFocusRange) * .5F;
                 renderer.set_photo_effects(photo_perspective ?
                     std::array<float,3>{photo_manual_depth,photo_blur,photo_grade} :
-                    std::array<float,3>{visual_tuning.get(graphics::VisualTuningId::PlayFocusDepth),
+                    std::array<float,3>{gameplay_focus,
                         gameplay_lens ? visual_tuning.get(graphics::VisualTuningId::PlayBlur) : 0.0F,
                         visual_tuning.get(graphics::VisualTuningId::PlayGrade)});
                 renderer.set_photo_lens(photo_perspective ? photo_cursor_uv : std::array<float,2>{.5F,.5F},
                     photo_perspective && photo_autofocus,
-                    photo_perspective ? photo_sharp_range :
-                        visual_tuning.get(graphics::VisualTuningId::PlayFocusRange) * .5F,
+                    photo_perspective ? photo_sharp_range : gameplay_sharp_range,
                     gameplay_lens);
                 renderer.set_exact_flat_terrain(exact_flat_terrain_scene());
                 renderer.set_horizon_haze(regional_city_fixture && playable_city_blueprint.has_value(),

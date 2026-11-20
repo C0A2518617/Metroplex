@@ -36,7 +36,7 @@ inline bool apply_visual_render_preset(unsigned purpose, shipping::SettingsState
             (void)values.set(graphics::VisualTuningId::PlayDof, 1.F);
             (void)values.set(graphics::VisualTuningId::PlayFocusDepth, 250.F);
             (void)values.set(graphics::VisualTuningId::PlayFocusRange, 400.F);
-            (void)values.set(graphics::VisualTuningId::PlayBlur, .40F);
+            (void)values.set(graphics::VisualTuningId::PlayBlur, .25F);
             (void)values.set(graphics::VisualTuningId::TiltShift, 0.F);
             (void)values.set(graphics::VisualTuningId::Dlaa, 1.F);
             (void)values.set(graphics::VisualTuningId::MotionBlur, .15F);

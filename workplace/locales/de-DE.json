@@ -2283,7 +2283,8 @@
     "黒字なら資金が増え、赤字なら減ります。税率を上げると収入は増えますが、需要に影響します。": "Ein Überschuss erhöht das Kapital, ein Defizit verringert es. Höhere Steuern steigern Einnahmen, dämpfen aber die Nachfrage.",
     "（うち満期超過元本 ": " (inkl. überfälligem Kapital ",
     "（始発）": " (Start)",
-    "＋ 列車を引く": "+ Bahnlinie anlegen"
+    "＋ 列車を引く": "+ Bahnlinie anlegen",
+    "通常プレイの自動焦点": "Spiel-Autofokus"
   },
   "units": {
     "buildings": "$1 Gebäude",

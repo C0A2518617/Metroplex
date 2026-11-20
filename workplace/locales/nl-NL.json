@@ -2283,7 +2283,8 @@
     "黒字なら資金が増え、赤字なら減ります。税率を上げると収入は増えますが、需要に影響します。": "Een overschot voegt kasgeld toe en een tekort vermindert dit. Hogere belastingen verhogen inkomsten maar beïnvloeden de vraag.",
     "（うち満期超過元本 ": " (inclusief achterstallige hoofdsom ",
     "（始発）": " (begin)",
-    "＋ 列車を引く": "+ Spoorlijn aanleggen"
+    "＋ 列車を引く": "+ Spoorlijn aanleggen",
+    "通常プレイの自動焦点": "Autofocus tijdens het spelen"
   },
   "units": {
     "buildings": "$1 gebouwen",

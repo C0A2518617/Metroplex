@@ -2283,7 +2283,8 @@
     "黒字なら資金が増え、赤字なら減ります。税率を上げると収入は増えますが、需要に影響します。": "Un avanzo aumenta la cassa e un disavanzo la riduce. Tasse più alte aumentano entrate ma frenano la domanda.",
     "（うち満期超過元本 ": " (incl. capitale scaduto ",
     "（始発）": " (origine)",
-    "＋ 列車を引く": "+ Crea linea ferroviaria"
+    "＋ 列車を引く": "+ Crea linea ferroviaria",
+    "通常プレイの自動焦点": "Messa a fuoco automatica in gioco"
   },
   "units": {
     "buildings": "$1 edifici",

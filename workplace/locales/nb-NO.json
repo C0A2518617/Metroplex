@@ -2283,7 +2283,8 @@
     "黒字なら資金が増え、赤字なら減ります。税率を上げると収入は増えますが、需要に影響します。": "Et overskudd øker kontantene og et underskudd reduserer dem. Høyere skatter øker inntektene, men påvirker etterspørselen.",
     "（うち満期超過元本 ": " (inkludert forfalt hovedstol ",
     "（始発）": " (start)",
-    "＋ 列車を引く": "+ Opprett toglinje"
+    "＋ 列車を引く": "+ Opprett toglinje",
+    "通常プレイの自動焦点": "Autofokus i spillet"
   },
   "units": {
     "buildings": "$1 bygninger",

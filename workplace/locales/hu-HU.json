@@ -2283,7 +2283,8 @@
     "黒字なら資金が増え、赤字なら減ります。税率を上げると収入は増えますが、需要に影響します。": "A többlet növeli a készpénzt, a hiány csökkenti. A magasabb adók növelik a bevételt, de hatnak a keresletre.",
     "（うち満期超過元本 ": " (beleértve a lejárt tőkét: ",
     "（始発）": " (kiindulás)",
-    "＋ 列車を引く": "+ Vasútvonal létrehozása"
+    "＋ 列車を引く": "+ Vasútvonal létrehozása",
+    "通常プレイの自動焦点": "Automatikus élességállítás játék közben"
   },
   "units": {
     "buildings": "$1 épület",

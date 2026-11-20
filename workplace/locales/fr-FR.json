@@ -2283,7 +2283,8 @@
     "黒字なら資金が増え、赤字なら減ります。税率を上げると収入は増えますが、需要に影響します。": "Un excédent augmente la trésorerie et un déficit la réduit. Des impôts plus élevés augmentent les recettes mais freinent la demande.",
     "（うち満期超過元本 ": " (dont principal échu ",
     "（始発）": " (origine)",
-    "＋ 列車を引く": "+ Créer une ligne ferrée"
+    "＋ 列車を引く": "+ Créer une ligne ferrée",
+    "通常プレイの自動焦点": "Mise au point automatique en jeu"
   },
   "units": {
     "buildings": "$1 bâtiments",

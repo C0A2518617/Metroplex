@@ -2283,7 +2283,8 @@
     "黒字なら資金が増え、赤字なら減ります。税率を上げると収入は増えますが、需要に影響します。": "Surplus menambah kas dan defisit menguranginya. Pajak lebih tinggi meningkatkan pendapatan tetapi memengaruhi permintaan.",
     "（うち満期超過元本 ": " (termasuk pokok jatuh tempo terlewat ",
     "（始発）": " (asal)",
-    "＋ 列車を引く": "+ Buat jalur kereta"
+    "＋ 列車を引く": "+ Buat jalur kereta",
+    "通常プレイの自動焦点": "Fokus otomatis saat bermain"
   },
   "units": {
     "buildings": "$1 bangunan",

@@ -32,7 +32,7 @@
       "vi-VN",
       "id-ID"
     ],
-    "phraseCount": 2171,
+    "phraseCount": 2172,
     "fragmentCount": 105
   },
   "phrases": {
@@ -2206,7 +2206,8 @@
     "黒字なら資金が増え、赤字なら減ります。税率を上げると収入は増えますが、需要に影響します。": "A surplus adds cash and a deficit reduces it. Higher taxes increase revenue but affect demand.",
     "（うち満期超過元本 ": " (including overdue principal ",
     "（始発）": " (origin)",
-    "＋ 列車を引く": "+ Create a rail line"
+    "＋ 列車を引く": "+ Create a rail line",
+    "通常プレイの自動焦点": "Gameplay autofocus"
   },
   "fragments": {
     "公共施設・インフラ・鉄道施設の敷地にはゾーニングできません": "Public, utility, and railway facility sites cannot be zoned",

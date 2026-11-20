@@ -2283,7 +2283,8 @@
     "黒字なら資金が増え、赤字なら減ります。税率を上げると収入は増えますが、需要に影響します。": "Thặng dư giúp tăng tiền mặt còn thâm hụt làm giảm tiền mặt. Thuế cao tăng doanh thu nhưng ảnh hưởng nhu cầu.",
     "（うち満期超過元本 ": " (gồm nợ gốc quá hạn ",
     "（始発）": " (xuất phát)",
-    "＋ 列車を引く": "+ Tạo tuyến đường sắt"
+    "＋ 列車を引く": "+ Tạo tuyến đường sắt",
+    "通常プレイの自動焦点": "Tự động lấy nét khi chơi"
   },
   "units": {
     "buildings": "$1 tòa nhà",

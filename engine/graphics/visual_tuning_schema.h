@@ -32,7 +32,7 @@ enum class VisualTuningId : std::size_t {
     TsunamiBandWidth, MidDetailDensity, NightAmbient,
     ColorContrast, ColorSaturation, ColorTemperature, ColorVignette, ColorGrain,
     BloomThreshold, BloomKnee, BloomRadius, NightBloomStrength,
-    IndirectLight, ShadowSoftness, GlassReflection, GlassTransmission, MaterialMicroDetail, SpecularAntiAliasing, AoRadius, AoMinimumVisibility, TemporalStability, SoftShadowFilter, BloomLowCost, GlassSceneReflection, GlassPhysicalTransmission, RenderPurpose, InteriorSkyOcclusion, RenderScale, DynamicResolutionMinimum, ShadowFarResolution, ShadowDetailPixels, DistantShadowFilter, TerrainDetailBudget, PostDetailBudget, ShadowResolution, DynamicResolutionTargetMs, DynamicResolutionAutoTarget, ShadowLength, UpscaleMode, UpscaleSharpness, BuildingWeather, LookGradeStrength, TiltShift, TiltShiftStrength, TiltShiftCenter, TiltShiftWidth, SunAzimuthOffset, EveningSunStrength, Dlaa, MotionBlur, Count
+    IndirectLight, ShadowSoftness, GlassReflection, GlassTransmission, MaterialMicroDetail, SpecularAntiAliasing, AoRadius, AoMinimumVisibility, TemporalStability, SoftShadowFilter, BloomLowCost, GlassSceneReflection, GlassPhysicalTransmission, RenderPurpose, InteriorSkyOcclusion, RenderScale, DynamicResolutionMinimum, ShadowFarResolution, ShadowDetailPixels, DistantShadowFilter, TerrainDetailBudget, PostDetailBudget, ShadowResolution, DynamicResolutionTargetMs, DynamicResolutionAutoTarget, ShadowLength, UpscaleMode, UpscaleSharpness, BuildingWeather, LookGradeStrength, TiltShift, TiltShiftStrength, TiltShiftCenter, TiltShiftWidth, SunAzimuthOffset, EveningSunStrength, Dlaa, MotionBlur, PlayAutoFocus, Count
 };
 
 struct VisualTuningDescriptor {
@@ -162,6 +162,7 @@ inline constexpr std::array<VisualTuningDescriptor,
     {VisualTuningId::EveningSunStrength, "eveningSunStrength", "lighting", "Evening sun strength", 0.F, 3.F, .05F, 1.65F},
     {VisualTuningId::Dlaa, "dlaa", "performance", "NVIDIA DLAA (Preset K)", 0.F, 1.F, 1.F, 0.F},
     {VisualTuningId::MotionBlur, "motionBlur", "camera", "カメラのモーションブラー", 0.F, .25F, .05F, 0.F},
+    {VisualTuningId::PlayAutoFocus, "playAutoFocus", "camera", "通常プレイの自動焦点", 0.F, 1.F, 1.F, 1.F},
 }};
 
 [[nodiscard]] constexpr std::span<const VisualTuningDescriptor> visual_tuning_descriptors() noexcept {

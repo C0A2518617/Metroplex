@@ -2283,7 +2283,8 @@
     "黒字なら資金が増え、赤字なら減ります。税率を上げると収入は増えますが、需要に影響します。": "Ylijäämä kasvattaa kassaa ja alijäämä vähentää sitä. Korkeammat verot lisäävät tuloja, mutta vaikuttavat kysyntään.",
     "（うち満期超過元本 ": " (sisältäen erääntyneen pääoman ",
     "（始発）": " (lähtö)",
-    "＋ 列車を引く": "+ Luo junalinja"
+    "＋ 列車を引く": "+ Luo junalinja",
+    "通常プレイの自動焦点": "Pelin automaattitarkennus"
   },
   "units": {
     "buildings": "$1 rakennusta",

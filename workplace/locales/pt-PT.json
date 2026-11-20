@@ -2283,7 +2283,8 @@
     "黒字なら資金が増え、赤字なら減ります。税率を上げると収入は増えますが、需要に影響します。": "Excedentes aumentam a caixa e défices reduzem-na. Impostos maiores aumentam receitas, mas afetam a procura.",
     "（うち満期超過元本 ": " (incl. capital vencido ",
     "（始発）": " (origem)",
-    "＋ 列車を引く": "+ Criar linha ferroviária"
+    "＋ 列車を引く": "+ Criar linha ferroviária",
+    "通常プレイの自動焦点": "Focagem automática no jogo"
   },
   "units": {
     "buildings": "$1 edifícios",
