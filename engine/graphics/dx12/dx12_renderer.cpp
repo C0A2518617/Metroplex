@@ -10962,7 +10962,7 @@ void Dx12Renderer::render_frame() {
             // Exact captures apply immediately; streaming waits for the uploads to
             // settle (12 frames) but never lags more than 180 frames.
             if (shadow_texture_generation_applied_ != shadow_texture_generation_seen_ &&
-                (presentation_photo_ || deterministic_capture_ ||
+                (!shadow_streaming_smoothing_ || presentation_photo_ || deterministic_capture_ ||
                     now_frame - shadow_texture_generation_seen_frame_ >= 12U ||
                     now_frame - shadow_texture_generation_applied_frame_ >= 180U)) {
                 shadow_texture_generation_applied_ = shadow_texture_generation_seen_;
@@ -10973,7 +10973,7 @@ void Dx12Renderer::render_frame() {
         // across frames: at most one cascade re-renders its static depth per frame,
         // in rotating order. A full three-cascade redraw cost ~19 ms of GPU time
         // and repeated on consecutive frames while pages streamed in.
-        const bool allow_static_shadow_stagger = shadow_cache_enabled_ && !presentation_photo_ &&
+        const bool allow_static_shadow_stagger = shadow_streaming_smoothing_ && shadow_cache_enabled_ && !presentation_photo_ &&
             !deterministic_capture_ && disaster_shake_[3] <= 0.F && active_cascades > 1U &&
             std::all_of(rendered_shadow_cascade_valid_.begin(),
                 rendered_shadow_cascade_valid_.begin() + active_cascades, [](bool v) { return v; });

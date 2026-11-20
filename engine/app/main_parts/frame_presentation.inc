@@ -1771,6 +1771,7 @@
                 };
                 const auto clock = forced_time_of_day ? graphics::simulation_time_at_hour(*forced_time_of_day) :
                     graphics::simulation_time_at_hour(static_cast<float>(solar_clock.hour));
+                renderer.set_shadow_streaming_smoothing(true);
                 renderer.set_time_of_day(clock.hour);
                 renderer.set_environment_year_phase(forced_year_phase ? *forced_year_phase :
                     (static_cast<float>(game_session.calendar().month - 1U) +

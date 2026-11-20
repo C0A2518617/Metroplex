@@ -304,6 +304,7 @@ public:
         accumulation_sum_.shrink_to_fit();
     }
     [[nodiscard]] std::uint64_t frame_serial() const noexcept { return frame_serial_; }
+    void set_shadow_streaming_smoothing(bool enabled) noexcept { shadow_streaming_smoothing_ = enabled; }
     void set_road_mesh(const RoadRenderMesh& mesh);
     enum class RoadPageUpdate { Full, GeometryDelta };
     void update_road_pages(std::span<const RoadRenderPage* const> pages,
@@ -1669,6 +1670,9 @@ private:
     // Debounced view of texture_pool_generation_ for the static shadow cache key:
     // streaming uploads arrive over dozens of frames and each one used to
     // invalidate every cascade (~19 ms GPU per frame in Hachiyo).
+    // Opt-in (interactive app only): spreads static shadow redraws and debounces
+    // texture-pool invalidation. Tests and exact captures keep same-frame invalidation.
+    bool shadow_streaming_smoothing_ = false;
     UINT shadow_static_stagger_cursor_ = 0U;
     std::uint64_t shadow_texture_generation_seen_ = 0;
     std::uint64_t shadow_texture_generation_applied_ = 0;
