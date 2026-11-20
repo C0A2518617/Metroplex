@@ -65,12 +65,14 @@ VEGETATION_LOD_FUNCTION VegetationLodWord vegetation_stand_height_units(
 
 VEGETATION_LOD_FUNCTION bool vegetation_shadow_instance_selected(VegetationLodWord landCover) {
     const VegetationLodWord lod = (landCover >> 8U) & 3U;
-    const VegetationLodWord ready = (landCover >> 16U) & 3U;
-    // Retain the existing Near/Mid caster footprint, with one source record
-    // per tree even in overlapping residency rings. Geometry LOD is chosen
-    // separately from shadow texel size, never from the colour annulus.
+    const VegetationLodWord ready = (landCover >> 16U) & 7U;
+    // One source record per tree casts, even in overlapping residency rings:
+    // the finest ready one. Geometry LOD is chosen separately from shadow
+    // texel size, never from the colour annulus. A Far-only tree (its Near/Mid
+    // records still streaming, or beyond the Mid ring) also casts, so tree
+    // shadows no longer vanish tile by tile while the camera moves.
     if (ready == 0U) return lod < 2U; // Legacy raw records.
-    return lod == ((ready & 1U) != 0U ? 0U : 1U);
+    return lod == ((ready & 1U) != 0U ? 0U : ((ready & 2U) != 0U ? 1U : 2U));
 }
 
 // Same inclusive transition bands, ready-only fallback and coarser tie break

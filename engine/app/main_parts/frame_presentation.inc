@@ -2995,6 +2995,26 @@
                             perf_capture_detail.ready, perf_capture_detail.wanted, perf_capture_detail.worker_idle);
                     }
                 }
+                // Diagnostic: METROPLEX_PERF_MOTION_CAPTURE=<frames> saves up to 16
+                // un-accumulated frames during a perf run, to see LOD/streaming pops.
+                if (perf_ui_soak && construction_scene_ready) {
+                    static const unsigned motion_capture_every = [] {
+                        char value[16]{}; std::size_t size = 0;
+                        if (getenv_s(&size, value, "METROPLEX_PERF_MOTION_CAPTURE") || !size) return 0U;
+                        return static_cast<unsigned>(std::strtoul(value, nullptr, 10));
+                    }();
+                    static unsigned motion_capture_index = 0U;
+                    static std::uint64_t motion_capture_next = 0U;
+                    if (motion_capture_every && motion_capture_index < 16U) {
+                        if (!motion_capture_next) motion_capture_next = rendered_frames + motion_capture_every;
+                        if (rendered_frames >= motion_capture_next && renderer.request_frame_capture(
+                                perf_capture_path.string() + std::format(".motion-{:02}-{:.0f}_{:.0f}.png", motion_capture_index,
+                                    camera.center_x, camera.center_y))) {
+                            ++motion_capture_index;
+                            motion_capture_next = rendered_frames + motion_capture_every;
+                        }
+                    }
+                }
                 if (terrain_transition_probe_state &&
                     terrain_transition_capture_index <
                         terrain_transition_probe_state->capture_count()) {

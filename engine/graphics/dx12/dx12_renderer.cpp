@@ -6178,7 +6178,7 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
             draw_coverage.projected_pixels(prepared->draw_bounds,prepared->maximum_feature_size)>
                 vegetation_canopy_fade_start_pixels;
         std::array<bool,3U> tile_casts_shadow{};
-        if(shadow_active && prepared->lod<2U)
+        if(shadow_active)
             for(std::size_t cascade=0U;cascade<cascade_count;++cascade)
                 tile_casts_shadow[cascade]=shadow_frusta[cascade].visible(prepared->draw_bounds);
         if(!tile_colour_visible && std::none_of(tile_casts_shadow.begin(),tile_casts_shadow.end(),
@@ -6221,7 +6221,7 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
                     metrics.visible_instances+=visible;
                     ++metrics.bulk_chunks;
                 } else ++metrics.rejected_chunks;
-                if(prepared->lod<2U && chunk.has_shadow_owner)
+                if(chunk.has_shadow_owner && (prepared->lod<2U || !stand))
                     for(std::size_t cascade=0U;cascade<cascade_count;++cascade)
                         if(tile_casts_shadow[cascade] && shadow_frusta[cascade].visible(chunk.bounds)) {
                             auto lod = forest_shadow_geometry_lod(cascade_cameras[cascade].world_height,

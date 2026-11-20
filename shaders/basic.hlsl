@@ -541,7 +541,13 @@ PixelInput main(VertexInput input) {
         const float metresPerPixel = 2.0f * max(0.0f, dot(cameraRow3, world)) /
             max(1.0f, gpuWorkTuning.w * length(cameraRow1.xyz));
         // Keep the conductors distinct when adjacent wires approach a pixel.
-        const float radius = min(.45f, metresPerPixel * (railWire ? .72f : .55f));
+        // Farther away, return to the physical few-centimetre conductor: a
+        // whole-pixel line per conductor turned every street into a thick
+        // black grid from aerial views. Subpixel wires resolve to a faint
+        // line under temporal AA, as real distant cables do.
+        const float pixelFloor = 1.0f - smoothstep(railWire ? .14f : .10f,
+            railWire ? .55f : .40f, metresPerPixel);
+        const float radius = min(.45f, metresPerPixel * (railWire ? .72f : .55f)) * pixelFloor;
         if (railWire) {
             const float3 axis = float3(input.roadCoordinates.x, 0.f, input.roadCoordinates.y);
             const float3 forward = dot(cameraRow3.xyz, cameraRow3.xyz) > .5f ?
