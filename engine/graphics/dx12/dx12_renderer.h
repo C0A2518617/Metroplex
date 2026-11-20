@@ -1887,6 +1887,7 @@ private:
     std::size_t glass_sort_legacy_count_ = 0, glass_sort_range_count_ = 0;
     // Only ordinals survive a frame; the temporary draw copies are cleared before submission.
     std::vector<std::uint32_t> glass_sort_ordinals_, glass_sort_slots_, glass_sort_existing_, glass_sort_new_;
+    bool glass_sort_slots_dirty_ = true;
     std::vector<GlassDraw> glass_sort_output_;
     bool glass_sort_cache_valid_ = false;
     struct GlassIndirectRun {
@@ -1963,6 +1964,8 @@ private:
         const std::array<float,20>& camera, bool clip_depth);
     AuthoredTileMetrics authored_tile_metrics_;
     std::uint64_t authored_tile_revision_ = 0;
+    std::vector<const AuthoredBuildingTileGpu*> authored_smoke_tiles_;
+    std::uint64_t authored_smoke_tiles_revision_ = UINT64_MAX;
     bool authored_tile_indirect_enabled_ = true;
     Microsoft::WRL::ComPtr<ID3D12CommandSignature> authored_tile_draw_signature_;
     Microsoft::WRL::ComPtr<ID3D12CommandSignature> actor_draw_signature_;

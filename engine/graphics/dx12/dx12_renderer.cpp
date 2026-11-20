@@ -14282,7 +14282,12 @@ void Dx12Renderer::render_frame() {
                     glass_sort_output_.capacity()*sizeof(GlassDraw);
                 const auto needed=range_count*sizeof(std::uint32_t)+visible_glass_count*(sizeof(GlassDraw)+3U*sizeof(std::uint32_t));
                 if (retained+needed>cache_limit) release_glass_sort_cache();
-                glass_sort_slots_.assign(range_count,0U);
+                // Slots stay all-zero between frames: only the visible ordinals
+                // are cleared below. Zero-filling every glass range each frame
+                // was ~2% of the main thread in Hachiyo.
+                if (glass_sort_slots_dirty_ || glass_sort_slots_.size()!=range_count)
+                    glass_sort_slots_.assign(range_count,0U);
+                glass_sort_slots_dirty_=true;
                 glass_sort_existing_.clear(); glass_sort_new_.clear(); glass_sort_output_.clear();
                 glass_sort_existing_.reserve(visible_glass_count); glass_sort_new_.reserve(visible_glass_count); glass_sort_output_.reserve(visible_glass_count);
                 glass_sort_ordinals_.reserve(visible_glass_count);
@@ -14343,6 +14348,9 @@ void Dx12Renderer::render_frame() {
                             glass_sort_ordinals_.push_back(static_cast<std::uint32_t>(draw.ordinal));
                     }
                     glass_sort_cache_valid_=true;
+                    for (const auto& draw:draws)
+                        if (draw.ordinal<glass_sort_slots_.size()) glass_sort_slots_[draw.ordinal]=0U;
+                    glass_sort_slots_dirty_=false;
                 }
             } catch (const std::bad_alloc&) { release_glass_sort_cache(); eligible=false; }
               catch (const std::length_error&) { release_glass_sort_cache(); eligible=false; }
@@ -14788,7 +14796,16 @@ void Dx12Renderer::render_frame() {
         draw_smoke(authored_smoke_ranges_,authored_building_vertex_buffer_,
             authored_building_index_buffer_,authored_building_traffic_buffer_);
         if (authored_building_tiles_visible_) {
-            for (const auto& [key, tile] : authored_building_tiles_) {
+            // Walking ~2000 scattered tile nodes every frame to find the few
+            // with smoke showed up in profiles; the list changes only on commit.
+            if (authored_smoke_tiles_revision_ != authored_tile_revision_) {
+                authored_smoke_tiles_.clear();
+                for (const auto& [key, tile] : authored_building_tiles_)
+                    if (tile.published && tile.count && !tile.smoke_ranges.empty()) authored_smoke_tiles_.push_back(&tile);
+                authored_smoke_tiles_revision_ = authored_tile_revision_;
+            }
+            for (const auto* smoke_tile : authored_smoke_tiles_) {
+                const auto& tile = *smoke_tile;
                 if (!tile.published || !tile.count || tile.smoke_ranges.empty())continue;
                 bind_authored_tile(tile,overview_overlay_pipeline_state_.Get());
                 draw_visible_mesh_ranges(tile.smoke_ranges,detail_camera_constants,true,
