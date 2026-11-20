@@ -46,6 +46,16 @@ struct AsyncRoadActivity::State {
             const terrain::TerrainHeightfield& heightfield)
             : roads(source), terrain(heightfield.render_world_snapshot()) {}
     };
+    struct PublishedTransform {
+        std::array<float, 3> position;
+        float yaw;
+        std::uint16_t gait_phase;
+        std::uint32_t yaw_basis;
+        std::uint32_t gait_sin;
+    };
+    // Sorted by stable id. Built on the worker so the render thread only swaps a pointer.
+    struct PublishedEntry { std::uint64_t id; PublishedTransform transform; };
+    using TransformSnapshot = std::shared_ptr<const std::vector<PublishedEntry>>;
     struct Input {
         std::shared_ptr<const Scene> scene;
         std::vector<transport::RoadSegmentTrafficStats> statistics;
@@ -60,6 +70,7 @@ struct AsyncRoadActivity::State {
         RoadRenderBounds bounds;
         Clock::time_point requested;
         double worker_ms;
+        TransformSnapshot next_transforms;
     };
     std::uint64_t epoch = 1, source_stamp = 0, terrain_hash = 0;
     bool needs_request = true;
@@ -74,14 +85,7 @@ struct AsyncRoadActivity::State {
     std::optional<Clock::time_point> published_requested;
     std::uint64_t published_topology_hash = 0U, published_actor_identity_signature = 0U;
     std::size_t published_vertex_count = 0U;
-    struct PublishedTransform {
-        std::array<float, 3> position;
-        float yaw;
-        std::uint16_t gait_phase;
-        std::uint32_t yaw_basis;
-        std::uint32_t gait_sin;
-    };
-    std::unordered_map<std::uint64_t, PublishedTransform> published_actor_transforms;
+    TransformSnapshot published_actor_transforms;
     // Destruction joins before cache/futures/snapshots are destroyed.
     jobs::JobSystem worker{1};
 };
@@ -104,7 +108,7 @@ void AsyncRoadActivity::invalidate() {
     state.published_requested.reset();
     state.published_topology_hash = state.published_actor_identity_signature = 0U;
     state.published_vertex_count = 0U;
-    state.published_actor_transforms.clear();
+    state.published_actor_transforms.reset();
     state.needs_request = true;
     state.metrics.queued = 0;
 }
@@ -128,7 +132,7 @@ bool AsyncRoadActivity::prepare(const transport::RoadNetworkSource& source,
                 state.published_requested.reset();
                 state.published_topology_hash = state.published_actor_identity_signature = 0U;
                 state.published_vertex_count = 0U;
-                state.published_actor_transforms.clear();
+                state.published_actor_transforms.reset();
             }
             if(config.persistent_local_traffic!=state.config.persistent_local_traffic)
                 ++state.cache_generation;
@@ -168,7 +172,7 @@ void AsyncRoadActivity::launch() {
     auto& state = *state_;
     if (state.running.valid() || !state.queued) return;
     auto task = std::make_shared<std::packaged_task<State::Output()>>(
-        [&state, input = std::move(state.queued)] {
+        [&state, input = std::move(state.queued), previous_transforms = state.published_actor_transforms] {
             const auto started = Clock::now();
             RoadActivityResult result;
             if(state.worker_cache_generation!=input->cache_generation) {
@@ -202,8 +206,59 @@ void AsyncRoadActivity::launch() {
                     dst.gait_sines = cur_sin | (cur_sin << 16U);
                 }
             }
+            // Carry each actor's previous pose forward for interpolation. This only reads
+            // the last published snapshot (captured at launch, which follows the previous
+            // poll), so it can run here instead of on the render thread.
+            auto next_transforms = std::make_shared<std::vector<State::PublishedEntry>>();
+            next_transforms->reserve(result.instances.actor_count);
+            for (auto& group : result.instances.groups) {
+                const bool has_packed = group.packed_instances.size() == group.instances.size();
+                for (std::size_t i = 0; i < group.instances.size(); ++i) {
+                    auto& actor = group.instances[i];
+                    const auto current_gait_phase = static_cast<std::uint16_t>(actor.gait_phases >> 16U);
+                    const std::uint32_t yaw_basis = has_packed ?
+                        group.packed_instances[i].yaw_basis : pack_road_actor_yaw(actor.yaw);
+                    const std::uint32_t current_gait_sin = has_packed ?
+                        (group.packed_instances[i].gait_sines >> 16U) :
+                        pack_road_actor_gait_sine(current_gait_phase);
+                    const State::PublishedEntry* previous = nullptr;
+                    if (previous_transforms) {
+                        const auto found = std::lower_bound(previous_transforms->begin(), previous_transforms->end(),
+                            actor.stable_id, [](const State::PublishedEntry& entry, std::uint64_t id) { return entry.id < id; });
+                        if (found != previous_transforms->end() && found->id == actor.stable_id) previous = &*found;
+                    }
+                    if (previous != nullptr) {
+                        actor.previous_position = previous->transform.position;
+                        actor.previous_yaw = previous->transform.yaw;
+                        actor.gait_phases = static_cast<std::uint32_t>(previous->transform.gait_phase) |
+                            (static_cast<std::uint32_t>(current_gait_phase) << 16U);
+                        if (has_packed) {
+                            auto& packed = group.packed_instances[i];
+                            std::copy(previous->transform.position.begin(), previous->transform.position.end(),
+                                packed.previous_position);
+                            packed.previous_yaw_basis = previous->transform.yaw_basis;
+                            packed.gait_sines = (current_gait_sin == 0U && previous->transform.gait_sin == 0U) ? 0U :
+                                (previous->transform.gait_sin | (current_gait_sin << 16U));
+                        }
+                    } else {
+                        actor.previous_position = actor.position;
+                        actor.previous_yaw = actor.yaw;
+                        actor.gait_phases = static_cast<std::uint32_t>(current_gait_phase) |
+                            (static_cast<std::uint32_t>(current_gait_phase) << 16U);
+                    }
+                    next_transforms->push_back({actor.stable_id,
+                        State::PublishedTransform{actor.position, actor.yaw,
+                            current_gait_phase, yaw_basis, current_gait_sin}});
+                }
+            }
+            std::stable_sort(next_transforms->begin(), next_transforms->end(),
+                [](const State::PublishedEntry& a, const State::PublishedEntry& b) { return a.id < b.id; });
+            // Match unordered_map::emplace: the first entry for an id wins.
+            next_transforms->erase(std::unique(next_transforms->begin(), next_transforms->end(),
+                [](const State::PublishedEntry& a, const State::PublishedEntry& b) { return a.id == b.id; }),
+                next_transforms->end());
             return State::Output{std::move(result), input->epoch, input->bounds, input->requested,
-                milliseconds(Clock::now() - started)};
+                milliseconds(Clock::now() - started), std::move(next_transforms)};
         });
     state.running = task->get_future();
     state.worker.submit_named("road activity presentation", [task] { (*task)(); });
@@ -252,48 +307,7 @@ std::optional<RoadActivityResult> AsyncRoadActivity::poll() {
         state.needs_request = !state.queued;
     }
     if (valid) {
-        std::unordered_map<std::uint64_t, State::PublishedTransform> next_transforms;
-        next_transforms.reserve(output.result.instances.actor_count);
-        for (auto& group : output.result.instances.groups) {
-            const bool has_packed = group.packed_instances.size() == group.instances.size();
-            for (std::size_t i = 0; i < group.instances.size(); ++i) {
-                auto& actor = group.instances[i];
-                const auto current_gait_phase = static_cast<std::uint16_t>(
-                    actor.gait_phases >> 16U);
-                const std::uint32_t yaw_basis = has_packed ?
-                    group.packed_instances[i].yaw_basis :
-                    pack_road_actor_yaw(actor.yaw);
-                const std::uint32_t current_gait_sin = has_packed ?
-                    (group.packed_instances[i].gait_sines >> 16U) :
-                    pack_road_actor_gait_sine(current_gait_phase);
-                const auto previous = state.published_actor_transforms.find(actor.stable_id);
-                if (previous != state.published_actor_transforms.end()) {
-                    actor.previous_position = previous->second.position;
-                    actor.previous_yaw = previous->second.yaw;
-                    actor.gait_phases = static_cast<std::uint32_t>(
-                        previous->second.gait_phase) |
-                        (static_cast<std::uint32_t>(current_gait_phase) << 16U);
-                    if (has_packed) {
-                        auto& packed = group.packed_instances[i];
-                        std::copy(previous->second.position.begin(),
-                            previous->second.position.end(), packed.previous_position);
-                        packed.previous_yaw_basis = previous->second.yaw_basis;
-                        packed.gait_sines = (current_gait_sin == 0U && previous->second.gait_sin == 0U) ? 0U :
-                            (previous->second.gait_sin | (current_gait_sin << 16U));
-                    }
-                } else {
-                    actor.previous_position = actor.position;
-                    actor.previous_yaw = actor.yaw;
-                    actor.gait_phases = static_cast<std::uint32_t>(
-                        current_gait_phase) |
-                        (static_cast<std::uint32_t>(current_gait_phase) << 16U);
-                }
-                next_transforms.emplace(actor.stable_id,
-                    State::PublishedTransform{actor.position, actor.yaw,
-                        current_gait_phase, yaw_basis, current_gait_sin});
-            }
-        }
-        state.published_actor_transforms = std::move(next_transforms);
+        state.published_actor_transforms = std::move(output.next_transforms);
         if (state.published_requested && output.result.tick > state.metrics.published_tick) {
             output.result.interpolation_seconds = std::clamp(
                 std::chrono::duration<double>(output.requested - *state.published_requested).count(),
