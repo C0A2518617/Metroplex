@@ -745,6 +745,10 @@
         const auto pump_construction_update_impl = [&] {
             if (!construction_update) return;
             auto& update = *construction_update;
+            // The large per-frame loading budgets belong to the loading screen. When
+            // the scene streams in behind gameplay (automated starts without a loading
+            // window), keep frames short and let the load take longer instead.
+            const bool loading_screen_budget = update.loading && startup_loading_active;
             // Edit commands can regenerate procedural pages while the initial
             // transaction streams. Keep the displayed snapshot paired with its
             // committed native groups until the full replacement is ready.
@@ -824,7 +828,7 @@
                     const auto pending=find_decode(tile);
                     if(pending->future.wait_for(std::chrono::seconds{0})!=std::future_status::ready) {
                         const auto wait_started=std::chrono::steady_clock::now();
-                        const auto wait=update.loading ? std::chrono::milliseconds(2) : std::chrono::milliseconds(0);
+                        const auto wait=loading_screen_budget ? std::chrono::milliseconds(2) : std::chrono::milliseconds(0);
                         const bool ready=pending->future.wait_for(wait)==std::future_status::ready;
                         update.decode_wait_ms+=std::chrono::duration<double,std::milli>(
                             std::chrono::steady_clock::now()-wait_started).count();
@@ -841,7 +845,7 @@
                 const auto& mesh=update.decoded_upload ? *update.decoded_upload : tile->mesh;
                 if(!renderer.stage_authored_building_tile(key,tile->revision,mesh,
                     tile->bounds,tile->surface_tags,tile->smoke_ranges,
-                    update.loading ? 32U*1024U*1024U : 8U*1024U*1024U,update.loading,
+                    loading_screen_budget ? 32U*1024U*1024U : 8U*1024U*1024U,update.loading,
                     update.prepared_upload.get()))return false;
                 clear_prepared_upload();return true;
             };
@@ -858,7 +862,7 @@
                             if (!stage_tile(key,update.body_progress_tile,[] {})) break;
                             update.body_progress_tile.reset();
                             ++update.body_progress_staged;
-                        } while (std::chrono::steady_clock::now()-started < std::chrono::milliseconds(32));
+                        } while (std::chrono::steady_clock::now()-started < std::chrono::milliseconds(loading_screen_budget ? 32 : 3));
                     }
                     return;
                 }
@@ -972,7 +976,7 @@
                         }))break;
                         ++update.body_prestage_cursor;
                         if(std::chrono::steady_clock::now()-started>
-                            std::chrono::milliseconds(update.loading ? 32 : 2))break;
+                            std::chrono::milliseconds(loading_screen_budget ? 32 : 2))break;
                     }
                     return;
                 }
