@@ -1544,6 +1544,15 @@ private:
     bool road_visibility_gpu_enabled_ = true;
     bool road_page_indirect_enabled_ = true;
     std::unordered_map<RoadRenderPageId, GpuRoadPage, RoadRenderPageIdHash> road_pages_;
+    // Decoded compressed road pages, reused while a large page uploads over
+    // several frames (or waits for the creation budget). Decoding the same
+    // page again on every pass cost ~1 ms per frame while panning.
+    struct DecodedRoadPage {
+        RoadRenderPageId id{}; std::uint64_t revision=0; const void* source=nullptr; std::size_t source_bytes=0;
+        RoadRenderMesh mesh;
+    };
+    std::vector<DecodedRoadPage> decoded_road_pages_;
+    const RoadRenderMesh& decoded_road_page(const RoadRenderPage& page);
     std::unique_ptr<Dx12Buffer> packed_road_vertices_;
     std::unique_ptr<Dx12Buffer> packed_road_indices_;
     std::unique_ptr<Dx12Buffer> packed_road_traffic_;

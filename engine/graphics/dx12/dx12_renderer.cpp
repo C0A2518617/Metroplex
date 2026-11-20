@@ -3695,6 +3695,27 @@ void Dx12Renderer::begin_prewarm_frame() {
             frame_metrics_.resource_creations;
 }
 
+const RoadRenderMesh& Dx12Renderer::decoded_road_page(const RoadRenderPage& page) {
+    const void* source=page.geometry.bytes.data();
+    const auto source_bytes=page.geometry.bytes.size();
+    for(std::size_t i=0;i<decoded_road_pages_.size();++i) {
+        auto& entry=decoded_road_pages_[i];
+        if(entry.id==page.id && entry.revision==page.geometry_revision &&
+            entry.source==source && entry.source_bytes==source_bytes) {
+            if(i) std::rotate(decoded_road_pages_.begin(),decoded_road_pages_.begin()+i,decoded_road_pages_.begin()+i+1);
+            return decoded_road_pages_.front().mesh;
+        }
+    }
+    constexpr std::size_t capacity=6U;
+    if(decoded_road_pages_.size()<capacity) decoded_road_pages_.emplace_back();
+    std::rotate(decoded_road_pages_.begin(),decoded_road_pages_.end()-1,decoded_road_pages_.end());
+    auto& entry=decoded_road_pages_.front();
+    entry.id=page.id; entry.revision=page.geometry_revision; entry.source=nullptr; entry.source_bytes=0;
+    page.geometry.decode(entry.mesh);
+    entry.source=source; entry.source_bytes=source_bytes;
+    return entry.mesh;
+}
+
 bool Dx12Renderer::stage_packed_road_lod(CorridorRenderLod lod,
     std::span<const RoadRenderPage* const> pages, std::size_t upload_budget_bytes,
     std::size_t* uploaded_bytes, bool* capacity_rejected, bool retained,
@@ -3827,7 +3848,6 @@ bool Dx12Renderer::stage_packed_road_lod(CorridorRenderLod lod,
         prewarm_reserved_bytes_this_frame_+=capacity;
         progress+=count;uploaded+=count;frame_metrics_.last_upload_bytes+=count;
     };
-    RoadRenderMesh decoded;
     for(const auto* page:pages) {
         // Do not scan meshes that cannot receive bytes this pass. A cold
         // metropolis may have thousands of pages; eagerly deriving all lamp
@@ -3849,8 +3869,7 @@ bool Dx12Renderer::stage_packed_road_lod(CorridorRenderLod lod,
         const auto need_geometry = new_geometry || gpu.staged_vertex_bytes < vertex_count * sizeof(RoadRenderVertex) ||
             gpu.staged_index_bytes < index_count * sizeof(std::uint32_t);
         const bool compressed = !page->geometry.bytes.empty();
-        if (need_geometry && compressed) page->geometry.decode(decoded);
-        const auto& mesh = need_geometry && compressed ? decoded : page->mesh;
+        const auto& mesh = need_geometry && compressed ? decoded_road_page(*page) : page->mesh;
         const auto vertex_bytes=std::as_bytes(std::span(mesh.vertices));
         const auto index_bytes=std::as_bytes(std::span(mesh.indices));
         if(gpu.staging_geometry_revision!=page->geometry_revision) {
