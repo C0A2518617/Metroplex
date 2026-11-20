@@ -379,6 +379,16 @@
   let surfacesWakeTimer = 0;
   let surfacesTimer = 0, surfacesPointerDown = false, surfacesLastAck = -Infinity;
   const surfacesSent = new Map();
+  // Native acknowledges once per rendered frame. While the city streams at
+  // 10-30 FPS, or during a single long frame, the round trip exceeded the old
+  // 250 ms deadline and every plane flashed back to its opaque CSS fallback.
+  // Native keeps drawing the last snapshot (and a stalled renderer keeps the
+  // last presented frame on screen), so only an explicit enabled:false or a
+  // real geometry change revokes promptly; silence is tolerated longer.
+  const surfacesDeadline = 1200, surfacesLeaseCap = 1100;
+  // Small edge moves (a status label gaining a digit) keep their lease: a
+  // sliver for one or two frames is far less visible than a whole-plane flash.
+  const surfacesEdgeTolerance = 16;
   const fixedSurfaceIds=[['.construction-tools>.material-toolbar-surface',1],['.bottom-overview-tools>.material-toolbar-surface',2],
     ['.management-tools>.material-toolbar-surface',3],['.corner-right>.material-toolbar-surface',4],['#cityStatusPill',5],
     ['#metroplexFeatureRoot .mp-feature-tray',8],['#contextPanel',9],['#inspectorPanel',12],
@@ -428,8 +438,14 @@
       surfaceRestore(); return;
     }
     const geometry = ({hovered,pressed,zOrder,...rest}) => JSON.stringify(rest);
-    const previous = new Map(surfacesTargets.map(t=>[t.node,geometry(t.geometry)]));
-    const unchanged = new Set(targets.filter(t=>previous.get(t.node)===geometry(t.geometry)).map(t=>t.node));
+    const near = (a,b) => Math.abs(a.x-b.x)<=surfacesEdgeTolerance && Math.abs(a.y-b.y)<=surfacesEdgeTolerance &&
+      Math.abs(a.x+a.width-b.x-b.width)<=surfacesEdgeTolerance && Math.abs(a.y+a.height-b.y-b.height)<=surfacesEdgeTolerance &&
+      Math.abs(a.radius-b.radius)<.5 && a.id===b.id;
+    const previous = new Map(surfacesTargets.map(t=>[t.node,t.geometry]));
+    const unchanged = new Set(targets.filter(t=>{
+      const old=previous.get(t.node);
+      return !!old && (geometry(old)===geometry(t.geometry) || near(old,t.geometry));
+    }).map(t=>t.node));
     for (const [node,animation] of surfaceAnimations) {
       if (unchanged.has(node)) continue;
       animation.cancel(); surfaceAnimations.delete(node); delete node.dataset.nativeGlassSurface;
@@ -506,7 +522,7 @@
       if(surfacesLastPostSerial===surfacesPacket.serial && postedAt-surfacesLastPost<75) return;
       surfacesLastPost=postedAt; surfacesLastPostSerial=surfacesPacket.serial;
       surfacesSent.set(surfacesNonce,{at:postedAt,serial:surfacesPacket.serial});
-      while(surfacesSent.size>16) surfacesSent.delete(surfacesSent.keys().next().value);
+      while(surfacesSent.size>64) surfacesSent.delete(surfacesSent.keys().next().value);
       const {surfaces,...header}=surfacesPacket;
       const identity={version:2,serial:surfacesPacket.serial,epoch:surfacesEpoch,nonce:surfacesNonce};
       window.chrome?.webview?.postMessage({...header,type:'nativeGlassBegin',...identity,count:surfaces.length});
@@ -639,7 +655,7 @@
       surfacesPacket=null; surfacesGeometrySignature=''; surfacesLastPost=-Infinity; surfacesLastPostSerial=0; surfacesEnabled=d.enabled; surfaceRestore(); clearInterval(surfacesTimer); clearTimeout(surfacesWakeTimer); surfacesWakeTimer=0;
       if(surfacesEnabled) {
         surfacesMarkDirty(); surfacesTimer=setInterval(()=>{
-          if(performance.now()-surfacesLastAck>250) surfaceRestore();
+          if(performance.now()-surfacesLastAck>surfacesDeadline) surfaceRestore();
           // Layout runs each heartbeat so CSS transitions, scrolling containers,
           // visual viewport/DPI changes and hover geometry cannot renew oldrects.
           surfacesRefreshSynchronously();
@@ -651,7 +667,7 @@
         d.epoch!==surfacesEpoch || d.serial!==surfacesPacket.serial || !Number.isSafeInteger(d.nonce)) return;
     const sent=surfacesSent.get(d.nonce), now=performance.now();
     if(!sent || sent.serial!==d.serial) return;
-    const lease=Math.min(220,sent.at+250-now);
+    const lease=Math.min(surfacesLeaseCap,sent.at+surfacesDeadline-now);
     if(!Number.isFinite(lease) || lease<=0 || now<sent.at || d.enabled!==true || theme!=='glass' || effectiveReduceTransparency() || effectiveHighContrast()) {
       surfaceRestore(); return;
     }

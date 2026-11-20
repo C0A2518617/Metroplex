@@ -155,8 +155,13 @@
                         if (native_glass_ack_at == std::chrono::steady_clock::time_point::min() ||
                             now - native_glass_ack_at >= (native_glass_surfaces_enabled ?
                                 std::chrono::milliseconds{30} : std::chrono::milliseconds{100})) {
+                            // A busy WebView (large snapshot, layout) can delay its
+                            // 100 ms heartbeat. Declaring the plane stale then made
+                            // the DOM flash its opaque fallback; geometry changes
+                            // still revoke on the web side before paint.
                             const bool fresh = native_glass_received_at != std::chrono::steady_clock::time_point::min() &&
-                                now - native_glass_received_at <= std::chrono::milliseconds{300};
+                                now - native_glass_received_at <= std::chrono::milliseconds{
+                                    native_glass_surfaces_enabled ? 1500 : 300};
                             const bool ready = native_glass_toolbar_opt_in && fresh && native_glass_toolbar.enabled && native_glass_ready() &&
                                 (native_glass_surfaces_enabled ? renderer.native_glass_surfaces_drawn_serial()==native_glass_snapshot.serial :
                                  renderer.native_glass_toolbar_drawn_serial()==native_glass_toolbar.serial);
