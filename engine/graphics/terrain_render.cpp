@@ -1666,8 +1666,13 @@ RoadRenderMesh make_water_page_mesh(const terrain::TerrainHeightfield& heightfie
 }
 } // namespace
 
-void WaterRenderPageCache::accept_streamed(WaterRenderPage page) {
+void WaterRenderPageCache::accept_streamed(WaterRenderPage page, bool publish) {
     pages_.insert_or_assign(page.id,std::move(page));
+    if (publish) publish_pages();
+    metrics_.pages=pages_.size();
+}
+
+void WaterRenderPageCache::publish_streamed() {
     publish_pages();
     metrics_.pages=pages_.size();
 }

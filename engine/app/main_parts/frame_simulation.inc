@@ -2084,11 +2084,10 @@
                     terrain_stream_idle_state.resident_count == terrain_resident_count &&
                     terrain_stream_idle_state.detailed_terrain == detailed_terrain;
                 if (!terrain_stream_idle_hit) {
-                std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> previously_resident;
-                if (graphics::metro_draw_detailed_water(zoom_band)) {
-                    previously_resident.reserve(terrain_resident_count);
-                    for (const auto* page : terrain_heightfield.resident_pages()) previously_resident.insert(page->coord);
-                }
+                // Only a completed streaming page can become resident here, so
+                // track those instead of hashing the whole residency each frame.
+                const bool track_new_water_pages = graphics::metro_draw_detailed_water(zoom_band);
+                std::vector<terrain::TerrainPageCoord> newly_streamed_pages;
                 std::vector<terrain::TerrainPage> ready_pages;
                 ready_pages.reserve(completed_pages.size());
                 for (auto& completed : completed_pages) {
@@ -2099,7 +2098,11 @@
                             terrain_pages_in_flight.erase(in_flight);
                         }
                     }
-                    if (completed.epoch == terrain_generation_epoch) ready_pages.push_back(std::move(completed.page));
+                    if (completed.epoch == terrain_generation_epoch) {
+                        if (track_new_water_pages && !terrain_heightfield.find_page(completed.page.coord))
+                            newly_streamed_pages.push_back(completed.page.coord);
+                        ready_pages.push_back(std::move(completed.page));
+                    }
                 }
                 const auto residency = terrain_heightfield.apply_streaming_pages(
                     camera.center_x, camera.center_y, keep_radius, ready_pages);
@@ -2173,8 +2176,9 @@
                     // the new tile layout as one batch prevents the old layout
                     // from being discarded while the new layout is incomplete.
                     if (graphics::metro_draw_detailed_water(zoom_band)) {
-                        for (const auto* page : terrain_heightfield.resident_pages()) {
-                            if (previously_resident.contains(page->coord)) continue;
+                        for (const auto streamed : newly_streamed_pages) {
+                            const auto* page = terrain_heightfield.find_page(streamed);
+                            if (page == nullptr) continue;
                             // Rebuild the new page and its resident neighbors. A water
                             // page is only accepted with a complete 3x3 terrain halo,
                             // which keeps river classification stable at page seams.
@@ -2249,6 +2253,7 @@
                 const auto water_stream_started=std::chrono::steady_clock::now();
                 const bool stream_water=graphics::metro_draw_detailed_water(zoom_band) && !hydrology_debug;
                 if (auto ready=water_stream_worker.poll()) {
+                    bool water_accepted=false;
                     for (auto& page:ready->pages) {
                         if (!stream_water || ready->epoch!=terrain_generation_epoch ||
                             !terrain_heightfield.find_page(page.id)) continue;
@@ -2260,10 +2265,13 @@
                             current=before && now && before->version==now->version;
                         }
                         if (current) {
-                            water_cache.accept_streamed(std::move(page));
+                            // One sorted view rebuild per batch, not per page.
+                            water_cache.accept_streamed(std::move(page),false);
+                            water_accepted=true;
                             water_upload_required=true;
                         } else water_stream_pending.insert(page.id);
                     }
+                    if (water_accepted) water_cache.publish_streamed();
                 }
                 if (stream_water && !water_stream_worker.busy() && !water_stream_pending.empty()) {
                     graphics::WaterStreamJob job;
