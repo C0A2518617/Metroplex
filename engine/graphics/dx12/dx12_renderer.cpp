@@ -9895,8 +9895,17 @@ void Dx12Renderer::render_frame() {
         command_list_->IASetIndexBuffer(&indices);
     };
     const auto building_budget=gpu_budget_status();
+    // Max has no GPU budget, so the budget-driven rule never selects the light building
+    // shader. When facade features are sub-pixel at output resolution (the same limit
+    // that already selects the aerial materials) the full shader is invisible work.
+    const bool max_light_building_shader = visual_tuning_.get(VisualTuningId::RenderPurpose)>=5.F &&
+        !presentation_photo_ && !deterministic_capture_ && (gameplay_dof_ || photo_effects_[1] <= 0.F) &&
+        terrain_debug_mode_ == terrain::TerrainMaterialDebugMode::None && disaster_shake_[3] <= 0.F &&
+        camera_.world_height >= 160.F && camera_.projection == CameraProjection::Perspective &&
+        visual_detail_feature_pixels(.35,extent_.height,camera_.distance,camera_.vertical_fov,
+            camera_.world_height,true)<=1.35F;
     const bool building_light_shader=building_light_shader_override_>=0 ? building_light_shader_override_==1 :
-        (building_budget.tier>=2U || building_budget.material_scale<.5F ||
+        (max_light_building_shader || building_budget.tier>=2U || building_budget.material_scale<.5F ||
          (camera_.world_height >= 160.F && !presentation_photo_ && !deterministic_capture_ &&
           (gameplay_dof_ || photo_effects_[1] <= 0.F) && terrain_debug_mode_ == terrain::TerrainMaterialDebugMode::None &&
           disaster_shake_[3] <= 0.F && adaptive_resolution_target_ms() > 0.F));
