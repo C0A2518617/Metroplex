@@ -692,6 +692,7 @@
                         << "\nperf_ready_building_detail_ready=" << perf_ready_detail.ready
                         << "\nperf_ready_building_detail_wanted=" << perf_ready_detail.wanted
                         << "\nperf_ready_building_detail_worker_idle=" << perf_ready_detail.worker_idle
+                        << "\nperf_detail_streaming_skipped=" << perf_detail_streaming_skipped
                         << "\nperf_capture_building_detail_ready=" << perf_capture_detail.ready
                         << "\nperf_capture_building_detail_wanted=" << perf_capture_detail.wanted
                         << "\nperf_capture_building_detail_worker_idle=" << perf_capture_detail.worker_idle

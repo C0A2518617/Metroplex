@@ -260,7 +260,8 @@ def run_chapter(exe, chapter, directory, quality, width, height, seconds, warmup
         if (report.get('perf_require_ready_scene') != '1' or
                 int(report.get('perf_ready_scene_frame', '0')) <= 0 or
                 report.get('perf_require_ready_building_details') != '1' or
-                ready < 0 or wanted < 0 or ready != wanted or
+                ready < 0 or wanted < 0 or
+                (ready != wanted and report.get('perf_detail_streaming_skipped') != '1') or
                 report.get('perf_ready_building_detail_worker_idle') != '1'):
             raise ValueError('Hachiyoの詳細準備完了を確認できませんでした')
         result.update(detail_ready_at_start=ready, detail_wanted_at_start=wanted)
@@ -271,7 +272,7 @@ def run_chapter(exe, chapter, directory, quality, width, height, seconds, warmup
 
 
 def run_benchmark(quality, width, height, output, seconds=30, warmup=120, timeout=300,
-                  skip_hachiyo=None, cancel=None, notify=lambda *a: None, exe=EXE):
+                  skip_hachiyo=None, cancel=None, notify=lambda *a: None, exe=EXE, hachiyo_ready=False):
     if not exe.is_file():
         raise FileNotFoundError(f'実行ファイルがありません: {exe}。build.bat build を実行してください。')
     output.mkdir(parents=True, exist_ok=False)
@@ -302,7 +303,8 @@ def run_benchmark(quality, width, height, output, seconds=30, warmup=120, timeou
             notify('chapter', chapter['title'])
             try:
                 result = run_chapter(exe, chapter, output / chapter['id'], quality, width, height,
-                                     seconds, warmup, timeout, cancel, skip_hachiyo)
+                                     seconds, warmup, timeout, cancel, skip_hachiyo,
+                                     **({'require_hachiyo_ready': True} if hachiyo_ready else {}))
             except (OSError, ValueError, KeyError, RuntimeError) as exc:
                 result = {'id':chapter['id'], 'title':chapter['title'], 'status':'failed', 'reason':str(exc)}
         results.append(result)
@@ -445,6 +447,7 @@ def main():
     parser.add_argument('--resolution', default='1920x1080')
     parser.add_argument('--output', type=Path)
     parser.add_argument('--skip-hachiyo', action='store_true')
+    parser.add_argument('--hachiyo-ready', action='store_true', help='Measure Hachiyo only after the scene is ready (not comparable with the default protocol)')
     parser.add_argument('--seconds', type=int, default=30, help='Seconds per chapter; diagnostic overrides are not comparable')
     parser.add_argument('--warmup', type=int, default=120)
     parser.add_argument('--timeout', type=int, default=300)
@@ -463,7 +466,7 @@ def main():
     def notify(kind, value):
         if kind == 'chapter': print(f'計測中：{value}', flush=True)
         if kind == 'result': print(format_result(value), flush=True)
-    result = run_benchmark(args.quality, width, height, output.resolve(), args.seconds, args.warmup, args.timeout, skip_hachiyo=skip, notify=notify)
+    result = run_benchmark(args.quality, width, height, output.resolve(), args.seconds, args.warmup, args.timeout, skip_hachiyo=skip, notify=notify, hachiyo_ready=args.hachiyo_ready)
     print(f"総合：{result['total_score'] if result['total_score'] is not None else '未完了'} / {output}")
     return 0 if result['status'] == 'completed' else 1
 
