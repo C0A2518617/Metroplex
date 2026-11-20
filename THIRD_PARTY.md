@@ -134,6 +134,14 @@ Component origins, pinned versions and checksums are recorded in
 TERMS, third-party notices and dictionary COPYING files and the voice credit;
 check the included model/character conditions before public distribution.
 
+## Background music (CC0)
+
+- "JRPG Music Pack #4 [Calm]" by Juhani Junkala (Calm 2, 3, 5 used as in-game music) — CC0 1.0. https://opengameart.org/content/jrpg-pack-4-calm
+- "Town Theme RPG" by cynicmusic (main menu music) — CC0 1.0. https://opengameart.org/content/town-theme-rpg
+  The author kindly asks for credit (The Cynic Project / cynicmusic); it is not legally required.
+- Converted to 48 kHz stereo ADPCM by ffmpeg (`assets_source/audio/music/`). Originals: `assets_source/audio_sources/music_cc0/`.
+- Traffic, car, horn and building-select sounds are synthesized by `scripts/generate_world_sfx.py` (project-owned, no third-party audio).
+
 ## FreeType
 
 - Purpose: font rasterization for the native RmlUi construction controls and RmlUi prototype (`tools/rmlui_probe/CMakeLists.txt`).
