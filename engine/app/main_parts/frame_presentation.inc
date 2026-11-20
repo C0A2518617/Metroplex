@@ -500,7 +500,16 @@
                         core::HitchScope hitch_scope_4("riparian-snapshot", "parcels", parcel_buildings.parcels().size());
                         graphics::RiparianStreamJob job;
                         job.terrain=terrain_heightfield.render_world_snapshot();
-                        job.roads=std::make_shared<const transport::RoadNetworkSource>(road_source);
+                        // Copying the whole road network (15k segments in Hachiyo) for every
+                        // riparian cell cost ~30-45 ms each time the camera crossed a cell.
+                        // Share one immutable snapshot until the roads actually change.
+                        static std::shared_ptr<const transport::RoadNetworkSource> riparian_roads_snapshot;
+                        static std::uint64_t riparian_roads_snapshot_hash = 0U;
+                        if (!riparian_roads_snapshot || riparian_roads_snapshot_hash != next_riparian_roads) {
+                            riparian_roads_snapshot = std::make_shared<const transport::RoadNetworkSource>(road_source);
+                            riparian_roads_snapshot_hash = next_riparian_roads;
+                        }
+                        job.roads=riparian_roads_snapshot;
                         job.key=riparian_key; job.x=wanted.first; job.z=wanted.second;
                         const double x=(job.x+.5)*riparian_snap,z=(job.z+.5)*riparian_snap;
                         for (const auto& parcel:std::as_const(parcel_buildings).parcels()) {

@@ -2854,7 +2854,7 @@ void Dx12Renderer::write_scene_sampling_descriptors() {
 }
 
 void Dx12Renderer::set_road_mesh(const RoadRenderMesh& mesh) {
-    ++road_visibility_bounds_revision_;
+    ++road_visibility_bounds_revision_; ++road_visibility_base_revision_;
     street_lamp_grid_dirty_ = true;
     legacy_lamp_positions_ = collect_lamp_positions(mesh);
     if (!initialized_) throw std::logic_error("road mesh upload requires an initialized renderer");
@@ -3215,10 +3215,8 @@ bool Dx12Renderer::draw_road_pages_gpu(const std::array<float, 20>& camera,
 }
 
 void Dx12Renderer::prepare_road_visibility_index() {
-    if (road_visibility_index_revision_ == road_visibility_bounds_revision_) return;
-    road_visibility_entries_.clear();
-    std::vector<MeshVisibilityRange> bounds;
-    bounds.reserve(road_pages_.size());
+    if (road_visibility_index_revision_ == road_visibility_bounds_revision_ &&
+        road_visibility_base_index_revision_ == road_visibility_base_revision_) return;
     const auto expand = [](MeshVisibilityRange& total,const GpuRoadPage& page) {
         for (unsigned axis=0;axis<3;++axis) {
             total.minimum[axis]=std::min(total.minimum[axis],page.visibility_bounds.minimum[axis]);
@@ -3233,25 +3231,58 @@ void Dx12Renderer::prepare_road_visibility_index() {
             total.maximum[axis]=std::max(total.maximum[axis],std::nextafter(static_cast<float>(maximum),INFINITY));
         }
     };
-    for (const auto& [id,base] : road_pages_) {
-        auto total=base.visibility_bounds;
-        expand(total,base);
-        // All resident LOD bounds participate. Camera-only selection changes
-        // therefore never rebuild the hierarchy or lose a taller near prop.
-        for (const auto& staged : staged_road_pages_) {
-            const auto found=staged.find(id);
-            if (found!=staged.end() && found->second.used_bytes) expand(total,found->second);
+    if (road_visibility_base_index_revision_ != road_visibility_base_revision_) {
+        road_visibility_entries_.clear();
+        road_visibility_base_bounds_.clear();
+        road_visibility_entry_lookup_.clear();
+        road_visibility_base_bounds_.reserve(road_pages_.size());
+        road_visibility_entry_lookup_.reserve(road_pages_.size());
+        for (const auto& [id,base] : road_pages_) {
+            auto total=base.visibility_bounds;
+            expand(total,base);
+            road_visibility_entry_lookup_.emplace(id,road_visibility_entries_.size());
+            road_visibility_entries_.push_back({id,&base}); road_visibility_base_bounds_.push_back(total);
         }
-        road_visibility_entries_.push_back({id,&base}); bounds.push_back(total);
+        road_page_visibility_index_.reset(road_visibility_base_bounds_);
+        road_visibility_base_index_revision_=road_visibility_base_revision_;
     }
-    road_page_visibility_index_.reset(bounds);
+    // All resident LOD bounds participate, so camera-only selection changes
+    // never lose a taller near prop. Only entries whose bounds grow are listed.
+    road_visibility_extra_bounds_.clear();
+    for (const auto& staged : staged_road_pages_) for (const auto& [id,page] : staged) {
+        if (!page.used_bytes) continue;
+        const auto found=road_visibility_entry_lookup_.find(id);
+        if (found==road_visibility_entry_lookup_.end()) continue;
+        const auto& base_bounds=road_visibility_base_bounds_[found->second];
+        auto total=base_bounds;
+        expand(total,page);
+        if (total.minimum==base_bounds.minimum && total.maximum==base_bounds.maximum) continue;
+        road_visibility_extra_bounds_.push_back({found->second,total});
+    }
+    // Several LODs of one page merge into one union box, as the full rebuild did.
+    std::sort(road_visibility_extra_bounds_.begin(),road_visibility_extra_bounds_.end(),
+        [](const auto& a,const auto& b){return a.first<b.first;});
+    std::size_t kept=0U;
+    for (std::size_t i=0U;i<road_visibility_extra_bounds_.size();++i) {
+        if (kept && road_visibility_extra_bounds_[kept-1U].first==road_visibility_extra_bounds_[i].first) {
+            auto& total=road_visibility_extra_bounds_[kept-1U].second;
+            const auto& more=road_visibility_extra_bounds_[i].second;
+            for (unsigned axis=0;axis<3;++axis) {
+                total.minimum[axis]=std::min(total.minimum[axis],more.minimum[axis]);
+                total.maximum[axis]=std::max(total.maximum[axis],more.maximum[axis]);
+            }
+        } else road_visibility_extra_bounds_[kept++]=road_visibility_extra_bounds_[i];
+    }
+    road_visibility_extra_bounds_.resize(kept);
     road_visibility_index_revision_=road_visibility_bounds_revision_;
 }
 
 std::span<const Dx12Renderer::RoadVisiblePage> Dx12Renderer::visible_road_pages(
     const std::array<float,20>& camera) {
     prepare_road_visibility_index();
-    road_page_visibility_index_.query(MeshVisibilityFrustum(camera),road_visibility_query_scratch_);
+    const MeshVisibilityFrustum frustum(camera);
+    road_page_visibility_index_.query(frustum,road_visibility_query_scratch_);
+    append_road_visibility_extras(frustum);
     road_visibility_candidates_.clear();
     for (auto index : road_visibility_query_scratch_) road_visibility_candidates_.push_back(road_visibility_entries_[index]);
     return road_visibility_candidates_;
@@ -3271,7 +3302,9 @@ std::span<const Dx12Renderer::RoadVisiblePage> Dx12Renderer::visible_road_pages(
         }
     };
     prepare_road_visibility_index();
-    road_page_visibility_index_.query(Rectangle{footprint},road_visibility_query_scratch_);
+    const Rectangle rectangle{footprint};
+    road_page_visibility_index_.query(rectangle,road_visibility_query_scratch_);
+    append_road_visibility_extras(rectangle);
     road_visibility_candidates_.clear();
     for (auto index : road_visibility_query_scratch_) road_visibility_candidates_.push_back(road_visibility_entries_[index]);
     return road_visibility_candidates_;
@@ -3366,7 +3399,7 @@ void Dx12Renderer::update_road_pages(std::span<const RoadRenderPage* const> page
             found->second.traffic_revision != page->traffic_revision;
     }
     if (!changed) return;
-    if (geometry_changed) ++road_visibility_bounds_revision_;
+    if (geometry_changed) { ++road_visibility_bounds_revision_; ++road_visibility_base_revision_; }
     ++active_road_pages_revision_;
     if (full_update) road_shadow_refresh_after_ = {};
     // A large initial city has thousands of independently cullable pages but
@@ -4130,7 +4163,7 @@ bool Dx12Renderer::activate_staged_road_lod(CorridorRenderLod lod) {
     const auto index=road_lod_index(lod);
     auto& staged=staged_road_pages_[index];
     if(staged.empty()||!staged_road_lod_ready_[index])return false;
-    ++road_visibility_bounds_revision_;
+    ++road_visibility_bounds_revision_; ++road_visibility_base_revision_;
     ++active_road_pages_revision_;
     road_shadow_refresh_after_ = {};
     const auto previous_index=road_lod_index(active_road_lod_);
@@ -4164,7 +4197,7 @@ bool Dx12Renderer::activate_staged_road_lod(CorridorRenderLod lod) {
 }
 
 void Dx12Renderer::reset_road_lod(CorridorRenderLod lod, bool preserve_retained) noexcept {
-    ++road_visibility_bounds_revision_;
+    ++road_visibility_bounds_revision_; ++road_visibility_base_revision_;
     ++active_road_pages_revision_;
     road_shadow_refresh_after_ = {};
     for (auto& [id, page] : road_pages_) {
@@ -10991,6 +11024,10 @@ void Dx12Renderer::render_frame() {
         shadow_static_stagger_cursor_ = (static_shadow_order_start + 1U) % active_cascades;
         for(UINT cascade_order=0;cascade_order<active_cascades;++cascade_order) {
         const UINT cascade=(cascade_order+static_shadow_order_start)%active_cascades;
+        // A cascade the camera stagger already deferred cannot redraw this frame, so its
+        // dependency key is not needed yet. Building it walked every road page, tile and
+        // batch (~1.4 ms per cascade while the camera moved). Its previous key is kept.
+        if (defer_shadow_cascade[cascade]) continue;
         auto& shadow_key=shadow_key_scratch_[cascade];
         std::array<std::size_t,5> segment_ends{};
         shadow_key.clear();
@@ -11046,6 +11083,16 @@ void Dx12Renderer::render_frame() {
         for(float value:cascade_constants[cascade])
             shadow_key.push_back(std::bit_cast<std::uint32_t>(value));
         segment_ends[1]=shadow_key.size();
+        // The light segment differs (or the cache is cold): this cascade redraws this
+        // frame for that reason alone, whatever its geometry dependencies say.
+        const bool light_redraw = [&] {
+            const auto& previous = shadow_cache_keys_[cascade];
+            const auto& previous_ends = shadow_key_segment_ends_[cascade];
+            if (!shadow_cache_enabled_ || previous.empty() || previous_ends.back() != previous.size() ||
+                previous_ends[0] > previous_ends[1] || previous_ends[1] > previous.size()) return true;
+            return !std::equal(previous.begin() + previous_ends[0], previous.begin() + previous_ends[1],
+                shadow_key.begin() + segment_ends[0], shadow_key.begin() + segment_ends[1]);
+        }();
         const MeshVisibilityFrustum loose_caster_frustum(cascade_constants[cascade],false);
         shadow_key.push_back((!filter_shadow_dependencies || draw_buildings) &&
             (disaster_shake_[3]>0.F || loose_caster_frustum.visible(props_bounds_)) ? props_revision_ : 0U);
@@ -11141,6 +11188,16 @@ void Dx12Renderer::render_frame() {
         if (road_dependencies.publication != road_shadow_publication_ ||
             road_dependencies.enabled != include_roads ||
             (include_roads && road_dependencies.footprint != road_footprint)) {
+          if (light_redraw && include_roads) {
+            // Enumerating every road page under a moving light footprint cost ~2 ms
+            // per frame. The redraw is already forced, so record the footprint and
+            // defer the page list to the next rebuild, which then counts as a change.
+            road_dependencies.pages_stale = true;
+            ++road_dependencies.revision;
+            road_dependencies.publication = road_shadow_publication_;
+            road_dependencies.footprint = road_footprint;
+            road_dependencies.enabled = include_roads;
+          } else {
             auto& caster_pages = road_shadow_dependencies_scratch_;
             caster_pages.clear();
             const RoadRenderBounds road_search{road_footprint[0]-road_footprint[2],road_footprint[1]-road_footprint[2],
@@ -11156,13 +11213,15 @@ void Dx12Renderer::render_frame() {
                     page.packed ? page.packed_traffic_offset : 0U, page.index_count});
             }
             std::sort(caster_pages.begin(), caster_pages.end());
-            if (caster_pages != road_dependencies.pages) {
+            if (road_dependencies.pages_stale || caster_pages != road_dependencies.pages) {
                 caster_pages.swap(road_dependencies.pages);
                 ++road_dependencies.revision;
+                road_dependencies.pages_stale = false;
             }
             road_dependencies.publication = road_shadow_publication_;
             road_dependencies.footprint = road_footprint;
             road_dependencies.enabled = include_roads;
+          }
         }
         shadow_key.push_back(road_dependencies.revision);
         // A completed rail publication changes this logical revision. It is
@@ -16251,7 +16310,7 @@ void Dx12Renderer::shutdown() noexcept {
     for (auto& cached : authored_tile_visibility_cache_) cached = {};
     for (auto& dependencies : authored_shadow_dependencies_) dependencies = {};
     for (auto& dependencies : detail_shadow_dependencies_) dependencies = {};
-    ++road_visibility_bounds_revision_;
+    ++road_visibility_bounds_revision_; ++road_visibility_base_revision_;
     road_visibility_index_revision_ = UINT64_MAX;
     road_visibility_entries_.clear(); road_visibility_candidates_.clear();
     road_page_visibility_index_.reset({});

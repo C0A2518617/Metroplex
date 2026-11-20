@@ -1495,9 +1495,26 @@ private:
     std::uint64_t road_visibility_bounds_revision_ = 0, road_visibility_index_revision_ = UINT64_MAX;
     std::vector<RoadVisiblePage> road_visibility_entries_, road_visibility_candidates_;
     std::vector<std::size_t> road_visibility_query_scratch_;
+    // Base pages own the hierarchy; it is rebuilt only when road_pages_ changes.
+    // Retained/staged LOD pages that exceed a base page's bounds are kept as a
+    // short list of (entry, union bounds) tested linearly, so streaming detail
+    // while the camera moves no longer rebuilds the whole tree every frame.
+    std::uint64_t road_visibility_base_revision_ = 0, road_visibility_base_index_revision_ = UINT64_MAX;
+    std::vector<MeshVisibilityRange> road_visibility_base_bounds_;
+    std::unordered_map<RoadRenderPageId, std::size_t, RoadRenderPageIdHash> road_visibility_entry_lookup_;
+    std::vector<std::pair<std::size_t, MeshVisibilityRange>> road_visibility_extra_bounds_;
     void prepare_road_visibility_index();
     std::span<const RoadVisiblePage> visible_road_pages(const std::array<float,20>& camera);
     std::span<const RoadVisiblePage> visible_road_pages(const RoadRenderBounds& footprint);
+    template<class Visibility> void append_road_visibility_extras(const Visibility& visibility) {
+        const auto before = road_visibility_query_scratch_.size();
+        for (const auto& [index, bounds] : road_visibility_extra_bounds_)
+            if (visibility.visible(bounds)) road_visibility_query_scratch_.push_back(index);
+        if (road_visibility_query_scratch_.size() == before) return;
+        std::sort(road_visibility_query_scratch_.begin(), road_visibility_query_scratch_.end());
+        road_visibility_query_scratch_.erase(std::unique(road_visibility_query_scratch_.begin(),
+            road_visibility_query_scratch_.end()), road_visibility_query_scratch_.end());
+    }
     template<class Visible>
     void draw_road_pages(DrawPass pass, std::size_t slot,
         std::span<const RoadVisiblePage> candidates, Visible&& visible);
@@ -2130,6 +2147,9 @@ private:
         std::uint64_t publication = 0, revision = 0;
         std::array<double, 3> footprint{};
         bool enabled = false;
+        // pages were not enumerated for the last footprint (its cascade redrew for a
+        // light change anyway); the next rebuild must treat them as changed.
+        bool pages_stale = false;
         std::vector<std::array<std::uint64_t, 7>> pages;
     };
     std::array<RoadShadowDependencies, shadow_cascade_count_> road_shadow_dependencies_;
