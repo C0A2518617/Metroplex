@@ -300,6 +300,9 @@
             std::size_t initial_upload_end = 0;
             std::vector<graphics::BuildingVisualPage> initial_fallbacks;
             bool has_initial_fallbacks = false;
+            // Validated off-thread: scanning every facility vertex cost ~35 ms
+            // on the main thread at each camera-driven construction commit.
+            bool facilities_complete = true;
             std::vector<std::pair<std::uint64_t,std::uint64_t>> desired;
         };
         struct ConstructionUpdate {
@@ -342,6 +345,7 @@
             graphics::BuildingBodyProof body_proof;
             bool mid_cards = false;
             bool lots_requested = false, prepared = false, replace_landscape = false, loading = false;
+            bool facilities_complete = true;
             std::optional<std::future<ConstructionFallbackPrep>> fallback_prep_future;
             std::optional<std::future<ConstructionUpdatePrep>> update_prep_future;
             std::chrono::steady_clock::time_point started;
@@ -1088,6 +1092,14 @@
                                     }
                                 for (std::size_t i = 0; i < lots_copy->tiles.size(); ++i)
                                     prep.uploads.emplace_back(lot_keys[i], lots_copy->tiles[i]);
+                                prep.facilities_complete=std::all_of(facilities_copy.begin(),facilities_copy.end(),[](const auto& entry){
+                                    const auto& tile=*entry.second;const auto& mesh=tile.mesh;
+                                    return !mesh.vertices.empty() && !mesh.indices.empty() && mesh.indices.size()%3U==0U &&
+                                        tile.surface_tags.size()==mesh.vertices.size() &&
+                                        std::all_of(mesh.indices.begin(),mesh.indices.end(),[&](auto index){return index<mesh.vertices.size();}) &&
+                                        std::all_of(mesh.vertices.begin(),mesh.vertices.end(),[](const auto& vertex){return
+                                            std::isfinite(vertex.position[0])&&std::isfinite(vertex.position[1])&&std::isfinite(vertex.position[2]);});
+                                });
                                 prep.uploads.insert(prep.uploads.end(), facilities_copy.begin(), facilities_copy.end());
                                 std::unordered_set<std::uint64_t> next_keys;
                                 next_keys.reserve(prep.uploads.size());
@@ -1158,6 +1170,7 @@
                 update.group_ends = std::move(prep.group_ends);
                 update.initial_upload_end = prep.initial_upload_end;
                 update.desired = std::move(prep.desired);
+                update.facilities_complete = prep.facilities_complete;
                 if (prep.has_initial_fallbacks) {
                     parcel_visual_pages = std::move(prep.initial_fallbacks);
                     update.initial_fallbacks = parcel_visual_pages;
@@ -1227,14 +1240,7 @@
                 body_metrics.missing_revisions==0U && body_metrics.no_candidate==0U && body_metrics.skipped_limits==0U &&
                 body_metrics.skipped_steep_terrain==0U &&
                 body_metrics.rendered_building_ids.size()==body_metrics.authored_buildings;
-            const bool facilities_complete=std::all_of(update.facilities.begin(),update.facilities.end(),[](const auto& entry){
-                const auto& tile=*entry.second;const auto& mesh=tile.mesh;
-                return !mesh.vertices.empty() && !mesh.indices.empty() && mesh.indices.size()%3U==0U &&
-                    tile.surface_tags.size()==mesh.vertices.size() &&
-                    std::all_of(mesh.indices.begin(),mesh.indices.end(),[&](auto index){return index<mesh.vertices.size();}) &&
-                    std::all_of(mesh.vertices.begin(),mesh.vertices.end(),[](const auto& vertex){return
-                        std::isfinite(vertex.position[0])&&std::isfinite(vertex.position[1])&&std::isfinite(vertex.position[2]);});
-            });
+            const bool facilities_complete=update.facilities_complete;
             pending_native_body_proof=update.body_proof;
             pending_native_body_complete=native_complete&&facilities_complete;
             pending_native_body_wind_hdr=update.wind_hdr;
@@ -1319,6 +1325,9 @@
                 update.lots->rebuilt_tiles,update.lots->reused_tiles,update.bodies->build_ms,update.lots->build_ms,
                 std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-update.started).count(),
                 renderer.authored_tile_metrics().resident_bytes);
+            // The detailed memory/profile lines serve the loading screen; per
+            // camera-driven commit they cost ~4 ms of formatting and file I/O.
+            if (update.loading) {
             const auto& memory=renderer.frame_metrics();
             core::log_format(core::LogLevel::Info,
                 "Construction publication complete: paired={} groups={}",update.paired_publication,update.group_cursor);
@@ -1363,16 +1372,24 @@
                 "MemoryCompaction source_vertices={} stored_vertices={} source_index_bytes={} stored_index_bytes={}",
                 dictionary.compact_source_vertices,dictionary.compact_stored_vertices,
                 dictionary.compact_source_indices_bytes,dictionary.compact_stored_indices_bytes);
+            }
             construction_update.reset();
             construction_recheck = true;
         };
         const auto pump_construction_update = [&] {
             const auto pump_started = std::chrono::steady_clock::now();
-            pump_construction_update_impl();
             static const bool diag_pump = GetEnvironmentVariableW(L"METROPLEX_DIAG_PUMP", nullptr, 0) != 0;
+            const int stage_before = !construction_update ? -1 : !construction_update->bodies ? 0 :
+                !construction_update->lots ? 1 : !construction_update->prepared ? 2 : 3;
+            pump_construction_update_impl();
+            if (diag_pump && !construction_update && stage_before >= 0) {
+                const auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - pump_started).count();
+                if (ms > 4.0) core::log_format(core::LogLevel::Info,
+                    "ConstructionPumpSlow ms={:.2f} finished_from_stage={}", ms, stage_before);
+            }
             if (diag_pump && construction_update) {
                 const auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - pump_started).count();
-                if (ms > 6.0) core::log_format(core::LogLevel::Info,
+                if (ms > 4.0) core::log_format(core::LogLevel::Info,
                     "ConstructionPumpSlow ms={:.2f} loading={} bodies={} lots={} decodeq={} decode_wait_ms={:.2f} prestage={}/{} body_staged={} decoded_upload={} prepared_upload={}",
                     ms, construction_update->loading, static_cast<bool>(construction_update->bodies), static_cast<bool>(construction_update->lots),
                     construction_update->decode_queue.size(), construction_update->decode_wait_ms,
