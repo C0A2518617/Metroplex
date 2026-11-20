@@ -596,7 +596,7 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
 endif()
 
 add_library(metroplex_benchmark_main_object OBJECT engine/app/main.cpp)
-add_executable(metroplex_render_benchmark $<TARGET_OBJECTS:metroplex_benchmark_main_object> engine/app/build_identity.cpp engine/app/web_ui_mapping.cpp engine/app/fixed_renderer_fixture.cpp engine/graphics/near_grass_worker.cpp engine/graphics/scenery_stream_worker.cpp)
+add_executable(metroplex_render_benchmark $<TARGET_OBJECTS:metroplex_benchmark_main_object> engine/app/sampling_profiler.cpp engine/app/build_identity.cpp engine/app/web_ui_mapping.cpp engine/app/fixed_renderer_fixture.cpp engine/graphics/near_grass_worker.cpp engine/graphics/scenery_stream_worker.cpp)
 foreach(main_object IN ITEMS metroplex_main_object metroplex_benchmark_main_object)
     target_link_libraries(${main_object} PRIVATE metroplex_engine metroplex_app_contracts)
     if(WIN32)
