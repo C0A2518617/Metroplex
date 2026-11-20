@@ -540,7 +540,7 @@ option(METROPLEX_EXPERIMENTAL_APP_PCH "Experiment with a stable standard-library
 add_library(metroplex_main_object OBJECT engine/app/main.cpp)
 add_executable(metroplex $<TARGET_OBJECTS:metroplex_main_object> engine/app/sampling_profiler.cpp engine/app/build_identity.cpp engine/app/web_ui_mapping.cpp engine/app/fixed_renderer_fixture.cpp engine/graphics/near_grass_worker.cpp engine/graphics/scenery_stream_worker.cpp)
 if(MSVC AND METROPLEX_PROFILE_SYMBOLS)
-    set_source_files_properties(engine/app/main.cpp engine/graphics/dx12/dx12_renderer.cpp
+    set_source_files_properties(engine/app/main.cpp engine/graphics/dx12/dx12_renderer.cpp engine/terrain/terrain_heightfield.cpp
         PROPERTIES COMPILE_OPTIONS "/Zi;/FS;/bigobj")
     target_link_options(metroplex PRIVATE /DEBUG /OPT:REF /OPT:ICF)
 endif()

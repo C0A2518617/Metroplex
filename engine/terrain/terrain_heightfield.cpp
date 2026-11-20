@@ -484,6 +484,26 @@ TerrainHeightfield::TerrainHeightfield(const TerrainHeightfield& other)
     publish_pages(false);
 }
 
+TerrainHeightfield::TerrainHeightfield(const TerrainHeightfield& other, RegionCopy region)
+    : config_(other.config_), blueprint_(other.blueprint_),
+      blueprint_height_cache_(other.blueprint_height_cache_), natural_(other.natural_),
+      page_extent_(other.page_extent_), stored_pages_(other.stored_pages_),
+      residency_metrics_(other.residency_metrics_), render_revision_(other.render_revision_),
+      fixed_water_edit_revision_(other.fixed_water_edit_revision_), fixed_water_source_(other.fixed_water_source_) {
+    for (const auto& [coord, page] : other.pages_)
+        if (coord.x >= region.low.x && coord.x <= region.high.x &&
+            coord.z >= region.low.z && coord.z <= region.high.z) pages_.emplace(coord, page);
+    publish_pages(false);
+}
+
+std::shared_ptr<const TerrainHeightfield> TerrainHeightfield::render_region_snapshot(
+    double min_x, double min_z, double max_x, double max_z) const {
+    if (!std::isfinite(min_x) || !std::isfinite(min_z) || !std::isfinite(max_x) ||
+        !std::isfinite(max_z) || min_x > max_x || min_z > max_z) return render_world_snapshot();
+    const auto low = page_coord(min_x, min_z), high = page_coord(max_x, max_z);
+    return std::shared_ptr<const TerrainHeightfield>(new TerrainHeightfield(*this, RegionCopy{low, high}));
+}
+
 TerrainHeightfield& TerrainHeightfield::operator=(const TerrainHeightfield& other) {
     if (this != &other) {
         TerrainHeightfield replacement(other);
@@ -515,6 +535,7 @@ void TerrainHeightfield::swap_contents(TerrainHeightfield& other) noexcept {
     swap(page_extent_, other.page_extent_);
     swap(pages_, other.pages_);
     swap(stored_pages_, other.stored_pages_);
+    eviction_valid_ = other.eviction_valid_ = false;
     swap(page_views_, other.page_views_);
     swap(residency_metrics_, other.residency_metrics_);
     swap(render_revision_, other.render_revision_);
@@ -1598,7 +1619,9 @@ const TerrainResidencyMetrics& TerrainHeightfield::apply_streaming_pages(double 
     }
     const auto installed = std::chrono::steady_clock::now();
     std::size_t destroyed = 0U;
-    for (auto iterator = pages_.begin(); iterator != pages_.end();) {
+    const bool eviction_needed = !eviction_valid_ || !(eviction_center_ == center) ||
+        eviction_radius_ != keep_radius_pages || pages_.size() != eviction_size_ + created;
+    if (eviction_needed) for (auto iterator = pages_.begin(); iterator != pages_.end();) {
         if (inside_keep(iterator->first)) {
             ++iterator;
             continue;
@@ -1607,14 +1630,19 @@ const TerrainResidencyMetrics& TerrainHeightfield::apply_streaming_pages(double 
         iterator = pages_.erase(iterator);
         ++destroyed;
     }
+    eviction_valid_ = true; eviction_center_ = center;
+    eviction_radius_ = keep_radius_pages; eviction_size_ = pages_.size();
     const auto evicted = std::chrono::steady_clock::now();
     publish_pages(created != 0U || destroyed != 0U);
     const auto published = std::chrono::steady_clock::now();
+    const auto previous_height_bytes = residency_metrics_.height_bytes;
+    const bool previous_count = residency_metrics_.resident_pages == pages_.size();
     residency_metrics_ = {};
     residency_metrics_.resident_pages = pages_.size();
     residency_metrics_.pages_created = created;
     residency_metrics_.pages_destroyed = destroyed;
-    for (const auto& [coord, page] : pages_) { (void)coord; residency_metrics_.height_bytes += page.height_bytes(); }
+    if (created == 0U && destroyed == 0U && previous_count) residency_metrics_.height_bytes = previous_height_bytes;
+    else for (const auto& [coord, page] : pages_) { (void)coord; residency_metrics_.height_bytes += page.height_bytes(); }
     const auto metrics_finished = std::chrono::steady_clock::now();
     residency_metrics_.install_ms = std::chrono::duration<double, std::milli>(installed - start).count();
     residency_metrics_.evict_ms = std::chrono::duration<double, std::milli>(evicted - installed).count();
@@ -1889,6 +1917,9 @@ const TerrainResidencyMetrics& TerrainHeightfield::update_residency(double world
 
 void TerrainHeightfield::publish_pages(bool changed) {
     if (changed) { ++render_revision_; invalidate_render_content_hash(); }
+    // Node pointers of an unchanged map stay valid; streaming calls this
+    // every frame while the camera moves, sorting every resident page.
+    else if (page_views_.size() == pages_.size()) return;
     page_views_.clear(); page_views_.reserve(pages_.size());
     std::vector<TerrainPageCoord> coords; coords.reserve(pages_.size());
     for (const auto& [coord, page] : pages_) { (void)page; coords.push_back(coord); }

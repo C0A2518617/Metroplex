@@ -164,22 +164,25 @@ private:
             }
             return cache.emplace(address, std::move(symbol)).first->second;
         };
-        std::unordered_map<std::string, std::size_t> self, inclusive, lines, waits, engine_self;
+        std::unordered_map<std::string, std::size_t> self, inclusive, lines, waits, engine_self, leaf_sites;
         for (std::size_t sample = 0; sample < count_; ++sample) {
             const auto* frame = &frames_[sample * max_depth];
             std::unordered_set<std::string> seen_function, seen_line;
             bool waiting = false, attributed = false;
+            std::string leaf;
             for (std::size_t i = 0; i < depths_[sample]; ++i) {
                 // Return addresses point after the call; step back into it.
                 const auto& symbol = resolve(i ? frame[i] - 1U : frame[i]);
                 if (i == 0) {
                     ++self[symbol.function];
+                    leaf = symbol.function.substr(0, 60);
                     waiting = symbol.function.find("Wait") != std::string::npos ||
                         symbol.function.find("Delay") != std::string::npos;
                 }
                 if (!attributed && symbol.line.find("engine\\") == 0) {
                     attributed = true;
                     ++(waiting ? waits : engine_self)[symbol.line + "  [" + symbol.function.substr(0, 90) + "]"];
+                    ++leaf_sites[leaf + "  <-  " + symbol.line];
                 }
                 if (seen_function.insert(symbol.function).second) ++inclusive[symbol.function];
                 if (!symbol.line.empty() && symbol.line.find("engine\\") == 0 &&
@@ -198,6 +201,7 @@ private:
         };
         dump("waits by first engine line", waits, 60);
         dump("self by first engine line (includes system callees)", engine_self, 120);
+        dump("leaf function by first engine line", leaf_sites, 120);
         dump("inclusive by source line (engine)", lines, 250);
         dump("inclusive by function", inclusive, 150);
         dump("self by function", self, 80);

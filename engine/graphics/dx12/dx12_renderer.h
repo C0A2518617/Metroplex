@@ -1507,14 +1507,31 @@ private:
     std::span<const RoadVisiblePage> visible_road_pages(const std::array<float,20>& camera);
     std::span<const RoadVisiblePage> visible_road_pages(const RoadRenderBounds& footprint);
     template<class Visibility> void append_road_visibility_extras(const Visibility& visibility) {
-        const auto before = road_visibility_query_scratch_.size();
+        if (road_visibility_extra_bounds_.empty()) return;
+        // Stamp-based de-duplication: sorting every query result cost more
+        // than the handful of grown LOD bounds it merged.
+        if (road_visibility_marks_.size() < road_visibility_entries_.size())
+            road_visibility_marks_.resize(road_visibility_entries_.size(), 0U);
+        if (++road_visibility_mark_stamp_ >= 0xFFFFFFF0U) {
+            std::fill(road_visibility_marks_.begin(), road_visibility_marks_.end(), 0U);
+            road_visibility_mark_stamp_ = 1U;
+        }
+        bool any = false;
         for (const auto& [index, bounds] : road_visibility_extra_bounds_)
-            if (visibility.visible(bounds)) road_visibility_query_scratch_.push_back(index);
-        if (road_visibility_query_scratch_.size() == before) return;
-        std::sort(road_visibility_query_scratch_.begin(), road_visibility_query_scratch_.end());
-        road_visibility_query_scratch_.erase(std::unique(road_visibility_query_scratch_.begin(),
-            road_visibility_query_scratch_.end()), road_visibility_query_scratch_.end());
+            if (visibility.visible(bounds)) { road_visibility_marks_[index] = road_visibility_mark_stamp_ + 1U; any = true; }
+        if (!any) return;
+        // Entries already returned by the hierarchy keep their place.
+        for (const auto index : road_visibility_query_scratch_)
+            if (road_visibility_marks_[index] == road_visibility_mark_stamp_ + 1U) road_visibility_marks_[index] = road_visibility_mark_stamp_;
+        for (const auto& [index, bounds] : road_visibility_extra_bounds_)
+            if (road_visibility_marks_[index] == road_visibility_mark_stamp_ + 1U) {
+                road_visibility_marks_[index] = road_visibility_mark_stamp_;
+                road_visibility_query_scratch_.push_back(index);
+            }
+        ++road_visibility_mark_stamp_;
     }
+    std::vector<std::uint32_t> road_visibility_marks_;
+    std::uint32_t road_visibility_mark_stamp_ = 0U;
     template<class Visible>
     void draw_road_pages(DrawPass pass, std::size_t slot,
         std::span<const RoadVisiblePage> candidates, Visible&& visible);
@@ -1552,6 +1569,8 @@ private:
         RoadRenderMesh mesh;
     };
     std::vector<DecodedRoadPage> decoded_road_pages_;
+    std::array<std::uint64_t,3> road_buffer_metric_key_{~0ULL,~0ULL,~0ULL};
+    std::size_t road_buffer_metric_allocated_ = 0U, road_buffer_metric_used_ = 0U;
     const RoadRenderMesh& decoded_road_page(const RoadRenderPage& page);
     std::unique_ptr<Dx12Buffer> packed_road_vertices_;
     std::unique_ptr<Dx12Buffer> packed_road_indices_;

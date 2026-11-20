@@ -288,6 +288,10 @@ public:
     TerrainHeightfield(const TerrainHeightfield& other);
     TerrainHeightfield& operator=(const TerrainHeightfield& other);
     TerrainHeightfield(TerrainHeightfield&& other) noexcept;
+private:
+    struct RegionCopy { TerrainPageCoord low, high; };
+    TerrainHeightfield(const TerrainHeightfield& other, RegionCopy region);
+public:
     TerrainHeightfield& operator=(TerrainHeightfield&& other) noexcept;
     // Batch-local memoization of immutable procedural samples. Resident and
     // stored edits are still consulted for every point. Do not retain across
@@ -325,6 +329,12 @@ public:
     // Concurrent snapshot requests are serialized; terrain mutation still belongs
     // to the owner thread and must not overlap readers of the live heightfield.
     [[nodiscard]] std::shared_ptr<const TerrainHeightfield> render_world_snapshot() const;
+    // Same as render_world_snapshot, but only resident pages overlapping the
+    // inclusive world rectangle are copied (every edited stored page is kept).
+    // Workers bounded to a region need not copy the whole residency set,
+    // which changes, and was copied again, on almost every panning frame.
+    [[nodiscard]] std::shared_ptr<const TerrainHeightfield> render_region_snapshot(
+        double min_x, double min_z, double max_x, double max_z) const;
     [[nodiscard]] std::int64_t render_normal_sample_step(std::uint32_t render_step) const noexcept;
     [[nodiscard]] std::int64_t render_shore_sample_step() const noexcept;
     [[nodiscard]] std::uint64_t render_dependency_halo_pages(std::uint32_t render_step = 0U) const noexcept;
@@ -426,6 +436,13 @@ private:
     std::unordered_map<TerrainPageCoord, TerrainPage, TerrainPageCoordHash> stored_pages_;
     std::vector<const TerrainPage*> page_views_;
     TerrainResidencyMetrics residency_metrics_{};
+    // Streaming eviction state: with the same centre page and radius, and no
+    // page added or removed outside apply_streaming_pages, nothing can lie
+    // outside the keep square, so the full residency scan is skipped.
+    bool eviction_valid_ = false;
+    TerrainPageCoord eviction_center_{};
+    std::uint32_t eviction_radius_ = 0U;
+    std::size_t eviction_size_ = 0U;
     std::uint64_t render_revision_ = 1U;
     mutable std::mutex render_content_hash_mutex_;
     mutable bool render_content_hash_valid_ = false;

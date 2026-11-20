@@ -499,7 +499,12 @@
                         (!riparian_prefetched || *riparian_prefetched!=wanted || riparian_prefetch_key!=riparian_key))) {
                         core::HitchScope hitch_scope_4("riparian-snapshot", "parcels", parcel_buildings.parcels().size());
                         graphics::RiparianStreamJob job;
-                        job.terrain=terrain_heightfield.render_world_snapshot();
+                        // The worker dresses +/-500 m around the cell centre; copy only
+                        // the resident pages it can reach, not the whole residency set.
+                        {
+                            const double cx=(wanted.first+.5)*riparian_snap,cz=(wanted.second+.5)*riparian_snap;
+                            job.terrain=terrain_heightfield.render_region_snapshot(cx-600.0,cz-600.0,cx+600.0,cz+600.0);
+                        }
                         // Copying the whole road network (15k segments in Hachiyo) for every
                         // riparian cell cost ~30-45 ms each time the camera crossed a cell.
                         // Share one immutable snapshot until the roads actually change.

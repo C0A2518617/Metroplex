@@ -4508,11 +4508,21 @@ bool Dx12Renderer::update_terrain_pages(std::span<const TerrainRenderPage* const
         terrain_pages_=std::move(next);
     }
     frame_metrics_.allocated_buffer_bytes = 0U; frame_metrics_.used_buffer_bytes = 0U;
-    for (const auto& [id, page] : road_pages_) {
-        (void)id; if (!page.packed) frame_metrics_.allocated_buffer_bytes += static_cast<std::size_t>(
-            page.vertices->size_bytes() + page.indices->size_bytes() + page.traffic->size_bytes());
-        frame_metrics_.used_buffer_bytes += page.used_bytes;
+    // Diagnostic totals only. Terrain streams every frame while panning, but
+    // the thousands of road pages change far less often: sum them on change.
+    const std::array<std::uint64_t,3> road_metric_key{road_pages_.size(),
+        road_visibility_base_revision_, active_road_pages_revision_};
+    if (road_metric_key != road_buffer_metric_key_) {
+        road_buffer_metric_key_ = road_metric_key;
+        road_buffer_metric_allocated_ = road_buffer_metric_used_ = 0U;
+        for (const auto& [id, page] : road_pages_) {
+            (void)id; if (!page.packed) road_buffer_metric_allocated_ += static_cast<std::size_t>(
+                page.vertices->size_bytes() + page.indices->size_bytes() + page.traffic->size_bytes());
+            road_buffer_metric_used_ += page.used_bytes;
+        }
     }
+    frame_metrics_.allocated_buffer_bytes += road_buffer_metric_allocated_;
+    frame_metrics_.used_buffer_bytes += road_buffer_metric_used_;
     if (packed_road_vertices_) frame_metrics_.allocated_buffer_bytes += packed_road_vertices_->size_bytes();
     if (packed_road_indices_) frame_metrics_.allocated_buffer_bytes += packed_road_indices_->size_bytes();
     if (packed_road_traffic_) frame_metrics_.allocated_buffer_bytes += packed_road_traffic_->size_bytes();
