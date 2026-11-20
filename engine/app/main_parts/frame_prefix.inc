@@ -530,6 +530,14 @@
                             renderer.authored_upload_metrics().shadow_rendered,
                             renderer.authored_upload_metrics().shadow_reused,
                             static_cast<unsigned>(player_ui.tool));
+                        {   // Which pass produces the draw count shown in the HUD (last frame).
+                            const auto& dm = renderer.frame_metrics();
+                            const auto& ap = dm.api_draw_passes;
+                            core::log_format(core::LogLevel::Info,
+                                "Draw pass window: logical={} api={} shadow_static={} shadow_live={} building_mesh={} building_tiles={} terrain={} transport_base={} transport_opaque={} transport_transparent={} roads={} vegetation={} details={} instances={} glass={} water={} post={} ui={} other={} glass_logical={} glass_indirect_commands={} glass_far={} triangles={} height={:.0f}",
+                                dm.draw_calls, dm.api_draw_calls, ap[0], ap[1], ap[3], ap[4], ap[6], ap[7], ap[8], ap[9], ap[10], ap[11], ap[12], ap[13], ap[14], ap[15], ap[16], ap[17], ap[18],
+                                dm.glass_logical_draws, dm.glass_indirect_commands, dm.glass_far_draws, dm.triangles, camera.world_height);
+                        }
                         core::log_format(core::LogLevel::Info,
                             "Construction residency window: resident_bytes={} staging_bytes={} resident_tiles={} paired={} published_groups={} upload_pending={} upload_in_flight={} upload_pooled={}",
                             renderer.authored_tile_metrics().resident_bytes,renderer.authored_tile_metrics().staging_bytes,
