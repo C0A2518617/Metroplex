@@ -855,10 +855,36 @@ DlaaInputs dlaaInputsPS(FullscreenOutput input) {
     const float3 raw = max(0.0f, hdrScene.Load(int3(pixel, 0)).rgb);
     result.color = float4(applyAmbientOcclusion(input.uv, result.depth, raw), 1.0f);
     bool valid;
-    const float2 previous = previousFrameUv(input.uv, result.depth, valid);
+    float2 previous = previousFrameUv(input.uv, result.depth, valid);
     valid = valid && motionTuning.y > 0.5f;
     const int2 last = int2(round(1.0f / inverseFullResolution)) - 1;
-    bool reactive = !valid || result.depth >= .999999f;
+    const bool skyPixel = result.depth >= .999999f;
+    // Sky has no depth, so reproject its view ray at a far distance (the same method as
+    // the cloud LUT history). Zero motion there made skyline and horizon contours,
+    // whose neighbours are sky, lose their temporal history and crawl with the jitter.
+    bool skyNearGeometry = false;
+    if (skyPixel && motionTuning.y > 0.5f) {
+        [unroll] for (int sy = -1; sy <= 1; ++sy)
+            [unroll] for (int sx = -1; sx <= 1; ++sx)
+                skyNearGeometry = skyNearGeometry ||
+                    sceneDepth.Load(int3(clamp(pixel + int2(sx,sy), 0, last), 0)) < .999999f;
+        const float3 skyDirection = skyRay(input.uv);
+        const float3 eyeRel = atmosphereEye.xyz - float3(cinematicCamera.x, 0.0f, cinematicCamera.y);
+        const float4 prevRel = float4(eyeRel.x + skyDirection.x * 50000.0f + cameraOriginDeltaXZ.x,
+            eyeRel.y + skyDirection.y * 50000.0f,
+            eyeRel.z + skyDirection.z * 50000.0f + cameraOriginDeltaXZ.y, 1.0f);
+        const float4 prevClip = float4(dot(previousClipRow0, prevRel), dot(previousClipRow1, prevRel),
+            dot(previousClipRow2, prevRel), dot(previousClipRow3, prevRel));
+        if (prevClip.w > 1.0e-4f) {
+            const float2 skyPreviousUv = float2(.5f, .5f) + prevClip.xy / prevClip.w * float2(.5f, -.5f);
+            if (all(skyPreviousUv >= 0.0f) && all(skyPreviousUv <= 1.0f)) {
+                previous = skyPreviousUv;
+                valid = true;
+            }
+        }
+    }
+    // Open sky keeps its reactive flag (drifting clouds); sky touching geometry follows history.
+    bool reactive = !valid || (skyPixel && !skyNearGeometry);
     [unroll] for (int y = -1; y <= 1; ++y)
         [unroll] for (int x = -1; x <= 1; ++x)
             reactive = reactive || (temporalReactiveStencil.Load(
