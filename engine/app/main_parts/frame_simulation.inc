@@ -2290,7 +2290,17 @@
                         if (halo_ready) job.coords.push_back(coord);
                     }
                     if (!job.coords.empty()) {
-                        job.terrain=terrain_heightfield.render_world_snapshot();
+                        // A water page reads its 3x3 halo and nearby shoreline probes.
+                        // Copying the whole residency set for every batch cost ~10% of
+                        // the main thread at Close zoom; copy a 3-page margin instead.
+                        auto low=job.coords.front(),high=low;
+                        for (const auto c:job.coords) {
+                            low.x=std::min(low.x,c.x);low.z=std::min(low.z,c.z);
+                            high.x=std::max(high.x,c.x);high.z=std::max(high.z,c.z);
+                        }
+                        const double extent=terrain_heightfield.page_extent();
+                        job.terrain=terrain_heightfield.render_region_snapshot(
+                            (low.x-3.0)*extent,(low.z-3.0)*extent,(high.x+4.0)*extent-1e-3,(high.z+4.0)*extent-1e-3);
                         water_stream_worker.submit(std::move(job));
                     }
                 }

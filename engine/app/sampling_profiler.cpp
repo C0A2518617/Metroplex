@@ -164,12 +164,24 @@ private:
             }
             return cache.emplace(address, std::move(symbol)).first->second;
         };
-        std::unordered_map<std::string, std::size_t> self, inclusive, lines, waits, engine_self, leaf_sites;
+        std::unordered_map<std::string, std::size_t> self, inclusive, lines, waits, engine_self, leaf_sites, outer_sites;
         for (std::size_t sample = 0; sample < count_; ++sample) {
             const auto* frame = &frames_[sample * max_depth];
             std::unordered_set<std::string> seen_function, seen_line;
             bool waiting = false, attributed = false;
             std::string leaf;
+            // Callers outside a hot shared helper: the first engine frame in a
+            // different file than the first engine frame of the sample.
+            {
+                std::string first_file; bool found_first = false;
+                for (std::size_t i = 0; i < depths_[sample]; ++i) {
+                    const auto& symbol = resolve(i ? frame[i] - 1U : frame[i]);
+                    if (symbol.line.find("engine\\") != 0) continue;
+                    const auto file = symbol.line.substr(0, symbol.line.rfind(':'));
+                    if (!found_first) { found_first = true; first_file = file; continue; }
+                    if (file != first_file) { ++outer_sites[first_file + "  <-  " + symbol.line]; break; }
+                }
+            }
             for (std::size_t i = 0; i < depths_[sample]; ++i) {
                 // Return addresses point after the call; step back into it.
                 const auto& symbol = resolve(i ? frame[i] - 1U : frame[i]);
@@ -202,6 +214,7 @@ private:
         dump("waits by first engine line", waits, 60);
         dump("self by first engine line (includes system callees)", engine_self, 120);
         dump("leaf function by first engine line", leaf_sites, 120);
+        dump("first engine file by caller in another file", outer_sites, 80);
         dump("inclusive by source line (engine)", lines, 250);
         dump("inclusive by function", inclusive, 150);
         dump("self by function", self, 80);
