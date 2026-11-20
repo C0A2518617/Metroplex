@@ -1555,15 +1555,20 @@ std::vector<TerrainPageCoord> TerrainHeightfield::missing_residency_pages(double
             if (!pages_.contains(coord)) result.push_back(coord);
         }
     }
-    std::sort(result.begin(), result.end(), [&](TerrainPageCoord left, TerrainPageCoord right) {
+    const auto closer = [&](TerrainPageCoord left, TerrainPageCoord right) {
         const auto left_distance = std::max(std::abs(static_cast<std::int64_t>(left.x) - center.x),
             std::abs(static_cast<std::int64_t>(left.z) - center.z));
         const auto right_distance = std::max(std::abs(static_cast<std::int64_t>(right.x) - center.x),
             std::abs(static_cast<std::int64_t>(right.z) - center.z));
         if (left_distance != right_distance) return left_distance < right_distance;
         return left.z != right.z ? left.z < right.z : left.x < right.x;
-    });
-    if (max_results != 0U && result.size() > max_results) result.resize(max_results);
+    };
+    // Streaming asks for a short window of a large missing ring each frame.
+    if (max_results != 0U && result.size() > max_results) {
+        std::partial_sort(result.begin(), result.begin() + static_cast<std::ptrdiff_t>(max_results),
+            result.end(), closer);
+        result.resize(max_results);
+    } else std::sort(result.begin(), result.end(), closer);
     return result;
 }
 

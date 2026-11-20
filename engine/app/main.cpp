@@ -1,4 +1,5 @@
 #include <stop_token>
+#include "engine/app/sampling_profiler.h"
 #include <cstdio>
 #include "engine/transport/road_geometry_length_cache.h"
 #include "engine/building/completed_job_totals_cache.h"
@@ -641,6 +642,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     perf_warmup_frames : static_cast<std::uint64_t>(std::max(1U,perf_warmup_frames));
             if (perf_warmup_paused && !perf_warmup_released && rendered_frames >= measured_after) {
                 perf_warmup_released = true;
+                metroplex::app::sampling_profiler_start();
                 perf_release_frame = rendered_frames;
                 perf_release_tick = utility_tick;
                 simulation_accumulator = 0.0;
