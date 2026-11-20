@@ -17,6 +17,8 @@
 #include <format>
 #include <limits>
 #include <memory>
+#include <mutex>
+#include <thread>
 #include <numbers>
 #include <string>
 #include <unordered_map>
@@ -450,9 +452,12 @@ struct XAudio2Backend::Impl {
         load_recorded_layer(AudioAssetId::TrainRailJoint, 4U);
         load_recorded_layer(AudioAssetId::TrainRunningBed, 5U);
         load_recorded_layer(AudioAssetId::TrainBridgeBed, 6U);
+        start_preload();
     }
 
     ~Impl() {
+        stop_preload.store(true);
+        if (preload_thread.joinable()) preload_thread.join();
         motors.clear();
         voices.clear();
         if (master != nullptr) master->DestroyVoice();
@@ -468,11 +473,32 @@ struct XAudio2Backend::Impl {
     std::shared_ptr<WaveData> wave_for(const std::filesystem::path& path,
         std::string* output_error) {
         const auto key = path.wstring();
-        const auto found = wave_cache.find(key);
-        if (found != wave_cache.end()) return found->second;
+        {
+            const std::lock_guard lock(wave_mutex);
+            const auto found = wave_cache.find(key);
+            if (found != wave_cache.end()) return found->second;
+        }
         auto wave = load_wave_file(path, output_error);
-        if (wave) wave_cache.emplace(key, wave);
+        if (wave) {
+            const std::lock_guard lock(wave_mutex);
+            // A preload may have finished the same file meanwhile; share that copy.
+            wave = wave_cache.emplace(key, wave).first->second;
+        }
         return wave;
+    }
+
+    // Decoding long ADPCM ambience/music on first use stalled the render thread for ~40 ms.
+    // Warm every registered clip off-thread; wave_for still loads synchronously on a miss.
+    void start_preload() {
+        preload_thread = std::thread([this] {
+            for (std::uint32_t id = 1U; id <= static_cast<std::uint32_t>(AudioAssetId::SelectPark); ++id) {
+                if (stop_preload.load()) return;
+                const auto* clip = runtime.find(static_cast<AudioClipId>(id));
+                if (clip == nullptr || clip->source_path.empty()) continue;
+                std::string ignored;
+                (void)wave_for(clip->source_path, &ignored);
+            }
+        });
     }
 
     void collect_finished() {
@@ -701,6 +727,9 @@ struct XAudio2Backend::Impl {
     AmbientMix ambient{};
     std::string error;
     std::unordered_map<std::wstring, std::shared_ptr<WaveData>> wave_cache;
+    std::mutex wave_mutex;
+    std::thread preload_thread;
+    std::atomic<bool> stop_preload{false};
     std::vector<std::unique_ptr<Voice>> voices;
     std::unordered_map<std::uint64_t, std::unique_ptr<MotorVoice>> motors;
     std::unordered_map<std::uint64_t, Voice*> crossing_voices;
