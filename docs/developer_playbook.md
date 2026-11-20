@@ -115,6 +115,15 @@ metroplex.exe --play-city=... --perf-ui-soak --perf-capture=out\shot\perf.txt --
 
 推測で直さず、前後を同じ条件で測る。静止画撮影のFPSを通常プレイの性能値として扱わない。FPSだけでなく自然終了、準備完了、画質・解像度、入力可能状態を分けて記録する。手順と落とし穴は [調査記録](records/performance-terrain-trees-2026-11-01.md)。`actual_population` が狙った街と合っているかを必ず確かめる。
 
+メインスレッドのどこが重いかは、管理者権限なしで使えるサンプリングプロファイラで見る。
+
+1. 行番号付きのPDBを出す構成にする（`main.cpp`・DX12レンダラー・地形だけに `/Zi` が付く）: `cmake -S . -B build\web-ui-release -DMETROPLEX_PROFILE_SYMBOLS=ON` → ビルド。
+2. `METROPLEX_SAMPLE_PROFILE=<出力ファイル>` を付けて `--perf-capture` の計測を走らせる。ウォームアップ解除から計測結果の書き出しまで、約1 msごとにメインスレッドを採取する。
+3. 出力は「待機の場所」「最初のエンジン行ごとの自己時間」「末端関数×呼び出し行」「別ファイルの呼び出し元」「行・関数ごとの包含時間」の表。待機（`ZwWaitForAlertByThreadId` など）が多いときは、ロック競合かGPU待ちを疑う。
+4. 終わったら `-DMETROPLEX_PROFILE_SYMBOLS=OFF` に戻す。
+
+移動中の見た目の変化は、`METROPLEX_PERF_MOTION_CAPTURE=<フレーム数>` で計測中に最大16枚撮れる（ファイル名にカメラ位置が入る）。同じ位置で止めて撮った画像と並べると、移動後に何が遅れて現れるかがわかる。
+
 ## よくある変更の最短経路
 
 | やること | 触る場所 | 確認 |
