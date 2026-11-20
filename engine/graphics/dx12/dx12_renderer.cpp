@@ -9934,7 +9934,7 @@ void Dx12Renderer::render_frame() {
         visual_tuning_.get(VisualTuningId::RenderPurpose)<3.F &&
         facade_feature_pixels>0.F &&
         terrain_debug_mode_==terrain::TerrainMaterialDebugMode::None && disaster_shake_[3]<=0.F;
-    const bool max_aerial_building_materials = visual_tuning_.get(VisualTuningId::RenderPurpose)==5.F &&
+    const bool max_aerial_building_materials = visual_tuning_.get(VisualTuningId::RenderPurpose)>=4.F &&
         !presentation_photo_ && !deterministic_capture_ && (gameplay_dof_ || photo_effects_[1] <= 0.F) &&
         terrain_debug_mode_==terrain::TerrainMaterialDebugMode::None && disaster_shake_[3]<=0.F &&
         output_facade_feature_pixels>0.F && output_facade_feature_pixels<=1.35F;
@@ -13881,7 +13881,9 @@ void Dx12Renderer::render_frame() {
         // Max still sorts nearby glazing. Allow the existing block batching
         // only for distant perspective panes, with the stricter six-pixel
         // threshold, and keep the exact path for photos and reference renders.
-        const bool max_distant_glass = visual_tuning_.get(VisualTuningId::RenderPurpose)==5.F &&
+        // XHigh (the top gameplay preset) shares the Max rule: its sorted path cost ~12 ms of CPU
+        // per frame for the same sub-6-pixel panes.
+        const bool max_distant_glass = visual_tuning_.get(VisualTuningId::RenderPurpose)>=4.F &&
             max_distant_glass_allowed(max_distant_glass_enabled(), glass_far_unsorted_mode_,
                 presentation_photo_ || (!gameplay_dof_ && photo_effects_[1]>0.F), deterministic_capture_,
                 camera_.projection==CameraProjection::Perspective);

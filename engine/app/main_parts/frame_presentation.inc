@@ -2433,7 +2433,7 @@
                         !startup_loading_active && !photo_mode &&
                         capture_accumulation_seconds <= 0.0 && !capture_sequence_dof &&
                         !photo_dof_test && !photo_focus_test && !metropolis_aerial_test &&
-                        effective_visual_tuning.get(graphics::VisualTuningId::RenderPurpose) == 5.0F &&
+                        effective_visual_tuning.get(graphics::VisualTuningId::RenderPurpose) >= 4.0F &&
                         graphics::visual_detail_feature_pixels(.35, static_cast<unsigned>(window.height()),
                             camera.distance, camera.vertical_fov, camera.world_height,
                             camera.projection == graphics::CameraProjection::Perspective) <= 1.35F;
