@@ -914,7 +914,18 @@
                     const auto activity_started = std::chrono::steady_clock::now();
                     road_activity_scene_changed = road_activity_worker.prepare(road_source,
                         terrain_heightfield, road_activity_bounds, road_activity_config);
+                    const auto activity_prepared = std::chrono::steady_clock::now();
                     completed_road_activity = road_activity_worker.poll();
+                    {
+                        static const bool diag_poll = GetEnvironmentVariableW(L"METROPLEX_DIAG_ACTOR_HANDOFF", nullptr, 0) != 0;
+                        if (diag_poll) {
+                            const auto activity_polled = std::chrono::steady_clock::now();
+                            const double prepare_ms = std::chrono::duration<double, std::milli>(activity_prepared - activity_started).count();
+                            const double poll_ms = std::chrono::duration<double, std::milli>(activity_polled - activity_prepared).count();
+                            if (prepare_ms > 1.5 || poll_ms > 1.5)
+                                core::log_format(core::LogLevel::Info, "ActivityPrepPoll prepare={:.2f} poll={:.2f} completed={}", prepare_ms, poll_ms, completed_road_activity.has_value());
+                        }
+                    }
                     if (road_activity_scene_changed && !road_activity_config.persistent_local_traffic) {
                         if (hovered_actor) { hovered_entity={}; hovered_actor.reset(); entity_pick_checked_at={}; preview_upload_required=true; }
                         inspectable_road_actors={};
@@ -929,8 +940,11 @@
                         const auto prev_hovered_actor_id = hovered_actor ?
                             std::optional<std::uint64_t>{hovered_entity.id} : std::nullopt;
                         hovered_actor.reset();
+                        static const bool diag_actor_handoff = GetEnvironmentVariableW(L"METROPLEX_DIAG_ACTOR_HANDOFF", nullptr, 0) != 0;
+                        const auto handoff_t0 = std::chrono::steady_clock::now();
                         inspectable_road_actors = std::move(completed_road_activity->instances);
                         entity_pick_index.actors(inspectable_road_actors);
+                        const auto handoff_t1 = std::chrono::steady_clock::now();
                         if (prev_hovered_actor_id) {
                             hovered_actor = entity_pick_index.actor(*prev_hovered_actor_id);
                             if (!hovered_actor) {
@@ -951,17 +965,27 @@
                         // Keep actors separate from trains/gates: a train pose
                         // must never copy and re-upload millions of unchanged
                         // actor vertices on the render thread.
+                        const auto handoff_t2 = std::chrono::steady_clock::now();
                         renderer.set_road_actor_mesh(std::move(completed_road_activity->mesh),
                             completed_road_activity->topology_hash,
                             completed_road_activity->actor_identity_signature,
                             completed_road_activity->interpolation_seconds);
+                        const auto handoff_t3 = std::chrono::steady_clock::now();
                         native_glass_record_actor_instances(inspectable_road_actors);
                         renderer.set_road_actor_instances(
                             inspectable_road_actors,
                             completed_road_activity->interpolation_seconds);
+                        if (diag_actor_handoff) {
+                            const auto handoff_t4 = std::chrono::steady_clock::now();
+                            const auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
+                            core::log_format(core::LogLevel::Info, "ActorHandoff pick_index={:.2f} pre_mesh={:.2f} set_mesh={:.2f} glass_record={:.2f} set_instances={:.2f} total={:.2f}",
+                                ms(handoff_t0, handoff_t1), ms(handoff_t1, handoff_t2), ms(handoff_t2, handoff_t3), 0.0, ms(handoff_t3, handoff_t4), ms(handoff_t0, handoff_t4));
+                        }
                     }
-                    frame_phases.road_activity_ms += std::chrono::duration<double, std::milli>(
-                        std::chrono::steady_clock::now() - activity_started).count();
+                    { const double activity_site_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - activity_started).count();
+                      frame_phases.road_activity_ms += activity_site_ms;
+                      static const bool diag_activity_site1 = GetEnvironmentVariableW(L"METROPLEX_DIAG_ACTOR_HANDOFF", nullptr, 0) != 0;
+                      if (diag_activity_site1 && activity_site_ms > 4.0) core::log_format(core::LogLevel::Info, "ActivitySiteSlow site=1 ms={:.2f}", activity_site_ms); }
                 }
                 const bool road_activity_bounds_changed =
                     road_activity_bounds.minimum_x != cached_road_activity_bounds.minimum_x ||
@@ -1119,8 +1143,10 @@
                     cached_road_activity_visual_tick = utility_tick;
                     cached_road_activity_bounds = road_activity_bounds;
                     cached_road_activity_visibility = road_activity_visibility;
-                    frame_phases.road_activity_ms += std::chrono::duration<double, std::milli>(
-                        std::chrono::steady_clock::now() - activity_started).count();
+                    { const double activity_site_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - activity_started).count();
+                      frame_phases.road_activity_ms += activity_site_ms;
+                      static const bool diag_activity_site2 = GetEnvironmentVariableW(L"METROPLEX_DIAG_ACTOR_HANDOFF", nullptr, 0) != 0;
+                      if (diag_activity_site2 && activity_site_ms > 4.0) core::log_format(core::LogLevel::Info, "ActivitySiteSlow site=2 ms={:.2f}", activity_site_ms); }
                 }
                 const bool rail_motion_interpolation_active =
                     rail_service_train_visuals_active &&
@@ -1491,8 +1517,10 @@
                                 road_activity_config.compact_instances ?
                                     &synchronous_actor_instances : nullptr);
                         }
-                        frame_phases.road_activity_ms += std::chrono::duration<double, std::milli>(
-                            std::chrono::steady_clock::now() - activity_started).count();
+                        { const double activity_site_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - activity_started).count();
+                          frame_phases.road_activity_ms += activity_site_ms;
+                          static const bool diag_activity_site3 = GetEnvironmentVariableW(L"METROPLEX_DIAG_ACTOR_HANDOFF", nullptr, 0) != 0;
+                          if (diag_activity_site3 && activity_site_ms > 4.0) core::log_format(core::LogLevel::Info, "ActivitySiteSlow site=3 ms={:.2f}", activity_site_ms); }
                         if (update_road_actors) {
                             renderer.set_road_actor_mesh(std::move(synchronous_road_activity));
                             if (road_activity_config.compact_instances) {
