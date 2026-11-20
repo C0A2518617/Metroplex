@@ -40,6 +40,8 @@ enum class AudioAssetId : std::uint32_t {
     RailMelody06, RailMelody07, RailMelody08, RailMelody09,
     RailDoorMoving, RailDoorLock, TrainClickety,
     RailVoiceApproach, RailVoiceBoarding, RailVoiceDoorClosing,
+    TrafficBed, CarIdle, CarPass1, CarPass2, CarPassFast, CarHorn, CarHornDouble,
+    SelectResidential, SelectCommercial, SelectIndustrial, SelectCivic, SelectStation, SelectPark,
 };
 
 struct AudioWorldPosition { float x = 0.0F; float y = 0.0F; float z = 0.0F; };
@@ -80,7 +82,7 @@ struct AudioPlaybackRequest {
 };
 
 struct MusicTransition { std::uint32_t fade_out_ms = 800; std::uint32_t fade_in_ms = 1200; bool crossfade = true; float gain = 1.0F; };
-struct AmbientMix { float density = 0.0F; float industrial = 0.0F; float waterfront = 0.0F; float rail = 0.0F; };
+struct AmbientMix { float density = 0.0F; float industrial = 0.0F; float waterfront = 0.0F; float rail = 0.0F; float traffic = 0.0F; };
 
 class IAudioBackend {
 public:

@@ -1666,6 +1666,14 @@ private:
     std::size_t building_texture_bytes_ = 0;
     std::unique_ptr<TexturePoolRuntime> texture_pool_runtime_;
     std::uint64_t texture_pool_generation_ = 0;
+    // Debounced view of texture_pool_generation_ for the static shadow cache key:
+    // streaming uploads arrive over dozens of frames and each one used to
+    // invalidate every cascade (~19 ms GPU per frame in Hachiyo).
+    UINT shadow_static_stagger_cursor_ = 0U;
+    std::uint64_t shadow_texture_generation_seen_ = 0;
+    std::uint64_t shadow_texture_generation_applied_ = 0;
+    std::uint64_t shadow_texture_generation_seen_frame_ = 0;
+    std::uint64_t shadow_texture_generation_applied_frame_ = 0;
     std::uint64_t texture_pool_descriptor_generation_ = UINT64_MAX;
     std::uint64_t prop_atlas_reference_key_ = UINT64_MAX;
     bool material_requests_dirty_ = true;

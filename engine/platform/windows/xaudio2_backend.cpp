@@ -815,6 +815,8 @@ void XAudio2Backend::set_ambient_mix(const AmbientMix& mix) noexcept {
     impl_->set_loop_gain(AudioAssetId::AmbientWaterfront,
         ambient_gain(AudioAssetId::AmbientWaterfront,
             bus * std::clamp(mix.waterfront, 0.0F, 1.0F) * 0.48F));
+    impl_->set_loop_gain(AudioAssetId::TrafficBed,
+        bus * std::clamp(mix.traffic, 0.0F, 1.0F) * 0.80F);
     impl_->set_loop_gain(AudioAssetId::AmbientRailStation,
         ambient_gain(AudioAssetId::AmbientRailStation,
             bus * std::clamp(mix.rail, 0.0F, 1.0F) * 0.40F));

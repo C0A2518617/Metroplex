@@ -10953,7 +10953,35 @@ void Dx12Renderer::render_frame() {
             road_shadow_publication_ = active_road_pages_revision_;
             road_shadow_refresh_after_ = shadow_now + std::chrono::milliseconds{180};
         }
-        for(UINT cascade=0;cascade<active_cascades;++cascade) {
+        {
+            const auto now_frame = frame_serial();
+            if (texture_pool_generation_ != shadow_texture_generation_seen_) {
+                shadow_texture_generation_seen_ = texture_pool_generation_;
+                shadow_texture_generation_seen_frame_ = now_frame;
+            }
+            // Exact captures apply immediately; streaming waits for the uploads to
+            // settle (12 frames) but never lags more than 180 frames.
+            if (shadow_texture_generation_applied_ != shadow_texture_generation_seen_ &&
+                (presentation_photo_ || deterministic_capture_ ||
+                    now_frame - shadow_texture_generation_seen_frame_ >= 12U ||
+                    now_frame - shadow_texture_generation_applied_frame_ >= 180U)) {
+                shadow_texture_generation_applied_ = shadow_texture_generation_seen_;
+                shadow_texture_generation_applied_frame_ = now_frame;
+            }
+        }
+        // Geometry-only invalidations (no cold/config/light change) are spread
+        // across frames: at most one cascade re-renders its static depth per frame,
+        // in rotating order. A full three-cascade redraw cost ~19 ms of GPU time
+        // and repeated on consecutive frames while pages streamed in.
+        const bool allow_static_shadow_stagger = shadow_cache_enabled_ && !presentation_photo_ &&
+            !deterministic_capture_ && disaster_shake_[3] <= 0.F && active_cascades > 1U &&
+            std::all_of(rendered_shadow_cascade_valid_.begin(),
+                rendered_shadow_cascade_valid_.begin() + active_cascades, [](bool v) { return v; });
+        bool static_shadow_redraw_granted = false;
+        const UINT static_shadow_order_start = shadow_static_stagger_cursor_ % active_cascades;
+        shadow_static_stagger_cursor_ = (static_shadow_order_start + 1U) % active_cascades;
+        for(UINT cascade_order=0;cascade_order<active_cascades;++cascade_order) {
+        const UINT cascade=(cascade_order+static_shadow_order_start)%active_cascades;
         auto& shadow_key=shadow_key_scratch_[cascade];
         std::array<std::size_t,5> segment_ends{};
         shadow_key.clear();
@@ -10986,13 +11014,26 @@ void Dx12Renderer::render_frame() {
         // array must invalidate cached static depth even when slice ids and
         // caster geometry happen to be unchanged.
         shadow_key.push_back(building_texture_slices_);
-        shadow_key.push_back(texture_pool_generation_);
+        shadow_key.push_back(shadow_texture_generation_applied_);
         shadow_key.push_back(building_texture_bytes_);
         shadow_key.push_back(reinterpret_cast<std::uintptr_t>(building_texture_array_.Get()));
         shadow_key.push_back(road_texture_slices_);
         shadow_key.push_back(road_texture_bytes_);
         shadow_key.push_back(reinterpret_cast<std::uintptr_t>(road_texture_array_.Get()));
         segment_ends[0]=shadow_key.size();
+        static const bool diag_shadow_config = GetEnvironmentVariableW(L"METROPLEX_DIAG_SHADOW_CONFIG", nullptr, 0) != 0;
+        if (cascade == 0U && diag_shadow_config) {
+            // Diagnostic only: report which config-key entry changed since the last frame.
+            static std::vector<std::uint64_t> previous_config;
+            const std::vector<std::uint64_t> current_config(shadow_key.begin(), shadow_key.begin() + segment_ends[0]);
+            if (!previous_config.empty() && previous_config.size() == current_config.size()) {
+                for (std::size_t i = 0U; i < current_config.size(); ++i)
+                    if (previous_config[i] != current_config[i])
+                        core::log_format(core::LogLevel::Info, "ShadowConfigDiff frame={} index={} old={} new={}",
+                            frame_serial(), i, previous_config[i], current_config[i]);
+            }
+            previous_config = current_config;
+        }
         for(float value:cascade_constants[cascade])
             shadow_key.push_back(std::bit_cast<std::uint32_t>(value));
         segment_ends[1]=shadow_key.size();
@@ -11313,6 +11354,19 @@ void Dx12Renderer::render_frame() {
         frame_metrics_.shadow_invalidation_reasons[cascade]=sun_shadow_dependency_changes(
             shadow_cache_keys_[cascade],shadow_key_segment_ends_[cascade],
             shadow_key,segment_ends,shadow_cache_enabled_);
+        {
+            const auto reasons=frame_metrics_.shadow_invalidation_reasons[cascade];
+            if (allow_static_shadow_stagger && reasons!=0U && (reasons&7U)==0U &&
+                !defer_shadow_cascade[cascade]) {
+                if (static_shadow_redraw_granted) {
+                    // Keep the previous key and tile snapshots: this cascade stays
+                    // marked dirty and is retried next frame.
+                    defer_shadow_cascade[cascade]=true;
+                    continue;
+                }
+                static_shadow_redraw_granted=true;
+            }
+        }
         auto& old_tiles=shadow_tile_snapshots_[cascade];
         const auto old_offsets=shadow_tile_key_offsets_[cascade];
         const auto& old_key=shadow_cache_keys_[cascade];

@@ -81,6 +81,33 @@
                     }
                     if (nearest_selection) {
                         world_selection.select(nearest_selection); player_ui.select(nearest_selection.id, nearest_selection.generation);
+                        {
+                            // Per-category select cue: what you click sounds like what it is.
+                            auto cue_asset = audio::AudioAssetId::None;
+                            switch (nearest_selection.kind) {
+                            case ui::SelectionKind::Building:
+                                if (const auto* picked = parcel_buildings.find_building_id(nearest_selection.id)) {
+                                    switch (picked->land_use) {
+                                    case building::BuildingUse::Residential: cue_asset = audio::AudioAssetId::SelectResidential; break;
+                                    case building::BuildingUse::Industrial: cue_asset = audio::AudioAssetId::SelectIndustrial; break;
+                                    case building::BuildingUse::Commercial:
+                                    case building::BuildingUse::Office:
+                                    case building::BuildingUse::Mixed: cue_asset = audio::AudioAssetId::SelectCommercial; break;
+                                    }
+                                } else cue_asset = audio::AudioAssetId::SelectResidential;
+                                break;
+                            case ui::SelectionKind::Parcel: cue_asset = audio::AudioAssetId::SelectResidential; break;
+                            case ui::SelectionKind::Civic: case ui::SelectionKind::Municipality: cue_asset = audio::AudioAssetId::SelectCivic; break;
+                            case ui::SelectionKind::Station: case ui::SelectionKind::Depot: cue_asset = audio::AudioAssetId::SelectStation; break;
+                            case ui::SelectionKind::Utility: cue_asset = audio::AudioAssetId::SelectIndustrial; break;
+                            case ui::SelectionKind::Tree: cue_asset = audio::AudioAssetId::SelectPark; break;
+                            default: break;
+                            }
+                            const auto& select_audio_settings = audio_system.settings();
+                            if (cue_asset != audio::AudioAssetId::None && !select_audio_settings.muted)
+                                (void)audio_backend.play({cue_asset, audio::make_audio_event(audio::AudioEventType::UiConfirm, utility_tick),
+                                    select_audio_settings.master * select_audio_settings.ui});
+                        }
                         if (nearest_selection.kind == ui::SelectionKind::Road) { selected = nearest_selection.id; road_cache.set_selected(selected); }
                         (void)game_session.record_action(game::TutorialAction::EntityInspected, utility_tick);
                     } else { player_ui.selected_entity.reset(); notification_feed.push("Nothing to inspect here", ui::NotificationSeverity::Info, utility_tick); }

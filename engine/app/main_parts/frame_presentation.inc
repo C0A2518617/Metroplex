@@ -2757,11 +2757,46 @@
                     }
                 }
                 audio_backend.update_level_crossings(level_crossing_emitters);
+                // Traffic bed follows how many vehicles are actually around, fading as the camera rises.
+                const float traffic_audio_level = std::clamp(
+                    static_cast<float>(reported_road_activity.vehicle_count) / 60.0F, 0.0F, 1.0F) *
+                    std::clamp(1.0F - static_cast<float>(camera.world_height) / 900.0F, 0.0F, 1.0F);
+                {
+                    // Occasional passing cars and horns near the listener (real-time cadence).
+                    static float car_audio_timer = 2.0F;
+                    static std::uint32_t car_audio_rng = 0x9E3779B9U;
+                    const auto next_unit = [&]() {
+                        car_audio_rng = car_audio_rng * 1664525U + 1013904223U;
+                        return static_cast<float>(car_audio_rng >> 8) / 16777216.0F;
+                    };
+                    car_audio_timer -= static_cast<float>(frame_delta);
+                    const auto& car_audio_settings = audio_system.settings();
+                    if (car_audio_timer <= 0.0F) {
+                        car_audio_timer = 2.5F + next_unit() * 6.0F / std::max(0.25F, traffic_audio_level + 0.25F);
+                        if (!car_audio_settings.muted && traffic_audio_level > 0.08F && camera.world_height < 260.0) {
+                            const float roll = next_unit();
+                            const auto asset = roll < 0.12F ? audio::AudioAssetId::CarHorn :
+                                roll < 0.18F ? audio::AudioAssetId::CarHornDouble :
+                                roll < 0.50F ? audio::AudioAssetId::CarPass1 :
+                                roll < 0.80F ? audio::AudioAssetId::CarPass2 : audio::AudioAssetId::CarPassFast;
+                            const float angle = next_unit() * 6.2831853F;
+                            const float distance = 18.0F + next_unit() * 70.0F;
+                            auto event = audio::make_audio_event(audio::AudioEventType::TrainPass, utility_tick);
+                            event.world_position = audio::AudioWorldPosition{
+                                static_cast<float>(audio_listener[0]) + std::cos(angle) * distance,
+                                static_cast<float>(audio_listener[1]) - 6.0F,
+                                static_cast<float>(audio_listener[2]) + std::sin(angle) * distance};
+                            (void)audio_backend.play({asset, event,
+                                (0.45F + 0.55F * traffic_audio_level) * car_audio_settings.master * car_audio_settings.effects});
+                        }
+                    }
+                }
                 audio_system.set_ambient_mix({std::clamp(static_cast<float>(population) / 25'000.0F, 0.0F, 1.0F),
                     std::clamp(static_cast<float>(current_parcel_development_pressure()), 0.0F, 1.0F),
                     terrain_config.fixture == terrain::TerrainFixture::Coastal ||
                         terrain::terrain_fixture_is_japan(terrain_config.fixture) ? 1.0F : 0.0F,
-                    std::clamp(static_cast<float>(rail_network.services().size()) / 8.0F, 0.0F, 1.0F)});
+                    std::clamp(static_cast<float>(rail_network.services().size()) / 8.0F, 0.0F, 1.0F),
+                    traffic_audio_level});
                 // Presentation cooldowns advance with real frames, independent
                 // of simulation pause and speed. Drain once per frame so an
                 // audio-test message cannot advance the cooldown twice.
