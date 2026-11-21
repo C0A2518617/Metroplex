@@ -35,10 +35,47 @@ inline void append_terrain_material_field_sample(std::vector<std::uint32_t>& out
             terrain::terrain_shore_elevation_proximity(h,static_cast<float>(surface.water_surface),type));
         visual=terrain::pack_terrain_visual(true,type,proximity,curvature);
     }
+    // The legacy Coastal recipe has no authored surface, so its beach exists
+    // only in the near pages' per-vertex classification and the far ground
+    // ends in a hard grass-to-water line. Classify the shoreline here from
+    // the physical height: planar-bank distance is continuous across the
+    // waterline and agrees with the sea level the water meshes use.
+    bool legacy_shore=false;
+    double legacy_bank=0.0;
+    if (!surface.available && heightfield.config().fixture==terrain::TerrainFixture::Coastal &&
+        !terrain::terrain_generator_is_japanese_coast(heightfield.config().generator_version)) {
+        const double sea=heightfield.config().water_level+0.02;
+        const double slope=std::max(0.02,std::hypot((e-w)/16.0,(s-n)/16.0));
+        legacy_bank=(static_cast<double>(h)-sea)/slope;
+        bool near_sea=h<=sea;
+        if (!near_sea && legacy_bank<110.0) {
+            // Flat lowland also has a small height-over-slope estimate, so a
+            // real water sample must lie within reach down the gradient.
+            const double gx=-(e-w), gz=-(s-n), length=std::hypot(gx,gz);
+            const double ux=length>1e-6 ? gx/length : -1.0, uz=length>1e-6 ? gz/length : 0.0;
+            for (const double reach : {40.0,110.0})
+                if (heightfield.sample_render_height(wx+ux*reach,wz+uz*reach)<=sea) { near_sea=true; break; }
+        }
+        if (near_sea) {
+            const auto type=terrain::WaterBodyType::Ocean;
+            const float proximity=h<=sea ? 0.F : std::max(
+                static_cast<float>(legacy_bank/terrain::terrain_shore_width(heightfield.config().fixture,type)),
+                terrain::terrain_shore_elevation_proximity(h,static_cast<float>(sea),type));
+            visual=terrain::pack_terrain_visual(true,type,std::min(1.F,proximity),curvature);
+            legacy_bank=std::clamp(h<=sea ? -std::abs(legacy_bank) : legacy_bank,-160.0,160.0);
+            legacy_shore=true;
+        } else {
+            // Same dry classification the page vertices carry, so the field
+            // has no valid/invalid edge for the shader to blend across.
+            visual=terrain::pack_terrain_visual(false,terrain::WaterBodyType::Lake,1.F,curvature);
+            legacy_shore=true;
+            legacy_bank=terrain::terrain_shore_width(heightfield.config().fixture,terrain::WaterBodyType::Ocean)*1.1;
+        }
+    }
     // The packed visual occupies eight bits. Keep authored validity in
     // bit 8 so a field that crosses its finite atlas cannot paint the
     // un-authored exterior with the fallback OpenLand classification.
-    if (surface.available) visual |= 0x100U;
+    if (surface.available || legacy_shore) visual |= 0x100U;
     const float dx=(e-w)/16.0F, dz=(s-n)/16.0F;
     const float inverse_length=1.0F/std::sqrt(1.0F+dx*dx+dz*dz);
     const auto snorm=[](float value) {
@@ -48,8 +85,11 @@ inline void append_terrain_material_field_sample(std::vector<std::uint32_t>& out
     out.push_back(visual);
     out.push_back(static_cast<std::uint32_t>(snorm(-dx*inverse_length)) |
         (static_cast<std::uint32_t>(snorm(-dz*inverse_length))<<16U));
-    double bank = surface.available ? std::clamp(surface.river_bank_distance,-1000000.0,1000000.0) : 1000000.0;
-    if (surface.available && heightfield.config().generator_version==terrain::terrain_generator_natural_version &&
+    double bank = surface.available ? std::clamp(surface.river_bank_distance,-1000000.0,1000000.0) :
+        legacy_shore ? legacy_bank : 1000000.0;
+    if (surface.available && (heightfield.config().generator_version==terrain::terrain_generator_natural_version ||
+        (heightfield.config().fixture==terrain::TerrainFixture::Coastal &&
+            !terrain::terrain_generator_is_japanese_coast(heightfield.config().generator_version))) &&
         std::abs(bank)<160.0) {
         // The Natural recipe interpolates a coarse distance grid, so its bank
         // distance does not reach zero at the shoreline and carries the grid's

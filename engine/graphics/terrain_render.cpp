@@ -377,6 +377,7 @@ std::uint8_t encode_terrain_sample(const terrain::TerrainPage& source,
 
     float nearest_proximity=1.F;
     auto water_type=terrain::WaterBodyType::Lake;
+    float nearest_surface=0.F, nearest_width=1.F;
     // Authored interiors well outside their banks need no neighborhood search.
     // Legacy standing water is bounded by its configured surface elevation.
     const bool search=authored.available ? std::abs(authored.river_bank_distance)<memo.shoreline_width*1.5 :
@@ -396,7 +397,10 @@ std::uint8_t encode_terrain_sample(const terrain::TerrainPage& source,
             std::max(.001F,height-wet_height),0.F,1.F);
         const float proximity=std::max(distance*crossing/width,
             terrain::terrain_shore_elevation_proximity(height,classified.surface_level,classified.type));
-        if(proximity<nearest_proximity) { nearest_proximity=proximity;water_type=classified.type; }
+        if(proximity<nearest_proximity) {
+            nearest_proximity=proximity;water_type=classified.type;
+            nearest_surface=classified.surface_level;nearest_width=width;
+        }
     };
     if(search) {
         // Predict the shoreline on the local height gradient, then verify a
@@ -420,8 +424,20 @@ std::uint8_t encode_terrain_sample(const terrain::TerrainPage& source,
             for(const auto offset:std::array<std::array<int,2>,4>{{{{-1,0}},{{1,0}},{{0,-1}},{{0,1}}}})
                 probe(offset[0]*4*memo.shoreline_sample_step,offset[1]*4*memo.shoreline_sample_step);
     }
-    if(nearest_proximity<1.F)
+    if(nearest_proximity<1.F) {
+        // The probe offsets are whole samples, so their distance advances in
+        // sample-sized steps and the beach edge becomes a staircase. A real
+        // water neighbour is confirmed; the height over its surface divided
+        // by the local slope is the continuous distance to the waterline.
+        const double slope=std::hypot((e-w)/(2*spacing),(s-n)/(2*spacing));
+        if(slope>.002 && std::isfinite(slope)) {
+            const float continuous=static_cast<float>(std::max(0.0,
+                (static_cast<double>(height)-nearest_surface)/slope))/nearest_width;
+            nearest_proximity=std::min(1.F,std::max(continuous,
+                terrain::terrain_shore_elevation_proximity(height,nearest_surface,water_type)));
+        }
         return terrain::pack_terrain_visual(true,water_type,nearest_proximity,curvature);
+    }
     if(authored.available && !authored.water)
         return terrain::pack_terrain_visual_land_cover(authored.land_cover,curvature);
     return terrain::pack_terrain_visual(false,water_type,1.F,curvature);
