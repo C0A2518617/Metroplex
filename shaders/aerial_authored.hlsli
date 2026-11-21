@@ -192,7 +192,10 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
         if(nightWindowMode()!=0U && (analyticPane || window) && abs(normal.y)<.45f) {
             float selected; float3 tint;
             detailedNightWindow(input,normal,use,selected,tint);
-            lit+=tint*selected*windowOpening*2.0f*nightFactor*disasterTuning.w*nightWindowEmissionScale();
+            // Cinematic presets: 2.0 left the aerial windows ~40% brighter than
+            // the full shader's across the switch (night luma ratio 1.40); .6
+            // brings it to ~1.06. Other presets keep the original gain.
+            lit+=tint*selected*windowOpening*(cinemaEnabled()?.6f:2.0f)*nightFactor*disasterTuning.w*nightWindowEmissionScale();
             // The shared averaged palette/occupancy replaces legacy monochrome
             // pane emission, including when the close shader hands off here.
             emission=0.0f;
