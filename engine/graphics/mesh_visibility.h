@@ -264,7 +264,10 @@ public:
             maximum += value * equation[axis];
         }
         // A small world-space expansion protects edge geometry from roundoff.
-        if (std::isfinite(maximum) && maximum < -margins_[plane]) return false;
+        // Same as isfinite(maximum) && maximum < -margin (margins are finite
+        // and positive), without MSVC's out-of-line _dtest call: this test
+        // runs for every actor instance and range each frame.
+        if (maximum < -margins_[plane] && maximum > -std::numeric_limits<double>::infinity()) return false;
     }
     return true;
     }
@@ -280,7 +283,8 @@ public:
         // Every point in the box is on the accepted side of this plane. Use
         // the same expansion as visible(), so a bulk-accepted chunk is exactly
         // a conservative union of its per-instance tests.
-        if (!std::isfinite(minimum) || minimum < -margins_[plane]) return false;
+        if (!(minimum > -std::numeric_limits<double>::infinity() &&
+                minimum < std::numeric_limits<double>::infinity()) || minimum < -margins_[plane]) return false;
     }
     return true;
     }

@@ -278,6 +278,11 @@
 #include "engine/app/crash_diagnostics.h"
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
     using namespace metroplex;
+    // METROPLEX_SAMPLE_PROFILE_FROM_START=1 samples the load as well; the
+    // later start at warmup release is then ignored.
+    if (wchar_t from_start[2]{}; GetEnvironmentVariableW(L"METROPLEX_SAMPLE_PROFILE_FROM_START", from_start, 2U) == 1U &&
+        from_start[0] == L'1')
+        metroplex::app::sampling_profiler_start();
 #include "engine/app/main_parts/startup_options.inc"
     app::install_unhandled_exception_handler({
         runtime_paths.log_root,
