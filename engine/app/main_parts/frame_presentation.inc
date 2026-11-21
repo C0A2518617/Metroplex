@@ -2873,12 +2873,13 @@
                     const auto path = perf_capture_path.string() + std::format(".lod-{:03}.bmp", perf_lod_sequence_frame);
                     if (renderer.request_frame_capture(path)) {
                         std::ofstream manifest(perf_capture_path.string() + ".lod.csv", std::ios::app);
-                        if (!perf_lod_sequence_frame) manifest << "frame,x,z,distance,world_height,detail_band,metro_band,terrain_pages,water_pages,resident_pages\n";
+                        if (!perf_lod_sequence_frame) manifest << "frame,x,z,distance,world_height,detail_band,metro_band,terrain_pages,water_pages,resident_pages,overview_hash,zoom_step,zoom_tile\n";
                         manifest << perf_lod_sequence_frame << ',' << camera.center_x << ',' << camera.center_y << ','
                             << camera.distance << ',' << camera.world_height << ',' << static_cast<unsigned>(visual_road_band) << ','
                             << static_cast<unsigned>(stable_metro_band) << ',' << renderer.active_terrain_page_count() << ','
                             << renderer.frame_metrics().visible_water_pages << ','
-                            << terrain_heightfield.resident_pages().size() << '\n';
+                            << terrain_heightfield.resident_pages().size() << ',' << (metro_overview_hash & 0xffffU) << ','
+                            << zoom_visual_step << ',' << zoom_tile_size << '\n';
                         ++perf_lod_sequence_frame;
                         if (perf_lod_sequence_frame == 120U) perf_lod_settle_start = rendered_frames;
                     }

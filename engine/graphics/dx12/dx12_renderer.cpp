@@ -12498,7 +12498,8 @@ void Dx12Renderer::render_frame() {
     // V5's terrain carries the same clipped shoreline and water elevation in
     // every LOD. A second resident surface would reintroduce page-boundary
     // changes and competing depth ownership when entering Close.
-    const bool draw_resident_water = !terrain_owns_water_surface_ && !underground_view_ && water_pipeline_state_ && water_scene_copy_ &&
+    static const bool diag_no_resident_water = GetEnvironmentVariableW(L"METROPLEX_DIAG_NO_RESIDENT_WATER", nullptr, 0) != 0;
+    const bool draw_resident_water = !diag_no_resident_water && !terrain_owns_water_surface_ && !underground_view_ && water_pipeline_state_ && water_scene_copy_ &&
         resident_water_draw_candidate(experimental_visible_water_,has_continuous_water,
             draw_detailed_water,has_paged_water,has_visible_water_pages,has_legacy_water);
     // A continuous sheet already owns the entire sea. The legacy safety plane
