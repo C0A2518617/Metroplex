@@ -1,10 +1,13 @@
 #pragma once
 #include "engine/graphics/road_render.h"
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <future>
 #include <limits>
 #include <map>
 #include <cstring>
+#include <thread>
 #include <unordered_map>
 
 namespace metroplex::graphics {
@@ -108,6 +111,7 @@ public:
         reused = rebuilt = 0;
         blocks_.resize((mesh.indices.size() + block_indices - 1) / block_indices);
         const auto current = std::as_bytes(std::span<const RoadRenderVertex>(mesh.vertices));
+        std::vector<std::size_t> stale;
         for (std::size_t b = 0; b < blocks_.size(); ++b) {
             auto& block = blocks_[b];
             const auto source = std::span<const std::uint32_t>(mesh.indices).subspan(
@@ -121,12 +125,35 @@ public:
                     std::memcmp(current.data() + offset, previous_vertices.data() + offset, end - offset) == 0;
             }
             if (same) { ++reused; continue; }
+            stale.push_back(b);
+        }
+        // Blocks are independent, so a city load (Hachiyo: ~3,800 blocks,
+        // ~1.8 s serial) builds them on worker threads; each block's result
+        // is the same as the serial build.
+        const auto rebuild = [&](std::size_t b) {
+            auto& block = blocks_[b];
+            const auto source = std::span<const std::uint32_t>(mesh.indices).subspan(
+                b * block_indices, std::min(block_indices, mesh.indices.size() - b * block_indices));
             block.source.assign(source.begin(), source.end());
             const auto limits = std::minmax_element(source.begin(), source.end());
             block.minimum_vertex = *limits.first; block.maximum_vertex = *limits.second;
             block.spatial = spatial_mesh_ranges(mesh, b * block_indices, source.size());
-            ++rebuilt;
+        };
+        if (stale.size() >= 64U) {
+            const auto workers = std::clamp<std::size_t>(std::thread::hardware_concurrency(), 2U, 16U);
+            std::atomic<std::size_t> next{0U};
+            std::vector<std::future<void>> jobs;
+            jobs.reserve(workers);
+            for (std::size_t worker = 0; worker < workers; ++worker)
+                jobs.push_back(std::async(std::launch::async, [&] {
+                    for (std::size_t item = next.fetch_add(1U); item < stale.size(); item = next.fetch_add(1U))
+                        rebuild(stale[item]);
+                }));
+            for (auto& job : jobs) job.get();
+        } else {
+            for (const auto b : stale) rebuild(b);
         }
+        rebuilt = stale.size();
         struct Tile { MeshVisibilityRange bounds; std::uint32_t cursor = 0; };
         std::unordered_map<std::pair<int,int>, Tile, SpatialTileKeyHash> tiles;
         std::size_t tile_count = 0;

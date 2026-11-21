@@ -118,7 +118,7 @@ metroplex.exe --play-city=... --perf-ui-soak --perf-capture=out\shot\perf.txt --
 メインスレッドのどこが重いかは、管理者権限なしで使えるサンプリングプロファイラで見る。
 
 1. 行番号付きのPDBを出す構成にする（`main.cpp`・DX12レンダラー・地形だけに `/Zi` が付く）: `cmake -S . -B build\web-ui-release -DMETROPLEX_PROFILE_SYMBOLS=ON` → ビルド。
-2. `METROPLEX_SAMPLE_PROFILE=<出力ファイル>` を付けて `--perf-capture` の計測を走らせる。ウォームアップ解除から計測結果の書き出しまで、約1 msごとにメインスレッドを採取する。
+2. `METROPLEX_SAMPLE_PROFILE=<出力ファイル>` を付けて `--perf-capture` の計測を走らせる。ウォームアップ解除から計測結果の書き出しまで、約1 msごとにメインスレッドを採取する。読み込みも含めるときは `METROPLEX_SAMPLE_PROFILE_FROM_START=1` も付ける（起動直後から採取する）。
 3. 出力は「待機の場所」「最初のエンジン行ごとの自己時間」「末端関数×呼び出し行」「別ファイルの呼び出し元」「行・関数ごとの包含時間」の表。待機（`ZwWaitForAlertByThreadId` など）が多いときは、ロック競合かGPU待ちを疑う。
 4. 終わったら `-DMETROPLEX_PROFILE_SYMBOLS=OFF` に戻す。
 
