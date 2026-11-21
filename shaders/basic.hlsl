@@ -1111,6 +1111,8 @@ PixelInput foliageBillboardVS(VertexInput input,FoliageInstanceInput instance,
     if (textured) input.assetMaterial |= forestImpostorMaterial;
     PixelInput output=foliageInstancedVS(input,instance);
     output.foliageNormal=worldNormal;
+    // Shadow pass: mark the solid fitted outline so its caster can be thinned.
+    if (!textured) output.roadSnowWear=-8.0f;
     if (textured) {
         // Use the optical axis for the impostor image and use the eye ray
         // above for parallax depth. The sampled image stays aligned with the
@@ -2101,6 +2103,15 @@ void prepareBakedLod(inout PixelInput input, bool aerial) {
 }
 void foliageDepthPS(PixelInput input) {
     if(bakedLodLow(input))discard; // source shadows do not change with camera LOD
+    // A far crown is cast as one opaque ellipse outline, while Near/Mid/Far
+    // card crowns cast only their leaf coverage (~1/3). Thin the outline to a
+    // comparable canopy transmittance; the shadow filter averages the pattern,
+    // so a distant stand no longer shades the ground much darker than near trees.
+    if (input.roadSnowWear < -7.0f) {
+        const uint2 texel=uint2(input.position.xy);
+        const float threshold=(float(hash_u32(texel.x^hash_u32(texel.y*0x9e3779b9U))&65535U)+.5f)/65536.0f;
+        clip(.55f-threshold);
+    }
     clipRetailOperation(input);
     // Clear glazing contributes only a little reflected colour; its room and
     // furniture must remain visible and must not receive a solid pane shadow.
