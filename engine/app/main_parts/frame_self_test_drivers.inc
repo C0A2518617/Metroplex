@@ -1622,6 +1622,67 @@
                 throw std::runtime_error("construction acceptance requires Web UI support");
 #endif
             }
+            // METROPLEX_WORLD_CYCLE=<n> stress test: create or load a different world
+            // every time the previous one is playable, n times, and fail if a load
+            // makes no progress for four minutes (the Coastal-after-Matsuzaki hang).
+            {
+                static const unsigned world_cycles = [] {
+                    wchar_t value[16]{};
+                    return GetEnvironmentVariableW(L"METROPLEX_WORLD_CYCLE", value, 16U) ?
+                        static_cast<unsigned>(std::wcstoul(value, nullptr, 10)) : 0U;
+                }();
+                // METROPLEX_WORLD_CYCLE_SETTLE=<frames> (default 240): switching sooner
+                // leaves the previous world's background jobs still running.
+                static const unsigned world_cycle_settle = [] {
+                    wchar_t value[16]{};
+                    return GetEnvironmentVariableW(L"METROPLEX_WORLD_CYCLE_SETTLE", value, 16U) ?
+                        static_cast<unsigned>(std::wcstoul(value, nullptr, 10)) : 240U;
+                }();
+                static unsigned world_cycle_step = 0U, world_cycle_stable = 0U;
+                static auto world_cycle_started = std::chrono::steady_clock::now();
+                if (world_cycles != 0U) {
+                    const bool cycle_ready = !startup_loading_active && construction_scene_ready;
+                    world_cycle_stable = cycle_ready ? world_cycle_stable + 1U : 0U;
+                    const auto waited = std::chrono::duration<double>(
+                        std::chrono::steady_clock::now() - world_cycle_started).count();
+                    if (!cycle_ready && waited > 240.0) {
+                        core::log_format(core::LogLevel::Error,
+                            "WORLD_CYCLE_STALL step {} waited {:.0f} s", world_cycle_step, waited);
+                        core::shutdown_logging();
+                        ExitProcess(3U);
+                    }
+                    if (cycle_ready && world_cycle_stable >= world_cycle_settle) {
+                        world_cycle_stable = 0U;
+                        if (world_cycle_step > 0U)
+                            core::log_format(core::LogLevel::Info, "WORLD_CYCLE_OK step {} in {:.1f} s",
+                                world_cycle_step, waited);
+                        if (++world_cycle_step > world_cycles) {
+                            core::log(core::LogLevel::Info, "WORLD_CYCLE_PASS");
+                            PostQuitMessage(0);
+                        } else {
+                            world_cycle_started = std::chrono::steady_clock::now();
+                            static constexpr std::array<const char*, 8U> plan{"JapaneseCoast", "Coastal",
+                                "NaturalTerrainV1", "LOAD", "JapaneseCoast", "Rolling", "LOAD", "Coastal"};
+                            const std::string_view what = plan[(world_cycle_step - 1U) % plan.size()];
+                            if (what == "LOAD") {
+                                if (const auto id = save_manager.continue_save_id()) {
+                                    core::log_format(core::LogLevel::Info, "WORLD_CYCLE step {} load", world_cycle_step);
+                                    (void)load_save_id(*id);
+                                }
+                            } else {
+                                core::log_format(core::LogLevel::Info, "WORLD_CYCLE step {} create {}",
+                                    world_cycle_step, what);
+                                player_ui.screen = ui::UiScreen::NewGameSetup;
+                                (void)select_pending_terrain_preset(what);
+                                pending_terrain_config.seed = 1000U + world_cycle_step * 7919U;
+                                create_new_world(app::new_world::Request{
+                                    std::format("cycle-{}", world_cycle_step), std::format("Cycle {}", world_cycle_step),
+                                    std::string(what), "Normal", "Empty", false});
+                            }
+                        }
+                    }
+                }
+            }
             if (window.consume_key(VK_F11)) {
                 if (window.key_down(VK_SHIFT)) housing_price_shortcut_pressed = true;
                 else (void)apply_window_fullscreen(!window.fullscreen());
