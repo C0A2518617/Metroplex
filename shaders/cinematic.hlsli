@@ -423,11 +423,19 @@ float3 cinemaWaterSky(float3 ray,float3 sun,float day,float night,float2 xz,
     if(cloudVisibility>0.0f && dispersedRay.y>.012f && eye.y<4400 && cloudAmount>.001f) {
         const CloudRegime reflectedRegime=cloudRegime(cloudAmount,wet,seconds);
         float column=0.0f;
-        [unroll] for(uint sampleIndex=0U;sampleIndex<4U;++sampleIndex) {
-            const float height=1250.0f+400.0f*float(sampleIndex);
+        // Each column sample is four value-noise lookups and was a quarter of
+        // the whole water shader. The reflection is already blurred, so the
+        // lower tiers integrate the same column with fewer heights (the
+        // weights still sum to one): Low 1, Medium 2, High and above 4.
+        const uint sampleCount=quality==0U ? 1U : quality==1U ? 2U : 4U;
+        [loop] for(uint sampleIndex=0U;sampleIndex<sampleCount;++sampleIndex) {
+            const float height=sampleCount==1U ? 1850.0f :
+                sampleCount==2U ? 1450.0f+800.0f*float(sampleIndex) :
+                1250.0f+400.0f*float(sampleIndex);
             const float travel=max(0.0f,height-eye.y)/dispersedRay.y;
             const float reach=1.0f-smoothstep(34000.0f,42000.0f,travel);
-            const float weight=sampleIndex==0U || sampleIndex==3U ? .15f : .35f;
+            const float weight=sampleCount==1U ? 1.0f : sampleCount==2U ? .5f :
+                (sampleIndex==0U || sampleIndex==3U ? .15f : .35f);
             column+=weight*reach*cloudColumn(eye.xz+dispersedRay.xz*min(travel,42000.0f),seconds,reflectedRegime);
         }
         const float mass=(1.0f-exp(-column*lerp(2.2f,1.3f,blur)))*lerp(.44f,.16f,blur)*cloudVisibility;
@@ -499,9 +507,12 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
     // Diagnostic 5 keeps the sky and sun but removes reflected clouds. Mode
     // 6 keeps clouds and removes only the direct solar specular term below.
     const float reflectedCloudAmount=METROPLEX_WATER_DIAGNOSTIC==5 ? 0.0f : cloudAmount;
-    const float3 reflected=cinemaWaterSky(reflectedDirection,sun,day,night,xz,
-        seconds,wet,reflectedCloudAmount,quality,cloudRay,eye,blur,
-        cachedSkyWeight>=.999f ? 0.0f : flatFresnel*smoothstep(0.0f,.25f,depth));
+    // Fully cached pixels multiply the analytic sky by zero below; skip it.
+    float3 reflected=0.0f.xxx;
+    [branch] if(cachedSkyWeight<.999f)
+        reflected=cinemaWaterSky(reflectedDirection,sun,day,night,xz,
+            seconds,wet,reflectedCloudAmount,quality,cloudRay,eye,blur,
+            flatFresnel*smoothstep(0.0f,.25f,depth));
     const float deepBlend=1.0f-exp(-depth*.10f);
     // Japanese waters: open sea is a deep navy-blue, bays and lakes a greener
     // grey-blue, rivers carry silt. Humid summer water is greener and more

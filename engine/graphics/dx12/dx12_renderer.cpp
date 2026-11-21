@@ -1534,6 +1534,7 @@ void Dx12Renderer::create_graphics_pipeline() {
     const auto foliage_transition_pixel_shader = read_binary_file(
         shader_directory / "foliage_transition_ps.cso");
     const auto pixel_shader = read_binary_file(shader_directory / "basic_ps.cso");
+    const auto water_pixel_shader = read_binary_file(shader_directory / "water_ps.cso");
     const auto overview_road_pixel_shader = read_binary_file(shader_directory / "overview_road_ps.cso");
     const auto authored_opaque_pixel_shader = read_binary_file(
         shader_directory / "authored_opaque_ps.cso");
@@ -1915,6 +1916,7 @@ void Dx12Renderer::create_graphics_pipeline() {
     throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&billboard_shadow_description,
         IID_PPV_ARGS(&foliage_billboard_shadow_pipeline_state_)),"CreateGraphicsPipelineState(foliage silhouette shadow)");
     auto water_description = pipeline_description;
+    water_description.PS = {water_pixel_shader.data(), water_pixel_shader.size()};
     water_description.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
     auto& water_blend = water_description.BlendState.RenderTarget[0];
     water_blend.BlendEnable = TRUE;

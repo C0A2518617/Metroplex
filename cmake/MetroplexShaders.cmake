@@ -215,7 +215,10 @@ function(metroplex_add_shader_targets)
         add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/overview_road_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E overviewRoadPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/overview_road_ps.cso"
             DEPENDS ${shader_inputs} VERBATIM)
-        add_custom_target(metroplex_overview_road_shader DEPENDS "${SHADER_OUTPUT_DIR}/overview_road_ps.cso")
+        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/water_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E waterPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/water_ps.cso"
+            DEPENDS ${shader_inputs} VERBATIM)
+        add_custom_target(metroplex_overview_road_shader DEPENDS "${SHADER_OUTPUT_DIR}/overview_road_ps.cso" "${SHADER_OUTPUT_DIR}/water_ps.cso")
         metroplex_shader_inputs(shader_inputs "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl")
         add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/authored_opaque_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E authoredOpaquePS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/authored_opaque_ps.cso"
@@ -599,6 +602,7 @@ function(metroplex_add_shader_targets)
             foliage_transition_ps.cso
             foliage_prepass_ps.cso
             basic_ps.cso
+            water_ps.cso
             overview_road_ps.cso
             authored_opaque_ps.cso
             authored_opaque_light_ps.cso

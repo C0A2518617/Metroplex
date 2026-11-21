@@ -5058,6 +5058,13 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     clip(is_vehicle_clear_glazing(input.traffic,input.roadFlags) ? -1.0f : 1.0f);
     return shadeSurface(input);
 }
+// Water pass entry. The generic entry can discard, which defers the depth
+// test until after shading; water never clips, so test depth first.
+[earlydepthstencil]
+float4 waterPS(PixelInput input) : SV_TARGET {
+    prepareBakedLod(input,false);
+    return shadeSurface(input);
+}
 
 #include "overview_road.hlsli"
 
