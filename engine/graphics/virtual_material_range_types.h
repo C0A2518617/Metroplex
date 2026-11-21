@@ -20,12 +20,25 @@ struct TerrainRange {
     bool mesh_dry=false;
 };
 struct Coverage;
+// Per-range atlas eligibility that does not depend on the camera: the water
+// proof and the epsilon-expanded bounds. The renderer rebuilds it when its
+// key (field and local-dry proofs) or the range storage changes; scanning
+// every range of every page recomputed both each frame.
+struct TerrainRangeEligibility {
+    std::uint64_t key[4]{};
+    const TerrainRange* data=nullptr;
+    std::size_t size=0;
+    bool valid=false;
+    std::vector<std::uint8_t> may_water;
+    std::vector<BoundsXZ> expanded;
+};
 struct TerrainRanges {
     std::shared_ptr<const Coverage> coverage;
     bool valid=false;
     std::vector<TerrainRange> ranges;
     bool field_dry=false;
     std::uint64_t field_hash=0;
+    mutable TerrainRangeEligibility eligibility;
 };
 
 }

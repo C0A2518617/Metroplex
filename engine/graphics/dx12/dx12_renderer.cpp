@@ -12929,22 +12929,40 @@ void Dx12Renderer::render_frame() {
                 (!virtual_material_screen_density_ && (!ranges.coverage || !ranges.coverage->valid))) {
                 atlas_rejections[1]+=ranges.ranges.size();return;
             }
-            for(const auto& range:ranges.ranges) {
-                auto eligibility=range;
-                eligibility.may_water=!virtual_material_cache::dry_with_field_proof(range,
-                    metro_ground_fallback_.virtual_ranges.field_dry,metro_ground_fallback_.virtual_ranges.field_hash,
-                    terrain_material_field_hash_);
-                if(eligibility.may_water && atlas.local_dry_hash==terrain_material_field_hash_) {
-                    const auto dry_bounds=expanded_virtual_bounds(range);
-                    eligibility.may_water=!atlas.local_dry.dry(dry_bounds.min_x,dry_bounds.min_z,
-                        dry_bounds.max_x,dry_bounds.max_z,range.mesh_dry);
+            // The water proof and expanded bounds depend only on the field
+            // proofs and the range itself, not on the camera.
+            auto& cached=ranges.eligibility;
+            const bool local_dry_usable=atlas.local_dry_hash==terrain_material_field_hash_;
+            const std::uint64_t key[4]{metro_ground_fallback_.virtual_ranges.field_dry ? 1U : 0U,
+                metro_ground_fallback_.virtual_ranges.field_hash,terrain_material_field_hash_,
+                local_dry_usable ? atlas.local_dry_hash^0x9e3779b97f4a7c15ULL : 0U};
+            if(!cached.valid || !std::equal(std::begin(key),std::end(key),std::begin(cached.key)) ||
+                cached.data!=ranges.ranges.data() || cached.size!=ranges.ranges.size()) {
+                cached.may_water.resize(ranges.ranges.size());
+                cached.expanded.resize(ranges.ranges.size());
+                for(std::size_t i=0;i<ranges.ranges.size();++i) {
+                    const auto& range=ranges.ranges[i];
+                    const auto expanded=expanded_virtual_bounds(range);
+                    bool may_water=!virtual_material_cache::dry_with_field_proof(range,
+                        metro_ground_fallback_.virtual_ranges.field_dry,metro_ground_fallback_.virtual_ranges.field_hash,
+                        terrain_material_field_hash_);
+                    if(may_water && local_dry_usable)
+                        may_water=!atlas.local_dry.dry(expanded.min_x,expanded.min_z,
+                            expanded.max_x,expanded.max_z,range.mesh_dry);
+                    cached.may_water[i]=may_water ? 1U : 0U;
+                    cached.expanded[i]=expanded;
                 }
-                if(eligibility.may_water){++atlas_rejections[0];continue;}
-                if(!eligibility.material_safe){++atlas_rejections[1];continue;}
+                std::copy(std::begin(key),std::end(key),std::begin(cached.key));
+                cached.data=ranges.ranges.data();cached.size=ranges.ranges.size();cached.valid=true;
+            }
+            for(std::size_t range_index=0;range_index<ranges.ranges.size();++range_index) {
+                const auto& range=ranges.ranges[range_index];
+                if(cached.may_water[range_index]){++atlas_rejections[0];continue;}
+                if(!range.material_safe){++atlas_rejections[1];continue;}
                 // Reject only a wholly outside finite AABB in front of the
                 // near plane. Homogeneous tests avoid division by uncertain W.
                 // This is cache eligibility only; native fallback still draws.
-                const auto b=expanded_virtual_bounds(range);
+                const auto& b=cached.expanded[range_index];
                 const auto owner_index=static_cast<std::size_t>(owner-material_owners.begin());
 
                 bool left=true,right=true,top=true,bottom=true,certain=true;
@@ -12958,6 +12976,12 @@ void Dx12Renderer::render_frame() {
                 }
                 if(certain && (left||right||top||bottom)){++atlas_rejections[4];continue;}
                 unsigned projection_rejection=0;
+                // choose_level reads may_water; only a range the proofs
+                // cleared needs a copy with that flag lowered.
+                virtual_material_cache::TerrainRange dry_copy;
+                const virtual_material_cache::TerrainRange* eligible=&range;
+                if(range.may_water){dry_copy=range;dry_copy.may_water=false;eligible=&dry_copy;}
+                const auto& eligibility=*eligible;
                 const int level=virtual_material_cache::choose_level(eligibility,projection_frame,
                     capture_path?&projection_rejection:nullptr,atlas.plan.base_metres(),virtual_material_screen_density_);
                 if(level<0){++atlas_rejections[2];if(capture_path)++atlas_projection_rejections[projection_rejection];continue;}
