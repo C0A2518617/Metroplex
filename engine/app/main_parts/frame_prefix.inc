@@ -629,6 +629,7 @@
             report_background_failures(road_lod_prewarm_jobs);
             report_background_failures(landscape_prewarm_jobs);
             report_background_failures(resident_landscape_jobs);
+            report_background_failures(resident_landscape_initial_jobs);
             solar_clock.advance(frame_delta, !startup_loading_active && !forced_time_of_day && game_active &&
                 ui::screen_allows_simulation(player_ui.screen) &&
                 player_ui.speed != ui::SimulationSpeed::Paused);

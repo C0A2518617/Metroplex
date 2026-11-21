@@ -2122,6 +2122,9 @@
             ~LandscapePrewarmStopGuard() noexcept { stop.request_stop(); }
         } landscape_prewarm_stop_guard{landscape_prewarm_stop};
         jobs::JobSystem resident_landscape_jobs(1U);
+        // Used only when a stale hot update from the previous world still holds the
+        // worker above, so a new world's first landscape never queues behind it.
+        jobs::JobSystem resident_landscape_initial_jobs(1U);
         const auto road_lod_index = [](graphics::CorridorRenderLod lod) noexcept {
             switch (lod) {
             case graphics::CorridorRenderLod::Near: return std::size_t{0U};

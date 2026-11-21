@@ -92,7 +92,7 @@
                             });
                         auto initial_ready = initial->get_future();
                         const bool worker_was_busy = resident_landscape_pending.valid();
-                        resident_landscape_jobs.submit_named("initial resident landscape",
+                        (worker_was_busy ? resident_landscape_initial_jobs : resident_landscape_jobs).submit_named("initial resident landscape",
                             [initial, coarse_started, worker_was_busy] {
                                 // A stale hot update from the previous world still
                                 // owns the single worker; the log shows how long the
