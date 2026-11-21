@@ -3634,6 +3634,13 @@ float4 shadeSurface(PixelInput input) {
         }
         float emissionSchedule = 1.0f;
         float3 emissionTint = float3(1.0f, 1.0f, 1.0f);
+        // Room schedules feed only emittedLight, which is scaled by
+        // nightFactor (cafes keep a .16 floor), and the class 7/8 interior
+        // trace. Skip the per-pane room hashes and radiance lookups in
+        // daylight, where they only ever produced a zero contribution.
+        const bool roomLightingVisible = nightFactor > 0.0f || referenceCafe ||
+            buildingClass == 7U || buildingClass == 8U;
+        [branch] if (roomLightingVisible) {
         if ((input.assetMaterial & (1U << 22U)) != 0U && !architecturalLighting &&
             (semanticPane || analyticPane || assetWindowGraphic)) {
             const uint use = (input.assetMaterial >> 16U) & 3U;
@@ -3648,6 +3655,7 @@ float4 shadeSurface(PixelInput input) {
             if (!assetWindowGraphic)
                 authoredEmissionMask *= detailedWindowRadiance(input,normal,use);
             authoredEmissionColor=0.7f.xxx;
+        }
         }
         if(referenceHouse && assetWindowGraphic) {
             emissionSchedule=houseRoomOccupancy(houseRoom(input.foliageNormal),
@@ -3972,38 +3980,44 @@ float4 shadeSurface(PixelInput input) {
                 step(.1f,sin(waterAnimationTime*4.4f+phase))) : 0.0f;
             authoredEmissionColor=float3(2.5f,.025f,.008f);
         }
-        const float semanticEmission=(nightWindowMode()!=0U && semanticPane && abs(normal.y)<.45f) ? .28f : 0.0f;
-        const float windowEmissionScale=(semanticPane || analyticPane || assetWindowGraphic ||
-            photographicPane || storefrontGlazing || publicGlazing) ? nightWindowEmissionScale() : 1.0f;
-        const float3 emittedLight = authoredEmissionColor * emissionTint *
-            authoredEmissionMask * max(emission,semanticEmission) * emissionSchedule * windowEmissionScale *
-            ((referenceCafe?max(nightFactor,.16f):nightFactor) * disasterTuning.w *
-                (steadySignLight?4.2f:3.10f));
-        // Authored windows become sub-pixel before their building bodies hand
-        // off to the metro overview. Carry the integrated room energy on broad
-        // vertical architectural surfaces during that interval. World cells
-        // are deterministic, so zoom and temporal jitter cannot make them
-        // blink; the low base term keeps the complete district silhouette.
-        const bool farCityCarrier = assetWindowGraphic || encodedTexture == 3U ||
-            encodedTexture == 6U || (encodedTexture >= 23U && encodedTexture <= 28U) ||
-            (encodedTexture >= 31U && encodedTexture <= 45U) ||
-            (encodedTexture >= 88U && encodedTexture <= 91U);
-        const float farFacade = farCityCarrier ?
-            (1.0f - smoothstep(0.48f, 0.84f, abs(normal.y))) : 0.0f;
-        const float farWindowBlend = smoothstep(420.0f, 1100.0f,
-            cameraWorldHeight) * farFacade;
-        const float farOccupied = water_hash01(
-            floor(input.worldPosition.xz / 14.0f) * 14.0f +
-                floor(input.worldPosition.y / 6.0f) * float2(3.1f, -2.7f),
-            seedLo ^ seedHi ^ 0x6d2b79f5U, 14.0f);
-        const float farDensity = (input.assetMaterial & (1U << 22U)) != 0U ?
-            nightFarDensity((input.assetMaterial >> 16U) & 3U) : nightDensity1.z;
-        const float occupancyShift = (1.0f - farDensity) * 0.24f;
-        const float farRooms = smoothstep(0.55f + occupancyShift,
-            0.79f + occupancyShift, farOccupied);
-        const float3 farEmission = nightRoomMeanTint((input.assetMaterial>>16U)&3U) *
-            (0.024f + farRooms * 0.21f) * farWindowBlend * nightFactor *
-            disasterTuning.w * saturate(farDensity) * nightWindowEmissionScale();
+        // Every emitted term below is scaled by nightFactor (cafes keep a
+        // .16 floor). Branching around it in daylight took ~0.2 ms off the
+        // building colour pass at Medium on an RTX 3080 (Hachiyo, 300 m).
+        float3 emittedLight=0.0f.xxx, farEmission=0.0f.xxx;
+        [branch] if (nightFactor > 0.0f || referenceCafe) {
+            const float semanticEmission=(nightWindowMode()!=0U && semanticPane && abs(normal.y)<.45f) ? .28f : 0.0f;
+            const float windowEmissionScale=(semanticPane || analyticPane || assetWindowGraphic ||
+                photographicPane || storefrontGlazing || publicGlazing) ? nightWindowEmissionScale() : 1.0f;
+            emittedLight = authoredEmissionColor * emissionTint *
+                authoredEmissionMask * max(emission,semanticEmission) * emissionSchedule * windowEmissionScale *
+                ((referenceCafe?max(nightFactor,.16f):nightFactor) * disasterTuning.w *
+                    (steadySignLight?4.2f:3.10f));
+            // Authored windows become sub-pixel before their building bodies hand
+            // off to the metro overview. Carry the integrated room energy on broad
+            // vertical architectural surfaces during that interval. World cells
+            // are deterministic, so zoom and temporal jitter cannot make them
+            // blink; the low base term keeps the complete district silhouette.
+            const bool farCityCarrier = assetWindowGraphic || encodedTexture == 3U ||
+                encodedTexture == 6U || (encodedTexture >= 23U && encodedTexture <= 28U) ||
+                (encodedTexture >= 31U && encodedTexture <= 45U) ||
+                (encodedTexture >= 88U && encodedTexture <= 91U);
+            const float farFacade = farCityCarrier ?
+                (1.0f - smoothstep(0.48f, 0.84f, abs(normal.y))) : 0.0f;
+            const float farWindowBlend = smoothstep(420.0f, 1100.0f,
+                cameraWorldHeight) * farFacade;
+            const float farOccupied = water_hash01(
+                floor(input.worldPosition.xz / 14.0f) * 14.0f +
+                    floor(input.worldPosition.y / 6.0f) * float2(3.1f, -2.7f),
+                seedLo ^ seedHi ^ 0x6d2b79f5U, 14.0f);
+            const float farDensity = (input.assetMaterial & (1U << 22U)) != 0U ?
+                nightFarDensity((input.assetMaterial >> 16U) & 3U) : nightDensity1.z;
+            const float occupancyShift = (1.0f - farDensity) * 0.24f;
+            const float farRooms = smoothstep(0.55f + occupancyShift,
+                0.79f + occupancyShift, farOccupied);
+            farEmission = nightRoomMeanTint((input.assetMaterial>>16U)&3U) *
+                (0.024f + farRooms * 0.21f) * farWindowBlend * nightFactor *
+                disasterTuning.w * saturate(farDensity) * nightWindowEmissionScale();
+        }
         if(referenceRetail && (input.vegetationData.y&256U)!=0U && !clearAssetGlass) {
             float3 localLight=input.retailLowIrradiance;
             [branch] if(cinemaEnabled())localLight=minamoRetailIrradiance(input.foliageNormal,input.retailCircuits,nightFactor);
