@@ -118,8 +118,13 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
         const float albedoLuma=dot(albedo,float3(.2126f,.7152f,.0722f));
         albedo=saturate(lerp(albedoLuma.xxx,albedo,1.10f));
     }
+    // The darkening near the ground belongs to walls. Flat upward faces that are
+    // not roofs (paddies, lot slabs at ground level) have no such occlusion in
+    // the full shader, and taking .78 there made them drop ~16% in brightness
+    // the instant the aerial materials engaged (Max, ~280 m).
+    const float wallAo=1.0f-smoothstep(.45f,.80f,normal.y);
     const float heightAo=(authored&&!ground&&!roof&&!clearPane)?
-        lerp(.78f,1.04f,saturate(input.worldPosition.y*.045f)):1.0f;
+        lerp(1.0f,lerp(.78f,1.04f,saturate(input.worldPosition.y*.045f)),wallAo):1.0f;
     float3 lit=0.0f.xxx;
     if(!clearPane) {
         const float hemi=saturate(normal.y*.5f+.5f);
@@ -129,6 +134,23 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
             sunColor*(saturate(facingSun)*1.10f+.30f*saturate(normal.y)*eveningLightWeight())*
                 daylight*sunVisibility;
         lit=saturate(albedo*lighting*heightAo);
+        // Cinematic presets light the full shader with a different model:
+        // HDR ambient plus a Lambert/GGX direct term that is not clamped.
+        // The aerial pass kept the display-range model above, so every
+        // surface changed brightness when it engaged (~280 m at Max). Use the
+        // same diffuse model here; the rest of the aerial work is unchanged.
+        [branch] if(cinemaEnabled()) {
+            const float wet=weatherWetness();
+            const float3 sunDirection3=normalize(sunDirection);
+            const float surfaceRoughness=clamp(roughness,.16f,.94f);
+            lit=albedo*cinemaAmbient(normal,daylight,nightFactor*nightAmbientScale(),wet)*
+                    sceneIndirectScale()*heightAo+
+                cinemaDirect(albedo,normal,view,sunDirection3,surfaceRoughness,
+                    lerp(.035f,.07f,reflectivity))*sunColor*lerp(4.05f,3.5f,wet)*
+                    (1-wet*.68f)*daylight*sunVisibility+
+                albedo*sceneMoonIrradiance()*saturate(dot(normal,moon))*.20f+
+                albedo*sunColor*(.30f*saturate(normal.y)*eveningLightWeight()*daylight*sunVisibility);
+        }
     }
     const float cosine=saturate(abs(dot(normal,view)));
     const float fresnel=.04f+.96f*pow(1-cosine,5);
