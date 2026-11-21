@@ -59,8 +59,12 @@ float applyTerrainMaterialField(inout PixelInput input, float seaLevel) {
         if (valid>0.0f) {
             const uint cornerType=(data.x>>6U)&3U;
             const bool wetCorner=cornerType!=0U && ((data.x>>3U)&7U)==0U;
+            // A land corner with a shore-proximity marker (type set, proximity
+            // above zero: the Japanese coast recipe) already carries a gradual
+            // beach; only unmarked dry corners (type 0) are resolved here.
             if (wetCorner) { if (cornerType==1U) ++wetOcean; else ++wetOther; }
-            else ++dryCorners;
+            else if (cornerType==0U) ++dryCorners;
+            else ++wetOther;
         }
         curvature+=m.y*weight;
         normal+=n*weight;

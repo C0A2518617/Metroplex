@@ -686,6 +686,8 @@
             if (coast_test) {
                 require(select_pending_terrain_preset("JapaneseCoast"), "coast preset rejected");
                 pending_terrain_config.seed = 1000;
+                if (const auto seed_text = launch_arguments.value(L"--new-world-create-test-seed="); !seed_text.empty())
+                    pending_terrain_config.seed = std::wcstoull(seed_text.c_str(), nullptr, 10);
                 request.map_content = test_content == L"Wild" ? "Wild" :
                     test_content == L"Settlements" ? "Settlements" : "Connections";
             }
