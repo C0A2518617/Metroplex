@@ -48,8 +48,19 @@ inline void append_terrain_material_field_sample(std::vector<std::uint32_t>& out
     out.push_back(visual);
     out.push_back(static_cast<std::uint32_t>(snorm(-dx*inverse_length)) |
         (static_cast<std::uint32_t>(snorm(-dz*inverse_length))<<16U));
-    out.push_back(std::bit_cast<std::uint32_t>(static_cast<float>(surface.available ?
-        std::clamp(surface.river_bank_distance,-1000000.0,1000000.0) : 1000000.0)));
+    double bank = surface.available ? std::clamp(surface.river_bank_distance,-1000000.0,1000000.0) : 1000000.0;
+    if (surface.available && heightfield.config().generator_version==terrain::terrain_generator_natural_version &&
+        std::abs(bank)<160.0) {
+        // The Natural recipe interpolates a coarse distance grid, so its bank
+        // distance does not reach zero at the shoreline and carries the grid's
+        // cell pattern into the sand/wet-sand placement. Near a shore, the
+        // height over the water datum divided by the local slope is the exact
+        // distance for a planar bank, and is continuous across the waterline.
+        const double slope=std::max(0.02,std::hypot((e-w)/16.0,(s-n)/16.0));
+        const double estimate=(static_cast<double>(h)-surface.water_surface)/slope;
+        if (std::abs(estimate)<240.0) bank=std::clamp(estimate,-160.0,160.0);
+    }
+    out.push_back(std::bit_cast<std::uint32_t>(static_cast<float>(bank)));
 }
 
 // Settlement farmland appended after the sample grid, read by the ground

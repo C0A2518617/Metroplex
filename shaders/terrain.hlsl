@@ -647,7 +647,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     // Reconstruct those semantics on every read route, including certified
     // dry virtual tiles, using the exact same field blend as the fill pass.
     // The field-normal result is unused here; lighting keeps the cached normal.
-    applyTerrainMaterialField(input);
+    applyTerrainMaterialField(input,waterLevel);
     input.woodlandWeights *= woodlandSurfaceCover(input.worldPosition, seedLo ^ seedHi);
     float3 color = materialColor.rgb;
     float surface_roughness = materialColor.a;
@@ -680,7 +680,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     // References remain syntactically valid in constant-dead debug branches.
     const float soil_f=0, rock_f=0, shore_f=0, slope_deg=0, macro_noise=0, curvature=0;
 #else
-    const float fieldBlend=applyTerrainMaterialField(input);
+    const float fieldBlend=applyTerrainMaterialField(input,waterLevel);
     input.woodlandWeights *= woodlandSurfaceCover(input.worldPosition, seedLo ^ seedHi);
     // Smooth macro vertex normals only. The former screen-derivative facet
     // blend exposed every mesh triangle as a flat low-poly face up close.

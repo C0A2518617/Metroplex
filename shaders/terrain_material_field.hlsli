@@ -22,7 +22,7 @@ void decodeTerrainField(uint3 data, out float3 material, out float3 woodland,
     bank=asfloat(data.z);
 }
 
-float applyTerrainMaterialField(inout PixelInput input) {
+float applyTerrainMaterialField(inout PixelInput input, float seaLevel) {
     const uint columns=terrainMaterialField.Load(16U);
     const uint rows=terrainMaterialField.Load(20U);
     if (columns<2U || rows<2U || input.waterDepth>=0.0f) return 0.0f;
@@ -39,6 +39,10 @@ float applyTerrainMaterialField(inout PixelInput input) {
     float3 material=0.0f.xxx,woodland=0.0f.xxx,normal=0.0f.xxx;
     float bank=0.0f, curvature=0.0f, validWeight=0.0f;
     float4 waterKinds=0.0f.xxxx;
+    // Corners are classified wet or dry once, at 16 m. Interpolating that
+    // binary flag draws the sea edge as a 16 m staircase. Shoreline cells of
+    // an ocean are resolved below from the actual mesh height instead.
+    uint wetOcean=0U, wetOther=0U, dryCorners=0U;
     [unroll] for (uint z=0U;z<2U;++z) [unroll] for (uint x=0U;x<2U;++x) {
         const float weight=(x==0U?1.0f-f.x:f.x)*(z==0U?1.0f-f.y:f.y);
         const uint address=(8U+((cell.y+z)*columns+cell.x+x)*3U)*4U;
@@ -52,6 +56,12 @@ float applyTerrainMaterialField(inout PixelInput input) {
         woodland+=w*coverWeight;
         bank+=b*coverWeight;
         validWeight+=coverWeight;
+        if (valid>0.0f) {
+            const uint cornerType=(data.x>>6U)&3U;
+            const bool wetCorner=cornerType!=0U && ((data.x>>3U)&7U)==0U;
+            if (wetCorner) { if (cornerType==1U) ++wetOcean; else ++wetOther; }
+            else ++dryCorners;
+        }
         curvature+=m.y*weight;
         normal+=n*weight;
     }
@@ -71,6 +81,14 @@ float applyTerrainMaterialField(inout PixelInput input) {
             woodland*inverseValid,coverBlend);
         input.shoreDistance=lerp(input.shoreDistance,
             max(0.0f,bank*inverseValid),coverBlend);
+        if (wetOcean>0U && wetOther==0U && dryCorners>0U) {
+            const float aboveWater=input.worldPosition.y-seaLevel;
+            const float underwater=1.0f-smoothstep(-.02f,.02f,aboveWater);
+            const float deep=smoothstep(-.05f,-.40f,aboveWater);
+            // Seabed (ocean type) below the waterline, ordinary beach above.
+            input.waterKindWeights=terrainSurfaceWaterWeights(underwater>.5f ? 1U : 0U);
+            input.materialAux.x=lerp(min(input.materialAux.x,.55f),1.0f,deep);
+        }
     }
     input.worldNormal=normalize(lerp(input.worldNormal,normalize(normal),blend));
     return blend;
