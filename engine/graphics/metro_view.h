@@ -227,6 +227,9 @@ public:
 private:
     struct Triangle {
         std::array<float,3U> x{},y{},z{};
+        // XZ box, widened past the barycentric tolerance: a cheap reject
+        // before the divisions in sample().
+        float minimum_x=0.0F,maximum_x=0.0F,minimum_z=0.0F,maximum_z=0.0F;
     };
     RoadRenderBounds bounds_{1.0,1.0,-1.0,-1.0};
     std::uint32_t columns_=0U,rows_=0U;

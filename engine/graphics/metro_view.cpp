@@ -625,6 +625,21 @@ void MetroOverviewSurfaceSampler::activate(const MetroOverviewMesh& mesh) {
         const double area=(triangle.x[1]-triangle.x[0])*(triangle.z[2]-triangle.z[0])-
             (triangle.z[1]-triangle.z[0])*(triangle.x[2]-triangle.x[0]);
         if(std::abs(area)<=1.0e-9) continue;
+        {
+            // Barycentric epsilon 1e-6 reaches at most ~1e-6 of the edge span
+            // outside the triangle; one millimetre plus 1e-4 of the span is
+            // far wider, so the box never rejects a point sample() accepts.
+            const double lo_x=std::min({triangle.x[0],triangle.x[1],triangle.x[2]});
+            const double hi_x=std::max({triangle.x[0],triangle.x[1],triangle.x[2]});
+            const double lo_z=std::min({triangle.z[0],triangle.z[1],triangle.z[2]});
+            const double hi_z=std::max({triangle.z[0],triangle.z[1],triangle.z[2]});
+            const double margin=1.0e-3+1.0e-4*std::max(hi_x-lo_x,hi_z-lo_z);
+            // Round outward when narrowing to float.
+            const auto down=[](double v){return std::nextafter(static_cast<float>(v),-std::numeric_limits<float>::infinity());};
+            const auto up=[](double v){return std::nextafter(static_cast<float>(v),std::numeric_limits<float>::infinity());};
+            triangle.minimum_x=down(lo_x-margin);triangle.maximum_x=up(hi_x+margin);
+            triangle.minimum_z=down(lo_z-margin);triangle.maximum_z=up(hi_z+margin);
+        }
         const auto triangle_index=static_cast<std::uint32_t>(triangles_.size());
         triangles_.push_back(triangle);
         const auto min_x=cell_x(std::min({triangle.x[0],triangle.x[1],triangle.x[2]}));
@@ -645,6 +660,7 @@ double MetroOverviewSurfaceSampler::sample(double x,double z) const noexcept {
         (z-bounds_.minimum_y)/(bounds_.maximum_y-bounds_.minimum_y)*rows_));
     for(const auto index:cells_[static_cast<std::size_t>(row)*columns_+column]) {
         const auto& t=triangles_[index];
+        if(x<t.minimum_x||x>t.maximum_x||z<t.minimum_z||z>t.maximum_z) continue;
         const double denominator=(t.z[1]-t.z[2])*(t.x[0]-t.x[2])+
             (t.x[2]-t.x[1])*(t.z[0]-t.z[2]);
         if(std::abs(denominator)<=1.0e-12) continue;
