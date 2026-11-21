@@ -284,6 +284,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         from_start[0] == L'1')
         metroplex::app::sampling_profiler_start();
 #include "engine/app/main_parts/startup_options.inc"
+    metroplex::app::stall_watchdog_start();
     app::install_unhandled_exception_handler({
         runtime_paths.log_root,
         std::string(shipping::build_version),

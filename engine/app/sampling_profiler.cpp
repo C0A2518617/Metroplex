@@ -7,6 +7,7 @@
 // is unwound afterwards from the copy. The report symbolizes with DbgHelp, so
 // function and line names need a PDB (METROPLEX_PROFILE_SYMBOLS=ON build).
 #include "engine/app/sampling_profiler.h"
+#include "engine/core/log.h"
 #if defined(_WIN32)
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -14,8 +15,10 @@
 #include <windows.h>
 #include <dbghelp.h>
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <map>
@@ -230,15 +233,128 @@ private:
     std::size_t count_ = 0, last_depth_ = 0;
 };
 
+
+// Stall watchdog (always on, one thread waking every 2 s). It reuses the
+// sampler's rule of never allocating while the target is suspended: the
+// registers and a stack copy go into preallocated buffers, and the unwind and
+// the logging happen after the thread resumed.
+class StallWatchdog {
+public:
+    static StallWatchdog& instance() { static StallWatchdog watchdog; return watchdog; }
+    void start() {
+        if (started_.exchange(true)) return;
+        HANDLE target = nullptr;
+        if (!DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &target,
+                THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, 0)) return;
+        target_ = target;
+        stack_high_ = reinterpret_cast<std::uintptr_t>(reinterpret_cast<NT_TIB*>(NtCurrentTeb())->StackBase);
+        copy_.assign((stack_bytes + 4096U) / sizeof(std::uint64_t), 0U);
+        beat();
+        thread_ = std::thread([this] { run(); });
+        thread_.detach();
+    }
+    void beat() { last_beat_ms_.store(GetTickCount64(), std::memory_order_relaxed); }
+
+private:
+    static constexpr std::size_t stack_bytes = 128U * 1024U;
+    static constexpr std::size_t max_depth = 32U;
+    static constexpr ULONGLONG stall_ms = 15000U, repeat_ms = 30000U;
+
+    void run() {
+        ULONGLONG last_report = 0;
+        while (true) {
+            Sleep(2000);
+            const auto now = GetTickCount64();
+            const auto idle = now - last_beat_ms_.load(std::memory_order_relaxed);
+            if (idle < stall_ms) { last_report = 0; continue; }
+            if (last_report != 0 && now - last_report < repeat_ms) continue;
+            last_report = now;
+            report(idle);
+        }
+    }
+
+    void report(ULONGLONG idle) {
+        CONTEXT context{}; context.ContextFlags = CONTEXT_FULL;
+        std::size_t copied = 0; bool got = false;
+        if (SuspendThread(target_) != static_cast<DWORD>(-1)) {
+            got = GetThreadContext(target_, &context) != FALSE;
+            if (got && context.Rsp < stack_high_) {
+                copied = std::min<std::size_t>(stack_bytes, stack_high_ - context.Rsp);
+                std::memcpy(copy_.data(), reinterpret_cast<const void*>(context.Rsp), copied);
+            }
+            ResumeThread(target_);
+        }
+        if (!got) { core::log_format(core::LogLevel::Warning, "Stall watchdog: main thread idle {} s; context unavailable", idle / 1000U); return; }
+        std::array<std::uint64_t, max_depth> frames{};
+        const auto depth = unwind(context, copied, frames);
+        std::string text;
+        for (std::size_t i = 0; i < depth; ++i) {
+            char module[MAX_PATH]{}; HMODULE handle = nullptr;
+            const auto address = frames[i];
+            std::string name = "?";
+            if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                    reinterpret_cast<LPCSTR>(address), &handle) && GetModuleFileNameA(handle, module, MAX_PATH)) {
+                const char* base = std::strrchr(module, '\\');
+                name = std::string(base ? base + 1 : module) + "+0x" + hex(address - reinterpret_cast<std::uintptr_t>(handle));
+            } else name = "0x" + hex(address);
+            text += (i ? " < " : "") + name;
+        }
+        core::log_format(core::LogLevel::Warning,
+            "Stall watchdog: main thread has not advanced for {} s; stack: {}", idle / 1000U, text);
+    }
+
+    static std::string hex(std::uint64_t value) {
+        char buffer[24]; std::snprintf(buffer, sizeof(buffer), "%llx", static_cast<unsigned long long>(value));
+        return buffer;
+    }
+
+    std::size_t unwind(CONTEXT context, std::size_t copied, std::array<std::uint64_t, max_depth>& out) {
+        std::size_t depth = 0;
+        __try {
+            const std::uintptr_t original = context.Rsp;
+            const std::uintptr_t base = reinterpret_cast<std::uintptr_t>(copy_.data());
+            context.Rsp = base;
+            while (depth < max_depth && context.Rip) {
+                out[depth++] = context.Rip;
+                DWORD64 image = 0;
+                auto* function = RtlLookupFunctionEntry(context.Rip, &image, nullptr);
+                if (context.Rsp < base || context.Rsp + 8U > base + copied) break;
+                if (!function) {
+                    context.Rip = *reinterpret_cast<const DWORD64*>(context.Rsp);
+                    context.Rsp += 8U;
+                } else {
+                    void* handler = nullptr; DWORD64 establisher = 0;
+                    RtlVirtualUnwind(UNW_FLAG_NHANDLER, image, context.Rip, function, &context,
+                        &handler, &establisher, nullptr);
+                }
+                if (context.Rsp >= original && context.Rsp < original + copied)
+                    context.Rsp = base + (context.Rsp - original);
+            }
+        } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        return depth;
+    }
+
+    std::atomic<bool> started_{false};
+    std::atomic<ULONGLONG> last_beat_ms_{0};
+    HANDLE target_ = nullptr;
+    std::uintptr_t stack_high_ = 0;
+    std::vector<std::uint64_t> copy_;
+    std::thread thread_;
+};
+
 } // namespace
 
 void sampling_profiler_start() { SamplingProfiler::instance().start(); }
 void sampling_profiler_stop_and_report() { SamplingProfiler::instance().stop_and_report(); }
+void stall_watchdog_start() { StallWatchdog::instance().start(); }
+void stall_watchdog_beat() { StallWatchdog::instance().beat(); }
 
 } // namespace metroplex::app
 #else
 namespace metroplex::app {
 void sampling_profiler_start() {}
 void sampling_profiler_stop_and_report() {}
+void stall_watchdog_start() {}
+void stall_watchdog_beat() {}
 }
 #endif

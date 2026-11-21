@@ -10,6 +10,7 @@
                 std::chrono::steady_clock::now() - started).count();
             const auto pump_started = std::chrono::steady_clock::now();
             const bool running = window.pump_messages();
+            metroplex::app::stall_watchdog_beat();
             renderer.mark_input_sample();
             message_pump_ms = std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - pump_started).count();

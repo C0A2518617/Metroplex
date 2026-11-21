@@ -91,7 +91,20 @@
                                 return base;
                             });
                         auto initial_ready = initial->get_future();
-                        resident_landscape_jobs.submit_named("initial resident landscape", [initial] { (*initial)(); });
+                        const bool worker_was_busy = resident_landscape_pending.valid();
+                        resident_landscape_jobs.submit_named("initial resident landscape",
+                            [initial, coarse_started, worker_was_busy] {
+                                // A stale hot update from the previous world still
+                                // owns the single worker; the log shows how long the
+                                // load queued behind it.
+                                const auto waited = std::chrono::duration<double,std::milli>(
+                                    std::chrono::steady_clock::now()-coarse_started).count();
+                                if (waited > 1000.0 || worker_was_busy)
+                                    core::log_format(core::LogLevel::Info,
+                                        "Initial resident landscape queued {:.0f} ms (previous job pending: {})",
+                                        waited, worker_was_busy);
+                                (*initial)();
+                            });
                         auto base = initial_ready.get();
                         publish_landscape({std::move(base), focus,
                             resident_landscape_epoch, landscape_revision});
