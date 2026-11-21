@@ -92,7 +92,10 @@
                             });
                         auto initial_ready = initial->get_future();
                         const bool worker_was_busy = resident_landscape_pending.valid();
-                        (worker_was_busy ? resident_landscape_initial_jobs : resident_landscape_jobs).submit_named("initial resident landscape",
+                        // Diagnostic: METROPLEX_DIAG_SHARED_LANDSCAPE_WORKER=1 restores the old single-worker queueing.
+                        static const bool shared_landscape_worker_diag =
+                            GetEnvironmentVariableW(L"METROPLEX_DIAG_SHARED_LANDSCAPE_WORKER", nullptr, 0U) != 0U;
+                        ((worker_was_busy && !shared_landscape_worker_diag) ? resident_landscape_initial_jobs : resident_landscape_jobs).submit_named("initial resident landscape",
                             [initial, coarse_started, worker_was_busy] {
                                 // A stale hot update from the previous world still
                                 // owns the single worker; the log shows how long the

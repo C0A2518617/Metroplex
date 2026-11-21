@@ -1643,6 +1643,15 @@
                 if (world_cycles != 0U) {
                     const bool cycle_ready = !startup_loading_active && construction_scene_ready;
                     world_cycle_stable = cycle_ready ? world_cycle_stable + 1U : 0U;
+                    // METROPLEX_WORLD_CYCLE_PAN=1: fly the camera high and fast over the
+                    // world just before leaving it, so a wide landscape update is
+                    // still running when the next world starts (the player's case).
+                    static const bool world_cycle_pan =
+                        GetEnvironmentVariableW(L"METROPLEX_WORLD_CYCLE_PAN", nullptr, 0U) != 0U;
+                    if (world_cycle_pan && cycle_ready) {
+                        camera.world_height = 14000.0;
+                        camera.center_x += 2500.0 * frame_delta;
+                    }
                     const auto waited = std::chrono::duration<double>(
                         std::chrono::steady_clock::now() - world_cycle_started).count();
                     if (!cycle_ready && waited > 240.0) {
