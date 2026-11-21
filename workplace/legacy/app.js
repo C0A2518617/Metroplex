@@ -22,6 +22,44 @@ const titleContinue = document.getElementById('titleContinue');
 const titleLoad = document.getElementById('titleLoad');
 const loadStatus = document.getElementById('loadStatus');
 let loadStatusRevision = -1;
+let lastLoadSaveId = '';
+function showMenuStatus(container, message) {
+  delete container.dataset.errorSignature;
+  container.setAttribute('role', 'status');
+  container.textContent = message;
+}
+function showMenuError(container, title, message, detail, actions) {
+  const signature = JSON.stringify([title, message, detail, actions.map(action => action[0])]);
+  if (container.dataset.errorSignature === signature) return;
+  container.dataset.errorSignature = signature;
+  container.replaceChildren();
+  container.setAttribute('role', 'alert');
+  const heading = document.createElement('strong');
+  heading.className = 'menu-error-title';
+  heading.textContent = title;
+  const body = document.createElement('p');
+  body.textContent = message;
+  container.append(heading, body);
+  if (detail) {
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = uiString('詳しく見る', 'Show details');
+    const text = document.createElement('p');
+    text.textContent = detail;
+    details.append(summary, text);
+    container.append(details);
+  }
+  const row = document.createElement('div');
+  row.className = 'menu-error-actions';
+  actions.forEach(([label, action]) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.addEventListener('click', action);
+    row.append(button);
+  });
+  container.append(row);
+}
 let saveStatusRevision = -1;
 let resetStatusRevision = -1;
 const tutorialLibraryLayer = document.getElementById('tutorialLibraryLayer');
@@ -68,8 +106,26 @@ window.applyTitleScreen = state => {
       'Unable to load save. Save data is corrupted or incompatible.':uiString('セーブが破損しているか、このバージョンと互換性がありません。', 'Unable to load save. Save data is corrupted or incompatible.'),
       'Unable to load save. The save exceeds the load memory budget or available memory. Current city was not changed.':uiString('セーブの読込メモリ上限、または空きメモリを超えています。現在の都市は変更していません。', 'Unable to load save. The save exceeds the load memory budget or available memory. Current city was not changed.')
     };
-    loadStatus.textContent = status.message ?
-      `${messages[status.message] || status.message}${status.detail ? `\n${status.detail}` : ''}` : '';
+    if (status.state === 'error') {
+      const deleting = status.message === 'Unable to delete save';
+      const causes = {
+        'The selected city save no longer exists.': uiString('選択したセーブは移動または削除されています。', 'The selected save has been moved or deleted.'),
+        'Unable to load save. Save data is corrupted or incompatible. Current city was not changed.': uiString('セーブが破損しているか、このバージョンでは読み込めません。', 'The save is damaged or cannot be read by this version.'),
+        'Unable to load save. This save uses an unsupported or newer format. Current city was not changed.': uiString('このセーブは別のバージョンで作成されています。', 'This save was created by a different version.'),
+        'This city requires the Full version': uiString('この都市を開くには製品版が必要です。', 'The full version is required to open this city.')
+      };
+      const cause = causes[status.message] || (status.message && status.message.startsWith('Unable to load save.') && messages[status.message])
+        || uiString('原因を確認できませんでした。もう一度お試しください。', 'The cause could not be determined. Please try again.');
+      const actions = [];
+      if (!deleting && lastLoadSaveId) actions.push([uiString('再試行', 'Retry'), () => {
+        showMenuStatus(loadStatus, uiString('都市を読み込んでいます…', 'Loading city…'));
+        loadStatus.classList.remove('error');
+        postMetroplexMessage({type:'loadSave', id:lastLoadSaveId});
+      }]);
+      actions.push([uiString('別のセーブを選ぶ', 'Choose another save'), () => document.querySelector('.load-save-button')?.focus()]);
+      showMenuError(loadStatus, deleting ? uiString('セーブを削除できませんでした', 'Could not delete the save') : uiString('都市を読み込めませんでした', 'Could not load the city'), cause,
+        [status.message, status.detail].filter(Boolean).join('\n'), actions);
+    } else showMenuStatus(loadStatus, status.message ? `${messages[status.message] || status.message}${status.detail ? `\n${status.detail}` : ''}` : '');
   }
   const saveStatus = state?.saveStatus || {};
   const nextSaveRevision = Number(saveStatus.revision || 0);
@@ -371,7 +427,7 @@ function newWorldErrorText(message, code = 'None') {
     Conflict:uiString('作成要求が競合しました。もう一度お試しください。', 'The create request conflicted. Try again.'),
     CreateFailed:errors['Unable to create city']
   };
-  return errors[message] || codes[code] || message;
+  return codes[code] || errors[message] || uiString('原因を確認できませんでした。設定を確認して再度お試しください。', 'The cause could not be determined. Check the settings and try again.');
 }
 function renderNewWorldWizard(snapshot) {
   latestNewWorldWizardSnapshot = snapshot;
@@ -452,8 +508,11 @@ function renderNewWorldWizard(snapshot) {
   const error = document.getElementById('newWorldCreateStatus');
   error.hidden = !state.error && !state.creating;
   error.classList.toggle('error', Boolean(state.error));
-  error.textContent = state.error ? newWorldErrorText(state.error, state.errorCode) :
-    uiString('都市を作成しています。そのままお待ちください。', 'Creating your city. Please wait.');
+  if (state.error) showMenuError(error, uiString('都市を作成できませんでした', 'Could not create the city'),
+    newWorldErrorText(state.error, state.errorCode), [state.error, state.errorCode !== 'None' ? state.errorCode : ''].filter(Boolean).join('\n'),
+    [[uiString('再試行', 'Retry'), () => document.getElementById('newWorldCreate').click()],
+      [uiString('設定を確認', 'Check settings'), () => wizardName.focus()]]);
+  else showMenuStatus(error, uiString('都市を作成しています。そのままお待ちください。', 'Creating your city. Please wait.'));
   if (renderedNewWorldStep !== state.step) {
     renderedNewWorldStep = state.step;
     (settings ? wizardName : wizardGrid.querySelector('[aria-checked="true"]'))?.focus();
@@ -4769,7 +4828,7 @@ saveDeleteAccept?.addEventListener('click', () => {
   const id = pendingDeleteSaveId;
   loadStatus.hidden = false;
   loadStatus.classList.remove('error');
-  loadStatus.textContent = uiString('セーブデータを削除しています…', 'Deleting save…');
+  showMenuStatus(loadStatus, uiString('セーブデータを削除しています…', 'Deleting save…'));
   closeSaveDeleteConfirm(false);
   postMetroplexMessage({type:'deleteSave', id});
 });
@@ -4817,6 +4876,17 @@ function renderSaveCatalog() {
       empty.textContent = available
         ? (englishUi ? 'No save matches the filters' : '条件に一致するセーブはありません')
         : (englishUi ? 'No saved city is available' : '保存された都市はありません');
+      if (!available && !titleLayer.hidden) {
+        const start = document.createElement('button');
+        start.type = 'button';
+        start.className = 'load-empty-action';
+        start.textContent = uiString('新しい都市を始める', 'Start a new city');
+        start.addEventListener('click', () => {
+          closeLoadDialog();
+          document.querySelector('[data-title-control="MainNewGame"]')?.click();
+        });
+        empty.append(document.createElement('br'), start);
+      }
       list.append(empty);
     } else {
       const groups = new Map();
@@ -4836,6 +4906,7 @@ function renderSaveCatalog() {
         const newestPopulation = Number(cityEntries[0]?.population || 0).toLocaleString(locale);
         cityMeta.textContent = `${newestPopulation}${englishUi ? '' : '人'}`;
         heading.append(cityNameLabel, cityMeta);
+        heading.hidden = true;
         group.append(heading);
         cityEntries.forEach(entry => {
           const button = document.createElement('button');
@@ -4857,7 +4928,10 @@ function renderSaveCatalog() {
           const year = String(entry.year || 0).padStart(4, '0');
           const month = String(entry.month || 0).padStart(2, '0');
           city.textContent = `${Number(entry.population || 0).toLocaleString(locale)}${englishUi ? '' : '人'} · ${year}/${month}`;
-          label.append(kind, city);
+          const name = document.createElement('strong');
+          name.className = 'load-city-name';
+          name.textContent = entry.cityName || 'Metroplex';
+          label.append(name, city);
           const state = document.createElement('span');
           state.className = 'load-slot-state';
           const modified = Number(entry.modifiedUnixSeconds || 0) * 1000;
@@ -4865,12 +4939,13 @@ function renderSaveCatalog() {
             ? new Intl.DateTimeFormat(locale, {month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).format(modified)
             : (englishUi ? 'Available' : '利用可能');
           if (entry.recoveredBackup) state.textContent += englishUi ? ' · Backup recovered' : ' · バックアップ復旧';
-          button.append(label, state);
+          button.append(label, kind, state);
           button.onclick = () => {
             if (!button.dataset.saveId) return;
             loadStatus.hidden = false;
             loadStatus.classList.remove('error');
-            loadStatus.textContent = uiString('都市を読み込んでいます…', 'Loading city…');
+            lastLoadSaveId = button.dataset.saveId;
+            showMenuStatus(loadStatus, uiString('都市を読み込んでいます…', 'Loading city…'));
             postMetroplexMessage({type:'loadSave', id:button.dataset.saveId});
           };
           const row = document.createElement('div');
@@ -4924,6 +4999,12 @@ function applySaveCatalog(entries = []) {
 document.addEventListener('metroplex:localechange', () => {
   saveCatalogSignature = '';
   renderSaveCatalog();
+});
+document.getElementById('loadSlotList').addEventListener('keydown', event => {
+  if (!['ArrowUp', 'ArrowDown'].includes(event.key) || !event.target.classList.contains('load-save-button')) return;
+  const buttons = [...document.querySelectorAll('#loadSlotList .load-save-button')];
+  const next = buttons[buttons.indexOf(event.target) + (event.key === 'ArrowDown' ? 1 : -1)];
+  if (next) { event.preventDefault(); next.focus(); }
 });
 function openLoadDialog() { loadLayer.classList.add('open'); }
 function closeLoadDialog() {

@@ -101,3 +101,70 @@
 #cityLoadingPercent { width: min(560px, 100%); margin-top: 12px; text-align: right; color: var(--mx-ink-soft); font-size: var(--mp-type-caption); font-variant-numeric: tabular-nums; }
 body.city-loading #frame { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { #cityLoadingScreen h1::before { animation: none; } #cityLoadingProgress span { animation: none; width: 100%; opacity: .5; } }
+
+/* Saved cities */
+:root {
+  --mx-space-small: 8px;
+  --mx-space-medium: 16px;
+  --mx-space-large: 24px;
+  --mx-control-height: 38px;
+  --mx-motion-fast: .18s;
+}
+#frame #loadLayer { background: linear-gradient(180deg, rgba(5, 11, 17, .62), rgba(5, 11, 17, .9)), url("../title-background.png") center / cover; font-family: var(--mp-font-ui); }
+#frame #loadLayer .menu-window {
+  position: relative; width: min(900px, 94%); max-height: calc(100vh - 32px); display: flex; flex-direction: column; overflow: hidden;
+  gap: var(--mx-space-small); padding: var(--mx-space-large); color: var(--mx-ink);
+  background: var(--mx-surface); border: 1px solid var(--mx-line); box-shadow: var(--mx-shadow);
+}
+#frame #loadLayer .menu-window h2 {
+  margin: 0; padding: 0 0 var(--mx-space-medium); color: var(--mx-ink); background: none;
+  border: 0; border-bottom: 1px solid var(--mx-line); text-shadow: none; font-size: var(--mp-type-heading);
+}
+#frame #loadLayer .load-catalog-tools { display: grid; align-items: center; grid-template-columns: minmax(100px, 1fr) minmax(115px, auto) minmax(150px, auto); gap: var(--mx-space-small); }
+#frame #loadLayer .load-catalog-tools input, #frame #loadLayer .load-catalog-tools select {
+  height: var(--mx-control-height); color: var(--mx-ink); background: var(--mx-surface-raised); border: 1px solid var(--mx-line-strong);
+  font: var(--mp-type-caption) var(--mp-font-ui);
+}
+#frame #loadLayer .load-catalog-tools input:focus-visible, #frame #loadLayer .load-catalog-tools select:focus-visible { outline: 2px solid var(--mx-accent); outline-offset: 2px; }
+#frame #loadLayer .load-result-count { grid-column: 1 / -1; color: var(--mx-ink-mute); font: var(--mp-type-caption) var(--mp-font-ui); }
+#frame #loadLayer .load-slot-list { display: grid; align-content: start; flex: 1 1 auto; min-height: 80px; gap: 0; overflow-y: auto; }
+#frame #loadLayer .load-city-group { gap: 0; padding: 0; border: 0; background: none; }
+#frame #loadLayer .load-city-heading[hidden] { display: none; }
+#frame #loadLayer .load-save-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0; border-bottom: 1px solid var(--mx-line); }
+#frame #loadLayer .load-save-button {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--mx-space-medium);
+  margin: 0; padding: var(--mx-space-small) var(--mx-space-medium); color: var(--mx-ink); background: transparent;
+  border: 0; border-left: 3px solid transparent; border-radius: 0; text-align: left; box-shadow: none; font-family: var(--mp-font-ui);
+  transition: background var(--mx-motion-fast) var(--mx-ease), border-color var(--mx-motion-fast) var(--mx-ease);
+}
+#frame #loadLayer .load-save-button:hover, #frame #loadLayer .load-save-button:focus-visible {
+  color: var(--mx-ink); background: var(--mx-accent-soft); border-left-color: var(--mx-accent); outline: none;
+}
+#frame #loadLayer .load-save-button:focus-visible { box-shadow: inset 0 0 0 1px var(--mx-accent-line); }
+#frame #loadLayer .load-city-name { color: var(--mx-ink); font-size: var(--mp-type-body); }
+#frame #loadLayer .load-slot-label { display: grid; gap: var(--mx-space-small); text-align: left; }
+#frame #loadLayer .load-slot-city, #frame #loadLayer .load-slot-state { color: var(--mx-ink-mute); font: var(--mp-type-caption) var(--mp-font-ui); }
+#frame #loadLayer .load-slot-name { color: var(--mx-accent); background: var(--mx-accent-soft); border: 1px solid var(--mx-accent-line); padding: var(--mx-space-small); font: var(--mp-type-caption) var(--mp-font-ui); }
+#frame #loadLayer .load-delete-button, #frame #loadLayer .load-more, #frame #loadLayer .load-empty-action, #frame #loadLayer [data-load-close] {
+  margin: 0; padding: var(--mx-space-small) var(--mx-space-medium); color: var(--mx-ink-soft); background: transparent;
+  border: 1px solid var(--mx-line-strong); box-shadow: none; font: var(--mp-type-caption) var(--mp-font-ui); cursor: pointer;
+}
+#frame #loadLayer .load-more { width: 100%; }
+#frame #loadLayer .load-delete-button:hover, #frame #loadLayer .load-more:hover, #frame #loadLayer .load-empty-action:hover, #frame #loadLayer [data-load-close]:hover { color: var(--mx-ink); background: var(--mx-accent-soft); }
+#frame #loadLayer .load-delete-button:focus-visible, #frame #loadLayer .load-more:focus-visible, #frame #loadLayer .load-empty-action:focus-visible, #frame #loadLayer [data-load-close]:focus-visible { outline: 2px solid var(--mx-accent); outline-offset: 2px; }
+#frame #loadLayer .load-empty { padding: var(--mx-space-large); color: var(--mx-ink-mute); background: transparent; border: 1px solid var(--mx-line); }
+#frame #loadLayer .load-empty-action { margin-top: var(--mx-space-medium); }
+#frame #loadLayer .menu-note { color: var(--mx-ink-mute); }
+@media (max-width: 640px) {
+  #frame #loadLayer .load-catalog-tools { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
+  #frame #loadLayer .load-catalog-tools input { grid-column: auto; }
+  #frame #loadLayer .load-save-button { grid-template-columns: minmax(0, 1fr) auto; }
+  #frame #loadLayer .load-slot-state { grid-column: 1 / -1; text-align: left; }
+}
+@media (prefers-reduced-motion: reduce) { #frame #loadLayer .load-save-button { transition: none; } }
+
+#frame #loadLayer .menu-window { border-radius: 16px; backdrop-filter: blur(18px); }
+#frame #loadLayer .load-catalog-tools input, #frame #loadLayer .load-catalog-tools select { border-radius: 10px; padding: 0 12px; }
+#frame #loadLayer .load-slot-name { padding: 2px 10px; border-radius: var(--mp-radius-pill); }
+#frame #loadLayer .load-delete-button, #frame #loadLayer .load-more, #frame #loadLayer .load-empty-action, #frame #loadLayer [data-load-close] { border-radius: 8px; }
+#frame #loadLayer [data-load-close] { align-self: flex-start; margin-top: var(--mx-space-small); }

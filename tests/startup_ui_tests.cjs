@@ -121,7 +121,8 @@ test('Terrain visualization button sends cycle commands and survives constructio
  click();assert.equal(sent.at(-1).mode,'None');assert.equal(legend.hidden,true);
 });
 test('Both themes use the supplied authentic game capture unchanged',()=>{
- for(const f of ['legacy.css']){const css=fs.readFileSync(path.join(root,'workplace/styles',f),'utf8');assert.ok(css.includes('../title-background.png'));assert.ok(!css.includes('../bg.jpg'));assert.ok(css.includes('#frame .title-layer::before'));}
+ for(const f of ['legacy.css','menu-system.css']){const css=fs.readFileSync(path.join(root,'workplace/styles',f),'utf8');assert.ok(css.includes('../title-background.png'));assert.ok(!css.includes('../bg.jpg'));}
+ const menu=fs.readFileSync(path.join(root,'workplace/styles/menu-system.css'),'utf8');assert.ok(menu.includes('.title-layer::before'));
  const bytes=fs.readFileSync(path.join(root,'workplace/title-background.png'));assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),'89cca2fdfdf141571e0d1d2cd54204bee0f8a30c9f5975ffe227d371862eb6f1');
 });
 console.log(JSON.stringify({scope:'Actual UI wizard model/static markup; no native creation/game/GPU execution',checks},null,2));process.exitCode=checks.every(c=>c.pass)?0:1;

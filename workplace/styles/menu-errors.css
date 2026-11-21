@@ -1,0 +1,14 @@
+﻿/* Shared error presentation for menu workflows. */
+.load-status.error, .new-world-create-status.error {
+  display: block; padding: var(--mx-space-medium); color: var(--mx-ink); background: var(--mx-surface-raised);
+  border: 1px solid var(--mx-line); border-left: 3px solid var(--mx-danger); font: var(--mp-type-body) / 1.5 var(--mp-font-ui);
+}
+.load-status.error[hidden], .new-world-create-status.error[hidden] { display: none; }
+.menu-error-title { display: block; color: var(--mx-danger); font-size: var(--mp-type-body); }
+.load-status.error p, .new-world-create-status.error p { margin: var(--mx-space-small) 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.load-status.error details, .new-world-create-status.error details { color: var(--mx-ink-mute); font-size: var(--mp-type-caption); }
+.load-status.error summary, .new-world-create-status.error summary { cursor: pointer; }
+.menu-error-actions { display: flex; flex-wrap: wrap; gap: var(--mx-space-small); margin-top: var(--mx-space-small); }
+.menu-error-actions button { padding: var(--mx-space-small) var(--mx-space-medium); color: var(--mx-ink); background: transparent; border: 1px solid var(--mx-line-strong); font: var(--mp-type-caption) var(--mp-font-ui); cursor: pointer; }
+.menu-error-actions button:hover { background: var(--mx-accent-soft); }
+.menu-error-actions button:focus-visible { outline: 2px solid var(--mx-accent); outline-offset: 2px; }

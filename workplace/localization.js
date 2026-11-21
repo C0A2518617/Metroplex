@@ -32,6 +32,14 @@
   // source phrase beside its translation lets legacy UI handlers recover the
   // semantic value even after the visible label has changed.
   const english = new Map(Object.entries({
+    '詳しく見る': 'Show details',
+    '再試行': 'Retry',
+    '別のセーブを選ぶ': 'Choose another save',
+    '新しい都市を始める': 'Start a new city',
+    '設定を確認': 'Check settings',
+    '都市を読み込めませんでした': 'Could not load the city',
+    '都市を作成できませんでした': 'Could not create the city',
+    'セーブを削除できませんでした': 'Could not delete the save',
     '都市を準備しています':"Preparing your city",
     '読み込み中は都市の時間が進みません。':"Simulation is paused during loading.",
     'エリア':"Area",
