@@ -2922,8 +2922,10 @@ float4 shadeSurface(PixelInput input) {
             3.0f*smoothstep(400.0f,1200.0f,viewDistance);
         const float depth=max(bedDepth,shallowFloor);
         const float openWater=input.traffic==20U?1.0f:input.traffic==23U?0.0f:.45f;
-        const float3 n=cinemaWaterNormal(xz,waterAnimationTime,waterTuning.x,
+        const float3 waveNormal=cinemaWaterNormal(xz,waterAnimationTime,waterTuning.x,
             uint(vegetationTuning.z),openWater);
+        const float2 rippleSlope=cinemaRainRippleSlope(xz,waterAnimationTime,weatherWetness());
+        const float3 n=normalize(waveNormal+float3(-rippleSlope.x,0.0f,-rippleSlope.y));
         const float2 refractedUv=clamp(uv+n.xz*min(validBed?bedDepth:depth,3.0f)*.002f,
             .5f/dimensions,1-.5f/dimensions);
         float3 refractedPosition;

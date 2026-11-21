@@ -27,6 +27,20 @@
 #include <unordered_map>
 #include <vector>
 
+namespace metroplex { namespace {
+// The Natural recipe interpolates a coarse distance grid, so a vertex far
+// from the shore can carry a small distance and a wide cell paints a broad
+// false beach. Height over the water datum divided by the slope is the exact
+// distance for a planar bank and varies linearly across a cell.
+double natural_planar_bank(const terrain::TerrainHeightfield& heightfield,
+    const terrain::TerrainAuthoredSurfaceSample& bank, double height, double sx, double sz) {
+    if(!bank.available || heightfield.config().generator_version!=terrain::terrain_generator_natural_version ||
+        std::abs(bank.river_bank_distance)>=160.0) return bank.river_bank_distance;
+    const double estimate=(height-bank.water_surface)/std::max(0.02,std::hypot(sx,sz));
+    return std::abs(estimate)<240.0 ? std::clamp(estimate,-160.0,160.0) : bank.river_bank_distance;
+}
+} }
+
 namespace metroplex::graphics {
 namespace {
 
@@ -2652,12 +2666,13 @@ MetroOverviewMesh build_metro_resident_landscape(
                  bank.landform==terrain::TerrainLandform::Ridge) ?
                 std::clamp((sampled.height-(north+south+west+east)*.25F)/1.5F+.5F,
                     0.0F,1.0F) : .5F;
+            const double bank_distance=natural_planar_bank(heightfield,bank,sampled.height,sx,sz);
             if(bank.available) result.terrain.vertices.back().shore_distance=
-                static_cast<float>(std::max(0.0,bank.river_bank_distance));
+                static_cast<float>(std::max(0.0,bank_distance));
             if(bank.available && bank.water_kind==terrain::TerrainWaterKind::Ocean &&
-                bank.river_bank_distance<110.0) {
+                bank_distance<110.0) {
                 result.terrain_visual.push_back(terrain::pack_terrain_visual(true,
-                    terrain::WaterBodyType::Ocean,static_cast<float>(std::max(0.0,bank.river_bank_distance)/
+                    terrain::WaterBodyType::Ocean,static_cast<float>(std::max(0.0,bank_distance)/
                     terrain::terrain_shore_width(heightfield.config().fixture,terrain::WaterBodyType::Ocean)),curvature));
             } else if(japan_surface && bank.water) {
                 result.terrain_visual.push_back(terrain::pack_terrain_visual(true,
@@ -2742,12 +2757,15 @@ MetroOverviewMesh build_metro_resident_landscape(
             const auto cover=sampled.authored.available&&!sampled.authored.water?
                 sampled.authored.land_cover:terrain::TerrainLandCover::OpenLand;
             const auto& bank=sampled.authored;
+            const double bank_distance=natural_planar_bank(heightfield,bank,sampled.height,
+                (sample_at(points[i][0]+8.0,points[i][1]).height-sample_at(points[i][0]-8.0,points[i][1]).height)/16.0,
+                (sample_at(points[i][0],points[i][1]+8.0).height-sample_at(points[i][0],points[i][1]-8.0).height)/16.0);
             if(bank.available) result.terrain.vertices.back().shore_distance=
-                static_cast<float>(std::max(0.0,bank.river_bank_distance));
+                static_cast<float>(std::max(0.0,bank_distance));
             if(bank.available && bank.water_kind==terrain::TerrainWaterKind::Ocean &&
-                bank.river_bank_distance<110.0) {
+                bank_distance<110.0) {
                 result.terrain_visual.push_back(terrain::pack_terrain_visual(true,
-                    terrain::WaterBodyType::Ocean,static_cast<float>(std::max(0.0,bank.river_bank_distance)/
+                    terrain::WaterBodyType::Ocean,static_cast<float>(std::max(0.0,bank_distance)/
                     terrain::terrain_shore_width(heightfield.config().fixture,terrain::WaterBodyType::Ocean)),.5F));
             } else if(japan_surface && bank.water) {
                 result.terrain_visual.push_back(terrain::pack_terrain_visual(true,

@@ -141,7 +141,7 @@ inline void append_terrain_farmland_areas(std::vector<std::uint32_t>& words,
 // making its precision depend on their triangles, LOD, or arrival order.
 inline std::vector<std::uint32_t> build_terrain_material_field(
     const terrain::TerrainHeightfield& heightfield, double focus_x, double focus_z,
-    double half_extent = 2048.0, double spacing = 16.0) {
+    double half_extent = 4096.0, double spacing = 16.0) {
     std::vector<std::uint32_t> words(8U, 0U);
     if (!std::isfinite(focus_x) || !std::isfinite(focus_z) ||
         !std::isfinite(half_extent) || !std::isfinite(spacing) ||

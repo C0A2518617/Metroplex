@@ -291,6 +291,44 @@ float3 cinemaWaterNormal(float2 xz,float seconds,float waveDetail,uint quality,f
     }
     return normalize(float3(-slope.x*waveDetail,1,-slope.y*waveDetail));
 }
+
+// Rain rings: each jittered cell spawns a drop that expands as a damped ring.
+// The slope of a Gaussian-windowed wave is returned, so the rings bend both
+// the refracted bed and the reflection. Fades out before a ring is narrower
+// than a pixel, and costs nothing in dry weather.
+float4 rainRippleHash(float2 cell) {
+    uint2 c=asuint(int2(cell));
+    uint h=c.x*0x9e3779b9U ^ c.y*0x85ebca6bU;
+    h^=h>>16U; h*=0x7feb352dU; h^=h>>15U; h*=0x846ca68bU; h^=h>>16U;
+    uint h2=h*0x2c1b3c6dU+0x297a2d39U; h2^=h2>>15U; h2*=0x846ca68bU; h2^=h2>>16U;
+    return float4(float(h&0xffffU),float(h>>16U),float(h2&0xffffU),float(h2>>16U))/65535.0f;
+}
+float2 cinemaRainRippleSlope(float2 xz,float seconds,float wetness) {
+    if (wetness<=.01f) return 0.0f.xx;
+    const float footprint=max(length(ddx(xz)),length(ddy(xz)));
+    const float fade=(1.0f-smoothstep(.05f,.22f,footprint))*wetness;
+    if (fade<=.001f) return 0.0f.xx;
+    float2 slope=0.0f.xx;
+    [unroll] for (uint layer=0U;layer<2U;++layer) {
+        const float cellSize=layer==0U?1.9f:3.1f;
+        const float2 p=xz/cellSize+float(layer)*17.3f;
+        const float2 baseCell=floor(p);
+        [unroll] for (int dz=-1;dz<=1;++dz) [unroll] for (int dx=-1;dx<=1;++dx) {
+            const float2 cell=baseCell+float2(dx,dz);
+            const float4 r=rainRippleHash(cell+float(layer)*131.0f);
+            const float period=1.15f+r.z*.95f;
+            const float age=frac(seconds/period+r.w)*period;
+            const float2 offset=(p-(cell+r.xy))*cellSize;
+            const float distanceFromDrop=length(offset);
+            const float ring=distanceFromDrop-age*.85f;
+            const float window=exp(-ring*ring/(2.0f*.075f*.075f));
+            const float wave=cos(ring*34.0f)*window*34.0f-sin(ring*34.0f)*window*ring/(.075f*.075f);
+            const float life=smoothstep(0.0f,.06f,age)*exp(-age*2.4f);
+            slope+=(offset/max(distanceFromDrop,.001f))*wave*life*.045f;
+        }
+    }
+    return slope*fade;
+}
 #include "cloud_field.hlsli"
 // World-space cloud field shared by visible sky and reflected water. A small
 // number of analytic samples gives Low a moving deck too, with no ray march.
