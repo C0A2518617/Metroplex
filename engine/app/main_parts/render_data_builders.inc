@@ -706,6 +706,34 @@
                 facility_tile(2,facility.id,key ^ far_facility_revision_flag,cached.far_mesh);
             }
             const auto utility_finished = std::chrono::steady_clock::now();
+            {
+                // A city load rebuilds every civic mesh at once (Hachiyo: 432
+                // meshes, ~1.4 s on the main thread). The builders are pure
+                // procedural geometry over const terrain sampling, so build
+                // the stale ones in parallel; the loop below then reuses them.
+                const auto facilities = visual_civic.facilities();
+                std::vector<std::size_t> stale;
+                for (std::size_t i = 0; i < facilities.size(); ++i)
+                    if (!civic_mesh_cache[i].valid || civic_mesh_cache[i].revision != civic_keys[i]) stale.push_back(i);
+                if (stale.size() >= 16U) {
+                    const auto workers = std::clamp<std::size_t>(std::thread::hardware_concurrency(), 2U, 16U);
+                    std::atomic<std::size_t> next{0U};
+                    std::vector<std::future<void>> jobs;
+                    jobs.reserve(workers);
+                    for (std::size_t worker = 0; worker < workers; ++worker)
+                        jobs.push_back(std::async(std::launch::async, [&] {
+                            for (std::size_t item = next.fetch_add(1U); item < stale.size(); item = next.fetch_add(1U))
+                                civic_mesh_cache[stale[item]].mesh =
+                                    graphics::build_civic_facility_mesh(facilities[stale[item]], &terrain_heightfield);
+                        }));
+                    for (auto& job : jobs) job.get();
+                    for (const auto i : stale) {
+                        auto& cached = civic_mesh_cache[i];
+                        cached.revision = civic_keys[i]; cached.valid = true; cached.far_valid = false;
+                    }
+                    civic_rebuilt += stale.size();
+                }
+            }
             index = 0;
             for (const auto& facility : visual_civic.facilities()) {
                 auto& cached = civic_mesh_cache[index]; const auto key = civic_keys[index++];

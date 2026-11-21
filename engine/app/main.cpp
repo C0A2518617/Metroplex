@@ -247,6 +247,7 @@
 #include <charconv>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <bit>
 #include <cmath>
 #include <cstdint>
