@@ -395,7 +395,7 @@
     ['#feedPanel',13],['#routePanel',14],['#visualTuningPanel',16],['.mp-selected-action-bar',15],['#photoSettingsPanel',17],
     ['#systemSettingsLayer>.system-window:not(.options-workspace)',18],['#menuLayer>.menu-window',19],['#loadLayer>.menu-window',20],
     ['#systemSettingsLayer .options-navigation',24],['#systemSettingsLayer .options-content',25],['#systemSettingsLayer .options-help',26],
-    ['#titleLayer .title-window',21],['#tutorialLibraryLayer .system-window',22],['#newWorldLayer .system-window',23],
+    ['#tutorialLibraryLayer .system-window',22],['#newWorldLayer .system-window',23],
     ['.modal-window[data-win="budget"]',2601],['.modal-window[data-win="stats"]',2602],['.modal-window[data-win="demand"]',2603],
     ['.modal-window[data-win="advisor"]',2604],['.modal-window[data-win="routes"]',2605],['#roadBuilderLayer>.road-builder-window',29]];
   const surfaceSelectors='[data-glass-surface],.material-choice-surface,'+fixedSurfaceIds.map(([s])=>s).join(',');

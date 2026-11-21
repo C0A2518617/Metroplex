@@ -3253,95 +3253,6 @@ html, body {
 .rail-line-stop {
   border-radius:0;
 }
-.title-layer[hidden] { display:none; }
-.title-layer {
-  position:absolute;
-  inset:0;
-  z-index:120;
-  display:grid;
-  align-items:center;
-  padding:7.5%;
-  overflow:hidden;
-  color:var(--text);
-  background:#16252d;
-}
-.title-layer::before {
-  content:"";
-  position:absolute;
-  inset:0;
-  background:linear-gradient(90deg, rgba(10,18,23,.94) 0%, rgba(18,32,39,.72) 46%, rgba(18,32,39,.3) 100%),
-    url("../title-background.png") center/cover no-repeat;
-  filter:saturate(.65) contrast(1.08);
-}
-.title-shell {
-  position:relative;
-  width:min(430px, 44vw);
-}
-.title-wordmark {
-  margin:0 0 14px;
-  color:#f4f3df;
-  font:650 46px/1 var(--mp-font-ui);
-  letter-spacing:-.025em;
-  text-shadow:3px 3px 0 #071015;
-}
-.title-subtitle {
-  margin:0 0 24px 3px;
-  color:#b8c6c9;
-  font:var(--mp-type-caption)/1.35 var(--mp-font-ui);
-  letter-spacing:.12em;
-  text-transform:uppercase;
-}
-.title-window {
-  width:310px;
-  padding:4px;
-  background:var(--ui-face);
-  border:1px solid;
-  border-color:var(--ui-light) var(--ui-dark) var(--ui-dark) var(--ui-light);
-  box-shadow:4px 4px 0 rgba(0,0,0,.66);
-}
-.title-window-head {
-  padding:6px 8px;
-  color:#fff;
-  background:var(--ui-title);
-  font-size:var(--mp-type-caption);
-  font-weight:700;
-  letter-spacing:.04em;
-}
-.title-window-body {
-  display:grid;
-  gap:5px;
-  padding:8px;
-}
-.title-action {
-  min-height:34px;
-  padding:0 10px;
-  text-align:left;
-  border-radius:2px;
-  color:var(--text);
-  background:var(--ui-face-raised);
-  border:1px solid;
-  border-color:#8ba0aa var(--ui-dark) var(--ui-dark) #8ba0aa;
-  box-shadow:1px 1px 0 rgba(0,0,0,.55);
-  font-weight:700;
-}
-.title-action:hover { background:#405967; }
-.title-action:active {
-  padding:1px 9px 0 11px;
-  background:#1b303b;
-  border-color:var(--ui-dark) var(--ui-light) var(--ui-light) var(--ui-dark);
-  box-shadow:inset 1px 1px 2px rgba(0,0,0,.55);
-}
-.title-action:disabled {
-  color:#7f8d91;
-  text-shadow:1px 1px 0 #111;
-}
-.title-footer {
-  margin-top:6px;
-  padding:6px 8px 2px;
-  border-top:1px solid var(--ui-dark);
-  color:var(--muted);
-  font:var(--mp-type-caption)/1.3 var(--mp-font-ui);
-}
 
 /* Complete Civic Desktop 95 surface migration.
    This deliberately removes the remaining SaaS/dashboard visual vocabulary:
@@ -3705,12 +3616,6 @@ html, body {
 }
 .article-window,
 .road-builder-body { min-height:0; }
-.title-layer {
-  align-items:start;
-  overflow-y:auto;
-  overscroll-behavior:contain;
-}
-.title-shell { margin-block:auto; }
 
 @media (max-height:700px) {
   .modal-window,
@@ -4469,7 +4374,3 @@ html.native-runtime :is(#frame,#metroplexFeatureRoot,.system-layer,.modal-layer,
   .new-world-name { grid-template-columns:minmax(0,1fr); }
 }
 
-/* Captured title backdrop also overrides optional local Glass material styles. */
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .title-layer::before {
-  background-image:linear-gradient(90deg,rgba(18,18,18,.94) 0%,rgba(30,30,30,.72) 46%,rgba(30,30,30,.3) 100%),url("../title-background.png");
-}
