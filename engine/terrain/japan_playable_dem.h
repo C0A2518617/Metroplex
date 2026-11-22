@@ -19,6 +19,10 @@ namespace metroplex::terrain {
 // and resident pages sample the same offline heightfield.
 [[nodiscard]] bool install_japan_full_dem(
     const std::filesystem::path& path, std::string* error = nullptr);
+// Diagnostic only (--japan-dem=): install a replacement 1:1 dataset, such as
+// the synthetic test island, without the shipped file's identity checks.
+[[nodiscard]] bool install_japan_full_dem_override(const std::filesystem::path& path,
+    std::string* error = nullptr);
 [[nodiscard]] bool japan_full_dem_ready() noexcept;
 [[nodiscard]] float japan_full_height(double world_x, double world_z) noexcept;
 [[nodiscard]] bool japan_full_water(double world_x, double world_z) noexcept;
