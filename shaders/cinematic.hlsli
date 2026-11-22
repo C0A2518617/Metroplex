@@ -16,6 +16,17 @@ static const float WATER_FOAM_STRENGTH = .80f;
 static const float3 WATER_OCEAN_ABSORPTION = float3(.45f, .085f, .02f);
 static const float WATER_BREAKER_SPACING = 1.35f; // depth metres between bands
 static const float WATER_BREAKER_SPEED = .24f;
+// Terrain's packed shore value is a water-membership proxy, not bathymetry.
+static const float WATER_TERRAIN_DEPTH_MAX = 18.0f;
+static const float WATER_TERRAIN_DEPTH_EDGE = .55f;
+static const float WATER_TERRAIN_DEPTH_FULL = 1.0f;
+static const float WATER_BREAKER_DEPTH_LIMIT = 4.5f;
+static const float WATER_BREAKER_STRENGTH = .65f;
+static const float WATER_DISTANT_SWELL_LENGTH = 320.0f;
+static const float WATER_DISTANT_SWELL_STRENGTH = .13f;
+static const float WATER_DISTANT_STREAK_LENGTH = 180.0f;
+static const float WATER_DISTANT_STREAK_STRENGTH = .055f;
+static const float WATER_SUN_PATH_STRENGTH = .13f;
 
 float cinemaNoise(float2 p) {
     float2 i=floor(p), f=frac(p);
@@ -531,7 +542,8 @@ float cinemaWaterSkyCacheHorizonFade(float3 reflectedRay) {
 float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
     float day,float night,float seconds,float depth,float waveDetail,
     float wet,float cloudAmount,uint quality,uint waterKind,float3 eye,float3 sceneBed,float sceneWeight,
-    float humidity,float3 baseNormal,float cachedSkyWeight=0.0f,float shoreEdgeDepth=-1.0f) {
+    float humidity,float3 baseNormal,float cachedSkyWeight=0.0f,float shoreEdgeDepth=-1.0f,
+    float terrainShoreSlope=0.0f,float terrainDepthFootprint=0.0f) {
 #if METROPLEX_WATER_DIAGNOSTIC == 1
     return float4(.08f,.18f,.25f,0.0f);
 #elif METROPLEX_WATER_DIAGNOSTIC == 2
@@ -679,16 +691,38 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
     // waves. A slow field interrupts the crest over tens of metres; unlike
     // fine two-dimensional noise it does not draw lace across the wet sand.
     float shoreFoam=0.0f;
-    [branch] if (((waterKind==1U && quality>=1U) || quality>=2U) && depth<(waterKind==1U?3.0f:.30f) && footprint<2.5f) {
+    [branch] if (((waterKind==1U && quality>=1U) || quality>=2U) && depth<(waterKind==1U?WATER_BREAKER_DEPTH_LIMIT:.30f) && footprint<2.5f) {
         const float patch=waterGradientNoise(xz*.035f+float2(.006f,-.004f)*seconds);
-        const float breakerPhase=waterKind==1U ? depth*(6.2831853f/WATER_BREAKER_SPACING)-seconds*WATER_BREAKER_SPEED : depth*16.0f-seconds*.85f;
-        const float breaker=pow(saturate(.5f+.5f*sin(breakerPhase+patch*1.2f)),8.0f);
+        // Increasing phase moves the crest towards decreasing depth (land).
+        const float breakerPhase=waterKind==1U ? depth*(6.2831853f/WATER_BREAKER_SPACING)+seconds*WATER_BREAKER_SPEED : depth*16.0f-seconds*.85f;
+        const float cliff=saturate(terrainShoreSlope);
+        const float breaker=pow(saturate(.5f+.5f*sin(breakerPhase+patch*lerp(1.2f,2.5f,cliff))),lerp(8.0f,3.5f,cliff));
         const float shallow=waterKind==1U ?
-            smoothstep(.015f,.10f,depth)*(1.0f-smoothstep(1.6f,3.0f,depth)) :
+            smoothstep(.015f,.10f,depth)*(1.0f-smoothstep(2.6f,WATER_BREAKER_DEPTH_LIMIT,depth)) :
             smoothstep(.015f,.06f,depth)*(1.0f-smoothstep(.18f,.30f,depth));
-        const float interrupted=smoothstep(-.12f,.18f,patch);
+        const float interrupted=waterKind==1U ? smoothstep(-.25f,.12f,patch) :
+            smoothstep(-.12f,.18f,patch);
+        const float phaseResolution=1.0f-smoothstep(.12f,.45f,terrainDepthFootprint/WATER_BREAKER_SPACING);
         shoreFoam=shallow*breaker*interrupted*(1.0f-smoothstep(.35f,2.5f,footprint))*
-            lerp(.020f,.35f,openWater);
+            (waterKind==1U ? WATER_BREAKER_STRENGTH*phaseResolution : lerp(.020f,.35f,openWater));
+    }
+    // Low-frequency ocean structure survives overview sampling. Every added
+    // field is filtered by its shortest world-space wavelength.
+    [branch] if (waterKind==1U && quality>0U && footprint>1.0f) {
+        const float distant=smoothstep(1.0f,12.0f,footprint);
+        const float swellFilter=1.0f-smoothstep(.12f,.32f,footprint/WATER_DISTANT_SWELL_LENGTH);
+        const float swell=sin(dot(xz,WATER_WIND_DIRECTION)*(6.2831853f/WATER_DISTANT_SWELL_LENGTH)-seconds*.12f);
+        body*=1.0f+WATER_DISTANT_SWELL_STRENGTH*swell*distant*swellFilter;
+        const float streakFilter=1.0f-smoothstep(.10f,.30f,footprint/WATER_DISTANT_STREAK_LENGTH);
+        [branch] if (streakFilter>.001f) {
+            const float2 across=float2(-WATER_WIND_DIRECTION.y,WATER_WIND_DIRECTION.x);
+            const float2 streakUv=float2(dot(xz,WATER_WIND_DIRECTION)/(WATER_DISTANT_STREAK_LENGTH*3.0f),
+                dot(xz,across)/WATER_DISTANT_STREAK_LENGTH)+float2(-seconds*.003f,0.0f);
+            const float streak=smoothstep(.42f,.72f,waterGradientNoise(streakUv));
+            whitecap+=streak*WATER_DISTANT_STREAK_STRENGTH*distant*streakFilter;
+        }
+        const float sunPath=pow(saturate(dot(reflect(-view,float3(0,1,0)),sun)),32.0f);
+        solar+=WATER_SUN_PATH_STRENGTH*sunPath*distant*smoothstep(.01f,.08f,sun.y);
     }
 #if METROPLEX_WATER_DIAGNOSTIC == 7
     shoreFoam=0.0f;
