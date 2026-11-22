@@ -170,7 +170,7 @@ float3 cinemaAmbient(float3 n,float day,float night,float wet) {
     float3 overcast=lerp(float3(.095f,.105f,.116f),
         float3(.168f,.188f,.212f),hemi);
     return lerp(clear*.86f,overcast,wet)*day+
-        float3(.260f,.310f,.420f)*night;
+        float3(.190f,.225f,.305f)*night;
 }
 
 // Stable analytic environment for opaque glass. This is sky illumination,
