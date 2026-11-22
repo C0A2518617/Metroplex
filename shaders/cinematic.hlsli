@@ -520,6 +520,13 @@ float3 cinemaWaterSkyCacheProjection(float3 reflectedRay,float4 row0,float4 row1
     const float border=min(min(uv.x,1.0f-uv.x),min(uv.y,1.0f-uv.y));
     return float3(uv,smoothstep(.01f,.05f,border)*saturate(enabled));
 }
+// The cache is the current view's sky-only image. Reflected directions just
+// above the horizon land on screen pixels covered by terrain, where it holds no
+// sky and the reflection would be lost (a black band along every shoreline).
+// Use the analytic sky there; the cache keeps the higher reflection angles.
+float cinemaWaterSkyCacheHorizonFade(float3 reflectedRay) {
+    return smoothstep(.09f,.23f,reflectedRay.y);
+}
 // Shared physical-scale water shading across all LODs, raster only.
 float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
     float day,float night,float seconds,float depth,float waveDetail,

@@ -77,8 +77,12 @@ Sample sample_dataset(double world_x, double world_z,
     const double tz = v - z0;
     const auto at = [&](std::uint32_t x, std::uint32_t z) {
         const auto metres = dem->elevations_m[static_cast<std::size_t>(z) * dem->width + x];
-        return metres == graphics::japan_terrain_invalid_height ? bed :
-            std::max(0.6, static_cast<double>(metres) * dem->elevation_unit_m * scale);
+        if (metres == graphics::japan_terrain_invalid_height) return bed;
+        const double value = static_cast<double>(metres) * dem->elevation_unit_m * scale;
+        // Shipped files mark the sea with the invalid sentinel and clamp land to
+        // 0.6 m. A replacement dataset (non-metre unit) stores real below-sea-
+        // level elevations, which must stay negative so they read as water.
+        return dem->elevation_unit_m != 1.0 ? value : std::max(0.6, value);
     };
     const double a = std::lerp(at(x0, z0), at(x1, z0), tx);
     const double b = std::lerp(at(x0, z1), at(x1, z1), tx);

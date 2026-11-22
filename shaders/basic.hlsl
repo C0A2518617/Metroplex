@@ -2953,9 +2953,10 @@ float4 shadeSurface(PixelInput input) {
             water_bed_position(refractedUv,refractedDepth,refractedPosition) &&
             refractedPosition.y<=input.worldPosition.y;
         const float3 bed=load_opaque_scene(validRefraction?refractedUv:uv).rgb;
+        const float3 cachedReflection=reflect(-view,float3(0,1,0));
         const float cacheWeight=cinemaWaterSkyCacheProjection(
-            reflect(-view,float3(0,1,0)),cameraRow0,cameraRow1,cameraRow3,
-            disasterExplosion.w).z;
+            cachedReflection,cameraRow0,cameraRow1,cameraRow3,
+            disasterExplosion.w).z*cinemaWaterSkyCacheHorizonFade(cachedReflection);
         const float4 waterResult=cinemaWaterAndCache(xz,view,sun,sunColor,daylight,
             nightFactor,waterAnimationTime,depth,waterTuning.x,
             weatherWetness(),vegetationTuning.w,waterQuality,
