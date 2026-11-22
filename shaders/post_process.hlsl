@@ -737,6 +737,9 @@ float4 ssaoPS(FullscreenOutput input) : SV_TARGET {
     // per-ray maximum turning a single thin foreground edge into a broad wall.
     return float4(saturate(1-occlusion*(aoStrength*1.85/float(sampleCount))*surface.w),min(60000,p.z),n.xy);
 }
+static const float SHADOW_CONTACT_HEIGHT_START = 300.0f;
+static const float SHADOW_CONTACT_HEIGHT_END = 900.0f;
+static const float SHADOW_CONTACT_STRENGTH = .30f;
 float resolvedAmbientOcclusion(float2 uv,float depth) {
     if(depth>=.999999f||aoStrength<=0) return 1;
     float3 p=reconstructViewPosition(uv,depth);
@@ -793,7 +796,13 @@ float resolvedAmbientOcclusion(float2 uv,float depth) {
         const uint direction = tapCount==6U && i==5U ? 7U : i;
         contact+=aoSample(uv+captureRotate(directions[direction])*projected/float2(aspectRatio,1),p,n,radius);
     }
-    return broad*(1-min(.50f,contact*aoStrength*(.22f*8.0f/float(tapCount))*microFade*surface.w));
+    // Reuse the existing depth-guided contact samples; lowest tier is unchanged.
+    const float nearContact = postTier < 3U ?
+        (1.0f-smoothstep(SHADOW_CONTACT_HEIGHT_START,SHADOW_CONTACT_HEIGHT_END,cameraWorldHeight)) *
+        smoothstep(.08f,.55f,daylight) * (1.0f-saturate(nightFactor)) *
+        (1.0f-.55f*weatherWetness()) : 0.0f;
+    const float contactStrength = .22f * (1.0f+SHADOW_CONTACT_STRENGTH*nearContact);
+    return broad*(1-min(.50f,contact*aoStrength*(contactStrength*8.0f/float(tapCount))*microFade*surface.w));
 }
 
 float3 applyAmbientVisibility(float3 color,float visibility) {

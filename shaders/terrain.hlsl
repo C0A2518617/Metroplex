@@ -1752,8 +1752,9 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     // has visibly deeper contact shade, especially across open short grass.
     const float castShade = daylight * (1.0f-shadow) * (1.0f-weatherWetness()*.65f);
     const float contactSkylight = 1.0f - .27f * castShade;
+    const float3 shadowSkyScale = shadowIndirectScale(shadow, weatherWetness());
     const float3 lighting = sceneAmbientColor() * (0.86f + hemi * 0.42f + skyShadowFill * .19f) *
-        contactSkylight *
+        contactSkylight * shadowSkyScale *
         (terrainAmbientVisibility+coastalCanopyFill) +
         moonColor * moonNdotl * 0.24f +
         sunColor * ((ndotl * 0.86f + .30f * saturate(normal.y) * eveningLightWeight()) * shadow * daylight * cloudSun * canopyDirectShade);
@@ -1777,8 +1778,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         moonSpec * 0.24f * (1.0f + highland * 0.35f) * moonColor);
     if (cinemaEnabled()) {
         lit=color*sunColor*(.30f*saturate(normal.y)*eveningLightWeight()*shadow*daylight*cloudSun*canopyDirectShade)+
-            color*cinemaAmbient(normal,daylight, nightFactor * nightAmbientScale(),wetness)*sceneIndirectScale()*(terrainAmbientVisibility+coastalCanopyFill)*contactSkylight+
-            color*float3(.125f,.145f,.190f)*sceneIndirectScale()*skyShadowFill*.65f+
+            color*cinemaAmbient(normal,daylight, nightFactor * nightAmbientScale(),wetness)*sceneIndirectScale()*(terrainAmbientVisibility+coastalCanopyFill)*contactSkylight*shadowSkyScale+
+            color*float3(.125f,.145f,.190f)*sceneIndirectScale()*skyShadowFill*.65f*shadowSkyScale+
             cinemaDirect(color,normal,viewToEye,sun,
                 lerp(surface_roughness,.76f,wetness),.035f)*sunColor*3.65f*(1-wetness*.68f)*shadow*daylight*cloudSun*canopyDirectShade+
             grassSubsurface*sunColor*1.35f+

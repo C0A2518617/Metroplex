@@ -108,6 +108,24 @@ float nightAmbientScale() {
     return nightDensity1.w > 0.01f ? nightDensity1.w : 0.65f;
 }
 
+// Applied only to indirect light on receivers already classified as shadowed.
+// Keep the sky hemisphere and a small blue bias while preserving night lighting.
+static const float SHADOW_NEAR_HEIGHT_START = 300.0f;
+static const float SHADOW_NEAR_HEIGHT_END = 900.0f;
+static const float SHADOW_INDIRECT_DEPTH = .20f;
+static const float3 SHADOW_INDIRECT_TINT = float3(1.0f, .96f, .90f);
+float3 shadowIndirectScale(float visibility, float wet) {
+    const float nearFade = 1.0f-smoothstep(SHADOW_NEAR_HEIGHT_START,
+        SHADOW_NEAR_HEIGHT_END, cameraWorldHeight);
+    const float sunWeight = smoothstep(.08f, .55f, daylight) *
+        (1.0f-saturate(nightFactor));
+    const float weatherWeight = (1.0f-.55f*saturate(wet)) *
+        (1.0f-.45f*saturate(vegetationTuning.w));
+    const float amount = SHADOW_INDIRECT_DEPTH * nearFade * sunWeight *
+        weatherWeight * (1.0f-saturate(visibility));
+    return 1.0f.xxx - amount * SHADOW_INDIRECT_TINT;
+}
+
 float3 sunShadowClip(float3 position, uint cascade) {
     float2 origin = cascade == 0 ? lightOriginXZ :
         (cascade == 1 ? cascadeOrigins.xy : cascadeOrigins.zw);
