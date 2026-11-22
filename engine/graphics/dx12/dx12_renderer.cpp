@@ -10941,7 +10941,10 @@ void Dx12Renderer::render_frame() {
         .25F * visual_tuning_.get(VisualTuningId::InteriorSkyOcclusion);
     light_constants[124] = cinematic_ ? 1.F : effective_tuning.get(VisualTuningId::ShadowFarResolution);
     light_constants[125] = cinematic_ ? 0.F : effective_tuning.get(VisualTuningId::DistantShadowFilter);
-    light_constants[126] = cinematic_ ? 1.F : effective_tuning.get(VisualTuningId::TerrainDetailBudget);
+    // Terrain material detail follows both the selected preset and the live GPU
+    // governor. This value is already included in both terrain cache keys.
+    light_constants[126] = std::min(cinematic_ ? 1.F :
+        effective_tuning.get(VisualTuningId::TerrainDetailBudget), gpu_budget.material_scale);
     light_constants[127] = static_cast<float>(extent_.height); // display pixels, not dynamic render extent
     const bool cached_water_sky=experimental_cloud_volume_lut_ && cloud_volume_lut_targets_[0] &&
         cloud_volume_lut_targets_[1] &&
