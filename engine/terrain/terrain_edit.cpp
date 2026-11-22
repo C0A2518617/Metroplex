@@ -451,6 +451,111 @@ TerrainEditResult apply_terrain_brush(TerrainHeightfield& terrain, const Terrain
     return result;
 }
 
+TerrainEditResult apply_terrain_slope_brushes_batch(
+    TerrainHeightfield& terrain, std::span<const TerrainBrush> brushes) {
+    TerrainEditResult result{};
+    struct Point { std::int64_t x, z; bool operator==(const Point&) const = default; };
+    struct PointHash {
+        std::size_t operator()(const Point& p) const noexcept {
+            const auto a = std::hash<std::int64_t>{}(p.x);
+            const auto b = std::hash<std::int64_t>{}(p.z);
+            return a ^ (b + 0x9e3779b9U + (a << 6U) + (a >> 2U));
+        }
+    };
+    struct Candidate { bool core; double distance, weight, target, inner_radius; };
+    std::unordered_map<Point, Candidate, PointHash> candidates;
+    const auto spacing = terrain.config().sample_spacing;
+    const auto cells = static_cast<std::int64_t>(terrain.config().resolution - 1U);
+    const auto start = std::chrono::steady_clock::now();
+    for (const auto& brush : brushes) {
+        if (brush.operation != TerrainEditOperation::Slope || !valid_brush(brush)) {
+            result.error = "invalid terrain slope brush"; return result;
+        }
+        const auto bounds = brush_bounds(brush);
+        const double x0 = std::ceil(bounds.minimum_x / spacing), x1 = std::floor(bounds.maximum_x / spacing);
+        const double z0 = std::ceil(bounds.minimum_z / spacing), z1 = std::floor(bounds.maximum_z / spacing);
+        // Check page representability before converting to integers, including seam owners.
+        const double limit = static_cast<double>(std::numeric_limits<std::int32_t>::max() - 2) * cells;
+        if (!std::isfinite(x0) || !std::isfinite(x1) || !std::isfinite(z0) || !std::isfinite(z1) ||
+            x0 < -limit || x1 > limit || z0 < -limit || z1 > limit || x1 < x0 || z1 < z0 ||
+            x1 - x0 + 1 > maximum_brush_samples || z1 - z0 + 1 > maximum_brush_samples ||
+            (x1 - x0 + 1) * (z1 - z0 + 1) > maximum_brush_samples) {
+            result.error = "terrain brush sample range is empty or too large"; return result;
+        }
+        for (auto z = static_cast<std::int64_t>(z0); z <= static_cast<std::int64_t>(z1); ++z)
+            for (auto x = static_cast<std::int64_t>(x0); x <= static_cast<std::int64_t>(x1); ++x) {
+                const auto influence = brush_influence(brush, x * spacing, z * spacing);
+                if (!influence) continue;
+                const Candidate candidate{influence->distance <= brush.inner_radius, influence->distance,
+                    weight_for(brush, influence->distance) * std::clamp(std::abs(brush.strength), 0.0, 1.0), influence->target, brush.inner_radius};
+                auto [it, inserted] = candidates.try_emplace({x, z}, candidate);
+                if (inserted) continue;
+                const auto& old = it->second;
+                // Explicit tie breakers keep crossings deterministic in either brush order.
+                const bool better = candidate.core != old.core ? candidate.core :
+                    candidate.core ? (candidate.distance < old.distance ||
+                        (candidate.distance == old.distance && candidate.target < old.target)) :
+                    (candidate.weight > old.weight || (candidate.weight == old.weight &&
+                        (candidate.distance < old.distance || (candidate.distance == old.distance && (candidate.target < old.target ||
+                            (candidate.target == old.target && candidate.inner_radius < old.inner_radius))))));
+                if (better) it->second = candidate;
+            }
+    }
+    TerrainEditDelta delta;
+    std::unordered_map<TerrainPageCoord, std::size_t, TerrainPageCoordHash> page_slots;
+    std::vector<TerrainPageCoord> newly_resident;
+    const auto resolve = [&](TerrainPageCoord coord) -> TerrainPage& {
+        const bool was_resident = terrain.find_page(coord) != nullptr;
+        auto& page = terrain.ensure_resident(coord);
+        if (!was_resident) newly_resident.push_back(coord);
+        return page;
+    };
+    for (const auto& [point, candidate] : candidates) {
+        const auto addresses = owners(point.x, point.z, terrain.config().resolution);
+        const auto first = addresses.front();
+        const auto before = resolve(first.first).heights[first.second];
+        // Limit the cut/fill face itself, rather than interpolating against a
+        // sloping original ground (which can produce a steeper face).
+        const double run = std::max(0.0, candidate.distance - candidate.inner_radius);
+        const double face = before >= candidate.target ? candidate.target + run / 1.5 :
+            candidate.target - run / 2.0;
+        const auto after = static_cast<float>(before >= candidate.target ?
+            std::min(static_cast<double>(before), face) : std::max(static_cast<double>(before), face));
+        if (before == after) continue;
+        const auto volume = std::abs(static_cast<double>(after) - before) * spacing * spacing;
+        if (after > before) result.fill_volume += volume; else result.cut_volume += volume;
+        for (const auto [coord, index] : addresses) {
+            auto& page = resolve(coord);
+            auto [slot, inserted] = page_slots.try_emplace(coord, delta.pages.size());
+            if (inserted) {
+                TerrainPageDelta change{};
+                change.coord = coord; change.before_version = page.version; change.after_version = page.version + 1U;
+                change.before_dirty = page.dirty; change.before_edited = page.edited;
+                delta.pages.push_back(std::move(change));
+            }
+            delta.pages[slot->second].samples.push_back({index, page.heights[index], after});
+        }
+    }
+    for (auto& page : delta.pages)
+        std::sort(page.samples.begin(), page.samples.end(), [](const auto& a, const auto& b) { return a.index < b.index; });
+    std::sort(delta.pages.begin(), delta.pages.end(), [](const auto& a, const auto& b) {
+        return a.coord.z != b.coord.z ? a.coord.z < b.coord.z : a.coord.x < b.coord.x;
+    });
+    if (delta.empty()) {
+        for (const auto coord : newly_resident) terrain.release(coord);
+        result.error = "terrain brush changed no samples"; return result;
+    }
+    const auto cut = result.cut_volume, fill = result.fill_volume;
+    result = apply_terrain_delta(terrain, delta, true);
+    if (!result.success) {
+        for (const auto coord : newly_resident) terrain.release(coord);
+        return result;
+    }
+    result.cut_volume = cut; result.fill_volume = fill;
+    result.mutation_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    return result;
+}
+
 TerrainEditResult apply_terrain_delta(
     TerrainHeightfield& terrain, const TerrainEditDelta& delta, bool forward) {
     TerrainEditResult result{};

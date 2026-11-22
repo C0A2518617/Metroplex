@@ -435,10 +435,12 @@ bool sample_render_path(std::span<const transport::RoadGeometryPoint> points,
 double road_edge_height(const terrain::TerrainHeightfield* heightfield,
     const transport::RoadSourceSegment& segment, double world_x, double world_z,
     double logical_height, double render_offset) noexcept {
-    if (heightfield != nullptr && segment.elevation_mode == transport::RoadElevationMode::FollowTerrain &&
-        segment.grade == transport::RoadGrade::AtGrade) {
-        return static_cast<double>(heightfield->sample_render_height(world_x, world_z)) + render_offset;
-    }
+    // The profile already samples the centerline. Using it for both sides
+    // keeps each cross-section level without changing the underlying terrain.
+    (void)heightfield;
+    (void)segment;
+    (void)world_x;
+    (void)world_z;
     return logical_height + render_offset;
 }
 
