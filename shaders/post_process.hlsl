@@ -99,10 +99,10 @@ cbuffer PostProcessConstants : register(b0) {
     float4 aaTuning; // DLAA resolved
 };
 
-static const float RAIN_CELL_SIZE = 6.0f;
-static const float RAIN_STREAK_LENGTH = .85f;
-static const float RAIN_STREAK_RADIUS = .025f;
-static const float RAIN_RANGE = 48.0f;
+static const float RAIN_CELL_SIZE = 1.6f;
+static const float RAIN_STREAK_LENGTH = .60f;
+static const float RAIN_STREAK_RADIUS = .0040f;
+static const float RAIN_RANGE = 22.0f;
 static const float SNOW_FLAKE_RADIUS_MIN = .055f;
 static const float SNOW_FLAKE_RADIUS_MAX = .14f;
 
@@ -2335,7 +2335,11 @@ float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
         }
         color = lerp(color, float3(.78f,.84f,.91f), saturate(flakes * heightFade * snowTuning.y));
     }
-    // Rain uses the same world-cell traversal and scene-depth occlusion as snow.
+    // Rain: a few depth-banded sheets of thin streaks. Each sheet sits at a fixed
+    // distance and is hidden by nearer scene geometry (scene depth), so streaks
+    // never fall indoors or through roofs. Streaks are one pixel wide and fall
+    // with a layer-dependent speed (near sheets fast and long, far sheets short
+    // and fine), which reads as parallax without any near-camera bars.
     const float rainAmount = fmod(floor(atmosphericWeatherPacked * .5f + .0001f), 2.0f);
     [branch] if (rainAmount > .001f && postQualityTier() < 3U) {
         const float3 offset = float3(cinematicCamera.x, 0.0f, cinematicCamera.y);
@@ -2343,52 +2347,36 @@ float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
         const float3 farWorld = lakeSourceWorld(input.uv, .999f) + offset;
         const float3 ray = normalize(farWorld-nearWorld);
         const float3 origin = POST_ORTHOGRAPHIC ? nearWorld : atmosphereEye.xyz;
-        // This branch depends only on uniform weather and quality constants.
-        const float rainPixelOrigin = length(ddx(origin))+length(ddy(origin));
-        const float rainPixelRay = length(ddx(ray))+length(ddy(ray));
         const float depth = loadSceneDepth(input.uv);
         const float sceneDistance = depth >= .999999f ? 100000.0f :
             dot(lakeSourceWorld(input.uv,depth)+offset-origin,ray);
-        const float3 fall = normalize(float3(.16f,-1.0f,.06f));
-        const float3 advected = origin-fall*(cinematicCamera.z*13.0f);
-        const float3 ar = abs(ray);
-        const bool useX = ar.x >= ar.y && ar.x >= ar.z;
-        const bool useY = !useX && ar.y >= ar.z;
-        const float3 go = useX ? advected.yzx : (useY ? advected.zxy : advected.xyz);
-        const float3 gr = useX ? ray.yzx : (useY ? ray.zxy : ray.xyz);
-        const float3 gf = useX ? fall.yzx : (useY ? fall.zxy : fall.xyz);
-        const float direction = gr.z >= 0.0f ? 1.0f : -1.0f;
-        const float first = floor(go.z/RAIN_CELL_SIZE)+.5f;
         float streaks = 0.0f;
-        const uint layers = postQualityTier() == 0U ? 4U : 2U;
+        const uint layers = postQualityTier() == 0U ? 5U : 3U;
         [loop] for (uint layer=0U; layer<layers; ++layer) {
-            const float plane = first+direction*float(layer);
-            const float t = (plane*RAIN_CELL_SIZE-go.z)/gr.z;
-            const float2 hit = go.xy+gr.xy*t;
-            const float3 cell = float3(floor(hit/RAIN_CELL_SIZE),plane-.5f);
-            const float3 h = frac(sin(float3(dot(cell,float3(127.1f,311.7f,74.7f)),
-                dot(cell,float3(269.5f,183.3f,246.1f)),
-                dot(cell,float3(113.5f,271.9f,124.6f))))*43758.5453f);
-            const float3 centre = float3((cell.xy+.15f+.7f*h.xy)*RAIN_CELL_SIZE,plane*RAIN_CELL_SIZE);
-            const float3 toDrop = centre-go;
-            const float along = dot(toDrop,gr);
-            const float3 perpendicular = toDrop-gr*along;
-            const float3 projectedFall = gf-gr*dot(gf,gr);
-            const float segment = clamp(-dot(perpendicular,projectedFall)/max(dot(projectedFall,projectedFall),.01f),
-                -RAIN_STREAK_LENGTH*.5f,RAIN_STREAK_LENGTH*.5f);
-            const float separation = length(perpendicular+projectedFall*segment);
-            const float dropDepth = along+segment*dot(gf,gr);
-            const float radius = RAIN_STREAK_RADIUS*lerp(1.4f,.7f,saturate(along/RAIN_RANGE));
-            const float footprint = max(.001f,rainPixelOrigin+max(0.0f,along)*rainPixelRay);
-            const float filteredRadius = max(radius,footprint*.5f);
-            const float coverage = saturate(radius/filteredRadius);
-            streaks += (1.0f-smoothstep(filteredRadius,filteredRadius*2.5f,separation))*coverage*step(.3f,h.z)*
-                step(0.0f,dropDepth)*saturate((sceneDistance-dropDepth)/.2f)*
-                (1.0f-smoothstep(12.0f,RAIN_RANGE,dropDepth));
+            const float lf = float(layer)/float(max(1U,layers-1U)); // 0 near, 1 far
+            const float layerDistance = lerp(4.0f, RAIN_RANGE*2.4f, lf*lf);
+            const float visible = saturate((sceneDistance-layerDistance)/max(1.0f,layerDistance*.12f));
+            float2 uv = float2(input.uv.x*aspectRatio, input.uv.y);
+            uv.x += uv.y*.12f + float(layer)*.37f; // wind lean
+            const float columns = lerp(46.0f, 210.0f, lf);
+            const float cx = uv.x*columns;
+            const float column = floor(cx);
+            const float h = frac(sin(column*127.1f+float(layer)*311.7f)*43758.5453f);
+            const float h2 = frac(sin(column*269.5f+float(layer)*183.3f)*43758.5453f);
+            const float active = step(.42f, h2);
+            const float speed = lerp(2.6f, .9f, lf)*(.75f+.5f*h);
+            const float cycle = lerp(1.0f, 1.6f, h);
+            const float y = frac(uv.y*cycle + cinematicCamera.z*speed*cycle + h*9.7f);
+            const float streakLength = lerp(.16f, .05f, lf)*(.7f+.6f*h2);
+            const float along = saturate(1.0f-y/streakLength)*step(y, streakLength);
+            const float across = 1.0f-smoothstep(.0f, lerp(.14f,.08f,lf), abs(frac(cx)-.5f)*2.0f-.0f);
+            // near sheets are brighter and sparser; far ones merge into mist
+            const float weight = lerp(1.0f, .42f, lf);
+            streaks += across*along*active*visible*weight;
         }
         const float heightFade = 1.0f-smoothstep(700.0f,2200.0f,cameraWorldHeight);
         color = lerp(color,lerp(float3(.65f,.70f,.74f),float3(.90f,.84f,.72f),nightFactor*.3f),
-            saturate(streaks*rainAmount*heightFade*.38f));
+            saturate(streaks*rainAmount*heightFade*.55f));
     }
     // MV chroma key: no scene geometry at this pixel -> flat key colour (set only by the MV renderer).
     if (sceneClearColor.w > .5f &&
