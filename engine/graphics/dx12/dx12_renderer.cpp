@@ -2505,13 +2505,20 @@ void Dx12Renderer::create_terrain_pipeline() {
     stencil.StencilEnable = TRUE;
     stencil.StencilReadMask = 1U;
     stencil.StencilWriteMask = 1U;
-    stencil.FrontFace = {D3D12_STENCIL_OP_KEEP, D3D12_STENCIL_OP_KEEP,
+    // Ownership is marked even where this ground loses the depth test. The
+    // foliage/building prepass has already written nearer depth at tree and
+    // trunk pixels; without a mark there the coarser overview, which can sit
+    // metres above the resident ground, passes its stencil test and draws a
+    // floor over the lower trunks.
+    stencil.FrontFace = {D3D12_STENCIL_OP_KEEP, D3D12_STENCIL_OP_REPLACE,
         D3D12_STENCIL_OP_REPLACE, D3D12_COMPARISON_FUNC_ALWAYS};
     stencil.BackFace = stencil.FrontFace;
     throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),
         &pipeline_description, IID_PPV_ARGS(&terrain_detail_pipeline_state_)),
         "CreateGraphicsPipelineState(terrain detail coverage)");
     create_normal_variant(terrain_detail_pipeline_state_.Get(),pipeline_description);
+    stencil.FrontFace.StencilDepthFailOp = D3D12_STENCIL_OP_KEEP;
+    stencil.BackFace = stencil.FrontFace;
     // Read only the preceding representation's ownership bits. Reading the
     // bit this draw writes rejects its own later, nearer triangles and leaves
     // hard triangular holes on overlapping mountain slopes.

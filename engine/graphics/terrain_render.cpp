@@ -13,6 +13,7 @@
 #include <bit>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
@@ -57,14 +58,31 @@ void log_landscape_overview(const terrain::TerrainHeightfield& heightfield,
     const TerrainRenderMesh& mesh, std::size_t land_indices, const char* layer) {
     std::size_t points = 0U, higher = 0U, missing = 0U;
     double maximum = 0.0, max_x = 0.0, max_z = 0.0;
+    double generated_minus_render = 0.0;
     const auto& config = heightfield.config();
     constexpr double pi = 3.14159265358979323846;
     const auto count = std::min(land_indices, mesh.indices.size());
+    // METROPLEX_DEBUG_OVERVIEW_CENTER="x,z" aims the probe at a world position
+    // (the hills centre is meaningless on Japan 1:1 terrain).
+    double center_x = config.diagnostic_hills_center_x, center_z = config.diagnostic_hills_center_z;
+    {
+        char text[96]{};
+        size_t size = 0U;
+        if (!getenv_s(&size, text, "METROPLEX_DEBUG_OVERVIEW_CENTER") && size) {
+            char* end = nullptr;
+            const double x = std::strtod(text, &end);
+            if (end != text && *end == ',') {
+                char* end_z = nullptr;
+                const double z = std::strtod(end + 1, &end_z);
+                if (end_z != end + 1) { center_x = x; center_z = z; }
+            }
+        }
+    }
     for (const double radius : {50.0, 100.0, 200.0, 400.0}) {
         for (int direction = 0; direction < 8; ++direction) {
             const double angle = static_cast<double>(direction) * pi / 4.0;
-            const double x = config.diagnostic_hills_center_x + radius * std::cos(angle);
-            const double z = config.diagnostic_hills_center_z + radius * std::sin(angle);
+            const double x = center_x + radius * std::cos(angle);
+            const double z = center_z + radius * std::sin(angle);
             bool found = false;
             double surface = 0.0;
             for (std::size_t i = 0U; i + 2U < count; i += 3U) {
@@ -85,13 +103,15 @@ void log_landscape_overview(const terrain::TerrainHeightfield& heightfield,
             if (!found) { ++missing; continue; }
             ++points;
             const double diff = surface - heightfield.sample_render_height(x, z);
+            generated_minus_render = std::max(generated_minus_render, std::abs(static_cast<double>(
+                heightfield.sample_generated_height(x, z)) - heightfield.sample_render_height(x, z)));
             if (diff > 0.0) ++higher;
             if (std::abs(diff) > maximum) { maximum = std::abs(diff); max_x = x; max_z = z; }
         }
     }
     core::log_format(core::LogLevel::Info,
-        "Landscape overview: points={} overview_higher={} max_diff_m={:.6f} max_diff_at=({:.2f},{:.2f}) layer={} method=containing_cpu_triangle_absolute_diff missing={}",
-        points, higher, maximum, max_x, max_z, layer, missing);
+        "Landscape overview: points={} overview_higher={} max_diff_m={:.6f} max_diff_at=({:.2f},{:.2f}) layer={} method=containing_cpu_triangle_absolute_diff missing={} max_generated_vs_render_m={:.6f}",
+        points, higher, maximum, max_x, max_z, layer, missing, generated_minus_render);
 }
 
 void log_road_burial(const terrain::TerrainHeightfield& heightfield,
