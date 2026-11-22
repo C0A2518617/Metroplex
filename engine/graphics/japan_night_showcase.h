@@ -21,6 +21,9 @@ struct JapanTerrainDataset {
     double east = 0.0;
     double north = 0.0;
     std::uint32_t source_zoom = 0U;
+    // Metres per stored unit. The header's formerly reserved word carries
+    // millimetres per unit; 0 (every shipped file) means whole metres.
+    double elevation_unit_m = 1.0;
     std::vector<std::int16_t> elevations_m;
 
     [[nodiscard]] bool valid() const noexcept;

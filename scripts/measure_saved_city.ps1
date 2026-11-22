@@ -1,6 +1,7 @@
 param(
     [string]$Save,
-    [ValidateSet('river-terrace','mountain-basin','lakeside-basin','coastal')][string]$FreshTerrain,
+    [ValidateSet('river-terrace','mountain-basin','lakeside-basin','coastal','japan-full')][string]$FreshTerrain,
+    [string]$JapanDem,
     [UInt64]$Seed=1000,
     [switch]$ShoreCamera,
     [switch]$ConfluenceCamera,
@@ -65,6 +66,7 @@ $arguments=@('--perf-ui-soak','--perf-fixed-ui',"--perf-fixed-speed=$Speed",
     ('--perf-capture="'+$report+'"'))
 if($source) { $arguments+=('--perf-city-source="'+$snapshot+'"') }
 else { $arguments+=@("--terrain=$FreshTerrain","--seed=$Seed") }
+if($JapanDem) { $arguments+=('--japan-dem="'+(Resolve-Path -LiteralPath $JapanDem).Path+'"') }
 if($ShoreCamera) { $arguments+='--perf-shore-camera' }
 if($ConfluenceCamera) { $arguments+='--perf-confluence-camera' }
 if($TerrainDebug -ne 'none') { $arguments+='--terrain-debug='+$TerrainDebug }

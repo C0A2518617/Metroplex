@@ -99,6 +99,13 @@ cbuffer PostProcessConstants : register(b0) {
     float4 aaTuning; // DLAA resolved
 };
 
+static const float RAIN_CELL_SIZE = 1.6f;
+static const float RAIN_STREAK_LENGTH = .60f;
+static const float RAIN_STREAK_RADIUS = .0040f;
+static const float RAIN_RANGE = 22.0f;
+static const float SNOW_FLAKE_RADIUS_MIN = .055f;
+static const float SNOW_FLAKE_RADIUS_MAX = .14f;
+
 float2 captureRotate(float2 v) {
     return float2(captureSample.x * v.x - captureSample.y * v.y,
         captureSample.y * v.x + captureSample.x * v.y);
@@ -487,7 +494,7 @@ float3 atmosphericSkyEvaluate(float3 ray,bool visibleSky,float2 screenUv,
             float3(0.245f,0.285f,0.315f),daylight);
         return max(0.0f,lerp(color,rainySky,weatherWetness()*.45f)+
             (visibleSky ? skyOptics(ray,skySunDirection.xyz,daylight,nightFactor,cachedSky.a,visualTuning0.y,
-                weatherWetness(),cinematicCamera.z,atmosphereEye.w) : 0.0f));
+                weatherWetness(),cinematicCamera.z,atmosphereEye.w,postQualityTier()) : 0.0f));
     }
 #endif
     float elevation = max(0.0f, ray.y);
@@ -562,7 +569,7 @@ float3 atmosphericSkyEvaluate(float3 ray,bool visibleSky,float2 screenUv,
     color=lerp(color,rainySky,weatherWetness()*.45f);
     // Rainbow, halos, parhelia, pillar, corona, iridescence, silver lining.
     if(visibleSky) color=max(0.0f,color+skyOptics(ray,skySunDirection.xyz,daylight,
-        nightFactor,coverage,visualTuning0.y,weatherWetness(),cinematicCamera.z,atmosphereEye.w));
+        nightFactor,coverage,visualTuning0.y,weatherWetness(),cinematicCamera.z,atmosphereEye.w,postTier));
     return color;
 }
 
@@ -737,6 +744,9 @@ float4 ssaoPS(FullscreenOutput input) : SV_TARGET {
     // per-ray maximum turning a single thin foreground edge into a broad wall.
     return float4(saturate(1-occlusion*(aoStrength*1.85/float(sampleCount))*surface.w),min(60000,p.z),n.xy);
 }
+static const float SHADOW_CONTACT_HEIGHT_START = 300.0f;
+static const float SHADOW_CONTACT_HEIGHT_END = 900.0f;
+static const float SHADOW_CONTACT_STRENGTH = .30f;
 float resolvedAmbientOcclusion(float2 uv,float depth) {
     if(depth>=.999999f||aoStrength<=0) return 1;
     float3 p=reconstructViewPosition(uv,depth);
@@ -793,7 +803,13 @@ float resolvedAmbientOcclusion(float2 uv,float depth) {
         const uint direction = tapCount==6U && i==5U ? 7U : i;
         contact+=aoSample(uv+captureRotate(directions[direction])*projected/float2(aspectRatio,1),p,n,radius);
     }
-    return broad*(1-min(.50f,contact*aoStrength*(.22f*8.0f/float(tapCount))*microFade*surface.w));
+    // Reuse the existing depth-guided contact samples; lowest tier is unchanged.
+    const float nearContact = postTier < 3U ?
+        (1.0f-smoothstep(SHADOW_CONTACT_HEIGHT_START,SHADOW_CONTACT_HEIGHT_END,cameraWorldHeight)) *
+        smoothstep(.08f,.55f,daylight) * (1.0f-saturate(nightFactor)) *
+        (1.0f-.55f*weatherWetness()) : 0.0f;
+    const float contactStrength = .22f * (1.0f+SHADOW_CONTACT_STRENGTH*nearContact);
+    return broad*(1-min(.50f,contact*aoStrength*(contactStrength*8.0f/float(tapCount))*microFade*surface.w));
 }
 
 float3 applyAmbientVisibility(float3 color,float visibility) {
@@ -1030,6 +1046,12 @@ float4 temporalResolvePS(FullscreenOutput input) : SV_TARGET {
     return float4(lerp(current, history, historyWeight), encodedDepth);
 }
 
+static const float3 SKY_FORWARD_AIR = float3(.95f,.36f,.16f);
+static const float3 NIGHT_CITY_AIR = float3(.075f,.034f,.019f);
+static const float NIGHT_CITY_AIR_STRENGTH = .18f;
+static const float NIGHT_BLOOM_THRESHOLD = .58f;
+static const float NIGHT_BLOOM_BROAD_STRENGTH = .28f;
+
 float4 bloomExtractPS(FullscreenOutput input) : SV_TARGET {
     if (visualTuning0.x <= 0.0f) return 0.0f;
     const float2 offset = inverseFullResolution * 0.55f;
@@ -1042,7 +1064,7 @@ float4 bloomExtractPS(FullscreenOutput input) : SV_TARGET {
     // Extract only excess HDR radiance: white pavement must not become fog.
     // Apply the day/night response once in composition, so dusk emission is
     // not attenuated twice and daytime lamps can still produce a small halo.
-    const float threshold = lerp(0.95f, 0.62f, saturate(nightFactor)) *
+    const float threshold = lerp(0.95f, NIGHT_BLOOM_THRESHOLD, saturate(nightFactor)) *
         clamp(bloomShape.x, .5f, 2.0f);
     const float knee = lerp(.52f,.34f,saturate(nightFactor)) * clamp(bloomShape.y, .1f, 2.0f);
     float soft = clamp(peak - threshold + knee, 0.0f, 2.0f * knee);
@@ -1450,7 +1472,7 @@ float3 waterScreenReflection(float2 uv,float3 p,float3 baseColor) {
             const float3 waveNormal=cinemaWaterNormal(worldXZ,cinematicCamera.z,
                 visualTuning1.x,3U-postTier,.45f);
             const float3 waveShift=reflect(incoming,waveNormal)-reflectedWorld;
-            const float2 maxShift=inverseFullResolution*1.25f;
+            const float2 maxShift=inverseFullResolution*(1.25f * (1.0f-float(postTier)*.22f));
             const float2 shiftedUv=contactUv+clamp(float2(
                 dot(waveShift,right)/(2.0f*tanHalfFov*aspectRatio),
                 -dot(waveShift,up)/(2.0f*tanHalfFov))*.05f,-maxShift,maxShift);
@@ -1780,8 +1802,13 @@ float3 sceneAtmosphere(float3 color,float2 uv,float3 world,float3 viewRay,float 
     const float3 rainyAir=lerp(float3(.040f,.055f,.075f),
         float3(.235f,.275f,.305f),daylight);
     const float airDay=saturate(daylight+tiltShift.w*lerp(.19f,.38f,morning));
-    const float3 activeAir=lerp(lerp(float3(.014f,.025f,.054f),distantHorizonBlend,airDay),
+    float3 activeAir=lerp(lerp(float3(.014f,.025f,.054f),distantHorizonBlend,airDay),
         rainyAir,rainWetness*.78f);
+    activeAir+=SKY_FORWARD_AIR*tiltShift.w*broadMie*.10f*(1.0f-rainWetness);
+    // A restrained warm aerosol component suggests scattered city light in
+    // distant low air; transmission still controls the distance response.
+    activeAir+=NIGHT_CITY_AIR*NIGHT_CITY_AIR_STRENGTH*nightFactor*
+        exp(-max(world.y,0.0f)/500.0f);
     color=color*transmission+activeAir*(1.0f-transmission);
     // Low sunlight adds a coloured scattering lobe beyond the foreground.
     // Use horizontal alignment so a downward aerial camera can still see
@@ -1881,7 +1908,7 @@ float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
         // Dusk needs small soft lights: restrain the broad halo most strongly
         // before the miniature blur gathers it into foreground light disks.
         color += (tightBloom * lerp(0.046f, 0.12f, bloomNight)*lerp(1.0f,1.25f,bloomEvening) +
-            broadBloom * lerp(0.078f, 0.26f, bloomNight)*lerp(1.0f,.40f,bloomEvening) + surfaceBounce) * bloomTint * visualTuning0.x;
+            broadBloom * lerp(0.078f, NIGHT_BLOOM_BROAD_STRENGTH, bloomNight)*lerp(1.0f,.40f,bloomEvening) + surfaceBounce) * bloomTint * visualTuning0.x;
     }
     const float centerDepth = linearViewDepth(sceneDepthValue);
     const float atmosphericStrength = atmosphericStrengthValue();
@@ -2269,7 +2296,7 @@ float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
         const float sceneDepthValue = loadSceneDepth(input.uv);
         const float sceneDistance = sceneDepthValue >= .999999f ? 100000.0f :
             dot(lakeSourceWorld(input.uv, sceneDepthValue) + originOffset - origin, ray);
-        const float3 advectedOrigin = origin - float3(.32f, -1.25f, .12f) * cinematicCamera.z;
+        const float3 advectedOrigin = origin - float3(.32f * cinematicCamera.z + .32f * sin(cinematicCamera.z * .55f), -1.25f * cinematicCamera.z, .12f * cinematicCamera.z);
         // Swizzle the dominant axis to Z so even horizontal views remain stable.
         const float3 ar = abs(ray);
         const bool useX = ar.x >= ar.y && ar.x >= ar.z;
@@ -2296,7 +2323,7 @@ float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
             const float3 toFlake = float3(center - gridOrigin.xy, plane * gridSize - gridOrigin.z);
             const float flakeDistance = dot(toFlake, gridRay);
             const float separation = length(toFlake - gridRay * flakeDistance);
-            const float radius = .09f;
+            const float radius = lerp(SNOW_FLAKE_RADIUS_MIN, SNOW_FLAKE_RADIUS_MAX, hash.z);
             const float footprint = max(.01f, pixelOrigin + max(t, 0.0f) * pixelRay);
             const float filteredRadius = max(radius, footprint * .5f);
             const float coverage = min(1.0f, radius * radius / (filteredRadius * filteredRadius));
@@ -2307,6 +2334,49 @@ float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
                 step(0.0f, flakeDistance) * .72f;
         }
         color = lerp(color, float3(.78f,.84f,.91f), saturate(flakes * heightFade * snowTuning.y));
+    }
+    // Rain: a few depth-banded sheets of thin streaks. Each sheet sits at a fixed
+    // distance and is hidden by nearer scene geometry (scene depth), so streaks
+    // never fall indoors or through roofs. Streaks are one pixel wide and fall
+    // with a layer-dependent speed (near sheets fast and long, far sheets short
+    // and fine), which reads as parallax without any near-camera bars.
+    const float rainAmount = fmod(floor(atmosphericWeatherPacked * .5f + .0001f), 2.0f);
+    [branch] if (rainAmount > .001f && postQualityTier() < 3U) {
+        const float3 offset = float3(cinematicCamera.x, 0.0f, cinematicCamera.y);
+        const float3 nearWorld = lakeSourceWorld(input.uv, 0.0f) + offset;
+        const float3 farWorld = lakeSourceWorld(input.uv, .999f) + offset;
+        const float3 ray = normalize(farWorld-nearWorld);
+        const float3 origin = POST_ORTHOGRAPHIC ? nearWorld : atmosphereEye.xyz;
+        const float depth = loadSceneDepth(input.uv);
+        const float sceneDistance = depth >= .999999f ? 100000.0f :
+            dot(lakeSourceWorld(input.uv,depth)+offset-origin,ray);
+        float streaks = 0.0f;
+        const uint layers = postQualityTier() == 0U ? 5U : 3U;
+        [loop] for (uint layer=0U; layer<layers; ++layer) {
+            const float lf = float(layer)/float(max(1U,layers-1U)); // 0 near, 1 far
+            const float layerDistance = lerp(4.0f, RAIN_RANGE*2.4f, lf*lf);
+            const float visible = saturate((sceneDistance-layerDistance)/max(1.0f,layerDistance*.12f));
+            float2 uv = float2(input.uv.x*aspectRatio, input.uv.y);
+            uv.x += uv.y*.12f + float(layer)*.37f; // wind lean
+            const float columns = lerp(46.0f, 210.0f, lf);
+            const float cx = uv.x*columns;
+            const float column = floor(cx);
+            const float h = frac(sin(column*127.1f+float(layer)*311.7f)*43758.5453f);
+            const float h2 = frac(sin(column*269.5f+float(layer)*183.3f)*43758.5453f);
+            const float active = step(.42f, h2);
+            const float speed = lerp(2.6f, .9f, lf)*(.75f+.5f*h);
+            const float cycle = lerp(1.0f, 1.6f, h);
+            const float y = frac(uv.y*cycle + cinematicCamera.z*speed*cycle + h*9.7f);
+            const float streakLength = lerp(.16f, .05f, lf)*(.7f+.6f*h2);
+            const float along = saturate(1.0f-y/streakLength)*step(y, streakLength);
+            const float across = 1.0f-smoothstep(.0f, lerp(.14f,.08f,lf), abs(frac(cx)-.5f)*2.0f-.0f);
+            // near sheets are brighter and sparser; far ones merge into mist
+            const float weight = lerp(1.0f, .42f, lf);
+            streaks += across*along*active*visible*weight;
+        }
+        const float heightFade = 1.0f-smoothstep(700.0f,2200.0f,cameraWorldHeight);
+        color = lerp(color,lerp(float3(.65f,.70f,.74f),float3(.90f,.84f,.72f),nightFactor*.3f),
+            saturate(streaks*rainAmount*heightFade*.55f));
     }
     // MV chroma key: no scene geometry at this pixel -> flat key colour (set only by the MV renderer).
     if (sceneClearColor.w > .5f &&

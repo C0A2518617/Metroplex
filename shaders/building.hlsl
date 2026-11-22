@@ -65,6 +65,7 @@ static const uint SurfaceFoundation = 5U;
 static const uint SurfaceTileRoof = 6U;
 static const uint SurfaceMetalRoof = 7U;
 static const uint SurfaceSolarPanel = 8U;
+static const float RAIN_BUILDING_DARKEN = .15f;
 static const uint SurfaceSignage = 9U;
 
 #include "sun_shadow.hlsli"
@@ -211,8 +212,9 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
     const float wet=weatherWetness();
     const float cloudSun=cinemaCloudShadow(worldPosition,lightDirection,
         waterTuning.w,vegetationTuning.w,wet);
-    const float shadow = shadowFactor(worldPosition, pseudoNormal)*cloudSun;
-    const float3 lighting = sceneAmbientColor() * (0.92f * ageLift) +
+    const float castShadow = shadowFactor(worldPosition, pseudoNormal);
+    const float shadow = castShadow*cloudSun;
+    const float3 lighting = sceneAmbientColor() * (0.92f * ageLift) * shadowIndirectScale(castShadow, wet) +
         sunColor * ((diffuse * 0.72f + .30f * saturate(pseudoNormal.y) * eveningLightWeight()) * shadow * daylight);
     const float3 moonDirection = normalize(float3(-lightDirection.x, max(0.32f, lightDirection.y), -lightDirection.z));
     const float moonDiffuse = saturate(dot(normalize(pseudoNormal), moonDirection));
@@ -235,7 +237,7 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
             materialTuning.w <= 1.0f && materialTuning.y > 0.0f)
             n=cinemaBump(n,worldPosition,materialLuma,.018f*materialTuning.y);
         const float sunShadow=shadowFactor(worldPosition,n)*cloudSun;
-        float3 result=color*cinemaAmbient(n,daylight, nightFactor * nightAmbientScale(),wet)*sceneIndirectScale()+
+        float3 result=color*cinemaAmbient(n,daylight, nightFactor * nightAmbientScale(),wet)*sceneIndirectScale()*shadowIndirectScale(castShadow,wet)+
             cinemaDirect(color,n,v,lightDirection,roughness,.04f)*sunColor*3.5f*
                 (1-wet*.68f)*daylight*sunShadow;
         result += rimLight + color * sunColor * (.30f * saturate(n.y) * eveningLightWeight() * daylight * sunShadow);
@@ -431,6 +433,13 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             normal = cinemaBump(normal, input.cameraRelativePosition, relief, .018f * snow);
             roughness = lerp(roughness, .82f, snow);
         }
+    }
+    const float rainWet = weatherWetness();
+    if (rainWet > .001f && input.surface != SurfaceWindow && input.surface != SurfaceSolarPanel) {
+        const float groundDamp = 1.0f-smoothstep(.2f,8.0f,max(0.0f,input.worldPosition.y-input.baseHeight));
+        const float rainExposure = saturate(normal.y)*.7f+groundDamp*.3f;
+        color.rgb *= 1.0f-RAIN_BUILDING_DARKEN*rainWet*rainExposure;
+        roughness = lerp(roughness,min(roughness,.36f),rainWet*rainExposure);
     }
     color.rgb = applyCityLighting(color.rgb,input.surface,input.visualFlags,
         input.worldPosition,normal,roughness,materialLuma);

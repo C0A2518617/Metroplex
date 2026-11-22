@@ -1,6 +1,22 @@
 #include "terrain_review_options.hlsli"
 // Raster-only helpers. World-space distances are metres.
 #include "atmosphere.h"
+
+// Water tuning, in world metres and seconds. Wind direction is a unit XZ vector.
+static const float2 WATER_WIND_DIRECTION = float2(.8137f, .5812f);
+static const float WATER_GRAVITY = 9.81f;
+static const float4 WATER_WAVELENGTHS_A = float4(125.0f, 72.0f, 23.0f, 11.0f);
+static const float4 WATER_WAVELENGTHS_B = float4(5.2f, 2.4f, 1.1f, .45f);
+static const float4 WATER_AMPLITUDES_A = float4(1.10f, .55f, .34f, .17f);
+static const float4 WATER_AMPLITUDES_B = float4(.075f, .032f, .014f, .005f);
+static const float WATER_STEEPNESS = .95f;
+static const float WATER_WIND_SPEED = 1.0f; // phase-speed multiplier
+static const float WATER_FOAM_COMPRESSION = .92f;
+static const float WATER_FOAM_STRENGTH = .80f;
+static const float3 WATER_OCEAN_ABSORPTION = float3(.45f, .085f, .02f);
+static const float WATER_BREAKER_SPACING = 1.35f; // depth metres between bands
+static const float WATER_BREAKER_SPEED = .24f;
+
 float cinemaNoise(float2 p) {
     float2 i=floor(p), f=frac(p);
     f=f*f*(3.0f-2.0f*f);
@@ -154,7 +170,7 @@ float3 cinemaAmbient(float3 n,float day,float night,float wet) {
     float3 overcast=lerp(float3(.095f,.105f,.116f),
         float3(.168f,.188f,.212f),hemi);
     return lerp(clear*.86f,overcast,wet)*day+
-        float3(.072f,.086f,.112f)*night;
+        float3(.260f,.310f,.420f)*night;
 }
 
 // Stable analytic environment for opaque glass. This is sky illumination,
@@ -241,55 +257,59 @@ float3 waterGradientNoiseDerivative(float2 p) {
 }
 float waterGradientNoise(float2 p) { return waterGradientNoiseDerivative(p).x; }
 
-float3 cinemaWaterNormal(float2 xz,float seconds,float waveDetail,uint quality,float openWater) {
-    float2 slope=0;
-    const float worldFootprint=max(length(ddx(xz)),length(ddy(xz)));
-    // Bend the wave trains over a broad, slowly moving wind field. Without
-    // this the gradient-noise cells remain visible as a crosshatched lattice
-    // in the foreground, even when individual octaves have different angles.
-    const float warpFrequency=.0067f;
-    const float warpMetres=14.0f;
-    const float2 warpUv=xz*warpFrequency+float2(.0011f,-.0007f)*seconds;
-    const float3 warpX=waterGradientNoiseDerivative(warpUv+float2(11.7f,37.2f));
-    const float3 warpZ=waterGradientNoiseDerivative(warpUv+float2(-29.4f,5.9f));
-    const float2 wavePosition=xz+float2(warpX.x,warpZ.x)*warpMetres;
-    const float2 warpDx=float2(1.0f,0.0f)+
-        float2(warpX.y,warpZ.y)*(warpFrequency*warpMetres);
-    const float2 warpDz=float2(0.0f,1.0f)+
-        float2(warpX.z,warpZ.z)*(warpFrequency*warpMetres);
-    // Continuous metric bands; every quality tier keeps swell and wind waves.
-    // Filter gradient noise before its shortest features cross a pixel.
-    const uint octaveCount=quality==0U?4U:quality==1U?5U:quality==2U?6U:7U;
-    float frequency=.018f, amplitude=.025f;
-    // A directional spectrum keeps long wind waves aligned while shorter
-    // ripples cross them. Noncommensurate frequencies and independent phase
-    // offsets prevent the octaves reinforcing one repeating grid.
-    const float windAngle=.62f;
-    [loop] for(uint octave=0;octave<octaveCount;++octave) {
-        const float attenuation=1-smoothstep(.08f,.28f,worldFootprint*frequency);
-        if (attenuation<=.001f) break;
-        const float spread=lerp(.45f,1.12f,float(octave)/6.0f);
-        const float angle=windAngle+sin(float(octave)*2.39996f+.43f)*spread;
-        const float c=cos(angle), sn=sin(angle);
-        const float2 rotated=float2(c*wavePosition.x-sn*wavePosition.y,
-            sn*wavePosition.x+c*wavePosition.y);
-        const float crestLength=lerp(.28f,.63f,float(octave)/6.0f);
-        const float phaseSpeed=sqrt(9.81f/(6.2831853f*frequency))*.30f;
-        const float2 q=float2(rotated.x*frequency-phaseSpeed*frequency*seconds,
-            rotated.y*frequency*crestLength)+float2(17.31f,31.73f)*float(octave);
-        const float2 g=waterGradientNoiseDerivative(q).yz*float2(1.0f,crestLength);
-        const float2 worldGradient=float2(c*g.x+sn*g.y,-sn*g.x+c*g.y);
-        // Apply the warp Jacobian so normals follow the same continuous
-        // field through its compressed and expanded wave groups.
-        // Sheltered inland water carries broad ripples, with much less short
-        // chop than open sea. Keep that falloff continuous through the bands.
-        const float inlandChop=lerp(1.0f,.56f,saturate(float(octave)/5.0f));
-        const float exposure=lerp(.30f,1.0f,openWater)*lerp(inlandChop,1.0f,openWater);
-        slope+=float2(dot(worldGradient,warpDx),dot(worldGradient,warpDz))*amplitude*attenuation*exposure;
-        frequency*=octave%2U==0U?2.17f:1.93f;
-        amplitude*=.72f;
+// Analytic Gerstner surface. The horizontal Jacobian also drives whitecaps.
+// Each band is filtered by its projected wavelength before evaluating its phase.
+void waterGerstner(float2 xz, float seconds, float detail, uint quality,
+    float openWater, float footprint, out float3 normal, out float height,
+    out float jacobian, out float wakeJacobian, out float2 displacement) {
+    float2 gradient=0.0f.xx;
+    float jxx=1.0f, jzz=1.0f, jxz=0.0f;
+    float wxx=1.0f, wzz=1.0f, wxz=0.0f;
+    height=0.0f; displacement=0.0f.xx;
+    const uint count=quality==0U ? 2U : quality==1U ? 4U : quality==2U ? 6U : 8U;
+    [loop] for (uint i=0U; i<count; ++i) {
+        const float wavelength=i<4U ? WATER_WAVELENGTHS_A[i] : WATER_WAVELENGTHS_B[i%4U];
+        const float amplitude=i<4U ? WATER_AMPLITUDES_A[i] : WATER_AMPLITUDES_B[i%4U];
+        const float spread=sin(float(i)*2.39996f+.43f)*(.18f+.055f*float(i));
+        const float cs=cos(spread), sn=sin(spread);
+        const float2 direction=float2(cs*WATER_WIND_DIRECTION.x-sn*WATER_WIND_DIRECTION.y,
+            sn*WATER_WIND_DIRECTION.x+cs*WATER_WIND_DIRECTION.y);
+        // Inland water has no ocean swell; keep low quality's two wind bands.
+        const bool swell=i<2U;
+        const float inlandWavelength=i==0U ? 18.0f : i==1U ? 7.0f : min(wavelength,5.0f);
+        const float inlandAmplitude=i==0U ? .09f : i==1U ? .035f : min(amplitude,.025f);
+        const float lambda=lerp(inlandWavelength,wavelength,openWater);
+        const float amp=lerp(inlandAmplitude,amplitude,openWater)*(swell ? 1.0f : lerp(.32f,1.0f,openWater));
+        const float k=6.2831853f/lambda;
+        const float fade=1.0f-smoothstep(.12f,.35f,footprint/lambda);
+        const float phase=k*dot(direction,xz)-sqrt(WATER_GRAVITY*k)*seconds*WATER_WIND_SPEED+float(i)*1.71f;
+        float sp, cp; sincos(phase,sp,cp);
+        const float a=amp*fade*max(0.0f,detail);
+        // Modest steepness prevents a globally folded surface.
+        const float qa=WATER_STEEPNESS*a;
+        height+=a*sp;
+        displacement+=qa*direction*cp;
+        gradient+=a*k*direction*cp;
+        const float compression=qa*k*sp;
+        jxx-=compression*direction.x*direction.x;
+        jzz-=compression*direction.y*direction.y;
+        jxz-=compression*direction.x*direction.y;
+        const float wakeCompression=qa*k*sin(phase+sqrt(WATER_GRAVITY*k)*.65f*WATER_WIND_SPEED);
+        wxx-=wakeCompression*direction.x*direction.x;
+        wzz-=wakeCompression*direction.y*direction.y;
+        wxz-=wakeCompression*direction.x*direction.y;
     }
-    return normalize(float3(-slope.x*waveDetail,1,-slope.y*waveDetail));
+    jacobian=jxx*jzz-jxz*jxz;
+    wakeJacobian=wxx*wzz-wxz*wxz;
+    // Cross product of the displaced surface tangents, with the same Jacobian.
+    normal=normalize(float3(-(gradient.x*jzz-gradient.y*jxz),
+        max(.08f,jacobian),-(gradient.y*jxx-gradient.x*jxz)));
+}
+float3 cinemaWaterNormal(float2 xz,float seconds,float waveDetail,uint quality,float openWater) {
+    const float footprint=max(length(ddx(xz)),length(ddy(xz)));
+    float3 n; float h, j, wakeJ; float2 displacement;
+    waterGerstner(xz,seconds,waveDetail,quality,openWater,footprint,n,h,j,wakeJ,displacement);
+    return n;
 }
 
 // Rain rings: each jittered cell spawns a drop that expands as a damped ring.
@@ -345,9 +365,11 @@ float cloudNoise(float2 p) {
         cloudCorner(cell+int2(0,1)),cloudCorner(cell+int2(1,1)));
     return lerp(lerp(n.x,n.y,f.x),lerp(n.z,n.w,f.x),f.y);
 }
+static const float3 SKY_CLOUD_DUSK = float3(.66f,.255f,.22f);
+static const float3 SKY_CLOUD_DAWN = float3(.72f,.43f,.34f);
 float3 cinemaCloudColor(float day,float twilight,float morning) {
     float3 color=lerp(float3(.040f,.052f,.083f),float3(.79f,.82f,.85f),day);
-    return lerp(color,lerp(float3(.58f,.28f,.29f),float3(.67f,.48f,.43f),morning),
+    return lerp(color,lerp(SKY_CLOUD_DUSK,SKY_CLOUD_DAWN,morning),
         twilight*.65f);
 }
 float4 cinemaCloudLayer(float3 ray,float3 eye,float3 sun,float seconds,
@@ -511,12 +533,13 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
 #endif
     depth=depth<0 ? 4.0f : max(depth,0);
     const float openWater=waterKind==1U?1.0f:waterKind==3U?0.0f:.45f;
+    const float waveOpenWater=waterKind==1U?1.0f:0.0f;
     // A caller that already evaluated the wave field at waveDetail passes it
     // (y>0); scaling its slope by the wet factor is exactly the same normal.
     const float wetDetail=1.0f+wet*.18f;
     float3 n=baseNormal.y>0.0f ?
         normalize(float3(baseNormal.x*wetDetail,baseNormal.y,baseNormal.z*wetDetail)) :
-        cinemaWaterNormal(xz,seconds,waveDetail*wetDetail,quality,openWater);
+        cinemaWaterNormal(xz,seconds,waveDetail*wetDetail,quality,waveOpenWater);
     n=normalize(lerp(float3(0,1,0),n,smoothstep(.025f,1.2f,depth)));
 #if METROPLEX_WATER_DIAGNOSTIC == 4 || METROPLEX_WATER_DIAGNOSTIC == 5 || METROPLEX_WATER_DIAGNOSTIC == 6
     n=float3(0,1,0);
@@ -556,7 +579,7 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
     // grey-blue, rivers carry silt. Humid summer water is greener and more
     // turbid; dry winter water is clearer and bluer.
     const float season=saturate(humidity);
-    float3 shallowTint=waterKind==1U ? float3(.014f,.070f,.080f) :
+    float3 shallowTint=waterKind==1U ? float3(.025f,.115f,.125f) :
         waterKind==3U ? float3(.036f,.056f,.040f) : float3(.015f,.051f,.061f);
     float3 deepTint=waterKind==1U ? float3(.006f,.027f,.064f) :
         waterKind==3U ? float3(.022f,.040f,.036f) : float3(.007f,.025f,.047f);
@@ -577,8 +600,9 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
         (1+grain)*(.16f+day*.80f+night*.06f);
     bed=lerp(bed,sceneBed,saturate(sceneWeight));
     const float opticalPath=depth/max(.20f,abs(view.y));
-    float3 transmission=exp(-opticalPath*lerp(float3(.90f,.48f,.36f),
-        float3(.72f,.35f,.26f),openWater)*lerp(.80f,1.18f,season)*(waterKind==3U?1.6f:1.0f));
+    float3 transmission=exp(-opticalPath*(waterKind==1U ? WATER_OCEAN_ABSORPTION :
+        lerp(float3(.90f,.48f,.36f),float3(.72f,.35f,.26f),openWater))
+        *lerp(.80f,1.18f,season)*(waterKind==3U?1.6f:1.0f));
     body=lerp(body,bed,transmission);
     const float suspendedLight=(1.0f-exp(-depth*1.1f))*exp(-depth*.48f);
     // A little diffuse suspended light keeps a dark organic lake bed from
@@ -630,17 +654,34 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
         solar+=smoothstep(.9972f,.9995f,mirror)*glitterResolution*
             lerp(.8f,1.8f,openWater)*(1.0f-wet)*smoothstep(.01f,.08f,sun.y);
     }
+    float whitecap=0.0f;
+    float crestHeight=0.0f;
+    [branch] if (waterKind==1U && quality>0U && footprint<6.0f) {
+        float3 crestNormal; float jacobian, wakeJacobian; float2 displacement;
+        waterGerstner(xz,seconds,waveDetail,quality,1.0f,footprint,
+            crestNormal,crestHeight,jacobian,wakeJacobian,displacement);
+        // Compression peaks at a crest; a phase-lagged sample leaves a short
+        // wake after the breaking crest without a temporal history buffer.
+        const float compression=min(jacobian,lerp(1.0f,wakeJacobian,.70f));
+        const float patches=cinemaNoise((xz-displacement)*.22f+float2(-.06f,.03f)*seconds);
+        const float resolved=1.0f-smoothstep(1.0f,6.0f,footprint);
+        whitecap=(1.0f-smoothstep(.55f,WATER_FOAM_COMPRESSION,compression))*
+            smoothstep(.32f,.68f,patches)*resolved*WATER_FOAM_STRENGTH;
+    }
     // Broken, narrow swash crests, anchored to water depth and moving with the
     // waves. A slow field interrupts the crest over tens of metres; unlike
     // fine two-dimensional noise it does not draw lace across the wet sand.
     float shoreFoam=0.0f;
-    [branch] if (((waterKind==1U && quality>=1U) || quality>=2U) && depth<.30f && footprint<2.5f) {
+    [branch] if (((waterKind==1U && quality>=1U) || quality>=2U) && depth<(waterKind==1U?3.0f:.30f) && footprint<2.5f) {
         const float patch=waterGradientNoise(xz*.035f+float2(.006f,-.004f)*seconds);
-        const float breaker=pow(saturate(.5f+.5f*sin(depth*16.0f-seconds*.85f+patch*1.2f)),8.0f);
-        const float shallow=smoothstep(.015f,.06f,depth)*(1.0f-smoothstep(.18f,.30f,depth));
+        const float breakerPhase=waterKind==1U ? depth*(6.2831853f/WATER_BREAKER_SPACING)-seconds*WATER_BREAKER_SPEED : depth*16.0f-seconds*.85f;
+        const float breaker=pow(saturate(.5f+.5f*sin(breakerPhase+patch*1.2f)),8.0f);
+        const float shallow=waterKind==1U ?
+            smoothstep(.015f,.10f,depth)*(1.0f-smoothstep(1.6f,3.0f,depth)) :
+            smoothstep(.015f,.06f,depth)*(1.0f-smoothstep(.18f,.30f,depth));
         const float interrupted=smoothstep(-.12f,.18f,patch);
         shoreFoam=shallow*breaker*interrupted*(1.0f-smoothstep(.35f,2.5f,footprint))*
-            lerp(.020f,.11f,openWater);
+            lerp(.020f,.35f,openWater);
     }
 #if METROPLEX_WATER_DIAGNOSTIC == 7
     shoreFoam=0.0f;
@@ -658,7 +699,9 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
     float3 water=lerp(body,reflected*(1.0f-saturate(cachedSkyWeight)),
         fresnel*edge*riverResolution)+
         sunTint*solar*day*(1-wet*.68f)*edge*riverResolution+
-        float3(.64f,.73f,.74f)*shoreFoam*(day+.05f*night);
+        float3(.64f,.73f,.74f)*(shoreFoam+whitecap)*(day+.05f*night)+
+        float3(.015f,.055f,.035f)*saturate(crestHeight*.4f)*
+            pow(saturate(dot(-view,sun)),3.0f)*day;
     // bed already contains sceneBed at sceneWeight; do not blend twice.
     return float4(lerp(bed,water,edge),
         fresnel*edge*edge*riverResolution*saturate(cachedSkyWeight));

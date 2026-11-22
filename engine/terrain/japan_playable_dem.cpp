@@ -64,6 +64,11 @@ Sample sample_dataset(double world_x, double world_z,
     if (longitude < western_land_cutoff) return {bed, true};
     const double u = (longitude - dem->west) / (dem->east - dem->west) * (dem->width - 1U);
     const double v = (dem->north - latitude) / (dem->north - dem->south) * (dem->height - 1U);
+    // A replacement dataset (test island) may cover less than the national
+    // window; everything outside it is open ocean. Shipped files span the
+    // whole window, so this never triggers for them.
+    if (u < 0.0 || v < 0.0 || u > static_cast<double>(dem->width - 1U) ||
+        v > static_cast<double>(dem->height - 1U)) return {bed, true};
     const auto x0 = static_cast<std::uint32_t>(std::floor(u));
     const auto z0 = static_cast<std::uint32_t>(std::floor(v));
     const auto x1 = std::min(x0 + 1U, dem->width - 1U);
@@ -73,7 +78,7 @@ Sample sample_dataset(double world_x, double world_z,
     const auto at = [&](std::uint32_t x, std::uint32_t z) {
         const auto metres = dem->elevations_m[static_cast<std::size_t>(z) * dem->width + x];
         return metres == graphics::japan_terrain_invalid_height ? bed :
-            std::max(0.6, static_cast<double>(metres) * scale);
+            std::max(0.6, static_cast<double>(metres) * dem->elevation_unit_m * scale);
     };
     const double a = std::lerp(at(x0, z0), at(x1, z0), tx);
     const double b = std::lerp(at(x0, z1), at(x1, z1), tx);
@@ -165,6 +170,20 @@ bool install_japan_full_dem(const std::filesystem::path& path, std::string* erro
         if (error) *error = "unexpected full-scale Japan DEM version or coverage";
         return false;
     }
+    installed_full_dem = std::move(loaded);
+    active_full_dem.store(installed_full_dem.get(), std::memory_order_release);
+    if (error) error->clear();
+    return true;
+}
+
+bool install_japan_full_dem_override(const std::filesystem::path& path, std::string* error) {
+    std::lock_guard lock(install_mutex);
+    if (active_full_dem.load(std::memory_order_acquire) != nullptr) {
+        if (error) *error = "the full-scale Japan DEM is already installed";
+        return false;
+    }
+    auto loaded = std::make_unique<graphics::JapanTerrainDataset>();
+    if (!graphics::load_japan_terrain_dataset(path, *loaded, error)) return false;
     installed_full_dem = std::move(loaded);
     active_full_dem.store(installed_full_dem.get(), std::memory_order_release);
     if (error) error->clear();

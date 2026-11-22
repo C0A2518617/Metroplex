@@ -137,7 +137,7 @@ std::optional<double> JapanTerrainDataset::sample_height(
     const auto y = std::min(height - 1U, static_cast<std::uint32_t>(std::llround(v)));
     const auto value = elevations_m[static_cast<std::size_t>(y) * width + x];
     if (value == japan_terrain_invalid_height) return {};
-    return static_cast<double>(value);
+    return static_cast<double>(value) * elevation_unit_m;
 }
 
 bool load_japan_terrain_dataset(const std::filesystem::path& path,
@@ -163,6 +163,7 @@ bool load_japan_terrain_dataset(const std::filesystem::path& path,
         loaded.height > 2049U || !(loaded.west < loaded.east) || !(loaded.south < loaded.north))
         return fail("Japan terrain header is out of range");
     const auto count = static_cast<std::size_t>(loaded.width) * loaded.height;
+    if (reserved != 0U) loaded.elevation_unit_m = static_cast<double>(reserved) * 0.001;
     loaded.elevations_m.resize(count);
     input.read(reinterpret_cast<char*>(loaded.elevations_m.data()),
         static_cast<std::streamsize>(count * sizeof(std::int16_t)));

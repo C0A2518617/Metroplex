@@ -33,6 +33,15 @@
         if (!terrain::install_japan_playable_dem(
                 runtime_paths.asset_root / "geodata" / "japan_national.mjp", &japan_dem_error))
             throw std::runtime_error("could not load playable Japan DEM: " + japan_dem_error);
+        {
+            // --japan-dem=<file>: diagnostic replacement of the 1:1 elevation
+            // data (scripts/generate_test_island.py). Must precede the shipped
+            // install, which is skipped once a dataset is active.
+            const app::LaunchArguments early_launch_arguments(command_line ? command_line : L"");
+            if (const auto override_path = early_launch_arguments.value(L"--japan-dem="); !override_path.empty() &&
+                !terrain::install_japan_full_dem_override(std::filesystem::path(override_path), &japan_dem_error))
+                throw std::runtime_error("could not load --japan-dem file: " + japan_dem_error);
+        }
         if (!terrain::install_japan_full_dem(
                 runtime_paths.asset_root / "geodata" / "japan_full.mjp", &japan_dem_error))
             throw std::runtime_error("could not load full-scale Japan DEM: " + japan_dem_error);

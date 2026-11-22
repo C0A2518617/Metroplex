@@ -371,8 +371,22 @@ std::uint8_t encode_terrain_sample(const terrain::TerrainPage& source,
     const auto s = memo.height(gx, gz + 1);
     const auto w = memo.height(gx - 1, gz);
     const auto e = memo.height(gx + 1, gz);
-    const float curvature = std::clamp((height - (n + s + w + e) * 0.25F) / 1.5F + 0.5F, 0.0F, 1.0F);
     const double spacing=memo.heightfield.config().sample_spacing;
+    float curvature = std::clamp((height - (n + s + w + e) * 0.25F) / 1.5F + 0.5F, 0.0F, 1.0F);
+    if (terrain::terrain_fixture_is_japan(memo.heightfield.config().fixture)) {
+        // The overview mesh measures curvature against neighbours ~32 m away
+        // (divided by 80 m). A 1.5 m stencil reads ~neutral on the smooth DEM,
+        // so resident pages and the overview fed the material different
+        // curvature and the page region showed as a plate. Use the same
+        // macro-scale definition for both.
+        constexpr double reach = 32.0;
+        const double wx = static_cast<double>(gx) * spacing, wz = static_cast<double>(gz) * spacing;
+        const auto& field = memo.heightfield;
+        const float macro_mean = (field.sample_render_height(wx, wz - reach) +
+            field.sample_render_height(wx, wz + reach) + field.sample_render_height(wx - reach, wz) +
+            field.sample_render_height(wx + reach, wz)) * 0.25F;
+        curvature = std::clamp((height - macro_mean) / 80.0F + 0.5F, 0.0F, 1.0F);
+    }
     if (authored.available &&
         (memo.heightfield.config().fixture == terrain::TerrainFixture::Natural ||
         terrain::terrain_generator_is_blueprint(memo.heightfield.config().generator_version) ||
