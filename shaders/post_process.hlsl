@@ -487,7 +487,7 @@ float3 atmosphericSkyEvaluate(float3 ray,bool visibleSky,float2 screenUv,
             float3(0.245f,0.285f,0.315f),daylight);
         return max(0.0f,lerp(color,rainySky,weatherWetness()*.45f)+
             (visibleSky ? skyOptics(ray,skySunDirection.xyz,daylight,nightFactor,cachedSky.a,visualTuning0.y,
-                weatherWetness(),cinematicCamera.z,atmosphereEye.w) : 0.0f));
+                weatherWetness(),cinematicCamera.z,atmosphereEye.w,postQualityTier()) : 0.0f));
     }
 #endif
     float elevation = max(0.0f, ray.y);
@@ -562,7 +562,7 @@ float3 atmosphericSkyEvaluate(float3 ray,bool visibleSky,float2 screenUv,
     color=lerp(color,rainySky,weatherWetness()*.45f);
     // Rainbow, halos, parhelia, pillar, corona, iridescence, silver lining.
     if(visibleSky) color=max(0.0f,color+skyOptics(ray,skySunDirection.xyz,daylight,
-        nightFactor,coverage,visualTuning0.y,weatherWetness(),cinematicCamera.z,atmosphereEye.w));
+        nightFactor,coverage,visualTuning0.y,weatherWetness(),cinematicCamera.z,atmosphereEye.w,postTier));
     return color;
 }
 
@@ -1039,6 +1039,12 @@ float4 temporalResolvePS(FullscreenOutput input) : SV_TARGET {
     return float4(lerp(current, history, historyWeight), encodedDepth);
 }
 
+static const float3 SKY_FORWARD_AIR = float3(.95f,.36f,.16f);
+static const float3 NIGHT_CITY_AIR = float3(.075f,.034f,.019f);
+static const float NIGHT_CITY_AIR_STRENGTH = .18f;
+static const float NIGHT_BLOOM_THRESHOLD = .58f;
+static const float NIGHT_BLOOM_BROAD_STRENGTH = .28f;
+
 float4 bloomExtractPS(FullscreenOutput input) : SV_TARGET {
     if (visualTuning0.x <= 0.0f) return 0.0f;
     const float2 offset = inverseFullResolution * 0.55f;
@@ -1051,7 +1057,7 @@ float4 bloomExtractPS(FullscreenOutput input) : SV_TARGET {
     // Extract only excess HDR radiance: white pavement must not become fog.
     // Apply the day/night response once in composition, so dusk emission is
     // not attenuated twice and daytime lamps can still produce a small halo.
-    const float threshold = lerp(0.95f, 0.62f, saturate(nightFactor)) *
+    const float threshold = lerp(0.95f, NIGHT_BLOOM_THRESHOLD, saturate(nightFactor)) *
         clamp(bloomShape.x, .5f, 2.0f);
     const float knee = lerp(.52f,.34f,saturate(nightFactor)) * clamp(bloomShape.y, .1f, 2.0f);
     float soft = clamp(peak - threshold + knee, 0.0f, 2.0f * knee);
@@ -1789,8 +1795,13 @@ float3 sceneAtmosphere(float3 color,float2 uv,float3 world,float3 viewRay,float 
     const float3 rainyAir=lerp(float3(.040f,.055f,.075f),
         float3(.235f,.275f,.305f),daylight);
     const float airDay=saturate(daylight+tiltShift.w*lerp(.19f,.38f,morning));
-    const float3 activeAir=lerp(lerp(float3(.014f,.025f,.054f),distantHorizonBlend,airDay),
+    float3 activeAir=lerp(lerp(float3(.014f,.025f,.054f),distantHorizonBlend,airDay),
         rainyAir,rainWetness*.78f);
+    activeAir+=SKY_FORWARD_AIR*tiltShift.w*broadMie*.10f*(1.0f-rainWetness);
+    // A restrained warm aerosol component suggests scattered city light in
+    // distant low air; transmission still controls the distance response.
+    activeAir+=NIGHT_CITY_AIR*NIGHT_CITY_AIR_STRENGTH*nightFactor*
+        exp(-max(world.y,0.0f)/500.0f);
     color=color*transmission+activeAir*(1.0f-transmission);
     // Low sunlight adds a coloured scattering lobe beyond the foreground.
     // Use horizontal alignment so a downward aerial camera can still see
@@ -1890,7 +1901,7 @@ float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
         // Dusk needs small soft lights: restrain the broad halo most strongly
         // before the miniature blur gathers it into foreground light disks.
         color += (tightBloom * lerp(0.046f, 0.12f, bloomNight)*lerp(1.0f,1.25f,bloomEvening) +
-            broadBloom * lerp(0.078f, 0.26f, bloomNight)*lerp(1.0f,.40f,bloomEvening) + surfaceBounce) * bloomTint * visualTuning0.x;
+            broadBloom * lerp(0.078f, NIGHT_BLOOM_BROAD_STRENGTH, bloomNight)*lerp(1.0f,.40f,bloomEvening) + surfaceBounce) * bloomTint * visualTuning0.x;
     }
     const float centerDepth = linearViewDepth(sceneDepthValue);
     const float atmosphericStrength = atmosphericStrengthValue();
