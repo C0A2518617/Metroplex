@@ -1317,10 +1317,10 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         if (beach && input.shoreDistance >= 0.0f) {
             const float swash=1.1f+.65f*sin(clipMaxZ*WATER_BREAKER_SPEED);
             const float damp=1.0f-smoothstep(swash,swash+1.4f,bankDistance);
-            const float line=1.0f-smoothstep(.08f,.28f,abs(bankDistance-swash));
+            const float swashLine=1.0f-smoothstep(.08f,.28f,abs(bankDistance-swash));
             const float shoreResolution=1.0f-smoothstep(.25f,1.5f,metresPerPixel);
             bank*=1.0f-.22f*damp;
-            bank=lerp(bank,float3(.53f,.55f,.49f),line*shoreResolution*.23f);
+            bank=lerp(bank,float3(.53f,.55f,.49f),swashLine*shoreResolution*.23f);
         }
         color=lerp(color,bank,shore_f);
         surface_roughness=lerp(surface_roughness,lerp(.43f,.82f,dryBank),shore_f);
