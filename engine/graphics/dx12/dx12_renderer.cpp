@@ -10546,6 +10546,16 @@ void Dx12Renderer::render_frame() {
     // hills would cover the road while leaving tall roadside poles visible.
     const bool draw_detailed_terrain =
         metro_draw_detailed_terrain(zoom_band) || !landscape_ready;
+    // Beyond Close, Japan's overview is the single owner of unedited ground.
+    // A resident page is built from finer samples than the decimated overview,
+    // so it shades steeper (rock, banding) and shows up as a rectangular plate
+    // that re-forms whenever the camera moves. Only pages that carry edits
+    // (road cuts and fills) keep ownership, as the comment above requires.
+    const bool overview_owns_unedited_ground = !no_landscape_overview && landscape_ready &&
+        terrain::terrain_fixture_is_japan(terrain_fixture_) && zoom_band > MetroZoomBand::Close;
+    const auto overview_owns_page = [overview_owns_unedited_ground](const auto& page) noexcept {
+        return overview_owns_unedited_ground && !page.contains_edited_terrain;
+    };
     // Draw the inexpensive unedited resident neighbours as well. Restricting
     // ownership to edited tiles creates a rectangular height discontinuity
     // against Japan's independently decimated overview. Unedited pages retain
@@ -10979,7 +10989,8 @@ void Dx12Renderer::render_frame() {
         return shadow_bounds_visible_for(bounds, light_camera, shadow_span);
     };
     const auto detail_shadow_ready = [&](const auto& page) {
-        if (!page.vertices || !page.indices || !page.visual_values || page.index_count == 0U)
+        if (!page.vertices || !page.indices || !page.visual_values || page.index_count == 0U ||
+            overview_owns_page(page))
             return false;
         const auto& ready = metro_ground_fallback_.detail_ready_bounds;
         return no_landscape_overview || metro_ground_fallback_.detail_pages_unrestricted || !metro_bounds_valid(ready) ||
@@ -12805,7 +12816,8 @@ void Dx12Renderer::render_frame() {
             // No camera matrices, previous pixel coordinates, or sun state.
             for(const auto& [id,page]:terrain_pages_) {
                 (void)id;if(!draw_detailed_terrain || !intersects(page.bounds) ||
-                    !page.vertices || !page.indices || !page.visual_values || !page.index_count)continue;
+                    !page.vertices || !page.indices || !page.visual_values || !page.index_count ||
+                    overview_owns_page(page))continue;
                 const auto& ready=metro_ground_fallback_.detail_ready_bounds;
                 if(!no_landscape_overview && !metro_ground_fallback_.detail_pages_unrestricted && metro_bounds_valid(ready) &&
                     (page.bounds.minimum_x<ready.minimum_x || page.bounds.maximum_x>ready.maximum_x ||
@@ -12895,7 +12907,8 @@ void Dx12Renderer::render_frame() {
         // Match the bake's actual source inclusion and stencil precedence.
         if(draw_detailed_terrain && terrain_debug_mode_!=terrain::TerrainMaterialDebugMode::OverviewAlbedo)
             for(const auto& [id,page]:terrain_pages_) {
-                (void)id;if(!page.vertices || !page.indices || !page.visual_values || !page.index_count)continue;
+                (void)id;if(!page.vertices || !page.indices || !page.visual_values || !page.index_count ||
+                    overview_owns_page(page))continue;
                 const auto& ready=metro_ground_fallback_.detail_ready_bounds;
                 if(!no_landscape_overview && !metro_ground_fallback_.detail_pages_unrestricted && metro_bounds_valid(ready) &&
                     (page.bounds.minimum_x<ready.minimum_x || page.bounds.maximum_x>ready.maximum_x ||
@@ -13088,7 +13101,8 @@ void Dx12Renderer::render_frame() {
         command_list_->SetPipelineState(virtual_material_pipelines_.at(terrain_detail_pipeline_state_.Get()).bake.Get());
         for (const auto& [id, page] : terrain_pages_) {
             (void)id;
-            if (!page.vertices || !page.indices || !page.visual_values || page.index_count == 0U) continue;
+            if (!page.vertices || !page.indices || !page.visual_values || page.index_count == 0U ||
+                overview_owns_page(page)) continue;
             if(page.bounds.maximum_x<tile_min_x || page.bounds.minimum_x>tile_max_x ||
                 page.bounds.maximum_y<tile_min_z || page.bounds.minimum_y>tile_max_z)continue;
 
@@ -13302,7 +13316,8 @@ void Dx12Renderer::render_frame() {
             road_page_draw_scratch_.clear();
             for (const auto& [id, page] : terrain_pages_) {
                 (void)id;
-                if (!page.vertices || !page.indices || !page.visual_values || page.index_count == 0U) continue;
+                if (!page.vertices || !page.indices || !page.visual_values || page.index_count == 0U ||
+                    overview_owns_page(page)) continue;
                 if (!ground_bounds_visible(page.bounds)) continue;
                 const auto& ready = metro_ground_fallback_.detail_ready_bounds;
                 if (!no_landscape_overview && !metro_ground_fallback_.detail_pages_unrestricted && metro_bounds_valid(ready) &&
