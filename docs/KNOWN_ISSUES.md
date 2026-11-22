@@ -15,6 +15,9 @@ Metroplex `0.1.0`。コードまたは出荷契約で今も正しいものだけ
 - バス停・バス路線・簡易港・簡易飛行場は交通トレイと操作経路がある。配置、接続、運行、保存復元の一連の実機受入は別途確認する。路面電車の建設ツールは未確認。
 - 自治体は実在するチャンクを単位に管理する。自治体を作るだけでは新しい土地・住民・外部都市を生成しない。通信・地域・物流の診断更新は原則6シミュレーション秒ごと。保存形式32で保存した都市は以前の実行ファイルでは開けない。
 - 高倍率シミュレーション（最大 x20）は指定倍率より実効が落ちることがある。x10 までは確認済み、x20 の実効速度は仕様として保証しない。
+- 日本1:1の地形で、近景ページ（高さ約20〜300 m で描かれる島）が、遠景のオーバービューより暗い矩形に見えることがある。曲率の定義は揃えたが、残りの要因は未特定（傾斜・曲率・被覆・岸距離・材質キャッシュ・プリパスを個別に固定しても残る）。再現は合成テスト島（`scripts/capture_test_island.ps1`）で行える。
+- 夜（特に雪のない岩の斜面）で、環境光を上げても黒いままの地形が一部ある。原因は未特定。
+- 海面の空反射は、画面の空だけの画像をキャッシュに使う。地平線すぐ上の反射方向ではキャッシュを使わず（`cinemaWaterSkyCacheHorizonFade`）、直接の空を計算する。極端に低い視点（高さ約25 m、ほぼ水平）では、海の中央に暗い矩形が残ることがある。
 - パッケージは `docs/SUPPORT.md` と本ファイルを同梱する（`scripts/package_release.ps1`、CMake POST_BUILD）。
 
 ## 出荷前に残っている外部ゲート（自動テストでは代替しない）
@@ -37,4 +40,7 @@ Metroplex `0.1.0`。コードまたは出荷契約で今も正しいものだけ
   Normal play now checks newly produced CPU geometry and patrols at most 1,024 retained vertices per frame by default. Detected anomalies automatically produce JSON in `%LOCALAPPDATA%\Metroplex\logs\actor_geometry` (eight attempts/session; 32 retained reports). GPU memory is not inspected; sampling does not guarantee immediate detection, complete coverage or identification of the cause.
 - The transport tray exposes bus stops, bus routes, small harbors and regional airfields; placement, connections, operation and save/restore still need end-to-end verification. A tram construction tool has not been verified. Municipal territories use existing world chunks; creating a municipality does not create land or residents. Format32 saves require the updated executable.
 - High sim-speed multipliers (up to 20x) may run slower under load; 10x is verified, and effective speed at 20x is not guaranteed.
+- On 1:1 Japan, the resident-page island (drawn at ~20-300 m camera height) can read as a darker rectangle than the surrounding overview. Curvature is now defined identically, but the remaining cause is unidentified (it survives fixing slope, curvature, cover, shore distance, the material cache and prepasses individually). Reproduce it with the synthetic test island (`scripts/capture_test_island.ps1`).
+- At night some terrain (bare rock slopes) stays black even after raising ambient light. Cause unidentified.
+- The water's sky reflection uses a cache (the view's sky-only image). Near-horizon reflected directions skip it (`cinemaWaterSkyCacheHorizonFade`) and use the analytic sky; at an extremely low, near-horizontal view (~25 m) a dark rectangle can remain in the middle of the sea.
 - External release gates: min-spec soak, 150% DPI, first-play. CTest does not replace them.
