@@ -538,8 +538,6 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
     const float diagnosticDepth=saturate(max(depth,0.0f)/8.0f);
     return float4(diagnosticDepth,1.0f-diagnosticDepth,.15f,0.0f);
 #endif
-    // Unknown depth (coarse overview ocean) and resident depth meet at 14 m so the
-    // sea has no visible seam at the edge of the resident pages.
     depth=depth<0 ? 4.0f : max(depth,0);
     const float openWater=waterKind==1U?1.0f:waterKind==3U?0.0f:.45f;
     const float waveOpenWater=waterKind==1U?1.0f:0.0f;
