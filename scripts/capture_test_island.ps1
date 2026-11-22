@@ -37,17 +37,5 @@ foreach($name in $names) {
 }
 $json=($shots | ForEach-Object { "{0}|{1}" -f $_.name,$_.bmp }) -join "`n"
 $list=Join-Path $out 'shots.txt'; Set-Content -LiteralPath $list -Value $json -Encoding utf8
-& python3 -c @"
-import sys
-from PIL import Image, ImageDraw
-rows=[l.split('|') for l in open(sys.argv[1],encoding='utf-8').read().splitlines() if l.strip()]
-cols=3; w,h=640,360
-sheet=Image.new('RGB',(cols*w,((len(rows)+cols-1)//cols)*h))
-for i,(name,path) in enumerate(rows):
-    try: im=Image.open(path).convert('RGB').resize((w,h))
-    except Exception: im=Image.new('RGB',(w,h),(60,0,0))
-    ImageDraw.Draw(im).text((8,6),name,fill=(255,255,255))
-    sheet.paste(im,((i%cols)*w,(i//cols)*h))
-sheet.save(sys.argv[2],quality=88)
-"@ $list (Join-Path $out 'sheet.jpg')
+& python3 (Join-Path $PSScriptRoot 'contact_sheet.py') $list (Join-Path $out 'sheet.jpg')
 Write-Output "sheet: $(Join-Path $out 'sheet.jpg')"
