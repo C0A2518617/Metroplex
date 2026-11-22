@@ -9,11 +9,11 @@ static const float4 WATER_WAVELENGTHS_A = float4(125.0f, 72.0f, 23.0f, 11.0f);
 static const float4 WATER_WAVELENGTHS_B = float4(5.2f, 2.4f, 1.1f, .45f);
 static const float4 WATER_AMPLITUDES_A = float4(1.10f, .55f, .34f, .17f);
 static const float4 WATER_AMPLITUDES_B = float4(.075f, .032f, .014f, .005f);
-static const float WATER_STEEPNESS = .80f;
+static const float WATER_STEEPNESS = .95f;
 static const float WATER_WIND_SPEED = 1.0f; // phase-speed multiplier
-static const float WATER_FOAM_COMPRESSION = .83f;
-static const float WATER_FOAM_STRENGTH = .48f;
-static const float3 WATER_OCEAN_ABSORPTION = float3(.45f, .07f, .02f);
+static const float WATER_FOAM_COMPRESSION = .92f;
+static const float WATER_FOAM_STRENGTH = .80f;
+static const float3 WATER_OCEAN_ABSORPTION = float3(.45f, .085f, .02f);
 static const float WATER_BREAKER_SPACING = 1.35f; // depth metres between bands
 static const float WATER_BREAKER_SPEED = .24f;
 
