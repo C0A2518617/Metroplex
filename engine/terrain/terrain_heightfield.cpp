@@ -101,6 +101,55 @@ double smoothstep(double edge0, double edge1, double value) noexcept {
     return t * t * (3.0 - 2.0 * t);
 }
 
+// Ground cover for the 1:1 Japan DEM. The DEM is a smooth ~800 m bilinear
+// surface, so height alone made every valley one flat cover. Slope, a lowland
+// wetness estimate and patch noise (all pure functions of world position, so
+// nothing is stored in saves) give rock faces, marsh, and a mosaic of forest,
+// sparse woodland and meadow. `moisture` feeds vegetation density and tint.
+TerrainLandCover japan_full_land_cover(double world_x, double world_z, double height,
+    double& moisture) noexcept {
+    constexpr double step = 60.0;
+    const double dx = (static_cast<double>(japan_full_height(world_x + step, world_z)) -
+        static_cast<double>(japan_full_height(world_x - step, world_z))) / (2.0 * step);
+    const double dz = (static_cast<double>(japan_full_height(world_x, world_z + step)) -
+        static_cast<double>(japan_full_height(world_x, world_z - step))) / (2.0 * step);
+    const double slope = std::hypot(dx, dz);
+    constexpr std::uint64_t seed = 0x4A50434F56455201ULL;
+    // Noise is in [-1, 1]. The fine term breaks the straight edges that the
+    // piecewise-linear DEM would otherwise leave on slope thresholds.
+    const double patch = fractal_noise(world_x, world_z, seed, 1'100.0, 3);
+    const double fine = value_noise(world_x, world_z, seed ^ 0x51ULL, 170.0);
+    const double wet_noise = fractal_noise(world_x, world_z, seed ^ 0x77ULL, 700.0, 2);
+    const double effective_slope = slope + fine * 0.10;
+    if (height > 1'850.0 + patch * 220.0 || effective_slope > 0.85) {
+        moisture = 0.25;
+        return TerrainLandCover::Rock;
+    }
+    // Flat, low ground collects water: marsh patches in valley floors and
+    // behind the coast.
+    const double lowland = 1.0 - smoothstep(25.0, 140.0, height);
+    const double flat = 1.0 - smoothstep(0.015, 0.07, slope);
+    const double wetness = lowland * flat * (0.55 + 0.45 * wet_noise);
+    moisture = std::clamp(0.40 + wetness * 0.55 + patch * 0.10, 0.05, 0.98);
+    // Marsh is a patchy minority of flat lowland, not most of a coastal plain.
+    if (wetness > 0.78) return TerrainLandCover::Wetland;
+    // Treeline wanders with exposure; steep shoulders thin out into scree.
+    const double forest_floor = 650.0 + patch * 140.0;
+    if (height > forest_floor) {
+        if (effective_slope > 0.62) return TerrainLandCover::Rock;
+        return fine > 0.35 ? TerrainLandCover::SparseForest : TerrainLandCover::Forest;
+    }
+    // Foothills and lowlands: a mosaic rather than one cover per elevation.
+    if (height > 120.0) {
+        if (patch > 0.18) return TerrainLandCover::Forest;
+        if (patch > -0.10) return TerrainLandCover::SparseForest;
+        return TerrainLandCover::Grassland;
+    }
+    if (patch > 0.42) return TerrainLandCover::SparseForest;
+    if (patch > 0.05) return TerrainLandCover::Grassland;
+    return TerrainLandCover::OpenLand;
+}
+
 bool page_is_sampleable(const TerrainPage& page) noexcept {
     return page.resolution >= 2U && std::isfinite(page.sample_spacing) && page.sample_spacing > 0.0 &&
         page.heights.size() == static_cast<std::size_t>(page.resolution) * page.resolution;
@@ -1057,12 +1106,14 @@ TerrainAuthoredSurfaceSample TerrainHeightfield::sample_authored_surface(
             japan_playable_height(world_x, world_z);
         const bool water = full ? japan_full_water(world_x, world_z) :
             japan_playable_water(world_x, world_z);
-        const auto cover = water ? TerrainLandCover::Water :
+        double moisture = 0.55;
+        TerrainLandCover cover = water ? TerrainLandCover::Water :
             height > (full ? 1'800.0 : 55.0) ? TerrainLandCover::Rock :
             height > (full ? 650.0 : 22.0) ? TerrainLandCover::Forest :
             height > (full ? 120.0 : 8.0) ? TerrainLandCover::Grassland : TerrainLandCover::OpenLand;
+        if (full && !water) cover = japan_full_land_cover(world_x, world_z, height, moisture);
         return {true, water, water ? TerrainWaterKind::Ocean : TerrainWaterKind::None,
-            height, 0.0, 0.55, height > (full ? 650.0 : 22.0) ? TerrainLandform::Mountain :
+            height, 0.0, moisture, height > (full ? 650.0 : 22.0) ? TerrainLandform::Mountain :
                 TerrainLandform::Terrace, cover, water ? -8.0 : 8.0};
     }
     if (terrain_generator_is_hachiyo(config_.generator_version) &&
