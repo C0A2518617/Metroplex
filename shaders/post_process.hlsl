@@ -2257,26 +2257,54 @@ float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
     } else {
         color = saturate(color);
     }
-    if (snowTuning.y > .001f) {
-        // Two sparse camera-space flake layers, depth-gated against visible
-        // geometry. No particle buffer, meshes or per-object draw calls.
-        const float sceneZ = linearViewDepth(loadSceneDepth(input.uv));
+    [branch] if (snowTuning.y > .001f) {
+        // Traverse four world-space grid planes along the dominant ray axis.
+        // Advect the grid upwards relative to the ray: its flakes therefore
+        // fall in world Y and drift horizontally, independently of the camera.
+        const float3 originOffset = float3(cinematicCamera.x, 0, cinematicCamera.y);
+        const float3 nearWorld = lakeSourceWorld(input.uv, 0.0f) + originOffset;
+        const float3 farWorld = lakeSourceWorld(input.uv, .999f) + originOffset;
+        const float3 ray = normalize(farWorld - nearWorld);
+        const float3 origin = POST_ORTHOGRAPHIC ? nearWorld : atmosphereEye.xyz;
+        const float sceneDepthValue = loadSceneDepth(input.uv);
+        const float sceneDistance = sceneDepthValue >= .999999f ? 100000.0f :
+            dot(lakeSourceWorld(input.uv, sceneDepthValue) + originOffset - origin, ray);
+        const float3 advectedOrigin = origin - float3(.32f, -1.25f, .12f) * cinematicCamera.z;
+        // Swizzle the dominant axis to Z so even horizontal views remain stable.
+        const float3 ar = abs(ray);
+        const bool useX = ar.x >= ar.y && ar.x >= ar.z;
+        const bool useY = !useX && ar.y >= ar.z;
+        const float3 gridOrigin = useX ? advectedOrigin.yzx : (useY ? advectedOrigin.zxy : advectedOrigin.xyz);
+        const float3 gridRay = useX ? ray.yzx : (useY ? ray.zxy : ray.xyz);
+        const float gridSize = 8.0f;
+        const float direction = gridRay.z >= 0.0f ? 1.0f : -1.0f;
+        const float firstPlane = floor(gridOrigin.z / gridSize) + .5f;
+        // World-space footprint of one pixel, computed before the grid hashes.
+        const float pixelOrigin = length(ddx(origin)) + length(ddy(origin));
+        const float pixelRay = length(ddx(ray)) + length(ddy(ray));
         const float heightFade = 1.0f - smoothstep(700.0f, 2200.0f, cameraWorldHeight);
         float flakes = 0.0f;
-        [unroll] for (uint layer=0U; layer<2U; ++layer) {
-            const float scale = layer == 0U ? 52.0f : 83.0f;
-            const float fall = cinematicCamera.z * (layer == 0U ? 1.25f : 2.2f);
-            const float2 p = input.uv * float2(aspectRatio * scale, scale) +
-                float2(fall * .16f, -fall);
-            const float2 cell = floor(p);
-            const float h = frac(sin(dot(cell + float(layer) * 17.0f,
-                float2(127.1f, 311.7f))) * 43758.5453f);
-            const float h2 = frac(h * 71.37f);
-            const float2 offset = float2(.18f + .64f * h, .18f + .64f * h2);
-            const float radius = layer == 0U ? .070f : .055f;
-            const float flake = 1.0f - smoothstep(radius * .45f, radius, length(frac(p) - offset));
-            const float depthGate = saturate((sceneZ - (layer == 0U ? 7.0f : 22.0f)) / 5.0f);
-            flakes += flake * step(.48f, h2) * depthGate * (layer == 0U ? .72f : .45f);
+        [unroll] for (uint layer=0U; layer<4U; ++layer) {
+            const float plane = firstPlane + direction * float(layer);
+            const float t = (plane * gridSize - gridOrigin.z) / gridRay.z;
+            const float2 hit = gridOrigin.xy + gridRay.xy * t;
+            const float3 cell = float3(floor(hit / gridSize), plane - .5f);
+            const float3 hash = frac(sin(float3(dot(cell, float3(127.1f, 311.7f, 74.7f)),
+                dot(cell, float3(269.5f, 183.3f, 246.1f)),
+                dot(cell, float3(113.5f, 271.9f, 124.6f)))) * 43758.5453f);
+            const float2 center = (cell.xy + .2f + .6f * hash.xy) * gridSize;
+            const float3 toFlake = float3(center - gridOrigin.xy, plane * gridSize - gridOrigin.z);
+            const float flakeDistance = dot(toFlake, gridRay);
+            const float separation = length(toFlake - gridRay * flakeDistance);
+            const float radius = .09f;
+            const float footprint = max(.01f, pixelOrigin + max(t, 0.0f) * pixelRay);
+            const float filteredRadius = max(radius, footprint * .5f);
+            const float coverage = min(1.0f, radius * radius / (filteredRadius * filteredRadius));
+            const float flake = 1.0f - smoothstep(filteredRadius * .4f, filteredRadius, separation);
+            const float depthGate = saturate((sceneDistance - flakeDistance) / .15f);
+            const float rangeFade = 1.0f - smoothstep(20.0f, 40.0f, flakeDistance);
+            flakes += flake * coverage * step(.48f, hash.z) * depthGate * rangeFade *
+                step(0.0f, flakeDistance) * .72f;
         }
         color = lerp(color, float3(.78f,.84f,.91f), saturate(flakes * heightFade * snowTuning.y));
     }
