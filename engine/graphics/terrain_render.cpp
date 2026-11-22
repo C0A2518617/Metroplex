@@ -12,7 +12,9 @@
 #include <algorithm>
 #include <bit>
 #include <chrono>
+#include <array>
 #include <cmath>
+#include <string>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -112,6 +114,66 @@ void log_landscape_overview(const terrain::TerrainHeightfield& heightfield,
     core::log_format(core::LogLevel::Info,
         "Landscape overview: points={} overview_higher={} max_diff_m={:.6f} max_diff_at=({:.2f},{:.2f}) layer={} method=containing_cpu_triangle_absolute_diff missing={} max_generated_vs_render_m={:.6f}",
         points, higher, maximum, max_x, max_z, layer, missing, generated_minus_render);
+}
+
+namespace {
+struct ProbeHit { bool found = false; double height = 0.0; std::array<double,3> normal{}; };
+ProbeHit probe_mesh(const TerrainRenderMesh& mesh, std::size_t index_count, double x, double z) {
+    ProbeHit best;
+    const auto count = std::min(index_count, mesh.indices.size());
+    for (std::size_t i = 0U; i + 2U < count; i += 3U) {
+        const auto ia = mesh.indices[i], ib = mesh.indices[i + 1U], ic = mesh.indices[i + 2U];
+        if (ia >= mesh.vertices.size() || ib >= mesh.vertices.size() || ic >= mesh.vertices.size()) continue;
+        const auto& a = mesh.vertices[ia]; const auto& b = mesh.vertices[ib]; const auto& c = mesh.vertices[ic];
+        const double d = (b.position[2]-c.position[2])*(a.position[0]-c.position[0]) +
+            (c.position[0]-b.position[0])*(a.position[2]-c.position[2]);
+        if (std::abs(d) < 1.0e-12) continue;
+        const double u = ((b.position[2]-c.position[2])*(x-c.position[0]) + (c.position[0]-b.position[0])*(z-c.position[2])) / d;
+        const double v = ((c.position[2]-a.position[2])*(x-c.position[0]) + (a.position[0]-c.position[0])*(z-c.position[2])) / d;
+        if (u < -1.0e-7 || v < -1.0e-7 || u + v > 1.0 + 1.0e-7) continue;
+        const double w = 1.0 - u - v;
+        const double height = u*a.position[1] + v*b.position[1] + w*c.position[1];
+        if (best.found && height <= best.height) continue;
+        best.found = true; best.height = height;
+        for (int k = 0; k < 3; ++k) best.normal[k] = u*a.normal[k] + v*b.normal[k] + w*c.normal[k];
+    }
+    return best;
+}
+}
+
+void log_terrain_representation_probe(const terrain::TerrainHeightfield& heightfield,
+    const TerrainRenderMesh& overview, std::span<const TerrainRenderPage* const> pages,
+    double center_x, double center_z) {
+    const auto normal_of = [&](double x, double z) {
+        constexpr double reach = 8.0;
+        const double dx = (heightfield.sample_render_height(x + reach, z) - heightfield.sample_render_height(x - reach, z)) / (2.0 * reach);
+        const double dz = (heightfield.sample_render_height(x, z + reach) - heightfield.sample_render_height(x, z - reach)) / (2.0 * reach);
+        const double inv = 1.0 / std::sqrt(1.0 + dx*dx + dz*dz);
+        return std::array<double,3>{-dx*inv, inv, -dz*inv};
+    };
+    const auto fmt = [](const std::array<double,3>& n) {
+        char text[96]; std::snprintf(text, sizeof text, "(%.3f,%.3f,%.3f)", n[0], n[1], n[2]); return std::string(text);
+    };
+    for (int axis = 0; axis < 2; ++axis) {
+        for (int step = -20; step <= 20; ++step) {
+            const double x = center_x + (axis == 0 ? step * 35.0 : 0.0);
+            const double z = center_z + (axis == 1 ? step * 35.0 : 0.0);
+            const auto truth_n = normal_of(x, z);
+            const double truth_h = heightfield.sample_render_height(x, z);
+            const auto over = probe_mesh(overview, overview.indices.size(), x, z);
+            ProbeHit detail;
+            for (const auto* page : pages) {
+                if (x < page->bounds.minimum_x || x > page->bounds.maximum_x ||
+                    z < page->bounds.minimum_y || z > page->bounds.maximum_y) continue;
+                const auto hit = probe_mesh(page->mesh, page->mesh.indices.size(), x, z);
+                if (hit.found) { detail = hit; break; }
+            }
+            core::log_format(core::LogLevel::Info,
+                "RepProbe axis={} x={:.1f} z={:.1f} truth_h={:.3f} truth_n={} overview={} overview_h={:.3f} overview_n={} detail={} detail_h={:.3f} detail_n={}",
+                axis, x, z, truth_h, fmt(truth_n), over.found, over.height, fmt(over.normal),
+                detail.found, detail.height, fmt(detail.normal));
+        }
+    }
 }
 
 void log_road_burial(const terrain::TerrainHeightfield& heightfield,

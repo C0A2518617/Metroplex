@@ -2366,6 +2366,23 @@
                             metro_overview.core_index_count, "overview");
                         logged_overview_hash = metro_overview_hash;
                     }
+                    {
+                        static std::uint32_t probe_frames = 0U;
+                        static bool probe_logged = false;
+                        char center_text[96]{};
+                        std::size_t center_size = 0U;
+                        if (!probe_logged && ++probe_frames > 700U && metro_overview_hash != 0U &&
+                            !getenv_s(&center_size, center_text, "METROPLEX_DEBUG_OVERVIEW_CENTER") && center_size) {
+                            char* end = nullptr;
+                            const double probe_x = std::strtod(center_text, &end);
+                            if (end != center_text && *end == ',') {
+                                const double probe_z = std::strtod(end + 1, nullptr);
+                                graphics::log_terrain_representation_probe(terrain_heightfield,
+                                    metro_overview.terrain, terrain_cache.pages(), probe_x, probe_z);
+                                probe_logged = true;
+                            }
+                        }
+                    }
                     if (metro_ground_fallback_hash != 0U && logged_fallback_hash != metro_ground_fallback_hash) {
                         graphics::log_landscape_overview(terrain_heightfield, metro_ground_fallback.terrain,
                             metro_ground_fallback.core_index_count, "fallback");

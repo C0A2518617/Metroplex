@@ -92,6 +92,12 @@ struct TerrainRenderPage {
 [[nodiscard]] bool debug_road_burial();
 [[nodiscard]] bool debug_no_landscape_overview();
 [[nodiscard]] bool debug_landscape_overview();
+// Diagnostic: along an x line and a z line through (center_x, center_z), log the true
+// heightfield height/normal beside the overview mesh and the resident page at the
+// same point. Enabled with METROPLEX_DEBUG_LANDSCAPE_OVERVIEW.
+void log_terrain_representation_probe(const terrain::TerrainHeightfield& heightfield,
+    const TerrainRenderMesh& overview, std::span<const TerrainRenderPage* const> pages,
+    double center_x, double center_z);
 void log_landscape_overview(const terrain::TerrainHeightfield& heightfield,
     const TerrainRenderMesh& mesh, std::size_t land_indices, const char* layer);
 void log_road_burial(const terrain::TerrainHeightfield& heightfield,
