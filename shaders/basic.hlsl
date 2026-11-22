@@ -2555,7 +2555,7 @@ float3 shadeVegetationSurface(PixelInput input, float4 leafCardSample, float wet
         // must retain its mean projected area, rather than aligning every leaf
         // with that normal and increasing the absorbed/returned solar energy.
         const float canopySolarArea=1.0f-.24f*crownDepth;
-        lit=albedo*cinemaAmbient(foliageNormal,daylight, nightFactor * nightAmbientScale(),wetness)*sceneIndirectScale()*(foliage ? 1.24f-.34f*crownDepth+.14f*crownHemisphere : 1.0f);
+        lit=albedo*cinemaAmbient(foliageNormal,daylight, nightFactor * nightAmbientScale(),wetness)*sceneIndirectScale()*(foliage ? 1.24f-.34f*crownDepth+.14f*crownHemisphere : 1.0f)*shadowIndirectScale(shadow,wetness);
         const float3 solarLight=sunColor*daylight*cloudSun*canopySolarArea;
         const float sunFacing=dot(canopyNormal,sunDir);
         if (foliage) {
@@ -3749,7 +3749,7 @@ float4 shadeSurface(PixelInput input) {
                 clamp(roughness+(bumpHeight-.5f)*.06f,.16f,.94f);
             const float effectiveRoughness=lerp(dryRoughness,.18f,
                 wetness*saturate(normal.y)*.6f);
-            reflectedLight=assetAlbedo*cinemaAmbient(normal,daylight, nightFactor * nightAmbientScale(),wetness)*sceneIndirectScale()*floorSkyScale+
+            reflectedLight=assetAlbedo*cinemaAmbient(normal,daylight, nightFactor * nightAmbientScale(),wetness)*sceneIndirectScale()*floorSkyScale*shadowIndirectScale(shadow,wetness)+
                 cinemaDirect(assetAlbedo,normal,viewToEye,normalize(sunDirection),
                     effectiveRoughness,lerp(.035f,.07f,reflectivity))*sunColor*lerp(4.05f,3.5f,wetness)*(1-wetness*.68f)*daylight*sunVisibility+
                 assetAlbedo*moonColor*moonNdotl*.20f +
@@ -3782,7 +3782,7 @@ float4 shadeSurface(PixelInput input) {
         } else {
             const float hemi = saturate(normal.y * 0.5f + 0.5f);
             const float3 ambient = lerp(sceneAmbientColor(), sceneAmbientColor() * 0.58f,
-                daylight) * floorSkyScale;
+                daylight) * floorSkyScale * shadowIndirectScale(shadow,wetness);
             const float darkSurface = saturate(1.0f - dot(unweatheredAlbedo, float3(.30f, .59f, .11f)) * 3.2f);
             const float3 darkFill = sceneAmbientColor() * (.55f * darkSurface * daylight *
                 (1.0f - saturate(ndotl * shadow)));
@@ -4810,7 +4810,7 @@ float4 shadeSurface(PixelInput input) {
             const float3 roadAmbient = lerp(
                 float3(0.13f, 0.145f, 0.17f) * nightAmbientScale(),
                 sceneAmbientColor(), daylight);
-            const float3 lighting = roadAmbient * (0.86f + hemi * 0.34f) +
+            const float3 lighting = roadAmbient * (0.86f + hemi * 0.34f) * shadowIndirectScale(shadow,roadWetness) +
                 moonColor * moonNdotl * 0.16f +
                 sunColor * ((ndotl * 0.58f + .30f * saturate(normal.y) * eveningLightWeight()) * sunVisibility * daylight);
             lit *= lighting;
@@ -4837,7 +4837,7 @@ float4 shadeSurface(PixelInput input) {
                 cinemaBareMetal(roadAlbedo,materialNormal,viewToEye,
                     normalize(sunDirection),.65f,sunColor,daylight,nightFactor,roadWetness,shadow) :
                 roadAlbedo * sunColor * (.30f * saturate(materialNormal.y) * eveningLightWeight() * daylight * sunVisibility) +
-                roadAlbedo * cinemaAmbient(materialNormal, daylight, nightFactor * nightAmbientScale(), roadWetness)*sceneIndirectScale()+
+                roadAlbedo * cinemaAmbient(materialNormal, daylight, nightFactor * nightAmbientScale(), roadWetness)*sceneIndirectScale()*shadowIndirectScale(shadow,roadWetness)+
                 cinemaDirect(roadAlbedo,materialNormal,viewToEye,normalize(sunDirection),
                     roughness,min(.038f,roadF0))*sunColor*3.5f*(1-roadWetness*.68f)*daylight * sunVisibility +
                 roadEnv * (0.42f + 0.58f * shadow);
