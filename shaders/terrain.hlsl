@@ -1640,6 +1640,37 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             surface_roughness = lerp(surface_roughness, .12f, paddyFlood);
         }
     }
+    // Wetland identity is live presentation too: the authored class only tinted
+    // the grass a shade greener. Dark mud hollows, straw-gold reed beds and
+    // shallow standing pools (low roughness, so they mirror the sky) make marsh
+    // read as marsh. The class code is interpolated, so weights fall off
+    // smoothly at the patch edge; pools are bounded by the same weight and never
+    // touch ground height, shadows, depth or placement.
+    {
+        const float wetlandCover = terrain_surface_dry_cover(input.materialAux.z,
+            input.waterKindWeights.x, input.waterKindWeights.y,
+            input.waterKindWeights.z, input.waterKindWeights.w);
+        const float wetlandWeight = terrain_surface_authored_cover_weight(
+            input.waterKindWeights.x, wetlandCover) *
+            (1.0f - smoothstep(0.0f, 0.85f, wetlandCover));
+        [branch] if (wetlandWeight > .01f && water_type == 0U && debugMode == 0U) {
+            const float2 wetXZ = input.worldPosition.xz;
+            const float wetFootprint = max(length(ddx(wetXZ)), length(ddy(wetXZ)));
+            const float wetFine = 1.0f - smoothstep(.5f, 3.5f, wetFootprint);
+            const float wetBroad = cinemaNoise(wetXZ / 38.0f + 7.0f);
+            const float wetMid = cinemaNoise(wetXZ / 11.0f - 3.0f);
+            const float wetGrain = cinemaNoise(wetXZ / 3.1f + 19.0f);
+            const float pool = smoothstep(.62f, .74f, wetBroad * .75f + wetMid * .25f) * wetlandWeight;
+            const float mud = smoothstep(.45f, .70f, wetMid) * wetlandWeight;
+            const float reed = smoothstep(.40f, .70f, wetBroad * .6f + wetGrain * .4f) *
+                wetlandWeight * (1.0f - pool);
+            color = lerp(color, color * float3(.62f, .58f, .50f), mud * .55f);
+            color = lerp(color, float3(.34f, .33f, .16f) * (.88f + wetGrain * .24f * wetFine), reed * .42f);
+            color = lerp(color, float3(.045f, .075f, .085f), pool * .85f);
+            surface_roughness = lerp(surface_roughness, .55f, mud * (1.0f - pool) * .5f);
+            surface_roughness = lerp(surface_roughness, .10f, pool);
+        }
+    }
     // Mountain relief is live presentation, after every material-cache route.
     // Macro normals still own altitude/slope selection; added detail cannot
     // spread onto plains or alter ground height, depth, shadows or placement.
