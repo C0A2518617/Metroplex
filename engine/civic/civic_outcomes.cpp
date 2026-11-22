@@ -84,14 +84,14 @@ CivicOutcomeSystem::CivicOutcomeSystem(
     config_.human_capital_floor = finite_clamp(config_.human_capital_floor, 0.0, 1.0, 0.20);
     config_.human_capital_ceiling = finite_clamp(config_.human_capital_ceiling, config_.human_capital_floor, 1.0, 0.95);
     config_.human_capital_target_floor = finite_clamp(config_.human_capital_target_floor, config_.human_capital_floor, config_.human_capital_ceiling, 0.25);
-    config_.human_capital_service_gain = finite_clamp(config_.human_capital_service_gain, 0.0, config_.human_capital_ceiling - config_.human_capital_target_floor, 0.40);
+    config_.human_capital_service_gain = finite_clamp(config_.human_capital_service_gain, 0.0, config_.human_capital_ceiling - config_.human_capital_target_floor, 0.58);
     config_.human_capital_accumulation_rate = finite_clamp(config_.human_capital_accumulation_rate, 0.0, 1.0, 0.006);
     config_.human_capital_degradation_rate = finite_clamp(config_.human_capital_degradation_rate, 0.0, 1.0, 0.002);
     config_.child_population_reference_fraction = std::max(epsilon, finite_clamp(config_.child_population_reference_fraction, epsilon, 1.0, 0.20));
     config_.health_floor = finite_clamp(config_.health_floor, 0.0, 1.0, 0.20);
     config_.health_ceiling = finite_clamp(config_.health_ceiling, config_.health_floor, 1.0, 0.98);
     config_.health_target_floor = finite_clamp(config_.health_target_floor, config_.health_floor, config_.health_ceiling, 0.30);
-    config_.health_service_gain = finite_clamp(config_.health_service_gain, 0.0, config_.health_ceiling - config_.health_target_floor, 0.48);
+    config_.health_service_gain = finite_clamp(config_.health_service_gain, 0.0, config_.health_ceiling - config_.health_target_floor, 0.60);
     config_.health_recovery_rate = finite_clamp(config_.health_recovery_rate, 0.0, 1.0, 0.004);
     config_.health_degradation_rate = finite_clamp(config_.health_degradation_rate, 0.0, 1.0, 0.003);
     config_.human_capital_neutral = finite_clamp(config_.human_capital_neutral, config_.human_capital_floor, config_.human_capital_ceiling, 0.65);

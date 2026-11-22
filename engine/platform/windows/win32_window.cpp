@@ -114,6 +114,8 @@ bool Win32Window::create(const wchar_t* title, std::uint32_t width, std::uint32_
 }
 
 void Win32Window::destroy() noexcept {
+    on_resize_ = {};
+    on_close_request_ = {};
     if (hwnd_) {
         DestroyWindow(hwnd_);
         hwnd_ = nullptr;
@@ -419,8 +421,29 @@ LRESULT Win32Window::handle_message(UINT message, WPARAM wparam, LPARAM lparam) 
     case WM_KEYUP:
         if (wparam < down_keys_.size()) down_keys_[wparam] = false;
         return 0;
+    case WM_SYSKEYDOWN:
+        if (wparam < pressed_keys_.size()) {
+            down_keys_[wparam] = true;
+            if ((lparam & (1LL << 30)) == 0) pressed_keys_[wparam] = true;
+        }
+        return DefWindowProcW(hwnd_, message, wparam, lparam);
+    case WM_SYSKEYUP:
+        if (wparam < down_keys_.size()) down_keys_[wparam] = false;
+        return DefWindowProcW(hwnd_, message, wparam, lparam);
     case WM_KILLFOCUS:
+    case WM_CANCELMODE:
         down_keys_.fill(false);
+        left_button_down_ = false;
+        right_dragging_ = false;
+        middle_dragging_ = false;
+        if (hwnd_ && GetCapture() == hwnd_) ReleaseCapture();
+        return 0;
+    case WM_CAPTURECHANGED:
+        if (reinterpret_cast<HWND>(lparam) != hwnd_) {
+            left_button_down_ = false;
+            right_dragging_ = false;
+            middle_dragging_ = false;
+        }
         return 0;
     case WM_CHAR:
         if (wparam >= 0x20U && wparam != 0x7FU) text_input_.push_back(static_cast<wchar_t>(wparam));
@@ -437,8 +460,9 @@ LRESULT Win32Window::handle_message(UINT message, WPARAM wparam, LPARAM lparam) 
                 }
                 ImmReleaseContext(hwnd_, context);
             }
+            return DefWindowProcW(hwnd_, message, wparam, lparam & ~static_cast<LPARAM>(GCS_RESULTSTR));
         }
-        return 0;
+        return DefWindowProcW(hwnd_, message, wparam, lparam);
     case WM_DPICHANGED: {
         const auto* suggested = reinterpret_cast<const RECT*>(lparam);
         SetWindowPos(hwnd_, nullptr, suggested->left, suggested->top,
@@ -479,7 +503,9 @@ LRESULT Win32Window::handle_message(UINT message, WPARAM wparam, LPARAM lparam) 
         if (!right_dragging_ && !middle_dragging_) ReleaseCapture();
         return 0;
     case WM_RBUTTONDOWN:
-        mouse_x_ = GET_X_LPARAM(lparam); mouse_y_ = GET_Y_LPARAM(lparam); right_dragging_ = true; right_moved_ = false;
+        mouse_x_ = GET_X_LPARAM(lparam); mouse_y_ = GET_Y_LPARAM(lparam);
+        right_dragging_ = true; right_moved_ = false;
+        drag_delta_x_ = 0; drag_delta_y_ = 0;
         SetCapture(hwnd_); return 0;
     case WM_RBUTTONUP:
         right_dragging_ = false; right_click_ = !right_moved_; if (!middle_dragging_) ReleaseCapture(); return 0;

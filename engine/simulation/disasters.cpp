@@ -337,7 +337,8 @@ DisasterAdvanceReport DisasterSystem::advance(std::uint64_t tick,
                 force * event.severity > 0.45 &&
                 buildings.ignite(ref, tick)) ++report.buildings_ignited;
         };
-        if (event.kind == DisasterKind::Tsunami && event.radius <= 4096.0 && !event.legacy_spatial_scan) {
+        if (event.kind == DisasterKind::Tsunami && event.radius <= 4096.0 && !event.legacy_spatial_scan &&
+            buildings.chunk_count() == 1024U * 1024U) {
             if (!event.coastal_buildings_done) {
                 const auto bounds = coastal_chunk_bounds(event, buildings);
                 std::uint32_t chunks_visited = 0, parcels_visited = 0;
@@ -371,7 +372,16 @@ DisasterAdvanceReport DisasterSystem::advance(std::uint64_t tick,
                 apply_building(building, true);
             }
         }
-        if (event.kind == DisasterKind::Arson) continue;
+        if (event.kind == DisasterKind::Arson) {
+            event.road_cursor = roads.segments().size();
+            event.rail_cursor = rail.services().size();
+            event.power_cursor = power.generators().size();
+            retire_due |= tick >= event.started_tick &&
+                tick - event.started_tick >= event.duration_ticks &&
+                event.building_cursor >= buildings.buildings().size() &&
+                event.pending_targets.empty();
+            continue;
+        }
         const auto apply_road = [&](const transport::RoadSourceSegment& segment, bool allow_defer) {
             if (segment.capacity <= 0.0) return;
             double midpoint_x = 0.0, midpoint_z = 0.0;

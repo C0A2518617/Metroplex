@@ -1,5 +1,6 @@
 #include "engine/app/launch_options.h"
 
+#include <cwctype>
 #include <iomanip>
 #include <sstream>
 #include <stdexcept>
@@ -17,18 +18,30 @@ bool LaunchArguments::has_exact_flag(std::wstring_view wanted) const {
 }
 
 std::wstring LaunchArguments::value(std::wstring_view key) const {
-    const auto position = arguments_.find(key);
-    if (position == std::wstring::npos) return {};
-    auto result = arguments_.substr(position + key.size());
-    if (!result.empty() && result.front() == L'"') {
-        result.erase(0, 1);
-        const auto end = result.find(L'"');
-        if (end != std::wstring::npos) result.resize(end);
+    if (key.empty()) return {};
+    bool in_quotes = false;
+    for (std::size_t i = 0U; i < arguments_.size(); ++i) {
+        const wchar_t ch = arguments_[i];
+        if (ch == L'"') {
+            in_quotes = !in_quotes;
+            continue;
+        }
+        if (in_quotes) continue;
+        const bool token_start = (i == 0U) || std::iswspace(arguments_[i - 1U]);
+        if (!token_start || arguments_.compare(i, key.size(), key) != 0) continue;
+        auto result = arguments_.substr(i + key.size());
+        if (!result.empty() && result.front() == L'"') {
+            result.erase(0, 1);
+            const auto end = result.find(L'"');
+            if (end != std::wstring::npos) result.resize(end);
+            return result;
+        }
+        std::size_t end = 0U;
+        while (end < result.size() && !std::iswspace(result[end])) ++end;
+        result.resize(end);
         return result;
     }
-    const auto end = result.find(L' ');
-    if (end != std::wstring::npos) result.resize(end);
-    return result;
+    return {};
 }
 
 SteamLaunchPolicy LaunchArguments::steam_policy() const {
@@ -43,7 +56,7 @@ SteamLaunchPolicy LaunchArguments::steam_policy() const {
         result.diagnostic_city_keys = result.diagnostic_city_keys || token == L"--diagnostic-city-keys";
         if (token != L"--steam" && token != L"--borderless") unsafe = true;
     }
-    result.achievement_gameplay = result.requested && !unsafe;
+    result.achievement_gameplay = steam_achievements_enabled_for_release && result.requested && !unsafe;
     return result;
 }
 

@@ -775,15 +775,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         road_activity_worker.shutdown();
         train_visual_worker.shutdown();
         core::log(core::LogLevel::Info, "Shutdown: retiring renderer");
+        window.set_resize_callback({});
+        window.set_close_request_callback({});
         renderer.shutdown();
+        metroplex::app::stall_watchdog_stop();
         core::log(core::LogLevel::Info, "Shutdown: explicit teardown complete");
         core::shutdown_logging();
         return render_benchmark && (correctness_failed || performance_failed) ? 4 : 0;
     } catch (const StartupCancelled&) {
+        metroplex::app::stall_watchdog_stop();
         core::log(core::LogLevel::Info, "Startup cancelled safely; no city save was modified");
         core::shutdown_logging();
         return 0;
     } catch (const std::exception& error) {
+        metroplex::app::stall_watchdog_stop();
         core::log_format(core::LogLevel::Fatal, "Metroplex terminated with error: {}", error.what());
         const auto written_path = app::write_fatal_diagnostic_json(
             runtime_paths.log_root,

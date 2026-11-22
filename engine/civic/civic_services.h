@@ -237,6 +237,7 @@ private:
     void solve_service(CivicServiceType service, const std::vector<std::size_t>& service_facilities,
         const std::vector<std::vector<Reachability>>& access);
     void rebuild_summary();
+    void sync_dirty_facility_diagnostics();
     void mark_dirty() noexcept;
 
     const world::ChunkWorld& world_;

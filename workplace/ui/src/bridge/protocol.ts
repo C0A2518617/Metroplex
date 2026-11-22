@@ -111,6 +111,8 @@ export interface RailState {
   construction?: {
     active?: boolean;
     valid?: boolean;
+    snapEnabled?: boolean;
+    manualCurve?: boolean;
     kind?: string;
     phase?: string;
     reason?: string;

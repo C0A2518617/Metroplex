@@ -37,7 +37,7 @@ const railVehicle = shape({
   ...fields("vehicleType label labelEn",text),...fields("cars capacity lengthMetres",number),
 });
 const construction = shape({
-  ...fields("anarchy active valid roadSnapEnabled roadSnapNode roadSnapSegment roadSnapGuideline roadSnapOrthogonal roadSnapLength roadSnapGrid roadParallel positionSnapEnabled angleSnapEnabled snapped",boolean),
+  ...fields("anarchy active valid snapEnabled manualCurve roadSnapEnabled roadSnapNode roadSnapSegment roadSnapGuideline roadSnapOrthogonal roadSnapLength roadSnapGrid roadParallel positionSnapEnabled angleSnapEnabled snapped",boolean),
   ...fields("reason roadMode roadPhase kind phase",text),
   ...fields("cost gridSpacing gridRoads gridWidth gridDepth gridWidthLines gridDepthLines distance grade",number),
 });

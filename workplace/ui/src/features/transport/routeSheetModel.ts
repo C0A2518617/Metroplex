@@ -80,15 +80,18 @@ export function lineIdOf(service: RailServiceState): number {
 
 const typeRank = (type: string | undefined) => type === "Local" ? 0 : 1;
 
-export function railTypeLabel(type: string, displayName: string, index: number, english: boolean): string {
+import { toUiPair, type UiPairFn } from "../shared/useLocale";
+
+export function railTypeLabel(type: string, displayName: string, index: number, englishOrPair: boolean | UiPairFn): string {
   if (displayName.trim()) return displayName;
+  const t = toUiPair(englishOrPair);
   const defaults: Record<string, [string, string]> = {
     Local: ["各駅停車", "Local"], Rapid: ["快速", "Rapid"], Express: ["急行", "Express"],
     Freight: ["貨物", "Freight"],
   };
   const pair = defaults[type];
-  if (pair) return pair[english ? 1 : 0];
-  return english ? `Type ${index + 1}` : `種別${index + 1}`;
+  if (pair) return t(pair[0], pair[1]);
+  return t(`種別${index + 1}`, `Type ${index + 1}`);
 }
 
 function serviceIssue(service: RailServiceState): RouteSheetIssue | null {
@@ -228,13 +231,18 @@ export function vehicleOptions(catalog: readonly RailVehicleCatalogItem[] | unde
 }
 
 export function vehicleLabel(catalog: readonly RailVehicleCatalogItem[] | undefined,
-  column: Pick<RouteSheetColumn, "vehicleType" | "cars" | "mtpxCars">, english: boolean): string {
+  column: Pick<RouteSheetColumn, "vehicleType" | "cars" | "mtpxCars">, englishOrPair: boolean | UiPairFn): string {
+  const t = toUiPair(englishOrPair);
   const item = (Array.isArray(catalog) ? catalog : []).find((entry) =>
     entry?.vehicleType === column.vehicleType && entry?.cars === column.cars);
-  if (item) return (english ? item.labelEn || item.label : item.label || item.labelEn) || `${item.vehicleType}-${item.cars}`;
+  if (item) {
+    const ja = item.label || item.labelEn;
+    const en = item.labelEn || item.label;
+    return (ja || en ? t(ja, en) : "") || `${item.vehicleType}-${item.cars}`;
+  }
   if (column.vehicleType && column.cars) return `${column.vehicleType}-${column.cars}`;
   if (column.mtpxCars > 0) return `MTPX1326-${column.mtpxCars}`;
-  return english ? "Standard" : "標準";
+  return t("標準", "Standard");
 }
 
 /** Fare is stored in money units; the player reads and types yen per ride (×100, as the legacy sheet showed). */

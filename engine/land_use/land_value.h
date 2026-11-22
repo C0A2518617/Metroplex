@@ -106,7 +106,8 @@ struct LandValueConfig {
     // The market layer below answers "what are buyers currently paying?".
     // Keeping the two separate allows bubbles and crashes without corrupting
     // the underlying accessibility and service signals.
-    std::array<double, LandValueUseCount> base_price_per_square_metre{220.0, 300.0, 140.0, 260.0, 360.0};
+    // Ledger currency units per m² (1 unit = 300,000 JPY: ~22.5万..36万円/m²).
+    std::array<double, LandValueUseCount> base_price_per_square_metre{0.75, 1.00, 0.48, 0.88, 1.20};
     double minimum_market_price_index = 0.10;
     double maximum_market_price_index = 12.0;
     double fundamental_smoothing = 0.08;

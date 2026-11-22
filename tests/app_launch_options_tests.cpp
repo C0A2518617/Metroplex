@@ -15,8 +15,9 @@ template<class Action> void rejects(Action action) {
 int main() {
     try {
         using metroplex::app::LaunchArguments;
-        const LaunchArguments quoted(L"--capture=\"C:/city shots/night.png\" --wind-hdr-v1 --wind-hdr-emission=3");
-        require(quoted.value(L"--capture=") == L"C:/city shots/night.png", "quoted path lost spaces");
+        const LaunchArguments quoted(L"--capture=\"C:/city shots --seed=999/night.png\" --other--seed=888 --wind-hdr-v1 --wind-hdr-emission=3");
+        require(quoted.value(L"--capture=") == L"C:/city shots --seed=999/night.png", "quoted path lost spaces");
+        require(quoted.value(L"--seed=").empty(), "substring inside quoted path or suffix matched --seed=");
         require(quoted.value(L"--absent=").empty(), "absent value was invented");
         require(!LaunchArguments(L"--no-wind-hdr-v1 --wind-hdr-v1-extra").has_exact_flag(L"--wind-hdr-v1"),
             "diagnostic substring enabled an exact flag");
@@ -30,7 +31,10 @@ int main() {
         rejects([] { (void)LaunchArguments(L"--wind-hdr-v1 --wind-hdr-emission=1.0").wind_hdr_options(); });
         rejects([] { (void)LaunchArguments(L"--wind-hdr-normal-fixture=unknown").wind_hdr_options(); });
         const auto steam = LaunchArguments(L"--steam --borderless").steam_policy();
-        require(steam.requested && steam.achievement_gameplay && !steam.probe, "ordinary Steam policy changed");
+        require(steam.requested &&
+                steam.achievement_gameplay == metroplex::app::steam_achievements_enabled_for_release &&
+                !steam.probe,
+            "ordinary Steam policy changed");
         for (const auto* token : {L"--play-city=100000", L"--unknown", L"--diagnostic-city-keys", L"--steam-probe"}) {
             const auto policy = LaunchArguments(std::wstring(L"--steam ") + token).steam_policy();
             require(policy.requested && !policy.achievement_gameplay, "diagnostic launch could submit achievements");

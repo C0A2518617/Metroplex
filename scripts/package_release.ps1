@@ -65,10 +65,19 @@ if ($steamEnabled) {
     # The SDK remains outside the repository/package; only its runtime ships.
     Copy-Item -LiteralPath (Join-Path $bin 'steam_api64.dll') -Destination $packageRoot
 }
-Copy-Item -LiteralPath (Join-Path $bin 'shaders') -Destination $packageRoot -Recurse
+$dlssRuntime = Join-Path $bin 'nvngx_dlss.dll'
+$dlssLicense = Join-Path $bin 'NVIDIA_DLSS_LICENSE.txt'
+$dlssShipped = Test-Path -LiteralPath $dlssRuntime -PathType Leaf
+if ($dlssShipped) {
+    Copy-Item -LiteralPath $dlssRuntime -Destination (Join-Path $packageRoot 'nvngx_dlss.dll')
+}
+$packagedShaders = Join-Path $packageRoot 'shaders'
+New-Item -ItemType Directory -Path $packagedShaders -Force | Out-Null
+Get-ChildItem -LiteralPath (Join-Path $bin 'shaders') -File -Filter '*.cso' |
+    ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $packagedShaders }
 # One inventory supplies staging, package copying and completeness validation.
-# In particular, never copy a stale assets/voicevox from an older build tree.
-& python3 (Join-Path $PSScriptRoot 'runtime_assets.py') --runtime $bin --copy-to $packageRoot
+# In particular, never copy a stale assets/voicevox or postponed editor archives.
+& python3 (Join-Path $PSScriptRoot 'runtime_assets.py') --runtime $bin --copy-to $packageRoot --package
 if ($LASTEXITCODE -ne 0) { throw 'Runtime asset inventory validation failed' }
 $worlds = Join-Path $packageRoot 'assets\worlds'
 $worldInput = Join-Path $bin 'assets\worlds'
@@ -105,6 +114,12 @@ Copy-Item -LiteralPath (Join-Path $repo 'THIRD_PARTY.md') -Destination (Join-Pat
 Copy-Item -LiteralPath (Join-Path $repo 'third_party\tabler-icons\LICENSE') -Destination (Join-Path $packageRoot 'licenses\Tabler-Icons-LICENSE.txt') -Force
 Copy-Item -LiteralPath (Join-Path $bin 'WebView2-LICENSE.txt') -Destination (Join-Path $packageRoot 'licenses\WebView2-LICENSE.txt') -Force
 Copy-Item -LiteralPath (Join-Path $bin 'WebView2-NOTICE.txt') -Destination (Join-Path $packageRoot 'licenses\WebView2-NOTICE.txt') -Force
+if ($dlssShipped) {
+    if (-not (Test-Path -LiteralPath $dlssLicense -PathType Leaf)) {
+        throw "Missing NVIDIA DLSS license alongside nvngx_dlss.dll: $dlssLicense"
+    }
+    Copy-Item -LiteralPath $dlssLicense -Destination (Join-Path $packageRoot 'licenses\NVIDIA-DLSS-LICENSE.txt') -Force
+}
 Copy-Item -LiteralPath (Join-Path $repo 'assets_source\audio_sources\PROVENANCE.md') -Destination (Join-Path $packageRoot 'licenses\Audio-Provenance.txt') -Force
 Copy-Item -LiteralPath (Join-Path $repo 'third_party\voicevox\LICENSE') -Destination (Join-Path $packageRoot 'licenses\VOICEVOX-Core-LICENSE.txt') -Force
 Copy-Item -LiteralPath (Join-Path $repo 'assets_source\voicevox\models\TERMS.txt') -Destination (Join-Path $packageRoot 'licenses\VOICEVOX-Models-TERMS.txt') -Force
@@ -121,7 +136,8 @@ if ($buildVersion -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid root VERSION' }
 @(
     "Metroplex third-party and asset provenance",
     "Tabler Icons: UI glyph source artwork, MIT License; see licenses/Tabler-Icons-LICENSE.txt.",
-    "Microsoft Edge WebView2: embedded UI host; see licenses/WebView2-LICENSE.txt and licenses/WebView2-NOTICE.txt.",
+    "Microsoft Edge WebView2: embedded UI host (Evergreen Runtime required); see licenses/WebView2-LICENSE.txt and licenses/WebView2-NOTICE.txt.",
+    $(if ($dlssShipped) { "NVIDIA NGX / DLSS (DLAA): optional anti-aliasing runtime; see licenses/NVIDIA-DLSS-LICENSE.txt." }),
     "React: player UI runtime; see web_ui/REACT-LICENSE.txt.",
     "RmlUi and FreeType: construction UI; see rml_construction/RmlUi-LICENSE.txt and FreeType-LICENSE.txt.",
     "Sound Effect Lab: identified ambient and rail sounds used under its commercial application terms; see licenses/Audio-Provenance.txt.",

@@ -11,6 +11,7 @@ from datetime import datetime
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -18,7 +19,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 BATTERIES = ROOT / "scripts/build_scripts/battery"
-REFERENCE = Path(r"C:\Users\sanak\OneDrive\Metroplex\records\202611050035\metroplex.log")
+REFERENCE = Path(os.environ.get("METROPLEX_REFERENCE_LOG", str(ROOT / "out/reference/metroplex.log")))
 STEP = re.compile(r"^build_script_step_(\d+)_(frame|seconds|command|result|reason)=(.*)$")
 MARKER = re.compile(r"BuildScript: step (\d+) (begin|exec) frame=(\d+) t=([\d.]+) cmd=(.*?)(?: result=(\w+)(?: reason=(.*))?)?$")
 HITCH = re.compile(r"Hitch: (\S+) ([\d.]+) ms")

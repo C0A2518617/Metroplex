@@ -5,7 +5,7 @@ import { authoritativeSnapshotStore, sendCommand } from "../../bridge/webViewBri
 import type { DirectBuildingItem } from "../../bridge/protocol";
 import { useExternalStore } from "../../state/externalStore";
 import { CompactConstructionTray, type CompactItem } from "../../components/CompactConstructionTray";
-import { useEnglishUi } from "../shared/useLocale";
+import { toUiPair, useUiPair, type UiPairFn } from "../shared/useLocale";
 import "./style.css";
 
 const categories = [[-1, "すべて", "All"], [0, "住宅", "Residential"], [1, "店舗", "Commercial"], [4, "オフィス", "Offices"], [2, "工場", "Industrial"]] as const;
@@ -21,8 +21,9 @@ const placementReasons: Record<string, readonly [string, string]> = {
   InvalidFootprint: ["敷地または位置が無効です", "Invalid footprint or position"],
   InvalidLocation: ["この場所には配置できません", "Cannot build at this location"],
 };
-export function directPlacementReason(reason: string | undefined, english: boolean) {
-  return reason && Object.hasOwn(placementReasons, reason) ? placementReasons[reason][english ? 1 : 0] : undefined;
+export function directPlacementReason(reason: string | undefined, englishOrPair: boolean | UiPairFn) {
+  const t = toUiPair(englishOrPair);
+  return reason && Object.hasOwn(placementReasons, reason) ? t(placementReasons[reason][0], placementReasons[reason][1]) : undefined;
 }
 export function filterDirectBuildings(items: readonly DirectBuildingItem[], query: string, use: number) {
   const search = query.trim().toLocaleLowerCase();
@@ -31,8 +32,7 @@ export function filterDirectBuildings(items: readonly DirectBuildingItem[], quer
 const money = (price: number) => `${formatYen(price)}`;
 export function DirectConstructionTray({ close }: FeatureProps) {
   const snapshot = useExternalStore(authoritativeSnapshotStore);
-  const english = useEnglishUi();
-  const text = (ja: string, en: string) => english ? en : ja;
+  const text = useUiPair();
   const [query, setQuery] = useState("");
   const [use, setUse] = useState(-1);
   const catalog = snapshot?.directConstruction;
@@ -48,7 +48,7 @@ export function DirectConstructionTray({ close }: FeatureProps) {
     <ConstructionOption icon="Rotate" label={text("90°回転", "Rotate 90°")} disabled={!selected} title={text("R／右ドラッグで回転", "R / right drag to rotate")} onClick={() => sendCommand("assist", { name:"Rotate" })} />
   </div>;
   const status = selected ? (snapshot?.construction?.valid ? text("配置可能・地面をクリックして建設", "Ready: click the ground to build") :
-    (directPlacementReason(reason, english) ?? text("道路沿いの空き地を選んでください", "Choose a vacant lot beside a road"))) : text("建物を選択してください", "Select a building");
+    (directPlacementReason(reason, text) ?? text("道路沿いの空き地を選んでください", "Choose a vacant lot beside a road"))) : text("建物を選択してください", "Select a building");
   return <CompactConstructionTray ariaLabel={text("直接建築", "Direct construction")} title={text("直接建築", "Direct construction")}
     categories={categories.map(([id, ja, en]) => ({ id:String(id), label:text(ja, en) }))} category={String(use)}
     onCategory={id => setUse(Number(id))} items={items} selectedId={catalog?.selectedId}

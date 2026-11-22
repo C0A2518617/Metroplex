@@ -2,7 +2,7 @@ import { useState } from "react";
 import { authoritativeSnapshotStore, sendCommand, sendControl } from "../bridge/webViewBridge";
 import { useExternalStore } from "../state/externalStore";
 import { openRouteSheet } from "../state/uiSessionStore";
-import { useEnglishUi } from "../features/shared/useLocale";
+import { useUiPair } from "../features/shared/useLocale";
 import type { RailState } from "../bridge/protocol";
 
 // Info views (the native map overlays). The engine draws the overlay and the
@@ -83,7 +83,7 @@ const CHARTS: Record<string, [string, string, string][]> = {
 
 export function InfoViewPanel() {
   const snapshot = useExternalStore(authoritativeSnapshotStore) as InfoSnapshot | null;
-  const english = useEnglishUi();
+  const t = useUiPair();
   // While dragging, the slider leads; the engine echoes the value back.
   const [dragOpacity, setDragOpacity] = useState<number | null>(null);
   // The selector stays a single row while a view is active, however the view
@@ -99,7 +99,6 @@ export function InfoViewPanel() {
     setDragOpacity(commit ? null : value);
     sendCommand("infoOverlayOpacity", { value, commit });
   };
-  const t = (ja: string, en: string) => english ? en : ja;
   const active = snapshot.activeDataView === "UtilityData" ? "PowerData" : snapshot.activeDataView ?? "";
   const legend = VIEW_LEGENDS[snapshot.activeDataView ?? ""];
   const buildingStatus = Boolean(snapshot.roadDistribution) && UTILITY_VIEWS.includes(snapshot.activeDataView ?? "");

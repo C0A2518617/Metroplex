@@ -6,6 +6,9 @@
 
 namespace metroplex::app {
 
+// Steam achievements are postponed from the initial launch scope (docs/方針.md).
+inline constexpr bool steam_achievements_enabled_for_release = false;
+
 struct SteamLaunchPolicy {
     bool requested = false;
     bool probe = false;

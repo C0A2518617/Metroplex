@@ -2482,6 +2482,7 @@ private:
     bool exact_flat_terrain_ = false;
     std::array<float,2> horizon_city_size_{};
     std::unique_ptr<Dx12Buffer> post_constant_buffers_[frame_count];
+    std::unique_ptr<Dx12Buffer> post_dlaa_constant_buffers_[frame_count];
     std::vector<StreetLampEmitter> legacy_lamp_positions_;
     bool shadow_sun_active_ = true;
     std::uint32_t index_count_ = 0;

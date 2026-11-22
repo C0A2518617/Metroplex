@@ -615,7 +615,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         number_is("support0", 0.0, 500.0) && number_is("support1", 0.0, 500.0) && number_is("support2", 0.0, 500.0);
     else if (type == "tutorialSelect") valid = string_is("course", {"FirstSteps", "CityFoundation", "FirstCity"});
     else if (type == "tutorialFinance") valid = string_is("action", {"closed", "debt", "maintenance", "tax", "citizen"});
-    else if (type == "roadBuilder") valid = string_is("action", {"addElement", "close", "duplicateElement", "editAsset", "moveElement", "openPreset", "removeElement", "save", "selectAsset", "selectElement", "selectNarrowLane", "setAccess", "setDirection", "setName", "setSpeed", "setWidth", "setZoning", "toggleMode"});
+    else if (type == "roadBuilder") valid = string_is("action", {"addElement", "close", "duplicateElement", "editAsset", "moveElement", "openPreset", "removeElement", "save", "selectAsset", "selectElement", "selectNarrowLane", "selectStationStreet", "setAccess", "setDirection", "setName", "setSpeed", "setWidth", "setZoning", "toggleMode"});
     else if (type == "assetBuilder") {
         valid = string_is("action", {"addAppearance", "addBox", "addCylinder", "addPlane", "clearStationPreset",
             "clearTrainPreset", "close", "deleteAppearance", "deleteObject", "duplicateAppearance",

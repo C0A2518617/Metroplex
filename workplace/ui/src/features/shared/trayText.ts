@@ -1,10 +1,17 @@
-export function trayText(english: boolean) {
-  return english ? {
-    detailsLabel:"Details", lessLabel:"Less", emptyText:"No available item in this category.",
-    detailLabels:["Construction", "Maintenance", "Capacity", "Footprint"] as [string,string,string,string],
-  } : {
-    detailsLabel:"詳細", lessLabel:"閉じる", emptyText:"このカテゴリで利用できる項目はありません。",
-    detailLabels:["建設費", "維持費", "能力", "敷地"] as [string,string,string,string],
+import { toUiPair, type UiPairFn } from "./useLocale";
+
+export function trayText(englishOrPair: boolean | UiPairFn) {
+  const t = toUiPair(englishOrPair);
+  return {
+    detailsLabel: t("詳細", "Details"),
+    lessLabel: t("閉じる", "Less"),
+    emptyText: t("このカテゴリで利用できる項目はありません。", "No available item in this category."),
+    detailLabels: [
+      t("建設費", "Construction"),
+      t("維持費", "Maintenance"),
+      t("能力", "Capacity"),
+      t("敷地", "Footprint"),
+    ] as [string, string, string, string],
   };
 }
 

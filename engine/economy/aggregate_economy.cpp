@@ -596,12 +596,18 @@ void AggregateEconomy::update_household_and_firm_state(const EconomyShock& shock
         chunk.jobs_available = commercial_jobs + industrial_jobs + office_jobs;
         chunk.jobs_filled = commercial_filled + industrial_filled + office_filled;
         chunk.vacancies = std::max(0.0, chunk.jobs_available - chunk.jobs_filled);
-        chunk.average_wage = total_employed > 0.0 ? chunk.household_income / total_employed : 0.0;
+        double workplace_wage_bill = 0.0;
+        for (const auto& sector : chunk.sectors) {
+            workplace_wage_bill += sector.employment * (0.80 + 0.20 * sector.price);
+        }
+        chunk.average_wage = total_employed > 0.0 ?
+            (job_capacity_inputs_enabled_ ? workplace_wage_bill / total_employed :
+                chunk.household_income / total_employed) : 0.0;
         chunk.commercial_activity = std::clamp(safe_ratio(commercial_filled, commercial_jobs, 0.0), 0.0, 1.0);
         chunk.industrial_activity = std::clamp(safe_ratio(industrial_filled, industrial_jobs, 0.0), 0.0, 1.0) * std::clamp(external_demand, 0.0, 1.0);
         chunk.external_demand = external_demand;
         chunk.external_exports = 0.0;
-        chunk.external_imports = 0.0;
+        chunk.external_imports = std::max(0.0, residual_services_[chunk_index].bottled_water_import_cost);
         chunk.firm_revenue = 0.0;
         chunk.firm_costs = 0.0;
         chunk.office_tax_base = 0.0;
@@ -761,7 +767,7 @@ void AggregateEconomy::update_household_and_firm_state(const EconomyShock& shock
             chunk.firm_revenue = 0.0;
             chunk.firm_costs = 0.0;
             chunk.external_exports = 0.0;
-            chunk.external_imports = 0.0;
+            chunk.external_imports = std::max(0.0, residual_services_[chunk_index].bottled_water_import_cost);
             chunk.office_tax_base = 0.0;
             for (std::size_t i = 0; i < FirmIndustryCount; ++i) {
                 auto& firm = chunk.firms[i];
@@ -1195,7 +1201,6 @@ void AggregateEconomy::update_residual_services() noexcept {
                 state.bottled_water_imports = state.bottled_water_consumed;
                 state.bottled_water_import_cost =
                     state.bottled_water_imports * input.private_price * 0.65;
-                states_[chunk].external_imports += state.bottled_water_import_cost;
                 state.private_delivered[service] += state.bottled_water_consumed;
                 remaining -= state.bottled_water_consumed;
             }

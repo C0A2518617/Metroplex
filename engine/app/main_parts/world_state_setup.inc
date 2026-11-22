@@ -306,10 +306,12 @@
                     }
                 }
             };
-            // Shipped projects are editable starting points. A user draft with
-            // the same UUID is loaded second and therefore overrides it.
-            load_projects(runtime_paths.asset_root / "projects");
-            load_projects(runtime_paths.user_data_root / "assets" / "drafts");
+            // Shipped projects and user drafts are only loaded in explicit
+            // --asset-builder sessions (editor/MOD features postponed for 0.1.0).
+            if (asset_builder_mode) {
+                load_projects(runtime_paths.asset_root / "projects");
+                load_projects(runtime_paths.user_data_root / "assets" / "drafts");
+            }
         }
         // These normal-play utilities are adopted directly from editable Asset
         // Builder projects. Keep the local-space meshes immutable; placement

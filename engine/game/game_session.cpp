@@ -104,7 +104,8 @@ void GameSession::start_new_game() {
 }
 
 void GameSession::enable_achievements_for_new_city() {
-    if(started_ && last_tick_==0 && calendar_.elapsed_ticks==0 && rules_.mode==GameMode::Standard && start_.starting_cash_override<0)
+    if(started_ && last_tick_==0 && calendar_.elapsed_ticks==0 && rules_.mode==GameMode::Standard &&
+        !rules_.infinite_funds && !rules_.unlock_all && start_.starting_cash_override<0)
         achievements_eligible_=true;
 }
 bool GameSession::set_city_name(std::string name, std::string* error) {
@@ -246,12 +247,12 @@ void GameSession::update_objectives(std::uint64_t tick, const ProgressMetrics& m
         }
         double threshold_progress = 0.0;
         switch (objective.type) {
-        case ObjectiveType::ReachPopulation: threshold_progress = static_cast<double>(metrics.population) / objective.target; break;
+        case ObjectiveType::ReachPopulation: threshold_progress = objective.target > 0.0 ? static_cast<double>(metrics.population) / objective.target : 0.0; break;
         case ObjectiveType::MaintainBudget: threshold_progress = metrics.cash >= 0.0 && metrics.fiscal_stress < 0.65 ? 1.0 : 0.0; break;
-        case ObjectiveType::ReachEmployment: threshold_progress = metrics.employment / objective.target; break;
-        case ObjectiveType::ProvideServiceCoverage: threshold_progress = metrics.service_coverage / objective.target; break;
-        case ObjectiveType::ReachTransitRidership: threshold_progress = metrics.rail_ridership / objective.target; break;
-        case ObjectiveType::ReduceCongestion: threshold_progress = objective.target > 0.0 ?
+        case ObjectiveType::ReachEmployment: threshold_progress = objective.target > 0.0 ? metrics.employment / objective.target : 0.0; break;
+        case ObjectiveType::ProvideServiceCoverage: threshold_progress = objective.target > 0.0 ? metrics.service_coverage / objective.target : 0.0; break;
+        case ObjectiveType::ReachTransitRidership: threshold_progress = objective.target > 0.0 ? metrics.rail_ridership / objective.target : 0.0; break;
+        case ObjectiveType::ReduceCongestion: threshold_progress = (objective.target > 0.0 && objective.target < 1.0) ?
             (1.0 - metrics.congestion) / (1.0 - objective.target) : 0.0; break;
         }
         threshold_progress = std::clamp(threshold_progress, 0.0, 1.0);
@@ -506,9 +507,13 @@ void GameSession::reconcile_tutorial(std::uint64_t tick, const ProgressMetrics* 
                                         TutorialAction view_action) {
             // A standard new city deliberately begins with limited external
             // service at its first road.  That is a valid foundation outcome;
-            // legacy cities without it retain the hands-on facility workflow.
-            if (external_supply_available) {
-                if (observed(tutorial_, view_action)) complete_tutorial_step(step, tick);
+            // legacy cities without it retain the hands-on facility workflow,
+            // and players who still build their own facility + line can also pass.
+            if (external_supply_available && observed(tutorial_, view_action)) {
+                complete_tutorial_step(step, tick);
+                return;
+            }
+            if (external_supply_available && facilities == 0U && lines == 0U) {
                 return;
             }
             if (facilities > 0U) tutorial_.progress_flags |= 1U;
@@ -767,7 +772,11 @@ GameSessionPersistentState GameSession::capture_persistent_state() const {
 
 bool GameSession::valid_state(std::string* error) const {
     const auto fail = [error](const char* message) { if (error != nullptr) *error = message; return false; };
-    if((achievements_earned_ & ~achievement_mask)!=0 || (!achievements_eligible_ && achievements_earned_!=0)) return fail("invalid achievement state");
+    if ((achievements_earned_ & ~achievement_mask) != 0 ||
+        (!achievements_eligible_ && achievements_earned_ != 0) ||
+        (achievements_eligible_ && (rules_.mode != GameMode::Standard ||
+            rules_.infinite_funds || rules_.unlock_all || start_.starting_cash_override >= 0.0)))
+        return fail("invalid achievement state");
     if (static_cast<std::uint8_t>(rules_.mode) > static_cast<std::uint8_t>(GameMode::Demo) || static_cast<std::uint8_t>(rules_.difficulty) > static_cast<std::uint8_t>(Difficulty::Hard) || static_cast<std::uint8_t>(rules_.tutorial_course) > static_cast<std::uint8_t>(TutorialCourse::FirstCity)) return fail("invalid game mode, difficulty, or tutorial course");
     if (rules_.city_name.empty() || rules_.city_name.size() > 96U ||
         std::any_of(rules_.city_name.begin(), rules_.city_name.end(), [](unsigned char value) {
@@ -775,6 +784,22 @@ bool GameSession::valid_state(std::string* error) const {
         })) return fail("invalid city name");
     if (rules_.ticks_per_month == 0U || rules_.months_per_year == 0U || calendar_.month == 0U || calendar_.month > rules_.months_per_year) return fail("invalid game calendar");
     if (milestones_.size() != 5U || objectives_.size() != 6U || active_events_.size() > 8U || event_history_.size() > maximum_event_history) return fail("invalid session collection size");
+    for (const auto& milestone : milestones_) {
+        if (static_cast<std::uint8_t>(milestone.id) > static_cast<std::uint8_t>(MilestoneId::Metropolis) ||
+            !finite(milestone.progress) || milestone.progress < 0.0 || milestone.progress > 1.0)
+            return fail("invalid milestone state");
+    }
+    const auto valid_event = [](const EventState& event) {
+        return static_cast<std::uint8_t>(event.type) <= static_cast<std::uint8_t>(EventType::RegionalInflow) &&
+            static_cast<std::uint8_t>(event.category) <= static_cast<std::uint8_t>(EventCategory::PositiveOpportunity) &&
+            event.end_tick >= event.start_tick &&
+            finite(event.modifier.demand) && finite(event.modifier.export_capacity) &&
+            finite(event.modifier.unemployment) && finite(event.modifier.construction_cost) &&
+            finite(event.modifier.maintenance_cost) && finite(event.trigger_value) &&
+            finite(event.trigger_threshold);
+    };
+    for (const auto& event : active_events_) if (!valid_event(event)) return fail("invalid event state");
+    for (const auto& entry : event_history_) if (!valid_event(entry.event)) return fail("invalid event history state");
     if (std::count_if(active_events_.begin(), active_events_.end(), [](const auto& event) {
             return adverse_category(event.category);
         }) > 1 || std::count_if(active_events_.begin(), active_events_.end(), [](const auto& event) {
@@ -802,11 +827,12 @@ bool GameSession::valid_state(std::string* error) const {
     if (tutorial_.substep > 4U || tutorial_.rail_stations_built > 2U ||
         (tutorial_.completed && tutorial_.current != TutorialStepId::Complete) ||
         (tutorial_.active && (!tutorial_.enabled || tutorial_.completed || tutorial_.skipped))) return fail("invalid tutorial progress");
-    for (const auto& event : active_events_) if (event.end_tick < event.start_tick || !finite(event.modifier.demand) || !finite(event.modifier.export_capacity) || !finite(event.modifier.unemployment) || !finite(event.modifier.construction_cost) || !finite(event.modifier.maintenance_cost) || !finite(event.trigger_value) || !finite(event.trigger_threshold)) return fail("invalid event state");
     for (const auto& objective : objectives_) {
         if (static_cast<std::uint8_t>(objective.type) >
                 static_cast<std::uint8_t>(ObjectiveType::ReduceCongestion) ||
             !finite(objective.target) || !finite(objective.progress) ||
+            (objective.type != ObjectiveType::MaintainBudget && objective.target <= 0.0) ||
+            (objective.type == ObjectiveType::ReduceCongestion && objective.target >= 1.0) ||
             objective.progress < 0.0 || objective.progress > 1.0 ||
             objective.sustained_ticks > objective.required_sustained_ticks ||
             (objective.completed && objective.progress < 1.0))

@@ -2302,10 +2302,12 @@ document.getElementById('roadGridSpacing').onchange = event =>
 // straight-track mode.
 function applyRailAssistState(rail) {
   const transitItems = assistData.transit || [];
+  const snapEnabled = rail?.construction?.snapEnabled ?? rail?.snapEnabled;
+  const manualCurve = rail?.construction?.manualCurve ?? rail?.manualCurve;
   const desired = {
-    RailSnap: rail?.snapEnabled !== false,
-    Straight: !rail?.manualCurve,
-    Curve: Boolean(rail?.manualCurve)
+    RailSnap: snapEnabled !== false,
+    Straight: !manualCurve,
+    Curve: Boolean(manualCurve)
   };
   Object.entries(desired).forEach(([assist, enabled]) => {
     const item = transitItems.find(value => value.assist === assist);

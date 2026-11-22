@@ -20,8 +20,16 @@ using namespace metroplex;
 using Point=rail::StationPedestrianPoint;
 void check(bool value,const std::string& message){if(!value)throw std::runtime_error(message);}
 terrain::TerrainConfig flat(){terrain::TerrainConfig c;c.fixture=terrain::TerrainFixture::Flat;c.amplitude=0;c.water_level=-100;return c;}
+const assets::GrowableBuildingCatalog& shared_catalog() {
+    static const auto instance = [] {
+        assets::GrowableBuildingCatalog c;
+        c.reset_to_builtins(assets::BuiltinBuildingRevisions::Current, assets::GeneratedBuildingMode::Off);
+        return c;
+    }();
+    return instance;
+}
 struct Fixture {
-    assets::GrowableBuildingCatalog catalog;
+    const assets::GrowableBuildingCatalog& catalog{shared_catalog()};
     building::ParcelBuildingSystem buildings{1};
     terrain::TerrainHeightfield terrain{flat()};
     transport::RoadNetworkSource roads;
@@ -29,7 +37,7 @@ struct Fixture {
     building::BuildingReference ref;
     double angle;
     Fixture(unsigned slot,double yaw=0,double elevation=0,double road_phase=0):angle(yaw) {
-        catalog.reset_to_builtins(assets::BuiltinBuildingRevisions::Current, assets::GeneratedBuildingMode::Off);buildings.set_growable_asset_catalog(&catalog);
+        buildings.set_growable_asset_catalog(&catalog);
         const auto& a=catalog.assets()[slot];const auto spec=*building::direct_building_spec(a);
         ref=buildings.create_direct_building(0,1,{0,0,spec.width,spec.depth,yaw},1,a.revision,spec.base_cost,1);
         check(ref.id!=0,"place store");

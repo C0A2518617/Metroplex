@@ -623,7 +623,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     // CPU certifies every tile touched by this index range against this
     // frame's immutable page-table snapshot. No old-camera/Jacobian checks.
     const float2 relative=(input.worldPosition.xz-virtualTile.xy)/virtualTile.z;
-    const uint2 cell=uint2(floor(relative));
+    const uint maxCell=max(1U,virtualAddress.y)-1U;
+    const uint2 cell=min(uint2(max(0.0f.xx,floor(relative))),uint2(maxCell,maxCell));
     const uint slot=virtualPages.Load(4U*(virtualAddress.x+cell.y*virtualAddress.y+cell.x))-1U;
     const float2 uv=(frac(relative)*256.0f+32.0f)/320.0f;
     const float2 dx=ddx(input.worldPosition.xz)*(256.0f/(320.0f*virtualTile.z));

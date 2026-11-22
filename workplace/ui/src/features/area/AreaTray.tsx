@@ -4,7 +4,7 @@ import { authoritativeSnapshotStore, sendCommand } from "../../bridge/webViewBri
 import { CompactConstructionTray, type CompactItem } from "../../components/CompactConstructionTray";
 import { ConstructionOption } from "../../hud/ConstructionOption";
 import { useExternalStore } from "../../state/externalStore";
-import { useEnglishUi } from "../shared/useLocale";
+import { useUiPair } from "../shared/useLocale";
 import { trayText } from "../shared/trayText";
 
 type AreaMode = "Parking" | "Waste" | "Remove";
@@ -29,43 +29,43 @@ const issueText: Record<string, [string, string]> = {
 export function AreaTray({ close }: FeatureProps) {
   const snapshot = useExternalStore(authoritativeSnapshotStore);
   const state = snapshot?.areaTool;
-  const english = useEnglishUi();
+  const t = useUiPair();
   const [mode, setMode] = useState<AreaMode>("Parking");
   useEffect(() => { sendCommand("areaTool", { action:"select", mode }); }, [mode]);
   useEffect(() => () => sendCommand("areaTool", { action:"close" }), []);
   const points = Number(state?.points) || 0;
   const selected = state?.active ? state.mode ?? mode : mode;
   const items: CompactItem[] = [
-    { id:"area.Parking", label:english ? "Parking area" : "駐車場", price:english ? "By area" : "面積に応じた費用",
-      summary:english ? "Draw a parking area on the ground." : "地面を囲んで駐車場を作ります。",
-      condition:english ? "Visual only; parking capacity is planned" : "景観用。駐車容量は今後対応" },
-    { id:"area.Waste", label:english ? "Waste collection area" : "ごみ置き場", price:english ? "By area" : "面積に応じた費用",
-      summary:english ? "Draw a waste collection area on the ground." : "地面を囲んでごみ置き場を作ります。",
-      condition:english ? "Visual only; waste collection is planned" : "景観用。ごみ収集は今後対応" },
-    { id:"area.Remove", label:english ? "Remove area" : "エリアを撤去", price:"¥0",
-      summary:english ? "Click an area to remove it; no refund." : "エリアをクリックして撤去します。返金はありません。" },
+    { id:"area.Parking", label:t("駐車場", "Parking area"), price:t("面積に応じた費用", "By area"),
+      summary:t("地面を囲んで駐車場を作ります。", "Draw a parking area on the ground."),
+      condition:t("景観用。駐車容量は今後対応", "Visual only; parking capacity is planned") },
+    { id:"area.Waste", label:t("ごみ置き場", "Waste collection area"), price:t("面積に応じた費用", "By area"),
+      summary:t("地面を囲んでごみ置き場を作ります。", "Draw a waste collection area on the ground."),
+      condition:t("景観用。ごみ収集は今後対応", "Visual only; waste collection is planned") },
+    { id:"area.Remove", label:t("エリアを撤去", "Remove area"), price:"¥0",
+      summary:t("エリアをクリックして撤去します。返金はありません。", "Click an area to remove it; no refund.") },
   ];
-  const issue = state?.status ? issueText[state.status]?.[english ? 1 : 0] : "";
+  const issueEntry = state?.status ? issueText[state.status] : undefined;
+  const issue = issueEntry ? t(issueEntry[0], issueEntry[1]) : "";
   const instruction = selected === "Remove" ?
-    (english ? "Click an area to remove it" : "撤去するエリアをクリック") :
-    points >= 3 ? (english ? "Click the first point or Finish" : "始点をクリック、または確定") :
-      (english ? "Click to add points" : "クリックして点を追加");
+    t("撤去するエリアをクリック", "Click an area to remove it") :
+    points >= 3 ? t("始点をクリック、または確定", "Click the first point or Finish") :
+      t("クリックして点を追加", "Click to add points");
   const assist = <div className="mp-assist-bar">
-    <ConstructionOption icon="Snap" label={english ? "Snap to road edge" : "道路端に吸着"}
+    <ConstructionOption icon="Snap" label={t("道路端に吸着", "Snap to road edge")}
       aria-pressed={state?.snapEnabled !== false} disabled={selected === "Remove"}
       onClick={() => sendCommand("areaTool", { action:"snap", enabled:state?.snapEnabled === false })} />
-    <ConstructionOption icon="Undo" label={english ? "Remove last point" : "直前の点を戻す"} disabled={points === 0}
+    <ConstructionOption icon="Undo" label={t("直前の点を戻す", "Remove last point")} disabled={points === 0}
       onClick={() => sendCommand("areaTool", { action:"undo" })} />
     <button disabled={points < 3 || selected === "Remove"} onClick={() => sendCommand("areaTool", { action:"finish" })}>
-      {english ? "Finish" : "確定"}</button>
+      {t("確定", "Finish")}</button>
     <button disabled={points === 0} onClick={() => sendCommand("areaTool", { action:"cancel" })}>
-      {english ? "Cancel drawing" : "描画を取消"}</button>
+      {t("描画を取消", "Cancel drawing")}</button>
   </div>;
   const status = <><strong>{issue || instruction}</strong><span>{selected === "Remove" ? "" :
-    (english ? ` · ${points} points · Right-click to undo${state?.snapped ? " · Road edge" : ""}` :
-      ` · ${points}点 · 右クリックで戻す${state?.snapped ? " · 道路端に吸着" : ""}`)}</span></>;
-  return <CompactConstructionTray ariaLabel={english ? "Area tools" : "エリア作成"} title={english ? "Areas" : "エリア"}
+    ` · ${t(`${points}点`, `${points} points`)} · ${t("右クリックで戻す", "Right-click to undo")}${state?.snapped ? ` · ${t("道路端に吸着", "Road edge")}` : ""}`}</span></>;
+  return <CompactConstructionTray ariaLabel={t("エリア作成", "Area tools")} title={t("エリア", "Areas")}
     items={items} selectedId={`area.${selected}`} onSelect={item => { setMode(item.id.slice(5) as AreaMode); }}
     selectedPrice={selected !== "Remove" && points >= 3 ? formatYen(state?.cost ?? 0) : undefined}
-    close={close} assist={assist} status={status} statusVisible {...trayText(english)} />;
+    close={close} assist={assist} status={status} statusVisible {...trayText(t)} />;
 }

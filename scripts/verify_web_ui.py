@@ -95,6 +95,7 @@ def main() -> int:
     adviser_atlas_path = web_root / "portraits" / "department-advisers.png"
     legacy_asset_builder_path = web_root / "legacy" / "asset-builder.js"
     legacy_css_path = web_root / "styles" / "legacy.css"
+    menu_system_css_path = web_root / "styles" / "menu-system.css"
     asset_builder_css_path = web_root / "styles" / "asset-builder.css"
     modular_app_path = web_root / "app" / "metroplex-ui.js"
     modular_css_path = web_root / "app" / "metroplex-ui.css"
@@ -104,7 +105,7 @@ def main() -> int:
     check = Verification()
     required = (manifest, metadata_path, png_path, html_path, localization_path, title_background_path,
                 icon_runtime_path, legacy_app_path, legacy_asset_builder_path,
-                legacy_css_path, asset_builder_css_path, modular_app_path,
+                legacy_css_path, menu_system_css_path, asset_builder_css_path, modular_app_path,
                 modular_css_path, react_license_path, native_atlas_path,
                 player_hud_path, adviser_portraits_path, *adviser_animation_paths, adviser_atlas_path)
     for path in required:
@@ -132,12 +133,13 @@ def main() -> int:
         legacy_app = legacy_app_path.read_text(encoding="utf-8")
         legacy_asset_builder = legacy_asset_builder_path.read_text(encoding="utf-8")
         legacy_css = legacy_css_path.read_text(encoding="utf-8")
+        menu_system_css = menu_system_css_path.read_text(encoding="utf-8")
         asset_builder_css = asset_builder_css_path.read_text(encoding="utf-8")
         modular_app = modular_app_path.read_text(encoding="utf-8")
         modular_css = modular_css_path.read_text(encoding="utf-8")
         react_license = react_license_path.read_text(encoding="utf-8")
         ui_source = "\n".join((html, legacy_app, legacy_asset_builder,
-                               legacy_css, asset_builder_css, modular_app,
+                               legacy_css, menu_system_css, asset_builder_css, modular_app,
                                modular_css))
         native_app = read_native_app(root)
         native_ui_mapping = (root / "engine/app/web_ui_mapping.cpp").read_text(encoding="utf-8")
@@ -438,10 +440,12 @@ def main() -> int:
     check.require(all(token in legacy_css for token in (
                       '--scroll-thumb:', '*::-webkit-scrollbar-thumb',
                       'scrollbar-color:var(--scroll-thumb) var(--scroll-track)',
-                      '.load-slot-list {', 'overflow-y:auto;',
-                      'grid-template-rows:auto auto auto minmax(0, 1fr) auto auto;',
-                      '.load-catalog-tools {',
+                      'overflow-y:auto;',
                       '.system-window-body {', 'scrollbar-gutter:stable;')) and
+                  all(token in menu_system_css for token in (
+                      '#frame #loadLayer .menu-window {', 'overflow: hidden;',
+                      '.load-slot-list {', 'overflow-y: auto;',
+                      '.load-catalog-tools {')) and
                   '*::-webkit-scrollbar { width:0' not in legacy_css and
                   '.win-left::-webkit-scrollbar { width:0' not in legacy_css,
                   "bounded GUI surfaces can clip content or expose an unthemed HTML scrollbar")

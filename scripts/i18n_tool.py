@@ -170,9 +170,9 @@ def _has_japanese(text: str) -> bool:
 def extract_source_pairs() -> tuple[dict[str, str], dict[str, str]]:
     phrases, fragments = parse_localization_js()
 
-    # Scan uiString / pair / pick literals across legacy & React source files for bonus pairs.
+    # Scan uiString / pair / pick / t / text literals across legacy & React source files for bonus pairs.
     call_re = re.compile(
-        r"""\b(?:uiString|pick)\(\s*'([^'\\\n${}]*)'\s*,\s*'([^'\\\n${}]*)'\s*\)"""
+        r"""\b(?:uiString|pick|t|text|pair)\(\s*(['"])((?:\\.|(?!\1)[^\\\n${}])*)\1\s*,\s*(['"])((?:\\.|(?!\3)[^\\\n${}])*)\3\s*\)"""
     )
     tern_re = re.compile(
         r"""\b(?:english|en)\s*\?\s*"([^"\\\n]*)"\s*:\s*"([^"\\\n]*)" """.strip()
@@ -185,8 +185,8 @@ def extract_source_pairs() -> tuple[dict[str, str], dict[str, str]]:
         for path in files:
             content = path.read_text(encoding="utf-8")
             for m in call_re.finditer(content):
-                ja, en = m.group(1), m.group(2)
-                if ja and en and ja not in phrases:
+                ja, en = m.group(2), m.group(4)
+                if _has_japanese(ja) and en and ja not in phrases and not _has_japanese(en):
                     phrases[ja] = en
             for m in tern_re.finditer(content):
                 en, ja = m.group(1), m.group(2)
@@ -212,7 +212,7 @@ def cmd_extract() -> int:
         "fragments": dict(sorted(fragments.items(), key=lambda kv: (-len(kv[0]), kv[0]))),
         "units": UNIT_DESCRIPTORS,
     }
-    CATALOG_JSON.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    CATALOG_JSON.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(f"Extracted {len(phrases)} phrases and {len(fragments)} fragments -> {CATALOG_JSON.relative_to(ROOT)}")
     return 0
 
@@ -246,7 +246,7 @@ def render_bundle() -> str:
 
 def cmd_compile() -> int:
     bundle_text = render_bundle()
-    BUNDLE_JS.write_text(bundle_text, encoding="utf-8")
+    BUNDLE_JS.write_text(bundle_text, encoding="utf-8", newline="\n")
     print(f"Compiled {len(PACK_LOCALES)} locale packs -> {BUNDLE_JS.relative_to(ROOT)} ({len(bundle_text)} bytes)")
     return 0
 
@@ -305,11 +305,16 @@ def cmd_check() -> int:
             continue
         if data.get("locale") != bcp47:
             errors.append(f"{pack_path.name}: 'locale' must be {bcp47}")
+        allowed_top_keys = {"locale", "endonym", "phrases", "fragments", "units", "keys"}
+        unexpected_top_keys = sorted(set(data.keys()) - allowed_top_keys)
+        if unexpected_top_keys:
+            errors.append(f"{pack_path.name}: unexpected top-level keys {unexpected_top_keys}")
         phrases = data.get("phrases")
         if not isinstance(phrases, dict) or not phrases:
             errors.append(f"{pack_path.name}: 'phrases' must be a non-empty object")
             continue
-        missing_phrases = [k for k in catalog_phrases if k not in phrases]
+        required_phrases = saved_cat.get("phrases", catalog_phrases) if CATALOG_JSON.exists() else catalog_phrases
+        missing_phrases = [k for k in required_phrases if k not in phrases]
         if missing_phrases:
             errors.append(f"{pack_path.name}: missing {len(missing_phrases)} phrases (e.g. {missing_phrases[0]!r})")
         for k, v in phrases.items():

@@ -415,6 +415,7 @@
             coarse_ground_surface.clear();
             metro_ground_fallback = {};
             metro_ground_fallback_hash = 0U;
+            ++metro_edit_generation;
             ++resident_landscape_epoch;
             terrain_vegetation_worker.invalidate();
             displayed_vegetation_scene.reset();

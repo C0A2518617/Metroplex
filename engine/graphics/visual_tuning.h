@@ -77,17 +77,18 @@ private:
     set(VisualTuningId::ShadowFarResolution,enhanced ? 1.F : .5F);
     set(VisualTuningId::ShadowDetailPixels,enhanced ? 0.F : .5F);
     set(VisualTuningId::DistantShadowFilter,enhanced ? 0.F : 1.F);
-    // Trees dominate GPU time on forested land; High and above keep the full
-    // detail distance, Low and Mid use the lighter default.
-    set(VisualTuningId::VegetationDetail,enhanced ? 1.F : low ? .5F : stored.get(VisualTuningId::VegetationDetail));
+    // Trees dominate GPU time on forested land; High and above keep at least
+    // the full detail distance while preserving XHigh/Max extensions.
+    set(VisualTuningId::VegetationDetail,enhanced ? std::max(1.F, stored.get(VisualTuningId::VegetationDetail)) : low ? .5F : stored.get(VisualTuningId::VegetationDetail));
     if (enhanced) {
         set(VisualTuningId::VegetationLodBias,1.F);
         set(VisualTuningId::VegetationBillboardPixels,12.F);
         set(VisualTuningId::VegetationBillboardShade,1.F);
     }
     // Mid and Low may drop the adaptive 3D scale further to hold the frame
-    // target; High and above keep the previous floor.
-    set(VisualTuningId::DynamicResolutionMinimum,enhanced ? .67F : stored.get(VisualTuningId::DynamicResolutionMinimum));
+    // target; High and above keep at least the 65% floor while preserving
+    // stricter preset floors (e.g. 85% High, 90% XHigh, 100% Max).
+    set(VisualTuningId::DynamicResolutionMinimum,enhanced ? std::max(.67F, stored.get(VisualTuningId::DynamicResolutionMinimum)) : stored.get(VisualTuningId::DynamicResolutionMinimum));
     // Roof moss and wall rain streaks: off on Low, full on High and above.
     set(VisualTuningId::BuildingWeather,low ? 0.F : enhanced ? 1.F : stored.get(VisualTuningId::BuildingWeather));
     set(VisualTuningId::TerrainDetailBudget,enhanced ? 1.F : low ? .5F : .85F);

@@ -42,7 +42,8 @@ VirtualOutput virtualMipPS(VirtualFullscreen input) {
     const float3 n10=virtualDecodeNormal(virtualNormals.Load(int4(sourcePixel+int2(1,0),0,0)).xy);
     const float3 n01=virtualDecodeNormal(virtualNormals.Load(int4(sourcePixel+int2(0,1),0,0)).xy);
     const float3 n11=virtualDecodeNormal(virtualNormals.Load(int4(sourcePixel+int2(1,1),0,0)).xy);
-    o.normal.xy=virtualEncodeNormal(normalize(n00+n10+n01+n11));
+    const float3 normalSum=n00+n10+n01+n11;
+    o.normal.xy=virtualEncodeNormal(length(normalSum)>.0001f ? normalize(normalSum) : float3(0,1,0));
 #elif defined(METROPLEX_VIRTUAL_PACKED_NORMAL)
     o.normal.xyz=normalize(o.normal.xyz*2.0f-1.0f)*.5f+.5f;
 #else

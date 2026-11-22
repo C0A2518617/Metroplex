@@ -4,7 +4,7 @@ import type { FeatureProps } from "../../app/featureRegistry";
 import { CompactConstructionTray, type CompactItem } from "../../components/CompactConstructionTray";
 import { authoritativeSnapshotStore, sendCommand } from "../../bridge/webViewBridge";
 import { useExternalStore } from "../../state/externalStore";
-import { useEnglishUi } from "../shared/useLocale";
+import { useUiPair } from "../shared/useLocale";
 import { trayText } from "../shared/trayText";
 import { patchUiSession, uiSessionStore } from "../../state/uiSessionStore";
 
@@ -20,8 +20,8 @@ export const nextBrushRadius = (radius: number, step: -1 | 1) => {
 export function MunicipalityTray({ close }: FeatureProps) {
   const snapshot = useExternalStore(authoritativeSnapshotStore);
   const regional = snapshot?.regionalNetwork;
-  const english = useEnglishUi();
-  const text = trayText(english);
+  const t = useUiPair();
+  const text = trayText(t);
   const [erase, setErase] = useState(false);
   const [radius, setRadius] = useState(48);
   const target = useExternalStore(uiSessionStore).municipalityTarget;
@@ -39,45 +39,45 @@ export function MunicipalityTray({ close }: FeatureProps) {
 
   const items: CompactItem[] = [
     {
-      id:"municipality.paint", label:english ? "Paint territory" : "区域を塗る", price:"¥0",
-      summary:target ? (english ? "Paint land for the selected municipality." : "選択した自治体の区域を塗ります。") :
-        (english ? "Start on unpainted land to found a municipality; start inside one to extend it." :
-          "空き地から塗ると新しい自治体ができ、自治体の中から塗るとその区域が広がります。"),
-      upkeep:"¥0", capacity:english ? `${radius}m brush` : `半径 ${radius}m`,
-      footprint:english ? "Brush area" : "ブラシ範囲",
-      condition:english ? "Right-click erases · Undo available" : "右クリックで消去・元に戻せます",
+      id:"municipality.paint", label:t("区域を塗る", "Paint territory"), price:"¥0",
+      summary:target ? t("選択した自治体の区域を塗ります。", "Paint land for the selected municipality.") :
+        t("空き地から塗ると新しい自治体ができ、自治体の中から塗るとその区域が広がります。",
+          "Start on unpainted land to found a municipality; start inside one to extend it."),
+      upkeep:"¥0", capacity:t(`半径 ${radius}m`, `${radius}m brush`),
+      footprint:t("ブラシ範囲", "Brush area"),
+      condition:t("右クリックで消去・元に戻せます", "Right-click erases · Undo available"),
     },
     {
-      id:"municipality.erase", label:english ? "Erase territory" : "区域を消す", price:"¥0",
-      summary:english ? "Return painted land to the original city. An emptied municipality is dissolved." :
-        "塗った区域を元の市に戻します。区域がなくなった自治体は廃止されます。",
-      upkeep:"¥0", capacity:english ? `${radius}m brush` : `半径 ${radius}m`,
-      footprint:english ? "Brush area" : "ブラシ範囲",
-      condition:english ? "Undo available" : "元に戻せます",
+      id:"municipality.erase", label:t("区域を消す", "Erase territory"), price:"¥0",
+      summary:t("塗った区域を元の市に戻します。区域がなくなった自治体は廃止されます。",
+        "Return painted land to the original city. An emptied municipality is dissolved."),
+      upkeep:"¥0", capacity:t(`半径 ${radius}m`, `${radius}m brush`),
+      footprint:t("ブラシ範囲", "Brush area"),
+      condition:t("元に戻せます", "Undo available"),
     },
   ];
   const area = towns.reduce((sum, town) => sum + (Number(town.areaKm2) || 0), 0);
   const assist = <div className="mp-assist-bar">
-    <span>{english ? "Radius" : "半径"}</span>
+    <span>{t("半径", "Radius")}</span>
     <button onClick={() => setRadius(nextBrushRadius(radius, -1))}>−</button>
     <strong>{radius}m</strong>
     <button onClick={() => setRadius(nextBrushRadius(radius, 1))}>＋</button>
     <span className="mp-assist-separator"/>
     <select value={target} disabled={erase} onChange={event => setTarget(Number(event.target.value))}
-      aria-label={english ? "Municipality to paint" : "塗る自治体"}>
-      <option value={0}>{english ? "Automatic (start point)" : "自動（塗り始めた場所）"}</option>
+      aria-label={t("塗る自治体", "Municipality to paint")}>
+      <option value={0}>{t("自動（塗り始めた場所）", "Automatic (start point)")}</option>
       {towns.map(town => <option key={town.id} value={town.id}>{town.name}</option>)}
     </select>
-    <ConstructionOption icon="Undo" label={english ? "Undo" : "区域を元に戻す"} disabled={regional?.paint?.canUndo !== true} onClick={() => sendCommand("municipalityHistory", { action:"undo" })} />
+    <ConstructionOption icon="Undo" label={t("区域を元に戻す", "Undo")} disabled={regional?.paint?.canUndo !== true} onClick={() => sendCommand("municipalityHistory", { action:"undo" })} />
   </div>;
   const status = <>
-    <strong>{english ? `${towns.length} municipalities · ${area.toFixed(2)} km² painted` :
-      `${towns.length} 自治体 · 区域 ${area.toFixed(2)} km²`}</strong>
-    <span>{regional?.status || (english ? "Drag on the map to paint. Click a name on the map to open it." :
-      "地図をドラッグして塗ります。地図上の名前をクリックすると詳細を開きます。")}</span>
+    <strong>{t(`${towns.length} 自治体 · 区域 ${area.toFixed(2)} km²`,
+      `${towns.length} municipalities · ${area.toFixed(2)} km² painted`)}</strong>
+    <span>{regional?.status || t("地図をドラッグして塗ります。地図上の名前をクリックすると詳細を開きます。",
+      "Drag on the map to paint. Click a name on the map to open it.")}</span>
   </>;
-  return <CompactConstructionTray ariaLabel={english ? "Municipal territory" : "自治体の区域"}
-    title={english ? "Municipal territory" : "自治体の区域"}
+  return <CompactConstructionTray ariaLabel={t("自治体の区域", "Municipal territory")}
+    title={t("自治体の区域", "Municipal territory")}
     items={items} selectedId={erase ? "municipality.erase" : "municipality.paint"}
     onSelect={item => { setErase(item.id === "municipality.erase"); }}
     close={close} assist={assist} status={status} {...text} />;

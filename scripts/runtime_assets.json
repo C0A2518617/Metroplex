@@ -21,15 +21,30 @@
     },
     {
       "group": "assets",
-      "source": "assets_source/projects",
-      "destination": "assets/projects",
+      "source": "assets_source/projects/utilities",
+      "destination": "assets/projects/utilities",
       "kind": "tree"
+    },
+    {
+      "group": "assets",
+      "source": "assets_source/projects/buildings",
+      "destination": "assets/projects/buildings",
+      "kind": "tree",
+      "package": false
+    },
+    {
+      "group": "assets",
+      "source": "assets_source/projects/metropolitan",
+      "destination": "assets/projects/metropolitan",
+      "kind": "tree",
+      "package": false
     },
     {
       "group": "assets",
       "source": "assets_source/published",
       "destination": "assets/published",
-      "kind": "tree"
+      "kind": "tree",
+      "package": false
     },
     {
       "group": "assets",

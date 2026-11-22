@@ -4,14 +4,14 @@
   const scaleKey = 'metroplex.ui.scale';
   const root = document.documentElement;
   const english = () => !(window.MetroplexI18n?.locale || 'ja-JP').toLowerCase().startsWith('ja');
-  const text = (ja, en) => english() ? en : ja;
+  const text = (ja, en) => window.MetroplexI18n?.pair ? window.MetroplexI18n.pair(ja, en) : (english() ? en : ja);
   const send = message => window.chrome?.webview?.postMessage(message);
   let savedScale;
   try { savedScale = localStorage.getItem(scaleKey); } catch (_) { /* Use the compact default. */ }
-  let scale = .75;
+  let scale = .85;
   const applyScale = (percent, persist = true) => {
     const value = Number(percent);
-    scale = Math.max(50, Math.min(200, Number.isFinite(value) ? value : 75)) / 100;
+    scale = Math.max(50, Math.min(200, Number.isFinite(value) ? value : 85)) / 100;
     root.style.setProperty('--ui-scale', String(scale));
     root.style.setProperty('--ui-viewport-width', `${innerWidth / scale}px`);
     root.style.setProperty('--ui-viewport-height', `${innerHeight / scale}px`);
@@ -22,7 +22,7 @@
     if (persist) try { localStorage.setItem(scaleKey, String(Math.round(scale * 100))); } catch (_) { /* Session-only preference. */ }
     document.dispatchEvent(new CustomEvent('metroplex:uiscalechange'));
   };
-  applyScale(savedScale === null || savedScale === undefined ? 75 : savedScale, false);
+  applyScale(savedScale === null || savedScale === undefined ? 85 : savedScale, false);
   document.getElementById('uiScale')?.addEventListener('input', event => applyScale(event.target.value));
   document.getElementById('uiScaleReset')?.addEventListener('click', () => applyScale(100));
   window.addEventListener('resize', () => applyScale(scale * 100, false), {passive:true});

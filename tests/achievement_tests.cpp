@@ -264,6 +264,8 @@ void session_tests(const std::filesystem::path& dir) {
     option_rules.infinite_funds = true;
     GameSession optioned(option_rules);
     optioned.start_new_game();
+    optioned.enable_achievements_for_new_city();
+    CHECK(!optioned.achievements_eligible());
     for (std::size_t i = 0U; i < static_cast<std::size_t>(UnlockId::Count); ++i) {
         const auto id = static_cast<UnlockId>(i);
         if (GameSession::unlock_has_player_facing_feature(id)) CHECK(optioned.is_unlocked(id));

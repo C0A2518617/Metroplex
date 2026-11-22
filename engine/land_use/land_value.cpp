@@ -44,7 +44,7 @@ LandValueSystem::LandValueSystem(
     config_.maximum_density_preference = std::max(config_.minimum_density_preference,
         finite_clamp(config_.maximum_density_preference, config_.minimum_density_preference, 2.0, 1.25));
     for (auto& price : config_.base_price_per_square_metre)
-        price = finite_clamp(price, 1.0, 1.0e9, 220.0);
+        price = finite_clamp(price, 0.01, 1.0e9, 0.75);
     config_.minimum_market_price_index = finite_clamp(config_.minimum_market_price_index, 0.01, 1.0, 0.10);
     config_.maximum_market_price_index = std::max(config_.minimum_market_price_index,
         finite_clamp(config_.maximum_market_price_index, config_.minimum_market_price_index, 100.0, 12.0));
@@ -409,7 +409,10 @@ LandValueTickMetrics LandValueSystem::update(std::uint64_t tick) {
         const auto& economy_state = economy_.chunk_at(index);
         const auto& housing_state = housing_.chunks()[index];
         const auto& input = external_inputs_[index];
-        const auto employment_signal = clamp01(ratio(static_cast<double>(aggregate.employed), static_cast<double>(std::max<std::uint64_t>(1ULL, aggregate.working_age_population))), 0.0);
+        const auto employment_signal = aggregate.working_age_population > 0U ?
+            clamp01(ratio(static_cast<double>(aggregate.employed), static_cast<double>(aggregate.working_age_population)), 0.0) :
+            (economy_state.jobs_available > 0.0 ?
+                clamp01(ratio(economy_state.jobs_filled, economy_state.jobs_available), 0.0) : 0.0);
         const auto income_per_household = ratio(economy_state.household_income, static_cast<double>(std::max<std::uint64_t>(1ULL, aggregate.households)), regional_income_per_household);
         const auto income_signal = regional_income_per_household > 0.0 ?
             clamp01(0.5 + 0.5 * (income_per_household / regional_income_per_household - 1.0), 0.5) : 0.5;
@@ -780,7 +783,7 @@ bool LandValueSystem::validate_invariants() const noexcept {
         config_.maximum_price_return < 0.01 || config_.maximum_price_return > 1.0)
         return false;
     for (const auto price : config_.base_price_per_square_metre)
-        if (!std::isfinite(price) || price < 1.0 || price > 1.0e9) return false;
+        if (!std::isfinite(price) || price < 0.01 || price > 1.0e9) return false;
     for (const auto& input : external_inputs_) {
         if (!std::isfinite(input.passenger_accessibility) || !std::isfinite(input.customer_accessibility) ||
             !std::isfinite(input.freight_accessibility) || !std::isfinite(input.road_access) ||

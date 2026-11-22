@@ -127,7 +127,7 @@ bool read_world(Reader& r, WorldSaveState& s) {
         std::uint8_t state{}; std::uint64_t detail_count{};
         if (!r.i32(c.coord.x) || !r.i32(c.coord.y) || !r.u8(state) || state > static_cast<std::uint8_t>(world::ChunkState::Cold) || !r.boolean(c.resident) ||
             !read_aggregate(r, c.aggregate) || !r.u64(c.hot_update_count) || !r.u64(c.aggregate_update_count) || !r.u64(c.seed) || !read_count(r, detail_count, 100'000'000ULL)) return false;
-        if (detail_count > r.remaining() / 32U) return false;
+        if (detail_count > r.remaining() / 24U) return false;
         r.reserve_records<world::PopulationRecord>(detail_count);
         c.state = static_cast<world::ChunkState>(state);
         for (std::uint64_t i = 0; i < detail_count; ++i) { world::PopulationRecord p{}; if (!read_population_record(r, p)) return false; c.detail.push_back(p); }
@@ -3435,7 +3435,7 @@ bool load_world(const std::filesystem::path& path, WorldSaveState& state, SaveRe
 bool load_world(std::istream& input, std::uint64_t size, WorldSaveState& state, SaveReport* report, SaveError* error_out, LoadMemoryBudget* shared_budget) try {
     LoadMemoryBudget local_budget;
     auto& budget = shared_budget ? *shared_budget : local_budget;
-    budget.bytes(sizeof(WorldSaveState), 4);
+    if (!shared_budget) budget.bytes(sizeof(WorldSaveState), 4);
     const auto total_start = std::chrono::steady_clock::now();
     if (report != nullptr) *report = {};
     const auto read_start = std::chrono::steady_clock::now();

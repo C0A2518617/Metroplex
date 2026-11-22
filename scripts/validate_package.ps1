@@ -119,8 +119,16 @@ $thirdPartyNotices = Get-Content -LiteralPath (Join-Path $root 'licenses\Third-P
 if ($thirdPartyNotices -notmatch 'FreeType' -or $thirdPartyNotices -notmatch 'RmlUi') {
     throw 'Third-Party-Notices.md is missing required FreeType or RmlUi attributions'
 }
-& python3 (Join-Path $PSScriptRoot 'runtime_assets.py') --runtime $root
+& python3 (Join-Path $PSScriptRoot 'runtime_assets.py') --runtime $root --package
 if ($LASTEXITCODE -ne 0) { throw 'Runtime asset inventory validation failed' }
+if (Test-Path -LiteralPath (Join-Path $root 'nvngx_dlss.dll') -PathType Leaf) {
+    if (-not (Test-Path -LiteralPath (Join-Path $root 'licenses\NVIDIA-DLSS-LICENSE.txt') -PathType Leaf)) {
+        throw 'Package ships nvngx_dlss.dll without licenses\NVIDIA-DLSS-LICENSE.txt'
+    }
+}
+$nonCsoShaders = Get-ChildItem -LiteralPath (Join-Path $root 'shaders') -Recurse -File |
+    Where-Object { $_.Extension.ToLowerInvariant() -ne '.cso' }
+if ($nonCsoShaders) { throw 'Package shaders directory contains non-.cso files' }
 & python3 (Join-Path $PSScriptRoot 'verify_bc7_textures.py') --runtime $root
 if ($LASTEXITCODE -ne 0) { throw 'BC7 texture completeness validation failed' }
 $requiredGeodata = @(Get-Content -LiteralPath (Join-Path $root 'assets\geodata\required_runtime_files.txt'))

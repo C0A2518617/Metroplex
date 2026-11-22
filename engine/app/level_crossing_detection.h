@@ -37,6 +37,8 @@ namespace metroplex::app {
 struct LevelCrossingTrainObservation {
     float x=0,z=0,heading=0,length=0,speed=0;
     bool dwelling=false,signal_held=false;
+    float elevation=0.0F;
+    bool has_elevation=false;
 };
 
 [[nodiscard]] inline std::uint64_t level_crossing_rail_geometry_signature(const rail::RailNetwork& network) {
@@ -89,9 +91,10 @@ struct LevelCrossingTrainObservation {
                     const auto fraction=std::clamp(t,0.,1.);
                     const auto x=points[j-1].x+fraction*dx,z=points[j-1].y+fraction*dz;
                     const auto ground=terrain?static_cast<double>(terrain->sample_render_height(x,z)):0.;
+                    const auto road_fraction=(station+fraction*length)/std::max(total,1.e-6);
                     const auto road_height=road->elevation_mode==transport::RoadElevationMode::Fixed?
-                        std::lerp(road->fixed_elevation,road->linear_vertical_profile?road->fixed_elevation_end:
-                            road->fixed_elevation,(station+fraction*length)/std::max(total,1.e-6)):ground;
+                        std::lerp(road->fixed_elevation,road->fixed_elevation_end,
+                            road->linear_vertical_profile?road_fraction:transport::road_vertical_profile_blend(road_fraction)):ground;
                     const auto rail_height=std::max(ground,std::lerp(a.elevation,b.elevation,std::clamp(u,0.,1.)));
                     if(std::abs(road_height-rail_height)<=2.)
                         sites.push_back({x,z,road_height+1.39,std::atan2(rz,rx)});
@@ -132,6 +135,8 @@ inline bool reconcile_level_crossing_gates(std::span<const PopulationCityRailCro
             changed=changed || match+1U!=next.size();
         } else {
             const bool warning=std::any_of(trains.begin(),trains.end(),[&](const auto& train){
+                if(train.has_elevation && std::abs(static_cast<double>(train.elevation)-(site.elevation-1.39))>4.0)
+                    return false;
                 return level_crossing_requires_warning(static_cast<float>(site.x),static_cast<float>(site.z),
                     train.x,train.z,train.heading,train.length,train.speed,train.dwelling,train.signal_held);
             });

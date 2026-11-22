@@ -1,6 +1,7 @@
 #include "engine/shipping/runtime_paths.h"
 
 #include <cstdlib>
+#include <string_view>
 
 #ifdef _WIN32
 #include <Windows.h>
@@ -10,8 +11,11 @@ namespace metroplex::shipping {
 namespace {
 std::filesystem::path environment_path(const char* name) {
 #ifdef _MSC_VER
-    char* value = nullptr; std::size_t length = 0U;
-    if (_dupenv_s(&value, &length, name) == 0 && value != nullptr && length > 1U) {
+    if (name == nullptr || *name == '\0') return {};
+    std::wstring wide_name;
+    for (const unsigned char ch : std::string_view{name}) wide_name.push_back(static_cast<wchar_t>(ch));
+    wchar_t* value = nullptr; std::size_t length = 0U;
+    if (_wdupenv_s(&value, &length, wide_name.c_str()) == 0 && value != nullptr && length > 1U) {
         std::filesystem::path result{value}; std::free(value); return result;
     }
     if (value != nullptr) std::free(value);

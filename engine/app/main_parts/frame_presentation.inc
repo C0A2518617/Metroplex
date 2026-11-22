@@ -858,7 +858,8 @@
                             if(service==rail_network.services().end() || service->state!=rail::RailOperatingState::Active)continue;
                             crossing_trains.push_back({static_cast<float>(pose.x),static_cast<float>(pose.z),
                                 static_cast<float>(pose.heading_radians),static_cast<float>(service->motion.train_length_metres),
-                                static_cast<float>(pose.speed_metres_per_second),pose.dwelling,pose.signal_held});
+                                static_cast<float>(pose.speed_metres_per_second),pose.dwelling,pose.signal_held,
+                                static_cast<float>(pose.elevation),true});
                         }
                     };
                     observe(generic_rail_vehicle_runtime.poses());
@@ -3590,16 +3591,6 @@
                                 ms(natural_test_setup_finished,first_complete_at),ms(first_complete_at,gpu_complete_at),
                                 ms(gpu_complete_at,interface_input_at));
                             break;
-                        }
-#endif
-#if defined(METROPLEX_WEB_UI_AVAILABLE)
-                        if (!deferred_web_ui_warning.empty()) {
-                            MessageBoxW(window.native_handle(), deferred_web_ui_warning.c_str(),
-                                localized_wide(L"Metroplex - インターフェース復旧",
-                                    L"Metroplex - Interface recovery"), MB_OK | MB_ICONWARNING);
-                            PostMessageW(window.native_handle(), WM_CLOSE, 0, 0);
-                            web_ui_failure_reported = true;
-                            deferred_web_ui_warning.clear();
                         }
 #endif
                         last_frame_time = std::chrono::steady_clock::now();

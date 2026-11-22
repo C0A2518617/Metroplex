@@ -2909,6 +2909,10 @@ window.enrichCityArticle = (source, locale) => {
       cancelStationExtension();
       cancelStationModule();
       if (stationPreview) return;
+      const routeCancelConfirm = document.querySelector('.mp-route-sheet [data-route-action="cancel-delete-line"]');
+      if (routeCancelConfirm) { routeCancelConfirm.click(); return; }
+      const routeClose = document.querySelector('.mp-route-sheet .mp-route-sheet-close');
+      if (routeClose) { routeClose.click(); return; }
       if (window.MetroplexUI?.activeFeature() || document.getElementById('contextDock')?.classList.contains('open')) {
         window.closeConstructionUi?.();
         send({ type:'control', name:'CloseContext' });
@@ -2926,6 +2930,8 @@ window.enrichCityArticle = (source, locale) => {
       if (document.getElementById('inspectorPanel')?.classList.contains('open')) {
         send({ type:'control', name:'CloseContext' }); return;
       }
+      const trainClose = document.querySelector('.mp-selected-train .mp-train-head button:not(:disabled)');
+      if (trainClose) { trainClose.click(); return; }
       if (!document.getElementById('titleLayer')?.hidden) return;
       if (window.MetroplexRetainedConstruction?.escape()) return;
       // WebView focus must not make the menu depend on native key forwarding.

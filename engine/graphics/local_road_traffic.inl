@@ -249,7 +249,10 @@ const LocalSidewalkPath& cached_local_sidewalk_path(State& state,ActivitySource&
 
 bool local_sample_coarse(ActivitySource& source,LocalTrafficActor& resident) {
     auto& actor=resident.actor;
-    if(!sample_route(source,resident.route,actor.travelled_metres-resident.route_offset,actor.pose))return false;
+    if(!sample_route(source,resident.route,actor.travelled_metres-resident.route_offset,actor.pose)) {
+        actor.pose.segment=nullptr;
+        return false;
+    }
     actor.pose.endpoint_alpha=1.;actor.crossing=false;actor.crossing_node=0U;actor.crossing_segment=0U;
     apply_actor_road_layout(actor,source);return true;
 }
@@ -257,7 +260,10 @@ bool local_sample_coarse(ActivitySource& source,LocalTrafficActor& resident) {
 template<class State>
 bool local_sample_actor(State& state, ActivitySource& source, LocalTrafficActor& resident) {
     auto& actor=resident.actor;
-    if(!sample_route(source,resident.route,actor.travelled_metres-resident.route_offset,actor.pose))return false;
+    if(!sample_route(source,resident.route,actor.travelled_metres-resident.route_offset,actor.pose)) {
+        actor.pose.segment=nullptr;
+        return false;
+    }
     actor.pose.endpoint_alpha=1.0;
     actor.crossing=false;actor.crossing_node=0U;actor.crossing_segment=0U;
     apply_actor_road_layout(actor,source);
@@ -330,11 +336,16 @@ void update_local_traffic(State& state, ActivitySource& source, ActivityTerrain&
             static_cast<int>(std::floor(p.z/12.)))].push_back(index);
     };
     spawn_space.reserve(state.local_actors.size()+vehicles.size());
-    for(auto& [id,resident]:state.local_actors) {
+    for(auto it=state.local_actors.begin();it!=state.local_actors.end();) {
+        auto& resident=it->second;
         // Rebind to this immutable scene. A previous worker's source snapshot
         // may have been released after a road or terrain edit.
-        local_sample_coarse(source,resident);
-        if(!resident.actor.pedestrian)add_spawn(vehicle_footprint(resident.actor,terrain,true),id);
+        if(!local_sample_coarse(source,resident)) {
+            it=state.local_actors.erase(it);
+            continue;
+        }
+        if(!resident.actor.pedestrian)add_spawn(vehicle_footprint(resident.actor,terrain,true),it->first);
+        ++it;
     }
     auto admit_candidate=[&](const ActorCandidate& candidate) {
         if(auto found=state.local_actors.find(candidate.stable_id);found!=state.local_actors.end()) {

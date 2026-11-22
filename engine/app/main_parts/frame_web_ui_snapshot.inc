@@ -2209,6 +2209,7 @@
                         << ",\"musicPlayer\":{\"automatic\":" << (music_player.is_automatic() ? "true" : "false")
                         << ",\"paused\":" << (audio_system.music_paused() ? "true" : "false")
                         << ",\"track\":" << static_cast<unsigned>(audio_system.diagnostics().music_state) << "}";
+                    static std::uint64_t cached_industry_epoch = ~0ULL;
                     static std::uint64_t cached_industry_tick = ~0ULL;
                     static std::array<double, economy::FirmSectorCount> cached_industry_taxes{};
                     static std::string cached_industry_json;
@@ -2216,8 +2217,11 @@
                         visual_finance.revenue().categories[1],
                         visual_finance.revenue().categories[2],
                         visual_finance.revenue().categories[6]};
-                    if (cached_industry_json.empty() || cached_industry_tick != utility_tick ||
+                    if (cached_industry_json.empty() ||
+                        cached_industry_epoch != resident_landscape_epoch ||
+                        cached_industry_tick != utility_tick ||
                         cached_industry_taxes != current_industry_taxes) {
+                        cached_industry_epoch = resident_landscape_epoch;
                         cached_industry_tick = utility_tick;
                         cached_industry_taxes = current_industry_taxes;
                         cached_industry_json = app::industry_snapshot_json(visual_economy, current_industry_taxes);

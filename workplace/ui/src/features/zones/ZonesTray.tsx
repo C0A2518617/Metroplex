@@ -5,7 +5,7 @@ import type { ZoningState } from "../../bridge/protocol";
 import { CompactConstructionTray, type CompactItem } from "../../components/CompactConstructionTray";
 import { authoritativeSnapshotStore, sendCommand, sendControl } from "../../bridge/webViewBridge";
 import { useExternalStore } from "../../state/externalStore";
-import { useEnglishUi } from "../shared/useLocale";
+import { toUiPair, useLocale, useUiPair, type UiPairFn } from "../shared/useLocale";
 import { previewCategory, trayText } from "../shared/trayText";
 
 const categoryIds = ["residential", "commercial", "industrial", "office"] as const;
@@ -51,8 +51,11 @@ export const defaultZoneSelection = (category: ZoneCategory) => ({
   command:zoneSelectionCommand(category, 2),
 });
 
-export const zoneChoiceLabels = (category: ZoneCategory, english: boolean) =>
-  english ? zoneData[category].en : zoneData[category].ja;
+export const zoneChoiceLabels = (category: ZoneCategory, englishOrPair: boolean | UiPairFn): readonly string[] => {
+  if (typeof englishOrPair === "boolean") return englishOrPair ? zoneData[category].en : zoneData[category].ja;
+  const entry = zoneData[category];
+  return entry.ja.map((ja, idx) => englishOrPair(ja, entry.en[idx]));
+};
 
 export const resolveZoningState = (
   zoning: ZoningState | undefined,
@@ -80,10 +83,19 @@ export const resolveZoningState = (
   return { category, index, depth, paintMode };
 };
 
+const zoneCategoryPairs: Record<ZoneCategory, [string, string]> = {
+  residential:["住宅", "Residential"], commercial:["商業", "Commercial"],
+  industrial:["工業", "Industrial"], office:["オフィス", "Office"],
+};
+const paintModePairs: Record<"Brush" | "Marquee" | "Fill", [string, string]> = {
+  Brush:["ブラシ", "Brush"], Marquee:["範囲", "Marquee"], Fill:["塗りつぶし", "Fill"],
+};
+
 export function ZonesTray({ close }: FeatureProps) {
   const snapshot = useExternalStore(authoritativeSnapshotStore);
-  const english = useEnglishUi();
-  const text = trayText(english);
+  const locale = useLocale();
+  const t = useUiPair();
+  const text = trayText(t);
   const initialCategory = previewCategory(categoryIds, "residential") as ZoneCategory;
   const initialState = resolveZoningState(snapshot?.zoning, initialCategory);
   const [smart, setSmart] = useState(snapshot?.zoning?.active ? snapshot.zoning.category === "auto" : true);
@@ -97,11 +109,9 @@ export function ZonesTray({ close }: FeatureProps) {
   const industrialUnlocked = snapshot?.unlocks?.industrial === true;
   const industrialLockReason = typeof snapshot?.unlocks?.industrialReason === "string" &&
     snapshot.unlocks.industrialReason.trim() ? snapshot.unlocks.industrialReason :
-    (english ? "Industrial unlocks after reaching a milestone" : "工業はマイルストーン達成後に利用できます");
+    t("工業はマイルストーン達成後に利用できます", "Industrial unlocks after reaching a milestone");
   const availableCategoryIds = categoryIds.filter(id => id !== "industrial" || industrialUnlocked);
-  const categories = [{ id:"smart", label:english ? "Smart zoning" : "スマートゾーニング" }, ...availableCategoryIds.map((id) => ({ id, label:english ? {
-    residential:"Residential", commercial:"Commercial", industrial:"Industrial", office:"Office",
-  }[id] : { residential:"住宅", commercial:"商業", industrial:"工業", office:"オフィス" }[id] }))];
+  const categories = [{ id:"smart", label:t("スマートゾーニング", "Smart zoning") }, ...availableCategoryIds.map((id) => ({ id, label:t(zoneCategoryPairs[id][0], zoneCategoryPairs[id][1]) }))];
   useEffect(() => {
     if (category === "industrial" && !industrialUnlocked) {
       setCategory("residential");
@@ -120,15 +130,13 @@ export function ZonesTray({ close }: FeatureProps) {
     setPaintMode(next.paintMode);
   }, [snapshot?.zoning?.active, snapshot?.zoning?.category, snapshot?.zoning?.density, snapshot?.zoning?.depth,
     snapshot?.zoning?.paintMode, snapshot?.zoning?.erasing, snapshot?.zoning?.autoPreset, snapshot?.zoning?.roadside, initialCategory]);
-  const items = useMemo<CompactItem[]>(() => zoneChoiceLabels(category, english).map((label, index) => ({
+  const items = useMemo<CompactItem[]>(() => zoneChoiceLabels(category, t).map((label, index) => ({
     id:`zone.${category}.${index}`, label, price:"¥0", accent:entry.colors[index],
-    summary:english ? (index === 0 ? "Clear zoning from painted cells" :
-      "Sets land use and development intensity; height still depends on parcel size, demand and viability") :
-      (index === 0 ? "塗ったセルのゾーン指定を解除" :
-        "用途と開発強度を指定。建物の高さは敷地・需要・採算でも変わります"),
-    upkeep:"¥0", capacity:english ? "Demand based" : "需要による", footprint:english ? "Roadside grid" : "道路沿いグリッド",
-    condition:english ? "Road, power, water and sewage" : "道路・電力・上下水が開発条件",
-  })), [category, english, entry]);
+    summary:index === 0 ? t("塗ったセルのゾーン指定を解除", "Clear zoning from painted cells") :
+      t("用途と開発強度を指定。建物の高さは敷地・需要・採算でも変わります", "Sets land use and development intensity; height still depends on parcel size, demand and viability"),
+    upkeep:"¥0", capacity:t("需要による", "Demand based"), footprint:t("道路沿いグリッド", "Roadside grid"),
+    condition:t("道路・電力・上下水が開発条件", "Road, power, water and sewage"),
+  })), [category, locale, entry]);
 
   const selectCategory = (next: string) => {
     setSmart(next === "smart");
@@ -152,26 +160,26 @@ export function ZonesTray({ close }: FeatureProps) {
     const value = Math.max(1, Math.min(12, next)); setDepth(value); sendCommand("zoningDepth", { depth:value });
   };
   const assist = <div className="mp-assist-bar">
-    {smart && <ConstructionOption icon="Roadside" label={english ? "Auto-zone new roads" : "新しい道路沿いも自動指定"} aria-pressed={roadside} onClick={() => { setRoadside(!roadside); sendCommand("zoneAuto", { preset:autoPreset, roadside:!roadside, activate:false }); }} />}
-    <span className="mp-assist-label">{english ? "PAINT" : "塗り方"}</span>
-    {["Brush", "Marquee", "Fill"].map((mode) => <ConstructionOption icon={mode} label={english ? mode : { Brush:"ブラシ", Marquee:"範囲", Fill:"塗りつぶし" }[mode as "Brush"]} key={mode} className={paintMode === mode ? "active" : ""} onClick={() => { setPaintMode(mode); sendCommand("assist", { name:mode }); }} />)}
-    <span className="mp-assist-separator"/><span>{english ? "Depth" : "奥行"}</span><button onClick={() => setZoningDepth(depth - 1)}>−</button><strong>{depth}m</strong><button onClick={() => setZoningDepth(depth + 1)}>＋</button><button onClick={() => setZoningDepth(12)}>{english ? "Max" : "最大"}</button>
+    {smart && <ConstructionOption icon="Roadside" label={t("新しい道路沿いも自動指定", "Auto-zone new roads")} aria-pressed={roadside} onClick={() => { setRoadside(!roadside); sendCommand("zoneAuto", { preset:autoPreset, roadside:!roadside, activate:false }); }} />}
+    <span className="mp-assist-label">{t("塗り方", "PAINT")}</span>
+    {(["Brush", "Marquee", "Fill"] as const).map((mode) => <ConstructionOption icon={mode} label={t(paintModePairs[mode][0], paintModePairs[mode][1])} key={mode} className={paintMode === mode ? "active" : ""} onClick={() => { setPaintMode(mode); sendCommand("assist", { name:mode }); }} />)}
+    <span className="mp-assist-separator"/><span>{t("奥行", "Depth")}</span><button onClick={() => setZoningDepth(depth - 1)}>−</button><strong>{depth}m</strong><button onClick={() => setZoningDepth(depth + 1)}>＋</button><button onClick={() => setZoningDepth(12)}>{t("最大", "Max")}</button>
   </div>;
 
   useEffect(() => { if (!snapshot?.zoning?.active) sendCommand("zoneAuto", { preset:autoPreset, roadside }); }, []);
   const dev = snapshot?.development;
   const useIndex = categoryIds.indexOf(category as typeof categoryIds[number]);
   const pressure = Number(dev?.pressureByUse?.[useIndex]) || 0;
-  const statusLabel = !dev ? (english ? "Waiting for city data" : "都市データを確認中") :
-    (Number(dev.underConstruction) > 0 ? `${Number(dev.underConstruction).toLocaleString()}${english ? " buildings under construction" : "棟を建設中"}` :
-      Number(dev.zoneCells) <= 0 ? (english ? "No zones" : "ゾーンがありません") :
-      Number(dev.frontageCells) <= 0 ? (english ? "No road frontage" : "道路に接していません") :
-      Number(dev.buildings) > 0 ? `${Number(dev.buildings).toLocaleString()}${english ? " completed buildings" : "棟が完成"}` :
-      (english ? "Evaluating development" : "開発判定中"));
+  const statusLabel = !dev ? t("都市データを確認中", "Waiting for city data") :
+    (Number(dev.underConstruction) > 0 ? t(`${Number(dev.underConstruction).toLocaleString()}棟を建設中`, `${Number(dev.underConstruction).toLocaleString()} buildings under construction`) :
+      Number(dev.zoneCells) <= 0 ? t("ゾーンがありません", "No zones") :
+      Number(dev.frontageCells) <= 0 ? t("道路に接していません", "No road frontage") :
+      Number(dev.buildings) > 0 ? t(`${Number(dev.buildings).toLocaleString()}棟が完成`, `${Number(dev.buildings).toLocaleString()} completed buildings`) :
+      t("開発判定中", "Evaluating development"));
   const percent = (value: unknown) => `${Math.round(Math.max(0, Math.min(1, Number(value) || 0)) * 100)}%`;
-  const status = <><strong>{statusLabel}</strong>{dev && <span>{english ? "Pressure" : "開発圧力"} {percent(pressure)} · {english ? "Services" : "供給"} ⚡{percent(dev.powerService)} / 💧{percent(dev.waterService)} / ⇣{percent(dev.sewageService)}</span>}{snapshot?.unlocks?.industrial === false && <span>{industrialLockReason}</span>}</>;
+  const status = <><strong>{statusLabel}</strong>{dev && <span>{t("開発圧力", "Pressure")} {percent(pressure)} · {t("供給", "Services")} ⚡{percent(dev.powerService)} / 💧{percent(dev.waterService)} / ⇣{percent(dev.sewageService)}</span>}{snapshot?.unlocks?.industrial === false && <span>{industrialLockReason}</span>}</>;
 
-  return <CompactConstructionTray ariaLabel={english ? "Zoning" : "ゾーニング"} title={english ? "Zoning" : "ゾーニング"}
-    categories={categories} category={smart ? "smart" : category} onCategory={selectCategory} items={smart ? ["RCIO", "RCO", "RC"].map(preset => ({ id:`auto.${preset}`, label:`${preset}-Auto`, price:"¥0", summary:english ? "Automatically balances the selected land uses along roads according to demand." : "道路沿いに、需要に応じて選んだ用途を自動配分します。", accent:"#66cfae" })) : items} selectedId={smart ? `auto.${autoPreset}` : selectedId}
+  return <CompactConstructionTray ariaLabel={t("ゾーニング", "Zoning")} title={t("ゾーニング", "Zoning")}
+    categories={categories} category={smart ? "smart" : category} onCategory={selectCategory} items={smart ? ["RCIO", "RCO", "RC"].map(preset => ({ id:`auto.${preset}`, label:`${preset}-Auto`, price:"¥0", summary:t("道路沿いに、需要に応じて選んだ用途を自動配分します。", "Automatically balances the selected land uses along roads according to demand."), accent:"#66cfae" })) : items} selectedId={smart ? `auto.${autoPreset}` : selectedId}
     onSelect={smart ? item => { const preset = item.id.split(".")[1]; setAutoPreset(preset); sendCommand("zoneAuto", { preset, roadside }); } : select} close={close} assist={assist} status={status} {...text} />;
 }

@@ -25,19 +25,22 @@
   document.getElementById('assetBuilderTowerMk2').onclick=()=>{requestAuthoritativeDocument();send({action:'loadTowerMk2'});};
   document.getElementById('assetBuilderLoad').onclick=()=>{requestAuthoritativeDocument();send({action:'load'});};
   form.querySelectorAll('[data-asset-action]').forEach(b=>b.onclick=()=>emit(b.dataset.assetAction));
-  window.openAssetBuilder=()=>{requestAuthoritativeDocument();modal.hidden=false;send({action:'open'});};
   const launcher=document.getElementById('assetBuilderOpen');
-  launcher.onclick=window.openAssetBuilder;
-  if(new URLSearchParams(location.search).get('assetBuilder')==='1'){
-    document.getElementById('frame').hidden=true;
-    document.documentElement.classList.add('asset-builder-mode');
-    document.getElementById('assetCameraControls').hidden=false;
-    launcher.hidden=false;launcher.setAttribute('aria-hidden','false');
-    // Startup deliberately defers editor commands until the first city frame.
-    if(window.chrome?.webview && !document.getElementById('cityLoadingScreen').hidden)
-      window.addEventListener('metroplex:loadingfinished',window.openAssetBuilder,{once:true});
-    else window.openAssetBuilder();
+  if(new URLSearchParams(location.search).get('assetBuilder')!=='1'){
+    if(modal)modal.hidden=true;
+    if(launcher){launcher.hidden=true;launcher.setAttribute('aria-hidden','true');}
+    return;
   }
+  window.openAssetBuilder=()=>{requestAuthoritativeDocument();modal.hidden=false;send({action:'open'});};
+  launcher.onclick=window.openAssetBuilder;
+  document.getElementById('frame').hidden=true;
+  document.documentElement.classList.add('asset-builder-mode');
+  document.getElementById('assetCameraControls').hidden=false;
+  launcher.hidden=false;launcher.setAttribute('aria-hidden','false');
+  // Startup deliberately defers editor commands until the first city frame.
+  if(window.chrome?.webview && !document.getElementById('cityLoadingScreen').hidden)
+    window.addEventListener('metroplex:loadingfinished',window.openAssetBuilder,{once:true});
+  else window.openAssetBuilder();
   const byId=id=>document.getElementById(id);
   const componentEditor=byId('assetComponentEditor'),plan=byId('assetComponentPlan'),ctx=plan.getContext('2d');
   const kindField=byId('assetComponentKind'),extentField=byId('assetComponentExtent'),yawField=byId('assetComponentYaw');

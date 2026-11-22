@@ -92,6 +92,9 @@
                     web_world_hover=message.boolean("active").value_or(false);
                     continue;
                 }
+                if (*type == "hudReady") {
+                    continue;
+                }
                 // Gameplay commands remain blocked until the scene is resident.
                 if (startup_loading_active) continue;
                 if (*type == "nativeGlassBegin" || *type == "nativeGlassSurface" || *type == "nativeGlassCommit") {
@@ -1236,6 +1239,11 @@
                 }
                 if (*type == "roadBuilder") {
                     const auto action = message.string("action").value_or("");
+                    if (!asset_builder_mode && action != "selectAsset" &&
+                        action != "selectNarrowLane" && action != "selectStationStreet" &&
+                        action != "close") {
+                        continue;
+                    }
                     std::string builder_error;
                     if (action == "openPreset") {
                         const auto preset_name = message.string("preset").value_or("Local");

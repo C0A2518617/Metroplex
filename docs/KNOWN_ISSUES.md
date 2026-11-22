@@ -5,7 +5,8 @@ Metroplex `0.1.0`。コードまたは出荷契約で今も正しいものだけ
 ## 現行の制約
 
 - 河川段丘・湖畔盆地は地形generator V6へ移行。旧V4セーブはロードできないため、新規ワールドが必要。セーブの自動変換・削除は行わない。V1–3とHachiyo V5は対象外。
-- 本番 HUD は Microsoft Edge WebView2 Evergreen。初期化・遷移・profile 保存に失敗すると原因を表示し、機能を絞ったネイティブ UI へ切り替わる（`engine/platform/windows/webview2_host.cpp`）。
+- 本番 HUD には Microsoft Edge WebView2 Evergreen Runtime が必須（ネイティブ UI へのフォールバックは廃止）。未導入または初期化・プロファイル保存に失敗した場合は原因と公式導入/修復ページ（`https://go.microsoft.com/fwlink/p/?LinkId=2124703`）を案内して終了する（`engine/platform/windows/webview2_host.cpp`）。
+- 0.1.0 発売範囲ではエディタ（Asset Builder / Road Builder）・MOD・Workshop・Steam実績は延期のため無効化・非同梱としている（`docs/方針.md`）。
 - チュートリアル `TutorialCourse::FirstCity` が教える鉄道は各駅停車 1 系統。快速・運賃戦略・複雑な運行はこのコースの対象外（`engine/game/game_session.h`）。
 - Asset Builder の glTF / GLB / FBX はメタデータ契約のみ。プレビュー import は OBJ。Workshop 公開は未実装（`engine/assets/asset_builder.cpp`）。
 - 道路上の車・歩行者はリンク流量の表示サンプル（上限 車両 320 / 歩行者 192）。個別エージェントではない（`engine/graphics/road_activity.h`）。
@@ -27,7 +28,8 @@ Metroplex `0.1.0`。コードまたは出荷契約で今も正しいものだけ
 ## English
 
 - River-terrace/lakeside terrain now uses generator V6. V4 saves are unsupported; start a new world. Saves are not automatically migrated or deleted. V1–3 and Hachiyo V5 are unaffected by this compatibility break.
-- Full player HUD needs WebView2 Evergreen; native UI is a fallback.
+- Microsoft Edge WebView2 Evergreen Runtime is required for the player HUD (no native UI fallback). If missing or broken, Metroplex displays the error and official Microsoft installation/repair link (`https://go.microsoft.com/fwlink/p/?LinkId=2124703`) and exits cleanly.
+- Editors (Asset Builder / Road Builder), MODs, Workshop and Steam Achievements are postponed and disabled in `0.1.0`.
 - Tutorial covers one local rail service only.
 - glTF/GLB/FBX are metadata-only; OBJ is the importer; no Workshop.
 - Road cars/peds are presentation samples, not agents.

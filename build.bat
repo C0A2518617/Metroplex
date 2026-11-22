@@ -35,12 +35,12 @@ if /i "%ACTION%"=="clean" goto :clean_only
 
 rem Ninja regenerates when CMake inputs or CONFIGURE_DEPENDS glob membership
 rem changes. Reapply the preset only for an unconfigured tree or preset edits.
-python3 scripts\preset_fingerprint.py check
+call python3 scripts\preset_fingerprint.py check
 if errorlevel 1 (
   echo [Metroplex] Configuring the mandatory web-ui-release preset...
   cmake --preset web-ui-release
   if errorlevel 1 exit /b !errorlevel!
-  python3 scripts\preset_fingerprint.py write
+  call python3 scripts\preset_fingerprint.py write
   if errorlevel 1 exit /b !errorlevel!
 )
 
@@ -69,7 +69,7 @@ if errorlevel 1 exit /b !errorlevel!
 if /i "%ACTION%"=="certify-lod" goto :certify_lod
 
 echo [Metroplex] Verifying the staged Web UI...
-python3 scripts\verify_web_ui.py --build-dir build\web-ui-release
+call python3 scripts\verify_web_ui.py --build-dir build\web-ui-release
 if errorlevel 1 exit /b !errorlevel!
 
 if /i "%ACTION%"=="verify-release" goto :full_tests
@@ -95,7 +95,7 @@ if /i "%ACTION%"=="test-related" (
 for /f "delims=" %%C in ('where ctest') do if not defined CTEST_EXE set "CTEST_EXE=%%C"
 for /f "delims=" %%C in ('where cmake') do if not defined CMAKE_EXE set "CMAKE_EXE=%%C"
 if not defined CMAKE_BUILD_PARALLEL_LEVEL set "CMAKE_BUILD_PARALLEL_LEVEL=3"
-python3 scripts\run_test_tier.py !TIER! --build-dir build\web-ui-release --ctest "!CTEST_EXE!" --cmake "!CMAKE_EXE!" !TIER_MATCH!
+call python3 scripts\run_test_tier.py !TIER! --build-dir build\web-ui-release --ctest "!CTEST_EXE!" --cmake "!CMAKE_EXE!" !TIER_MATCH!
 exit /b !errorlevel!
 
 :full_tests
@@ -112,9 +112,9 @@ if /i not "%ACTION%"=="verify-release" exit /b 0
 
 :certify_lod
 echo [Metroplex] Certifying LOD with the complete display-pixel matrix...
-python3 scripts\compile_lod_assets.py --build-dir build\web-ui-release
+call python3 scripts\compile_lod_assets.py --build-dir build\web-ui-release
 if errorlevel 1 exit /b !errorlevel!
-python3 scripts\verify_bc7_textures.py --runtime build\web-ui-release\bin
+call python3 scripts\verify_bc7_textures.py --runtime build\web-ui-release\bin
 exit /b !errorlevel!
 
 :run_game

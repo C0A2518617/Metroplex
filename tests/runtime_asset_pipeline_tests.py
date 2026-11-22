@@ -78,8 +78,13 @@ class PipelineTests(unittest.TestCase):
         self.assertTrue(any(p.startswith('web_ui/portraits/') for p in paths))
         self.assertTrue(any(p.startswith('rml_construction/thumbnails/') for p in paths))
         self.assertIn('assets/audio/rail/voice_approach.wav', paths)
+        self.assertIn('assets/projects/utilities/mega_solar.massetproj', paths)
         self.assertFalse(any(p.startswith('assets/voicevox/') for p in paths))
         self.assertFalse(any(p.endswith('.prompt.txt') for p in paths))
+        package_paths = {p.as_posix() for p in inventory.required_files(package_only=True)}
+        self.assertIn('assets/projects/utilities/mega_solar.massetproj', package_paths)
+        self.assertFalse(any(p.startswith('assets/projects/buildings/') for p in package_paths))
+        self.assertFalse(any(p.startswith('assets/published/') for p in package_paths))
 
     def test_full_inventory_package_includes_all_ui_files(self):
         staged=self.root/'staged';package=self.root/'package'

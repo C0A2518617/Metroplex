@@ -1,7 +1,24 @@
 import { useEffect, useState } from "react";
 
+export type UiPairFn = (ja: string, en: string) => string;
+
+export function toUiPair(englishOrPair: boolean | UiPairFn): UiPairFn {
+  if (typeof englishOrPair === "function") return englishOrPair;
+  return (ja, en) => (englishOrPair ? en : ja);
+}
+
+export function resolveUiPair(locale?: string): UiPairFn {
+  const active = locale ?? (typeof window !== "undefined" ? window.MetroplexI18n?.locale : undefined) ?? "ja-JP";
+  return (ja: string, en: string) => {
+    if (typeof window !== "undefined" && typeof window.MetroplexI18n?.pair === "function") {
+      return window.MetroplexI18n.pair(ja, en);
+    }
+    return active.toLowerCase().startsWith("ja") ? ja : en;
+  };
+}
+
 export function useLocale(): string {
-  const read = () => window.MetroplexI18n?.locale || "ja-JP";
+  const read = () => (typeof window !== "undefined" ? window.MetroplexI18n?.locale : undefined) || "ja-JP";
   const [locale, setLocale] = useState(read);
   useEffect(() => {
     const update = () => setLocale(read());
@@ -16,10 +33,7 @@ export function useEnglishUi(): boolean {
   return !locale.toLowerCase().startsWith("ja");
 }
 
-export function useUiPair(): (ja: string, en: string) => string {
+export function useUiPair(): UiPairFn {
   const locale = useLocale();
-  return (ja: string, en: string) => {
-    if (window.MetroplexI18n?.pair) return window.MetroplexI18n.pair(ja, en);
-    return locale.toLowerCase().startsWith("ja") ? ja : en;
-  };
+  return resolveUiPair(locale);
 }

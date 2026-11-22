@@ -233,6 +233,7 @@ struct StationPedestrianRuntime::Impl {
         std::array<Exchange,4U> exchange{};
         bool initialized=false;
         std::uint64_t last_spawn_tick=0U;
+        std::uint64_t local_env_key=0U;
         // Single-file stairs, bridge, gate and platform aisle: one stream may
         // enter at a time. Once the other stream waits, admissions stop until
         // the current stream has cleared. This prevents opposing deadlocks.
@@ -550,7 +551,51 @@ void StationPedestrianRuntime::synchronize(const RailNetwork& network,const tran
     bool changed=!was_valid;
     for(const auto& station:network.stations()) {
         if(r.stations.size()>=r.config.maximum_stations)break;
-        Impl::Station s;s.id=station.id;s.layout=station.layout;s.tracks=rail_station_spec(station).tracks;s.authority_signature=station_service_key(network,station.id);
+        const double local_radius=std::max(180.,station.platform_length_metres+96.);
+        std::uint64_t env_key=rail_key;
+        mix(env_key,station.id);
+        for(int gz=-1;gz<=1;++gz)for(int gx=-1;gx<=1;++gx)
+            number(env_key,terrain.sample_render_height(station.x+gx*24.,station.z+gz*24.));
+        auto nearby_roads=roads.segments_in_bounds({station.x-local_radius,station.z-local_radius},
+            {station.x+local_radius,station.z+local_radius});
+        std::sort(nearby_roads.begin(),nearby_roads.end());
+        nearby_roads.erase(std::unique(nearby_roads.begin(),nearby_roads.end()),nearby_roads.end());
+        for(const auto seg_id:nearby_roads) {
+            mix(env_key,seg_id);
+            const auto* seg=roads.find_segment(seg_id);
+            if(!seg)continue;
+            mix(env_key,static_cast<std::uint64_t>(seg->profile));
+            mix(env_key,static_cast<std::uint64_t>(seg->grade));
+            mix(env_key,static_cast<std::uint64_t>(seg->elevation_mode));
+            mix(env_key,seg->linear_vertical_profile);
+            number(env_key,seg->fixed_elevation);number(env_key,seg->fixed_elevation_end);
+            if(const auto* fn=roads.find_node(seg->from_node)){number(env_key,fn->position.x);number(env_key,fn->position.y);}
+            if(const auto* tn=roads.find_node(seg->to_node)){number(env_key,tn->position.x);number(env_key,tn->position.y);}
+            for(const auto& gp:seg->geometry){number(env_key,gp.x);number(env_key,gp.y);}
+            const auto bind_it=std::find_if(bindings.begin(),bindings.end(),[seg_id](const auto& b){return b.segment_id==seg_id;});
+            mix(env_key,bind_it==bindings.end()?0U:reinterpret_cast<std::uintptr_t>(bind_it->runtime));
+        }
+        for(const auto& box:forbidden_obstacles) {
+            const double half_extent=0.5*(box.width+box.depth)+4.;
+            if(std::abs(box.center_x-station.x)<=local_radius+half_extent &&
+               std::abs(box.center_z-station.z)<=local_radius+half_extent) {
+                number(env_key,box.center_x);number(env_key,box.center_z);
+                number(env_key,box.width);number(env_key,box.depth);number(env_key,box.rotation);
+            }
+        }
+        for(const auto& access:driveway_accesses) {
+            if(std::binary_search(nearby_roads.begin(),nearby_roads.end(),access.segment_id)) {
+                mix(env_key,access.segment_id);number(env_key,access.center.x);
+                number(env_key,access.center.y);number(env_key,access.width);
+            }
+        }
+        const auto old=std::find_if(previous.begin(),previous.end(),[&](const auto& value){return value.id==station.id;});
+        if(was_valid&&old!=previous.end()&&old->local_env_key==env_key) {
+            retained.push_back(station.id);
+            r.stations.push_back(std::move(*old));
+            continue;
+        }
+        Impl::Station s;s.id=station.id;s.layout=station.layout;s.tracks=rail_station_spec(station).tracks;s.authority_signature=station_service_key(network,station.id);s.local_env_key=env_key;
         const auto elevation=rail::station_formation_elevation(network,station,&terrain);
         s.routes=make_station_pedestrian_routes(r.physical,station,network.station_heading_radians(station.id),elevation,&roads,&terrain,bindings,forbidden_obstacles,&network,driveway_accesses);
         if(s.routes.definition.nodes.empty())s.support=StationPedestrianSupport::UnsupportedLayout;
@@ -571,13 +616,12 @@ void StationPedestrianRuntime::synchronize(const RailNetwork& network,const tran
             known=true;
         }
         if(!known&&(s.support==StationPedestrianSupport::Connected||s.support==StationPedestrianSupport::WaitingFallback))s.support=StationPedestrianSupport::NoKnownFormation;
-        const auto old=std::find_if(previous.begin(),previous.end(),[&](const auto& value){return value.id==s.id;});
         if(was_valid&&old!=previous.end()&&old->routes.signature==s.routes.signature&&
             old->support==s.support&&old->authority_signature==s.authority_signature) {
             // Global building/terrain revisions can change far from this
             // station. Preserve stable people, queue reservations and stream
             // ownership when its complete local route/service contract agrees.
-            retained.push_back(s.id);s=std::move(*old);
+            retained.push_back(s.id);s=std::move(*old);s.local_env_key=env_key;
         } else {
             changed=true;
             // Compare the complete route/service contract before resolving

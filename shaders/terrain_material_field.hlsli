@@ -90,7 +90,7 @@ float applyTerrainMaterialField(inout PixelInput input, float seaLevel) {
             const float underwater=1.0f-smoothstep(-.02f,.02f,aboveWater);
             const float deep=smoothstep(-.05f,-.40f,aboveWater);
             // Seabed (ocean type) below the waterline, ordinary beach above.
-            input.waterKindWeights=terrainSurfaceWaterWeights(underwater>.5f ? 1U : 0U);
+            input.waterKindWeights=lerp(terrainSurfaceWaterWeights(0U),terrainSurfaceWaterWeights(1U),underwater);
             input.materialAux.x=lerp(min(input.materialAux.x,.55f),1.0f,deep);
         }
     }

@@ -183,10 +183,10 @@ CitySaveRotationResult rotate_city_save(const std::filesystem::path& source,
     ec.clear();
     std::filesystem::copy_file(*selected,staging,
         std::filesystem::copy_options::overwrite_existing,ec);
-    // copy_file completion and equal length cannot prove content identity.
-    // Fully decode the durable staging copy before it is allowed to replace a
-    // user generation; correctness takes priority over rotation throughput.
-    if (ec || !flush_city_file(staging) || !validate_city_file(staging)) {
+    // *selected was already fully decoded above; flushing the staging copy and
+    // verifying byte-for-byte identity proves content integrity without a
+    // redundant full-world decode during autosave rotation.
+    if (ec || !flush_city_file(staging) || !files_identical(*selected, staging)) {
         ec.clear();
         (void)std::filesystem::remove(staging,ec);
         if (error != nullptr) *error="cannot stage verified autosave generation";
@@ -227,7 +227,9 @@ bool load_city(const std::filesystem::path& path, CitySaveState& state, std::str
     // Reject forged lengths before allocating either component.
     if (session_size + world_size != static_cast<std::uint64_t>(file_size) - header_size)
         return fail(error, "city save component lengths do not match file size");
-    budget.bytes(session_size + world_size);
+    // Charge only the session stream here; persistence::load_world charges
+    // world_size against the shared budget when allocating the world buffer.
+    budget.bytes(session_size);
     // Session format caps every vector at 256 and every string at 4096.
     // Reserve the full bounded schema even for truncated input: a forged count
     // can otherwise allocate more than a multiple of the tiny input size.

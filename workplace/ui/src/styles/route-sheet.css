@@ -73,6 +73,20 @@
   font-size:var(--mp-type-title);
 }
 .mp-route-sheet-note { margin:0; padding:6px 12px; color:#ffd095; background:rgba(255,208,149,.07); }
+.mp-route-sheet-confirm {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:8px 12px;
+  background:rgba(220,76,58,.14);
+  border-bottom:1px solid rgba(255,150,130,.28);
+}
+.mp-route-sheet-confirm span { flex:1 1 auto; color:#ffd8ce; }
+.mp-route-sheet-confirm button.danger {
+  background:rgba(205,62,48,.82);
+  border-color:rgba(255,165,150,.45);
+  color:#fff;
+}
 .mp-route-sheet-body {
   min-height:0;
   flex:1 1 auto;

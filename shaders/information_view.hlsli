@@ -14,9 +14,11 @@ uint informationCellHash(uint2 key) {
     return h;
 }
 uint4 informationCell(int2 coordinate,uint4 header,out float4 average) {
-    uint slot=informationCellHash(asuint(coordinate))&header.x;
     average=0;
-    [loop] for(uint probe=0;probe<=header.x;++probe) {
+    if(header.x==0xFFFFFFFFU) return 0;
+    uint slot=informationCellHash(asuint(coordinate))&header.x;
+    const uint maxProbes=min(header.x,65535U);
+    [loop] for(uint probe=0;probe<=maxProbes;++probe) {
         const uint address=header.y+slot*32U;
         const uint4 entry=informationRegions.Load4(address);
         if(entry.w==0U) return 0;

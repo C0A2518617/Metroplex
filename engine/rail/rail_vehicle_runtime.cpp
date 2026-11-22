@@ -1112,7 +1112,7 @@ std::vector<RailVehicleStopEstimate> RailVehicleRuntime::station_timeline(
         RailVehicleStopEstimate row{};
         row.station_id = plan.source_stops[i];
         row.track_index = plan.public_edges_are_double_track_centrelines ?
-            state.trainset_index & 1U : plan.source_stop_points[i].track_index;
+            (state.travelling_forward ? 0U : 1U) : plan.source_stop_points[i].track_index;
         if (pose.dwelling && row.station_id == state.dwelling_station_id) {
             row.status = RailVehicleStopStatus::Current;
             row.eta_seconds = 0.0;
@@ -1180,7 +1180,8 @@ std::vector<RailVehicleStationApproach> RailVehicleRuntime::station_approaches(
         // is never an arriving train. Through trains remain warned until the
         // rear of the formation clears the far end of the actual platform.
         if (passage.stopping ? distance <= position_epsilon : distance < -passage.tail_clearance_metres) continue;
-        const auto track = plan.public_edges_are_double_track_centrelines ? state.trainset_index & 1U : passage.track_index;
+        const auto track = plan.public_edges_are_double_track_centrelines ?
+            (state.travelling_forward ? 0U : 1U) : passage.track_index;
         const auto existing = std::find_if(result.begin(), result.end(), [&](const auto& value) {
             return value.station_id == passage.station_id && value.track_index == track;
         });
@@ -1568,6 +1569,8 @@ void RailVehicleRuntime::compute_movement_authorities() noexcept {
 
         const double lookahead = std::max(400.0,
             plan.motion.train_length_metres * 2.0 + config_.minimum_train_separation_metres * 2.0);
+        const double single_track_corridor_lookahead = !plan.public_edges_are_double_track_centrelines ?
+            std::max(lookahead, 3200.0) : lookahead;
         const auto& first_seg = plan.segments[follower.route_index];
         const double follower_offset = follower.travelling_forward ?
             follower.metres_along_route_edge :
@@ -1575,8 +1578,11 @@ void RailVehicleRuntime::compute_movement_authorities() noexcept {
         double dist_to_seg_entry = -follower_offset;
         std::size_t seg_idx = follower.route_index;
         const std::size_t last_idx = plan.segments.size() - 1U;
+        bool passed_station_turnout = false;
         for (std::size_t step = 0U; step < plan.segments.size(); ++step) {
             const auto& seg = plan.segments[seg_idx];
+            const bool beyond_same_dir_lookahead =
+                dist_to_seg_entry - plan.motion.train_length_metres * 0.5 > lookahead;
             if (!seg.legacy_station_access) {
                 const bool seg_from_edge_origin =
                     (follower.travelling_forward == seg.starts_at_edge_from);
@@ -1590,7 +1596,9 @@ void RailVehicleRuntime::compute_movement_authorities() noexcept {
                     const auto& other_state = states_[other];
                     const bool other_inactive =
                         other_state.status == RailVehicleStatus::ServiceInactive;
-                    if (other_plan_index == plan_index && !other_inactive) continue;
+                    if (other_plan_index == plan_index && !other_inactive &&
+                        (plan.public_edges_are_double_track_centrelines ||
+                            other_state.travelling_forward == follower.travelling_forward)) continue;
                     if (other_state.route_index >= other_plan.segments.size()) continue;
                     const auto& other_seg = other_plan.segments[other_state.route_index];
                     if (other_seg.legacy_station_access || other_seg.edge_id != seg.edge_id)
@@ -1598,7 +1606,7 @@ void RailVehicleRuntime::compute_movement_authorities() noexcept {
 
                     if (plan.public_edges_are_double_track_centrelines &&
                         other_plan.public_edges_are_double_track_centrelines &&
-                        ((follower.trainset_index & 1U) != (other_state.trainset_index & 1U))) {
+                        (follower.travelling_forward != other_state.travelling_forward)) {
                         continue;
                     }
 
@@ -1616,13 +1624,13 @@ void RailVehicleRuntime::compute_movement_authorities() noexcept {
                     const bool opposing = !other_inactive &&
                         (seg_from_edge_origin != other_from_edge_origin);
                     if (!opposing || other_inactive) {
-                        if (center_ahead > position_epsilon) {
+                        if (!beyond_same_dir_lookahead && center_ahead > position_epsilon) {
                             const double authority = center_ahead - combined_half_lengths -
                                 config_.minimum_train_separation_metres;
                             movement_authorities_[vehicle] = std::min(
                                 movement_authorities_[vehicle], std::max(0.0, authority));
                         }
-                    } else if (!plan.public_edges_are_double_track_centrelines) {
+                    } else if (!plan.public_edges_are_double_track_centrelines && !passed_station_turnout) {
                         if (step > 0U) {
                             const double dist_front_to_entry = dist_to_seg_entry -
                                 plan.motion.train_length_metres * 0.5;
@@ -1639,8 +1647,11 @@ void RailVehicleRuntime::compute_movement_authorities() noexcept {
                     }
                 }
             }
+            const auto& exit_station = follower.travelling_forward ? seg.end_station : seg.start_station;
+            if (exit_station.station_id != 0U) passed_station_turnout = true;
             dist_to_seg_entry += seg.length;
-            if (dist_to_seg_entry - plan.motion.train_length_metres * 0.5 > lookahead) break;
+            if (dist_to_seg_entry - plan.motion.train_length_metres * 0.5 > single_track_corridor_lookahead ||
+                (beyond_same_dir_lookahead && passed_station_turnout)) break;
             if (follower.travelling_forward) {
                 if (seg_idx < last_idx) ++seg_idx;
                 else if (plan.circular) seg_idx = 0U;
@@ -2008,7 +2019,7 @@ void RailVehicleRuntime::update_pose(const RailNetwork& network, const RoutePlan
     // Legacy city fixtures store a single public corridor centreline while
     // the rail renderer emits its two actual tracks at +/-1.55 m. Select the
     // same deterministic directional track for the authoritative vehicle.
-    const std::uint32_t visual_track_index = state.trainset_index & 1U;
+    const std::uint32_t visual_track_index = state.travelling_forward ? 0U : 1U;
     if (plan.public_edges_are_double_track_centrelines && !edge->station_internal) {
         double axis_x = to->x - from->x;
         double axis_z = to->z - from->z;

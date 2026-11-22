@@ -15,5 +15,33 @@
 }
 
 :root {
-  --mp-font-ui: "Inter", "Noto Sans JP", "Segoe UI", "Yu Gothic UI", "Microsoft YaHei UI", "Microsoft JhengHei UI", "Malgun Gothic", "Leelawadee UI", "Tahoma", sans-serif;
+  --mp-font-ui: "Inter", "Noto Sans JP", "Segoe UI Variable", "Segoe UI", "Yu Gothic UI", "Microsoft YaHei UI", "Microsoft JhengHei UI", "Malgun Gothic", "Leelawadee UI", "Tahoma", sans-serif;
+}
+
+:root:lang(zh-CN),
+:root:lang(zh-Hans) {
+  --mp-font-ui: "Inter", "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans JP", "Segoe UI", sans-serif;
+}
+
+:root:lang(zh-TW),
+:root:lang(zh-Hant) {
+  --mp-font-ui: "Inter", "Noto Sans TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans JP", "Segoe UI", sans-serif;
+}
+
+:root:lang(ko),
+:root:lang(ko-KR) {
+  --mp-font-ui: "Inter", "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans JP", "Segoe UI", sans-serif;
+}
+
+:root:lang(th),
+:root:lang(th-TH) {
+  --mp-font-ui: "Inter", "Noto Sans Thai", "Leelawadee UI", "Tahoma", "Noto Sans JP", "Segoe UI", sans-serif;
+}
+
+:root:lang(ru),
+:root:lang(uk),
+:root:lang(bg),
+:root:lang(el),
+:root:lang(vi) {
+  --mp-font-ui: "Inter", "Segoe UI Variable", "Segoe UI", "Noto Sans", "Noto Sans JP", "Tahoma", sans-serif;
 }

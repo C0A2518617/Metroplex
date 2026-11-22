@@ -38,7 +38,7 @@ std::string result_text(HRESULT result) {
 
 } // namespace
 
-struct WebView2Host::Impl {
+struct WebView2Host::Impl : std::enable_shared_from_this<WebView2Host::Impl> {
     HWND parent = nullptr;
     std::filesystem::path document;
     std::filesystem::path user_data_folder;
@@ -48,6 +48,12 @@ struct WebView2Host::Impl {
     ComPtr<ICoreWebView2Environment> environment;
     ComPtr<ICoreWebView2Controller> controller;
     ComPtr<ICoreWebView2> webview;
+    EventRegistrationToken navigation_starting_token{};
+    EventRegistrationToken navigation_completed_token{};
+    EventRegistrationToken process_failed_token{};
+    EventRegistrationToken new_window_token{};
+    EventRegistrationToken message_token{};
+    bool has_event_tokens = false;
     std::string error;
     std::uint32_t width = 1U;
     std::uint32_t height = 1U;
@@ -139,59 +145,66 @@ struct WebView2Host::Impl {
             return S_OK;
         }
 
-        EventRegistrationToken navigation_starting_token{};
+        const std::weak_ptr<Impl> weak = weak_from_this();
         const auto navigation_starting = Callback<ICoreWebView2NavigationStartingEventHandler>(
-            [this](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
-                if (closing || args == nullptr) return S_OK;
-                wchar_t* uri = nullptr;
-                if (FAILED(args->get_Uri(&uri)) || uri == nullptr) return S_OK;
-                const std::wstring_view value(uri);
-                const bool trusted = value.starts_with(web_ui_origin);
-                CoTaskMemFree(uri);
-                if (!trusted) {
-                    args->put_Cancel(TRUE);
-                    core::log(core::LogLevel::Warning,
-                        "Web UI blocked navigation outside metroplex.local");
-                } else {
-                    status = WebView2Host::Status::Starting;
-                    hud_mounted = false;
-                    started_at = std::chrono::steady_clock::now();
-                }
+            [weak](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
+                try {
+                    const auto self = weak.lock();
+                    if (!self || self->closing || args == nullptr) return S_OK;
+                    wchar_t* uri = nullptr;
+                    if (FAILED(args->get_Uri(&uri)) || uri == nullptr) return S_OK;
+                    const std::wstring_view value(uri);
+                    const bool trusted = value.starts_with(web_ui_origin);
+                    CoTaskMemFree(uri);
+                    if (!trusted) {
+                        args->put_Cancel(TRUE);
+                        core::log(core::LogLevel::Warning,
+                            "Web UI blocked navigation outside metroplex.local");
+                    } else {
+                        self->status = WebView2Host::Status::Starting;
+                        self->hud_mounted = false;
+                        self->started_at = std::chrono::steady_clock::now();
+                    }
+                } catch (...) {}
                 return S_OK;
             });
         webview->add_NavigationStarting(navigation_starting.Get(),
             &navigation_starting_token);
 
-        EventRegistrationToken navigation_completed_token{};
         const auto navigation_completed = Callback<ICoreWebView2NavigationCompletedEventHandler>(
-            [this](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* args) -> HRESULT {
-                if (closing || args == nullptr) return S_OK;
-                BOOL succeeded = FALSE;
-                if (FAILED(args->get_IsSuccess(&succeeded)) || !succeeded) {
-                    COREWEBVIEW2_WEB_ERROR_STATUS status_code{};
-                    (void)args->get_WebErrorStatus(&status_code);
-                    fail("Document navigation failed (WebView2 status " +
-                        std::to_string(static_cast<unsigned>(status_code)) + ")");
-                }
+            [weak](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* args) -> HRESULT {
+                try {
+                    const auto self = weak.lock();
+                    if (!self || self->closing || args == nullptr) return S_OK;
+                    BOOL succeeded = FALSE;
+                    if (FAILED(args->get_IsSuccess(&succeeded)) || !succeeded) {
+                        COREWEBVIEW2_WEB_ERROR_STATUS status_code{};
+                        (void)args->get_WebErrorStatus(&status_code);
+                        self->fail("Document navigation failed (WebView2 status " +
+                            std::to_string(static_cast<unsigned>(status_code)) + ")");
+                    }
+                } catch (...) {}
                 return S_OK;
             });
         webview->add_NavigationCompleted(navigation_completed.Get(),
             &navigation_completed_token);
 
-        EventRegistrationToken process_failed_token{};
         const auto process_failed = Callback<ICoreWebView2ProcessFailedEventHandler>(
-            [this](ICoreWebView2*, ICoreWebView2ProcessFailedEventArgs* args) -> HRESULT {
-                if (closing || args == nullptr) return S_OK;
-                COREWEBVIEW2_PROCESS_FAILED_KIND kind{};
-                if (FAILED(args->get_ProcessFailedKind(&kind))) return S_OK;
-                // GPU and utility subprocesses recover inside WebView2. Losing
-                // the browser or document renderer requires the native fallback.
-                if (kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED ||
-                    kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED ||
-                    kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE) {
-                    fail("WebView2 process failed (kind " +
-                        std::to_string(static_cast<unsigned>(kind)) + ")");
-                }
+            [weak](ICoreWebView2*, ICoreWebView2ProcessFailedEventArgs* args) -> HRESULT {
+                try {
+                    const auto self = weak.lock();
+                    if (!self || self->closing || args == nullptr) return S_OK;
+                    COREWEBVIEW2_PROCESS_FAILED_KIND kind{};
+                    if (FAILED(args->get_ProcessFailedKind(&kind))) return S_OK;
+                    // GPU and utility subprocesses recover inside WebView2. Losing
+                    // the browser or document renderer requires restart/recovery.
+                    if (kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED ||
+                        kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED ||
+                        kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE) {
+                        self->fail("WebView2 process failed (kind " +
+                            std::to_string(static_cast<unsigned>(kind)) + ")");
+                    }
+                } catch (...) {}
                 return S_OK;
             });
         if (FAILED(webview->add_ProcessFailed(process_failed.Get(), &process_failed_token))) {
@@ -199,7 +212,6 @@ struct WebView2Host::Impl {
             return S_OK;
         }
 
-        EventRegistrationToken new_window_token{};
         const auto new_window = Callback<ICoreWebView2NewWindowRequestedEventHandler>(
             [](ICoreWebView2*, ICoreWebView2NewWindowRequestedEventArgs* args) -> HRESULT {
                 if (args != nullptr) args->put_Handled(TRUE);
@@ -209,42 +221,45 @@ struct WebView2Host::Impl {
             });
         webview->add_NewWindowRequested(new_window.Get(), &new_window_token);
 
-        EventRegistrationToken token{};
         const auto message_handler = Callback<ICoreWebView2WebMessageReceivedEventHandler>(
-            [this](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* args) -> HRESULT {
-                if (closing || status == WebView2Host::Status::Failed || args == nullptr) return S_OK;
-                wchar_t* source = nullptr;
-                if (FAILED(args->get_Source(&source)) || source == nullptr) return S_OK;
-                const std::wstring_view source_view(source);
-                const bool trusted = source_view.starts_with(web_ui_origin);
-                CoTaskMemFree(source);
-                if (!trusted) return S_OK;
-                wchar_t* json = nullptr;
-                if (FAILED(args->get_WebMessageAsJson(&json)) || json == nullptr) return S_OK;
-                const int count = WideCharToMultiByte(CP_UTF8, 0, json, -1, nullptr, 0, nullptr, nullptr);
-                std::string utf8;
-                if (count > 1) {
-                    utf8.resize(static_cast<std::size_t>(count));
-                    WideCharToMultiByte(CP_UTF8, 0, json, -1, utf8.data(), count, nullptr, nullptr);
-                    utf8.pop_back();
-                }
-                CoTaskMemFree(json);
-                auto validation = ui::validate_web_message(utf8);
-                if (!validation.accepted) {
-                    core::log_format(core::LogLevel::Warning,
-                        "Web UI rejected message: {}", validation.error);
-                    return S_OK;
-                }
-                if (validation.type == "ready" && status == WebView2Host::Status::Starting) {
-                    status = WebView2Host::Status::Ready;
-                    error.clear();
-                }
-                if (validation.type == "hudReady" && status == WebView2Host::Status::Ready)
-                    hud_mounted = true;
-                if (on_message) on_message(std::move(*validation.command));
+            [weak](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* args) -> HRESULT {
+                try {
+                    const auto self = weak.lock();
+                    if (!self || self->closing || self->status == WebView2Host::Status::Failed || args == nullptr) return S_OK;
+                    wchar_t* source = nullptr;
+                    if (FAILED(args->get_Source(&source)) || source == nullptr) return S_OK;
+                    const std::wstring_view source_view(source);
+                    const bool trusted = source_view.starts_with(web_ui_origin);
+                    CoTaskMemFree(source);
+                    if (!trusted) return S_OK;
+                    wchar_t* json = nullptr;
+                    if (FAILED(args->get_WebMessageAsJson(&json)) || json == nullptr) return S_OK;
+                    const int count = WideCharToMultiByte(CP_UTF8, 0, json, -1, nullptr, 0, nullptr, nullptr);
+                    std::string utf8;
+                    if (count > 1) {
+                        utf8.resize(static_cast<std::size_t>(count));
+                        WideCharToMultiByte(CP_UTF8, 0, json, -1, utf8.data(), count, nullptr, nullptr);
+                        utf8.pop_back();
+                    }
+                    CoTaskMemFree(json);
+                    auto validation = ui::validate_web_message(utf8);
+                    if (!validation.accepted) {
+                        core::log_format(core::LogLevel::Warning,
+                            "Web UI rejected message: {}", validation.error);
+                        return S_OK;
+                    }
+                    if (validation.type == "ready" && self->status == WebView2Host::Status::Starting) {
+                        self->status = WebView2Host::Status::Ready;
+                        self->error.clear();
+                    }
+                    if (validation.type == "hudReady" && self->status == WebView2Host::Status::Ready)
+                        self->hud_mounted = true;
+                    if (self->on_message) self->on_message(std::move(*validation.command));
+                } catch (...) {}
                 return S_OK;
             });
-        webview->add_WebMessageReceived(message_handler.Get(), &token);
+        webview->add_WebMessageReceived(message_handler.Get(), &message_token);
+        has_event_tokens = true;
 
         apply_bounds();
         controller->put_IsVisible(visible ? TRUE : FALSE);
@@ -256,7 +271,7 @@ struct WebView2Host::Impl {
         }
         const HRESULT navigation = webview->Navigate(uri.c_str());
         if (FAILED(navigation)) fail("Navigation failed: " + result_text(navigation));
-        else core::log_format(core::LogLevel::Info, "Web UI loaded {}", document.string());
+        else core::log_format(core::LogLevel::Info, "Web UI loaded {}", document.u8string().size() ? std::string(reinterpret_cast<const char*>(document.u8string().data()), document.u8string().size()) : std::string{});
         return S_OK;
     }
 };
@@ -368,13 +383,17 @@ bool WebView2Host::post_json(std::string_view json) noexcept {
     const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, json.data(),
         static_cast<int>(json.size()), nullptr, 0);
     if (count <= 0) return false;
-    static thread_local std::wstring wide;
-    if (static_cast<int>(wide.capacity()) < count)
-        wide.reserve(std::max<std::size_t>(static_cast<std::size_t>(count) + (static_cast<std::size_t>(count) >> 1U), 4096U));
-    wide.resize(static_cast<std::size_t>(count));
-    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, json.data(),
-        static_cast<int>(json.size()), wide.data(), count);
-    return SUCCEEDED(impl_->webview->PostWebMessageAsJson(wide.c_str()));
+    try {
+        static thread_local std::wstring wide;
+        if (static_cast<int>(wide.capacity()) < count)
+            wide.reserve(std::max<std::size_t>(static_cast<std::size_t>(count) + (static_cast<std::size_t>(count) >> 1U), 4096U));
+        wide.resize(static_cast<std::size_t>(count));
+        MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, json.data(),
+            static_cast<int>(json.size()), wide.data(), count);
+        return SUCCEEDED(impl_->webview->PostWebMessageAsJson(wide.c_str()));
+    } catch (...) {
+        return false;
+    }
 }
 
 void WebView2Host::set_visible(bool visible) noexcept {
@@ -405,18 +424,21 @@ bool WebView2Host::request_preview_capture(
         return false;
     }
     impl_->preview_capture_pending = true;
+    const std::weak_ptr<Impl> pending = impl_;
     const auto handler = Callback<ICoreWebView2CapturePreviewCompletedHandler>(
-        [this](HRESULT result) -> HRESULT {
-            if (impl_->closing) return S_OK;
+        [pending](HRESULT result) -> HRESULT {
+            try {
+            const auto self = pending.lock();
+            if (!self || self->closing) return S_OK;
             const auto completed_started = std::chrono::steady_clock::now();
             PreviewCaptureResult capture{};
-            capture.path = impl_->preview_capture_path;
-            if (SUCCEEDED(result) && impl_->preview_capture_stream) {
+            capture.path = self->preview_capture_path;
+            if (SUCCEEDED(result) && self->preview_capture_stream) {
                 LARGE_INTEGER zero{};
                 STATSTG statistics{};
-                const bool readable = SUCCEEDED(impl_->preview_capture_stream->Seek(
+                const bool readable = SUCCEEDED(self->preview_capture_stream->Seek(
                         zero, STREAM_SEEK_SET, nullptr)) &&
-                    SUCCEEDED(impl_->preview_capture_stream->Stat(
+                    SUCCEEDED(self->preview_capture_stream->Stat(
                         &statistics, STATFLAG_NONAME)) &&
                     statistics.cbSize.QuadPart > 0 &&
                     statistics.cbSize.QuadPart <= 64U * 1024U * 1024U;
@@ -425,14 +447,14 @@ bool WebView2Host::request_preview_capture(
                         statistics.cbSize.QuadPart);
                     std::vector<std::byte> bytes(size);
                     ULONG read = 0U;
-                    if (SUCCEEDED(impl_->preview_capture_stream->Read(
+                    if (SUCCEEDED(self->preview_capture_stream->Read(
                             bytes.data(), static_cast<ULONG>(bytes.size()), &read)) &&
                         read == bytes.size()) {
                         // COM and the HGLOBAL stream stay on their owner STA.
                         // The one bounded writer owns only copied bytes/path;
                         // filesystem/antivirus latency must not stall DispatchMessage.
                         try {
-                            impl_->preview_write = std::async(std::launch::async,
+                            self->preview_write = std::async(std::launch::async,
                                 [path = capture.path, bytes = std::move(bytes)] {
                                     PreviewCaptureResult written{false, path, {}};
                                     std::error_code directory_error;
@@ -465,15 +487,16 @@ bool WebView2Host::request_preview_capture(
                 capture.error = "WebView CapturePreview failed: " +
                     result_text(result);
             }
-            if (!impl_->preview_write.valid()) {
-                impl_->preview_capture_result = std::move(capture);
-                impl_->preview_capture_pending = false;
+            if (!self->preview_write.valid()) {
+                self->preview_capture_result = std::move(capture);
+                self->preview_capture_pending = false;
             }
-            impl_->preview_capture_stream.Reset();
+            self->preview_capture_stream.Reset();
             const auto completed_ms = std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - completed_started).count();
             if (completed_ms > 4.0) core::log_format(core::LogLevel::Info,
                 "Slow Web UI preview completion ms={}", completed_ms);
+            } catch (...) {}
             return S_OK;
         });
     const HRESULT request = impl_->webview->CapturePreview(
@@ -506,6 +529,14 @@ void WebView2Host::close() noexcept {
     impl_->finish_preview_write(true);
     impl_->preview_capture_stream.Reset();
     impl_->preview_capture_pending = false;
+    if (impl_->webview && impl_->has_event_tokens) {
+        (void)impl_->webview->remove_NavigationStarting(impl_->navigation_starting_token);
+        (void)impl_->webview->remove_NavigationCompleted(impl_->navigation_completed_token);
+        (void)impl_->webview->remove_ProcessFailed(impl_->process_failed_token);
+        (void)impl_->webview->remove_NewWindowRequested(impl_->new_window_token);
+        (void)impl_->webview->remove_WebMessageReceived(impl_->message_token);
+        impl_->has_event_tokens = false;
+    }
     if (impl_->controller) impl_->controller->Close();
     impl_->webview.Reset();
     impl_->controller.Reset();

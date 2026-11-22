@@ -247,15 +247,23 @@ describe("route sheet", () => {
     ]);
   });
 
-  it("confirms before deleting the last type and then deletes the line", () => {
+  it("confirms inline before deleting the last type and then deletes the line", () => {
     const single = model([local]);
     const menu = () => view({ editing:null, menu:{ serviceId:21 } }, single);
-    confirm.mockReturnValueOnce(false);
     action(menu(), "delete").props.onClick!();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(setUi).toHaveBeenLastCalledWith({ editing:null, menu:null, confirmDeleteLine:21 });
     expect(commands()).toEqual([]);
     expect(close).not.toHaveBeenCalled();
-    action(menu(), "delete").props.onClick!();
-    expect(confirm).toHaveBeenCalledTimes(2);
+
+    const confirming = () => view({ editing:null, menu:null, confirmDeleteLine:21 }, single);
+    expect(renderToStaticMarkup(confirming())).toContain("最後の種別です");
+    action(confirming(), "cancel-delete-line").props.onClick!();
+    expect(setUi).toHaveBeenLastCalledWith(closedRouteSheetUi);
+    expect(commands()).toEqual([]);
+    expect(close).not.toHaveBeenCalled();
+
+    action(confirming(), "confirm-delete-line").props.onClick!();
     expect(commands()).toEqual([{ type:"railService", action:"deleteLine", serviceId:21 }]);
     expect(close).toHaveBeenCalled();
   });

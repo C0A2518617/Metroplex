@@ -10,4 +10,5 @@ void sampling_profiler_stop_and_report();
 // until it moves again, so a hang in a shipped build can be diagnosed.
 void stall_watchdog_start();
 void stall_watchdog_beat();
+void stall_watchdog_stop();
 }

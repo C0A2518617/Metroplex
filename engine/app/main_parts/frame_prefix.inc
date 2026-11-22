@@ -696,23 +696,31 @@
                     core::log_format(core::LogLevel::Warning,
                         "Web UI failed; Metroplex will close: {}", failure);
                     if (!web_ui_failure_reported && interactive_window_mode) {
+                        if (startup_loading_active) {
+                            startup_loading.finish();
+                            startup_loading_active = false;
+                        }
                         const auto message = std::wstring(localized_wide(
-                                L"Metroplex のWebインターフェースを利用できなくなりました。\n\n",
-                                L"Metroplex's Web interface is unavailable.\n\n")) +
-                            std::wstring(failure.begin(), failure.end()) +
+                                L"Metroplex の WebView2 インターフェースが停止したため継続できません。\n\n原因: ",
+                                L"Metroplex's WebView2 interface stopped and cannot continue.\n\nReason: ")) +
+                            utf8_to_wide(failure) +
                             localized_wide(
-                                L"\n\nMetroplexを終了します。再起動して起動ログを"
-                                L"確認してください。繰り返す場合はWebView2 Runtimeとユーザープロファイルの"
-                                L"権限を確認してください。",
-                                L"\n\nMetroplex will now close. "
-                                L"Restart it and check its startup log. If this repeats, "
-                                L"check WebView2 Runtime and user profile permissions.");
-                        if (startup_loading_active) deferred_web_ui_warning = message;
-                        else MessageBoxW(window.native_handle(), message.c_str(),
-                            localized_wide(L"Metroplex - インターフェース復旧",
-                                L"Metroplex - Interface recovery"), MB_OK | MB_ICONWARNING);
-                        if (!startup_loading_active) PostMessageW(window.native_handle(), WM_CLOSE, 0, 0);
-                        web_ui_failure_reported = !startup_loading_active;
+                                L"\n\nMicrosoft 公式ページを開いて WebView2 Evergreen Runtime を確認・修復しますか？\n"
+                                L"（https://go.microsoft.com/fwlink/p/?LinkId=2124703）\n\n"
+                                L"繰り返す場合は `%LOCALAPPDATA%\\Metroplex\\logs\\metroplex.log` とユーザープロファイルの書込み権限を確認してください。",
+                                L"\n\nOpen the official Microsoft page to install or repair WebView2 Evergreen Runtime?\n"
+                                L"(https://go.microsoft.com/fwlink/p/?LinkId=2124703)\n\n"
+                                L"If this repeats, check `%LOCALAPPDATA%\\Metroplex\\logs\\metroplex.log` and user profile write permissions.");
+                        const int choice = MessageBoxW(window.native_handle(), message.c_str(),
+                            localized_wide(L"Metroplex - WebView2 Runtime エラー",
+                                L"Metroplex - WebView2 Runtime Error"),
+                            MB_YESNO | MB_ICONERROR);
+                        if (choice == IDYES) {
+                            (void)ShellExecuteW(nullptr, L"open", webview2_evergreen_download_url,
+                                nullptr, nullptr, SW_SHOWNORMAL);
+                        }
+                        PostMessageW(window.native_handle(), WM_CLOSE, 0, 0);
+                        web_ui_failure_reported = true;
                     }
                 }
             }

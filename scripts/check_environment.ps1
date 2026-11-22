@@ -26,7 +26,11 @@ $results = @(
     Show-Tool 'ninja' 'ninja' @('--version') @("$env:LOCALAPPDATA\Microsoft\WinGet\Links\ninja.exe")
     Show-Tool 'python' 'py' @('-3', '--version') @('C:\Windows\py.exe')
     Show-Tool 'code'
-    Show-Tool 'vcpkg' 'vcpkg' @('version') @('C:\Users\toru3700X\tools\vcpkg\vcpkg.exe')
+    $vcpkgFallbacks = @(
+        $(if ($env:VCPKG_ROOT) { Join-Path $env:VCPKG_ROOT 'vcpkg.exe' }),
+        $(if ($env:USERPROFILE) { Join-Path $env:USERPROFILE 'tools\vcpkg\vcpkg.exe' })
+    ) | Where-Object { $_ }
+    Show-Tool 'vcpkg' 'vcpkg' @('version') $vcpkgFallbacks
     Show-Tool 'dxc' 'dxc' @('--version') @('C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\dxc.exe')
     Show-Tool 'blender'
 )

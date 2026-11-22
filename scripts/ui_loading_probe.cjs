@@ -5,7 +5,7 @@ const path = require('node:path');
 function loadPlaywright() {
   const candidates = [process.env.PLAYWRIGHT_MODULE, 'playwright'].filter(Boolean);
   for (const c of candidates) { try { return require(c); } catch { /* next */ } }
-  throw new Error('playwright not found. Set PLAYWRIGHT_MODULE to its path.');
+  return require('./cdp_fallback.cjs');
 }
 const [outDir = 'out/ui-loading', port = '9222'] = process.argv.slice(2);
 (async () => {

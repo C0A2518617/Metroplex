@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { authoritativeSnapshotStore } from "../bridge/webViewBridge";
 import { useExternalStore } from "../state/externalStore";
-import { useEnglishUi } from "../features/shared/useLocale";
+import { toUiPair, useLocale, useUiPair, type UiPairFn } from "../features/shared/useLocale";
 import { directPlacementReason } from "../features/direct";
 
 const reasonsJa: Record<string, string> = {
@@ -161,24 +161,30 @@ export function calculatePlacementHintPosition({
   };
 }
 
-export function formatPlacementHint(source: PlacementHintSource | null, english: boolean) {
+export function formatPlacementHint(source: PlacementHintSource | null, englishOrPair: boolean | UiPairFn) {
   if (!source?.active) return null;
+  const t = toUiPair(englishOrPair);
   const valid = source.valid !== false;
   const waiting = source.reason === "SelectStart" || source.reason === "SelectEnd" ||
     (source.kind === "UtilityLine" && source.phase === "Start") ||
     (source.phase === "End" && !source.distance);
-  const kind = source.kind === "Station" ? (english ? "Station" : "駅") :
-    source.kind === "Depot" ? (english ? "Depot" : "車庫") :
-    source.kind === "Track" ? (english ? "Track" : "線路") :
-    source.kind === "DirectBuilding" ? (english ? "Direct construction" : "直接建築") :
-    source.kind === "Civic" ? (english ? "Civic facility" : "公共施設") :
-    source.kind === "UtilityFacility" ? (english ? "Utility facility" : "インフラ施設") :
-    source.kind === "UtilityLine" ? (english ? "Utility line" : "送電線・管路") :
-    (english ? "Road" : "道路");
-  const directReason = source.kind === "DirectBuilding" ? directPlacementReason(source.reason, english) : undefined;
-  const reason = directReason ?? (english ? reasonsEn : reasonsJa)[source.reason ?? ""] ?? source.reason ??
-    (valid ? (english ? "Ready" : "建設可能") : (english ? "Cannot place" : "配置不可"));
-  const remedy = !valid && !waiting ? remedies[source.reason ?? ""]?.[english ? 1 : 0] : undefined;
+  const kind = source.kind === "Station" ? t("駅", "Station") :
+    source.kind === "Depot" ? t("車庫", "Depot") :
+    source.kind === "Track" ? t("線路", "Track") :
+    source.kind === "DirectBuilding" ? t("直接建築", "Direct construction") :
+    source.kind === "Civic" ? t("公共施設", "Civic facility") :
+    source.kind === "UtilityFacility" ? t("インフラ施設", "Utility facility") :
+    source.kind === "UtilityLine" ? t("送電線・管路", "Utility line") :
+    t("道路", "Road");
+  const directReason = source.kind === "DirectBuilding" ? directPlacementReason(source.reason, t) : undefined;
+  const reasonCode = source.reason ?? "";
+  const reasonPair = reasonsJa[reasonCode] || reasonsEn[reasonCode]
+    ? t(reasonsJa[reasonCode] ?? reasonCode, reasonsEn[reasonCode] ?? reasonCode)
+    : undefined;
+  const reason = directReason ?? reasonPair ?? source.reason ??
+    (valid ? t("建設可能", "Ready") : t("配置不可", "Cannot place"));
+  const remedyPair = !valid && !waiting ? remedies[reasonCode] : undefined;
+  const remedy = remedyPair ? t(remedyPair[0], remedyPair[1]) : undefined;
   return { valid:valid || waiting, waiting, kind, reason, remedy,
     cost:waiting ? 0 : Number(source.cost) || 0, subsidy:waiting ? 0 : Number(source.subsidy) || 0,
     distance:Number(source.distance) || 0 };
@@ -186,7 +192,8 @@ export function formatPlacementHint(source: PlacementHintSource | null, english:
 
 export function PlacementHint() {
   const snapshot = useExternalStore(authoritativeSnapshotStore);
-  const english = useEnglishUi();
+  const locale = useLocale();
+  const t = useUiPair();
   const ref = useRef<HTMLDivElement>(null);
   const search = typeof location === "undefined" ? "" : location.search;
   const previewEnabled = !snapshot && new URLSearchParams(search).get("placement") === "1";
@@ -222,17 +229,17 @@ export function PlacementHint() {
     return () => document.removeEventListener("pointermove", move);
   }, []);
 
-  const view = useMemo(() => formatPlacementHint(source, english), [source, english]);
+  const view = useMemo(() => formatPlacementHint(source, t), [source, locale]);
 
   if (!view) return null;
   return <div ref={ref} className={`mp-placement-hint${view.waiting ? " waiting" : view.valid ? " valid" : " invalid"}`} role="status">
     <div className="mp-placement-verdict"><strong>{view.valid ?
-      (view.waiting ? (english ? "NEXT POINT" : "次の地点") : upgrading ? (english ? "UPGRADE" : "変更可能") : (english ? "PLACE" : "配置可能")) :
-      (english ? "BLOCKED" : "配置不可")}</strong>{!view.waiting && view.subsidy <= 0 && <b>{formatYen(Math.round(view.cost))}</b>}</div>
+      (view.waiting ? t("次の地点", "NEXT POINT") : upgrading ? t("変更可能", "UPGRADE") : t("配置可能", "PLACE")) :
+      t("配置不可", "BLOCKED")}</strong>{!view.waiting && view.subsidy <= 0 && <b>{formatYen(Math.round(view.cost))}</b>}</div>
     {view.subsidy > 0 && <div className="mp-placement-detail">
-      <span>{english ? "Total cost" : "総費用"} {formatYen(view.cost)}</span>
-      <span>{english ? "National subsidy" : "国庫補助"} {formatYen(view.subsidy)}</span>
-      <span>{english ? "City share" : "市の負担"} {formatYen(view.cost - view.subsidy)}</span>
+      <span>{t("総費用", "Total cost")} {formatYen(view.cost)}</span>
+      <span>{t("国庫補助", "National subsidy")} {formatYen(view.subsidy)}</span>
+      <span>{t("市の負担", "City share")} {formatYen(view.cost - view.subsidy)}</span>
     </div>}
     {view.remedy && <div className="mp-placement-remedy">{view.remedy}</div>}
     <div className="mp-placement-detail"><span>{view.kind}</span><span>{view.reason}</span>{view.distance > 0 && <span>{view.distance.toFixed(1)}m</span>}</div>

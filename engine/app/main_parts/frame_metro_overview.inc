@@ -108,6 +108,10 @@
                                         waited, worker_was_busy);
                                 (*initial)();
                             });
+                        while (initial_ready.wait_for(std::chrono::milliseconds{100}) !=
+                               std::future_status::ready) {
+                            metroplex::app::stall_watchdog_beat();
+                        }
                         auto base = initial_ready.get();
                         publish_landscape({std::move(base), focus,
                             resident_landscape_epoch, landscape_revision});

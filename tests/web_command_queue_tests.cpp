@@ -64,6 +64,8 @@ int main() try {
     // action. It must survive the shared validated boundary.
     const auto narrow = command(R"({"type":"roadBuilder","action":"selectNarrowLane"})");
     require(narrow.string("action") == "selectNarrowLane", "narrow road action changed");
+    const auto station_street = command(R"({"type":"roadBuilder","action":"selectStationStreet"})");
+    require(station_street.string("action") == "selectStationStreet", "station street road action changed");
     reject(R"({"type":"roadBuilder","action":"selectNarrowLanes"})");
     reject(R"({"type":"roadBuilder","action":"selectNarrowLane","unknown":true})");
 

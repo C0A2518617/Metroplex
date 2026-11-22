@@ -23,14 +23,14 @@ struct CivicOutcomeConfig {
     double human_capital_floor = 0.20;
     double human_capital_ceiling = 0.95;
     double human_capital_target_floor = 0.25;
-    double human_capital_service_gain = 0.40;
+    double human_capital_service_gain = 0.58;
     double human_capital_accumulation_rate = 0.006;
     double human_capital_degradation_rate = 0.002;
     double child_population_reference_fraction = 0.20;
     double health_floor = 0.20;
     double health_ceiling = 0.98;
     double health_target_floor = 0.30;
-    double health_service_gain = 0.48;
+    double health_service_gain = 0.60;
     double health_recovery_rate = 0.004;
     double health_degradation_rate = 0.003;
     double human_capital_neutral = 0.65;

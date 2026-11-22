@@ -2817,6 +2817,15 @@ bool RailNetwork::set_station_stop(RailServiceId id, RailStationId station, bool
     if (std::count(candidate.begin(), candidate.end(), true) < 2) return false;
     if (service->circular && !candidate.front()) return false;
     service->stopping_pattern = std::move(candidate);
+    service->timing_signature = 0U;
+    if (stop && service->state == RailOperatingState::Active) {
+        const auto* st = find_station(station);
+        if (st != nullptr &&
+            !(st->layout == RailStationLayout::LegacyCompact && st->platform_length_metres == 0.0) &&
+            service->motion.train_length_metres > rail_station_spec(*st).platform_length + 1.0e-6) {
+            service->state = RailOperatingState::Suspended;
+        }
+    }
     recompute_hash();
     return true;
 }
@@ -2917,7 +2926,11 @@ RailServiceId RailNetwork::create_service_variant(RailServiceId source_id,
     if (type == RailServiceType::Rapid || type == RailServiceType::Express) {
         std::fill(created->stopping_pattern.begin(), created->stopping_pattern.end(), false);
         created->stopping_pattern.front() = true;
-        created->stopping_pattern.back() = true;
+        if (created->circular && created->stopping_pattern.size() >= 3U) {
+            created->stopping_pattern[created->stopping_pattern.size() / 2U] = true;
+        } else {
+            created->stopping_pattern.back() = true;
+        }
     }
     recompute_hash();
     return id;
@@ -3030,6 +3043,19 @@ bool RailNetwork::set_service_pattern(RailServiceId id, std::span<const bool> st
     // The origin of a circular service is its holding point: always a stop.
     if (service->circular && !stopping_pattern.front()) return false;
     service->stopping_pattern.assign(stopping_pattern.begin(), stopping_pattern.end());
+    service->timing_signature = 0U;
+    if (service->state == RailOperatingState::Active) {
+        for (std::size_t index = 0U; index < stopping_pattern.size(); ++index) {
+            if (!stopping_pattern[index]) continue;
+            const auto* st = find_station(service->stops[index]);
+            if (st != nullptr &&
+                !(st->layout == RailStationLayout::LegacyCompact && st->platform_length_metres == 0.0) &&
+                service->motion.train_length_metres > rail_station_spec(*st).platform_length + 1.0e-6) {
+                service->state = RailOperatingState::Suspended;
+                break;
+            }
+        }
+    }
     recompute_hash();
     return true;
 }
@@ -3043,6 +3069,19 @@ bool RailNetwork::set_service_pattern(RailServiceId id, std::span<const std::uin
     if (std::count(candidate.begin(), candidate.end(), true) < 2) return false;
     if (service->circular && !candidate.front()) return false;
     service->stopping_pattern = std::move(candidate);
+    service->timing_signature = 0U;
+    if (service->state == RailOperatingState::Active) {
+        for (std::size_t index = 0U; index < service->stopping_pattern.size(); ++index) {
+            if (!service->stopping_pattern[index]) continue;
+            const auto* st = find_station(service->stops[index]);
+            if (st != nullptr &&
+                !(st->layout == RailStationLayout::LegacyCompact && st->platform_length_metres == 0.0) &&
+                service->motion.train_length_metres > rail_station_spec(*st).platform_length + 1.0e-6) {
+                service->state = RailOperatingState::Suspended;
+                break;
+            }
+        }
+    }
     recompute_hash();
     return true;
 }
@@ -3584,8 +3623,8 @@ void RailNetwork::tick(std::uint64_t tick) {
     metrics_.transfer_candidates = static_cast<std::uint64_t>(std::min<std::size_t>(services_.size() * services_.size(), 256U));
     metrics_.passenger_trips = static_cast<std::uint64_t>(demand_.served);
     metrics_.unserved_passengers = static_cast<std::uint64_t>(demand_.denied);
-    metrics_.overloaded_services = previous_demand_metrics.overloaded_services;
-    metrics_.overloaded_stations = previous_demand_metrics.overloaded_stations;
+    metrics_.overloaded_services = std::max(metrics_.overloaded_services, previous_demand_metrics.overloaded_services);
+    metrics_.overloaded_stations = std::max(metrics_.overloaded_stations, previous_demand_metrics.overloaded_stations);
     metrics_.operations_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     recompute_hash();
 }

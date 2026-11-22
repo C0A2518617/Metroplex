@@ -241,33 +241,61 @@ private:
 class StallWatchdog {
 public:
     static StallWatchdog& instance() { static StallWatchdog watchdog; return watchdog; }
+    ~StallWatchdog() { stop(); }
     void start() {
         if (started_.exchange(true)) return;
+        HANDLE stop_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        if (!stop_event) { started_.store(false); return; }
         HANDLE target = nullptr;
         if (!DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &target,
-                THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, 0)) return;
+                THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, 0)) {
+            CloseHandle(stop_event);
+            started_.store(false);
+            return;
+        }
+        stop_event_ = stop_event;
         target_ = target;
         stack_high_ = reinterpret_cast<std::uintptr_t>(reinterpret_cast<NT_TIB*>(NtCurrentTeb())->StackBase);
         copy_.assign((stack_bytes + 4096U) / sizeof(std::uint64_t), 0U);
         beat();
         thread_ = std::thread([this] { run(); });
-        thread_.detach();
     }
-    void beat() { last_beat_ms_.store(GetTickCount64(), std::memory_order_relaxed); }
+    void beat() { last_beat_ms_.store(GetTickCount64(), std::memory_order_release); }
+    void stop() {
+        if (!stop_event_) return;
+        SetEvent(stop_event_);
+        if (thread_.joinable() && thread_.get_id() != std::this_thread::get_id())
+            thread_.join();
+        CloseHandle(stop_event_);
+        stop_event_ = nullptr;
+        if (target_) {
+            CloseHandle(target_);
+            target_ = nullptr;
+        }
+    }
 
 private:
     static constexpr std::size_t stack_bytes = 128U * 1024U;
     static constexpr std::size_t max_depth = 32U;
     static constexpr ULONGLONG stall_ms = 15000U, repeat_ms = 30000U;
 
+    static bool safe_copy_stack(void* dst, const void* src, std::size_t bytes) noexcept {
+        __try {
+            std::memcpy(dst, src, bytes);
+            return true;
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            return false;
+        }
+    }
+
     void run() {
         ULONGLONG last_report = 0;
-        while (true) {
-            Sleep(2000);
+        while (WaitForSingleObject(stop_event_, 2000) == WAIT_TIMEOUT) {
+            const auto beat_ms = last_beat_ms_.load(std::memory_order_acquire);
             const auto now = GetTickCount64();
-            const auto idle = now - last_beat_ms_.load(std::memory_order_relaxed);
+            const auto idle = now > beat_ms ? (now - beat_ms) : 0ULL;
             if (idle < stall_ms) { last_report = 0; continue; }
-            if (last_report != 0 && now - last_report < repeat_ms) continue;
+            if (last_report != 0 && now > last_report && now - last_report < repeat_ms) continue;
             last_report = now;
             report(idle);
         }
@@ -280,7 +308,8 @@ private:
             got = GetThreadContext(target_, &context) != FALSE;
             if (got && context.Rsp < stack_high_) {
                 copied = std::min<std::size_t>(stack_bytes, stack_high_ - context.Rsp);
-                std::memcpy(copy_.data(), reinterpret_cast<const void*>(context.Rsp), copied);
+                if (!safe_copy_stack(copy_.data(), reinterpret_cast<const void*>(context.Rsp), copied))
+                    copied = 0;
             }
             ResumeThread(target_);
         }
@@ -336,6 +365,7 @@ private:
 
     std::atomic<bool> started_{false};
     std::atomic<ULONGLONG> last_beat_ms_{0};
+    HANDLE stop_event_ = nullptr;
     HANDLE target_ = nullptr;
     std::uintptr_t stack_high_ = 0;
     std::vector<std::uint64_t> copy_;
@@ -348,6 +378,7 @@ void sampling_profiler_start() { SamplingProfiler::instance().start(); }
 void sampling_profiler_stop_and_report() { SamplingProfiler::instance().stop_and_report(); }
 void stall_watchdog_start() { StallWatchdog::instance().start(); }
 void stall_watchdog_beat() { StallWatchdog::instance().beat(); }
+void stall_watchdog_stop() { StallWatchdog::instance().stop(); }
 
 } // namespace metroplex::app
 #else
@@ -356,5 +387,6 @@ void sampling_profiler_start() {}
 void sampling_profiler_stop_and_report() {}
 void stall_watchdog_start() {}
 void stall_watchdog_beat() {}
+void stall_watchdog_stop() {}
 }
 #endif

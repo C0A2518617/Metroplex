@@ -60,76 +60,96 @@ void PrivateDevelopmentLedger::rebuild_indices(){
 }
 void PrivateDevelopmentLedger::compact_settled_records(){
  const auto current_epoch=state_.interest_epoch;
- std::unordered_set<std::uint64_t> active_or_current_epoch_orders;
+ std::unordered_map<std::uint64_t,std::uint64_t> max_order_epoch;
+ max_order_epoch.reserve(state_.orders.size());
  for(const auto& o:state_.orders){
-  if(!settled_order(o)||o.reserved_epoch>=current_epoch||(o.cancelled&&o.cancel_epoch>=current_epoch)){
-   active_or_current_epoch_orders.insert(o.id);
-  }
- }
- // Prioritize pruning settled cancelled orders with zero delivered units if
- // current-epoch reservations alone would keep orders at the capacity limit.
- if(active_or_current_epoch_orders.size()>=max_private_development_orders){
-  for(const auto& o:state_.orders){
-   if(o.cancelled&&settled_order(o)&&o.delivered_units==0.0){
-    active_or_current_epoch_orders.erase(o.id);
-   }
-  }
+  max_order_epoch.emplace(o.id,o.cancelled?std::max(o.reserved_epoch,o.cancel_epoch):o.reserved_epoch);
  }
  for(const auto& r:state_.receipts){
-  if((r.kind==K::Reservation||r.kind==K::Cancellation||r.kind==K::Delivery||r.kind==K::Consumption)&&
-     r.epoch>=current_epoch){
-   const auto order_it=order_index_.find(r.order_id);
-   if(order_it!=order_index_.end()&&!active_or_current_epoch_orders.contains(r.order_id)){
-    const auto& ord=state_.orders[order_it->second];
-    if(!(ord.cancelled&&settled_order(ord)&&ord.delivered_units==0.0))
-     active_or_current_epoch_orders.insert(r.order_id);
-   }else{
-    active_or_current_epoch_orders.insert(r.order_id);
-   }
-  }
- }
- std::unordered_set<std::uint64_t> settled_ids;
- for(const auto& o:state_.orders){
-  if(!active_or_current_epoch_orders.contains(o.id))settled_ids.insert(o.id);
- }
- bool any_financial=false;
- for(const auto& r:state_.receipts){
-  if((r.kind==K::BusinessSurplus||r.kind==K::Repayment||r.kind==K::CashWithdrawal)&&r.epoch<current_epoch){
-   any_financial=true;
-   break;
-  }
- }
- if(settled_ids.empty()&&!any_financial)return;
- const double monthly_rate=state_.terms.annual_interest_rate/12.0;
- double remaining_accrued=0.0;
- std::erase_if(state_.orders,[&](const O& o){return settled_ids.contains(o.id);});
- std::erase_if(state_.receipts,[&](const R& r){
   if(r.kind==K::Reservation||r.kind==K::Cancellation||r.kind==K::Delivery||r.kind==K::Consumption){
-   if(!settled_ids.contains(r.order_id)){
-    if(r.kind==K::Delivery&&r.epoch<current_epoch){
-     remaining_accrued+=r.amount*monthly_rate*static_cast<double>(current_epoch-r.epoch);
+   if(const auto it=max_order_epoch.find(r.order_id);it!=max_order_epoch.end()){
+    it->second=std::max(it->second,r.epoch);
+   }
+  }
+ }
+ // Archive only a clean chronological prefix [archived.epoch, cutoff_epoch) in
+ // which every order has fully settled and has no receipts at or after cutoff.
+ // That keeps archived principal, cash, and interest exact across mixed active
+ // and settled orders in validate_state().
+ std::uint64_t cutoff_epoch=current_epoch;
+ for(bool changed=true;changed;){
+  changed=false;
+  for(const auto& o:state_.orders){
+   if(o.reserved_epoch>=cutoff_epoch)continue;
+   const auto max_it=max_order_epoch.find(o.id);
+   const auto last_epoch=max_it!=max_order_epoch.end()?max_it->second:o.reserved_epoch;
+   if(!settled_order(o)||last_epoch>=cutoff_epoch){
+    cutoff_epoch=o.reserved_epoch;
+    changed=true;
+   }
+  }
+ }
+ bool mutated=false;
+ if(cutoff_epoch>state_.archived.epoch){
+  bool has_prefix_work=false;
+  for(const auto& o:state_.orders)if(o.reserved_epoch<cutoff_epoch){has_prefix_work=true;break;}
+  if(!has_prefix_work){
+   for(const auto& r:state_.receipts)if(r.epoch<cutoff_epoch){has_prefix_work=true;break;}
+  }
+  if(has_prefix_work){
+   const double monthly_rate=state_.terms.annual_interest_rate/12.0;
+   std::uint64_t epoch_cursor=state_.archived.epoch;
+   double running_principal=state_.archived.supplier_paid-state_.archived.principal_repaid;
+   double accrued=state_.archived.interest_accrued;
+   std::erase_if(state_.orders,[&](const O& o){return o.reserved_epoch<cutoff_epoch;});
+   std::erase_if(state_.receipts,[&](const R& r){
+    if(r.epoch>=cutoff_epoch)return false;
+    accrued+=running_principal*monthly_rate*static_cast<double>(r.epoch-epoch_cursor);
+    epoch_cursor=r.epoch;
+    if(r.kind==K::Delivery){
+     running_principal+=r.amount;
+     state_.archived.supplier_paid+=r.amount;
+    }else if(r.kind==K::BusinessSurplus){
+     state_.archived.business_surplus_received+=r.amount;
+    }else if(r.kind==K::Repayment){
+     running_principal-=r.principal_paid;
+     state_.archived.principal_repaid+=r.principal_paid;
+     state_.archived.interest_paid+=r.interest_paid;
+    }else if(r.kind==K::CashWithdrawal){
+     state_.archived.cash_withdrawn+=r.amount;
     }
-    return false;
-   }
-   if(r.kind==K::Delivery){
-    state_.archived.supplier_paid+=r.amount;
-   }
-   return true;
+    return true;
+   });
+   accrued+=running_principal*monthly_rate*static_cast<double>(cutoff_epoch-epoch_cursor);
+   state_.archived.interest_accrued=std::max(0.0,accrued);
+   state_.archived.epoch=cutoff_epoch;
+   mutated=true;
   }
-  if(r.epoch>=current_epoch)return false;
-  if(r.kind==K::BusinessSurplus){
-   state_.archived.business_surplus_received+=r.amount;
-  }else if(r.kind==K::Repayment){
-   state_.archived.principal_repaid+=r.principal_paid;
-   state_.archived.interest_paid+=r.interest_paid;
-  }else if(r.kind==K::CashWithdrawal){
-   state_.archived.cash_withdrawn+=r.amount;
+ }
+ if(state_.orders.size()>=max_private_development_orders||state_.receipts.size()>=max_private_development_receipts){
+  std::unordered_set<std::uint64_t> prune_cancelled_ids;
+  for(const auto& o:state_.orders){
+   if(o.cancelled&&settled_order(o)&&o.delivered_units==0.0&&o.cancel_epoch<current_epoch){
+    prune_cancelled_ids.insert(o.id);
+   }
   }
-  return true;
- });
- state_.archived.epoch=current_epoch;
- state_.archived.interest_accrued=std::max(0.0,state_.interest_accrued-remaining_accrued);
- rebuild_indices();
+  if(prune_cancelled_ids.empty()){
+   for(const auto& o:state_.orders){
+    if(o.cancelled&&settled_order(o)&&o.delivered_units==0.0){
+     prune_cancelled_ids.insert(o.id);
+    }
+   }
+  }
+  if(!prune_cancelled_ids.empty()){
+   std::erase_if(state_.orders,[&](const O& o){return prune_cancelled_ids.contains(o.id);});
+   std::erase_if(state_.receipts,[&](const R& r){
+    return (r.kind==K::Reservation||r.kind==K::Cancellation||r.kind==K::Delivery||r.kind==K::Consumption)&&
+     prune_cancelled_ids.contains(r.order_id);
+   });
+   mutated=true;
+  }
+ }
+ if(mutated)rebuild_indices();
 }
 bool PrivateDevelopmentLedger::ensure_order_capacity(){
  if(state_.orders.size()<max_private_development_orders)return true;

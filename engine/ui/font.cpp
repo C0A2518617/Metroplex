@@ -95,6 +95,7 @@ struct UiFontSystem::Impl {
     ComPtrFactory factory;
     ComPtrFace primary;
     ComPtrFace japanese;
+    std::vector<ComPtrFace> fallbacks;
     std::uint16_t primary_metrics_em = 2048U;
     std::uint16_t japanese_metrics_em = 2048U;
     bool com_initialized = false;
@@ -102,9 +103,11 @@ struct UiFontSystem::Impl {
     FT_Library library = nullptr;
     FT_Face primary = nullptr;
     FT_Face japanese = nullptr;
+    std::vector<FT_Face> fallbacks;
     FcConfig* font_config = nullptr;
 
     ~Impl() {
+        for (auto* face : fallbacks) if (face) FT_Done_Face(face);
         if (japanese) FT_Done_Face(japanese);
         if (primary) FT_Done_Face(primary);
         if (library) FT_Done_FreeType(library);
@@ -265,8 +268,20 @@ UiFontSystem::UiFontSystem() : impl_(std::make_unique<Impl>()), atlas_(std::make
         dwrite_unknown.As(&impl_->factory);
         constexpr const char* primary_names[] = {"Segoe UI Variable", "Segoe UI", "Arial"};
         constexpr const char* japanese_names[] = {"Yu Gothic UI", "Yu Gothic", "Meiryo UI", "Meiryo", "Noto Sans JP"};
+        constexpr const char* fallback_names[] = {
+            "Microsoft YaHei UI", "Microsoft JhengHei UI", "Malgun Gothic", "Leelawadee UI", "Segoe UI Symbol"
+        };
         choose_face(impl_->factory.Get(), primary_names, impl_->primary, impl_->primary_metrics_em, atlas_->primary_family);
         choose_face(impl_->factory.Get(), japanese_names, impl_->japanese, impl_->japanese_metrics_em, atlas_->japanese_family);
+        for (const auto* candidate : fallback_names) {
+            Impl::ComPtrFace extra;
+            std::uint16_t extra_em = 2048U;
+            std::string extra_name;
+            const char* single[] = {candidate};
+            if (choose_face(impl_->factory.Get(), single, extra, extra_em, extra_name) && extra) {
+                impl_->fallbacks.push_back(std::move(extra));
+            }
+        }
         if (!impl_->primary) {
             constexpr const wchar_t* files[] = {L"segoeui.ttf"};
             choose_face_from_system_file(impl_->factory.Get(), files,
@@ -297,6 +312,17 @@ UiFontSystem::UiFontSystem() : impl_(std::make_unique<Impl>()), atlas_(std::make
             impl_->primary, atlas_->primary_family);
         choose_system_face(impl_->font_config, impl_->library, "ja", japanese, pixels,
             impl_->japanese, atlas_->japanese_family);
+        constexpr std::pair<const char*, std::uint32_t> extra_scripts[] = {
+            {"zh-cn", 0x57CEU}, {"zh-tw", 0x57CEU}, {"ko", 0xAC00U}, {"th", 0x0E01U}
+        };
+        for (const auto& [lang, sample] : extra_scripts) {
+            FT_Face extra = nullptr;
+            std::string extra_name;
+            const std::uint32_t required[] = {sample};
+            if (choose_system_face(impl_->font_config, impl_->library, lang, required, pixels, extra, extra_name) && extra) {
+                impl_->fallbacks.push_back(extra);
+            }
+        }
     }
     if (atlas_->primary_family.empty()) atlas_->primary_family = "unavailable";
     if (atlas_->japanese_family.empty()) atlas_->japanese_family = "unavailable";
@@ -357,6 +383,18 @@ void UiFontSystem::ensure_codepoint(std::uint32_t codepoint) {
         index = 0U;
         selected_face->GetGlyphIndicesW(&scalar, 1U, &index);
     }
+    if (index == 0U || selected_face == nullptr) {
+        for (const auto& extra : impl_->fallbacks) {
+            if (!extra) continue;
+            std::uint16_t extra_index = 0U;
+            extra->GetGlyphIndicesW(&scalar, 1U, &extra_index);
+            if (extra_index != 0U) {
+                selected_face = extra.Get();
+                index = extra_index;
+                break;
+            }
+        }
+    }
     if (selected_face && index != 0U) {
         DWRITE_FONT_METRICS metrics{}; selected_face->GetMetrics(&metrics);
         const float em_scale = atlas_->canonical_size / static_cast<float>(metrics.designUnitsPerEm);
@@ -412,6 +450,17 @@ void UiFontSystem::ensure_codepoint(std::uint32_t codepoint) {
     if (index == 0U && impl_->japanese) {
         selected_face = impl_->japanese;
         index = FT_Get_Char_Index(selected_face, codepoint);
+    }
+    if (index == 0U) {
+        for (auto* extra : impl_->fallbacks) {
+            if (!extra) continue;
+            const FT_UInt extra_index = FT_Get_Char_Index(extra, codepoint);
+            if (extra_index != 0U) {
+                selected_face = extra;
+                index = extra_index;
+                break;
+            }
+        }
     }
     if (selected_face && index != 0U && FT_Load_Glyph(selected_face, index, FT_LOAD_DEFAULT) == 0 &&
         FT_Render_Glyph(selected_face->glyph, FT_RENDER_MODE_NORMAL) == 0) {

@@ -319,8 +319,12 @@
                             const auto local_material_share = market.production[manufacturing] /
                                 std::max(1.0, market.production[manufacturing] +
                                     market.imports[manufacturing]);
+                            const auto& current_flow = visual_finance.current_cash_flow();
+                            const auto& previous_flow = visual_finance.previous_cash_flow();
+                            const auto period_public_investment = current_flow.capital_expenditure +
+                                (prior_cycle.initialized ? previous_flow.capital_expenditure : 0.0);
                             visual_economy.set_public_investment(
-                                visual_finance.current_cash_flow().capital_expenditure,
+                                period_public_investment,
                                 local_material_share);
                             visual_economy.set_construction_market(private_pipeline,
                                 labor_capacity, material_capacity);
@@ -1055,9 +1059,11 @@
                         game::ProgressMetrics session_metrics{};
                         session_metrics.population = utility_world.total_population();
                         session_metrics.road_segments = road_source.segments().size();
+                        static std::uint64_t cached_zone_epoch = ~0ULL;
                         static std::uint64_t cached_zone_revision = 0U;
                         static std::uint64_t cached_residential_zones = 0U;
-                        if (cached_zone_revision != zoning.designation_revision()) {
+                        if (cached_zone_epoch != resident_landscape_epoch ||
+                            cached_zone_revision != zoning.designation_revision()) {
                             cached_residential_zones = static_cast<std::uint64_t>(std::count_if(
                                 zoning.designations().begin(), zoning.designations().end(), [](const auto& d) {
                                     const auto effective = d.type == land_use::ZoningDesignationType::Auto ?
@@ -1065,6 +1071,7 @@
                                     return effective == land_use::ZoningDesignationType::Residential ||
                                         effective == land_use::ZoningDesignationType::Mixed;
                                 }));
+                            cached_zone_epoch = resident_landscape_epoch;
                             cached_zone_revision = zoning.designation_revision();
                         }
                         session_metrics.residential_zones = cached_residential_zones;
@@ -1077,10 +1084,12 @@
                         session_metrics.rail_depots = rail_network.depots().size();
                         session_metrics.rail_services = rail_network.services().size();
                         session_metrics.developed_floor_area = parcel_buildings.metrics().total_floor_area;
+                        static std::uint64_t cached_building_epoch = ~0ULL;
                         static std::optional<std::uint64_t> cached_building_revision;
                         static std::uint64_t cached_residential_starts = 0U;
                         const auto building_revision = parcel_buildings.completed_capacity_revision();
-                        if (!building_revision || building_revision != cached_building_revision) {
+                        if (cached_building_epoch != resident_landscape_epoch ||
+                            !building_revision || building_revision != cached_building_revision) {
                             cached_residential_starts = static_cast<std::uint64_t>(std::count_if(
                                 parcel_buildings.buildings().begin(),
                                 parcel_buildings.buildings().end(), [](const auto& building) {
@@ -1088,6 +1097,7 @@
                                         building.lifecycle !=
                                             building::BuildingLifecycleState::Demolished;
                                 }));
+                            cached_building_epoch = resident_landscape_epoch;
                             cached_building_revision = building_revision;
                         }
                         session_metrics.residential_construction_starts = cached_residential_starts;

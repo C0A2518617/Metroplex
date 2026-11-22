@@ -19,6 +19,10 @@
 
 現行の製品制約は同梱の `KNOWN_ISSUES.md`、またはリポジトリの `docs/KNOWN_ISSUES.md`。
 
+## WebView2 Runtime について
+
+Metroplex の画面表示には **Microsoft Edge WebView2 Evergreen Runtime** が必須です（Windows 11 標準搭載）。起動時に WebView2 エラーが表示される場合は、案内ダイアログまたは <https://go.microsoft.com/fwlink/p/?LinkId=2124703> から Evergreen Runtime をインストール・修復して再起動してください。
+
 ## セーブを復旧する
 
 タイトルまたはポーズから **都市を読み込む**。各都市は手動セーブ 1 とオートセーブ最大 3。本体の検証失敗時は最後の検証済み `.bak` を試します。手作業の前に `%LOCALAPPDATA%\Metroplex\saves` 全体をコピーしてください。
@@ -28,6 +32,8 @@
 ワールドセーブは magic `MPLXSAVE`、format **32**、互換下限 **31**（`engine/persistence/world_save.h`）。
 
 ## English
+
+**Microsoft Edge WebView2 Evergreen Runtime** is required to run Metroplex (preinstalled on Windows 11). If a WebView2 error appears on startup, install or repair the Evergreen Runtime from <https://go.microsoft.com/fwlink/p/?LinkId=2124703> and restart the game.
 
 Open **Credits & Support** on the title screen. Use **Copy diagnostic summary** and include: expected vs actual, reproduction steps, whether it survives a restart, city size, graphics preset, resolution, and Windows display scaling.
 

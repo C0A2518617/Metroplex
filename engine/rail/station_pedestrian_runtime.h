@@ -56,7 +56,7 @@ struct StationPedestrianAgent {
 struct StationPedestrianRuntimeConfig {
     std::size_t maximum_agents_per_station = 96U;
     std::size_t maximum_agents = 768U;
-    std::size_t maximum_stations = 32U;
+    std::size_t maximum_stations = 64U;
     // Default is honest suppression when there is no connected sidewalk.
     // An explicit opt-in may show stationary aggregate waiting representatives;
     // it never invents external arrivals or train exchange without access.

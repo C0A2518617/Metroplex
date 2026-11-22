@@ -189,7 +189,7 @@ bool CivicServiceSystem::add_facility(CivicFacility facility) {
     facilities_.push_back(facility);
     std::sort(facilities_.begin(), facilities_.end(), [](const auto& left, const auto& right) { return left.id < right.id; });
     next_facility_id_ = std::max(next_facility_id_, facility.id + 1U);
-    facility_diagnostics_.clear();
+    sync_dirty_facility_diagnostics();
     mark_dirty();
     return true;
 }
@@ -198,7 +198,7 @@ bool CivicServiceSystem::remove_facility(CivicFacilityId id) {
     const auto found = std::find_if(facilities_.begin(), facilities_.end(), [id](const auto& facility) { return facility.id == id; });
     if (found == facilities_.end()) return false;
     facilities_.erase(found);
-    facility_diagnostics_.clear();
+    sync_dirty_facility_diagnostics();
     mark_dirty();
     return true;
 }
@@ -209,6 +209,7 @@ bool CivicServiceSystem::set_capacity(CivicFacilityId id, double capacity) {
     if (facility == nullptr) return false;
     if (facility->capacity == capacity) return true;
     facility->capacity = capacity;
+    sync_dirty_facility_diagnostics();
     mark_dirty();
     return true;
 }
@@ -218,6 +219,7 @@ bool CivicServiceSystem::set_enabled(CivicFacilityId id, bool enabled) {
     if (facility == nullptr) return false;
     if (facility->enabled == enabled) return true;
     facility->enabled = enabled;
+    sync_dirty_facility_diagnostics();
     mark_dirty();
     return true;
 }
@@ -227,6 +229,7 @@ bool CivicServiceSystem::set_funding_level(CivicServiceType service, double fund
     if (index >= CivicServiceTypeCount || !std::isfinite(funding) || funding < 0.0 || funding > 2.0) return false;
     if (config_.funding_level[index] == funding) return true;
     config_.funding_level[index] = funding;
+    sync_dirty_facility_diagnostics();
     mark_dirty();
     return true;
 }
@@ -267,7 +270,6 @@ double CivicServiceSystem::demand_for(std::size_t index, CivicServiceType servic
     if (index >= world_.chunks().size()) return 0.0;
     const auto& aggregate = world_.chunks()[index].aggregate();
     const auto population = static_cast<double>(aggregate.population);
-    if (population <= 0.0) return 0.0;
     const auto& land_state = land_use_.chunks()[index];
     const auto developed = clamp01(land_state.developed_fraction);
     const auto industrial = clamp01(land_state.existing[land_use::LandUseComponent::Industrial]);
@@ -276,6 +278,7 @@ double CivicServiceSystem::demand_for(std::size_t index, CivicServiceType servic
         land_state.capacity[static_cast<std::size_t>(land_use::LandUseComponent::Industrial)]);
     const auto& economy_state = economy_.chunk_at(index);
     const auto commercial_activity = std::max(0.0, economy_state.sectors[static_cast<std::size_t>(economy::Sector::Services)].employment);
+    if (population <= 0.0 && developed <= 0.0 && built_capacity <= 0.0 && commercial_activity <= 0.0) return 0.0;
     const auto& d = config_.demand;
     switch (service) {
     case CivicServiceType::Fire:
@@ -285,10 +288,12 @@ double CivicServiceSystem::demand_for(std::size_t index, CivicServiceType servic
         return std::max(0.0, d.police_population * population + d.police_commercial_activity * commercial_activity +
             d.police_developed_land * developed);
     case CivicServiceType::Healthcare:
+        if (population <= 0.0) return 0.0;
         return std::max(0.0, d.healthcare_population * population *
             (1.0 + 4.0 * (index < epidemic_healthcare_pressure_.size() ?
                 epidemic_healthcare_pressure_[index] : 0.0)));
     case CivicServiceType::Education: {
+        if (population <= 0.0) return 0.0;
         const auto child_population = aggregate.child_population > 0U ?
             static_cast<double>(aggregate.child_population) : population * d.education_fallback_child_fraction;
         return std::max(0.0, d.education_child_population * child_population);
@@ -378,7 +383,8 @@ std::vector<std::vector<CivicServiceSystem::Reachability>> CivicServiceSystem::b
         const auto node = mapping.access_nodes[index];
         if (node >= labels.size()) continue;
         for (const auto& label : labels[node]) {
-            const auto effect = effectiveness(service, label.cost);
+            const auto range_scale = std::max(0.05, civic_archetype_multiplier(facilities_[label.facility_index].archetype));
+            const auto effect = effectiveness(service, label.cost / range_scale);
             if (effect > 0.0) result[index].push_back({label.facility_index, label.cost, effect});
         }
         std::sort(result[index].begin(), result[index].end(), [&](const auto& left, const auto& right) {
@@ -540,6 +546,27 @@ void CivicServiceSystem::solve_service(
             facilities_[facility_index].capacity * funding_modifier : 0.0;
         diagnostic.unused_capacity = std::max(0.0, funded_capacity - diagnostic.allocated_capacity);
     }
+}
+
+void CivicServiceSystem::sync_dirty_facility_diagnostics() {
+    std::unordered_map<CivicFacilityId, CivicFacilityDiagnostic> existing;
+    existing.reserve(facility_diagnostics_.size());
+    for (const auto& diagnostic : facility_diagnostics_) existing.emplace(diagnostic.id, diagnostic);
+    facility_diagnostics_.assign(facilities_.size(), {});
+    for (std::size_t index = 0; index < facilities_.size(); ++index) {
+        const auto& facility = facilities_[index];
+        auto& diagnostic = facility_diagnostics_[index];
+        if (const auto found = existing.find(facility.id); found != existing.end()) {
+            diagnostic = found->second;
+        }
+        diagnostic.id = facility.id;
+        diagnostic.service = facility.service;
+        const auto funded_capacity = facility.enabled ? facility.capacity *
+            std::sqrt(std::clamp(config_.funding_level[service_index(facility.service)], 0.0, 2.0)) : 0.0;
+        diagnostic.allocated_capacity = std::clamp(diagnostic.allocated_capacity, 0.0, funded_capacity);
+        diagnostic.unused_capacity = std::max(0.0, funded_capacity - diagnostic.allocated_capacity);
+    }
+    rebuild_summary();
 }
 
 void CivicServiceSystem::rebuild_summary() {

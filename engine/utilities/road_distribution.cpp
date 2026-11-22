@@ -92,7 +92,7 @@ std::unordered_map<std::uint64_t, std::uint8_t> road_distribution_access(
         };
         if (kind == 0) edges(power.lines()); else if (kind == 1) edges(water.pipes()); else edges(sewage.pipes());
         std::vector<std::uint64_t> queue;
-        if (kind == 0) for (const auto& s : power.generators()) { if (s.enabled && s.capacity > 0) queue.push_back(s.node); }
+        if (kind == 0) for (const auto& s : power.generators()) { if (s.enabled && !s.failed && s.capacity > 0) queue.push_back(s.node); }
         if (kind == 1) for (const auto& s : water.sources()) { if (s.active && s.capacity > 0) queue.push_back(s.node); }
         if (kind == 2) for (const auto& s : sewage.treatments()) { if (s.active && s.capacity > 0) queue.push_back(s.node); }
         std::unordered_set<std::uint64_t> reached(queue.begin(), queue.end());

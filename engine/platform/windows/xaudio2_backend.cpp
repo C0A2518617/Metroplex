@@ -75,7 +75,8 @@ bool decode_ms_adpcm(WaveData& wave, std::uint32_t fact_sample_frames,
         return false;
     }
     const auto* adpcm = reinterpret_cast<const ADPCMWAVEFORMAT*>(format);
-    if (adpcm->wNumCoef < 7U || adpcm->wSamplesPerBlock < 2U) {
+    const std::size_t max_coefs = (wave.format_size - 22U) / sizeof(ADPCMCOEFSET);
+    if (adpcm->wNumCoef < 7U || adpcm->wNumCoef > max_coefs || adpcm->wSamplesPerBlock < 2U) {
         set_error(error, "invalid Microsoft ADPCM header: " + path.string());
         return false;
     }
@@ -384,6 +385,15 @@ struct XAudio2Backend::Impl {
         }
     };
 
+    struct EngineCallback final : IXAudio2EngineCallback {
+        std::atomic<bool> critical_error{false};
+        void STDMETHODCALLTYPE OnProcessingPassStart() noexcept override {}
+        void STDMETHODCALLTYPE OnProcessingPassEnd() noexcept override {}
+        void STDMETHODCALLTYPE OnCriticalError(HRESULT) noexcept override {
+            critical_error.store(true, std::memory_order_relaxed);
+        }
+    } engine_callback;
+
     explicit Impl(AudioRuntime& value) : runtime(value) {
         HRESULT status = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         if (SUCCEEDED(status)) owns_com_initialization = true;
@@ -398,10 +408,12 @@ struct XAudio2Backend::Impl {
                 static_cast<std::uint32_t>(status));
             return;
         }
+        (void)engine->RegisterForCallbacks(&engine_callback);
         status = engine->CreateMasteringVoice(&master);
         if (FAILED(status)) {
             error = std::format("CreateMasteringVoice failed (0x{:08X})",
                 static_cast<std::uint32_t>(status));
+            engine->UnregisterForCallbacks(&engine_callback);
             engine->Release();
             engine = nullptr;
             return;
@@ -458,17 +470,23 @@ struct XAudio2Backend::Impl {
     ~Impl() {
         stop_preload.store(true);
         if (preload_thread.joinable()) preload_thread.join();
+        crossing_voices.clear();
+        approach_chime_voice = nullptr;
         motors.clear();
         voices.clear();
         if (master != nullptr) master->DestroyVoice();
         if (engine != nullptr) {
+            engine->UnregisterForCallbacks(&engine_callback);
             engine->StopEngine();
             engine->Release();
         }
         if (owns_com_initialization) CoUninitialize();
     }
 
-    [[nodiscard]] bool ready() const noexcept { return engine != nullptr && master != nullptr; }
+    [[nodiscard]] bool ready() const noexcept {
+        return engine != nullptr && master != nullptr &&
+            !engine_callback.critical_error.load(std::memory_order_relaxed);
+    }
 
     std::shared_ptr<WaveData> wave_for(const std::filesystem::path& path,
         std::string* output_error) {
@@ -488,15 +506,19 @@ struct XAudio2Backend::Impl {
     }
 
     // Decoding long ADPCM ambience/music on first use stalled the render thread for ~40 ms.
-    // Warm every registered clip off-thread; wave_for still loads synchronously on a miss.
+    // Snapshot registered clip paths on the main thread to avoid racing AudioRuntime::clips_,
+    // then warm every clip off-thread; wave_for still loads synchronously on a miss.
     void start_preload() {
-        preload_thread = std::thread([this] {
-            for (std::uint32_t id = 1U; id <= static_cast<std::uint32_t>(AudioAssetId::SelectPark); ++id) {
+        std::vector<std::filesystem::path> preload_paths;
+        preload_paths.reserve(runtime.clips().size());
+        for (const auto& clip : runtime.clips()) {
+            if (!clip.source_path.empty()) preload_paths.push_back(clip.source_path);
+        }
+        preload_thread = std::thread([this, paths = std::move(preload_paths)] {
+            for (const auto& path : paths) {
                 if (stop_preload.load()) return;
-                const auto* clip = runtime.find(static_cast<AudioClipId>(id));
-                if (clip == nullptr || clip->source_path.empty()) continue;
                 std::string ignored;
-                (void)wave_for(clip->source_path, &ignored);
+                (void)wave_for(path, &ignored);
             }
         });
     }
@@ -856,6 +878,7 @@ void XAudio2Backend::set_settings(const AudioSettings& settings) noexcept {
     impl_->settings = settings;
     if (impl_->master != nullptr)
         (void)impl_->master->SetVolume(settings.muted ? 0.0F : 1.0F);
+    set_music_gain(impl_->music_target_gain);
     set_ambient_mix(impl_->ambient);
 }
 
@@ -1167,14 +1190,37 @@ void XAudio2Backend::update_level_crossings(
         voice->position = emitter.position;
         const float target = audible ? effects_bus * clip_volume * 0.58F : 0.0F;
         voice->gain += (audible ? 0.18F : 0.38F) * (target - voice->gain);
+        if (!audible && voice->gain < 0.001F) {
+            impl_->crossing_voices.erase(emitter.key);
+            impl_->voices.erase(std::remove_if(impl_->voices.begin(), impl_->voices.end(),
+                [voice](const auto& item) { return item.get() == voice; }),
+                impl_->voices.end());
+            continue;
+        }
         (void)voice->source->SetVolume(std::clamp(voice->gain, 0.0F, 1.0F));
         impl_->apply_spatial(voice->source, voice->position, {},
             voice->base_frequency_ratio, voice->spatial_curve_distance, false);
     }
-    for (auto& [key, voice] : impl_->crossing_voices) {
-        if (present.contains(key) || voice == nullptr) continue;
+    for (auto it = impl_->crossing_voices.begin(); it != impl_->crossing_voices.end(); ) {
+        if (present.contains(it->first)) {
+            ++it;
+            continue;
+        }
+        auto* voice = it->second;
+        if (voice == nullptr) {
+            it = impl_->crossing_voices.erase(it);
+            continue;
+        }
         voice->gain *= 0.72F;
+        if (voice->gain < 0.001F) {
+            it = impl_->crossing_voices.erase(it);
+            impl_->voices.erase(std::remove_if(impl_->voices.begin(), impl_->voices.end(),
+                [voice](const auto& item) { return item.get() == voice; }),
+                impl_->voices.end());
+            continue;
+        }
         (void)voice->source->SetVolume(std::clamp(voice->gain, 0.0F, 1.0F));
+        ++it;
     }
 }
 

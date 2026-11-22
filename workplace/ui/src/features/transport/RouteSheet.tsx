@@ -4,7 +4,7 @@ import type { RailVehicleCatalogItem } from "../../bridge/protocol";
 import { authoritativeSnapshotStore } from "../../bridge/webViewBridge";
 import { useExternalStore } from "../../state/externalStore";
 import { closeRouteSheet, uiSessionStore } from "../../state/uiSessionStore";
-import { useEnglishUi } from "../shared/useLocale";
+import { toUiPair, useEnglishUi, useUiPair, type UiPairFn } from "../shared/useLocale";
 import { buildRouteSheet, fareToYen, railTypeLabel, vehicleLabel, vehicleOptions,
   MAX_RESERVATION_FACTOR, MIN_RESERVATION_FACTOR, type RouteSheetColumn, type RouteSheetModel,
   type RouteSheetRow } from "./routeSheetModel";
@@ -17,6 +17,7 @@ import { resetRouteSheetPending, routeSheetCommands as commands, wheelDirection 
 export interface RouteSheetUi {
   editing: { kind: "type" | "fare" | "line"; serviceId: number } | null;
   menu: { serviceId: number } | null;
+  confirmDeleteLine?: number | null;
 }
 
 export const closedRouteSheetUi: RouteSheetUi = { editing:null, menu:null };
@@ -25,6 +26,7 @@ export interface RouteSheetViewProps {
   model: RouteSheetModel;
   catalog?: readonly RailVehicleCatalogItem[];
   english: boolean;
+  pair?: UiPairFn;
   ui: RouteSheetUi;
   setUi: (next: RouteSheetUi) => void;
   close: () => void;
@@ -55,26 +57,22 @@ function inlineEditor(props: { kind: string; value: string; label: string; numer
     onBlur={(event: FocusEvent<HTMLInputElement>) => settle(event.currentTarget, true)} />;
 }
 
-export function RouteSheetView({ model, catalog, english, ui, setUi, close, offset, onDragStart, sheetRef }: RouteSheetViewProps): ReactElement {
-  const t = (ja: string, en: string) => english ? en : ja;
+export function RouteSheetView({ model, catalog, english, pair, ui, setUi, close, offset, onDragStart, sheetRef }: RouteSheetViewProps): ReactElement {
+  const t = pair ?? toUiPair(english);
   const columns = model.columns;
   const editing = (kind: "type" | "fare" | "line", serviceId: number) =>
     ui.editing?.kind === kind && ui.editing.serviceId === serviceId;
   const startEdit = (kind: "type" | "fare" | "line", serviceId: number) => setUi({ editing:{ kind, serviceId }, menu:null });
   const stopEdit = () => setUi({ ...ui, editing:null });
-  const label = (column: RouteSheetColumn, index: number) => railTypeLabel(column.type, column.displayName, index, english);
+  const label = (column: RouteSheetColumn, index: number) => railTypeLabel(column.type, column.displayName, index, t);
   const lineName = model.lineName || t(`路線 ${model.lineId}`, `Line ${model.lineId}`);
 
   const removeType = (column: RouteSheetColumn) => {
-    setUi({ ...ui, menu:null });
     if (columns.length <= 1) {
-      const question = t(`「${lineName}」の最後の種別です。路線ごと削除しますか？駅と線路は残ります。`,
-        `This is the last type of "${lineName}". Delete the whole line? Stations and track remain.`);
-      if (typeof window.confirm === "function" && !window.confirm(question)) return;
-      commands.deleteLine(column.serviceId);
-      close();
+      setUi({ editing:null, menu:null, confirmDeleteLine:column.serviceId });
       return;
     }
+    setUi({ ...ui, menu:null });
     commands.deleteType(column.serviceId);
   };
 
@@ -93,7 +91,7 @@ export function RouteSheetView({ model, catalog, english, ui, setUi, close, offs
 
   const header = (column: RouteSheetColumn, index: number) => {
     const name = label(column, index);
-    const issue = column.issue ? (english ? column.issue.en || column.issue.ja : column.issue.ja || column.issue.en) : "";
+    const issue = column.issue ? t(column.issue.ja || column.issue.en, column.issue.en || column.issue.ja) : "";
     return <th key={column.serviceId} scope="col" className={`mp-route-type${column.issue ? " has-issue" : ""}`}
       data-route-type={column.serviceId}
       title={t("ダブルクリックで名前を変更・右クリックでメニュー", "Double-click to rename, right-click for options")}
@@ -121,7 +119,7 @@ export function RouteSheetView({ model, catalog, english, ui, setUi, close, offs
     const options = vehicleOptions(catalog, column);
     const current = options.findIndex((item) => item.vehicleType === column.vehicleType && item.cars === column.cars);
     if (!options.length || (current < 0 && !column.vehicleType))
-      return <td key={column.serviceId} className="mp-route-vehicle"><span>{vehicleLabel(catalog, column, english)}</span></td>;
+      return <td key={column.serviceId} className="mp-route-vehicle"><span>{vehicleLabel(catalog, column, t)}</span></td>;
     return <td key={column.serviceId} className="mp-route-vehicle">
       <select data-route-action="vehicle" aria-label={t("車両の種類", "Vehicle type")} value={current < 0 ? "" : String(current)}
         onChange={(event) => {
@@ -129,9 +127,9 @@ export function RouteSheetView({ model, catalog, english, ui, setUi, close, offs
           if (item && !(item.vehicleType === column.vehicleType && item.cars === column.cars))
             commands.setVehicle(column.serviceId, item.vehicleType, item.cars);
         }}>
-        {current < 0 && <option value="">{vehicleLabel(catalog, column, english)}</option>}
+        {current < 0 && <option value="">{vehicleLabel(catalog, column, t)}</option>}
         {options.map((item, index) => <option key={`${item.vehicleType}:${item.cars}`} value={String(index)}>
-          {(english ? item.labelEn || item.label : item.label || item.labelEn) || `${item.vehicleType}-${item.cars}`}
+          {t(item.label || item.labelEn, item.labelEn || item.label) || `${item.vehicleType}-${item.cars}`}
         </option>)}
       </select>
     </td>;
@@ -215,7 +213,7 @@ export function RouteSheetView({ model, catalog, english, ui, setUi, close, offs
     onKeyDown={(event) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       event.preventDefault();
-      if (ui.menu || ui.editing) setUi(closedRouteSheetUi); else close();
+      if (ui.menu || ui.editing || typeof ui.confirmDeleteLine === "number") setUi(closedRouteSheetUi); else close();
     }}>
     <header className="mp-route-sheet-head" onPointerDown={onDragStart}>
       <span className="mp-route-sheet-kicker">{t("路線シート", "Route sheet")}</span>
@@ -229,6 +227,16 @@ export function RouteSheetView({ model, catalog, english, ui, setUi, close, offs
         `${model.rows.length} stations · ${columns.length} types`)}</span>
       <button type="button" className="mp-route-sheet-close" aria-label={t("閉じる", "Close")} onClick={close}>×</button>
     </header>
+    {typeof ui.confirmDeleteLine === "number" && <div className="mp-route-sheet-confirm" role="alert">
+      <span>{t(`「${lineName}」の最後の種別です。路線ごと削除しますか？駅と線路は残ります。`,
+        `This is the last type of "${lineName}". Delete the whole line? Stations and track remain.`)}</span>
+      <button type="button" data-route-action="cancel-delete-line"
+        onClick={() => setUi(closedRouteSheetUi)}>{t("キャンセル", "Cancel")}</button>
+      <button type="button" className="danger" data-route-action="confirm-delete-line"
+        onClick={() => { const target = ui.confirmDeleteLine!; setUi(closedRouteSheetUi); commands.deleteLine(target); close(); }}>
+        {t("路線を削除", "Delete line")}
+      </button>
+    </div>}
     {!model.detailed && <p className="mp-route-sheet-note">{t(
       "この路線は番線情報がありません。停車・通過のみ変更できます。",
       "This line has no platform data. Only stop / pass can be changed.")}</p>}
@@ -289,6 +297,7 @@ export function RouteSheetHost(): ReactElement | null {
   const session = useExternalStore(uiSessionStore);
   const snapshot = useExternalStore(authoritativeSnapshotStore);
   const english = useEnglishUi();
+  const pair = useUiPair();
   const lineId = session.routeSheetLineId ?? null;
   const services = snapshot?.rail?.services;
   const model = useMemo(() => lineId ? buildRouteSheet(services, lineId) : null, [services, lineId]);
@@ -349,6 +358,6 @@ export function RouteSheetHost(): ReactElement | null {
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
   };
-  return <RouteSheetView model={model} catalog={snapshot?.railVehicleCatalog} english={english}
+  return <RouteSheetView model={model} catalog={snapshot?.railVehicleCatalog} english={english} pair={pair}
     ui={ui} setUi={setUi} close={close} offset={offset} onDragStart={onDragStart} sheetRef={sheet} />;
 }

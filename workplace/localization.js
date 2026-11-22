@@ -1031,7 +1031,25 @@
     '未接続 / 地区供給率 0%':'Disconnected / District supply 0%',
     '接続経路あり / 地区供給率未確認':'Connected / District supply unverified',
     '接続・供給率未確認（道路情報なし）':'Connection & supply unverified (no road data)',
-    '電気・上水・下水の3系統すべてが必要です':'Power, water, and sewage are all required'
+    '電気・上水・下水の3系統すべてが必要です':'Power, water, and sewage are all required',
+    '路線バス':'City bus',
+    'コンテナ船':'Container ship',
+    '空地を取得しました':'Vacant lot acquired',
+    '市有地を売却しました':'Public land sold',
+    '空地・所有権・資金の条件を確認してください':'Check vacant-lot, ownership, and fund requirements',
+    '土地価格':'Land price',
+    '安定':'Stable',
+    '好況':'Boom',
+    'バブル':'Bubble',
+    '調整':'Correction',
+    '暴落':'Crash',
+    '恐慌':'Depression',
+    '回復':'Recovery',
+    '夜明け':'Dawn',
+    '朝':'Morning',
+    '昼':'Day',
+    '夕方':'Evening',
+    '夜':'Night'
   }));
 
   // Exact translations take precedence. These fragments cover composed live
@@ -1081,6 +1099,7 @@
   const reverseEnglish = new Map();
   for (const [ja, en] of english) if (!reverseEnglish.has(en)) reverseEnglish.set(en, ja);
   const localeTables = new Map([['en-US', english]]);
+  const localeValues = new Map([['en-US', new Set(english.values())]]);
   const localeFragments = new Map([['en-US', sortedEnglishFragments]]);
   const localeUnits = new Map();
   const keyTables = new Map();
@@ -1097,6 +1116,9 @@
     } catch (_) { return DEFAULT_LOCALE; }
   };
   let locale = storedLocale();
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.lang = locale;
+  }
 
   const applyUnits = (text, targetLocale) => {
     const units = localeUnits.get(targetLocale) || {};
@@ -1134,6 +1156,7 @@
       const hit = table.get(value) ?? (jaKey ? table.get(jaKey) : undefined);
       if (hit !== undefined) return hit;
     }
+    if (localeValues.get(targetLocale)?.has(value)) return value;
     const enFallback = english.get(value);
     if (enFallback !== undefined) {
       if (table) {
@@ -1144,10 +1167,20 @@
     }
     let translated = jaKey || value;
     const targetFrags = localeFragments.get(targetLocale);
+    const protectedChunks = [];
     if (targetFrags) {
-      targetFrags.forEach(([k, v]) => { translated = translated.split(k).join(v); });
+      targetFrags.forEach(([k, v]) => {
+        if (translated.includes(k)) {
+          const token = `\uE000${protectedChunks.length}\uE001`;
+          protectedChunks.push(v);
+          translated = translated.split(k).join(token);
+        }
+      });
     }
     sortedEnglishFragments.forEach(([ja, en]) => { translated = translated.split(ja).join(en); });
+    for (let i = protectedChunks.length - 1; i >= 0; --i) {
+      translated = translated.split(`\uE000${i}\uE001`).join(protectedChunks[i]);
+    }
     return applyUnits(translated, targetLocale);
   };
 
@@ -1174,7 +1207,10 @@
     const hit = table?.get(jaStr) ?? table?.get(enStr);
     if (hit !== undefined) return hit;
     const fragHit = translateString(jaStr, loc);
-    if (fragHit && fragHit !== jaStr && !/[\u3040-\u309f\u30a0-\u30ff]/.test(fragHit)) return fragHit;
+    const hasUntranslatedCjk = /^zh/i.test(loc)
+      ? /[\u3040-\u309f\u30a0-\u30ff]/.test(fragHit)
+      : /[\u3040-\u309f\u30a0-\u30ff\u4e00-\u9fff]/.test(fragHit);
+    if (fragHit && fragHit !== jaStr && !hasUntranslatedCjk) return fragHit;
     return enStr;
   };
 
@@ -1253,8 +1289,14 @@
     const normalized = code.trim();
     SUPPORTED.add(normalized);
     const phraseTable = localeTables.get(normalized) || new Map();
-    for (const [k, v] of Object.entries(entries)) phraseTable.set(k, String(v));
+    const valueSet = localeValues.get(normalized) || new Set();
+    for (const [k, v] of Object.entries(entries)) {
+      const textValue = String(v);
+      phraseTable.set(k, textValue);
+      if (textValue) valueSet.add(textValue);
+    }
     localeTables.set(normalized, phraseTable);
+    localeValues.set(normalized, valueSet);
     const hasRichOptions = optionsOrKeys && typeof optionsOrKeys === 'object' &&
       ('fragments' in optionsOrKeys || 'units' in optionsOrKeys || 'keys' in optionsOrKeys);
     if (hasRichOptions) {

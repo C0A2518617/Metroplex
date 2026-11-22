@@ -4,11 +4,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 function loadPlaywright() {
-  const candidates = [process.env.PLAYWRIGHT_MODULE,
-    path.join(process.env.USERPROFILE || '', '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright'),
-    'playwright'].filter(Boolean);
+  const candidates = [process.env.PLAYWRIGHT_MODULE, 'playwright'].filter(Boolean);
   for (const c of candidates) { try { return require(c); } catch { /* next */ } }
-  throw new Error('playwright not found. Set PLAYWRIGHT_MODULE to its path.');
+  return require('./cdp_fallback.cjs');
 }
 const [outDir = 'out/ui-menu', port = '9222', uiScale = '0.85', minPx = '12'] = process.argv.slice(2);
 const scale = Number(uiScale), minimum = Number(minPx);

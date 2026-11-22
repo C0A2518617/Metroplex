@@ -25,6 +25,16 @@ namespace metroplex::graphics::dx12 {
 // creation. The file name hash is an index, never proof of key equality.
 class Dx12PipelineCache {
     friend struct Dx12PipelineCacheTestAccess;
+public:
+    void clear() noexcept {
+        roots_.clear();
+        adapter_key_.clear();
+        directory_.clear();
+        initialized_ = false;
+        initialized_luid_ = {};
+        initialized_device_ = nullptr;
+    }
+private:
     using Bytes=std::vector<std::byte>;
     std::unordered_map<ID3D12RootSignature*,Bytes> roots_;
     Bytes adapter_key_;

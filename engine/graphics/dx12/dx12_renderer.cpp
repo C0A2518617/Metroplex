@@ -13508,7 +13508,7 @@ void Dx12Renderer::render_frame() {
     // Replay transport transparency only after all opaque world geometry.
     // Drawing clear panes before roads/buildings lets a later opaque draw
     // overwrite their reflected radiance even when it is behind the glass.
-    const auto draw_transport_overlays=[&](bool transparent) {
+    const auto draw_transport_overlays=[&](bool transparent, bool allow_glass_scene_reflection = false) {
         command_list_->OMSetStencilRef(16U);
     // The authored regional models currently use opaque materials, including
     // their tinted windows, so submit them once in the opaque pass.
@@ -13531,10 +13531,12 @@ void Dx12Renderer::render_frame() {
         command_list_->IASetVertexBuffers(0, 2, vertex_views);
         command_list_->IASetIndexBuffer(&index_view);
         {
-            auto* overlay_pipeline=transparent ? (cinematic_ && (visual_tuning_.get(VisualTuningId::GlassPhysicalTransmission) > .5F ||
+            auto* overlay_pipeline=transparent ? (aerial_materials ? aerial_glass_pipeline_state_.Get() :
+                (cinematic_ && (visual_tuning_.get(VisualTuningId::GlassPhysicalTransmission) > .5F ||
                 visual_tuning_.get(VisualTuningId::GlassSceneReflection) > .5F) ?
-                (visual_tuning_.get(VisualTuningId::GlassSceneReflection) > .5F ? photo_glass_pipeline_state_.Get() :
-                tinted_glass_pipeline_state_.Get()) : authored_glass_pipeline_state_.Get()) :
+                (allow_glass_scene_reflection && visual_tuning_.get(VisualTuningId::GlassSceneReflection) > .5F ?
+                    photo_glass_pipeline_state_.Get() : tinted_glass_pipeline_state_.Get()) :
+                authored_glass_pipeline_state_.Get())) :
                 (aerial_materials && aerial_building_detail_pipeline_state_ ?
                     aerial_building_detail_pipeline_state_.Get() : opaque_overlay_pipeline_state_.Get());
             command_list_->SetPipelineState(overlay_pipeline);
@@ -13958,7 +13960,7 @@ void Dx12Renderer::render_frame() {
     vehicle_order_v1_batches_seen_=0;
     vehicle_order_v1_batches_changed_=0;
     vehicle_order_v1_batch_reports_.clear();
-    draw_transport_overlays(true);
+    draw_transport_overlays(true, glass_scene_inputs);
     command_list_->EndQuery(timestamp_query_heap_.Get(),D3D12_QUERY_TYPE_TIMESTAMP,timestamp_start+38U);
     // Public parking and quality specimens are uploaded with rail scenery.
     // A compact pane index buffer shares all vertices and keeps the whole
@@ -13967,7 +13969,7 @@ void Dx12Renderer::render_frame() {
         rail_glass_index_buffers_[0] && rail_traffic_buffers_[0]) {
         command_list_->SetPipelineState(aerial_materials ? aerial_glass_pipeline_state_.Get() : (cinematic_ && (visual_tuning_.get(VisualTuningId::GlassPhysicalTransmission) > .5F ||
                 visual_tuning_.get(VisualTuningId::GlassSceneReflection) > .5F) ?
-                (visual_tuning_.get(VisualTuningId::GlassSceneReflection) > .5F ? photo_glass_pipeline_state_.Get() :
+                (glass_scene_inputs && visual_tuning_.get(VisualTuningId::GlassSceneReflection) > .5F ? photo_glass_pipeline_state_.Get() :
                 tinted_glass_pipeline_state_.Get()) : authored_glass_pipeline_state_.Get()));
         const D3D12_VERTEX_BUFFER_VIEW views[]{
             rail_vertex_buffers_[0]->vertex_buffer_view(sizeof(RoadRenderVertex)),
@@ -13984,7 +13986,7 @@ void Dx12Renderer::render_frame() {
     if (draw_buildings && (authored_glass_index_count_ > 0U || authored_building_tiles_visible_)) {
         command_list_->SetPipelineState(aerial_building_materials ? aerial_glass_pipeline_state_.Get() : (cinematic_ && (visual_tuning_.get(VisualTuningId::GlassPhysicalTransmission) > .5F ||
                 visual_tuning_.get(VisualTuningId::GlassSceneReflection) > .5F) ?
-                (visual_tuning_.get(VisualTuningId::GlassSceneReflection) > .5F ? photo_glass_pipeline_state_.Get() :
+                (glass_scene_inputs && visual_tuning_.get(VisualTuningId::GlassSceneReflection) > .5F ? photo_glass_pipeline_state_.Get() :
                 tinted_glass_pipeline_state_.Get()) : authored_glass_pipeline_state_.Get()));
         command_list_->SetGraphicsRoot32BitConstants(0U,20U,camera_constants.data(),0U);
         bind_information(1U);
@@ -13997,7 +13999,7 @@ void Dx12Renderer::render_frame() {
         auto* glass_pipeline=aerial_building_materials ? aerial_glass_pipeline_state_.Get() :
             (cinematic_ && (visual_tuning_.get(VisualTuningId::GlassPhysicalTransmission)>.5F ||
             visual_tuning_.get(VisualTuningId::GlassSceneReflection)>.5F) ?
-            (visual_tuning_.get(VisualTuningId::GlassSceneReflection)>.5F ? photo_glass_pipeline_state_.Get() :
+            (glass_scene_inputs && visual_tuning_.get(VisualTuningId::GlassSceneReflection)>.5F ? photo_glass_pipeline_state_.Get() :
                 tinted_glass_pipeline_state_.Get()) : authored_glass_pipeline_state_.Get());
         const auto depth_row_index=camera_.projection==CameraProjection::Perspective ? 12U : 8U;
         const std::span<const float,4> depth_row(unjittered_detail_camera.data()+depth_row_index,4);
@@ -15485,11 +15487,15 @@ void Dx12Renderer::render_frame() {
         command_list_->SetGraphicsRootSignature(post_process_root_signature_.Get());
         command_list_->SetGraphicsRootDescriptorTable(0,
             descriptor_table_start(post_process_srv_heaps_[current_temporal_index].Get()));
-        command_list_->SetGraphicsRootConstantBufferView(1, post_buffer->native_resource()->GetGPUVirtualAddress());
         command_list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         post_constants[1192] = dlaa_resolved ? 1.F : 0.F;
         if (!dlaa_resolved) post_constants[15] = 0.F;
-        post_buffer->update(std::as_bytes(std::span(post_constants)));
+        auto& post_dlaa_buffer = post_dlaa_constant_buffers_[frame_index_];
+        if (!post_dlaa_buffer) post_dlaa_buffer = std::make_unique<Dx12Buffer>(device_.Get(),
+            rhi::BufferDesc{post_cbv_bytes, true}, std::span<const std::byte>{});
+        post_dlaa_buffer->update(std::as_bytes(std::span(post_constants)));
+        command_list_->SetGraphicsRootConstantBufferView(1,
+            post_dlaa_buffer->native_resource()->GetGPUVirtualAddress());
         ++frame_metrics_.draw_calls;
         ++frame_metrics_.triangles;
     } else {
@@ -16591,6 +16597,7 @@ void Dx12Renderer::shutdown() noexcept {
     photo_bokeh_pipeline_state_.Reset();
     post_process_root_signature_.Reset();
     for (auto& buffer : post_constant_buffers_) buffer.reset();
+    for (auto& buffer : post_dlaa_constant_buffers_) buffer.reset();
     for (auto& buffer : light_constant_buffers_) buffer.reset();
     for (auto& buffer : terrain_shadow_coverage_buffers_) buffer.reset();
     terrain_material_field_.reset();
@@ -16609,7 +16616,29 @@ void Dx12Renderer::shutdown() noexcept {
     pipeline_state_.Reset();
     authored_opaque_pipeline_state_.Reset();
     authored_opaque_culled_pipeline_state_.Reset();
+    aerial_authored_pipeline_state_.Reset();
+    aerial_authored_culled_pipeline_state_.Reset();
+    aerial_glass_pipeline_state_.Reset();
+    aerial_actor_pipeline_state_.Reset();
+    aerial_actor_transparent_pipeline_state_.Reset();
+    stock_actor_pipeline_state_.Reset();
+    stock_actor_transparent_pipeline_state_.Reset();
     authored_glass_pipeline_state_.Reset();
+    tinted_glass_pipeline_state_.Reset();
+    photo_glass_pipeline_state_.Reset();
+    tile_dictionary_pipelines_.clear();
+    tile_shared_shape_pipelines_.clear();
+    native_glass_root_.Reset();
+    native_glass_blur_pso_.Reset();
+    native_glass_composite_pso_.Reset();
+    native_glass_attempted_ = false;
+    native_glass_ready_ = false;
+    sea_plane_vertices_.reset();
+    sea_plane_indices_.reset();
+    sea_plane_traffic_.reset();
+    sea_plane_index_count_ = 0U;
+    sea_plane_level_ = std::numeric_limits<float>::quiet_NaN();
+    pipeline_cache_.clear();
     road_pipeline_state_.Reset();
     overview_road_pipeline_state_.Reset();
     road_shadow_pipeline_state_.Reset();

@@ -134,12 +134,12 @@ function HudBody({ snapshot }: { snapshot: HudSnapshot }) {
       <div className="mp-hud-dock">
         <button type="button" className={`mp-hud-line is-${STATE_SEVERITY[current.state]}`} aria-expanded={reportOpen}
           aria-controls="mpHudReport" onClick={() => pick(selected)}>
-          <span className="mp-sev">{STATE_LABEL[current.state][english ? 1 : 0]}</span>
-          <b>{english ? current.department.en : current.department.ja}</b>
+          <span className="mp-sev">{t(STATE_LABEL[current.state][0], STATE_LABEL[current.state][1])}</span>
+          <b>{t(current.department.ja, current.department.en)}</b>
           <span className="mp-hud-line-text">{current.lead ? headline(current.lead, english) : t("特に報告はありません", "Nothing to report")}</span>
         </button>
         <div className="mp-hud-faces" role="group" aria-label={t("部門別の担当者", "Department advisers")}>
-          {roster.map(entry => <AdviserFace key={entry.department.id} entry={entry} english={english}
+          {roster.map(entry => <AdviserFace key={entry.department.id} entry={entry} english={english} t={t}
             current={entry.department.id === selected} emote={emotes.has(entry.department.id)} onPick={pick} />)}
         </div>
       </div>
@@ -262,11 +262,11 @@ function useEmotes(roster: readonly RosterEntry[]): ReadonlySet<DepartmentId> {
   return active;
 }
 
-function AdviserFace({ entry, english, current, emote, onPick }: {
-  entry: RosterEntry; english: boolean; current: boolean; emote: boolean; onPick(id: DepartmentId): void;
+function AdviserFace({ entry, english, t, current, emote, onPick }: {
+  entry: RosterEntry; english: boolean; t(ja: string, en: string): string; current: boolean; emote: boolean; onPick(id: DepartmentId): void;
 }) {
   const d = entry.department;
-  const label = `${english ? d.en : d.ja} · ${english ? d.nameEn : d.nameJa}（${STATE_LABEL[entry.state][english ? 1 : 0]}）`;
+  const label = `${t(d.ja, d.en)} · ${t(d.nameJa, d.nameEn)}（${t(STATE_LABEL[entry.state][0], STATE_LABEL[entry.state][1])}）`;
   return <button type="button" className={`mp-face is-${entry.state}${current ? " is-current" : ""}${emote ? " is-emote" : ""}`}
     aria-pressed={current} aria-label={label}
     title={entry.lead ? `${label}\n${headline(entry.lead, english)}` : label} onClick={() => onPick(d.id)}>
@@ -361,7 +361,7 @@ function NewsBar({ snapshot, feed, english, locale, t, onAdviser }: {
     onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}>
     <div className="mp-hud-news">
       {item ? <>
-        {!item.archived && <span className={`mp-sev is-${severity}`}>{SEVERITY_LABEL[severity][english ? 1 : 0]}</span>}
+        {!item.archived && <span className={`mp-sev is-${severity}`}>{t(SEVERITY_LABEL[severity][0], SEVERITY_LABEL[severity][1])}</span>}
         {department && <button type="button" className="mp-mini" title={t(`${department.ja}担当の見解`, `${department.en} adviser`)}
           onClick={() => onAdviser(department.id)}><img src={portrait(department.character, itemState(item))} alt="" /></button>}
         <button type="button" className="mp-hud-ticker" key={item.id} onClick={() => openArticle(item, locale)}
@@ -386,8 +386,8 @@ function NewsBar({ snapshot, feed, english, locale, t, onAdviser }: {
     <button type="button" className="mp-hud-demand" aria-label={t("需要グラフを開く", "Open demand")} aria-describedby="mp-demand-tooltip" onClick={() => window.MetroplexPanels?.openStatsChart("demand")}>
       {["R", "C", "I", "O"].map((letter, i) => <span key={letter} className={`mp-demand is-${letter}`}>
         <i style={{ height: `${Math.round(Math.max(0, Math.min(1, demand[i] ?? 0)) * 100)}%` }} /><b>{letter}</b></span>)}
-      <span id="mp-demand-tooltip" className="mp-demand-tooltip" role="tooltip">{["住宅", "商業", "工業", "オフィス"].map((name, i) =>
-        <span key={name}>{english ? ["Residential", "Commercial", "Industrial", "Office"][i] : name} {Math.round((demand[i] ?? 0) * 100)}%</span>)}</span>
+      <span id="mp-demand-tooltip" className="mp-demand-tooltip" role="tooltip">{(["住宅", "商業", "工業", "オフィス"] as const).map((name, i) =>
+        <span key={name}>{t(name, ["Residential", "Commercial", "Industrial", "Office"][i])} {Math.round((demand[i] ?? 0) * 100)}%</span>)}</span>
     </button>
     <button type="button" className="mp-hud-stat" onClick={() => window.MetroplexPanels?.openStatsChart("pop")} title={t("人口グラフを開く", "Open population graph")}>
       <span className="mp-ic" data-ui-icon="Population" data-ui-icon-size="16" aria-hidden="true" />

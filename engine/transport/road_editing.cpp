@@ -212,9 +212,9 @@ RoadEditResult split_impl(
     }
     const auto split_ratio = projection.total_length <= 1.0e-12 ? 0.5 :
         projection.along / projection.total_length;
-    const auto split_elevation = segment.linear_vertical_profile ? segment.fixed_elevation +
-        (segment.fixed_elevation_end - segment.fixed_elevation) *
-            road_vertical_profile_blend(split_ratio) : segment.fixed_elevation;
+    const auto profile_t = segment.linear_vertical_profile ? split_ratio :
+        road_vertical_profile_blend(split_ratio);
+    const auto split_elevation = std::lerp(segment.fixed_elevation, segment.fixed_elevation_end, profile_t);
     const auto make_segment = [&](RoadSegmentId id, RoadSourceNodeId from, RoadSourceNodeId to,
         const std::vector<Point>& line, double elevation_start, double elevation_end) {
         std::vector<RoadGeometryPoint> interior;
@@ -401,6 +401,7 @@ static RoadEditResult edit_road(RoadNetworkSource& source, const RoadPlacementRe
             if (result.snap_node == 0) result.snap_node = to->id;
             return true;
         }
+        if (existing->grade != request.grade) return true;
         const auto split_start = std::chrono::steady_clock::now();
         const auto split = split_impl(staged, segment.id, segment.projection.point, config);
         result.mutation_ms += std::chrono::duration<double, std::milli>(

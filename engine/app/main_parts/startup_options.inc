@@ -273,8 +273,9 @@
             throw std::runtime_error("roads/zones gate requires an independent normal NewGame run");
         const bool save_self_test = arguments.find(L"--save-self-test") != std::wstring::npos;
         [[maybe_unused]] const bool city_systems_self_test = arguments.find(L"--city-systems-self-test") != std::wstring::npos;
+        // Postponed from initial release (docs/方針.md): disabled on Steam launches.
         [[maybe_unused]] const bool asset_builder_mode =
-            arguments.find(L"--asset-builder") != std::wstring::npos;
+            !steam_requested && launch_arguments.has_exact_flag(L"--asset-builder");
         std::filesystem::path building_visual_capture_dir;
         if (const auto value = launch_arguments.value(L"--building-visual-capture="); !value.empty())
             building_visual_capture_dir = value;
@@ -1365,7 +1366,6 @@
         bool web_ui_failure_reported = false;
         std::optional<bool> last_web_hud_hidden;
         std::string web_ui_startup_error;
-        std::wstring deferred_web_ui_warning;
         graphics::dx12::NativeGlassSnapshot native_glass_snapshot{};
         graphics::dx12::NativeGlassSnapshot native_glass_preview_snapshot{};
         std::string native_glass_snapshot_signature;
@@ -1502,6 +1502,18 @@
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
         // Only begin the asynchronous STA/JS watchdog when the application
         // can pump messages. World generation below can take over 15 seconds.
+        const auto utf8_to_wide = [](std::string_view utf8) -> std::wstring {
+            if (utf8.empty()) return {};
+            const int count = MultiByteToWideChar(CP_UTF8, 0, utf8.data(),
+                static_cast<int>(utf8.size()), nullptr, 0);
+            if (count <= 0) return std::wstring(utf8.begin(), utf8.end());
+            std::wstring result(static_cast<std::size_t>(count), L'\0');
+            MultiByteToWideChar(CP_UTF8, 0, utf8.data(),
+                static_cast<int>(utf8.size()), result.data(), count);
+            return result;
+        };
+        constexpr const wchar_t* webview2_evergreen_download_url =
+            L"https://go.microsoft.com/fwlink/p/?LinkId=2124703";
         const auto start_web_ui = [&] {
         if (web_ui_requested) {
             const auto document = runtime_paths.install_root / "web_ui" / "final.html";
@@ -1514,26 +1526,40 @@
                         L"inspectionMode=advanced" : L"");
             if (!web_ui_enabled) {
                 web_ui_startup_error = std::string(web_ui.error());
-                core::log_format(core::LogLevel::Warning, "Web UI unavailable; Metroplex will close: {}", web_ui.error());
+                core::log_format(core::LogLevel::Error,
+                    "WebView2 Evergreen Runtime required; Metroplex will close: {}",
+                    web_ui_startup_error);
             }
         }
         if (!web_ui_startup_error.empty()) {
             const auto message = std::wstring(localized_wide(
-                    L"Metroplex のWebインターフェースを起動できませんでした。\n\n",
-                    L"Metroplex could not start its Web interface.\n\n")) +
-                std::wstring(web_ui_startup_error.begin(), web_ui_startup_error.end()) +
+                    L"Metroplex の起動には Microsoft Edge WebView2 Evergreen Runtime が必要です。\n\n原因: ",
+                    L"Metroplex requires Microsoft Edge WebView2 Evergreen Runtime.\n\nReason: ")) +
+                utf8_to_wide(web_ui_startup_error) +
                 localized_wide(
-                    L"\n\nMetroplexを終了します。Microsoft Edge WebView2 Runtimeを"
-                    L"インストールまたは修復してから、Metroplexを再起動してください。",
-                    L"\n\nMetroplex will now close. "
-                    L"Install or repair Microsoft Edge WebView2 Runtime, then restart Metroplex.");
+                    L"\n\nMicrosoft 公式ページを開いて WebView2 Runtime をインストールまたは修復しますか？\n"
+                    L"（https://go.microsoft.com/fwlink/p/?LinkId=2124703）\n\n"
+                    L"導入後、Metroplex を再起動してください。",
+                    L"\n\nOpen the official Microsoft download page to install or repair WebView2 Runtime?\n"
+                    L"(https://go.microsoft.com/fwlink/p/?LinkId=2124703)\n\n"
+                    L"After installing or repairing WebView2, restart Metroplex.");
             if (interactive_window_mode) {
-                if (startup_loading_active) deferred_web_ui_warning = message;
-                else MessageBoxW(window.native_handle(), message.c_str(),
-                    localized_wide(L"Metroplex - インターフェース復旧",
-                        L"Metroplex - Interface recovery"), MB_OK | MB_ICONWARNING);
-                if (!startup_loading_active) PostMessageW(window.native_handle(), WM_CLOSE, 0, 0);
-                web_ui_failure_reported = !startup_loading_active;
+                if (startup_loading_active) {
+                    startup_loading.finish();
+                    startup_loading_active = false;
+                }
+                const int choice = MessageBoxW(window.native_handle(), message.c_str(),
+                    localized_wide(L"Metroplex - WebView2 Runtime が必要です",
+                        L"Metroplex - WebView2 Runtime Required"),
+                    MB_YESNO | MB_ICONERROR);
+                if (choice == IDYES) {
+                    (void)ShellExecuteW(nullptr, L"open", webview2_evergreen_download_url,
+                        nullptr, nullptr, SW_SHOWNORMAL);
+                }
+                web_ui_failure_reported = true;
+                PostMessageW(window.native_handle(), WM_CLOSE, 0, 0);
+            } else {
+                throw std::runtime_error("WebView2 Runtime unavailable: " + web_ui_startup_error);
             }
         }
         };

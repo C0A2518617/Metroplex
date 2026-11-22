@@ -26,7 +26,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(rows[0][0], 2500)
 
     def test_invalid_dimension_and_duplicate(self):
-        for text in ('texture|1|a|a.png|BaseColor|a|s|l|2048',
+        for text in ('texture|1|a|a.png|BaseColor|a|s|l|4096',
                      'texture|1|a|a.png|BaseColor|a|s|l\ntexture|1|b|b.png|BaseColor|a|s|l'):
             with self.assertRaises(ValueError):
                 self.parse(text)

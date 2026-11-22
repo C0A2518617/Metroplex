@@ -36,8 +36,11 @@ describe("native locale persistence bridge", () => {
     expect(nativeMain).toContain('<< ",\\\"language\\\":\\\"" << shipping_settings.language');
   });
 
-  it("localizes native recovery and leave-with-save failure guidance", () => {
-    expect(nativeMain).toContain("Metroplex - インターフェース復旧");
+  it("localizes native WebView2 requirement/error and leave-with-save failure guidance", () => {
+    expect(nativeMain).toContain("Metroplex - WebView2 Runtime が必要です");
+    expect(nativeMain).toContain("Metroplex - WebView2 Runtime Required");
+    expect(nativeMain).toContain("Metroplex - WebView2 Runtime エラー");
+    expect(nativeMain).toContain("Metroplex - WebView2 Runtime Error");
     expect(nativeMain).toContain("はい：保存して続行");
     expect(nativeMain).toContain("Metroplex - 保存失敗");
     expect(nativeMain).toContain("Metroplex - Save failed");

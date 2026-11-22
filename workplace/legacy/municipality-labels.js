@@ -29,7 +29,9 @@
   `;
   document.head.appendChild(style);
 
-  const english = () => !(window.MetroplexI18n?.locale || 'ja-JP').toLowerCase().startsWith('ja');
+  const currentLocale = () => window.MetroplexI18n?.locale || 'ja-JP';
+  const pair = (ja, en) => window.MetroplexI18n?.pair ? window.MetroplexI18n.pair(ja, en) :
+    (currentLocale().toLowerCase().startsWith('ja') ? ja : en);
   const entries = new Map();
   let camera = null;
   let active = false;
@@ -79,19 +81,33 @@
       const name = String(town.name || '');
       if (entry.button.textContent !== name) entry.button.textContent = name;
       entry.button.style.setProperty('--municipality-color', color(town.color));
-      const population = Number(town.population || 0).toLocaleString(english() ? 'en-US' : 'ja-JP');
-      const title = english() ? `${name} · Population ${population} · Click for details` :
-        `${name} · 人口 ${population} · クリックで詳細`;
+      const locale = currentLocale();
+      const population = Number(town.population || 0).toLocaleString(locale);
+      const popLabel = pair('人口', 'Population');
+      const detailsLabel = pair('クリックで詳細', 'Click for details');
+      const title = `${name} · ${popLabel} ${population} · ${detailsLabel}`;
       if (entry.button.title !== title) { entry.button.title = title; entry.button.setAttribute('aria-label', title); }
     }
     for (const [id, entry] of entries) if (!live.has(id)) { entry.button.remove(); entries.delete(id); }
   };
+  let lastRegional = undefined;
+  document.addEventListener('metroplex:localechange', () => {
+    layer.setAttribute('aria-label', pair('自治体名', 'Municipality names'));
+    if (lastRegional) update(lastRegional);
+  });
   window.chrome.webview.addEventListener('message', event => {
     const state = event.data;
     if (state?.type === 'cityCamera') { camera = state; place(); return; }
     if (state?.type !== 'snapshot') return;
-    active = state.cityActive !== false;
-    update(state.regionalNetwork);
+    if (typeof state.cityActive === 'boolean') active = state.cityActive;
+    else if (!state.snapshotDelta) active = state.cityActive !== false;
+    if ('regionalNetwork' in state) {
+      lastRegional = state.regionalNetwork;
+      update(state.regionalNetwork);
+    } else if (!state.snapshotDelta) {
+      lastRegional = undefined;
+      update(undefined);
+    }
     place();
   });
 })();
