@@ -150,6 +150,19 @@ float terrain_hash01(float2 world, uint seed, float scale) {
 
 #include "terrain_mountain_relief.hlsli"
 
+// Live terrain detail tiers. Low quality (.5) and a constrained GPU do no
+// additional noise work; the second layer is reserved for the highest budget.
+static const float TERRAIN_DETAIL_BUDGET_OFF = .50f;
+static const float TERRAIN_DETAIL_BUDGET_FULL = .85f;
+static const float TERRAIN_DETAIL_SECOND_LAYER = .90f;
+static const float TERRAIN_DETAIL_HEIGHT_START = 300.0f;
+static const float TERRAIN_DETAIL_HEIGHT_END = 1000.0f;
+static const float TERRAIN_DETAIL_DISTANCE_START = 350.0f;
+static const float TERRAIN_DETAIL_DISTANCE_END = 1000.0f;
+static const float TERRAIN_DETAIL_NORMAL_STRENGTH = .16f;
+static const float TERRAIN_DETAIL_CAVITY_STRENGTH = .09f;
+static const float TERRAIN_DETAIL_MID_STRENGTH = .12f;
+
 float2 terrainPatchRotate(float2 value, uint quarterTurns) {
     if (quarterTurns == 1U) return float2(-value.y, value.x);
     if (quarterTurns == 2U) return -value;
@@ -1688,6 +1701,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float shadow = shadowFactor(input.worldPosition, normal);
     // Apply after the material cache. Preserve the dark wet margin at the
     // waterline, and let exposed rock and sunnier slopes emerge on a thaw.
+    float liveSnow = 0.0f;
     if (debugMode == 0U && cameraWorldHeight < 900000.0f) {
         float cover = snowOnSurface(input.worldPosition, normal);
         if (cover > .001f) {
@@ -1701,6 +1715,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
                 (water_type != 0 ? smoothstep(-.12f, .9f, -input.waterDepth) : 1.0f);
             cover *= bank * (1.0f - exposed * .17f);
             const float snow = terrainSnowPatchCoverage(cover, input.worldPosition, 8.0f);
+            liveSnow = snow;
             const float relief = terrainSnowMicroRelief(input.worldPosition.xz, .65f);
             color = snowAlbedo(color, snow) * (1.0f + relief * snow * .10f);
             const float3 position = float3(input.worldPosition.x - cameraOriginXZ.x,
@@ -1708,6 +1723,92 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             normal = cinemaBump(normal, position, relief, .035f * snow);
             surface_roughness = lerp(surface_roughness, .72f, snow);
         }
+    }
+    // View-dependent presentation only, after all cache writes and after the
+    // shadow lookup. Analytic noise gradients avoid derivatives in divergent
+    // branches and keep cast shadows and geographic material selection intact.
+    const float3 detailDx = ddx(input.worldPosition);
+    const float3 detailDy = ddy(input.worldPosition);
+    const float detailFootprint = max(length(detailDx), length(detailDy));
+    const bool detailPerspective = dot(cameraRow3.xyz, cameraRow3.xyz) > .5f;
+    const float3 detailEye = float3(clipMinX, clipMinZ, clipMaxX);
+    const float3 detailPosition = float3(input.worldPosition.x - cameraOriginXZ.x,
+        input.worldPosition.y, input.worldPosition.z - cameraOriginXZ.y);
+    const float detailDistance = detailPerspective ? length(detailEye - detailPosition) : cameraWorldHeight;
+    const float detailBudget = smoothstep(TERRAIN_DETAIL_BUDGET_OFF,
+        TERRAIN_DETAIL_BUDGET_FULL, gpuWorkTuning.z);
+    const float detailVisibility = detailBudget *
+        (1.0f - smoothstep(TERRAIN_DETAIL_HEIGHT_START, TERRAIN_DETAIL_HEIGHT_END, cameraWorldHeight)) *
+        (1.0f - smoothstep(TERRAIN_DETAIL_DISTANCE_START, TERRAIN_DETAIL_DISTANCE_END, detailDistance)) *
+        (1.0f - saturate(paddyFlood));
+    [branch] if (debugMode == 0U && water_type == 0U && detailVisibility > .001f) {
+        const float3 macroNormal = normalize(input.worldNormal);
+        const float slope = smoothstep(.16f, .65f, length(macroNormal.xz));
+        const float rockWeight = saturate(slope * (1.0f - grass_f * .65f) + mountainWeight * .6f);
+        const float sandWeight = input.shoreDistance >= 0.0f ?
+            (1.0f - smoothstep(3.0f, 35.0f, input.shoreDistance)) * (1.0f - rockWeight) : 0.0f;
+        const float wetCover = terrain_surface_dry_cover(input.materialAux.z,
+            input.waterKindWeights.x, input.waterKindWeights.y,
+            input.waterKindWeights.z, input.waterKindWeights.w);
+        const float marsh = terrain_surface_authored_cover_weight(input.waterKindWeights.x, wetCover) *
+            (1.0f - smoothstep(0.0f, .85f, wetCover));
+        // Frequencies in metres: soft turf, granular soil/sand, ridged rock,
+        // and stretched wind-sculpted snow. Gradients remain in world axes.
+        const float scale = lerp(2.0f, 1.15f, saturate((1.0f - grass_f) * .7f + sandWeight * .3f));
+        const float2 stretch = lerp(1.0f.xx, float2(.42f, 1.0f), liveSnow);
+        const float fineFilter = 1.0f - smoothstep(scale * .12f, scale * .42f, detailFootprint);
+        [branch] if (fineFilter > .001f) {
+            const float3 field = mountainValueGradient(input.worldPosition.xz * stretch / scale,
+                seed ^ 0x44455431U);
+            const float ridge = 1.0f - abs(field.x * 2.0f - 1.0f);
+            const float ridgeDerivative = -2.0f * sign(field.x - .5f);
+            const float ridgeMix = rockWeight * (1.0f - liveSnow);
+            float2 gradient = field.yz * stretch * lerp(1.0f, ridgeDerivative, ridgeMix);
+            float relief = lerp(field.x - .5f, ridge - .5f, ridgeMix);
+            [branch] if (gpuWorkTuning.z > TERRAIN_DETAIL_SECOND_LAYER) {
+                const float secondScale = scale * .48f;
+                const float secondFilter = 1.0f - smoothstep(secondScale * .12f,
+                    secondScale * .42f, detailFootprint);
+                [branch] if (secondFilter > .001f) {
+                    const float3 second = mountainValueGradient(input.worldPosition.xz / secondScale + 31.0f,
+                        seed ^ 0x44455432U);
+                    const float secondWeight = smoothstep(TERRAIN_DETAIL_SECOND_LAYER, 1.0f,
+                        gpuWorkTuning.z) * secondFilter * .35f * (1.0f - liveSnow * .65f);
+                    gradient += second.yz * secondWeight;
+                    relief += (second.x - .5f) * secondWeight;
+                }
+            }
+            const float strength = TERRAIN_DETAIL_NORMAL_STRENGTH * detailVisibility * fineFilter *
+                lerp(.55f, 1.0f, rockWeight) * lerp(1.0f, .48f, liveSnow) * (1.0f - marsh * .35f);
+            const float3 worldGradient = float3(gradient.x, 0.0f, gradient.y);
+            const float3 tangent = worldGradient - macroNormal * dot(worldGradient, macroNormal);
+            normal = normalize(normal - tangent * strength);
+            color *= 1.0f + relief * TERRAIN_DETAIL_CAVITY_STRENGTH * detailVisibility * fineFilter *
+                saturate(rockWeight + (1.0f - grass_f) * .6f) * (1.0f - liveSnow);
+            surface_roughness = saturate(surface_roughness + length(gradient) * strength * .12f *
+                (1.0f - liveSnow) * (1.0f - weatherWetness() * .75f));
+        }
+        // 12-78 m material variation is also evaluated on cache reads, using
+        // the same world fields rather than cached-path-only material weights.
+        const float midFilter = 1.0f - smoothstep(2.0f, 8.0f, detailFootprint);
+        [branch] if (midFilter > .001f) {
+            const float mid = terrain_hash01(input.worldPosition.xz + float2(7.0f, 19.0f),
+                seed ^ 0x47454f33U, 12.0f);
+            const float broad = terrain_hash01(input.worldPosition.xz + float2(-93.0f, 57.0f),
+                seed ^ 0x47454f32U, 78.0f);
+            const float variation = (mid - .5f) * .55f + (broad - .5f) * .45f;
+            const float amount = detailVisibility * midFilter * TERRAIN_DETAIL_MID_STRENGTH;
+            color *= 1.0f + variation * amount * lerp(1.0f, .65f, rockWeight);
+            color *= 1.0f.xxx + variation * amount * lerp(float3(.18f, .05f, -.14f),
+                float3(.25f, .03f, -.20f), rockWeight);
+            surface_roughness = saturate(surface_roughness + variation * amount * .24f *
+                (1.0f - liveSnow) * (1.0f - weatherWetness() * .75f));
+        }
+        // Rain and wet hollows soften the added mineral response without
+        // replacing the existing snow, marsh and flooded-field materials.
+        surface_roughness = lerp(surface_roughness, min(surface_roughness, .58f),
+            detailVisibility * (1.0f - liveSnow) *
+            saturate(weatherWetness() * .25f + marsh * .18f));
     }
     const float ndotl = saturate(dot(normal, sun));
     const float hemi = saturate(normal.y * 0.5f + 0.5f);
