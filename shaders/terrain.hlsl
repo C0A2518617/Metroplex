@@ -1950,6 +1950,20 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         lit += (terrainSpec * sunColor * daylight + moonSpec * moonColor) *
             wetness * rainFacing * 0.085f;
     }
+    // The same interpolated material signals are present on resident and
+    // overview meshes. Wet vertices commonly carry no underwater distance,
+    // so this is only a proxy in the mixed shoreline cells; uniform ocean
+    // falls back to the deep end of the scale. Evaluate derivatives before
+    // the per-pixel water branch.
+    const float oceanMembership=min(saturate(shore_packed),saturate(input.waterKindWeights.y));
+    const float oceanProxyDepth=WATER_TERRAIN_DEPTH_MAX *
+        smoothstep(WATER_TERRAIN_DEPTH_EDGE,WATER_TERRAIN_DEPTH_FULL,oceanMembership);
+    float oceanDepthFootprint=0.0f;
+    // This condition is uniform for the draw; derivatives are never taken
+    // inside the divergent water/land branch. Low quality has no breakers.
+    [branch] if ((fixture==5U || fixture==6U) &&
+        gpuWorkTuning.z>=.45f && vegetationTuning.z>=1.0f)
+        oceanDepthFootprint=fwidth(oceanProxyDepth);
     if (on_water) {
         float3 water_col = water_type == 1 ? float3(0.07f, 0.22f, 0.42f) :
             (water_type == 3 ? float3(0.08f, 0.20f, 0.28f) : float3(0.10f, 0.28f, 0.36f));
@@ -1994,11 +2008,15 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             const float cacheWeight=cinemaWaterSkyCacheProjection(
                 cachedReflection,cameraRow0,cameraRow1,cameraRow3,
                 disasterExplosion.w).z*cinemaWaterSkyCacheHorizonFade(cachedReflection);
+            const bool proxyOcean=japan_ocean && water_type==1U;
+            const float shoreSlope=smoothstep(.20f,.65f,
+                length(input.worldNormal.xz)/max(.05f,abs(input.worldNormal.y)));
             const float4 waterResult=cinemaWaterAndCache(input.worldPosition.xz,overviewView,
-                sun,sunColor,daylight,nightFactor,clipMaxZ,input.waterDepth,
+                sun,sunColor,daylight,nightFactor,clipMaxZ,proxyOcean ? oceanProxyDepth : input.waterDepth,
                 waterTuning.x,weatherWetness(),vegetationTuning.w,
                 min(uint(vegetationTuning.z), gpuWorkTuning.z < .45f ? 0U : 3U),water_type,input.worldPosition,0.0f.xxx,0.0f,
-                cinemaEnabled() ? .5f : seasonalGround.z,0.0f.xxx,cacheWeight);
+                cinemaEnabled() ? .5f : seasonalGround.z,0.0f.xxx,cacheWeight,-1.0f,
+                proxyOcean ? shoreSlope : 0.0f,proxyOcean ? oceanDepthFootprint : 0.0f);
 #if METROPLEX_WATER_DIAGNOSTIC != 0 && METROPLEX_WATER_DIAGNOSTIC != 7
         return float4(waterResult.rgb,1.0f);
 #endif
