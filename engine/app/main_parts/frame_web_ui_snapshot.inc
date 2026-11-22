@@ -1870,11 +1870,17 @@
                         if (degrees < 0.0) degrees += 360.0;
                         return degrees;
                     };
+                    const bool web_regional_rotatable =
+                        regional_transport_tool == static_cast<int>(transport::RegionalTransportKind::Airfield) ||
+                        regional_transport_tool == static_cast<int>(transport::RegionalTransportKind::CargoPort) ||
+                        regional_transport_tool == static_cast<int>(transport::RegionalTransportKind::RegionalAirport);
                     const bool web_rotatable_placement = prop_mode || civic_placement_mode ||
-                        utility_facility_mode || web_rail_station_active || web_rail_depot_active;
+                        utility_facility_mode || web_rail_station_active || web_rail_depot_active || web_regional_rotatable;
                     const double web_placement_rotation = prop_mode ? prop_rotation : utility_facility_mode ?
                         utility_facility_rotation : web_rail_station_active || web_rail_depot_active ?
-                            rail_placement_rotation : civic_placement_rotation;
+                            rail_placement_rotation : web_regional_rotatable ?
+                                (regional_transport_rotation_manual ? regional_transport_rotation : regional_transport_effective_rotation) :
+                                civic_placement_rotation;
                     ui_timing_mark(5); // catalog and post-catalog setup
                     std::ostringstream problem_json;
                     problem_json << '[';

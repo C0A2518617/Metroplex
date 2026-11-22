@@ -92,7 +92,7 @@ inline void cargo_terminal(Builder& b) {
     constexpr Color deck{.86F,.86F,.83F,1}, concrete{.86F,.84F,.79F,1};
     constexpr Color apron{.84F,.82F,.76F,1}, yellow{.77F,.50F,.055F,1}, curb{.64F,.63F,.56F,1};
     constexpr double half=cargo_port_half_quay_length, depth=cargo_port_yard_depth;
-    b.box(0,-5,-depth*.5,2*half,5,depth,concrete,concrete_finish);
+    b.box(0,-8,-depth*.5,2*half,8,depth,concrete,concrete_finish);
     b.box(0,0,-depth*.5,2*half,.13,depth,deck,asphalt_finish);
     b.box(0,.13,-13,2*half,.025,26,apron,apron_finish);
     b.box(0,-.75,-.05,2*half,.94,.14,curb,concrete_finish);

@@ -109,12 +109,16 @@
                             // player click, while preserving the active tool UI.
                             const auto saved_tool = regional_transport_tool;
                             const auto saved_rotation = regional_transport_rotation;
+                            const auto saved_effective = regional_transport_effective_rotation;
+                            const auto saved_manual = regional_transport_rotation_manual;
                             const auto saved_selected = regional_transport_selected;
                             const auto saved_status = regional_transport_status;
                             if (step.kind == "cargo_port") regional_transport_tool=static_cast<int>(transport::RegionalTransportKind::CargoPort);
                             else if (step.kind == "regional_airport") regional_transport_tool=static_cast<int>(transport::RegionalTransportKind::RegionalAirport);
                             else regional_transport_tool = step.kind == "bus_stop" ? 0 : step.kind == "harbor" ? 1 : 2;
                             regional_transport_rotation = step.rotation;
+                            regional_transport_effective_rotation = step.rotation;
+                            regional_transport_rotation_manual = true;
                             regional_transport_status.clear();
                             const auto count = regional_transport.state().facilities.size();
                             terrain_water_publish(true);
@@ -125,6 +129,8 @@
                             } else step.reason=regional_transport_status.empty() ? "CommitRejected" : regional_transport_status;
                             regional_transport_tool=saved_tool;
                             regional_transport_rotation=saved_rotation;
+                            regional_transport_effective_rotation=saved_effective;
+                            regional_transport_rotation_manual=saved_manual;
                             regional_transport_selected=saved_selected;
                             regional_transport_status=saved_status;
                             preview_upload_required=true;
@@ -1605,8 +1611,12 @@
                         std::numbers::pi_v<double>*2);
                     preview_upload_required = true;
                 }
+                const bool regional_rotatable =
+                    regional_transport_tool == static_cast<int>(transport::RegionalTransportKind::Airfield) ||
+                    regional_transport_tool == static_cast<int>(transport::RegionalTransportKind::CargoPort) ||
+                    regional_transport_tool == static_cast<int>(transport::RegionalTransportKind::RegionalAirport);
                 const bool rotatable_placement = civic_placement_mode || utility_facility_mode ||
-                    rail_station_active || rail_depot_active;
+                    rail_station_active || rail_depot_active || regional_rotatable;
                 if (rotatable_placement && window.consume_key('R')) {
                     constexpr double quarter_turn = std::numbers::pi_v<double> * 0.5;
                     if (civic_placement_mode && !direct_building_selection.empty())
@@ -1620,7 +1630,19 @@
                         rail_placement_rotation = std::remainder(
                             rail_placement_rotation + quarter_turn,
                             std::numbers::pi_v<double> * 2.0);
-                    else
+                    else if (regional_rotatable) {
+                        const double increment = regional_transport_tool ==
+                            static_cast<int>(transport::RegionalTransportKind::CargoPort) ?
+                            std::numbers::pi_v<double> / 12.0 : quarter_turn;
+                        if (!regional_transport_rotation_manual) {
+                            regional_transport_rotation = regional_transport_effective_rotation;
+                            regional_transport_rotation_manual = true;
+                        }
+                        regional_transport_rotation = std::remainder(
+                            regional_transport_rotation + increment,
+                            std::numbers::pi_v<double> * 2.0);
+                        regional_transport_effective_rotation = regional_transport_rotation;
+                    } else
                         civic_placement_rotation = std::remainder(
                             civic_placement_rotation + quarter_turn,
                             std::numbers::pi_v<double> * 2.0);
@@ -1643,11 +1665,17 @@
                         app::rotate_direct_construction(static_cast<double>(drag_x) * .010,
                             civic_placement_rotation, preview_upload_required);
                     } else if (prop_mode || rotatable_placement) {
+                        if (regional_rotatable && !regional_transport_rotation_manual) {
+                            regional_transport_rotation = regional_transport_effective_rotation;
+                            regional_transport_rotation_manual = true;
+                        }
                         double& angle = prop_mode ? prop_rotation : utility_facility_mode ?
                             utility_facility_rotation : (rail_station_active || rail_depot_active) ?
-                                rail_placement_rotation : civic_placement_rotation;
+                                rail_placement_rotation : regional_rotatable ?
+                                    regional_transport_rotation : civic_placement_rotation;
                         angle = std::remainder(angle + static_cast<double>(drag_x)*.010,
                             std::numbers::pi_v<double>*2);
+                        if (regional_rotatable) regional_transport_effective_rotation = regional_transport_rotation;
                         preview_upload_required = true;
                     }
                 }

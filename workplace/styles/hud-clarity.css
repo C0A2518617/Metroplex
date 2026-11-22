@@ -1,5 +1,5 @@
 /* Shared HUD dimensions. Density controls spacing; UI scale controls every panel. */
-:root { --ui-scale:.85; --hud-control:36px; --hud-height:94px; --hud-toolbar-row:54px; --hud-gap:5px; --hud-status-width:42px; }
+:root { --ui-scale:.75; --hud-control:36px; --hud-height:94px; --hud-toolbar-row:54px; --hud-gap:5px; --hud-status-width:42px; }
 body[data-ui-density="standard"] { --hud-control:40px; --hud-height:102px; --hud-toolbar-row:60px; --hud-gap:7px; --hud-status-width:46px; }
 body[data-ui-density="accessible"] { --hud-control:46px; --hud-height:116px; --hud-toolbar-row:68px; --hud-gap:9px; --hud-status-width:52px; }
 :root body #frame { position:fixed; inset:0 auto auto 0; margin:0; width:var(--ui-viewport-width,calc(100vw / var(--ui-scale))) !important; height:var(--ui-viewport-height,calc(100vh / var(--ui-scale))) !important; aspect-ratio:auto; zoom:var(--ui-scale); --bottom-hud-height:var(--hud-height); --mp-bottom-height:var(--hud-height); container-type:inline-size; container-name:game-ui; }

@@ -273,6 +273,8 @@
             regional_facility_footprints.invalidate();
             regional_transport_tool=-1;pending_bus_stops.clear();regional_transport_selected=0;
             regional_transport_status.clear();regional_transport_rotation=0.0;
+            regional_transport_effective_rotation=0.0;regional_transport_rotation_manual=false;
+            regional_transport_snapped_preview.reset();
             regional_transport_refresh_tick=UINT64_MAX;regional_transport_visual_tick=UINT64_MAX;
             regional_transport_refresh_revision=0;regional_transport_refresh_roads=0;
             regional_transport_terrain_revision=UINT64_MAX;regional_transport_rail_hash=UINT64_MAX;

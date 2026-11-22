@@ -220,10 +220,11 @@
                 routing.revision() != road_source.topology_version())
                 parcel_buildings.set_private_development_parcel_access(true,{});
         };
-        const auto regional_transport_site=[&](int tool,double x,double z,std::string& reason){
+        const auto evaluate_regional_site=[&](int tool,double x,double z,double rotation,
+            std::string& reason,std::optional<transport::RegionalTransportFacility>* shore_preview=nullptr){
             using K=transport::RegionalTransportKind;
             if(!transport::regional_placement_tool(tool)) return std::optional<transport::RegionalTransportFacility>{};
-            transport::RegionalTransportFacility f;f.kind=static_cast<K>(tool);f.position={x,regional_transport_height(x,z),z};f.rotation=regional_transport_rotation;
+            transport::RegionalTransportFacility f;f.kind=static_cast<K>(tool);f.position={x,regional_transport_height(x,z),z};f.rotation=rotation;
             switch(f.kind) {
             case K::BusStop: f.name="バス停 "; break;
             case K::Harbor: f.name="港 "; break;
@@ -250,7 +251,7 @@
                 }
                 if(parcel_buildings.occupied_footprint_intersects(transport::regional_transport_footprint(f))){reason="建物のない歩道を選んでください";return std::optional<transport::RegionalTransportFacility>{};}
             }
-            if(tool!=0) {
+            if(tool!=0 && f.kind!=K::CargoPort) {
                 const auto entrance=transport::regional_road_entrance(f);
                 if(!transport::RegionalTransport::road_access(road_source,entrance.x,entrance.z,
                         transport::regional_road_access_radius(f.kind))) {
@@ -266,6 +267,9 @@
                 f.rotation=std::atan2(sea->position.x-x,sea->position.z-z);f.position.y=sea->position.y+.4;
                 if(!transport::harbor_water_path(f.position,sea->position,regional_transport_water)){reason="港から外部航路まで水面がつながっていません";return std::optional<transport::RegionalTransportFacility>{};}
             }else if(f.kind==K::CargoPort){
+                bool has_sea=false;
+                for(const auto& p:regional_transport.state().connections)if(p.enabled&&p.kind==transport::OutsideConnectionKind::Sea){has_sea=true;break;}
+                if(!has_sea){reason="この地域には海の外部接続がありません";return std::optional<transport::RegionalTransportFacility>{};}
                 const auto sea=std::find_if(regional_transport.state().connections.begin(),regional_transport.state().connections.end(),
                     [&](const auto& p){return p.enabled&&p.kind==transport::OutsideConnectionKind::Sea&&
                         transport::cargo_port_water_path(f,p.position,regional_transport_water);});
@@ -274,17 +278,36 @@
                     return std::optional<transport::RegionalTransportFacility>{};
                 }
                 double deck=sea->position.y+1.15;
+                int dry_samples=0;
                 for(double dx=-transport::cargo_port_half_quay_length;dx<=transport::cargo_port_half_quay_length;dx+=12.0)
                     for(double dz:{-90.0,-75.0,-60.0,-45.0,-30.0,-22.0}) {
                         const auto p=transport::regional_local_point(f,dx,dz);
                         const double ground=regional_transport_height(p.x,p.z);
-                        if(!std::isfinite(ground)||regional_transport_water(p.x,p.z)||ground>sea->position.y+4.0) {
+                        if(!std::isfinite(ground)||ground>sea->position.y+6.5) {
                             reason="岸壁の陸側に幅240m・奥行90mの平坦な敷地が必要です";
                             return std::optional<transport::RegionalTransportFacility>{};
                         }
+                        const bool wet=static_cast<bool>(regional_transport_water(p.x,p.z));
+                        const bool require_dry=(dz<=-60.0&&std::abs(dx)<=48.0)||(dz==-90.0&&std::abs(dx)<=72.0);
+                        if(wet && (require_dry || ground<sea->position.y-6.0)) {
+                            reason="岸壁の陸側に幅240m・奥行90mの平坦な敷地が必要です";
+                            return std::optional<transport::RegionalTransportFacility>{};
+                        }
+                        if(!wet) ++dry_samples;
                         deck=std::max(deck,ground+.08);
                     }
+                if(dry_samples==0) {
+                    reason="岸壁の陸側に幅240m・奥行90mの平坦な敷地が必要です";
+                    return std::optional<transport::RegionalTransportFacility>{};
+                }
                 f.position.y=deck;
+                if(shore_preview && !*shore_preview) *shore_preview=f;
+                const auto entrance=transport::regional_road_entrance(f);
+                if(!transport::RegionalTransport::road_access(road_source,entrance.x,entrance.z,
+                        transport::regional_road_access_radius(f.kind))) {
+                    reason="施設の入口を道路のそばに配置してください";
+                    return std::optional<transport::RegionalTransportFacility>{};
+                }
             }else if(transport::regional_is_airport(f.kind)){
                 if(std::none_of(regional_transport.state().connections.begin(),regional_transport.state().connections.end(),[](const auto& p){return p.enabled&&p.kind==transport::OutsideConnectionKind::Air;})){reason="この地域には空の外部接続がありません";return std::optional<transport::RegionalTransportFacility>{};}
                 if(f.kind==K::Airfield) {
@@ -334,6 +357,78 @@
             }
             reason.clear();return std::optional{f};
         };
+        const auto regional_transport_site=[&](int tool,double x,double z,std::string& reason,bool allow_snap=true){
+            using K=transport::RegionalTransportKind;
+            regional_transport_snapped_preview.reset();
+            if(tool!=static_cast<int>(K::CargoPort) || !allow_snap) {
+                return evaluate_regional_site(tool,x,z,regional_transport_rotation,reason);
+            }
+            if(regional_transport_rotation_manual) {
+                if(auto exact=evaluate_regional_site(tool,x,z,regional_transport_rotation,reason,&regional_transport_snapped_preview)) {
+                    regional_transport_effective_rotation=exact->rotation;
+                    return exact;
+                }
+            }
+            std::vector<double> candidate_angles;
+            double mid_x=x, mid_z=z;
+            bool has_shore_mid=false;
+            if(regional_transport_rotation_manual) {
+                candidate_angles.push_back(regional_transport_rotation);
+            } else {
+                double wet_x=0,wet_z=0,dry_x=0,dry_z=0;
+                int wet_n=0,dry_n=0;
+                for(int ix=-4;ix<=4;++ix)for(int iz=-4;iz<=4;++iz) {
+                    const double sx=x+ix*18.0, sz=z+iz*18.0;
+                    if(regional_transport_water(sx,sz)){wet_x+=sx;wet_z+=sz;++wet_n;}
+                    else if(std::isfinite(regional_transport_height(sx,sz))){dry_x+=sx;dry_z+=sz;++dry_n;}
+                }
+                if(wet_n>0 && dry_n>0) {
+                    wet_x/=wet_n;wet_z/=wet_n;dry_x/=dry_n;dry_z/=dry_n;
+                    const double dx=wet_x-dry_x,dz=wet_z-dry_z;
+                    if(std::hypot(dx,dz)>1e-3) {
+                        const double shore_rot=std::atan2(dx,dz);
+                        mid_x=(wet_x+dry_x)*0.5;mid_z=(wet_z+dry_z)*0.5;
+                        has_shore_mid=true;
+                        for(double delta:{0.0,0.2617993877991494,-0.2617993877991494,0.5235987755982988,-0.5235987755982988})
+                            candidate_angles.push_back(std::remainder(shore_rot+delta,2.0*std::numbers::pi));
+                    }
+                }
+                if(candidate_angles.empty()) candidate_angles.push_back(regional_transport_rotation);
+            }
+            std::optional<transport::RegionalTransportFacility> best_shore_preview;
+            std::string best_shore_reason;
+            double best_preview_dist=std::numeric_limits<double>::infinity();
+            for(const double rot:candidate_angles) {
+                const double nx=std::sin(rot), nz=std::cos(rot);
+                const double base_d=has_shore_mid ? std::clamp((mid_x-x)*nx+(mid_z-z)*nz,-48.0,48.0) : 0.0;
+                for(double offset:{0.0,8.0,-8.0,16.0,-16.0,24.0,-24.0,32.0,-32.0,40.0,-40.0,48.0,-48.0,56.0,-56.0,64.0,-64.0}) {
+                    const double d=base_d+offset;
+                    const double cx=x+nx*d, cz=z+nz*d;
+                    if(!regional_transport_water(cx+nx*16.0,cz+nz*16.0) || regional_transport_water(cx-nx*90.0,cz-nz*90.0)) continue;
+                    std::string local_reason;
+                    std::optional<transport::RegionalTransportFacility> shore_hit;
+                    if(auto candidate=evaluate_regional_site(tool,cx,cz,rot,local_reason,&shore_hit)) {
+                        regional_transport_effective_rotation=candidate->rotation;
+                        return candidate;
+                    }
+                    if(shore_hit) {
+                        const double dist=std::hypot(cx-x,cz-z);
+                        if(dist<best_preview_dist) {
+                            best_preview_dist=dist;
+                            best_shore_preview=shore_hit;
+                            best_shore_reason=local_reason;
+                        }
+                    }
+                }
+            }
+            if(best_shore_preview) {
+                regional_transport_snapped_preview=best_shore_preview;
+                if(!regional_transport_rotation_manual) regional_transport_effective_rotation=best_shore_preview->rotation;
+                reason=best_shore_reason;
+                return std::optional<transport::RegionalTransportFacility>{};
+            }
+            return evaluate_regional_site(tool,x,z,regional_transport_rotation_manual?regional_transport_rotation:candidate_angles.front(),reason);
+        };
         regional_history_site_available = [&](const transport::RegionalTransportFacility& saved,std::string& reason) {
             const auto previous_rotation = regional_transport_rotation;
             struct RotationGuard {
@@ -347,7 +442,7 @@
             const auto click_z=saved.kind==transport::RegionalTransportKind::BusStop && saved.bus_curb.segment ?
                 std::lerp(saved.bus_curb.center_z,saved.position.z,.6) : saved.position.z;
             const auto site = regional_transport_site(static_cast<int>(saved.kind),
-                click_x,click_z,reason);
+                click_x,click_z,reason,false);
             if (!site) return false;
             if (std::hypot(site->position.x-saved.position.x,site->position.z-saved.position.z)>.01 ||
                 std::abs(site->position.y-saved.position.y)>.01 ||

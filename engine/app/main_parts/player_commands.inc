@@ -829,6 +829,7 @@
         const auto clear_player_views = [&] {
             area_tool.active = false; area_tool.points.clear(); area_tool.status.clear();
             regional_transport_tool=-1;pending_bus_stops.clear();regional_transport_selected=0;
+            regional_transport_rotation_manual=false;regional_transport_snapped_preview.reset();
             cancel_station_extension();
             player_ui.station_extension_available = false;
             train_selection.clear();

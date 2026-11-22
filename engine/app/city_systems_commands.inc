@@ -9,6 +9,9 @@
                         if(action=="cargoPort")regional_transport_tool=static_cast<int>(transport::RegionalTransportKind::CargoPort);
                         else if(action=="regionalAirport")regional_transport_tool=static_cast<int>(transport::RegionalTransportKind::RegionalAirport);
                         else regional_transport_tool=action=="busStop"?0:action=="harbor"?1:action=="airfield"?2:3;
+                        regional_transport_rotation_manual=false;
+                        regional_transport_effective_rotation=regional_transport_rotation;
+                        regional_transport_snapped_preview.reset();
                         regional_transport_status=regional_transport_tool==3?"停車するバス停を順に選んでください":"道路の近くに配置してください";
                     }else if(action=="finish") {
                         auto history_before=capture_infrastructure_history(false,true);
@@ -20,7 +23,12 @@
                     else if(action=="rotate") {
                         const double increment=regional_transport_tool==static_cast<int>(transport::RegionalTransportKind::CargoPort)?
                             std::numbers::pi/12:std::numbers::pi/2;
+                        if(!regional_transport_rotation_manual) {
+                            regional_transport_rotation=regional_transport_effective_rotation;
+                            regional_transport_rotation_manual=true;
+                        }
                         regional_transport_rotation=std::remainder(regional_transport_rotation+increment,2*std::numbers::pi);
+                        regional_transport_effective_rotation=regional_transport_rotation;
                     }
                     else if(action=="select") {
                         regional_transport_selected=id;

@@ -23,7 +23,7 @@ body[data-news-layout="compact"][data-regional-view="detail"] #frame #regionalNe
 .regional-empty { margin: 0; padding: 24px 8px; text-align: center; font-size: var(--mp-type-caption); color: var(--mp-ui-muted, #a6b5c3); }
 
 /* Detail window contents. */
-#regionalDetailPanel .regional-body { display: flex; flex-direction: column; gap: 18px; }
+#regionalDetailPanel .regional-body { display: flex; flex-direction: column; gap: 12px; }
 #regionalDetailPanel .regional-body [hidden] { display: none; }
 #regionalDetailPanel .article-title { display: flex; align-items: center; gap: 9px; min-width: 0; }
 #regionalDetailPanel .article-title > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

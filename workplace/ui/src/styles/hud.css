@@ -69,8 +69,10 @@ body[data-reduce-motion="true"] #frame .mp-hud-report button { transition: none;
 #frame .mp-hud-cluster { left: var(--mp-hud-gap); bottom: var(--mp-hud-gap); width: var(--mp-hud-cluster); }
 #frame .mp-hud-time { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 5px 6px; padding: 7px 8px; border-bottom: 1px solid var(--material-rim, rgba(255, 255, 255, .1)); }
 #frame .mp-control-slot { display: contents; }
-#frame .mp-hud-camera { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
+#frame .mp-hud-camera { display: flex; align-items: center; justify-content: flex-end; gap: 3px; }
 #frame .mp-hud-camera button { flex: none; height: 28px; max-width: 160px; padding: 0 6px; border-radius: 7px; font-size: var(--mp-type-caption); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#frame .mp-hud-camera button.mp-hud-icon-action { width: 28px; padding: 0; display: grid; place-items: center; }
+#frame .mp-hud-camera button.mp-hud-icon-action .mp-ic { pointer-events: none; }
 #frame .mp-hud-camera button:hover, #frame .mp-hud-camera button.active, #frame .mp-hud-camera button[aria-pressed="true"] { background: rgba(255, 255, 255, .12); }
 #frame .mp-hud-speed { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: rgba(0, 0, 0, .24); }
 #frame .mp-hud-speed button { min-width: 30px; width: auto; height: 28px; padding: 0 7px; border-radius: 7px; display: grid; place-items: center; font-size: var(--mp-type-caption); font-weight: 700; color: var(--mp-ui-muted, #a6b5c3); }

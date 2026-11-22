@@ -104,6 +104,9 @@
         std::uint64_t regional_transport_selected = 0;
         std::string regional_transport_status;
         double regional_transport_rotation = 0;
+        double regional_transport_effective_rotation = 0;
+        bool regional_transport_rotation_manual = false;
+        std::optional<transport::RegionalTransportFacility> regional_transport_snapped_preview;
         // Assigned by the regional placement code after the ordinary history
         // lambdas exist; redo uses the same current-world placement rules.
         std::function<bool(const transport::RegionalTransportFacility&, std::string&)>

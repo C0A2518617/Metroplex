@@ -165,7 +165,7 @@ function HudControl({ id, label }: { id: string; label?: string }) {
   useLayoutEffect(() => {
     const control = document.getElementById(id);
     if (!control || !label) return;
-    if (id !== "municipalitiesBtn") control.textContent = label;
+    if (id !== "municipalitiesBtn" && !control.querySelector("[data-ui-icon]")) control.textContent = label;
     control.setAttribute("aria-label", label);
     control.title = label;
   }, [id, label]);

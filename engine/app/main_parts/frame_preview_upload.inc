@@ -126,11 +126,12 @@
                     } else if (transport::regional_placement_tool(regional_transport_tool)) {
                         std::string reason;
                         const auto candidate=regional_transport_site(regional_transport_tool,cursor.x,cursor.y,reason);
+                        const auto preview_site=candidate?candidate:regional_transport_snapped_preview;
                         graphics::RoadRenderMesh ghost;
-                        const transport::TransportPoint point=candidate?candidate->position:transport::TransportPoint{cursor.x,cursor_surface_elevation,cursor.y};
-                        graphics::regional_transport_art::Builder builder{ghost,point,candidate?candidate->rotation:regional_transport_rotation};
+                        const transport::TransportPoint point=preview_site?preview_site->position:transport::TransportPoint{cursor.x,cursor_surface_elevation,cursor.y};
+                        graphics::regional_transport_art::Builder builder{ghost,point,preview_site?preview_site->rotation:regional_transport_rotation};
                         graphics::regional_transport_art::facility(builder,static_cast<transport::RegionalTransportKind>(regional_transport_tool),
-                            candidate?candidate->bus_curb.style:transport::BusStopStyle::LegacyShelter);
+                            preview_site?preview_site->bus_curb.style:transport::BusStopStyle::LegacyShelter);
                         for(auto& v:ghost.vertices) {
                             v.color[0]=candidate?theme_color[0]:.9F;
                             v.color[1]=candidate?theme_color[1]:.15F;

@@ -35,7 +35,7 @@ export function installNewsWorkspace(): void {
     if (!listOpen) document.body.dataset.newsCompactView = "detail";
     const scale = Number(getComputedStyle(document.documentElement).getPropertyValue("--ui-scale")) || 1;
     const bounds = document.getElementById("frame")?.getBoundingClientRect();
-    const clusterWidth = Number.parseFloat(getComputedStyle(document.body).getPropertyValue("--mp-hud-cluster")) || 372;
+    const clusterWidth = Number.parseFloat(getComputedStyle(document.body).getPropertyValue("--mp-hud-cluster")) || 396;
     document.body.dataset.newsLayout = (bounds?.width ?? innerWidth) / scale - clusterWidth - 32 < 720 ? "compact" : "columns";
     document.body.dataset.newsOpen = listOpen || detailOpen ? "true" : "false";
     document.body.dataset.newsDetail = detailOpen ? "true" : "false";
@@ -46,7 +46,10 @@ export function installNewsWorkspace(): void {
       button.dataset.unread = String(!!badge && !badge.hidden);
     });
     feed.querySelectorAll<HTMLElement>("[data-feed-id]").forEach(card => {
-      const selected = article.classList.contains("open") && card.dataset.feedId === article.dataset.articleId;
+      const liveItem = (card as HTMLElement & { liveFeedItem?: { relatedItems?: Array<{ id?: unknown }> } }).liveFeedItem;
+      const articleId = article.dataset.articleId;
+      const selected = article.classList.contains("open") && !!articleId &&
+        (card.dataset.feedId === articleId || !!liveItem?.relatedItems?.some(member => String(member.id) === articleId));
       card.classList.toggle("is-selected", selected);
       if (selected) card.setAttribute("aria-current", "true");
       else card.removeAttribute("aria-current");

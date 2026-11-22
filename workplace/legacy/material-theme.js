@@ -272,7 +272,7 @@
               (css.translate && css.translate !== 'none')) visible = false;
           const zoom = Number(css.zoom || 1);
           if (zoom !== 1) {
-            if (node.id === 'frame' && Number.isFinite(zoom) && zoom >= .75 && zoom <= 1.25) uiScale *= zoom;
+            if (node.id === 'frame' && Number.isFinite(zoom) && zoom >= .5 && zoom <= 2) uiScale *= zoom;
             else visible = false;
           }
           if (css.transform !== 'none') {
@@ -467,7 +467,7 @@
       // Support the player's frame zoom only; nested scaling still falls back.
       const zoom = Number(s.zoom || 1);
       if (zoom !== 1) {
-        if (a.id === 'frame' && Number.isFinite(zoom) && zoom >= .75 && zoom <= 1.25) uiScale *= zoom;
+        if (a.id === 'frame' && Number.isFinite(zoom) && zoom >= .5 && zoom <= 2) uiScale *= zoom;
         else return null;
       }
       if (s.transform !== 'none') {

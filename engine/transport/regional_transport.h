@@ -101,8 +101,8 @@ inline constexpr double regional_airport_gate_z = -65.0;
 }
 
 [[nodiscard]] constexpr double regional_road_access_radius(RegionalTransportKind kind) noexcept {
-    if (kind == RegionalTransportKind::CargoPort || kind == RegionalTransportKind::RegionalAirport)
-        return 32.0;
+    if (kind == RegionalTransportKind::CargoPort) return 48.0;
+    if (kind == RegionalTransportKind::RegionalAirport) return 32.0;
     return 90.0;
 }
 

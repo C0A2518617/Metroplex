@@ -375,9 +375,9 @@
     <div class="bottom-primary">
       <!-- Existing handlers bind before React mounts these controls in the HUD. -->
       <div id="hudControlStaging" hidden>
-        <button type="button" class="hud-action" id="mapBtn">俯瞰</button>
-        <button type="button" class="hud-action" id="cameraBtn" aria-label="中心へ">中心へ</button>
-        <button type="button" class="hud-action" id="photoModeBtn" aria-label="ProCamera" aria-pressed="false" aria-controls="photoSettingsPanel" aria-expanded="false">ProCamera</button>
+        <button type="button" class="hud-action mp-hud-icon-action" id="mapBtn" aria-label="俯瞰" title="俯瞰"><span class="mp-ic" data-ui-icon="Overview" data-ui-icon-size="16" aria-hidden="true"></span></button>
+        <button type="button" class="hud-action mp-hud-icon-action" id="cameraBtn" aria-label="中心へ" title="中心へ"><span class="mp-ic" data-ui-icon="CityCenter" data-ui-icon-size="16" aria-hidden="true"></span></button>
+        <button type="button" class="hud-action mp-hud-icon-action" id="photoModeBtn" aria-label="ProCamera" aria-pressed="false" title="ProCamera" aria-controls="photoSettingsPanel" aria-expanded="false"><span class="mp-ic" data-ui-icon="ProCamera" data-ui-icon-size="16" aria-hidden="true"></span></button>
         <button type="button" class="mp-icon-btn" id="cityNetworksButton" aria-label="交通・物流・通信" title="交通・物流・通信" aria-controls="cityNetworksPanel" aria-expanded="false"><span data-ui-icon="Route" data-ui-icon-size="16"></span><span class="tip">交通・物流・通信</span></button>
         <button type="button" class="mp-icon-btn" id="municipalitiesBtn" aria-label="自治体一覧" title="自治体一覧" aria-controls="regionalNetworkPanel" aria-expanded="false"><span data-ui-icon="District" data-ui-icon-size="16"></span></button>
         <button type="button" class="tool" data-tool="budget" aria-hidden="true" tabindex="-1">財政</button>
@@ -1294,7 +1294,7 @@
         <div class="system-row"><label class="material-motion-option"><input id="materialReduceTransparency" type="checkbox"><span>透明度を下げる</span></label></div>
         <div class="system-row"><label class="material-motion-option"><input id="materialHighContrast" type="checkbox"><span>コントラストを上げる</span></label></div>
         <p id="materialThemeStatus" role="status" aria-live="polite"></p>
-        <div class="system-row"><label class="system-label" for="uiScale">UIサイズ</label><div class="system-controls ui-scale-controls"><input id="uiScale" type="range" min="75" max="125" step="5" value="85" aria-describedby="uiScaleHint"><output id="uiScaleValue" for="uiScale">85%</output><button type="button" id="uiScaleReset" class="system-btn">100%に戻す</button></div></div>
+        <div class="system-row"><label class="system-label" for="uiScale">UIサイズ</label><div class="system-controls ui-scale-controls"><input id="uiScale" type="range" min="50" max="200" step="5" value="75" aria-describedby="uiScaleHint"><output id="uiScaleValue" for="uiScale">75%</output><button type="button" id="uiScaleReset" class="system-btn">100%に戻す</button></div></div>
         <p id="uiScaleHint" class="material-appearance-hint">すべてのパネル・文字・ボタンの大きさを変更し、自動保存します。</p>
         <div class="system-row"><span class="system-label">UI密度</span><div class="system-controls"><button class="system-btn" data-ui-density="compact">Compact</button><button class="system-btn" data-ui-density="standard">Standard</button><button class="system-btn" data-ui-density="accessible">Accessible</button></div></div>
         <div class="system-row"><span class="system-label">グラフィック</span><div class="system-controls"><button type="button" class="system-btn" id="visualInspectorBtn" aria-controls="visualTuningPanel" aria-expanded="false">画質を設定</button></div></div>
