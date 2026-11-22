@@ -163,6 +163,20 @@ static const float TERRAIN_DETAIL_NORMAL_STRENGTH = .16f;
 static const float TERRAIN_DETAIL_CAVITY_STRENGTH = .09f;
 static const float TERRAIN_DETAIL_MID_STRENGTH = .12f;
 
+// Live mid/far presentation. The lowest terrain budget adds no noise work.
+static const float FAR_TERRAIN_BUDGET_OFF = .50f;
+static const float FAR_TERRAIN_BUDGET_FULL = .85f;
+static const float FAR_TERRAIN_SECOND_LAYER = .75f;
+static const float FAR_TERRAIN_DISTANCE_START = 14000.0f;
+static const float FAR_TERRAIN_DISTANCE_END = 20000.0f;
+static const float FAR_TERRAIN_MACRO_SCALE = 300.0f;
+static const float FAR_TERRAIN_GULLY_SCALE = 65.0f;
+static const float FAR_TERRAIN_NORMAL_STRENGTH = .24f;
+static const float FAR_TERRAIN_GULLY_STRENGTH = .13f;
+static const float FAR_TERRAIN_MATERIAL_STRENGTH = .34f;
+static const float FAR_TERRAIN_CANOPY_STRENGTH = .38f;
+static const float FAR_TERRAIN_FOREST_EDGE_STRENGTH = .20f;
+
 float2 terrainPatchRotate(float2 value, uint quarterTurns) {
     if (quarterTurns == 1U) return float2(-value.y, value.x);
     if (quarterTurns == 2U) return -value;
@@ -1567,10 +1581,27 @@ float4 mainPS(PixelInput input) : SV_TARGET {
                 lerp(1.0f, .86f + crownCluster * .28f, standDetailFade);
             float3 canopyAlbedo = woodlandCanopyAlbedo(paletteRelief, crownHue) *
                 lerp(1.0f, surfaceVariation, paletteRelief) * crownAO;
+            // The existing 7.5 m field supplies crown-sized variation without
+            // another sample. Filter before individual crowns reach a pixel.
+            const float farForestBudget = (water_type == 0U ? 1.0f : 0.0f) *
+                smoothstep(FAR_TERRAIN_BUDGET_OFF, FAR_TERRAIN_BUDGET_FULL, gpuWorkTuning.z) *
+                (1.0f - smoothstep(FAR_TERRAIN_DISTANCE_START,
+                    FAR_TERRAIN_DISTANCE_END, canopyEyeDist));
+            const float farCrown = farForestBudget *
+                (1.0f - smoothstep(.9f, 2.5f, canopyFootprint));
+            const float crownVariation = (crownCluster - .5f) * farCrown *
+                FAR_TERRAIN_CANOPY_STRENGTH;
+            canopyAlbedo *= (1.0f + crownVariation) *
+                (1.0f.xxx + crownVariation * float3(.30f, .12f, -.30f));
             if (fixture == 3U) canopyAlbedo *= float3(.94f, 1.04f, .98f);
             const float canopyBlend = canopyMerge *
                 lerp(.90f, .22f, sparseMosaic * (1.0f - groveCover) * distantMosaicFade);
             color = lerp(color, canopyAlbedo, canopyBlend);
+            // Interpolated membership confines the shaded fringe to the
+            // forest side of a woodland/grass boundary.
+            const float forestEdge = 4.0f * woodlandCover * (1.0f - woodlandCover);
+            color *= 1.0f - forestEdge * canopyGroundMask * farForestBudget *
+                FAR_TERRAIN_FOREST_EDGE_STRENGTH;
             surface_roughness = lerp(surface_roughness, .90f, canopyBlend * .55f);
         }
     }
@@ -1818,6 +1849,62 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         surface_roughness = lerp(surface_roughness, min(surface_roughness, .58f),
             detailVisibility * (1.0f - liveSnow) *
             saturate(weatherWetness() * .25f + marsh * .18f));
+    }
+    // Apply after shadow and snow evaluation: only the visible lighting normal
+    // changes, and winter cover and shadow bias keep their physical inputs.
+    const float farBudget = smoothstep(FAR_TERRAIN_BUDGET_OFF,
+        FAR_TERRAIN_BUDGET_FULL, gpuWorkTuning.z);
+    const float farVisibility = farBudget *
+        smoothstep(.30f, 1.5f, detailFootprint) *
+        (1.0f - smoothstep(FAR_TERRAIN_DISTANCE_START,
+            FAR_TERRAIN_DISTANCE_END, detailDistance)) *
+        (1.0f - saturate(paddyFlood));
+    [branch] if (debugMode == 0U && water_type == 0U && farVisibility > .001f) {
+        const float3 macroNormal = normalize(input.worldNormal);
+        const float slope = smoothstep(.10f, .48f, length(macroNormal.xz));
+        const float wetCover = terrain_surface_dry_cover(input.materialAux.z,
+            input.waterKindWeights.x, input.waterKindWeights.y,
+            input.waterKindWeights.z, input.waterKindWeights.w);
+        const float marsh = terrain_surface_authored_cover_weight(input.waterKindWeights.x, wetCover) *
+            (1.0f - smoothstep(0.0f, .85f, wetCover));
+        const float landWeight = farVisibility * slope * (1.0f - marsh) *
+            (1.0f - saturate(shore_packed));
+        [branch] if (landWeight > .001f) {
+            const float broadFilter = 1.0f - smoothstep(30.0f, 75.0f, detailFootprint);
+            const float3 broad = mountainValueGradient(input.worldPosition.xz /
+                FAR_TERRAIN_MACRO_SCALE, seed ^ 0x46415231U);
+            float3 gradient = float3(broad.y, 0.0f, broad.z) *
+                (FAR_TERRAIN_NORMAL_STRENGTH * broadFilter);
+            float mineral = broad.x;
+            [branch] if (gpuWorkTuning.z > FAR_TERRAIN_SECOND_LAYER) {
+                const float filter = 1.0f - smoothstep(5.0f, 16.0f, detailFootprint);
+                [branch] if (filter > .001f) {
+                    // Elevation is the long axis: the creases follow the
+                    // fall line without rotating world coordinates per pixel.
+                    const float axis = smoothstep(.20f, .80f, abs(macroNormal.x) /
+                        max(.001f, abs(macroNormal.x) + abs(macroNormal.z)));
+                    const float3 a = mountainValueGradient(float2(input.worldPosition.x,
+                        input.worldPosition.y * .25f) / FAR_TERRAIN_GULLY_SCALE,
+                        seed ^ 0x46415232U);
+                    const float3 b = mountainValueGradient(float2(input.worldPosition.z,
+                        input.worldPosition.y * .25f) / FAR_TERRAIN_GULLY_SCALE,
+                        seed ^ 0x46415233U);
+                    const float3 gully = lerp(float3(a.y, a.z * .25f, 0.0f),
+                        float3(0.0f, b.z * .25f, b.y), axis);
+                    const float tier = smoothstep(FAR_TERRAIN_SECOND_LAYER, 1.0f, gpuWorkTuning.z);
+                    gradient += gully * (FAR_TERRAIN_GULLY_STRENGTH * filter * tier * slope);
+                    mineral = lerp(mineral, lerp(a.x, b.x, axis), .35f * filter * tier);
+                }
+            }
+            const float3 tangent = gradient - macroNormal * dot(gradient, macroNormal);
+            normal = normalize(normal - tangent * landWeight * lerp(1.0f, .45f, liveSnow));
+            // Work with the existing classified material instead of replacing
+            // it; this preserves rock, soil, meadow and seasonal snow shares.
+            const float variation = (mineral - .5f) * FAR_TERRAIN_MATERIAL_STRENGTH *
+                landWeight * broadFilter * (1.0f - liveSnow) * (1.0f - canopyMerge);
+            color *= (1.0f + variation) * (1.0f.xxx + variation *
+                lerp(float3(.18f, .08f, -.16f), float3(.40f, .04f, -.30f), mountainWeight));
+        }
     }
     const float ndotl = saturate(dot(normal, sun));
     const float hemi = saturate(normal.y * 0.5f + 0.5f);
