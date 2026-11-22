@@ -1927,6 +1927,20 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const bool on_water = input.waterDepth > -1.5f && water_type != 0 &&
         (japan_ocean || shore_packed >= 0.78f || national_lod > 0.0f);
 #endif
+    // Snow crystals are resolved only while their world-space cells span pixels.
+    // Reuse the terrain footprint, so distant slopes never shimmer.
+    static const float SNOW_SPARKLE_SCALE = .16f;
+    static const float SNOW_SPARKLE_STRENGTH = .12f;
+    const float snowSparkleFade = (1.0f-smoothstep(.025f,.16f,detailFootprint))*
+        (1.0f-smoothstep(40.0f,180.0f,length(eyeRelative-fragmentRelative)))*
+        smoothstep(.45f,.85f,gpuWorkTuning.z);
+    if (liveSnow > .001f && snowSparkleFade > .001f && !on_water) {
+        const float crystal = cinemaNoise(floor(input.worldPosition.xz/SNOW_SPARKLE_SCALE)+71.0f);
+        const float glint = smoothstep(.78f,.95f,crystal)*pow(saturate(dot(reflect(-sun,normal),viewToEye)),8.0f);
+        lit += sunColor*daylight*shadow*liveSnow*glint*snowSparkleFade*SNOW_SPARKLE_STRENGTH;
+    }
+    if (!on_water)
+        lit *= lerp(1.0f.xxx,float3(.90f,.95f,1.06f),liveSnow*(1.0f-shadow)*.35f);
     float cachedSkyContribution=0.0f;
     if (!on_water && national_lod < 1.0f) {
         // Damp soil and rock respond most on upward faces. Keep the highlight

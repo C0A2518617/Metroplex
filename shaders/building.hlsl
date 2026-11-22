@@ -65,6 +65,7 @@ static const uint SurfaceFoundation = 5U;
 static const uint SurfaceTileRoof = 6U;
 static const uint SurfaceMetalRoof = 7U;
 static const uint SurfaceSolarPanel = 8U;
+static const float RAIN_BUILDING_DARKEN = .15f;
 static const uint SurfaceSignage = 9U;
 
 #include "sun_shadow.hlsli"
@@ -432,6 +433,13 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             normal = cinemaBump(normal, input.cameraRelativePosition, relief, .018f * snow);
             roughness = lerp(roughness, .82f, snow);
         }
+    }
+    const float rainWet = weatherWetness();
+    if (rainWet > .001f && input.surface != SurfaceWindow && input.surface != SurfaceSolarPanel) {
+        const float groundDamp = 1.0f-smoothstep(.2f,8.0f,max(0.0f,input.worldPosition.y-input.baseHeight));
+        const float rainExposure = saturate(normal.y)*.7f+groundDamp*.3f;
+        color.rgb *= 1.0f-RAIN_BUILDING_DARKEN*rainWet*rainExposure;
+        roughness = lerp(roughness,min(roughness,.36f),rainWet*rainExposure);
     }
     color.rgb = applyCityLighting(color.rgb,input.surface,input.visualFlags,
         input.worldPosition,normal,roughness,materialLuma);

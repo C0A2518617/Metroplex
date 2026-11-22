@@ -1202,6 +1202,10 @@ bool junctionSignalActive(PixelInput input) {
 }
 
 #include "road_weathering.hlsli"
+static const float RAIN_PUDDLE_ROUGHNESS = .08f;
+static const float RAIN_PUDDLE_DISTANCE = 100.0f;
+static const float RAIN_RIPPLE_STRENGTH = .12f;
+
 
 // These values match corridor::RoadAppearance and the road mesh flags.
 uint roadAppearance(uint flags) { return (flags >> 21U) & 3U; }
@@ -2566,7 +2570,7 @@ float3 shadeVegetationSurface(PixelInput input, float4 leafCardSample, float wet
             const float sunBehind=saturate(dot(viewFromEye,sunDir));
             const float front=saturate(sunFacing);
             const float thinLeaf=leafSpray(input) || bakedCrown ? 1.0f : .62f;
-            const float wax=front*front*(1.0f-sunBehind*sunBehind)*.075f;
+            const float wax=front*front*(1.0f-sunBehind*sunBehind)*(.075f+wetness*.045f);
             const float transmission=(saturate(-sunFacing)*.28f+
                 sunBehind*sunBehind*(.18f+.16f*(1.0f-front)))*
                 thinLeaf*(1.0f-.38f*crownDepth)*(1.0f-leafSnow);
@@ -2579,6 +2583,7 @@ float3 shadeVegetationSurface(PixelInput input, float4 leafCardSample, float wet
         } else {
             lit+=albedo*solarLight*saturate(sunFacing)*shadow;
         }
+        lit *= 1.0f-wetness*(foliage ? .10f : .04f);
         // The complementary dither already weights coverage during transition;
         // shade each surviving billboard sample at its full target value.
         if (!bakedCrown && (input.vegetationData.y & (1U<<15U))!=0U)
@@ -4755,6 +4760,20 @@ float4 shadeSurface(PixelInput input) {
                     edgeBreakup + shoulders * clearing * .50f, roadSnow * .045f);
             }
         }
+        const float rainRoadDistance = length(cameraEyeRelative-input.cameraRelativePosition);
+        const float rainRoadFade = (1.0f-smoothstep(35.0f,RAIN_PUDDLE_DISTANCE,rainRoadDistance))*
+            smoothstep(.45f,.85f,gpuWorkTuning.z);
+        const float rainRippleFootprint = max(length(ddx(input.worldPosition.xz)),length(ddy(input.worldPosition.xz)));
+        float rainPuddle = 0.0f;
+        if (wetness > .001f && roadSnow < .5f && roadWeatheringAsphalt(input)) {
+            const float patch = cinemaNoise(input.worldPosition.xz*.24f+31.0f);
+            const float wheelOffset = min(.76f,max(.5f,input.materialTint.g)*.27f);
+            const float wheel = input.materialTint.b >= 1.0f && (input.roadFlags & 1U) == 0U ?
+                1.0f-smoothstep(.08f,.28f,abs(abs(input.materialTint.r)-wheelOffset)) : 0.0f;
+            rainPuddle = wetness*(1.0f-roadSnow)*rainRoadFade*smoothstep(.86f,.97f,normal.y)*
+                smoothstep(.51f,.72f,patch+wheel*.16f);
+            lit *= 1.0f-wetness*(.08f+.08f*patch);
+        }
         const float3 roadAlbedo = lit;
         float asphaltNormalLength=1.0f;
         float asphaltNormalStrength=0.0f;
@@ -4793,6 +4812,7 @@ float4 shadeSurface(PixelInput input) {
         roughness = lerp(roughness, .83f, roadSnow);
         roughness = clamp(lerp(roughness, max(0.24f, roughness * 0.44f), roadWetness) *
             materialTuning.x, .12f, .96f);
+        roughness = lerp(roughness,RAIN_PUDDLE_ROUGHNESS,rainPuddle);
         float roadF0;
         roughness = roadWeatheringRoughness(input, roughness, roadWetness, roadSnow, roadF0);
         if (asphaltNormalLength<1.0f)
@@ -4846,6 +4866,19 @@ float4 shadeSurface(PixelInput input) {
                 roadDirect;
             lit = lerp(lit, cinematicRoad, cinematicDaylightBlend);
         }
+        if (rainPuddle > .001f) {
+            const float3 view = normalize(cameraEyeRelative-input.cameraRelativePosition);
+            const float fresnel = .04f+.96f*pow(1.0f-saturate(dot(normal,view)),5.0f);
+            const float3 reflected = cinemaGlazingEnvironment(reflect(-view,normal),roadSun,
+                sunColor,daylight,wetness);
+            const float2 rippleCell = input.worldPosition.xz*1.4f;
+            const float phase = frac(waterAnimationTime*.8f+cinemaNoise(floor(rippleCell)+7.0f));
+            const float radius = length(frac(rippleCell)-.5f);
+            const float ring = (1.0f-smoothstep(.025f,.07f,abs(radius-phase*.65f)))*(1.0f-phase);
+            lit = lerp(lit,reflected,rainPuddle*(.10f+.55f*fresnel));
+            lit += reflected*ring*rainPuddle*RAIN_RIPPLE_STRENGTH*
+                (1.0f-smoothstep(.08f,.35f,rainRippleFootprint));
+        }
         const bool signalLamp = junctionSignalLamp(input) ? junctionSignalActive(input) :
             ((input.roadFlags & (1U << 30U)) != 0U &&
             (elementType == 6U || elementType == 7U || elementType == 10U));
@@ -4862,6 +4895,7 @@ float4 shadeSurface(PixelInput input) {
             // Main roads use neutral LED; local streets retain a warmer
             // neighbourhood character. Match visible heads and local pools.
             lit += streetLampDiffuse(roadAlbedo, normal, lightPool, input.roadProfile) * 1.15f;
+            lit += streetLampColour(input.roadProfile)*lightPool*rainPuddle*nightFactor*.24f;
             // From aerial distance the diffuse pool covers less than a pixel.
             // Preserve its integrated radiance as a restrained coloured point so
             // the street network does not vanish between local and overview LODs.
