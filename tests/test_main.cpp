@@ -8509,7 +8509,14 @@ void world_visual_correctness_contract_tests() {
     for (const auto& vertex : slope_mesh.vertices) {
         if (vertex.road_profile == 0U) continue;
         if (road_furniture(vertex.road_flags)) continue;
-        const double terrain_height = rolling.sample_render_height(vertex.position[0], vertex.position[2]);
+        // A FollowTerrain carriageway is level across its width: both edges take
+        // the centerline height, so reference the terrain at the centerline
+        // point nearest to this vertex rather than directly beneath it.
+        constexpr double ax = 20.0, az = 20.0, bx = 76.0, bz = 52.0;
+        const double dx = bx - ax, dz = bz - az;
+        const double along = std::clamp(((vertex.position[0] - ax) * dx + (vertex.position[2] - az) * dz) /
+            (dx * dx + dz * dz), 0.0, 1.0);
+        const double terrain_height = rolling.sample_render_height(ax + dx * along, az + dz * along);
         const double expected_offset = expected_road_offset(vertex.road_flags,
             road_corridor_type(RoadProfile::Arterial).total_width);
         const auto actual_offset = static_cast<double>(vertex.position[1]) - terrain_height;

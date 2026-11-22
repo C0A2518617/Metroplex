@@ -10546,21 +10546,22 @@ void Dx12Renderer::render_frame() {
     // hills would cover the road while leaving tall roadside poles visible.
     const bool draw_detailed_terrain =
         metro_draw_detailed_terrain(zoom_band) || !landscape_ready;
-    // Beyond Close, Japan's overview is the single owner of unedited ground.
-    // A resident page is built from finer samples than the decimated overview,
-    // so it shades steeper (rock, banding) and shows up as a rectangular plate
-    // that re-forms whenever the camera moves. Only pages that carry edits
-    // (road cuts and fills) keep ownership, as the comment above requires.
-    const bool overview_owns_unedited_ground = !no_landscape_overview && landscape_ready &&
-        terrain::terrain_fixture_is_japan(terrain_fixture_) && zoom_band > MetroZoomBand::Close;
-    const auto overview_owns_page = [overview_owns_unedited_ground](const auto& page) noexcept {
-        return overview_owns_unedited_ground && !page.contains_edited_terrain;
-    };
     // Draw the inexpensive unedited resident neighbours as well. Restricting
     // ownership to edited tiles creates a rectangular height discontinuity
     // against Japan's independently decimated overview. Unedited pages retain
     // their requested coarse render step; only earthworks use source precision.
     const bool draw_detailed_water = metro_draw_detailed_water(zoom_band) || !landscape_ready;
+    // Beyond Close, Japan's overview is the single owner of unedited ground.
+    // A resident page is built from finer samples than the decimated overview,
+    // so it shades steeper (rock, banding) and shows up as a rectangular plate
+    // that re-forms whenever the camera moves. Only pages that carry edits
+    // (road cuts and fills) keep ownership. This supersedes the neighbour
+    // policy above beyond Close; draw_detailed_terrain itself is unchanged.
+    const bool overview_owns_unedited_ground = !no_landscape_overview && landscape_ready &&
+        terrain::terrain_fixture_is_japan(terrain_fixture_) && zoom_band > MetroZoomBand::Close;
+    const auto overview_owns_page = [overview_owns_unedited_ground](const auto& page) noexcept {
+        return overview_owns_unedited_ground && !page.contains_edited_terrain;
+    };
     const bool adaptive_ground_ready = !no_landscape_overview && metro_bounds_valid(metro_ground_fallback_.detail_ready_bounds) &&
         metro_ground_fallback_.terrain_vertices && metro_ground_fallback_.terrain_indices &&
         metro_ground_fallback_.terrain_visual;
