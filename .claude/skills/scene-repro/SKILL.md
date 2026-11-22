@@ -29,3 +29,24 @@ description: セーブを読み込み、指定したカメラ位置でゲーム�
 - ログの `height` と `-CameraHeight` は同じ量ではない可能性がある。2026-11-22 の試行では、ログ775.9を渡すと適用値が1394.7（目の高さ632 m）になり、元の場面と一致しなかった。
 - 一致しないときは、`--capture-eye-x/y/z=`（目の実位置を指定する既存の引数、`acceptance_setup.inc`）を使う撮影経路を検討する。`scripts/capture_city_new200k.ps1` が使用例。
 - 撮影物・ログはコミットしない。
+
+## 合成テスト島（山・崖・砂浜・ラグーン・湿地・高原・岩礁が5 km 四方に全部ある）
+
+実マップの標高は約1 km 格子なので、5 km の窓には、崖や湿地や山が同居しない。見たい地形が実マップのどこにあるか探す代わりに、合成の島で、毎回同じ場所を撮る。
+
+```powershell
+# 島の標高ファイルを生成（out/test_island/、コミットしない）し、全特徴を撮って1枚のシートにする
+.\scripts\capture_test_island.ps1 -OutputRoot out\island -Hour 10 -Weather clear
+# 一部の特徴だけ、時間帯を変えて
+.\scripts\capture_test_island.ps1 -OutputRoot out\island-dusk -Features marsh,lagoon -Hour 18.7
+# 任意の姿勢（measure_saved_city.ps1 に直接渡す）
+.\scripts\measure_saved_city.ps1 -FreshTerrain japan-full -JapanDem out\test_island\test_island.mjp `
+  -OutputRoot out\x -CameraX 0 -CameraZ 0 -CameraHeight 4500 -CameraPitch 1.45 -CameraYaw 0 -CameraTarget 0 `
+  -SceneCapture -NoUiPreview -Paused -Seconds 40 -WarmupFrames 900
+```
+
+- 島は、原点（東京）を中心にした5 km 四方。座標は、東が +X、北が +Z（メートル）。特徴の位置と地面の高さは `out/test_island/test_island_bookmarks.json`。
+- `--japan-dem=<file>` は、1:1の標高を差し替える診断用の起動引数。ヘッダの予約語は「1単位のmm」（0=m、島は100=0.1 m）。海は負の標高で表す（出荷ファイルは無効値）。
+- 水は、標高が0 m 以下の所だけ（湖は別種ではなく、海面下の窪み）。
+- 画像のタイル化は `scripts/contact_sheet.py <shots.txt> <out.jpg> [列数]`（行は `名前|bmpの絶対パス`）。PowerShell から python を呼んで画像を保存すると、保存されないことがある。Bash で実行する。
+- 時間帯・天候の比較は `-Hour`（0〜24）と `-Weather clear|rain`。
