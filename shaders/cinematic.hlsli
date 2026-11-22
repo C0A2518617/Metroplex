@@ -17,7 +17,7 @@ static const float3 WATER_OCEAN_ABSORPTION = float3(.45f, .085f, .02f);
 static const float WATER_BREAKER_SPACING = 1.35f; // depth metres between bands
 static const float WATER_BREAKER_SPEED = .24f;
 // Terrain's packed shore value is a water-membership proxy, not bathymetry.
-static const float WATER_TERRAIN_DEPTH_MAX = 18.0f;
+static const float WATER_TERRAIN_DEPTH_MAX = 9.0f; // equals the unknown-depth default below, so the sea has no seam at the resident pages
 static const float WATER_TERRAIN_DEPTH_EDGE = .55f;
 static const float WATER_TERRAIN_DEPTH_FULL = 1.0f;
 static const float WATER_BREAKER_DEPTH_LIMIT = 4.5f;
@@ -550,7 +550,7 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
     const float diagnosticDepth=saturate(max(depth,0.0f)/8.0f);
     return float4(diagnosticDepth,1.0f-diagnosticDepth,.15f,0.0f);
 #endif
-    depth=depth<0 ? 4.0f : max(depth,0);
+    depth=depth<0 ? WATER_TERRAIN_DEPTH_MAX : max(depth,0.0f);
     const float openWater=waterKind==1U?1.0f:waterKind==3U?0.0f:.45f;
     const float waveOpenWater=waterKind==1U?1.0f:0.0f;
     // A caller that already evaluated the wave field at waveDetail passes it
