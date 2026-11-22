@@ -238,8 +238,10 @@
             return result;
         };
         const auto apply_road_earthworks = [&](std::span<const transport::RoadSegmentId> segments) {
-            terrain::TerrainEditResult combined{};
-            terrain::TerrainEditDelta merged_delta;
+            constexpr double transition_margin = 6.0;
+            constexpr double maximum_width_multiplier = 4.0;
+            std::vector<terrain::TerrainBrush> brushes;
+            std::size_t capped_sections = 0U;
             for (const auto id : segments) {
                 const auto* segment = road_source.find_segment(id);
                 if (segment == nullptr ||
@@ -249,52 +251,73 @@
                     terrain_heightfield, road_source, *segment);
                 const auto alignment = terrain::build_road_infrastructure_alignment(
                     terrain_heightfield, road_source, *segment, elevation);
-                const auto plan = transport::build_infrastructure_earthwork_plan(alignment,
-                    {.shoulder_width = 0.75, .transition_margin = 6.0});
+                auto plan = transport::build_infrastructure_earthwork_plan(alignment,
+                    {.shoulder_width = 0.75, .transition_margin = transition_margin});
                 if (!plan.complete) continue;
+                // Use the larger of the two edge requirements for a symmetric corridor.
+                for (std::size_t i = 0; i < plan.samples.size(); ++i) {
+                    auto& sample = plan.samples[i];
+                    const auto* prev = i > 0 && !sample.starts_span ? &plan.samples[i - 1] : nullptr;
+                    const auto* next = i + 1 < plan.samples.size() && !plan.samples[i + 1].starts_span ? &plan.samples[i + 1] : nullptr;
+                    if (!prev && !next) continue;
+                    const auto& a = prev ? *prev : sample;
+                    const auto& b = next ? *next : sample;
+                    const double dx = b.x - a.x, dz = b.z - a.z;
+                    const double length = std::hypot(dx, dz);
+                    if (length <= 1.0e-8) continue;
+                    double required = transition_margin;
+                    for (const double side : {-1.0, 1.0}) {
+                        const double offset = side * sample.flatten_half_width;
+                        const double ground = terrain_heightfield.sample_render_height(
+                            sample.x - dz / length * offset, sample.z + dx / length * offset);
+                        const double difference = ground - sample.target_elevation;
+                        required = std::max(required, std::abs(difference) * (difference >= 0.0 ? 1.5 : 2.0));
+                    }
+                    const double maximum = sample.affected_half_width * maximum_width_multiplier;
+                    double radius = std::min(maximum, sample.flatten_half_width + required);
+                    // On sloping ground the original surface at the outer edge
+                    // can be farther from the road than at the shoulder.
+                    const auto reaches_ground = [&](double r) {
+                        const double run = r - sample.flatten_half_width;
+                        for (const double side : {-1.0, 1.0}) {
+                            const double ground = terrain_heightfield.sample_render_height(
+                                sample.x - dz / length * side * r, sample.z + dx / length * side * r);
+                            const double difference = ground - sample.target_elevation;
+                            if (std::abs(difference) * (difference >= 0.0 ? 1.5 : 2.0) > run + 1.0e-6)
+                                return false;
+                        }
+                        return true;
+                    };
+                    const double step = std::max(terrain_heightfield.config().sample_spacing, 1.0);
+                    while (radius < maximum && !reaches_ground(radius))
+                        radius = std::min(maximum, radius + step);
+                    if (!reaches_ground(radius)) ++capped_sections;
+                    sample.affected_half_width = radius;
+                }
                 std::optional<transport::InfrastructureEarthworkSample> previous;
                 for (const auto& sample : plan.samples) {
-                    if (sample.starts_span || !previous) {
-                        previous = sample;
-                        continue;
-                    }
+                    if (sample.starts_span || !previous) { previous = sample; continue; }
                     if (std::hypot(sample.x - previous->x, sample.z - previous->z) <= 1.0e-8) {
-                        previous = sample;
-                        continue;
+                        previous = sample; continue;
                     }
                     terrain::TerrainBrush brush{};
                     brush.operation = terrain::TerrainEditOperation::Slope;
-                    brush.center_x = previous->x;
-                    brush.center_z = previous->z;
-                    brush.radius = std::max(previous->affected_half_width,
-                        sample.affected_half_width);
-                    brush.strength = 1.0;
-                    brush.target_height = previous->target_elevation;
-                    brush.falloff = terrain::TerrainBrushFalloff::Smooth;
-                    brush.end_x = sample.x;
-                    brush.end_z = sample.z;
+                    brush.center_x = previous->x; brush.center_z = previous->z;
+                    brush.radius = std::max(previous->affected_half_width, sample.affected_half_width);
+                    brush.strength = 1.0; brush.target_height = previous->target_elevation;
+                    brush.falloff = terrain::TerrainBrushFalloff::Linear;
+                    brush.end_x = sample.x; brush.end_z = sample.z;
                     brush.end_height = sample.target_elevation;
-                    brush.inner_radius = std::min(previous->flatten_half_width,
-                        sample.flatten_half_width);
+                    brush.inner_radius = std::min(previous->flatten_half_width, sample.flatten_half_width);
                     brush.clamp_to_segment_ends = true;
-                    auto edit = terrain::apply_terrain_brush(terrain_heightfield, brush);
+                    brushes.push_back(brush);
                     previous = sample;
-                    if (!edit.success) continue;
-                    combined.mutation_ms += edit.mutation_ms;
-                    combined.validation_ms += edit.validation_ms;
-                    combined.cut_volume += edit.cut_volume;
-                    combined.fill_volume += edit.fill_volume;
-                    terrain::merge_terrain_deltas(merged_delta, edit.delta);
                 }
             }
-            combined.delta = std::move(merged_delta);
-            for (const auto& page : combined.delta.pages) {
-                combined.changed_pages.push_back(page.coord);
-                combined.changed_samples += page.samples.size();
-            }
-            combined.rollback_bytes = combined.delta.byte_size();
-            combined.success = !combined.delta.empty();
-            return combined;
+            if (capped_sections != 0U)
+                core::log(core::LogLevel::Info, "Road earthworks: slope width capped at " +
+                    std::to_string(capped_sections) + " cross sections");
+            return terrain::apply_terrain_slope_brushes_batch(terrain_heightfield, brushes);
         };
         const auto prepare_chiba_earthwork = [&] {
             core::log(core::LogLevel::Info, "Chiba proof: selecting DEM alignment");

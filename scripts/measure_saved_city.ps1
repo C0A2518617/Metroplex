@@ -13,6 +13,7 @@ param(
     [ValidateRange(120,3600)][int]$WarmupFrames=600,
     [double]$CameraX=-0.8, [double]$CameraZ=150.3, [double]$CameraHeight=251.1,
     [double]$CameraPitch=0.936, [double]$CameraYaw=-1.383,
+    [Nullable[double]]$CameraTarget=$null,
     [switch]$RoadDiagnostics,
     [switch]$SceneCapture,
     [switch]$NoUiPreview,
@@ -70,6 +71,7 @@ if($TerrainDebug -ne 'none') { $arguments+='--terrain-debug='+$TerrainDebug }
 foreach($entry in @(@('x',$CameraX),@('z',$CameraZ),@('height',$CameraHeight),@('pitch',$CameraPitch),@('yaw',$CameraYaw))) {
     $arguments+='--perf-camera-'+$entry[0]+'='+$entry[1].ToString([Globalization.CultureInfo]::InvariantCulture)
 }
+if($null -ne $CameraTarget) { $arguments+='--perf-camera-target-height='+([double]$CameraTarget).ToString([Globalization.CultureInfo]::InvariantCulture) }
 if($View -ne 'none') { $arguments+='--perf-info-view='+$View }
 if($SynchronousActors) { $arguments+='--perf-sync-road-activity' }
 $arguments+='--perf-camera-fov='+($CameraFov*[Math]::PI/180).ToString([Globalization.CultureInfo]::InvariantCulture)

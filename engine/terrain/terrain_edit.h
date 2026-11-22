@@ -126,6 +126,9 @@ private:
 [[nodiscard]] TerrainEditResult apply_terrain_brush(TerrainHeightfield& terrain, const TerrainBrush& brush);
 [[nodiscard]] TerrainEditResult apply_terrain_brush(TerrainHeightfield& terrain, const TerrainBrush& brush,
     TerrainBrushDiagnostics* diagnostics);
+// Resolve overlapping slope brushes against one unchanged terrain surface.
+[[nodiscard]] TerrainEditResult apply_terrain_slope_brushes_batch(
+    TerrainHeightfield& terrain, std::span<const TerrainBrush> brushes);
 [[nodiscard]] TerrainEditResult apply_terrain_delta(
     TerrainHeightfield& terrain, const TerrainEditDelta& delta, bool forward);
 // Combines consecutive dabs into one reversible player stroke. The earliest
