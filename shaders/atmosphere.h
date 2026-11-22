@@ -78,6 +78,10 @@ ATM_INLINE AtmosphereOpticalDepth atmosphere_optical_depth(float distanceMetres,
 }
 
 #ifndef __cplusplus
+// Shared by visible sky and reflected sky, in linear radiance.
+static const float3 SKY_BLUE_HOUR_ZENITH = float3(.012f,.035f,.105f);
+static const float3 SKY_BLUE_HOUR_HORIZON = float3(.35f,.115f,.075f);
+static const float3 NIGHT_URBAN_HORIZON = float3(.065f,.026f,.012f);
 // The visible sky and both water LODs use the same directional radiance. Keep
 // this inexpensive: the post pass can add its volumetric clouds on top.
 float3 atmosphere_moon_direction(float3 sun) {
@@ -110,7 +114,7 @@ float3 atmosphere_sky_base(float3 ray, float3 sun, float day, float twilight,
     float3 sky=lerp(zenith,horizonColor,horizon);
     sky+=float3(.14f,.09f,.04f)*lowHorizon*broadSun*day;
     // Modest constant urban skyglow; fades above roughly 15 degrees.
-    sky+=float3(.055f,.020f,.025f)*exp2(-elevation*8.0f)*(1.0f-day);
+    sky+=NIGHT_URBAN_HORIZON*exp2(-elevation*8.0f)*(1.0f-day);
     // Sunset print palette shared by visible sky, cached sky and reflections.
     // Angular bands keep the orange/pink/indigo gradient in a shallow view;
     // the anti-solar side retains a cooler rose horizon.
@@ -121,6 +125,12 @@ float3 atmosphere_sky_base(float3 ray, float3 sun, float day, float twilight,
     float3 duskSky=lerp(duskHorizon,duskRose,smoothstep(0.0f,.10f,elevation));
     duskSky=lerp(duskSky,float3(.035f,.055f,.13f),smoothstep(.07f,.30f,elevation));
     sky=lerp(sky,duskSky,twilight*(1.0f-morning)*.88f);
+    // The last light persists as a narrow warm band while the upper sky
+    // deepens to blue. The same model is sampled by water reflections.
+    const float blueHour=twilight*(1.0f-smoothstep(.12f,.42f,day));
+    const float3 blueSky=lerp(SKY_BLUE_HOUR_ZENITH,
+        SKY_BLUE_HOUR_HORIZON*(.35f+.65f*broadSun),exp2(-elevation*13.0f));
+    sky=lerp(sky,blueSky,blueHour*.55f);
     return sky;
 }
 

@@ -107,6 +107,12 @@ struct SolarClock {
     return smooth(15.75F, 17.35F, hour) * (1.0F - smooth(18.65F, 20.0F, hour));
 }
 
+// Relative optical depth of the extra low-sun air column (linear RGB).
+// The envelope is exactly zero at high solar elevations, preserving midday.
+inline constexpr std::array<float, 3> SKY_LOW_SUN_EXTINCTION{.08F, .32F, .78F};
+inline constexpr float SKY_LOW_SUN_ELEVATION_END = .68F;
+inline constexpr float SKY_TWILIGHT_EXPOSURE_LIFT = .035F;
+
 [[nodiscard]] inline SolarLighting evaluate_solar_lighting(float hour,
     const SeasonalEnvironment& season = SeasonalEnvironment{}, float azimuth_offset_degrees = 0.F,
     float evening_sun_strength = 1.65F) noexcept {
@@ -134,6 +140,9 @@ struct SolarClock {
     const float twilight = daylight * (1.0F - smoothstep(0.12F, 0.58F, elevation_wave));
     const float high_sun = smoothstep(0.08F, 0.90F, elevation_wave);
 
+    const float low_sun_air = 1.F - smoothstep(.04F, SKY_LOW_SUN_ELEVATION_END,
+        std::max(0.F, elevation_wave));
+
     SolarLighting result{};
     result.direction = {std::sin(azimuth) * horizontal, visible_elevation,
         std::cos(azimuth) * horizontal};
@@ -157,6 +166,10 @@ struct SolarClock {
             (0.60F + daylight * 0.40F) * direct_sun;
         result.sun_color[index] = std::lerp(result.sun_color[index],
             std::array<float, 3>{1.F, .40F, .115F}[index] * direct_sun * evening_sun_strength, evening);
+        // Relative Beer-Lambert extinction: shorter wavelengths lose more
+        // energy along the long atmospheric path. Direct-sun and daylight
+        // already control disk visibility and irradiance separately.
+        result.sun_color[index] *= std::exp(-SKY_LOW_SUN_EXTINCTION[index] * low_sun_air);
         result.ambient_color[index] = night_ambient[index] +
             (day_ambient[index] - night_ambient[index]) * daylight;
         // Broad cool skylight keeps city masses legible at golden
@@ -181,7 +194,7 @@ struct SolarClock {
     // Daylight is no longer dimmed below the night exposure: the former 1.02
     // left sunlit meadow at about two thirds of a neutral exposure (measured
     // against its albedo), so terrain read murky beside white buildings.
-    result.exposure = 1.30F + daylight * 0.12F;
+    result.exposure = 1.30F + daylight * 0.12F + SKY_TWILIGHT_EXPOSURE_LIFT * twilight_skylight;
     result.casts_shadows = daylight > 0.12F && elevation_wave > 0.025F;
     return result;
 }

@@ -365,9 +365,11 @@ float cloudNoise(float2 p) {
         cloudCorner(cell+int2(0,1)),cloudCorner(cell+int2(1,1)));
     return lerp(lerp(n.x,n.y,f.x),lerp(n.z,n.w,f.x),f.y);
 }
+static const float3 SKY_CLOUD_DUSK = float3(.66f,.255f,.22f);
+static const float3 SKY_CLOUD_DAWN = float3(.72f,.43f,.34f);
 float3 cinemaCloudColor(float day,float twilight,float morning) {
     float3 color=lerp(float3(.040f,.052f,.083f),float3(.79f,.82f,.85f),day);
-    return lerp(color,lerp(float3(.58f,.28f,.29f),float3(.67f,.48f,.43f),morning),
+    return lerp(color,lerp(SKY_CLOUD_DUSK,SKY_CLOUD_DAWN,morning),
         twilight*.65f);
 }
 float4 cinemaCloudLayer(float3 ray,float3 eye,float3 sun,float seconds,
