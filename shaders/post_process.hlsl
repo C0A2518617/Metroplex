@@ -1450,7 +1450,7 @@ float3 waterScreenReflection(float2 uv,float3 p,float3 baseColor) {
             const float3 waveNormal=cinemaWaterNormal(worldXZ,cinematicCamera.z,
                 visualTuning1.x,3U-postTier,.45f);
             const float3 waveShift=reflect(incoming,waveNormal)-reflectedWorld;
-            const float2 maxShift=inverseFullResolution*1.25f;
+            const float2 maxShift=inverseFullResolution*(1.25f * (1.0f-float(postTier)*.22f));
             const float2 shiftedUv=contactUv+clamp(float2(
                 dot(waveShift,right)/(2.0f*tanHalfFov*aspectRatio),
                 -dot(waveShift,up)/(2.0f*tanHalfFov))*.05f,-maxShift,maxShift);
