@@ -1313,6 +1313,15 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         }
         const float dampShore = 1.0f-smoothstep(.22f,1.8f,bankDistance);
         bank *= terrain_surface_shore_darkening(dampShore*(beach?.55f:1.0f));
+        // A slowly retreating damp margin and sparse foam traces on sand.
+        if (beach && input.shoreDistance >= 0.0f) {
+            const float swash=1.1f+.65f*sin(clipMaxZ*WATER_BREAKER_SPEED);
+            const float damp=1.0f-smoothstep(swash,swash+1.4f,bankDistance);
+            const float line=1.0f-smoothstep(.08f,.28f,abs(bankDistance-swash));
+            const float shoreResolution=1.0f-smoothstep(.25f,1.5f,metresPerPixel);
+            bank*=1.0f-.22f*damp;
+            bank=lerp(bank,float3(.53f,.55f,.49f),line*shoreResolution*.23f);
+        }
         color=lerp(color,bank,shore_f);
         surface_roughness=lerp(surface_roughness,lerp(.43f,.82f,dryBank),shore_f);
     }
@@ -1954,7 +1963,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             coastalShelf * float3(0.004f, 0.014f, 0.016f) +
             coastalShelf * oceanVariation * float3(0.003f, 0.006f, 0.007f);
         lit = lerp(lit, orbitalOcean, national_lod);
-        if (national_lod < .001f && fixture != 5U && fixture != 6U) {
+        if (national_lod < .001f) {
             // Overview is normally orthographic and must retain a constant
             // view vector. Perspective uses the exact eye passed by the
             // renderer, in the same camera-relative coordinates as geometry.
@@ -1973,7 +1982,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             const float4 waterResult=cinemaWaterAndCache(input.worldPosition.xz,overviewView,
                 sun,sunColor,daylight,nightFactor,clipMaxZ,input.waterDepth,
                 waterTuning.x,weatherWetness(),vegetationTuning.w,
-                uint(vegetationTuning.z),water_type,input.worldPosition,0.0f.xxx,0.0f,
+                min(uint(vegetationTuning.z), gpuWorkTuning.z < .45f ? 0U : 3U),water_type,input.worldPosition,0.0f.xxx,0.0f,
                 cinemaEnabled() ? .5f : seasonalGround.z,0.0f.xxx,cacheWeight);
 #if METROPLEX_WATER_DIAGNOSTIC != 0 && METROPLEX_WATER_DIAGNOSTIC != 7
         return float4(waterResult.rgb,1.0f);
@@ -1981,8 +1990,6 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             lit=waterResult.rgb;
             cachedSkyContribution=waterResult.a;
         }
-        if (national_lod < .001f && (fixture == 5U || fixture == 6U))
-            lit = max(lit, float3(0.035f, 0.085f, 0.155f));
     }
     const float national_land_lod = national_lod;
     [branch] if (mountainWeight > .001f && !on_water) {

@@ -2932,9 +2932,10 @@ float4 shadeSurface(PixelInput input) {
         const float shallowFloor=input.roadCoordinates.y>.5f ? 3.0f :
             3.0f*smoothstep(400.0f,1200.0f,viewDistance);
         const float depth=max(bedDepth,shallowFloor);
-        const float openWater=input.traffic==20U?1.0f:input.traffic==23U?0.0f:.45f;
+        const float openWater=input.traffic==20U?1.0f:0.0f;
+        const uint waterQuality=min(uint(vegetationTuning.z), gpuWorkTuning.z < .45f ? 0U : 3U);
         const float3 waveNormal=cinemaWaterNormal(xz,waterAnimationTime,waterTuning.x,
-            uint(vegetationTuning.z),openWater);
+            waterQuality,openWater);
         const float2 rippleSlope=cinemaRainRippleSlope(xz,waterAnimationTime,weatherWetness());
         const float3 n=normalize(waveNormal+float3(-rippleSlope.x,0.0f,-rippleSlope.y));
         const float2 refractedUv=clamp(uv+n.xz*min(validBed?bedDepth:depth,3.0f)*.002f,
@@ -2952,7 +2953,7 @@ float4 shadeSurface(PixelInput input) {
             disasterExplosion.w).z;
         const float4 waterResult=cinemaWaterAndCache(xz,view,sun,sunColor,daylight,
             nightFactor,waterAnimationTime,depth,waterTuning.x,
-            weatherWetness(),vegetationTuning.w,uint(vegetationTuning.z),
+            weatherWetness(),vegetationTuning.w,waterQuality,
             input.traffic==20U?1U:input.traffic==23U?3U:2U,
             input.worldPosition,bed,validBed?1.0f:0.0f,
             cinemaEnabled() ? .5f : seasonalGround.z,
