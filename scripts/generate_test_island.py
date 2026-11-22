@@ -110,7 +110,8 @@ def build() -> tuple[np.ndarray, dict]:
     # Blend everything inland into a gentle interior plain.
     interior = 18.0 + 10.0 * np.clip(inland / 900.0, 0, 1)
     profile = np.where(inland > 0, np.minimum(profile + 0.0, 1e9), 0.0)
-    height = np.where(inland > 0, np.maximum(profile, 0.0), -20.0 + 8.0 * smooth(-300.0, 0.0, inland))
+    # Sea deepens with distance from the coast (-2 m at the shore, -32 m offshore (matches the open-ocean bed outside the window)).
+    height = np.where(inland > 0, np.maximum(profile, 0.0), -2.0 - 30.0 * smooth(0.0, 700.0, -inland))
     height += np.where(inland > 0, interior * smooth(120.0, 700.0, inland) * (1 - south_w * 0.85), 0.0)
 
     # --- Mountain (north-east skirt), ridged, with a gorge ----------------
@@ -161,7 +162,9 @@ def build() -> tuple[np.ndarray, dict]:
     for sxk, szk, sh in ((-2050.0, 700.0, 38.0), (-2150.0, 520.0, 24.0), (1900.0, -1500.0, 30.0),
                          (300.0, -2050.0, 18.0), (-1100.0, 1950.0, 44.0)):
         d = np.hypot(x - sxk, z - szk)
-        height = np.maximum(height, sh * np.clip(1.0 - d / (34.0 + sh * 0.5), 0, 1) ** 0.6 - 2.0)
+        reach = 34.0 + sh * 0.5
+        stack = sh * np.clip(1.0 - d / reach, 0, 1) ** 0.6 - 2.0
+        height = np.where(d < reach, np.maximum(height, stack), height)
 
     # --- Micro relief: stronger on rock and steep ground, quiet on flats ----
     gy, gx_ = np.gradient(height, EXTENT_M / (SIZE - 1))

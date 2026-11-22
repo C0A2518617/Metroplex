@@ -1990,9 +1990,10 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             const float3 overviewView = perspective ? normalize(
                 terrainEyeRelative - terrainPositionRelative) :
                 -normalize(cameraRow2.xyz);
+            const float3 cachedReflection=reflect(-overviewView,float3(0,1,0));
             const float cacheWeight=cinemaWaterSkyCacheProjection(
-                reflect(-overviewView,float3(0,1,0)),cameraRow0,cameraRow1,cameraRow3,
-                disasterExplosion.w).z;
+                cachedReflection,cameraRow0,cameraRow1,cameraRow3,
+                disasterExplosion.w).z*cinemaWaterSkyCacheHorizonFade(cachedReflection);
             const float4 waterResult=cinemaWaterAndCache(input.worldPosition.xz,overviewView,
                 sun,sunColor,daylight,nightFactor,clipMaxZ,input.waterDepth,
                 waterTuning.x,weatherWetness(),vegetationTuning.w,
