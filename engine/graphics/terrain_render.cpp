@@ -441,13 +441,8 @@ std::uint8_t encode_terrain_sample(const terrain::TerrainPage& source,
         // so resident pages and the overview fed the material different
         // curvature and the page region showed as a plate. Use the same
         // macro-scale definition for both.
-        constexpr double reach = 32.0;
-        const double wx = static_cast<double>(gx) * spacing, wz = static_cast<double>(gz) * spacing;
-        const auto& field = memo.heightfield;
-        const float macro_mean = (field.sample_render_height(wx, wz - reach) +
-            field.sample_render_height(wx, wz + reach) + field.sample_render_height(wx - reach, wz) +
-            field.sample_render_height(wx + reach, wz)) * 0.25F;
-        curvature = std::clamp((height - macro_mean) / 80.0F + 0.5F, 0.0F, 1.0F);
+        curvature = memo.heightfield.macro_curvature(static_cast<double>(gx) * spacing,
+            static_cast<double>(gz) * spacing);
     }
     if (authored.available &&
         (memo.heightfield.config().fixture == terrain::TerrainFixture::Natural ||

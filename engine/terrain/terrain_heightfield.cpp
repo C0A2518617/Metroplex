@@ -1795,6 +1795,14 @@ TerrainHeightSample TerrainHeightfield::sample_height(double world_x, double wor
     return {TerrainSampleStatus::Resident, sample_page_height(*page, page_extent_, world_x, world_z)};
 }
 
+float TerrainHeightfield::macro_curvature(double world_x, double world_z) const noexcept {
+    constexpr double reach = 32.0;
+    const float mean = (sample_render_height(world_x, world_z - reach) +
+        sample_render_height(world_x, world_z + reach) + sample_render_height(world_x - reach, world_z) +
+        sample_render_height(world_x + reach, world_z)) * 0.25F;
+    return std::clamp((sample_render_height(world_x, world_z) - mean) / 80.0F + 0.5F, 0.0F, 1.0F);
+}
+
 float TerrainHeightfield::sample_render_height(double world_x, double world_z) const noexcept {
     const auto resident = sample_height(world_x, world_z);
     if (resident.status == TerrainSampleStatus::InvalidCoordinate) return 0.0F;
