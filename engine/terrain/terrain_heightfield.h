@@ -356,6 +356,10 @@ public:
     // read-only stored-page cache before falling back to procedural samples.
     // This method never changes residency or persistent state.
     [[nodiscard]] float sample_render_height(double world_x, double world_z) const noexcept;
+    // Curvature as the material expects it: the render height minus the mean of the
+    // four neighbours 32 m away, over 80 m, centred on 0.5. Every representation of 1:1
+    // Japan (resident pages, overview, adaptive fallback) packs this same definition.
+    [[nodiscard]] float macro_curvature(double world_x, double world_z) const noexcept;
     [[nodiscard]] TerrainGradientSample sample_gradient(double world_x, double world_z) const noexcept;
     [[nodiscard]] TerrainAuthoredSurfaceSample sample_authored_surface(
         double world_x, double world_z) const noexcept;

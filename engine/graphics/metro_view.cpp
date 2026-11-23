@@ -1042,7 +1042,8 @@ void replace_mini_japan_overview_ground(MetroOverviewMesh& result,
             {-dx * inverse, inverse, -dz * inverse}, -1.0F});
         result.terrain_visual.push_back(water ? terrain::pack_terrain_visual(
             true, terrain::WaterBodyType::Ocean, 0.0F, 0.5F) :
-            terrain::pack_terrain_visual_land_cover(surface.authored.land_cover, 0.5F));
+            terrain::pack_terrain_visual_land_cover(surface.authored.land_cover,
+                heightfield.macro_curvature(x, z)));
         if (water) ++result.water_cells;
     }
     const auto width = static_cast<std::uint32_t>(xs.size());
@@ -2665,7 +2666,7 @@ MetroOverviewMesh build_metro_resident_landscape(
                 (bank.landform==terrain::TerrainLandform::Mountain ||
                  bank.landform==terrain::TerrainLandform::Ridge) ?
                 std::clamp((sampled.height-(north+south+west+east)*.25F)/1.5F+.5F,
-                    0.0F,1.0F) : .5F;
+                    0.0F,1.0F) : japan_surface ? heightfield.macro_curvature(x,z) : .5F;
             const double bank_distance=natural_planar_bank(heightfield,bank,sampled.height,sx,sz);
             if(bank.available) result.terrain.vertices.back().shore_distance=
                 static_cast<float>(std::max(0.0,bank_distance));
@@ -2774,7 +2775,8 @@ MetroOverviewMesh build_metro_resident_landscape(
                 bank.river_bank_distance<36.0) {
                 result.terrain_visual.push_back(terrain::pack_terrain_visual(true,terrain::WaterBodyType::River,
                     static_cast<float>(std::clamp(.30+.70*bank.river_bank_distance/36.0,0.0,1.0)),.5F));
-            } else result.terrain_visual.push_back(terrain::pack_terrain_visual_land_cover(cover,.5F));
+            } else result.terrain_visual.push_back(terrain::pack_terrain_visual_land_cover(cover,
+                japan_surface ? heightfield.macro_curvature(points[i][0],points[i][1]) : .5F));
         }
         result.terrain.indices.insert(result.terrain.indices.end(),
             {base,base+2U,base+1U,base+1U,base+2U,base+3U});

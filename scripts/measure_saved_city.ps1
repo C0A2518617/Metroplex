@@ -1,6 +1,6 @@
 param(
     [string]$Save,
-    [ValidateSet('river-terrace','mountain-basin','lakeside-basin','coastal','japan-full')][string]$FreshTerrain,
+    [ValidateSet('river-terrace','mountain-basin','lakeside-basin','coastal','japan-full','japan')][string]$FreshTerrain,
     [string]$JapanDem,
     [UInt64]$Seed=1000,
     [switch]$ShoreCamera,
