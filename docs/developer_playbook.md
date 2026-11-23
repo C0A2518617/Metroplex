@@ -124,6 +124,20 @@ metroplex.exe --play-city=... --perf-ui-soak --perf-capture=out\shot\perf.txt --
 
 移動中の見た目の変化は、`METROPLEX_PERF_MOTION_CAPTURE=<フレーム数>` で計測中に最大16枚撮れる（ファイル名にカメラ位置が入る）。同じ位置で止めて撮った画像と並べると、移動後に何が遅れて現れるかがわかる。
 
+## 地形の最適化フラグ（診断用の環境変数）
+
+地形の描画には、3つの最適化がある。既定はすべてオン。環境変数に `0` を設定すると、その1つが切れる（`engine/graphics/dx12/dx12_renderer.cpp`）。
+
+| 環境変数 | 内容 | 開発機での効果（GPU時間） |
+| --- | --- | --- |
+| `METROPLEX_EXPERIMENTAL_TERRAIN_MATERIAL_CACHE` | 画面解像度の材質キャッシュ（Fill/Reuse） | 最大 +0.09 ms（切ったとき） |
+| `METROPLEX_EXPERIMENTAL_VIRTUAL_MATERIAL` | 仮想材質（atlas）。世界座標のタイルに材質を焼き込んで再利用 | 最大 +0.20 ms |
+| `METROPLEX_EXPERIMENTAL_SPECIALIZED_TERRAIN` | 専用の地形パイプライン（仮想材質もこれに依存） | 最大 +0.17 ms |
+
+- 3つとも切っても、開発機のGPUでは最大 +0.29 ms（約5%）。最低仕様機・統合GPUでの測定は未実施（[計画](records/terrain-unification-plan-2026-11-23.md)）。測定するときは、ログの `Reference timing device: adapter=` が実GPUを指していることを先に確認する（リモートデスクトップ越しでは別のアダプタになることがある）。
+- 仮想材質は、遠距離で生の描画より暗くなるため、読み出しに補正（`VIRTUAL_FAR_LEVEL_MATCH`、`shaders/terrain.hlsl`）が入っている。切ると補正は働かない。
+- 近景ページと遠景の境界の明るさは `scripts/measure_seam.ps1 -EnvToggles '<変数>=0'` で比べられる。
+
 ## よくある変更の最短経路
 
 | やること | 触る場所 | 確認 |
