@@ -1,4 +1,10 @@
                 if (graphics::metro_draw_overview(zoom_band) && !japan_night_showcase && !pv_city_showcase) {
+                    // The 16 m material field (cover, normal, bank distance) already unifies
+                    // ground representations on the other fixtures. METROPLEX_TERRAIN_MATERIAL_FIELD_JAPAN=0 disables it for Japan.
+                    static const bool material_field_japan_enabled = [] {
+                        wchar_t value[8]{};
+                        return GetEnvironmentVariableW(L"METROPLEX_TERRAIN_MATERIAL_FIELD_JAPAN", value, 8U) != 1U || value[0] != L'0';
+                    }();
                     const auto overview_prepare_started = std::chrono::steady_clock::now();
                     metro_snapshot_frame_ms=0.0;
                     drain_metro_overview_prewarm();
@@ -84,7 +90,7 @@
                                     graphics::build_metro_overview(*snapshot, nullptr, nullptr,
                                         graphics::MetroZoomBand::Metropolitan, nullptr, coarse_center, false, {}, true, focus);
                                 if (keyart_world) app::keyart::refine_overview(base);
-                                if (!keyart_world && !terrain::terrain_fixture_is_japan(snapshot->config().fixture))
+                                if (!keyart_world && (!terrain::terrain_fixture_is_japan(snapshot->config().fixture) || material_field_japan_enabled))
                                     base.material_field=graphics::build_terrain_material_field(*snapshot,focus.x,focus.y);
                                 graphics::prepare_overview_virtual_ranges(base);
                                 graphics::prepare_overview_surface_water(base);
@@ -140,7 +146,7 @@
                                     graphics::build_metro_overview(*snapshot, nullptr, nullptr,
                                         graphics::MetroZoomBand::Metropolitan, nullptr, coarse_center, false, {}, true, focus);
                                 if (keyart_world) app::keyart::refine_overview(base);
-                                if (!keyart_world && !terrain::terrain_fixture_is_japan(snapshot->config().fixture))
+                                if (!keyart_world && (!terrain::terrain_fixture_is_japan(snapshot->config().fixture) || material_field_japan_enabled))
                                     base.material_field=graphics::build_terrain_material_field(*snapshot,focus.x,focus.y);
                                 graphics::prepare_overview_virtual_ranges(base);
                                 graphics::prepare_overview_surface_water(base);

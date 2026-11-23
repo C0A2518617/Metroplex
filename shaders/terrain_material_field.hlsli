@@ -22,7 +22,7 @@ void decodeTerrainField(uint3 data, out float3 material, out float3 woodland,
     bank=asfloat(data.z);
 }
 
-float applyTerrainMaterialField(inout PixelInput input, float seaLevel) {
+float applyTerrainMaterialField(inout PixelInput input, float seaLevel, bool keepMacroGeometry) {
     const uint columns=terrainMaterialField.Load(16U);
     const uint rows=terrainMaterialField.Load(20U);
     if (columns<2U || rows<2U || input.waterDepth>=0.0f) return 0.0f;
@@ -72,7 +72,8 @@ float applyTerrainMaterialField(inout PixelInput input, float seaLevel) {
     // Normals and curvature are sampled from the continuous heightfield even
     // outside the finite authored atlas. Land cover and banks require valid
     // semantic samples, fading to the original mesh across a mixed cell.
-    input.materialAux.y=lerp(input.materialAux.y,curvature,blend);
+    // Japan keeps the macro curvature and normal of its meshes: the field samples a 16 m baseline.
+    if (!keepMacroGeometry) input.materialAux.y=lerp(input.materialAux.y,curvature,blend);
     const float coverBlend=blend*validWeight;
     if (validWeight>0.0f) {
         const float inverseValid=1.0f/validWeight;
@@ -83,7 +84,9 @@ float applyTerrainMaterialField(inout PixelInput input, float seaLevel) {
             material.xz*inverseValid,coverBlend);
         input.woodlandWeights=lerp(input.woodlandWeights,
             woodland*inverseValid,coverBlend);
-        input.shoreDistance=lerp(input.shoreDistance,
+        // Japan carries no planar bank distance in the field (it would read as shore everywhere);
+        // its meshes classify shores from real water probes.
+        if (!keepMacroGeometry) input.shoreDistance=lerp(input.shoreDistance,
             max(0.0f,bank*inverseValid),coverBlend);
         if (wetOcean>0U && wetOther==0U && dryCorners>0U) {
             const float aboveWater=input.worldPosition.y-seaLevel;
@@ -94,6 +97,6 @@ float applyTerrainMaterialField(inout PixelInput input, float seaLevel) {
             input.materialAux.x=lerp(min(input.materialAux.x,.55f),1.0f,deep);
         }
     }
-    input.worldNormal=normalize(lerp(input.worldNormal,normalize(normal),blend));
+    if (!keepMacroGeometry) input.worldNormal=normalize(lerp(input.worldNormal,normalize(normal),blend));
     return blend;
 }
