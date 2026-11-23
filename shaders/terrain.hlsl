@@ -640,9 +640,7 @@ float terrainSnowMicroRelief(float2 worldXZ, float scale) {
     return (cinemaNoise(uv - 21.0f) - .5f) * detailWeight;
 }
 
-static const float VIRTUAL_FAR_LEVEL_MATCH = 1.13f;
-static const float VIRTUAL_FAR_MPP_START = .12f;
-static const float VIRTUAL_FAR_MPP_END = .45f;
+static const float VIRTUAL_PHOTO_BIAS = .22f;
 
 float4 mainPS(PixelInput input) : SV_TARGET {
 
@@ -2250,14 +2248,21 @@ float4 mainPS(PixelInput input) : SV_TARGET {
                 input.worldPosition.y) * 2.2f;
     }
 #if defined(METROPLEX_VIRTUAL_MATERIAL_READ)
-    // Baked virtual-material tiles keep the near-field photographic detail, so their
-    // coarse mips average darker than the live shader's distance-faded ground. At far
-    // range the resident page then reads 8-10% darker than the overview beside it
-    // (measured on the real Tokyo lowland; the bake-vs-live difference is not yet
-    // understood, see KNOWN_ISSUES). Compensate by pixel footprint; near range is exact.
+    // Baked virtual-material tiles carry the ground photos at full weight, while the
+    // screen fades them by its pixel footprint (see the model below). Measured on the
+    // real Tokyo lowland, the resident page read 3-8% darker than the overview beside
+    // it at far range; near range is exact because the two weights agree.
     {
+        // Model of the mismatch: the bake multiplies the ground photos in at the tile
+        // texel size (full weight), while the screen fades them with its own pixel
+        // footprint. The photos average slightly darker than 1, so the bake carries
+        // that bias into every mip. Remove the difference between the two weights.
         const float atlasFootprint = max(length(ddx(input.worldPosition)), length(ddy(input.worldPosition)));
-        lit *= lerp(1.0f, VIRTUAL_FAR_LEVEL_MATCH, smoothstep(VIRTUAL_FAR_MPP_START, VIRTUAL_FAR_MPP_END, atlasFootprint));
+        const float heightFade = smoothstep(280.0f, 1000.0f, cameraWorldHeight);
+        const float bakedPhoto = lerp(.72f, .18f, heightFade);
+        const float livePhoto = (1.0f - smoothstep(.18f, .95f * max(.25f, gpuWorkTuning.z), atlasFootprint)) *
+            lerp(.72f, .18f, max(smoothstep(.18f, .85f, atlasFootprint), heightFade));
+        lit *= (1.0f - VIRTUAL_PHOTO_BIAS * livePhoto) / (1.0f - VIRTUAL_PHOTO_BIAS * bakedPhoto);
     }
 #endif
     float3 debug = lit;
