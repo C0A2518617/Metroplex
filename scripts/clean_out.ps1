@@ -15,5 +15,5 @@ $rows = foreach($d in Get-ChildItem (Join-Path $root 'out') -Directory | Where-O
     [pscustomobject]@{ MB = $mb; Name = $d.Name; Written = $d.LastWriteTime.ToString('yyyy-MM-dd') }
     if($Apply) { Remove-Item -LiteralPath $d.FullName -Recurse -Force -ErrorAction SilentlyContinue }
 }
-$rows | Sort-Object MB -Descending | Select-Object -First 30 | Format-Table -AutoSize
+$rows | Sort-Object MB -Descending | Select-Object -First 30 | Format-Table -AutoSize | Out-String | Write-Host
 '{0} directories, {1:N1} GB {2}' -f @($rows).Count, ($total / 1024), $(if($Apply) { 'removed' } else { 'would be removed (add -Apply)' })
