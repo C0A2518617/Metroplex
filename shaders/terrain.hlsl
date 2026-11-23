@@ -640,6 +640,10 @@ float terrainSnowMicroRelief(float2 worldXZ, float scale) {
     return (cinemaNoise(uv - 21.0f) - .5f) * detailWeight;
 }
 
+static const float VIRTUAL_FAR_LEVEL_MATCH = 1.13f;
+static const float VIRTUAL_FAR_MPP_START = .12f;
+static const float VIRTUAL_FAR_MPP_END = .45f;
+
 float4 mainPS(PixelInput input) : SV_TARGET {
 
 #if defined(METROPLEX_TERRAIN_MATERIAL_READ) || defined(METROPLEX_VIRTUAL_MATERIAL_READ)
@@ -2245,6 +2249,17 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             disasterExplosionLight(input.worldPosition.xz,
                 input.worldPosition.y) * 2.2f;
     }
+#if defined(METROPLEX_VIRTUAL_MATERIAL_READ)
+    // Baked virtual-material tiles keep the near-field photographic detail, so their
+    // coarse mips average darker than the live shader's distance-faded ground. At far
+    // range the resident page then reads 8-10% darker than the overview beside it
+    // (measured on the real Tokyo lowland; the bake-vs-live difference is not yet
+    // understood, see KNOWN_ISSUES). Compensate by pixel footprint; near range is exact.
+    {
+        const float atlasFootprint = max(length(ddx(input.worldPosition)), length(ddy(input.worldPosition)));
+        lit *= lerp(1.0f, VIRTUAL_FAR_LEVEL_MATCH, smoothstep(VIRTUAL_FAR_MPP_START, VIRTUAL_FAR_MPP_END, atlasFootprint));
+    }
+#endif
     float3 debug = lit;
     if (debugMode == 1) {
         debug = float3(soil_f * 0.55f + rock_f * 0.55f + shore_f * 0.85f,
