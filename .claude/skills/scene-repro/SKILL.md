@@ -50,3 +50,16 @@ description: セーブを読み込み、指定したカメラ位置でゲーム�
 - 水は、標高が0 m 以下の所だけ（湖は別種ではなく、海面下の窪み）。
 - 画像のタイル化は `scripts/contact_sheet.py <shots.txt> <out.jpg> [列数]`（行は `名前|bmpの絶対パス`）。PowerShell から python を呼んで画像を保存すると、保存されないことがある。Bash で実行する。
 - 時間帯・天候の比較は `-Hour`（0〜24）と `-Weather clear|rain`。
+
+## 継ぎ目の測定（近景ページと遠景の境界の明るさの比）
+
+```powershell
+.\scripts\measure_seam.ps1 -OutputRoot out\seam -Save <1:1日本のセーブ> `
+  -CameraX -9000 -CameraZ 6000 -CameraHeight 160 -CameraPitch 1.1 -CameraYaw 0.8 -CameraTarget 5 `
+  -EnvToggles 'METROPLEX_EXPERIMENTAL_VIRTUAL_MATERIAL=0'
+```
+
+- 表現の表示（緑=近景ページ、赤=遠景）と深度の表示から境界の細い帯（両側 8〜30 画素）を作り、最終画像の内側/外側の平均の比を、方向別と距離別（深度の5分位）に出す。1.00 が継ぎ目なし。合否判定ではなく診断の数値（場面で変わる）。
+- 距離とともに比が下がるなら、距離に依存する段階（今日の例では、仮想材質の読み出し経路）が原因。
+- `-EnvToggles` は、環境変数を切り替えた最終画像を、1つずつ追加で撮って、同じ表にする。
+- 2026-11-23 時点の実地図（東京の低地、昼）: 全体 0.983、仮想材質オフ 0.968。
