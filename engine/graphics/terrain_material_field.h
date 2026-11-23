@@ -20,7 +20,10 @@ inline void append_terrain_material_field_sample(std::vector<std::uint32_t>& out
     const float e=heightfield.sample_render_height(wx+8.0,wz);
     const float n=heightfield.sample_render_height(wx,wz-8.0);
     const float s=heightfield.sample_render_height(wx,wz+8.0);
-    const float curvature=std::clamp((h-(w+e+n+s)*.25F)/1.5F+.5F,0.0F,1.0F);
+    // Japan uses one macro-scale curvature everywhere (pages, overview, fallback).
+    const float curvature=terrain::terrain_fixture_is_japan(heightfield.config().fixture) ?
+        heightfield.macro_curvature(wx,wz) :
+        std::clamp((h-(w+e+n+s)*.25F)/1.5F+.5F,0.0F,1.0F);
     std::uint32_t visual=terrain::pack_terrain_visual_land_cover(surface.available && !surface.water ?
         surface.land_cover : terrain::TerrainLandCover::OpenLand,curvature);
     if (surface.available && (surface.water ||

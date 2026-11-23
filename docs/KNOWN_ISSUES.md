@@ -4,6 +4,8 @@ Metroplex `0.1.0`。コードまたは出荷契約で今も正しいものだけ
 
 ## 現行の制約
 
+- 日本1:1の遠景は1 kmほどの粗い格子で、湖の周りの湿地など、数百m規模の被覆が消えていた。注視点周り±4 kmの16 m材質フィールド（`terrain_material_field.h`）を日本にも有効にし、被覆と湿地の重みだけをフィールドから受ける（岸距離・法線・曲率は、メッシュ側のまま）ようにした（`METROPLEX_TERRAIN_MATERIAL_FIELD_JAPAN=0` で旧挙動）。フィールドの岸距離は日本では意味を持たず、上書きすると地面全体が岸辺の茶色になる。保存した低地（高さ160 m / 300 m）の境界比は、0.987 / 1.015 から 0.992 / 1.03。残る課題: 湿地の縁に16 mの格子の角張りが見える。
+- On 1:1 Japan the overview is a ~1 km grid, so wetland-scale (hundreds of metres) cover was lost. The 16 m material field (+-4 km around the focus, `terrain_material_field.h`) is now enabled for Japan, but it feeds only cover and the wetland weights (shore distance, normal and curvature stay with the meshes; `METROPLEX_TERRAIN_MATERIAL_FIELD_JAPAN=0` restores the old behaviour). The field has no meaningful bank distance for Japan; overwriting it turns the whole ground shore-brown. Saved lowland boundary ratio (160 m / 300 m): 0.987 / 1.015 -> 0.992 / 1.03. Open: wetland edges show the 16 m grid.
 - 河川段丘・湖畔盆地は地形generator V6へ移行。旧V4セーブはロードできないため、新規ワールドが必要。セーブの自動変換・削除は行わない。V1–3とHachiyo V5は対象外。
 - 本番 HUD には Microsoft Edge WebView2 Evergreen Runtime が必須（ネイティブ UI へのフォールバックは廃止）。未導入または初期化・プロファイル保存に失敗した場合は原因と公式導入/修復ページ（`https://go.microsoft.com/fwlink/p/?LinkId=2124703`）を案内して終了する（`engine/platform/windows/webview2_host.cpp`）。
 - 0.1.0 発売範囲ではエディタ（Asset Builder / Road Builder）・MOD・Workshop・Steam実績は延期のため無効化・非同梱としている（`docs/方針.md`）。
