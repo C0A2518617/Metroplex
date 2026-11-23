@@ -22,6 +22,7 @@ param(
     [switch]$Cinematic,
     [switch]$FilmLens,
     [switch]$Paused,
+    [switch]$KeepProfile,                  # keep the whole isolated profile (caches, WebView2, autosaves; ~100 MB to >1 GB per run)
     [switch]$PitchSweep,
     [switch]$ZoomSweep,
     [switch]$Photo,
@@ -127,6 +128,14 @@ while(-not $process.WaitForExit(10000)) {
     }
 }
 $process.WaitForExit()
+# The isolated profile (pipeline/building caches, WebView2, autosaves, input save copy) is
+# 100 MB to >1 GB per run and never read afterwards. Keep only the logs unless asked.
+if(-not $KeepProfile) {
+    $logs=Join-Path $profile 'Metroplex/logs'
+    if(Test-Path -LiteralPath $logs) { Copy-Item -LiteralPath $logs -Destination (Join-Path $destination 'logs') -Recurse -Force }
+    Remove-Item -LiteralPath $profile -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $snapshot -Force -ErrorAction SilentlyContinue
+}
 if($process.ExitCode -ne 0) { throw "Diagnostic failed: $($process.ExitCode)" }
 if($SceneCapture -and !(Test-Path -LiteralPath ($report+'.scene.bmp'))) {
     throw 'Diagnostic exited without the requested scene image; increase Seconds/WarmupFrames and use a fresh output directory.'
